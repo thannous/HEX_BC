@@ -308,7 +308,8 @@ describe("bulkUpdateProducts", () => {
     };
 
     await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({
-      status: 409, details: { committed: { action: "validate", validated: 1000, incomplete: 0, skipped: 0 } },
+      status: 409, code: "CATALOGUE_BULK_INCOMPLETE",
+      details: { committed: { action: "validate", validated: 1000, incomplete: 0, skipped: 0 }, cause: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" },
     });
     expect(calls).toEqual([1000]);
   });
@@ -326,7 +327,7 @@ describe("bulkUpdateProducts", () => {
       : { data: null, error: { code: "42501", message: "PRODUCT_VALIDATION_ADMIN_ONLY" } } } });
     const ids = Array.from({ length: 1001 }, (_, index) => uuid("9", index + 1));
     await expect(bulkUpdateProducts({ action: "validate", ids })).rejects.toMatchObject({
-      status: 403, details: { committed: { action: "validate", validated: 980, incomplete: 15, skipped: 5 } },
+      status: 403, details: { committed: { action: "validate", validated: 980, incomplete: 15, skipped: 5 }, cause: "FORBIDDEN" },
     });
   });
 

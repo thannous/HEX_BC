@@ -9,6 +9,8 @@ vi.mock("@/lib/auth/user-context", () => ({
   useOptionalUserContext: () => ({ profile: { tenant_role: role.current } }),
 }));
 
+import { ConfirmProvider } from "@/components/feedback/confirm-provider";
+
 import { ImportBatchesPanel } from "./ImportBatchesPanel";
 
 /**
@@ -18,6 +20,8 @@ import { ImportBatchesPanel } from "./ImportBatchesPanel";
  *  2. An import cannot be undone, is undone without a confirmation, or by a member who may not.
  *  3. What the server left out (incomplete drafts, articles kept) is not said.
  *  4. An undone import still offers its actions; the list is not read again after an import.
+ *  6. (lot 4a) The undo dialog offers « Annuler » next to « Annuler l’import »; a list that cannot be read shows
+ *     nothing at all, and no way to read it again.
  *  5. An undo keeps what somebody used (a draft priced in an estimate, a reference with a price): the import
  *     reads « annulé » as if nothing were left, and offers nothing for the drafts or references it still holds.
  */
@@ -200,5 +204,40 @@ describe("ImportBatchesPanel", () => {
     batches = [batch({})];
     rerender(<ImportBatchesPanel refreshKey={1} draftsHref="/dashboard/products?catalogue_status=draft" onChanged={vi.fn()} />);
     expect(await screen.findByRole("list", { name: "Imports récents" })).toBeVisible();
+  });
+
+  it("names the way out of the undo dialog « Garder l’import », and keeps the import when chosen (6)", async () => {
+    const user = userEvent.setup();
+    render(<ConfirmProvider>
+      <ImportBatchesPanel refreshKey={0} draftsHref="/dashboard/products?catalogue_status=draft" onChanged={vi.fn()} />
+    </ConfirmProvider>);
+    const [articles] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+
+    await user.click(within(articles).getByRole("button", { name: "Annuler l’import" }));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Annuler cet import d’articles ?" }));
+    expect(dialog.getByRole("button", { name: "Annuler l’import" })).toBeVisible();
+    expect(dialog.queryByRole("button", { name: "Annuler" })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Garder l’import" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(posts()).toEqual([]);
+  });
+
+  it("says when the list cannot be read, and reads it again on request (6)", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response(
+      JSON.stringify({ ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de lire les imports." } }),
+      { status: 500, headers: { "content-type": "application/json" } },
+    )));
+    renderPanel();
+
+    const failure = await screen.findByRole("alert");
+    expect(failure).toHaveTextContent("Impossible de lire les imports.");
+    expect(screen.queryByRole("list", { name: "Imports récents" })).not.toBeInTheDocument();
+
+    await user.click(within(failure).getByRole("button", { name: "Réessayer" }));
+
+    expect(await screen.findByRole("list", { name: "Imports récents" })).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

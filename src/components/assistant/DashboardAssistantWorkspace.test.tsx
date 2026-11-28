@@ -44,7 +44,7 @@ it("offers analysis for a freshly loaded workbook from the conversation settings
   rerender(workspace(true));
   await user.click(await screen.findByRole("button", { name: "Analyse du classeur", pressed: false }));
 
-  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous supprimer ?" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Conversation" }));
   expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
 });

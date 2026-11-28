@@ -87,7 +87,9 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   const id = useId();
   const { sources, provider, selection: settings, chooseSettings, requestOptions, settingsLocked, lockSettings, loadProviders } = useWorkbookAssistant();
   const [criterion, setCriterion] = useState("");
-  const [scope, setScope] = useState("0");
+  // The whole tab by default: a first batch alone reads as the answer for the sheet. The ceiling below counts
+  // every request of the scope, and a stop keeps what was analysed and says how far it went.
+  const [scope, setScope] = useState("all");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
@@ -97,10 +99,12 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   const headerRow = inspection.missingRequired.length === 0 ? inspection.headerRow : null;
   const batches = useMemo(() => batchesOf(rows, headerRow), [rows, headerRow]);
   const snapshot = useMemo(() => ({ rows, originalRows }), [rows, originalRows]);
-  const activeScope = scope === "all" || batches[Number(scope)] ? scope : "0";
+  const activeScope = scope === "all" || batches[Number(scope)] ? scope : "all";
   const scopedBatch = batches[Number(activeScope)];
   const requests = activeScope === "all" ? batches : scopedBatch ? [scopedBatch] : [];
   const total = requests.reduce((sum, lines) => sum + lines.length, 0);
+  const sheetLines = batches.reduce((sum, lines) => sum + lines.length, 0);
+  const wholeSheet = `tout l’onglet (${formatCount(sheetLines)} ${plural(sheetLines, "ligne", "lignes")})`;
   const answer = proposal?.rows === rows ? proposal : null;
   const loading = answer?.status === "running";
   const useReliabilityFilter = isZeroReliabilityCriterion(criterion);
@@ -250,7 +254,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
     <form aria-label="Assistant du classeur"
           className="pointer-events-auto mx-auto max-w-5xl rounded-[1.5rem] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) p-2 text-(--workbook-composer-text) shadow-xl focus-within:border-(--workbook-composer-muted) sm:rounded-[1.75rem] sm:p-3"
           onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
-          <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous supprimer ?</FieldLabel>
+          <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous écarter de l’import ?</FieldLabel>
           <Textarea ref={criterionInput} id={`${id}-criterion`} aria-describedby={`${id}-criterion-help`}
             value={criterion} maxLength={COSTING_WORKBOOK_ROW_CRITERION_MAX_LENGTH}
             placeholder="Décrivez les lignes à écarter de l’import…"
@@ -265,16 +269,21 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
             }} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-1 sm:px-2">
             {batches.length > 1 ? (
-              <NativeSelect aria-label="Lignes à analyser" size="sm"
-                wrapperClassName="w-auto max-w-full [&>svg]:text-(--workbook-composer-muted)"
-                className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) [color-scheme:dark] hover:border-(--workbook-composer-muted) focus-visible:border-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-(--workbook-composer-control)"
-                value={activeScope} disabled={loading}
-                onChange={(event) => { setScope(event.target.value); resetProposal(); }}>
-                <option value="all">Tout l’onglet</option>
-                {batches.map((group, index) => <option key={group[0]} value={index}>
-                  Lignes {formatCount(group[0])} à {formatCount(group[group.length - 1])}
-                </option>)}
-              </NativeSelect>
+              <label className="flex max-w-full items-center gap-1.5 text-xs font-medium">
+                Analyse :
+                <NativeSelect size="sm"
+                  wrapperClassName="w-auto max-w-full [&>svg]:text-(--workbook-composer-muted)"
+                  className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) [color-scheme:dark] hover:border-(--workbook-composer-muted) focus-visible:border-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-(--workbook-composer-control)"
+                  value={activeScope} disabled={loading}
+                  onChange={(event) => { setScope(event.target.value); resetProposal(); }}>
+                  <option value="all">{wholeSheet}</option>
+                  {batches.map((group, index) => <option key={group[0]} value={index}>
+                    {`lignes ${formatCount(group[0])} à ${formatCount(group[group.length - 1])} seulement`}
+                  </option>)}
+                </NativeSelect>
+              </label>
+            ) : batches.length === 1 ? (
+              <p className="text-xs font-medium">{`Analyse : ${wholeSheet}`}</p>
             ) : null}
             <p id={`${id}-criterion-help`} className="min-w-32 flex-1 text-xs leading-snug text-(--workbook-composer-muted)">
               {scopeHelp}
@@ -351,7 +360,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
       )}
       <DialogContent size="lg" finalFocus={() => resultTrigger.current?.isConnected ? resultTrigger.current : criterionInput.current ?? true}>
         <DialogHeader>
-          <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Supprimer des lignes avec l’IA"}</DialogTitle>
+          <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Écarter des lignes avec l’IA"}</DialogTitle>
           <DialogDescription>Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -374,7 +383,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
                     </Button>
                     <ReviewPager page={currentPage} total={proposed.length} onSelect={setPage} />
                   </div>
-                  <ul aria-label="Lignes proposées à la suppression" className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
+                  <ul aria-label="Lignes proposées à écarter" className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
                     {proposed.slice(start, start + DECISIONS_PER_PAGE).map(({ row, description }) => (
                       <li key={row}>
                         <label className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-surface-subtle">

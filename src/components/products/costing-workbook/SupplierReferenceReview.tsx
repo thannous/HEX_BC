@@ -735,7 +735,7 @@ export function SupplierReferenceReview({
       ? { id: "proposed", label: "Importées, à vérifier", count: proposed.length }
       : { id: "proposed", label: "Proposées à l’import", count: report.to_import });
   }
-  if (conflicts.length > 0) resultViews.push({ id: "conflicts", label: "Codes à départager", count: conflicts.length });
+  if (conflicts.length > 0) resultViews.push({ id: "conflicts", label: "Codes fournisseur à départager", count: conflicts.length });
   if (priceSources.length || priceComparisons.length) {
     resultViews.push({ id: "prices", label: "Sources de prix", count: priceSources.length });
   }
@@ -898,7 +898,7 @@ export function SupplierReferenceReview({
         ) : null}
         {active === "conflicts" ? (
           <WorkbookSupplierComparisons
-            title="Références produit à départager"
+            title="Codes fournisseur à départager"
             comparisons={conflicts}
             onKeep={report.confirmed ? undefined : (comparison, kept) => applyEdits(supplierCodeEdits(
               comparison.values.filter((value) => !value.price_source_kind)

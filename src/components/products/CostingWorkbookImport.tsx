@@ -40,6 +40,7 @@ import {
 import {
   applyWorkbookFileEdits,
   COSTING_WORKBOOK_MAX_FILE_BYTES,
+  COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT,
   CostingWorkbookFileError,
   costingWorkbookImportBody,
   readCostingWorkbookFile,
@@ -47,20 +48,24 @@ import {
   type CostingWorkbookRows,
 } from "@/lib/catalogue/costing-workbook-file";
 import { validateDraftProducts } from "@/lib/catalogue/import-review-client";
-import { bulkValidationSummary, CATALOGUE_IMPORT_UNDO_IN_PROGRESS } from "@/lib/catalogue/import-review-feedback";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
+import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE, CATALOGUE_IMPORT_UNDO_IN_PROGRESS } from "@/lib/catalogue/import-review-feedback";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { asRecord } from "@/lib/value-guards";
 
 import type { DuplicateSearch } from "./costing-workbook/ArticleDuplicates";
-import { ArticlePreview, type SupplyTypeChoices } from "./costing-workbook/ArticlePreview";
+import { ArticlePreview, importArticlesLabel, type ArticlePreviewSummary, type SupplyTypeChoices } from "./costing-workbook/ArticlePreview";
 import { useWorkbookAssistantState, WorkbookAssistantProvider } from "./costing-workbook/assistant";
 import { ColumnsPanel } from "./costing-workbook/ColumnsPanel";
 import { CorrectionsJournal } from "./costing-workbook/CorrectionsJournal";
+import { articleImportRecap, ImportRecapDialog, supplierImportRecap } from "./costing-workbook/ImportRecap";
 import { RejectedWorkbookEdits } from "./costing-workbook/RejectedWorkbookEdits";
 import { RowExclusions } from "./costing-workbook/RowExclusions";
-import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, ReviewPager, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
+import {
+  boundedPage, DECISIONS_PER_PAGE, formatCount, PAGE_ONLY_WORK, plural, ReviewPager, WorkbookEditorProvider, type WorkbookReview,
+} from "./costing-workbook/shared";
 import { SupplierReferenceReview } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
 
@@ -89,7 +94,7 @@ const CORRECTIONS_INPUT_ID = "costing-workbook-corrections-file";
 
 const NETWORK_FAILURE = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
 /** After a confirmation whose answer never came or cannot be read: the write may have happened all the same. */
-const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Réessayer » compare à nouveau le classeur au catalogue.";
+const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Recalculer l’aperçu » compare à nouveau le classeur au catalogue.";
 /** The hour the recent imports show for an import, to name one started here. */
 const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
@@ -108,9 +113,9 @@ type PendingColumnChoice = {
 const INITIAL_SUPPLIER_REVIEW: WorkbookReview = { page: 0, view: "", search: "" };
 const INITIAL_ARTICLE_REVIEW: WorkbookReview = { page: 0, view: "proposed", search: "" };
 
-const PHASE_LABELS: Record<Exclude<Phase, "idle">, string> = {
+// Nothing is said while the columns dialog waits for the office: the screen does not work then.
+const PHASE_LABELS: Record<Exclude<Phase, "idle" | "choosing-columns">, string> = {
   reading: "Lecture du classeur…",
-  "choosing-columns": "Choix des colonnes de l’aperçu…",
   previewing: "Comparaison avec le catalogue…",
   "changing-catalogue": "Mise à jour des fournisseurs…",
   importing: "Création des brouillons…",
@@ -162,17 +167,18 @@ function refusal(status: number, payload: unknown): Extract<Outcome, { aborted: 
   } else if (status === 403) {
     fallback = "L’import du classeur est réservé aux administrateurs et aux ingénieurs.";
   } else if (status === 413) {
-    fallback = `L’onglet « ${COSTING_WORKBOOK_SHEET} » est trop lourd pour être envoyé.`;
+    fallback = `L’onglet « ${COSTING_WORKBOOK_SHEET} » est trop lourd pour être envoyé. ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`;
   } else if (status === 400) {
     fallback = `Le serveur a refusé le contenu de l’onglet « ${COSTING_WORKBOOK_SHEET} ».`;
   } else {
-    fallback = `L’import n’a pas abouti (erreur ${status}). Réessayez dans un instant.`;
+    fallback = "L’import n’a pas abouti. Réessayez dans un instant.";
   }
   // The file itself is refused (format, rights, size, content): choosing it again changes nothing.
   const retry = stale || ![400, 403, 413, 422].includes(status);
   const created = code === COSTING_WORKBOOK_IMPORT_INCOMPLETE ? asRecord(error?.details)?.report : undefined;
-  // A gateway answered for the server, or the body is not the server's refusal: nothing says what was written.
-  const lost = [502, 503, 504].includes(status) || !error;
+  // Any server failure, even one with the server's own words, or a body that is not the server's refusal: nothing
+  // says what was written before it.
+  const lost = status >= 500 || !error;
   return { ok: false, aborted: false, message: message ?? fallback, retry, stale, code, lost, ...(isReport(created) ? { created } : {}) };
 }
 
@@ -205,7 +211,9 @@ export function CostingWorkbookImport({
 }: Readonly<CostingWorkbookImportProps>) {
   const profile = useOptionalUserContext()?.profile;
   const isAdmin = profile?.tenant_role === "admin";
-  const [columnPreferences, setColumnPreferences] = useWorkbookColumnPreferences(profile?.id);
+  // Without a profile (outside the dashboard) the server alone decides.
+  const canImport = !profile || (profile.tenant_role !== null && canAddToCatalogue(profile.tenant_role));
+  const [columnPreferences, setColumnPreferences, columnsChosen] = useWorkbookColumnPreferences(profile?.id);
   const [mode, setMode] = useState<Mode>("articles");
   const modeRef = useRef<Mode>("articles");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -226,6 +234,8 @@ export function CostingWorkbookImport({
   const [dirtyEditors, setDirtyEditors] = useState<ReadonlySet<string>>(new Set());
   const [replacement, setReplacement] = useState<Replacement | null>(null);
   const [columnChoice, setColumnChoice] = useState<PendingColumnChoice | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
+  const [articleSummary, setArticleSummary] = useState<ArticlePreviewSummary | null>(null);
   const layoutWorkbook = useRef<CostingWorkbookRows | null>(null);
   const [previews, setPreviews] = useState<Partial<Record<Mode, Report>>>({});
   const [results, setResults] = useState<Partial<Record<Mode, Report>>>({});
@@ -550,8 +560,9 @@ export function CostingWorkbookImport({
     replaceWorkbook(next, keep);
   }
 
+  /** The display dialog, on a first workbook only: once a display is chosen, a workbook goes straight to its preview. */
   function offerColumnChoice(fileName: string, workbook: CostingWorkbookRows, rows: CostingWorkbookRows, showPreview: () => void) {
-    if (layoutWorkbook.current === workbook) return false;
+    if (layoutWorkbook.current === workbook || columnsChosen) return false;
     const inspection = inspectCostingWorkbookColumns(rows);
     if (inspection.missingRequired.length > 0) return false;
     setReplacement(null);
@@ -655,14 +666,28 @@ export function CostingWorkbookImport({
       const checked = await validateDraftProducts({ import_batch_id: batchId });
       const summary = `Brouillons créés avant l’arrêt : ${bulkValidationSummary(checked)}`;
       if (checked.validated === created && checked.incomplete === 0 && checked.skipped === 0) return { text: summary, failed: false };
-      // Neither validated nor left as drafts: an undo of that import removed them, or somebody validated them.
-      // Nothing waits for the office in the recent imports.
-      const gone = checked.incomplete + checked.skipped === 0;
-      return { text: `${summary} ${gone ? "Les brouillons qui manquent au compte ont été annulés ou validés entre-temps." : left}`, failed: true };
+      // Only the incomplete drafts wait in the recent imports. The others are neither validated here nor left as
+      // drafts (skipped, or gone before the read): an undo of that import removed them, or somebody validated them.
+      const waiting = checked.incomplete > 0 ? ` ${left}` : "";
+      const gone = created - checked.validated - checked.incomplete > 0
+        ? " Les brouillons qui manquent au compte ont été annulés ou validés entre-temps." : "";
+      return { text: `${summary}${waiting}${gone}`, failed: true };
     } catch (failure) {
       // Somebody is undoing that import: its drafts are the undo's to remove, not ours to validate.
       if (isEstimateApiError(failure) && failure.code === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
         return { text: `Les brouillons créés avant l’arrêt ne sont pas validés : ${startedImport} est en cours d’annulation.`, failed: true };
+      }
+      // The same undo, started between two blocks of the validation: the first blocks are validated, the rest is
+      // the undo's.
+      const stopped = isEstimateApiError(failure) && failure.code === CATALOGUE_BULK_INCOMPLETE ? asRecord(failure.details) : null;
+      if (stopped?.cause === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
+        const committed = asRecord(stopped.committed);
+        const done = committed && [committed.validated, committed.incomplete, committed.skipped].every((value) => typeof value === "number")
+          ? `${bulkValidationSummary({ action: "validate", ...committed } as Parameters<typeof bulkValidationSummary>[0])} ` : "";
+        return {
+          text: `Brouillons créés avant l’arrêt : ${done}Les autres ne sont pas validés : ${startedImport} est en cours d’annulation.`,
+          failed: true,
+        };
       }
       return {
         text: `Brouillons créés avant l’arrêt : ${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`,
@@ -672,6 +697,7 @@ export function CostingWorkbookImport({
   }
 
   async function runImport(selectedRows?: readonly number[]) {
+    setRecapOpen(false);
     if (!visible || !rows || !preview || toImport === 0 || isBusy || editorDirty || phaseRef.current !== "idle") return;
     // Every confirmation of drafts names the company it was previewed in: the server refuses another one.
     const expectedTenantId = articlePreview?.review_tenant_id;
@@ -748,8 +774,15 @@ export function CostingWorkbookImport({
     }
   }
 
-  const label = supplierMode ? (toImport > 1 ? "références" : "référence")
-    : (toImport > 1 ? "brouillons" : "brouillon");
+  const recap = !preview || (result && supplierMode) ? null : supplierReport && supplierMode
+    ? supplierImportRecap({ report: supplierReport, excludedRows: excludedRows.size, corrections: journal.length })
+    : articlePreview && !supplierMode
+      ? articleImportRecap({
+        articles: toImport, withoutFamily: articlePreview.without_supply_type, excludedRows: excludedRows.size,
+        corrections: journal.length, summary: articleSummary,
+      })
+      : null;
+  const importLabel = supplierMode ? `Importer ${formatCount(toImport)} ${toImport > 1 ? "références" : "référence"}` : importArticlesLabel(toImport);
   // The reader cannot start without its required columns: the office points them to their headers here.
   const columnsToMap = inspection && !preview && !result && phase === "idle" && inspection.missingRequired.length > 0 ? inspection : null;
 
@@ -758,12 +791,17 @@ export function CostingWorkbookImport({
     <section aria-labelledby="costing-workbook-title" className="w-full min-w-0">
       <PageHeader
         title={<span id="costing-workbook-title">Importer le classeur de chiffrage</span>}
+        description={`Choisissez votre classeur d’articles (.xlsx ou .xlsm, ${formatCount(COSTING_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024))} Mo au plus). `
+          + "L’import crée des articles en brouillon ; les articles déjà au catalogue ne sont pas modifiés. "
+          + "Les références fournisseur se reprennent ensuite, dans le second onglet."}
         breadcrumbs={[
           { label: "Référentiel", href: phase === "importing" ? undefined : "/dashboard/referentiel" },
           { label: "Produits", href: phase === "importing" ? undefined : catalogueHref },
           { label: "Import du classeur" },
         ]}
       />
+      {canImport ? (
+      <>
       <Tabs
         value={mode}
         onValueChange={(value) => {
@@ -835,7 +873,7 @@ export function CostingWorkbookImport({
                     title="Lire un fichier de corrections exporté d’ici, puis rempli"
                     onClick={() => correctionsInputRef.current?.click()}
                   >
-                    Importer des corrections
+                    Lire un fichier de corrections
                   </Button>
                 </>
               ) : null}
@@ -848,9 +886,9 @@ export function CostingWorkbookImport({
                 <Button
                   loading={phase === "importing"}
                   disabled={isBusy || editorDirty || toImport === 0}
-                  onClick={() => void runImport()}
+                  onClick={() => setRecapOpen(true)}
                 >
-                  {"Importer " + formatCount(toImport) + " " + label}
+                  {importLabel}
                 </Button>
               ) : null}
             </div>
@@ -867,7 +905,9 @@ export function CostingWorkbookImport({
           {excludedRows.size > 0 ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="status" className="text-sm text-muted-foreground">
-                {formatCount(excludedRows.size)} {plural(excludedRows.size, "ligne écartée de l’import", "lignes écartées de l’import")}
+                <span>{`${formatCount(excludedRows.size)} ${plural(excludedRows.size, "ligne écartée de l’import", "lignes écartées de l’import")}`}</span>
+                {". "}
+                <span>{PAGE_ONLY_WORK}</span>
               </p>
               <Button size="xs" variant="outline" disabled={isBusy || editorDirty} onClick={() => updateRowExclusions(null)}>
                 Réintégrer les lignes écartées
@@ -876,11 +916,14 @@ export function CostingWorkbookImport({
           ) : null}
 
           <div aria-live="polite" className="space-y-3 empty:hidden">
-            {phase !== "idle" ? (
+            {phase !== "idle" && phase !== "choosing-columns" ? (
               <p className="flex items-center gap-2 text-sm text-info">
                 <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 {supplierMode && phase === "importing" ? "Enregistrement des références…" : PHASE_LABELS[phase]}
               </p>
+            ) : null}
+            {editorDirty && preview && (!result || !supplierMode) ? (
+              <p className="text-sm text-muted-foreground">Validez ou annulez la cellule en cours de correction.</p>
             ) : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
             {unfinishedValidations.map((entry) => (
@@ -905,7 +948,7 @@ export function CostingWorkbookImport({
           {canRetry && rows && !preview && phase === "idle" ? (
             <div>
               <Button variant="secondary" size="md" onClick={() => void runPreview(mode, rows)}>
-                Réessayer
+                Recalculer l’aperçu
               </Button>
             </div>
           ) : null}
@@ -965,6 +1008,8 @@ export function CostingWorkbookImport({
                   editorDirty={editorDirty}
                   columnPreferences={columnPreferences}
                   onColumnPreferencesChange={setColumnPreferences}
+                  canValidate={isAdmin}
+                  onSummaryChange={setArticleSummary}
                 />
               ) : null}
             </TabsContent>
@@ -993,16 +1038,22 @@ export function CostingWorkbookImport({
           </WorkbookEditorProvider>
         ) : null}
       </Tabs>
-      {rows && originalRows && inspection ? (
+      </>
+      ) : (
+        <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer le classeur de chiffrage.</Alert>
+      )}
+      {canImport && rows && originalRows && inspection ? (
         <RowExclusions key={fileGeneration} rows={rows} originalRows={originalRows} inspection={inspection} visible={visible} disabled={isBusy || editorDirty}
           onApply={updateRowExclusions} />
       ) : null}
       {visible && columnChoice ? (
         <WorkbookPreviewColumnDialog fileName={columnChoice.fileName} rows={columnChoice.rows}
           inspection={columnChoice.inspection} preferences={columnPreferences}
-          onCancel={() => { setColumnChoice(null); setPhase("idle"); }}
+          onCancel={() => { setColumnChoice(null); columnChoice.showPreview(); }}
           onConfirm={(next) => { setColumnPreferences(next); setColumnChoice(null); columnChoice.showPreview(); }} />
       ) : null}
+      <ImportRecapDialog recap={recap} open={visible && recapOpen} disabled={isBusy || editorDirty || toImport === 0}
+        onOpenChange={setRecapOpen} onConfirm={() => void runImport()} />
       <AlertDialog open={visible && replacement !== null} onOpenChange={(open) => {
         if (!open && replacement) {
           setReplacement(null);

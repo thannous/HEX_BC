@@ -146,6 +146,8 @@ async function openSupplierReferences(user: ReturnType<typeof userEvent.setup>) 
 
 describe("CostingWorkbookImport, proposals", () => {
   beforeEach(() => {
+    // No saved display of the preview: each workbook opens the columns dialog first.
+    window.localStorage.clear();
     sent.length = 0;
     answers.articles = () => ok(articleReport());
     answers.suppliers = () => ok(supplierReport());
@@ -329,9 +331,9 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Familles" }));
     const groups = within(screen.getByRole("table", { name: "Brouillons à classer par type" }));
-    expect(groups.getByLabelText("Coquille porteuse")).toHaveDisplayValue("Celle de son code");
+    expect(groups.getByLabelText("Coquille porteuse")).toHaveDisplayValue("Famille du code du classeur");
 
-    await user.click(screen.getByRole("button", { name: "Proposer des types" }));
+    await user.click(screen.getByRole("button", { name: "Proposer des familles" }));
     await waitFor(() => expect(suggestions()).toEqual([{
       task: "supply_types",
       groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse — Kooltherm"], count: 1 }],
@@ -396,7 +398,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
     await user.click(screen.getByRole("button", { name: "Changer de fichier Excel" }));
     await user.upload(screen.getByLabelText("Fichier Excel"), workbook([HEADERS, ["AUTRE-20", ...SHEET_ROWS[1].slice(1)], SHEET_ROWS[2]]));
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(signal?.aborted).toBe(true));
     await act(async () => finish(await ok({
       task: "articles", provider: null, model: null, status: "deterministic", message: "",
