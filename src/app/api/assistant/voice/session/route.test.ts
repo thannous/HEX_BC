@@ -66,10 +66,13 @@ beforeEach(() => {
   mocks.authenticate.mockResolvedValue(owner);
   mocks.project.mockResolvedValue(access);
   mocks.thread.mockResolvedValue({
-    ...access, messages: [{ role: "user", content: "Compare les versions.", status: "complete" }],
+    ...access, messages: [
+      { role: "user", content: "Compare les versions.", status: "complete" },
+      { role: "assistant", content: "La V4 dépasse la V3.", status: "complete" },
+    ],
   });
   mocks.access.mockResolvedValue({
-    source: "chatgpt_plan", preferences: { model: "fixture-model" }, connection: { profileId: "fixture-plan" },
+    source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: "high" }, connection: { profileId: "fixture-plan" },
   });
   mocks.plan.mockResolvedValue(credential);
   mocks.key.mockResolvedValue({ sessionId: "key_fixture", sdp: "v=0 answer", hangup: keyHangup });
@@ -121,10 +124,13 @@ describe("assistant voice session route", () => {
       transport: { type: "webrtc", sdp: "v=0 offer" },
       session: {
         model: "gpt-live-1.1", store: false, audio: { output: { voice: "brise" } },
-        input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "Compare les versions." }] }],
+        input: [
+          { type: "message", role: "user", content: [{ type: "input_text", text: "Compare les versions." }] },
+          { type: "message", role: "assistant", content: [{ type: "output_text", text: "La V4 dépasse la V3." }] },
+        ],
         client: { data_channel: { allowed_client_events: ["response.item.create", "response.create", "session.close"] } },
         delegation: { type: "responses", responses: {
-          model: "fixture-model", tool_choice: "auto",
+          model: "fixture-model", tool_choice: "auto", reasoning: { effort: "high" },
           tools: [{ type: "function", name: "comparer_devis", strict: false, parameters: { type: "object" } }],
         } },
       },
@@ -140,7 +146,7 @@ describe("assistant voice session route", () => {
 
   it("keeps the selected personal key pinned and does not consult the plan", async () => {
     mocks.access.mockResolvedValue({
-      source: "personal_api_key", connectionVersion: 4, connectionId, preferences: { model: "fixture-model" },
+      source: "personal_api_key", connectionVersion: 4, connectionId, preferences: { model: "fixture-model", reasoningEffort: null },
     });
     const { response, body } = await open({ ...start, aiSettings: { ...settings, source: "personal_api_key", connectionId } } as typeof start);
     expect(response.status).toBe(201);
@@ -148,6 +154,18 @@ describe("assistant voice session route", () => {
     expect(mocks.key).toHaveBeenCalledWith(owner, expect.objectContaining({ expectedVersion: 4, expectedConnectionId: connectionId }));
     expect(mocks.plan).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
+    expect(mocks.key.mock.calls[0]?.[1]?.session.delegation.responses).not.toHaveProperty("reasoning");
+  });
+
+  it("refuses the unsupported maximal reasoning effort before opening a billed session", async () => {
+    mocks.access.mockResolvedValue({
+      source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: "max" }, connection: {},
+    });
+    const { response, body } = await open();
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("ASSISTANT_VOICE_EFFORT_UNAVAILABLE");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(mocks.key).not.toHaveBeenCalled();
   });
 
   it("shows the plan refusal without switching sources or exposing provider error text", async () => {

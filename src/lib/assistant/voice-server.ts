@@ -123,6 +123,11 @@ export async function startAssistantVoice(input: z.infer<typeof voiceStartSchema
   try {
     const prepared = await prepareVoiceScope(input.scope, member, true);
     const access = await resolveAssistantAccess(owner, input.aiSettings);
+    const { model, reasoningEffort } = access.preferences;
+    if (reasoningEffort === "max") {
+      throw conflict("GPT-Live ne prend pas en charge l’effort de raisonnement maximal. Choisissez un autre effort dans Accès IA.",
+        undefined, "ASSISTANT_VOICE_EFFORT_UNAVAILABLE");
+    }
     const history = prepared.messages
       ? prepared.messages.filter((message) => message.status !== "failed" && message.content.trim())
         .slice(-ASSISTANT_HISTORY_LIMIT)
@@ -133,7 +138,9 @@ export async function startAssistantVoice(input: z.infer<typeof voiceStartSchema
       audio: { output: { voice: "brise" } },
       instructions: FRONTEND_INSTRUCTIONS,
       input: history.map(({ role, content }) => ({
-        type: "message", role, content: [{ type: "input_text", text: content.slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }],
+        type: "message", role, content: [{
+          type: role === "assistant" ? "output_text" : "input_text", text: content.slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT),
+        }],
       })),
       client: { data_channel: {
         allowed_client_events: ["response.item.create", "response.create", "session.close"],
@@ -145,11 +152,12 @@ export async function startAssistantVoice(input: z.infer<typeof voiceStartSchema
         ],
       } },
       delegation: { type: "responses", responses: {
-        model: access.preferences.model,
+        model,
+        ...(reasoningEffort === null ? {} : { reasoning: { effort: reasoningEffort } }),
         instructions: prepared.instructions + "\n" + BACKEND_INSTRUCTIONS,
         tool_choice: "auto",
         parallel_tool_calls: false,
-        max_output_tokens: 1024,
+        max_output_tokens: 4096,
         tools: prepared.tools.map(({ name, description, input }) => ({
           type: "function", name,
           description: name === "lire_piece" ? description + " Les pages et le texte arrivent dans le résultat de cet outil." : description,
