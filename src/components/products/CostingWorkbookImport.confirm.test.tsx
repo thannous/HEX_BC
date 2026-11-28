@@ -71,7 +71,7 @@ const stoppedAfter = (created: CostingWorkbookImportReport) => respond(409, { ok
 } });
 const STOPPED = "L’import s’est arrêté : 1 brouillons créés sur 2. Relancez l’import du même classeur : il ne crée que les articles qui manquent encore au catalogue.";
 const NO_ANSWER = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
-const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Recalculer l’aperçu » compare à nouveau le classeur au catalogue.";
+const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Actualiser l’aperçu » compare à nouveau le classeur au catalogue.";
 const NOT_DONE = "L’import n’a pas abouti. Réessayez dans un instant.";
 /** The server's refusal of a first block of drafts (a check of the database): nothing was written. */
 const FIRST_BLOCK_REFUSED = { code: "BAD_REQUEST", message: "Impossible de créer les articles du classeur." };
@@ -180,7 +180,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect((await within(importPage()).findByRole("alert")).textContent).toBe(sentence);
     // The preview is still computed again before another confirmation.
     expect(screen.queryByRole("button", { name: "Importer 2 articles en brouillon" })).not.toBeInTheDocument();
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
     expect(await screen.findByRole("button", { name: "Importer 2 articles en brouillon" })).toBeEnabled();
   });
 
@@ -196,7 +196,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect((await within(importPage()).findByRole("alert")).textContent).toBe(FIRST_BLOCK_REFUSED.message);
     expect(within(importPage()).getByRole("region", { name: "Aperçu de l’import" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importer 2 articles en brouillon" })).toBeEnabled();
-    expect(within(importPage()).queryByRole("button", { name: "Recalculer l’aperçu" })).not.toBeInTheDocument();
+    expect(within(importPage()).queryByText(/peut-être été enregistré/)).not.toBeInTheDocument();
     expect(props.onImported).not.toHaveBeenCalled();
     expect(props.onImportRecorded).not.toHaveBeenCalled();
     expect(imports().map((body) => body.confirm)).toEqual([false, true]);
@@ -243,7 +243,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect(props.onImported).toHaveBeenCalledTimes(1);
     expect(props.onImportRecorded).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
 
     expect(await within(importPage()).findByText("Aucun nouvel article en brouillon")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importer 0 article en brouillon" })).toBeDisabled();
@@ -273,7 +273,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect(within(importPage()).getByText(STOPPED)).toBeInTheDocument();
     expect(validations()).toEqual([{ action: "validate", import_batch_id: FIRST_IMPORT }]);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
     await importAndValidate(user, 1);
 
     expect(await within(importPage()).findByText("Import terminé : 1 brouillon créé.")).toBeInTheDocument();
@@ -306,7 +306,7 @@ describe("CostingWorkbookImport, confirmation", () => {
 
     expect(await within(importPage()).findByText(named)).toBeInTheDocument();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
     await within(importPage()).findByRole("button", { name: "Importer et valider l’article affiché" });
     expect(within(importPage()).getByText(named)).toBeInTheDocument();
   });
@@ -414,7 +414,7 @@ describe("CostingWorkbookImport, confirmation", () => {
     expect(validations()).toEqual([]);
     expect(props.onImportRecorded).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
     expect(await within(importPage()).findByText("Aucun nouvel article en brouillon")).toBeInTheDocument();
     expect(within(importPage()).getByText(named)).toBeInTheDocument();
   });

@@ -1006,6 +1006,21 @@ armyTest(
     expect(await readItems()).toEqual(before);
     expect(await cataloguePage(browser, newRef, "draft")).toEqual([]);
 
+    // The recap of the references says what the tab says, in its units: cells to examine, the article they wait
+    // for, one group of codes to settle as the menu counts it, the price sources; none of them imported.
+    await importPage.getByRole("button", "Importer 1 référence", { exact: true }).tap();
+    const referencesRecap = screen.getByRole("alertdialog", "Importer 1 référence fournisseur ?", { exact: true });
+    const recapLines = await referencesRecap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents();
+    expect(recapLines).toEqual(expect.arrayContaining([
+      "33 références à examiner, non importées",
+      "1 référence attend 1 article à créer, non importée",
+      "3 sources de prix, non importées",
+    ]));
+    expect(recapLines.filter((line) => /^Codes fournisseur à départager : 1 \(\d+ références non importées\)$/.test(line))).toHaveLength(1);
+    expect(recapLines.some((line) => /importée une fois|en double dans le classeur/.test(line))).toBe(false);
+    await referencesRecap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
+    await expect(referencesRecap).toBeHidden();
+
     await confirmImport(screen, importPage, "Importer 1 référence");
     await expect(importPage.getByText("1 référence importée, à vérifier.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await articlesMode.tap();

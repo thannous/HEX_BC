@@ -68,8 +68,8 @@ const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputEleme
 
 function renderImport() {
   const props = { catalogueHref: "/dashboard/products", draftsHref: "/dashboard/products?catalogue_status=draft", onImported: vi.fn() };
-  render(<CostingWorkbookImport {...props} />);
-  return props;
+  const view = render(<CostingWorkbookImport {...props} />);
+  return { ...props, rerender: (visible: boolean) => view.rerender(<CostingWorkbookImport {...props} visible={visible} />) };
 }
 
 async function preview(user: ReturnType<typeof userEvent.setup>) {
@@ -225,9 +225,9 @@ describe("CostingWorkbookImport, what will be imported", () => {
     expect(sent).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
   });
 
-  it("shows the preview of the file when the columns dialog is closed without a choice (3)", async () => {
+  it("shows the preview of the file when the columns dialog is closed without a choice, and does not ask again (3)", async () => {
     const user = userEvent.setup();
-    answers = [() => success(report())];
+    answers = [() => success(report()), () => success(report())];
     renderImport();
     await user.upload(fileInput(), workbook());
 
@@ -237,8 +237,38 @@ describe("CostingWorkbookImport, what will be imported", () => {
     const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
     expect(page.getByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
     expect(screen.getByText("tarif-fictif.xlsx · 3 lignes lues dans l’onglet « All_data »")).toBeVisible();
-    // Nothing was saved: the default display is kept.
-    expect(window.localStorage.getItem(PREFERENCES_KEY)).toBeNull();
+    // The default display is kept, and saved: the dialog is offered once, not with every workbook.
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Changer de fichier Excel" }));
+    await user.upload(fileInput(), workbook());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(screen.queryByRole("dialog", { name: "Colonnes à afficher" })).not.toBeInTheDocument();
+  });
+
+  it("saves the default display when the columns dialog is closed with Escape (3)", async () => {
+    const user = userEvent.setup();
+    answers = [() => success(report())];
+    renderImport();
+    await user.upload(fileInput(), workbook());
+    await screen.findByRole("dialog", { name: "Colonnes à afficher" });
+
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).not.toBeNull();
+  });
+
+  it("closes the recap when the page is hidden, and does not reopen it on return (1)", async () => {
+    const user = userEvent.setup();
+    answers = [() => success(report())];
+    const { rerender } = renderImport();
+    await preview(user);
+    await openRecap(user);
+
+    rerender(false);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    rerender(true);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("keeps a header mapping when the columns dialog is closed without a choice (3)", async () => {
@@ -266,6 +296,8 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
 
     expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer le classeur de chiffrage.")).toBeVisible();
+    // The invitation to choose a file is not said to whom the import is refused.
+    expect(within(importPage()).queryByText(/^Choisissez votre classeur d’articles/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fichier Excel")).not.toBeInTheDocument();
   });
@@ -290,6 +322,9 @@ describe("CostingWorkbookImport, what will be imported", () => {
     const page = await preview(user);
 
     expect(page.getByRole("button", { name: "Sans remarque · 2" })).toBeVisible();
+    expect(page.getByRole("combobox", { name: "Code famille du classeur" }))
+      .toHaveTextContent("I4L · 2 · 2 sans remarque · 0 à examiner");
+    expect(page.getByRole("combobox", { name: "Code famille du classeur" })).not.toHaveTextContent(/prêts/);
     expect(page.queryByRole("button", { name: /Prêts à valider/ })).not.toBeInTheDocument();
     expect(page.queryByRole("button", { name: /Importer et valider/ })).not.toBeInTheDocument();
   });

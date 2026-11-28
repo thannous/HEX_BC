@@ -622,8 +622,23 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   );
 }
 
+/**
+ * The counts the tab shows, in its own units, for the recap said before the import (lot 4a): cells to examine
+ * and those ignored, references waiting and the articles they wait for, groups of codes to settle and their
+ * cells, price sources. None of them is imported.
+ */
+export type SupplierReviewSummary = {
+  toExamine: number;
+  ignored: number;
+  waiting: number;
+  articlesToCreate: number;
+  conflictGroups: number;
+  conflictCells: number;
+  priceSources: number;
+};
+
 export function SupplierReferenceReview({
-  report, rows, originalRows, review, onReviewChange, dismissed, onDismiss, onShowDrafts, onCatalogueChange,
+  report, rows, originalRows, review, onReviewChange, dismissed, onDismiss, onShowDrafts, onCatalogueChange, onSummaryChange,
 }: Readonly<{
   report: CostingWorkbookSupplierReferenceReport;
   rows: CostingWorkbookRows;
@@ -636,6 +651,7 @@ export function SupplierReferenceReview({
   /** The articles these references wait for are created by the draft import: shows it. */
   onShowDrafts: () => void;
   onCatalogueChange: CatalogueChange;
+  onSummaryChange?: (summary: SupplierReviewSummary | null) => void;
 }>) {
   const { applyEdits, busy } = useWorkbookEditor();
   const { requestOptions } = useWorkbookAssistant();
@@ -714,6 +730,16 @@ export function SupplierReferenceReview({
   const examinable = report.for_decision.filter((entry) => !OWN_VIEW_REASONS.has(entry.reason));
   const dismissedCount = examinable.filter((entry) => dismissed.has(decisionCellKey(entry))).length;
   const decisions = showDismissed ? examinable : examinable.filter((entry) => !dismissed.has(decisionCellKey(entry)));
+  const conflictCells = report.for_decision.filter((entry) => entry.reason === "conflicting_workbook_references").length;
+  const summary: SupplierReviewSummary = {
+    toExamine: examinable.length - dismissedCount, ignored: dismissedCount, waiting: toCreate.length,
+    articlesToCreate: articlesToCreate.length, conflictGroups: conflicts.length, conflictCells, priceSources: priceSources.length,
+  };
+  const summaryKey = JSON.stringify(summary);
+  useEffect(() => {
+    onSummaryChange?.(JSON.parse(summaryKey) as SupplierReviewSummary);
+  }, [onSummaryChange, summaryKey]);
+  useEffect(() => () => onSummaryChange?.(null), [onSummaryChange]);
 
   const countsByReason = new Map<SupplierDecisionReason, number>();
   for (const { reason } of decisions) countsByReason.set(reason, (countsByReason.get(reason) ?? 0) + 1);

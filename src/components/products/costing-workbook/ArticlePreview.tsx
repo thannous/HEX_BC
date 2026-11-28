@@ -83,6 +83,8 @@ type ProposedArticle = { row: number; article: CostingWorkbookArticle; findings:
 export type ArticlePreviewSummary = {
   toExamine: number;
   duplicates: { found: number; searched: number } | null;
+  /** Proposed drafts a search flagged as possible duplicates and still flagged, the search being dropped since. */
+  flaggedDuplicates: number;
   shown: number | null;
 };
 
@@ -290,20 +292,25 @@ export function ArticlePreview({
   const shownCount = filterActive ? proposed.length : null;
   const duplicatesFound = duplicates ? duplicates.found.length : null;
   const duplicatesSearched = duplicates ? duplicates.searched : null;
+  const flaggedDuplicates = proposedAll.filter(({ row }) => knownDuplicateRows.has(row)).length;
   useEffect(() => {
     onSummaryChange?.({
       toExamine: toExamineAll,
       duplicates: duplicatesFound === null || duplicatesSearched === null ? null : { found: duplicatesFound, searched: duplicatesSearched },
+      flaggedDuplicates,
       shown: shownCount,
     });
-  }, [onSummaryChange, toExamineAll, duplicatesFound, duplicatesSearched, shownCount]);
+  }, [onSummaryChange, toExamineAll, duplicatesFound, duplicatesSearched, flaggedDuplicates, shownCount]);
   useEffect(() => () => onSummaryChange?.(null), [onSummaryChange]);
 
   const mainViews: ReviewChoice[] = [{ id: "proposed", label: "Articles proposés", count: newArticles }];
   if (families.length > 0) mainViews.push({ id: "supply-types", label: "Familles", count: unclassified, tone: "warning" });
   mainViews.push({ id: "columns", label: "Colonnes du classeur", count: columnWarnings.length, tone: "warning" });
   const checkViews: ReviewChoice[] = [];
-  if (proposedAll.length > 0) checkViews.push({ id: "duplicates", label: "Doublons possibles", count: duplicates?.found.length, pending: "non cherchés", tone: "warning" });
+  if (proposedAll.length > 0) checkViews.push({
+    id: "duplicates", label: "Doublons possibles", count: duplicates?.found.length, tone: "warning",
+    pending: flaggedDuplicates > 0 ? `${formatCount(flaggedDuplicates)} ${plural(flaggedDuplicates, "signalé", "signalés")}` : "non cherchés",
+  });
   if (differences.length > 0) checkViews.push({ id: "differences", label: "Écarts avec le catalogue", count: differences.length });
   if (report.issue_count > 0) checkViews.push({ id: "issues", label: "Remarques sur le classeur", count: report.issue_count });
   const active = [...mainViews, ...checkViews].some(({ id }) => id === review.view) ? review.view : "proposed";
@@ -404,7 +411,7 @@ export function ArticlePreview({
                       {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
                       {families.map(([key, group]) => (
                         <option key={key} value={key}>
-                          {`${group.family ?? SUPPLY_KIND_LABELS[[...group.kinds][0]]} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} prêts · ${formatCount(group.rows.length - group.ready)} à examiner`}
+                          {`${group.family ?? SUPPLY_KIND_LABELS[[...group.kinds][0]]} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
                         </option>
                       ))}
                     </NativeSelect>

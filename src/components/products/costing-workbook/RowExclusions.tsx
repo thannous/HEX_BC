@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import { ArrowUpIcon, ChevronDownIcon, Loader2Icon, Settings2Icon, SparklesIcon } from "lucide-react";
 
 import { AssistantAiSettingsMenu, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -52,6 +55,9 @@ type Proposal = {
   message: string;
 };
 const BATCH_SIZE = COSTING_WORKBOOK_SUGGESTION_LIMITS.rowExclusions;
+/** Above this many requests, an analysis is long and, with a personal key, paid: the office confirms it first. */
+const LONG_ANALYSIS_REQUESTS = 10;
+const INTERRUPTED = "L’analyse a été interrompue parce que le classeur a changé. Relancez-la.";
 
 function batchesOf(rows: CostingWorkbookRows, headerRow: number | null): number[][] {
   if (headerRow === null) return [];
@@ -93,7 +99,11 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [confirmLong, setConfirmLong] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  const scopeSelect = useRef<HTMLSelectElement>(null);
+  const launching = useRef(false);
   const criterionInput = useRef<HTMLTextAreaElement>(null);
   const resultTrigger = useRef<HTMLButtonElement>(null);
   const headerRow = inspection.missingRequired.length === 0 ? inspection.headerRow : null;
@@ -123,7 +133,12 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   const currentPage = boundedPage(page, proposed.length);
   const start = currentPage * DECISIONS_PER_PAGE;
 
-  useEffect(() => () => pending.current?.abort(), [rows]);
+  // A correction or a row set aside changes the sheet: an analysis of the old one stops, and says so.
+  useEffect(() => () => {
+    if (!pending.current) return;
+    pending.current.abort();
+    setInterrupted(true);
+  }, [rows]);
 
   const resetProposal = useCallback(() => {
     setProposal(null);
@@ -133,6 +148,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
 
   const changeCriterion = useCallback((value: string) => {
     setCriterion(value);
+    setInterrupted(false);
     resetProposal();
   }, [resetProposal]);
 
@@ -172,6 +188,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
     if (!provider) return;
     const releaseSettings = lockSettings();
     if (!releaseSettings) return;
+    setInterrupted(false);
     const controller = new AbortController();
     const session = sharedAi ? { ...sharedAi.owner, ...(keyConnectionId ? { keyConnectionId } : {}) } : undefined;
     pending.current = controller;
@@ -238,14 +255,23 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
     }
   }, [visible, workbookActive]);
 
+  const longAnalysis = !useReliabilityFilter && requests.length > LONG_ANALYSIS_REQUESTS;
+  const ceiling = provider === "personal_api_key" ? formatUsdCeiling(requests.length * AI_REQUEST_CEILINGS_NANO_USD.shortQuestion) : null;
+  function submit() {
+    if (!canAnalyse || pending.current) return;
+    if (longAnalysis) {
+      launching.current = false;
+      setConfirmLong(true);
+    } else void analyse();
+  }
+
   let scopeHelp = "L’IA applique la consigne à chaque ligne à partir d’un extrait de ses cellules.";
   if (headerRow === null) scopeHelp = "Associez les colonnes requises pour analyser les lignes.";
   else if (total === 0) scopeHelp = "Aucune ligne à analyser.";
   else if (useReliabilityFilter) scopeHelp = "Filtre direct sur la fiabilité dans le fichier Excel d’origine.";
   else if (sourceOptions && !provider) scopeHelp = "Choisissez une source dans Réglages IA pour analyser les lignes.";
   else if (!payerReady) scopeHelp = "Actualisez les sources IA pour vérifier la clé avant de lancer l’analyse.";
-  else if (provider === "personal_api_key") {
-    const ceiling = formatUsdCeiling(requests.length * AI_REQUEST_CEILINGS_NANO_USD.shortQuestion);
+  else if (ceiling) {
     scopeHelp = requests.length === 1 ? `${ceiling} au plus pour cette demande.`
       : `Jusqu’à ${formatCount(requests.length)} demandes et ${ceiling} au total.`;
   } else if (requests.length > 1) scopeHelp = `Jusqu’à ${formatCount(requests.length)} demandes successives.`;
@@ -253,7 +279,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   const composer = (
     <form aria-label="Assistant du classeur"
           className="pointer-events-auto mx-auto max-w-5xl rounded-[1.5rem] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) p-2 text-(--workbook-composer-text) shadow-xl focus-within:border-(--workbook-composer-muted) sm:rounded-[1.75rem] sm:p-3"
-          onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
+          onSubmit={(event) => { event.preventDefault(); submit(); }}>
           <FieldLabel htmlFor={`${id}-criterion`} className="sr-only">Quelles lignes souhaitez-vous écarter de l’import ?</FieldLabel>
           <Textarea ref={criterionInput} id={`${id}-criterion`} aria-describedby={`${id}-criterion-help`}
             value={criterion} maxLength={COSTING_WORKBOOK_ROW_CRITERION_MAX_LENGTH}
@@ -267,11 +293,12 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
                 event.currentTarget.form?.requestSubmit();
               }
             }} />
+          {interrupted && !loading ? <p role="status" className="px-3 pb-2 text-sm text-(--workbook-composer-text) sm:px-4">{INTERRUPTED}</p> : null}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-1 sm:px-2">
             {batches.length > 1 ? (
               <label className="flex max-w-full items-center gap-1.5 text-xs font-medium">
                 Analyse :
-                <NativeSelect size="sm"
+                <NativeSelect ref={scopeSelect} size="sm"
                   wrapperClassName="w-auto max-w-full [&>svg]:text-(--workbook-composer-muted)"
                   className="rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) [color-scheme:dark] hover:border-(--workbook-composer-muted) focus-visible:border-(--workbook-composer-muted) focus-visible:ring-0 disabled:bg-(--workbook-composer-control)"
                   value={activeScope} disabled={loading}
@@ -285,7 +312,8 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
             ) : batches.length === 1 ? (
               <p className="text-xs font-medium">{`Analyse : ${wholeSheet}`}</p>
             ) : null}
-            <p id={`${id}-criterion-help`} className="min-w-32 flex-1 text-xs leading-snug text-(--workbook-composer-muted)">
+            {/* What the scope will use, in plain text next to the send button. */}
+            <p id={`${id}-criterion-help`} className="min-w-32 flex-1 text-sm leading-snug text-(--workbook-composer-text)">
               {scopeHelp}
             </p>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -352,6 +380,26 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
     </form>
   );
   return (
+    <>
+    <AlertDialog open={visible && confirmLong} onOpenChange={setConfirmLong}>
+      {/* « Réduire l'analyse » returns to the scope; a launched analysis keeps the focus where the office sent it. */}
+      <AlertDialogContent finalFocus={() => (launching.current ? true : scopeSelect.current ?? true)}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Analyser tout l’onglet ?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {`${formatCount(total)} ${plural(total, "ligne", "lignes")}, en ${formatCount(requests.length)} demandes successives${ceiling ? `, ${ceiling} au plus` : ""}.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Réduire l’analyse</AlertDialogCancel>
+          <Button disabled={!canAnalyse} onClick={() => {
+            launching.current = true;
+            setConfirmLong(false);
+            void analyse();
+          }}>Lancer l’analyse</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <Dialog open={visible && open} onOpenChange={setOpen}>
       {dock ? (dock.workbookControls ? createPortal(composer, dock.workbookControls) : null) : (
         <div className="pointer-events-none sticky bottom-0 z-20 mt-4 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -421,5 +469,6 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
         </div>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

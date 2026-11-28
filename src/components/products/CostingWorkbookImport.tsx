@@ -66,7 +66,7 @@ import { RowExclusions } from "./costing-workbook/RowExclusions";
 import {
   boundedPage, DECISIONS_PER_PAGE, formatCount, PAGE_ONLY_WORK, plural, ReviewPager, WorkbookEditorProvider, type WorkbookReview,
 } from "./costing-workbook/shared";
-import { SupplierReferenceReview } from "./costing-workbook/SupplierReferenceReview";
+import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
 
 /**
@@ -94,7 +94,7 @@ const CORRECTIONS_INPUT_ID = "costing-workbook-corrections-file";
 
 const NETWORK_FAILURE = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
 /** After a confirmation whose answer never came or cannot be read: the write may have happened all the same. */
-const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Recalculer l’aperçu » compare à nouveau le classeur au catalogue.";
+const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Actualiser l’aperçu » compare à nouveau le classeur au catalogue.";
 /** The hour the recent imports show for an import, to name one started here. */
 const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
@@ -236,6 +236,7 @@ export function CostingWorkbookImport({
   const [columnChoice, setColumnChoice] = useState<PendingColumnChoice | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
   const [articleSummary, setArticleSummary] = useState<ArticlePreviewSummary | null>(null);
+  const [supplierSummary, setSupplierSummary] = useState<SupplierReviewSummary | null>(null);
   const layoutWorkbook = useRef<CostingWorkbookRows | null>(null);
   const [previews, setPreviews] = useState<Partial<Record<Mode, Report>>>({});
   const [results, setResults] = useState<Partial<Record<Mode, Report>>>({});
@@ -248,7 +249,6 @@ export function CostingWorkbookImport({
   const [notice, setNotice] = useState<string | null>(null);
   const [skippedCorrections, setSkippedCorrections] = useState<SkippedCorrection[]>([]);
   const [rejectedWorkbookEdits, setRejectedWorkbookEdits] = useState<RejectedWorkbookEdit[]>([]);
-  const [canRetry, setCanRetry] = useState(false);
   const fileNameRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const correctionsInputRef = useRef<HTMLInputElement>(null);
@@ -310,6 +310,9 @@ export function CostingWorkbookImport({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [warnBeforeLeaving]);
+
+  // The recap belongs to the page shown: hidden with it, it does not come back on return.
+  useEffect(() => { if (!visible) setRecapOpen(false); }, [visible]);
 
   const isBusy = phase !== "idle";
   const editorDirty = dirtyEditors.size > 0;
@@ -387,7 +390,6 @@ export function CostingWorkbookImport({
     const expected = revisionRef.current;
     setPhase("previewing");
     setError(null);
-    setCanRetry(false);
     const outcome = await send(targetMode, currentRows, false, { supplyTypes: choices, supplyTypeRows: rowChoices });
     if (!isCurrentRevision(expected) || (!outcome.ok && outcome.aborted)) return;
     setPhase("idle");
@@ -398,7 +400,6 @@ export function CostingWorkbookImport({
       setPreviews((previous) => ({ ...previous, [targetMode]: undefined }));
       if (outcome.code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN) forgetSupplyTypes();
       setError(outcome.message);
-      setCanRetry(outcome.retry);
     }
   }
 
@@ -428,7 +429,6 @@ export function CostingWorkbookImport({
       setMode(choice);
       if (!rows) return;
       setError(null);
-      setCanRetry(false);
       if (!previews[choice] && !results[choice]) void runPreview(choice, rows);
       else setPhase("idle");
     }
@@ -708,7 +708,6 @@ export function CostingWorkbookImport({
     setError(null);
     setNotice(null);
     setSkippedCorrections([]);
-    setCanRetry(false);
     // A write can change the catalogue that the other mode's preview was based on.
     setPreviews({ [mode]: preview });
     const startedImport = `l’import « ${fileNameRef.current ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
@@ -769,13 +768,12 @@ export function CostingWorkbookImport({
       // The catalogue may have changed, or the response may have been lost after a successful write: the preview
       // of before no longer says what is left to import.
       setPreviews({});
-      setCanRetry(true);
       if (!supplierMode) await refreshCatalogue();
     }
   }
 
   const recap = !preview || (result && supplierMode) ? null : supplierReport && supplierMode
-    ? supplierImportRecap({ report: supplierReport, excludedRows: excludedRows.size, corrections: journal.length })
+    ? supplierImportRecap({ report: supplierReport, excludedRows: excludedRows.size, corrections: journal.length, summary: supplierSummary })
     : articlePreview && !supplierMode
       ? articleImportRecap({
         articles: toImport, withoutFamily: articlePreview.without_supply_type, excludedRows: excludedRows.size,
@@ -791,9 +789,10 @@ export function CostingWorkbookImport({
     <section aria-labelledby="costing-workbook-title" className="w-full min-w-0">
       <PageHeader
         title={<span id="costing-workbook-title">Importer le classeur de chiffrage</span>}
-        description={`Choisissez votre classeur d’articles (.xlsx ou .xlsm, ${formatCount(COSTING_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024))} Mo au plus). `
+        // Said only to whom may import: the others read the alert below, not an invitation.
+        description={canImport ? `Choisissez votre classeur d’articles (.xlsx ou .xlsm, ${formatCount(COSTING_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024))} Mo au plus). `
           + "L’import crée des articles en brouillon ; les articles déjà au catalogue ne sont pas modifiés. "
-          + "Les références fournisseur se reprennent ensuite, dans le second onglet."}
+          + "Les références fournisseur se reprennent ensuite, dans le second onglet." : undefined}
         breadcrumbs={[
           { label: "Référentiel", href: phase === "importing" ? undefined : "/dashboard/referentiel" },
           { label: "Produits", href: phase === "importing" ? undefined : catalogueHref },
@@ -906,8 +905,7 @@ export function CostingWorkbookImport({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="status" className="text-sm text-muted-foreground">
                 <span>{`${formatCount(excludedRows.size)} ${plural(excludedRows.size, "ligne écartée de l’import", "lignes écartées de l’import")}`}</span>
-                {". "}
-                <span>{PAGE_ONLY_WORK}</span>
+                {journal.length > 0 ? "." : <>{". "}<span>{PAGE_ONLY_WORK}</span></>}
               </p>
               <Button size="xs" variant="outline" disabled={isBusy || editorDirty} onClick={() => updateRowExclusions(null)}>
                 Réintégrer les lignes écartées
@@ -944,14 +942,6 @@ export function CostingWorkbookImport({
 
           <SkippedCorrections entries={skippedCorrections} />
           <RejectedWorkbookEdits entries={rejectedWorkbookEdits} exportable />
-
-          {canRetry && rows && !preview && phase === "idle" ? (
-            <div>
-              <Button variant="secondary" size="md" onClick={() => void runPreview(mode, rows)}>
-                Recalculer l’aperçu
-              </Button>
-            </div>
-          ) : null}
 
           {articleResult ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -1032,6 +1022,7 @@ export function CostingWorkbookImport({
                   })}
                   onShowDrafts={() => changeMode("articles")}
                   onCatalogueChange={changeCatalogue}
+                  onSummaryChange={setSupplierSummary}
                 />
               ) : null}
             </TabsContent>
@@ -1049,7 +1040,12 @@ export function CostingWorkbookImport({
       {visible && columnChoice ? (
         <WorkbookPreviewColumnDialog fileName={columnChoice.fileName} rows={columnChoice.rows}
           inspection={columnChoice.inspection} preferences={columnPreferences}
-          onCancel={() => { setColumnChoice(null); columnChoice.showPreview(); }}
+          onCancel={() => {
+            // Closed without a choice: the default display is kept and saved, so the dialog is offered once.
+            setColumnPreferences(columnPreferences);
+            setColumnChoice(null);
+            columnChoice.showPreview();
+          }}
           onConfirm={(next) => { setColumnPreferences(next); setColumnChoice(null); columnChoice.showPreview(); }} />
       ) : null}
       <ImportRecapDialog recap={recap} open={visible && recapOpen} disabled={isBusy || editorDirty || toImport === 0}

@@ -8,6 +8,7 @@ import type { CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/cos
 
 import { importArticlesLabel, type ArticlePreviewSummary } from "./ArticlePreview";
 import { formatCount, plural } from "./shared";
+import type { SupplierReviewSummary } from "./SupplierReferenceReview";
 
 /**
  * What the main import of either tab will do, said before it is sent (lot 4a): every count comes from the
@@ -27,6 +28,7 @@ export type ImportRecap = {
 
 const count = (value: number, one: string, many: string) => `${formatCount(value)} ${plural(value, one, many)}`;
 const UNDO = "Vous pourrez annuler cet import depuis « Imports récents ».";
+const notImported = (value: number) => `non ${plural(value, "importée", "importées")}`;
 
 export function articleImportRecap({ articles, withoutFamily, excludedRows, corrections, summary }: Readonly<{
   /** The drafts the import creates: the preview's count, the one on the button. */
@@ -43,7 +45,11 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, corr
   if (excludedRows > 0) lines.push(count(excludedRows, "ligne écartée", "lignes écartées"));
   if (corrections > 0) lines.push(count(corrections, "correction appliquée", "corrections appliquées"));
   const duplicates = summary?.duplicates;
-  if (!duplicates) {
+  const flagged = summary?.flaggedDuplicates ?? 0;
+  if (!duplicates && flagged > 0) {
+    // A correction made after the search (« C'est cet article » is one) drops it; the drafts it flagged stay so.
+    lines.push(`Doublons possibles : ${count(flagged, "signalé", "signalés")}, recherche à relancer`);
+  } else if (!duplicates) {
     lines.push("Doublons possibles : non cherchés");
   } else {
     const found = duplicates.found === 0 ? "aucun trouvé" : formatCount(duplicates.found);
@@ -62,28 +68,46 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, corr
   };
 }
 
-export function supplierImportRecap({ report, excludedRows, corrections }: Readonly<{
+/**
+ * The references recap, in the units of the tab (`summary`, what the tab shows): cells to examine and those
+ * ignored, references and the articles they wait for, groups of codes as the menu counts them. Without it (the
+ * tab not drawn yet), the report's cells, each unit named.
+ */
+export function supplierImportRecap({ report, excludedRows, corrections, summary }: Readonly<{
   report: CostingWorkbookSupplierReferenceReport;
   excludedRows: number;
   corrections: number;
+  summary: SupplierReviewSummary | null;
 }>): ImportRecap {
   const references = report.to_import;
-  const byReason = { toCreate: 0, conflicts: 0, prices: 0, other: 0 };
+  const cells = { toExamine: 0, waiting: 0, conflictCells: 0, priceSources: 0 };
   for (const { reason } of report.for_decision) {
-    if (reason === "article_to_create") byReason.toCreate += 1;
-    else if (reason === "conflicting_workbook_references") byReason.conflicts += 1;
-    else if (reason === "price_source_reference") byReason.prices += 1;
-    else byReason.other += 1;
+    if (reason === "article_to_create") cells.waiting += 1;
+    else if (reason === "conflicting_workbook_references") cells.conflictCells += 1;
+    else if (reason === "price_source_reference") cells.priceSources += 1;
+    else cells.toExamine += 1;
   }
+  const { toExamine, ignored, waiting, conflictCells, priceSources } = summary ?? { ...cells, ignored: 0 };
   const lines: string[] = [];
-  if (byReason.other > 0) lines.push(`${count(byReason.other, "référence", "références")} à examiner, non ${plural(byReason.other, "importée", "importées")}`);
-  if (byReason.toCreate > 0) {
-    lines.push(`${count(byReason.toCreate, "référence", "références")} en attente de ${plural(byReason.toCreate, "son article", "leurs articles")} en brouillon`);
+  if (toExamine > 0 || ignored > 0) {
+    const parts = [
+      ...(toExamine > 0 ? [`${count(toExamine, "référence", "références")} à examiner`] : []),
+      ...(ignored > 0 ? [toExamine > 0 ? count(ignored, "ignorée", "ignorées") : count(ignored, "référence ignorée", "références ignorées")] : []),
+    ];
+    lines.push(`${parts.join(", ")}, ${notImported(toExamine + ignored)}`);
   }
-  if (byReason.conflicts > 0) lines.push(`${count(byReason.conflicts, "référence", "références")} aux codes fournisseur à départager`);
-  if (byReason.prices > 0) lines.push(`${count(byReason.prices, "source de prix", "sources de prix")}, non ${plural(byReason.prices, "importée", "importées")}`);
-  if (report.already_registered > 0) lines.push(`${formatCount(report.already_registered)} déjà ${plural(report.already_registered, "enregistrée", "enregistrées")}`);
-  if (report.duplicates > 0) lines.push(`${formatCount(report.duplicates)} en double dans le classeur, ${plural(report.duplicates, "importée", "importées")} une fois`);
+  if (waiting > 0) {
+    const articles = summary ? ` ${count(summary.articlesToCreate, "article à créer", "articles à créer")}` : " leurs articles à créer";
+    lines.push(`${formatCount(waiting)} ${plural(waiting, "référence attend", "références attendent")}${articles}, ${notImported(waiting)}`);
+  }
+  if (conflictCells > 0) {
+    const conflictText = `${count(conflictCells, "référence", "références")} ${notImported(conflictCells)}`;
+    lines.push(`Codes fournisseur à départager : ${summary ? `${formatCount(summary.conflictGroups)} (${conflictText})` : conflictText}`);
+  }
+  if (priceSources > 0) lines.push(`${count(priceSources, "source de prix", "sources de prix")}, ${notImported(priceSources)}`);
+  if (report.already_registered > 0) lines.push(count(report.already_registered, "référence déjà enregistrée", "références déjà enregistrées"));
+  // The tab's own words: a double is a repeated cell grouped with its pair, whether that pair is imported or not.
+  if (report.duplicates > 0) lines.push(count(report.duplicates, "doublon identique regroupé", "doublons identiques regroupés"));
   if (excludedRows > 0) lines.push(count(excludedRows, "ligne écartée", "lignes écartées"));
   if (corrections > 0) lines.push(count(corrections, "correction appliquée", "corrections appliquées"));
   return {

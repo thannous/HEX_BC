@@ -279,7 +279,7 @@ describe("CostingWorkbookImport", () => {
       "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.",
     );
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
 
     expect(await within(importPage()).findByText("1 842 nouveaux articles en brouillon")).toBeInTheDocument();
     expect(within(importPage()).queryByRole("alert")).not.toBeInTheDocument();
@@ -326,7 +326,7 @@ describe("CostingWorkbookImport", () => {
     expect(within(importPage()).queryByText("1 842 nouveaux articles en brouillon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
 
     expect(await within(importPage()).findByText("1 342 nouveaux articles en brouillon")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: `Importer ${(1342).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
@@ -351,7 +351,7 @@ describe("CostingWorkbookImport", () => {
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
     expect(props.onImported).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Recalculer l’aperçu" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
     expect(await screen.findByRole("button", { name: `Importer ${(1841).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
     expect(sentBodies().map((body) => body.confirm)).toEqual([false, true, false]);
   });

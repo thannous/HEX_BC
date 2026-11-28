@@ -387,6 +387,12 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90{Enter}");
     await waitFor(() => expect(previews()).toHaveLength(2));
+    // The journal says the Excel file is unchanged, and that the work lives in the page; that last sentence is said
+    // once, even with rows set aside next to it.
+    const journal = await screen.findByRole("region", { name: "Corrections appliquées à l’aperçu" });
+    expect(journal).toHaveTextContent("Le fichier Excel n’est pas modifié : exportez-les pour les y reporter.");
+    expect(screen.getAllByText(/ne sont gardées que tant que cette page reste ouverte/)).toHaveLength(1);
+    expect(journal).toHaveTextContent("cette page reste ouverte. Exportez les corrections avant de la quitter.");
     // The recap counts the row set aside and the correction the import sends.
     await user.click(await screen.findByRole("button", { name: "Importer 1 article en brouillon" }));
     const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
@@ -804,5 +810,55 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(screen.queryByRole("button", { name: /référence ignorée/ })).not.toBeInTheDocument();
     // Nothing was asked of the server: setting aside changes neither the sheet nor the import.
     expect(supplierPreviews()).toHaveLength(1);
+  });
+
+  it("says in the references recap what the tab says, in its units (lot 4a, B1, B3)", async () => {
+    const user = userEvent.setup();
+    const product_id = "90000000-0000-4000-8000-000000000001";
+    const supplier_id = "90000000-0000-4000-8000-000000000002";
+    const conflicting = "conflicting_workbook_references" as const;
+    // Five examinable cells would read « 3 » naively: one is ignored here. Two conflicting cells are one group on the
+    // screen; two references wait for one article. The double belongs to a pair already registered: not imported.
+    answers.suppliers = () => respond(200, { ok: true, data: supplierReport({
+      to_import: 1, already_registered: 1, duplicates: 1,
+      for_decision: [
+        { row: 2, slot: 1, reason: conflicting, product_id, supplier_id },
+        { row: 2, slot: 2, reason: conflicting, product_id, supplier_id },
+        { row: 2, slot: 3, reason: "price_source_reference" },
+        { row: 3, slot: 1, reason: "supplier_not_found" },
+        { row: 4, slot: 1, reason: "article_to_create" },
+        { row: 4, slot: 2, reason: "article_to_create" },
+        { row: 5, slot: 1, reason: "supplier_not_found" },
+        { row: 5, slot: 2, reason: "supplier_not_found" },
+      ],
+    }) });
+    renderImport();
+    const extra = ["F1_URL", "F2_nom", "F2_ref", "F2_URL", "F3_nom", "F3_ref"];
+    const rows = [
+      [...HEADERS, ...extra],
+      [...SHEET_ROWS[1], "https://example.test/products/A", "Négoce Nord", "B-2", "https://example.test/products/B", "Pt.P", "Devis n° 90210"],
+      [...SHEET_ROWS[2], null, null, null, null, null, null],
+      ["ART-NEUF", "Manchon", "Inox", "u", 3, "I4L", "Pt.P", "N-1", "Art", null, "Négoce Nord", "N-2", null, null, null],
+      ["ART-SEUL", "Bride", "Inox", "u", 6, "I4L", "Fourniseur fictif", "F-1", "Art", null, "Autre fictif", "F-2", null, null, null],
+    ];
+    await user.upload(fileInput(), costingWorkbook(rows));
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
+
+    const decisions = await screen.findByRole("table", { name: "3 références à examiner" });
+    await user.click(within(decisions).getByRole("button", { name: "Ignorer la référence de la ligne 3, fournisseur 1" }));
+    expect(await screen.findByRole("table", { name: "2 références à examiner" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Importer 1 référence" }));
+    const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 référence fournisseur ?" }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "2 références à examiner, 1 ignorée, non importées",
+      "2 références attendent 1 article à créer, non importées",
+      "Codes fournisseur à départager : 1 (2 références non importées)",
+      "1 source de prix, non importée",
+      "1 référence déjà enregistrée",
+      "1 doublon identique regroupé",
+    ]);
   });
 });
