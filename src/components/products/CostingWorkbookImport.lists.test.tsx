@@ -24,6 +24,8 @@ import { CostingWorkbookImport } from "./CostingWorkbookImport";
  *  6. (review) A column named by its own header and by a usual one (« ID » and « Réf ») is read without a word, or
  *     a price is read beside another price-like header; the office is not told which headers compete.
  *  7. (review) A password-protected workbook is refused without saying why.
+ *  8. (review) After a change of file the office cancels, « Onglet lu » reads the cancelled file; « Reprendre les
+ *     corrections » on the same list chosen again drops corrections that still hold.
  */
 
 type Cell = string | number | null;
@@ -308,5 +310,76 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
       "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
     )).toBeVisible();
     expect(sent).toEqual([]);
+  });
+
+  it("keeps reading the sheets of the file on screen when a change of file is cancelled (8)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), trades());
+    await showWorkbookPreview(user);
+    const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    // A correction, so that changing file asks first.
+    await user.click(within(table).getByRole("button", { name: "Corriger la cellule D4" }));
+    await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D4"), "ml{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(2));
+
+    await user.upload(fileInput(), listFile("autre.xlsx", { Feuil1: [["Référence", "Désignation"], ["Z-1", "Autre"]], CVC: [["Référence", "Désignation"], ["Z-2", "Autre CVC"]] }));
+    const question = await screen.findByRole("alertdialog", { name: "Changer de classeur ?" });
+    await user.click(within(question).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    const sheets = screen.getByLabelText("Onglet lu") as HTMLSelectElement;
+    expect([...sheets.options].map((option) => option.value)).toEqual(["Notes", "Plomberie", "CVC"]);
+    await user.selectOptions(sheets, "CVC");
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" })).getByRole("button", { name: "Changer d’onglet" }));
+    await showWorkbookPreview(user);
+    await waitFor(() => expect(sent).toHaveLength(3));
+    // The CVC sheet of the file on screen, not of the cancelled one.
+    expect(sent[2].rows.at(-1)).toEqual(["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]);
+    expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
+  });
+
+  it("takes over every correction of a list chosen again, its headers read at load or pointed by hand (8)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), tarif());
+    await showWorkbookPreview(user);
+    const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    await user.click(within(table).getByRole("button", { name: "Corriger la cellule D3" }));
+    await user.clear(screen.getByLabelText("Nouvelle valeur de la cellule D3"));
+    await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D3"), "13,00{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(2));
+
+    await user.upload(fileInput(), tarif());
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Reprendre les corrections" }));
+    await showWorkbookPreview(user);
+    expect(await screen.findByText("1 correction reprise, 0 écartées.")).toBeVisible();
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2].rows[2]).toEqual(["TUB-020", "Tube cuivre écroui 20x22", "ml", "13,00"]);
+
+    // A list whose reference and designation the office pointed itself.
+    const pointed = () => listFile("liste.xlsx", { Tarif: [["Article", "Nom", "Prix HT"], ["X-1", "Tube", 3], ["X-2", "Coude", 4]] });
+    await user.upload(fileInput(), pointed());
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Abandonner les corrections" }));
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Désignation"), "B · Nom");
+    await showWorkbookPreview(user);
+    // A row of headers that gave neither reference nor designation was not taken for one at load: the price too.
+    await user.click(await screen.findByRole("button", { name: "Colonnes du classeur", pressed: false }));
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Prix"), "C · Prix HT");
+    await user.click(await screen.findByRole("button", { name: "Articles proposés", pressed: false }));
+    // The table of the new list, once its preview has replaced the earlier one.
+    await user.click(await screen.findByRole("button", { name: "Corriger la cellule C2" }));
+    await user.clear(screen.getByLabelText("Nouvelle valeur de la cellule C2"));
+    await user.type(screen.getByLabelText("Nouvelle valeur de la cellule C2"), "3,50{Enter}");
+    await waitFor(() => expect(sent.at(-1)?.rows[1]).toEqual(["X-1", "Tube", "3,50"]));
+
+    const before = sent.length;
+    await user.upload(fileInput(), pointed());
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Reprendre les corrections" }));
+    await showWorkbookPreview(user);
+    expect(await screen.findByText("4 corrections reprises, 0 écartées.")).toBeVisible();
+    await waitFor(() => expect(sent.length).toBeGreaterThan(before));
+    expect(sent.at(-1)?.rows.slice(0, 2)).toEqual([["ID", "Caractéristique", "PR. FO"], ["X-1", "Tube", "3,50"]]);
   });
 });

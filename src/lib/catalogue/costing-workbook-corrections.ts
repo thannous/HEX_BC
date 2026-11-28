@@ -245,7 +245,14 @@ export type WorkbookCorrectionsRead = {
 
 const fieldKey = (value: string) => foldText(value).replace(/\s+/g, " ").trim();
 
-function verifiedCorrections(lines: readonly CorrectionLine[], rows: Rows): WorkbookCorrectionsRead {
+/**
+ * `prepare` gives the corrections the screen makes by itself once the header row is corrected (the usual headers of
+ * a list read as their columns): the other lines are checked on the rows as the reader then sees them, as they were
+ * exported. They are not returned: the screen makes them again.
+ */
+function verifiedCorrections(
+  lines: readonly CorrectionLine[], rows: Rows, prepare?: (rows: Rows) => readonly WorkbookEdit[],
+): WorkbookCorrectionsRead {
   const edits = new Map<string, WorkbookEdit>();
   const skipped: WorkbookCorrectionsRead["skipped"] = [];
   const initialHeader = inspectCostingWorkbookColumns(rows).headerRow;
@@ -270,7 +277,9 @@ function verifiedCorrections(lines: readonly CorrectionLine[], rows: Rows): Work
     else if (cell) edits.set(workbookEditKey(cell.row, cell.column), { ...cell, value: line.value });
   }
   for (const line of lines) if (line.headerLine) verify(line, rows, initialHeader);
-  const mapped = edits.size ? applyWorkbookFileEdits(rows, [...edits.values()]) : rows;
+  const corrected = edits.size ? applyWorkbookFileEdits(rows, [...edits.values()]) : rows;
+  const prepared = prepare?.(corrected) ?? [];
+  const mapped = prepared.length ? applyWorkbookFileEdits(rows, [...prepared, ...edits.values()]) : corrected;
   const { headerRow, found, column, counts, keyOf } = workbookArticleIdentity(mapped);
   const fields = new Map<number, string>(found.map(({ column: field, index }) => [index, field]));
   const identity = column === undefined ? undefined : { column, counts, fields, keyOf };
@@ -290,13 +299,13 @@ export const SKIPPED_CORRECTION_LABELS: Record<SkipReason, string> = {
   source_article: "l’unicité de l’identifiant dans le classeur d’origine n’est pas attestée. Vérifiez la ligne dans le classeur d’origine avant de reporter la correction",
 };
 
-export function reapplyWorkbookJournal(entries: readonly JournalRow[], rows: Rows) {
+export function reapplyWorkbookJournal(entries: readonly JournalRow[], rows: Rows, prepare?: (rows: Rows) => readonly WorkbookEdit[]) {
   const lines = entries.map((entry, index) => ({
     ...entry, line: index + 2, original: entry.before, field: entry.header,
     headerLine: entry.headerLine === "Oui", sourceArticleUnique: entry.sourceArticleUnique === "Oui",
     value: entry.clear === "Oui" ? null : entry.after,
   }));
-  const replay = verifiedCorrections(lines, rows);
+  const replay = verifiedCorrections(lines, rows, prepare);
   return {
     edits: replay.edits,
     skipped: replay.skipped.map((entry): RejectedWorkbookEdit => ({ ...entry, value: lines[entry.line - 2].value })),

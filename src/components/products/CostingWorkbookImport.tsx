@@ -115,6 +115,8 @@ type Mode = "articles" | "supplier-references";
 type Report = CostingWorkbookImportReport | CostingWorkbookSupplierReferenceReport;
 type Replacement = {
   rows: CostingWorkbookRows; name: string; replay?: ReturnType<typeof reapplyWorkbookJournal>;
+  /** The file the rows come from: kept to read its other sheets once it replaces the one on screen. */
+  file?: File;
   /** Another sheet of the file on screen, not another file: the question before losing work says so. */
   sheetChange?: boolean;
 };
@@ -230,7 +232,7 @@ export function CostingWorkbookImport({
   const [mode, setMode] = useState<Mode>("articles");
   const modeRef = useRef<Mode>("articles");
   const [fileName, setFileName] = useState<string | null>(null);
-  /** The file on screen, kept to read another of its sheets. */
+  /** The file on screen, kept to read another of its sheets: set only when a file replaces it, never on a cancel. */
   const fileRef = useRef<File | null>(null);
   const [recognised, setRecognised] = useState<RecognisedColumn[]>([]);
   /** Columns left to the office at load because several headers of the file could be them. */
@@ -610,20 +612,22 @@ export function CostingWorkbookImport({
     setPhase("reading");
     try {
       const next: Replacement = {
-        rows: await readCostingWorkbookFile(await file.arrayBuffer(), wanted), name: file.name, sheetChange: wanted !== undefined,
+        rows: await readCostingWorkbookFile(await file.arrayBuffer(), wanted), name: file.name, sheetChange: wanted !== undefined, file,
       };
       if (!isCurrentRevision(expected)) return;
       // A corrections file exported from here has its own button: read as a workbook, it would replace the preview.
       if (isWorkbookCorrectionsSheet(next.rows)) {
         throw new CostingWorkbookFileError("Ce fichier est un fichier de corrections, pas un classeur d’articles.");
       }
-      fileRef.current = file;
       // Corrections and exclusions are addressed by the rows of one sheet: another sheet of the file starts without
       // them, after a question. Another file may take the corrections over where they still match.
       if (next.sheetChange && (ownEdits.length > 0 || ownExclusions > 0)) {
         setReplacement(next);
       } else if (ownEdits.length > 0 && originalRows && mappedRows) {
-        setReplacement({ ...next, replay: reapplyWorkbookJournal(workbookJournalRows(journal, originalRows, mappedRows), next.rows) });
+        // Checked on the rows as the reader will see them, the usual headers of a list read as their columns, as the
+        // corrections were exported.
+        const prepare = workbookFileCostingShape(next.rows) ? undefined : (rows: CostingWorkbookRows) => workbookFileRecognisedColumns(rows).edits;
+        setReplacement({ ...next, replay: reapplyWorkbookJournal(workbookJournalRows(journal, originalRows, mappedRows), next.rows, prepare) });
       } else if (ownExclusions > 0) {
         setReplacement(next);
       } else {
@@ -691,6 +695,7 @@ export function CostingWorkbookImport({
     setFileGeneration((current) => current + 1);
     assistant.loadProviders();
     fileNameRef.current = next.name;
+    if (next.file) fileRef.current = next.file;
     sheetNameRef.current = workbookFileSheet(next.rows)?.name ?? COSTING_WORKBOOK_SHEET;
     costingShapeRef.current = workbookFileCostingShape(next.rows);
     setCostingShape(costingShapeRef.current);

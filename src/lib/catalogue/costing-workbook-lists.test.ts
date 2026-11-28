@@ -18,10 +18,12 @@ import {
   CostingWorkbookFileError,
   readCostingWorkbookFile,
   workbookFileCostingShape,
+  workbookFileOriginalRows,
   workbookFileRecognisedColumns,
   workbookFileSheet,
 } from "./costing-workbook-file";
-import { applyWorkbookEdits } from "./costing-workbook-edits";
+import { applyWorkbookEdits, workbookEditEntries, type WorkbookEdit } from "./costing-workbook-edits";
+import { reapplyWorkbookJournal, workbookJournalRows } from "./costing-workbook-corrections";
 
 /**
  * Failure modes, written before the code: an ordinary Excel list of articles, which is not the costing workbook
@@ -49,6 +51,8 @@ import { applyWorkbookEdits } from "./costing-workbook-edits";
  * 10. (review) A price is read from a usual header while another price-like header sits beside it (« Prix net HT »,
  *     « Remise », « Prix de vente »): the wrong amount may become the reference price.
  * 11. (review) A password-protected workbook or an old .xls renamed .xlsx is refused without saying why.
+ * 12. (review) « Reprendre les corrections » on the same list chosen again drops valid corrections: they are checked
+ *     against the file's headers before its usual headers are read as their columns.
  */
 
 type Cell = string | number | null;
@@ -445,5 +449,34 @@ describe("a file Excel protects or saved in the old format (11)", () => {
     await expect(readCostingWorkbookFile(cfb.buffer as ArrayBuffer)).rejects.toThrow(
       "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
     );
+  });
+});
+
+describe("corrections taken over when the same list is chosen again (12)", () => {
+  /** The journal the screen exports: the office's corrections, on the rows as the reader sees them. */
+  async function journalOf(file: ArrayBuffer, own: WorkbookEdit[]) {
+    const rows = await readCostingWorkbookFile(file);
+    const startPoint = applyWorkbookFileEdits(rows, own);
+    const renames = workbookFileRecognisedColumns(startPoint).edits;
+    const mapped = applyWorkbookFileEdits(rows, [...renames, ...own]);
+    const { headerRow } = inspectCostingWorkbookColumns(mapped);
+    const original = workbookFileOriginalRows(rows, [...renames, ...own], headerRow);
+    return workbookJournalRows(workbookEditEntries(original, own, headerRow, mapped), original, mapped);
+  }
+  const prepare = (rows: Parameters<typeof workbookFileRecognisedColumns>[0]) => workbookFileRecognisedColumns(rows).edits;
+
+  it("takes over every correction of file a, whose headers were read at load", async () => {
+    const own = [{ row: 3, column: 3, value: "13,00" }, { row: 4, column: 2, value: "u" }];
+    const entries = await journalOf(FILE_A(), own);
+    const replay = reapplyWorkbookJournal(entries, await readCostingWorkbookFile(FILE_A()), prepare);
+    expect(replay).toEqual({ edits: own, skipped: [] });
+  });
+
+  it("takes over the columns the office pointed itself and the corrections that depend on them", async () => {
+    const file = () => workbook({ Tarif: [["Article", "Nom", "Prix HT"], ["X-1", "Tube", 3], ["X-2", "Coude", 4]] });
+    const own = [{ row: 1, column: 0, value: "ID" }, { row: 1, column: 1, value: "Caractéristique" }, { row: 2, column: 2, value: "3,50" }];
+    const entries = await journalOf(file(), own);
+    const replay = reapplyWorkbookJournal(entries, await readCostingWorkbookFile(file()), prepare);
+    expect(replay).toEqual({ edits: own, skipped: [] });
   });
 });
