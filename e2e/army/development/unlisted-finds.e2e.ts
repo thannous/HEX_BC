@@ -31,6 +31,17 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
         ({ designation, page: 2, evidence: `Repère fictif V${i + 1}` }));
       await runOwnedPlanDispatch(ui,owner,project,{ itemAnswers: { [initial.id]: { finds, findsTruncated: true,
         items: { Lavabo: { quantity: 1, unit: "u", page: 1 } } } } });
+      const itemsPath = `/api/affaires/${project}/takeoff/items`;
+      // Finish the cold Next.js compiles before the page starts these reads in parallel (#707).
+      for (const pathname of [
+        `/api/takeoff/activity-center?project_id=${project}&view=tracking`,
+        `/api/takeoff/activity-center/requests?project_id=${project}&view=current`,
+        `${itemsPath}?sectionFacet=1`,
+        `${itemsPath}/finds`,
+      ]) {
+        const { status } = await apiRequest(ui.browser, "GET", pathname);
+        expect(status).toBe(200);
+      }
       const address = `/dashboard/affaires/${project}/takeoff?postes=liste`;
       const open = async () => { await ui.app.open(address); await waitForHydration(ui.browser); };
       await open();
@@ -97,6 +108,12 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
       await expect(ui.screen.getByText("Liste enregistrée · révision 3 · 6 postes", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
+      // Compile the preview route without submitting the request the click is meant to exercise (#707).
+      const previewStatus = await ui.browser.evaluate(async (pathname) => {
+        const response = await fetch(pathname, { method: "OPTIONS" });
+        return response.status;
+      }, `${itemsPath}/remeasure/preview`);
+      expect(previewStatus).toBe(204);
       await button("Mesurer les postes ajoutés sur ventilation.pdf (2)").click();
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
       // Reserve the owned host until its browser-triggered dispatcher yields. The fixture dispatcher then supplies
