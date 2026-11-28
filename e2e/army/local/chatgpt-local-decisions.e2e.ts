@@ -992,24 +992,25 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
   if (!await preparePlanFixture()) throw new Error("ASSIST06 requires its own temporary ChatGPT fixture.");
   await browser.addInitScript(() => {
     class FakeChannel extends EventTarget {
-      readyState = "open";
-      close() {}
-      send(data: string) {
-        if (JSON.parse(data).type === "session.close") {
-          queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {
-            data: JSON.stringify({ type: "session.closed", reason: "close_requested", usage: { seconds: 2 } }),
-          })));
-        }
-      }
+      send() { throw new Error("The voice data channel is receive-only"); }
     }
     class FakePeer extends EventTarget {
       channel = new FakeChannel();
+      iceGatheringState = "new";
+      localDescription: { type: string; sdp: string } | null = null;
       createDataChannel(label: string) {
         if (label !== "oai-events") throw new Error("Unexpected channel");
         return this.channel;
       }
-      createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 fake offer" }); }
-      setLocalDescription() { return Promise.resolve(); }
+      createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 without candidates" }); }
+      setLocalDescription() {
+        queueMicrotask(() => {
+          this.iceGatheringState = "complete";
+          this.localDescription = { type: "offer", sdp: "v=0 fake offer with candidates" };
+          this.dispatchEvent(new Event("icegatheringstatechange"));
+        });
+        return Promise.resolve();
+      }
       setRemoteDescription() {
         for (const event of [{ type: "session.started" }, { type: "session.output_transcript.delta", delta: "L’écart est de 2 140 euros HT." }]) {
           this.channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
@@ -1022,15 +1023,24 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
   });
   const endpoint = "**/api/assistant/voice/session";
+  const events = "**/api/assistant/voice/session?id=*";
+  await browser.route(events, (route) => route.fulfill({
+    contentType: "text/event-stream",
+    body: 'data: {"type":"activity","label":"Comparaison de deux devis"}\n\n',
+  }));
   let posts = 0;
+  let stops = 0;
   const sources: string[] = [];
   await browser.route(endpoint, async (route) => {
     if (route.request.method === "DELETE") {
-      await route.fulfill({ json: { ok: true, data: null } });
+      stops += 1;
+      await route.fulfill({ json: { ok: true, data: { status: "closed" } } });
       return;
     }
     posts += 1;
-    sources.push(JSON.parse(route.request.postData ?? "{}").aiSettings?.source);
+    const request = JSON.parse(route.request.postData ?? "{}");
+    expect(request.sdp).toBe("v=0 fake offer with candidates");
+    sources.push(request.aiSettings?.source);
     if (posts === 1) {
       await route.fulfill({ status: 409, json: { ok: false, error: {
         code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE",
@@ -1039,8 +1049,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
       return;
     }
     await route.fulfill({ status: 201, json: { ok: true, data: {
-      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", sessionId: "session_fixture", source: "chatgpt_plan",
-      sdp: "v=0 fake answer", remainingMs: 600_000,
+      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", source: "chatgpt_plan", sdp: "v=0 fake answer",
     } } });
   });
   try {
@@ -1056,10 +1065,13 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
     await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
       .toHaveText("L’écart est de 2 140 euros HT.");
     await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+    await expect(assistant.getByText("Comparaison de deux devis", { exact: true })).toBeVisible();
     await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
     expect(sources).toEqual(["chatgpt_plan", "chatgpt_plan"]);
+    expect(stops).toBe(1);
   } finally {
+    await browser.unroute(events);
     await browser.unroute(endpoint);
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;

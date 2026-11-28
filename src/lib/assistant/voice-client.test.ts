@@ -1,103 +1,55 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createVoiceProtocol, type VoiceView } from "./voice-client";
+import { createVoiceDisplay, waitForVoiceIce, type VoiceView } from "./voice-client";
 
-function fixture() {
-  const change = vi.fn<(view: VoiceView) => void>();
-  const send = vi.fn<(event: Record<string, unknown>) => boolean>(() => true);
-  const releaseMicrophone = vi.fn();
-  const dispose = vi.fn();
-  const runTool = vi.fn(async () => ({ output: '{"ecart_ht":"2 140 euros HT"}', activity: "Comparaison de deux devis" }));
-  const protocol = createVoiceProtocol({ send, change, releaseMicrophone, dispose, runTool });
-  const event = (value: Record<string, unknown>) => protocol.onMessage(JSON.stringify(value));
-  return { ...protocol, send, change, releaseMicrophone, dispose, runTool, event };
+class FakePeer extends EventTarget {
+  iceGatheringState: RTCIceGatheringState = "gathering";
+  localDescription: RTCSessionDescription | null = null;
+
+  gathered() {
+    this.iceGatheringState = "complete";
+    this.localDescription = { type: "offer", sdp: "v=0\r\na=candidate:fictitious", toJSON: () => ({ type: "offer" }) };
+    this.dispatchEvent(new Event("icegatheringstatechange"));
+  }
 }
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-it("waits for the whole function-call batch and forwards the exact outputs before one continuation", async () => {
-  const voice = fixture();
-  voice.event({ type: "session.started" });
-  for (const callId of ["call_a", "call_b"]) {
-    voice.event({ type: "response.event", delegation_id: "delegation_a", event: {
-      type: "response.output_item.done", item: { type: "function_call", call_id: callId, name: "comparer_devis", arguments: "{}" },
-    } });
-  }
-  expect(voice.runTool).not.toHaveBeenCalled();
-  voice.event({ type: "response.event", delegation_id: "delegation_a", event: { type: "response.completed", response: { output: [] } } });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(voice.runTool).toHaveBeenCalledTimes(2);
-  expect(voice.send.mock.calls).toEqual([
-    ...["call_a", "call_b"].map((callId) => [{ type: "response.item.create", item: {
-      type: "function_call_output", call_id: callId, output: '{"ecart_ht":"2 140 euros HT"}',
-    } }]),
-    [{ type: "response.create" }],
-  ]);
-  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ activities: ["Comparaison de deux devis", "Comparaison de deux devis"] }));
+it("waits for ICE candidates and reads the final local description", async () => {
+  const peer = new FakePeer();
+  const settled = vi.fn();
+  const offer = waitForVoiceIce(peer, new AbortController().signal).then(settled);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(settled).not.toHaveBeenCalled();
+  peer.gathered();
+  await offer;
+  expect(settled).toHaveBeenCalledExactlyOnceWith("v=0\r\na=candidate:fictitious");
 });
 
-it("continues the right response when Live omits the delegation ID", async () => {
-  const voice = fixture();
-  voice.event({ type: "session.started" });
-  voice.event({ type: "response.event", event: { type: "response.created", response: { id: "resp_a" } } });
-  voice.event({ type: "response.event", event: {
-    type: "response.output_item.done", item: { type: "function_call", call_id: "call_a", name: "comparer_devis", arguments: "{}" },
-  } });
-  voice.event({ type: "response.event", delegation_id: "delegation_b", event: {
-    type: "response.created", response: { id: "resp_b" },
-  } });
-  voice.event({ type: "response.event", delegation_id: "delegation_b", event: {
-    type: "response.output_item.done", item: { type: "function_call", call_id: "call_b", name: "lire_devis", arguments: "{}" },
-  } });
-  voice.event({ type: "response.event", event: { type: "response.completed", response: { id: "resp_b" } } });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(voice.runTool).toHaveBeenCalledExactlyOnceWith({ callId: "call_b", name: "lire_devis", arguments: "{}" });
-  voice.event({ type: "response.event", event: { type: "response.completed", response: { id: "resp_a" } } });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(voice.runTool).toHaveBeenLastCalledWith({ callId: "call_a", name: "comparer_devis", arguments: "{}" });
-  expect(voice.send.mock.calls.filter(([event]) => event.type === "response.create")).toHaveLength(2);
+it("times out or aborts without returning an incomplete SDP", async () => {
+  const peer = new FakePeer();
+  const result = expect(waitForVoiceIce(peer, new AbortController().signal)).rejects.toThrow("WebRTC a expiré");
+  await vi.advanceTimersByTimeAsync(10_000);
+  await result;
+  const abort = new AbortController();
+  const canceled = expect(waitForVoiceIce(peer, abort.signal)).rejects.toMatchObject({ name: "AbortError" });
+  abort.abort();
+  await canceled;
 });
 
-it("displays transcript fragments in order and closes gracefully without the microphone", async () => {
-  const voice = fixture();
-  voice.event({ type: "session.started" });
-  voice.event({ type: "session.output_transcript.delta", delta: "L’écart est de" });
-  voice.event({ type: "session.output_transcript.delta", delta: " 2 140 euros HT." });
-  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "speaking", transcript: "L’écart est de 2 140 euros HT." }));
-  voice.close();
-  expect(voice.releaseMicrophone).toHaveBeenCalled();
-  expect(voice.send).toHaveBeenCalledWith({ type: "session.close" });
-  expect(voice.dispose).not.toHaveBeenCalled();
-  voice.event({ type: "session.closed", usage: { seconds: 4 } });
-  expect(voice.dispose).toHaveBeenCalledTimes(1);
-  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ended" }));
-});
-
-it("releases resources after a provider error even without an acknowledgement", () => {
-  const voice = fixture();
-  voice.event({ type: "session.started" });
-  voice.event({ type: "error", error: { message: "private upstream message" } });
+it("renders media captions and trusted activity without executing data-channel commands", () => {
+  const change = vi.fn<(view: VoiceView) => void>();
+  const start = vi.fn();
+  const display = createVoiceDisplay(change, start);
+  display.onMedia(JSON.stringify({ type: "session.started" }));
+  display.onMedia(JSON.stringify({ type: "response.event", event: { type: "response.output_item.done" } }));
+  display.show({ type: "activity", label: "Comparaison de deux devis" });
+  display.onMedia(JSON.stringify({ type: "session.output_transcript.delta", delta: "2 140 euros HT." }));
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({
+    status: "speaking", transcript: "2 140 euros HT.", activities: ["Comparaison de deux devis"],
+  }));
   vi.advanceTimersByTime(1_500);
-  expect(voice.dispose).toHaveBeenCalled();
-  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "error", message: "La connexion vocale a échoué. Réessayez." }));
-});
-
-it("resets silence on speech and enforces the independent deadline", () => {
-  const voice = fixture();
-  voice.event({ type: "session.started" });
-  voice.setRemaining(65_000);
-  vi.advanceTimersByTime(59_000);
-  voice.event({ type: "session.input_transcript.delta", delta: "Compare" });
-  vi.advanceTimersByTime(5_999);
-  expect(voice.send).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
-  expect(voice.send).toHaveBeenCalledWith({ type: "session.close" });
-
-  const silent = fixture();
-  silent.event({ type: "session.started" });
-  vi.advanceTimersByTime(59_999);
-  expect(silent.send).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
-  expect(silent.send).toHaveBeenCalledWith({ type: "session.close" });
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "listening" }));
 });

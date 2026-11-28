@@ -5,7 +5,9 @@ import { cache } from "react";
 import type { Database } from "@/types/database";
 import { getSupabasePublicEnv } from "@/lib/supabase/public-env";
 
-export const createSupabaseServerClient = cache(async (cookieMode?: "route") => {
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+
+const createCookieClient = cache(async (cookieMode?: "route") => {
   const cookieStore = await cookies();
   const { supabaseUrl, supabaseAnonKey } = getSupabasePublicEnv();
 
@@ -24,3 +26,8 @@ export const createSupabaseServerClient = cache(async (cookieMode?: "route") => 
     },
   });
 });
+
+export function createSupabaseServerClient(cookieMode?: "route") {
+  const client = scopedSupabaseReadClient();
+  return client ? Promise.resolve(client) : cookieMode ? createCookieClient(cookieMode) : createCookieClient();
+}

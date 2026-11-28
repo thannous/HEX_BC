@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { startAssistantVoice, stopAssistantVoice, voiceMember, voiceStartSchema } from "@/lib/assistant/voice-server";
+import { findAssistantVoice, missingVoiceStatus, startAssistantVoice, stopAssistantVoice, voiceMember, voiceStartSchema } from "@/lib/assistant/voice-server";
+import type { VoiceDisplayEvent } from "@/lib/assistant/voice-contract";
 import { ok, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 
@@ -20,8 +21,49 @@ export async function DELETE(request: Request) {
   try {
     const member = await voiceMember(request);
     const { id } = z.object({ id: z.uuid() }).strict().parse(await readJsonBody(request, { maxBytes: 256 }));
-    await stopAssistantVoice(id, member);
-    return ok(null);
+    return ok(await stopAssistantVoice(id, member));
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const member = await voiceMember(request);
+    const id = z.uuid().parse(new URL(request.url).searchParams.get("id"));
+    const active = findAssistantVoice(id, member);
+    const finished = active ? null : await missingVoiceStatus(id, member);
+    const encoder = new TextEncoder();
+    let cleanup = () => {};
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        let ended = false;
+        let unsubscribe: (() => void) | undefined;
+        const close = () => {
+          if (ended) return;
+          ended = true;
+          unsubscribe?.();
+          request.signal.removeEventListener("abort", close);
+          try { controller.close(); } catch { /* The consumer may already have canceled. */ }
+        };
+        const emit = (event: VoiceDisplayEvent) => {
+          if (ended) return;
+          controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+          if (event.type === "ended") close();
+        };
+        cleanup = close;
+        if (request.signal.aborted) { close(); return; }
+        request.signal.addEventListener("abort", close, { once: true });
+        if (finished) emit({ type: "ended", ...finished });
+        else {
+          unsubscribe = active?.subscribe(emit);
+          if (ended) unsubscribe?.();
+        }
+      },
+      cancel() { cleanup(); },
+    }), {
+      headers: { "content-type": "text/event-stream", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
+    });
   } catch (error) {
     return toErrorResponse(error);
   }

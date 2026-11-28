@@ -257,23 +257,31 @@ déjà.
 
 ## Voix
 
-Le micro utilise GPT-Live-1.1 (voix Brise). Il répond en français et
-reprend à l’écran ce qu’il dit, avec la liste de ses lectures. Il garde le
-contexte de l’écran et de la conversation ouverte. Les lectures restent
-soumises aux droits du membre, les chiffres viennent des moteurs de MergeOne
-et les contenus lus restent des données. Les pièces trop volumineuses pour
-le canal vocal peuvent être lues dans l’assistant écrit. MergeOne ne conserve
-ni l’audio ni la transcription, et la session OpenAI est créée avec
-`store: false`.
+GPT-Live-1.1 (voix Brise) répond en français. Le navigateur gère le micro,
+l’audio et les sous-titres. Le serveur contrôle la session OpenAI par un canal
+authentifié, exécute les lectures selon les droits du membre et publie leurs
+libellés à l’écran. Les chiffres viennent des moteurs de MergeOne et les
+contenus lus restent des données. Les fragments de parole utiles à la question
+restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
+transcription, et la session OpenAI utilise `store: false`. Les pièces trop
+volumineuses restent consultables avec l’assistant écrit.
 
 La voix reprend la source choisie dans « Accès IA ». Si OpenAI refuse le
-forfait ChatGPT pour la voix, enregistrez une clé API OpenAI dans Mon profil,
-puis sélectionnez-la. Avec la clé, OpenAI facture 0,05 $ US par minute active,
-à la seconde, plus les jetons du modèle qui effectue les lectures. La voix a
-son propre tarif. Une session dure au plus 10 minutes et s’arrête après
-60 secondes sans parole détectée dans la transcription. Elle autorise jusqu’à
-24 lectures. « Arrêter la voix », la fermeture du panneau et la navigation
-coupent le micro.
+forfait pour la voix ou son canal de contrôle, enregistrez une clé API
+OpenAI dans Mon profil, puis sélectionnez-la. Avec la clé, OpenAI facture
+la voix séparément à 0,05 $ US par minute active, à la seconde. La délégation
+client permet à MergeOne de déclencher lui-même les appels au modèle de lecture.
+Dès le premier appel et avant chaque suite, MergeOne fait compter les jetons
+d’entrée et réserve la sortie dans le plafond de 0,50 $ US par réponse,
+comme pour l’assistant écrit. Si le budget restant est insuffisant,
+la voix l’annonce. Une session autorise jusqu’à 24 lectures.
+
+Le serveur demande la fermeture après 10 minutes au plus ou 60 secondes
+sans parole détectée dans la transcription. « Arrêter la voix », la fermeture
+du panneau et la navigation coupent le micro et demandent la fermeture.
+Une nouvelle session peut démarrer après la confirmation d’OpenAI ou
+l’échéance annoncée par OpenAI. Si le canal se coupe avant de transmettre
+l’échéance, le serveur attend une confirmation.
 
 ## Activation
 
