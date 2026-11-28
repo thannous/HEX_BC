@@ -7039,6 +7039,15 @@
             }
           },
           {
+            "name": "includeDpgfReference",
+            "in": "query",
+            "description": "Inclure la présence d’une référence DPGF dans l’affaire lorsque WebMCP est activé.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsIncludeDpgfReferenceParameter"
+            }
+          },
+          {
             "name": "plan",
             "in": "query",
             "description": "Portée d’un plan (son identité logique) ; sans valeur, toute l’affaire.",
@@ -50988,6 +50997,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsIncludeDpgfReferenceParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsPlanParameter": {
         "type": "string",
         "maxLength": 200
@@ -51106,6 +51119,10 @@
                   }
                 ],
                 "description": "La révision enregistrée de la liste des postes ; nulle tant qu’aucune n’est enregistrée."
+              },
+              "hasDpgfReference": {
+                "description": "Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée.",
+                "type": "boolean"
               },
               "scope": {
                 "oneOf": [

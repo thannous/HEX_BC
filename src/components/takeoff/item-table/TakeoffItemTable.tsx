@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { READING_ITEM_STATE, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import useSWR from "swr";
@@ -564,6 +565,20 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
   // An access removed: the table, its detail, its history and its dialogs are withdrawn, whatever was read before.
   const refused = [error, revisions.error].find(isTakeoffReadRefusal) ?? refusal;
+  const toolQuery = searchParams.toString();
+  const toolError = refused ?? error;
+  const { blocked, reads } = reconciliation;
+  const toolView = useMemo<TakeoffToolViews["table"] | null>(() => {
+    if (toolError) return { query: toolQuery, error: toolError };
+    if (!result || isLoading || !showResults) return null;
+    const lines = result.page.lines.map((line) => blocked(line.itemId)
+      ? { itemId: line.itemId, label: line.label, etat: reads[line.itemId]?.state === "reading"
+        ? `${UNKNOWN_ITEM_STATE} · ${READING_ITEM_STATE}` : `${UNKNOWN_ITEM_STATE} · Poste à relire` }
+      : { line });
+    return { query: toolQuery, page: { total: result.page.total, lines } };
+  }, [blocked, reads, toolError, toolQuery, result, isLoading, showResults]);
+  useTakeoffToolView("table", toolView);
+
   if (refused) {
     return (
       <JourneyPanel headingId="postes-du-metre" title="Postes du métré">
@@ -714,7 +729,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             </div>}
             {Object.values(reconciliation.reads).map(read => <p key={read.id} role="status">
               {read.label} · {read.state === "read" ? `Après relecture · ${read.facts}` : read.state === "absent" ? "Poste absent de cette portée" : "État inconnu"}
-              {read.state === "reading" && " · Relecture en cours…"}
+              {read.state === "reading" && ` · ${READING_ITEM_STATE}`}
               {read.state === "failed" && <Button size="sm" variant="outline" onClick={() => void reconciliation.reconcile([read])}>
                 Relire {read.label}</Button>}
             </p>)}
@@ -760,7 +775,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                     {pageLines.map((line) => {
                       const draft = drafts[line.itemId];
                       if (reconciliation.blocked(line.itemId)) return <tr key={line.itemId}><th scope="row">{line.label}</th>
-                        <td colSpan={columns - 1}>État inconnu{draft && ` · Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
+                        <td colSpan={columns - 1}>{UNKNOWN_ITEM_STATE}{draft && ` · Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
                       const sourceFind = sourceByItem.get(line.itemId);
                       const focused = line.itemId === focusId;
                       const open = expanded[line.itemId] === true;

@@ -68,6 +68,11 @@ const cases: Case[] = [
     path: `${ITEMS}?sectionFacet=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
+    name: "fetchItemTable with both section and DPGF reference metadata",
+    run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true }),
+    path: `${ITEMS}?sectionFacet=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
+  },
+  {
     name: "fetchMeasureReview", run: () => fetchMeasureReview(PROJECT, "a/3"),
     path: `${ITEMS}/measures/a%2F3`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
   },
@@ -209,6 +214,22 @@ describe("takeoff browser clients transport", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("aborts the WebMCP preflight reads and keeps their timeout", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementation((_path, init) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    }));
+    const options = { includeDpgfReference: true, signal: controller.signal };
+    const reads = [
+      caught(fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, options)),
+      caught(fetchItemLine(PROJECT, ITEM, false, options)),
+    ];
+    controller.abort();
+    expect(fetchMock.mock.calls.map(([, init]) => init.signal?.aborted)).toEqual([true, true]);
+    expect(timeouts).toEqual([10_000, 10_000]);
+    await expect(Promise.all(reads)).resolves.toEqual(Array(2).fill({ message: READ_ITEMS, status: 0, details: null, code: null }));
   });
 
   describe.each(cases)("$name", (entry) => {

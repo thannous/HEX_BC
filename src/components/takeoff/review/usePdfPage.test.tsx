@@ -135,7 +135,7 @@ describe("usePdfPage", () => {
     const { rerender } = render(<Reader source={sourceOf("https://files.test/a.pdf")} page={1} scale={1} />);
     await settle();
     expect(renders).toHaveLength(1);
-    expect(state?.rendering).toBe(true);
+    expect(state).toMatchObject({ rendering: true, painted: false });
     const first = renders[0]!;
 
     rerender(<Reader source={sourceOf("https://files.test/b.pdf")} page={1} scale={1} />);
@@ -143,7 +143,7 @@ describe("usePdfPage", () => {
     expect(first.cancelled).toBe(true);
     expect(destroyed).toEqual(["https://files.test/a.pdf"]);
     expect(renders.at(-1)).toMatchObject({ url: "https://files.test/b.pdf", page: 1, settled: true });
-    expect(state).toMatchObject({ failure: null, rendering: false });
+    expect(state).toMatchObject({ failure: null, rendering: false, painted: true });
 
     // The old render answering late changes nothing.
     first.release();
@@ -209,6 +209,33 @@ describe("usePdfPage", () => {
     await settle();
     expect(state).toMatchObject({ failure: "page_missing", size: null, loading: false });
     expect([canvas().width, canvas().height]).toEqual([0, 0]);
+  });
+
+  it("publishes a failed document or page only for its own PDF request", async () => {
+    documents.set("https://files.test/one-page.pdf", { pages: 1 });
+    stubPdfjs();
+    const source = sourceOf("https://files.test/one-page.pdf");
+    const missing = sourceOf(null, "missing-copy");
+    const seen: PdfPageState[] = [];
+    function Observe(props: { source: PdfPageSource; page: number }) {
+      const canvas = useRef<HTMLCanvasElement>(null);
+      const result = usePdfPage({ ...props, scale: 1, canvas });
+      useEffect(() => { seen.push(result); });
+      return <canvas ref={canvas} />;
+    }
+    const { rerender } = render(<Observe source={missing} page={1} />);
+    await settle();
+    expect(seen.at(-1)).toHaveProperty("currentFailure", "unavailable");
+    seen.length = 0;
+    rerender(<Observe source={source} page={2} />);
+    await settle();
+    expect(seen[0]).toHaveProperty("currentFailure", null);
+    expect(seen.at(-1)).toHaveProperty("currentFailure", "page_missing");
+    seen.length = 0;
+    rerender(<Observe source={source} page={1} />);
+    await settle();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((value) => value?.currentFailure === null)).toBe(true);
   });
 
   it("asks for nothing while no source is given", async () => {

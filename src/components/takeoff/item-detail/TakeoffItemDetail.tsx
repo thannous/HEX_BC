@@ -21,9 +21,11 @@ import { ItemDetailEvidencePane } from "@/components/takeoff/item-detail/ItemDet
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import {
   ItemDetailPlanPane,
+  itemDetailPlanPdfSource,
   type ItemDetailDocumentState,
   type ItemDetailPlanResolution,
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { TAKEOFF_TOOL_NOT_FOUND, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -323,6 +325,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useEffect(() => {
     if (decisionDisagrees) rereadItem(itemId);
   }, [decisionDisagrees, review?.revision, rereadItem, itemId]);
+  const showPosteDecision = !reviewId || (!!review && !decisionDisagrees);
+  const decisionPending = measure.isValidating || decisionDisagrees;
+  const decisionMessage = decisionDisagrees ? "La décision sur cette mesure a changé. Relecture du poste…"
+    : decisionPending ? "Vérification de la décision sur cette mesure…" : "Impossible de vérifier la décision sur cette mesure.";
   const canRetain = canReview && !!review && (!review.reason || review.reason === "justification_required");
   const opening = itemDetailOpeningPage({ requested: address.page, answer, pagesRead: view?.plan.pagesRead ?? [],
     pageCount: view?.plan.pageCount ?? null, observationId: choice.kind === "reading" ? choice.observationId : null });
@@ -503,6 +509,21 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (sentJob) void refreshRevision();
   }, [rereadItem, refreshRevision, sentJob]);
 
+  const toolError = load.state === "missing" || gone ? TAKEOFF_TOOL_NOT_FOUND
+    : load.state === "error" ? "Les postes du métré n’ont pas pu être lus. Revenez aux postes puis réessayez."
+      : choice.kind === "mismatch" ? "Ce lien ne désigne pas une lecture de ce poste." : null;
+  const toolPlanName = choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null;
+  const documentKey = itemDetailPlanPdfSource(view)?.key ?? null;
+  const toolPlanIdentity = useMemo(() => ({ itemId, planRequest: key, page: opening.page, documentKey }),
+    [itemId, key, opening.page, documentKey]);
+  const toolView = useMemo<TakeoffToolViews["detail"] | null>(() => {
+    if (toolError) return { query: tableQuery, error: toolError };
+    if (!line || offeredKey === null) return null;
+    return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
+      decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage } };
+  }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage]);
+  useTakeoffToolView("detail", unconfirmed[itemId] ? null : toolView);
+
   return (
     <div className="flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle" data-testid="poste-detail">
       <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
@@ -525,11 +546,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         <div role="alert" className="p-4">État inconnu · {read?.label ?? "Poste"}. {unconfirmed[itemId] === "reading"
           ? "Relecture en cours…" : <Button variant="outline" onClick={() => rereadItem(itemId, true)}>Relire le poste</Button>}</div>
       ) : load.state === "missing" || gone ? (
-        <div className="p-4"><Alert variant="danger">Ce poste est introuvable dans la liste de l’affaire.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{TAKEOFF_TOOL_NOT_FOUND}</Alert></div>
       ) : load.state === "error" ? (
-        <div className="p-4"><Alert variant="danger">Les postes du métré n’ont pas pu être lus. Revenez aux postes puis réessayez.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{toolError}</Alert></div>
       ) : choice.kind === "mismatch" ? (
-        <div className="p-4"><Alert variant="danger">Ce lien ne désigne pas une lecture de ce poste.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{toolError}</Alert></div>
       ) : (
         <div className="flex min-h-0 flex-1 max-lg:flex-col">
           <aside aria-label="Postes de la sélection" className={cn("flex w-72 shrink-0 flex-col border-r border-border bg-surface max-lg:w-full max-lg:border-b max-lg:border-r-0",
@@ -559,7 +580,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <ItemDetailPlanPane resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
+              <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
                 tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />
@@ -604,18 +625,21 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
                   line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused}
                   onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
-                showPosteDecision={!reviewId || (!!review && !decisionDisagrees)}
-                measureRetention={choice.kind === "reading" && review && answer ? <MeasureRetention
-                  key={`${viewerKey}:${review.answer_id}:${review.revision}:${canReview}`} projectId={projectId}
-                  planName={choice.planName} jobId={choice.jobId} review={review} label={line.label}
-                  canReview={canReview} onRefused={historyRefused}
-                  onRefresh={() => {
-                    if (!begin({ screen: DETAIL_SCREEN, item: itemId }).ownScreen()) return;
-                    if (onMeasureChanged) onMeasureChanged(itemId);
-                    else { rereadItem(itemId); void measure.mutate(); }
-                  }} /> : reviewId && (measure.isValidating
-                    ? <p role="status">Vérification de la décision sur cette mesure…</p>
-                    : <><p role="alert">Impossible de vérifier la décision sur cette mesure.</p>
+                showPosteDecision={showPosteDecision}
+                measureRetention={choice.kind === "reading" && review && answer ? <>
+                  {decisionDisagrees && <p role="status">{decisionMessage}</p>}
+                  <MeasureRetention
+                    key={`${viewerKey}:${review.answer_id}:${review.revision}:${canReview}`} projectId={projectId}
+                    planName={choice.planName} jobId={choice.jobId} review={review} label={line.label}
+                    canReview={canReview} onRefused={historyRefused}
+                    onRefresh={() => {
+                      if (!begin({ screen: DETAIL_SCREEN, item: itemId }).ownScreen()) return;
+                      if (onMeasureChanged) onMeasureChanged(itemId);
+                      else { rereadItem(itemId); void measure.mutate(); }
+                    }} />
+                </> : reviewId && (decisionPending
+                    ? <p role="status">{decisionMessage}</p>
+                    : <><p role="alert">{decisionMessage}</p>
                       <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
                 documentState={documentState} names={names} planNames={planNames} outsideFilter={!found && outside !== null}
                 historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}

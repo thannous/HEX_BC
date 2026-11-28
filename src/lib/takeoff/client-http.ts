@@ -67,7 +67,9 @@ export async function readTakeoffEnvelope<T>(path: string, init: RequestInit, sc
 export async function callTakeoffApi<T>(path: string, init: RequestInit, schema: z.ZodType<T>, failure: string, timeoutMs: number): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { credentials: "same-origin", signal: AbortSignal.timeout(timeoutMs), ...init,
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    response = await fetch(path, { credentials: "same-origin", ...init, signal,
       headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) } });
   } catch {
     // A network failure carries the browser's own (English) message: never shown as is.

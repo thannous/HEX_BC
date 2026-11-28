@@ -416,6 +416,14 @@ async function latestList(access: AffaireAccess) {
 }
 
 type ItemList = Awaited<ReturnType<typeof latestList>>;
+
+async function hasDpgfReference(access: AffaireAccess, list: ItemList) {
+  if (!list) return false;
+  const { data, error } = await access.context.supabase.from("takeoff_list_revision_entries")
+    .select("item_id").eq("revision_id", list.revisionId).not("reference_quantity", "is", null).limit(1);
+  if (error) readFailure(error);
+  return Boolean(data?.length);
+}
 const FAMILY_SEPARATOR = " / ";
 
 /**
@@ -551,10 +559,13 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
-  sectionFacet = false): Promise<ItemTableResponse> {
+  sectionFacet = false, options?: { includeDpgfReference?: boolean }): Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [list, facets, canReview] = await Promise.all([latestList(access), readFacets(access, query.scope), reviewerRight(access)]);
-  const { filter, itemIds, checkRevision } = await sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet);
+  const [{ filter, itemIds, checkRevision }, referencePresent] = await Promise.all([
+    sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet),
+    options?.includeDpgfReference ? hasDpgfReference(access, list) : undefined,
+  ]);
   // The root sections go only to a client that asks for them: one from before this facet refuses a property it does
   // not know, and would keep showing a page it can no longer refresh.
   const knownFacets: ItemTableFacets = { states: facets.states, decisions: facets.decisions, families: facets.families,
@@ -580,6 +591,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     projectId: access.project.id,
     canReview,
     list,
+    ...(referencePresent !== undefined && { hasDpgfReference: referencePresent }),
     scope: query.scope,
     filter: query.filter,
     plans: detailPlans,
