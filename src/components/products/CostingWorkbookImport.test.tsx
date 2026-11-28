@@ -15,7 +15,7 @@ import { CostingWorkbookImport } from "./CostingWorkbookImport";
  *  2. Confirming sends `confirm: true` more than once, or other rows than the previewed ones; the import can be
  *     started again while a request is running.
  *  3. With nothing new to import, the import button stays enabled (an empty import that says « terminé »).
- *  4. A file without the « All_data » sheet is posted anyway, or the refusal does not name the sheet.
+ *  4. A file without the « All_data » sheet is refused, or the screen does not name the sheet it read instead.
  *  5. A refusal (422 format, 403 rights) or a network failure is lost, shown outside the page, or clears the
  *     chosen file so that the office must choose it again to retry.
  *  6. Returning to the import page shows the previous file, preview or result; an answer that arrives after the
@@ -223,17 +223,19 @@ describe("CostingWorkbookImport", () => {
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
   });
 
-  it("refuses a workbook without the All_data sheet before any request, naming the sheet (4)", async () => {
+  it("reads the only sheet of a workbook without the All_data sheet, and names the sheet it read (4)", async () => {
     const user = userEvent.setup();
+    fetchMock.mockImplementation(() => success(report()));
     renderImport();
 
     await user.upload(fileInput(), workbookFile("autre-classeur.xlsx", { Feuil1: SHEET_ROWS }));
+    await showWorkbookPreview(user);
 
-    expect(await within(importPage()).findByRole("alert")).toHaveTextContent(
-      "Ce classeur n’a pas d’onglet « All_data ». Choisissez le classeur de chiffrage.",
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(within(importPage()).queryByRole("region", { name: "Aperçu de l’import" })).not.toBeInTheDocument();
+    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    expect(within(importPage()).getByText("autre-classeur.xlsx · 2 lignes lues dans l’onglet « Feuil1 »")).toBeVisible();
+    expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
+    // One sheet to read: no other is offered.
+    expect(within(importPage()).queryByLabelText("Onglet lu")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -459,26 +461,26 @@ describe("CostingWorkbookImport", () => {
 
   it("stops saying the reader misses a far column once the office has pointed it to another header (11)", async () => {
     const user = userEvent.setup();
-    const refusal = "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : Type_ligne manquantes.";
+    const refusal = "Aucune colonne de référence n’a été reconnue dans l’onglet « All_data ». Indiquez-la dans « Colonnes du classeur ».";
     fetchMock
-      .mockImplementationOnce(() => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: refusal } }))
+      .mockImplementationOnce(() => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Refus du serveur." } }))
       .mockImplementation(() => success(report()));
     renderImport();
 
-    // « Type_ligne » sits in BJ; the same values are in a column « Type » the reader does not know.
-    const renamed = [["ID", "Caractéristique", "Matériau", "Type"], SHEET_ROWS[1]];
+    // « ID » sits in BJ; the same values are in a column « N° pièce » the reader does not know.
+    const renamed = [["N° pièce", "Caractéristique", "Matériau", "Type_ligne"], SHEET_ROWS[1]];
     await user.upload(fileInput(), workbookFile("bible-chiffrage.xlsx", { All_data: renamed }, (sheet) => {
-      sheet[XLSX.utils.encode_cell({ r: 0, c: 61 })] = { t: "s", v: "Type_ligne" };
-      sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Art" };
+      sheet[XLSX.utils.encode_cell({ r: 0, c: 61 })] = { t: "s", v: "ID" };
+      sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Tub.X4so.20" };
       sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
     }));
-    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · Type_ligne. "
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · ID. "
       + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
     const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
     expect(await screen.findByText(refusal)).toBeVisible();
     expect(warning()).not.toBeNull();
 
-    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), "D · Type");
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
     await showWorkbookPreview(user);
     await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
     expect(sentBodies().at(-1)?.rows[0]).toEqual(["ID", "Caractéristique", "Matériau", "Type_ligne"]);

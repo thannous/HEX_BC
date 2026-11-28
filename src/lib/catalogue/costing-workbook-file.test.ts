@@ -15,6 +15,7 @@ import {
   costingWorkbookImportBody,
   readCostingWorkbookFile,
   workbookFileHiddenRows,
+  workbookFileSheet,
   workbookFileUnreadColumns,
 } from "./costing-workbook-file";
 
@@ -299,12 +300,12 @@ describe("readCostingWorkbookFile", () => {
     expect(read.supplierReferenceOccurrences[0].product_url).toBe("https://example.test/products/A-1");
   });
 
-  it("refuses in one sentence naming the sheet a workbook without it (1)", async () => {
-    const read = readCostingWorkbookFile(workbook({ Feuil1: sheet([HEADERS, TUBE]) }));
-    await expect(read).rejects.toBeInstanceOf(CostingWorkbookFileError);
-    await expect(readCostingWorkbookFile(workbook({ Feuil1: sheet([HEADERS]) }))).rejects.toThrow(
-      "Ce classeur n’a pas d’onglet « All_data ». Choisissez le classeur de chiffrage.",
-    );
+  it("reads the only sheet of a workbook without « All_data », and says which it read (1)", async () => {
+    const rows = await readCostingWorkbookFile(workbook({ Feuil1: sheet([HEADERS, TUBE]) }));
+    expect(rows).toEqual([HEADERS, TUBE.slice(0, HEADERS.length)]);
+    expect(workbookFileSheet(rows)).toEqual({ name: "Feuil1", names: ["Feuil1"] });
+    expect(workbookFileSheet(await readCostingWorkbookFile(workbook({ Sommaire: sheet([["x"]]), ALL_DATA: sheet([HEADERS]) }))))
+      .toEqual({ name: "ALL_DATA", names: ["ALL_DATA"] });
   });
 
   it("keeps the spreadsheet's row numbers: blank rows kept, a used range away from A1 counted from A1 (2)", async () => {

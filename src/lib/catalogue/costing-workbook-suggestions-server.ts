@@ -8,7 +8,7 @@ import {
 } from "@/lib/ai/choice-questions";
 import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
-import type { CostingWorkbookColumn } from "@/lib/catalogue/costing-workbook";
+import { costingWorkbookColumnNames, costingWorkbookHeaderName, type CostingWorkbookColumn } from "@/lib/catalogue/costing-workbook";
 import { rankSupplierCandidates } from "@/lib/catalogue/costing-workbook-review";
 import type {
   CostingWorkbookSuggestionProvidersResponse,
@@ -24,7 +24,6 @@ import { conflict, forbidden, mapSupabaseError, unprocessableEntity } from "@/li
 import { matchLine, prepareCatalogue, type MatchArticle, type MatchCandidate } from "@/lib/material-requests/matching";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { foldWords } from "@/lib/text/fold";
-import { normalizeCompareText } from "@/lib/text/fuzzy-compare";
 
 /**
  * Proposals for what the office corrects in the costing workbook import: which catalogue supplier a workbook name
@@ -372,30 +371,6 @@ async function suggestSupplyTypes(context: AuthenticatedTenantContext, input: Re
 // ---------------------------------------------------------------------------
 // Columns: a column the reader misses against the headers it did not recognise. No database read.
 
-/**
- * Headers the office writes for a column of the reader, in their compared form (normalizeCompareText: without
- * accents, lowercase, punctuation as spaces). The column's own name in that form always matches, so « PR FO » and
- * « Type ligne » need no entry; a synonym is another word for the same column. A synonym names one column only.
- */
-const COLUMN_SYNONYMS: Partial<Record<CostingWorkbookColumn, readonly string[]>> = {
-  "ID": ["ref", "reference", "code", "code article", "identifiant"],
-  "Caractéristique": ["caracteristiques", "designation", "libelle", "description"],
-  "Matériau": ["materiaux", "matiere", "matieres"],
-  "Type_ligne": ["type de ligne"],
-  "Fiabilité (/10)": ["fiabilite", "fiabilite sur 10", "note"],
-  "Dimension": ["dimensions", "dn", "diametre"],
-  "Précision": ["precisions"],
-  "norme": ["normes"],
-  "Unité": ["unites", "u"],
-  "PR. FO": ["prix fo", "prix de revient fo", "prix de revient", "prix revient"],
-  "Type FO": ["famille", "famille fo"],
-  ...Object.fromEntries([1, 2, 3].flatMap((slot) => [
-    [`F${slot}_nom`, [`fournisseur ${slot}`, `nom fournisseur ${slot}`, `fournisseur ${slot} nom`]],
-    [`F${slot}_ref`, [`ref fournisseur ${slot}`, `reference fournisseur ${slot}`, `fournisseur ${slot} ref`, `fournisseur ${slot} reference`]],
-    [`F${slot}_URL`, [`url fournisseur ${slot}`, `lien fournisseur ${slot}`, `fournisseur ${slot} url`, `fournisseur ${slot} lien`]],
-  ])),
-};
-
 /** What the reader expects in a column, said to the arbiter. */
 function columnRole(column: CostingWorkbookColumn): string {
   const supplier = /^F([123])_(nom|ref|URL)$/.exec(column);
@@ -431,16 +406,18 @@ function columnLetters(index: number): string {
 
 /**
  * The header of each missing column, by its text alone: the column's own name before a synonym. Two headers that
- * fit a column equally give it none, and a header that fits two columns equally goes to neither.
+ * fit a column equally give it none, and a header that fits two columns equally goes to neither. The names are
+ * the reader's one list (costingWorkbookColumnNames): those it reads when a file is loaded, and those it only
+ * proposes here.
  */
 function matchColumns(missing: readonly CostingWorkbookColumn[], headers: readonly Header[]): Map<CostingWorkbookColumn, ColumnMatch> {
+  const names = costingWorkbookColumnNames();
   const claims = new Map<number, Array<{ column: CostingWorkbookColumn; rank: number }>>();
   for (const column of missing) {
-    const own = normalizeCompareText(column);
-    const synonyms = COLUMN_SYNONYMS[column] ?? [];
+    const known = names.get(column);
     const fits = headers.flatMap((header) => {
-      const text = normalizeCompareText(header.text);
-      const rank = !text ? 0 : text === own ? 2 : synonyms.includes(text) ? 1 : 0;
+      const text = costingWorkbookHeaderName(header.text);
+      const rank = !text || !known ? 0 : text === known.own ? 2 : known.recognised.has(text) || known.proposed.has(text) ? 1 : 0;
       return rank > 0 ? [{ index: header.index, rank }] : [];
     });
     const best = Math.max(0, ...fits.map((fit) => fit.rank));

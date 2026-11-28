@@ -1,0 +1,247 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import * as XLSX from "xlsx";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { CostingWorkbookImportReport } from "@/lib/catalogue/costing-workbook-contract";
+
+import { CostingWorkbookImport } from "./CostingWorkbookImport";
+
+/**
+ * Failure modes of importing an ordinary list of articles from the import screen, written before the code. The
+ * files, articles and families are invented; the network is the only stub.
+ *  1. A list with the usual headers needs a click before its preview, or the screen does not say which headers
+ *     it took for which column; the columns taken this way are not sent to the server, or are listed as
+ *     corrections of the office (a journal to export, a question before leaving).
+ *  2. A workbook of several sheets shows one with no way to read another; a hidden sheet is offered; changing
+ *     sheet keeps the preview of the first, or loses corrections without asking.
+ *  3. A column taken at load cannot be given back; a column cannot be pointed at a header once every header is
+ *     read, or when only optional columns are missing.
+ *  4. A sheet with no usual header is refused with the costing workbook's column codes, or names « All_data ».
+ *  5. A list's families cannot be matched to the company's, or its articles are flagged for a material the file
+ *     never had a column for.
+ */
+
+type Cell = string | number | null;
+const TYPE_PLUMBING = "a0000000-0000-4000-8000-000000000001";
+
+function listFile(name: string, sheets: Record<string, Cell[][]>, hidden: readonly string[] = []) {
+  const book = XLSX.utils.book_new();
+  for (const [sheetName, rows] of Object.entries(sheets)) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), sheetName);
+  book.Workbook = { Sheets: Object.keys(sheets).map((sheetName) => ({ Hidden: hidden.includes(sheetName) ? 1 : 0 })) };
+  const bytes = XLSX.write(book, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  const file = new File([bytes], name);
+  Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(bytes) });
+  return file;
+}
+
+const TARIF: Cell[][] = [
+  ["Référence", "Désignation", "Unité", "Prix HT"],
+  ["RAC-001", "Raccord laiton 15/21", "u", 4.2],
+  ["TUB-020", "Tube cuivre écroui 20x22", "ml", "12,50 €"],
+  ["VAN-100", "Vanne à sphère DN100", "U", "1 234,50 €"],
+];
+const tarif = () => listFile("tarif-fictif.xlsx", { Tarif: TARIF });
+
+const TRADE_HEADERS = ["Code", "Libellé", "Famille", "U", "PU HT"];
+const trades = () => listFile("tarifs-par-metier.xlsx", {
+  Notes: [["Tarifs fictifs 2026"], ["Prix hors taxes"]],
+  Plomberie: [["Tarif plomberie"], [], TRADE_HEADERS, ["PL-01", "Mitigeur lavabo", "Plomberie", "u", "89,90 €"], ["PL-03", "Tube PER 16", "Tubes", "ml", "1 045,00 €"]],
+  CVC: [["Tarif CVC"], [], TRADE_HEADERS, ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]],
+  Archive: [["Référence", "Désignation", "Unité", "Prix HT", "Fournisseur", "Réf. fournisseur"], ["OLD-1", "Article retiré", "u", 1, "Ancien", "A-1"]],
+}, ["Archive"]);
+
+function respond(status: number, body: unknown) {
+  return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+}
+
+type Body = { rows: Cell[][]; confirm: boolean; [key: string]: unknown };
+const sent: Body[] = [];
+/** The server's part: a sheet without « ID » and « Caractéristique » is refused, any other is previewed row by row. */
+let answer = (body: Body) => {
+  const header = body.rows.findIndex((cells) => cells.includes("ID") && cells.includes("Caractéristique"));
+  if (header < 0) return respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Refus du serveur." } });
+  const articles = body.rows.flatMap((cells, index) => (index > header && cells.length > 0 ? [index + 1] : []));
+  const report: CostingWorkbookImportReport = {
+    confirmed: body.confirm, articles: articles.length, new_articles: articles.length, already_in_catalogue: 0,
+    proposed_articles: articles.map((row) => ({ row, without_supply_type: true })),
+    supply_types: [{ id: TYPE_PLUMBING, code: "plomberie", name: "Plomberie sanitaire" }],
+    catalogue_differences: [], without_supply_type: articles.length, supplier_references_not_imported: 0,
+    issues: [], issue_count: 0, sections: 0,
+  };
+  return respond(200, { ok: true, data: report });
+};
+const fetchMock = vi.fn<typeof fetch>((input, init) => {
+  if (String(input) !== "/api/catalogue/workbook-import" || init?.method !== "POST") return respond(200, { ok: true, data: { items: [] } });
+  const body = JSON.parse(String(init.body)) as Body;
+  sent.push(body);
+  return answer(body);
+});
+const defaultAnswer = answer;
+
+function renderImport() {
+  return render(<CostingWorkbookImport catalogueHref="/dashboard/products" draftsHref="/dashboard/products?catalogue_status=draft" onImported={vi.fn()} />);
+}
+const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
+const view = (name: string) => screen.getByRole("button", { name, pressed: false });
+async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+}
+const journal = () => screen.queryByRole("region", { name: "Corrections appliquées à l’aperçu" });
+
+describe("CostingWorkbookImport, an ordinary list of articles", () => {
+  beforeEach(() => {
+    sent.length = 0;
+    answer = defaultAnswer;
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("previews a list with the usual headers without a click, and says which headers it read as which column (1, 5)", async () => {
+    const user = userEvent.setup();
+    const beforeUnload = vi.fn((event: BeforeUnloadEvent) => event.defaultPrevented);
+    renderImport();
+    await user.upload(fileInput(), tarif());
+    await showWorkbookPreview(user);
+
+    const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    expect(screen.getByText("tarif-fictif.xlsx · 4 lignes lues dans l’onglet « Tarif »")).toBeVisible();
+    expect(screen.getByText(
+      "Colonnes reconnues : « Référence » → Référence, « Désignation » → Désignation, « Prix HT » → Prix. Modifiez-les dans « Colonnes du classeur ».",
+    )).toBeVisible();
+    // The server is sent the columns under their own names, with their cells: the price is the cell's.
+    expect(sent).toEqual([{
+      rows: [["ID", "Caractéristique", "Unité", "PR. FO"], ...TARIF.slice(1)],
+      confirm: false,
+    }]);
+    expect(within(table).getByText("TUB-020")).toBeVisible();
+    // No family in the file, and none invented; no material column, so no article lacks its material.
+    expect(within(table).getAllByText("sans famille")).toHaveLength(3);
+    expect(screen.queryByText(/sans matière/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/divers/i)).not.toBeInTheDocument();
+    // The headers read at load are the file's doing: no journal of corrections, nothing to lose by leaving.
+    expect(journal()).not.toBeInTheDocument();
+    window.addEventListener("beforeunload", beforeUnload);
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    window.removeEventListener("beforeunload", beforeUnload);
+    expect(beforeUnload).toHaveReturnedWith(false);
+
+    await user.click(screen.getByRole("button", { name: "Importer 3 brouillons" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({ rows: sent[0].rows, confirm: true, source_name: "tarif-fictif.xlsx" });
+  });
+
+  it("reads the sheet it recognises best, offers the other visible sheets, and asks before a change loses corrections (2, 5)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), trades());
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+
+    expect(screen.getByText("tarifs-par-metier.xlsx · 5 lignes lues dans l’onglet « Plomberie »")).toBeVisible();
+    const sheets = screen.getByLabelText("Onglet lu") as HTMLSelectElement;
+    expect(sheets).toHaveValue("Plomberie");
+    expect([...sheets.options].map((option) => option.value)).toEqual(["Notes", "Plomberie", "CVC"]);
+    expect(sent[0].rows[2]).toEqual(["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"]);
+    expect(sent[0].rows[4]).toEqual(["PL-03", "Tube PER 16", "Tubes", "ml", "1 045,00 €"]);
+
+    // The file's families, as written, are matched to the company's by the office.
+    await user.click(view("Familles"));
+    const families = within(screen.getByRole("table", { name: "Familles proposées" }));
+    expect(families.getByRole("columnheader", { name: "Famille lue dans le fichier" })).toBeVisible();
+    expect(families.getByLabelText("Tubes")).toHaveDisplayValue("Aucune : à préciser sur chaque brouillon");
+    await user.selectOptions(families.getByLabelText("Plomberie"), "Plomberie sanitaire");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ confirm: false, supply_type_families: [{ family_code: "Plomberie", supply_type_id: TYPE_PLUMBING }] });
+
+    // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
+    await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
+    await showWorkbookPreview(user);
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false });
+    expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
+    expect(screen.getByLabelText("Onglet lu")).toHaveValue("CVC");
+
+    // A correction made on this sheet would be lost with it: the screen asks first.
+    const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    await user.click(within(table).getByRole("button", { name: "Corriger la cellule D4" }));
+    await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D4"), "ml{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(4));
+    expect(journal()).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Onglet lu"), "Plomberie");
+    const question = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
+    expect(sent).toHaveLength(4);
+    expect(question).toHaveTextContent("Les corrections et les exclusions de lignes de cet onglet seront effacées.");
+    expect(within(question).queryByRole("button", { name: "Reprendre les corrections" })).not.toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Changer d’onglet" }));
+    await showWorkbookPreview(user);
+    await waitFor(() => expect(sent).toHaveLength(5));
+    expect(sent[4].rows[3]).toEqual(["PL-01", "Mitigeur lavabo", "Plomberie", "u", "89,90 €"]);
+    expect(journal()).not.toBeInTheDocument();
+  });
+
+  it("gives back a column read at load, and points any column at any header of the sheet (3)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), tarif());
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+
+    await user.click(view("Colonnes du classeur"));
+    await user.click(screen.getByRole("button", { name: "Ne plus lire « Prix HT » comme Prix" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    // The header is the file's again, and its cells are no longer the server's to read.
+    expect(sent[1].rows[0]).toEqual(["ID", "Caractéristique", "Unité", "Prix HT"]);
+    expect(sent[1].rows[2]).toEqual(["TUB-020", "Tube cuivre écroui 20x22", "ml"]);
+    expect(await screen.findByText(
+      "Colonnes reconnues : « Référence » → Référence, « Désignation » → Désignation. Modifiez-les dans « Colonnes du classeur ».",
+    )).toBeVisible();
+    expect(journal()).not.toBeInTheDocument();
+
+    // Only optional columns are missing: each can still be pointed at a header, one read as another column included.
+    const price = await screen.findByLabelText("En-tête du classeur à lire comme Prix") as HTMLSelectElement;
+    expect([...price.options].map((option) => option.text)).toEqual([
+      "Lire une autre colonne…", "D · Prix HT", "A · Référence (lue comme Référence)", "B · Désignation (lue comme Désignation)", "C · Unité (lue comme Unité)",
+    ]);
+    await user.selectOptions(price, "D · Prix HT");
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2].rows).toEqual(sent[0].rows);
+    expect(screen.getByLabelText("En-tête du classeur à lire comme Famille")).toBeVisible();
+  });
+
+  it("says in the office's words what a sheet without usual headers misses, and lets its columns be pointed (4)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), listFile("liste.xlsx", { "Tarif 2026": [["Article", "Nom", "Tarif"], ["X-1", "Tube", 3]] }));
+
+    expect(await screen.findByText(
+      "Aucune colonne de référence ni de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
+    )).toBeVisible();
+    expect(screen.queryByText(/All_data|Refus du serveur/)).not.toBeInTheDocument();
+    expect(screen.getByText("Des colonnes obligatoires manquent : Référence, Désignation.")).toBeVisible();
+
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
+    expect(await screen.findByText(
+      "Aucune colonne de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-la dans « Colonnes du classeur ».",
+    )).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Désignation"), "B · Nom");
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    expect(sent.at(-1)?.rows).toEqual([["ID", "Caractéristique", "Tarif"], ["X-1", "Tube"]]);
+    // What the office pointed itself is its correction, listed and undoable as any other.
+    expect(journal()).toBeInTheDocument();
+  });
+
+  it("names the sheet it read in a refusal of its content (4)", async () => {
+    const user = userEvent.setup();
+    answer = () => respond(400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Payload invalide." } });
+    renderImport();
+    await user.upload(fileInput(), tarif());
+    await showWorkbookPreview(user);
+    expect(await screen.findByText("Le serveur a refusé le contenu de l’onglet « Tarif ».")).toBeVisible();
+  });
+});

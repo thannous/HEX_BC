@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   compareCostingWorkbookSupplierValues,
+  type CostingWorkbookLayout,
   readCostingWorkbookRows,
   workbookReferenceKey,
   workbookSupplierNameKey,
@@ -227,9 +228,11 @@ function articleContext(source: Source | undefined) {
   return [...new Set([source?.article_wording, source?.article_material, source?.article_dimension].filter(Boolean))].join(" · ");
 }
 
-function CatalogueArticleLookup({ source, reason }: Readonly<{ source?: Source; reason: SupplierDecisionReason }>) {
+function CatalogueArticleLookup({ source, reason, layout }: Readonly<{
+  source?: Source; reason: SupplierDecisionReason; layout: CostingWorkbookLayout;
+}>) {
   if (!source) return null;
-  const reference = source.article_reference_valid ? workbookReferenceKey(source.article_reference) : "";
+  const reference = source.article_reference_valid ? workbookReferenceKey(source.article_reference, layout) : "";
   const query = (reason === "article_not_found" ? source.article_wording || reference : reference || source.article_wording)
     .slice(0, 200).trim();
   if (!query) return null;
@@ -649,11 +652,13 @@ export function SupplierReferenceReview({
   const [exportError, setExportError] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
   const [directory, setDirectory] = useState<Directory>(null);
-  const { sourceByCell, comparisons } = useMemo(() => {
-    const { supplierReferenceOccurrences } = readCostingWorkbookRows(rows);
+  // The sheet's layout says how two article references are the same one, here as in the reader.
+  const { sourceByCell, comparisons, layout } = useMemo(() => {
+    const { supplierReferenceOccurrences, layout } = readCostingWorkbookRows(rows);
     return {
       sourceByCell: new Map(supplierReferenceOccurrences.map((source) => [decisionCellKey(source), source])),
-      comparisons: compareCostingWorkbookSupplierValues(supplierReferenceOccurrences),
+      comparisons: compareCostingWorkbookSupplierValues(supplierReferenceOccurrences, layout),
+      layout,
     };
   }, [rows]);
 
@@ -694,7 +699,7 @@ export function SupplierReferenceReview({
   // names the workbook wrote for them. Every value the workbook gives those names is shown with it, the price
   // sources too: they say where a code may be found.
   const writtenPairOf = (source: CostingWorkbookSupplierOccurrence) =>
-    JSON.stringify([workbookReferenceKey(source.article_reference), workbookSupplierNameKey(source.supplier_name)]);
+    JSON.stringify([workbookReferenceKey(source.article_reference, layout), workbookSupplierNameKey(source.supplier_name)]);
   const resolvedPairs = new Map<string, string>();
   for (const decision of report.for_decision) {
     if (decision.reason !== "conflicting_workbook_references" || !decision.product_id || !decision.supplier_id) continue;
@@ -703,12 +708,13 @@ export function SupplierReferenceReview({
   }
   const conflicts = compareCostingWorkbookSupplierValues(
     [...sourceByCell.values()].filter((source) => resolvedPairs.has(writtenPairOf(source))),
+    layout,
     (source) => resolvedPairs.get(writtenPairOf(source))!,
   ).filter(({ values }) => values.filter((value) => !value.price_source_kind).length > 1);
   const priceComparisons = comparisons.filter(({ values }) => values.filter((value) => !value.price_source_kind).length < 2);
   const priceSources = report.for_decision.filter((entry) => entry.reason === "price_source_reference");
   const toCreate = report.for_decision.filter((entry) => entry.reason === "article_to_create");
-  const articlesToCreate = groupSupplierDecisions(toCreate, sourceByCell, true);
+  const articlesToCreate = groupSupplierDecisions(toCreate, sourceByCell, true, layout);
   const toCreatePage = boundedPage(review.page, articlesToCreate.length);
   const toCreateStart = toCreatePage * DECISIONS_PER_PAGE;
   const examinable = report.for_decision.filter((entry) => !OWN_VIEW_REASONS.has(entry.reason));
@@ -753,7 +759,7 @@ export function SupplierReferenceReview({
       .some((text) => foldText(text).includes(search));
   });
   const groupKind = activeReason ? decisionGroupKind(activeReason) : "cell";
-  const groups = groupSupplierDecisions(filteredDecisions, sourceByCell, activeReason !== null);
+  const groups = groupSupplierDecisions(filteredDecisions, sourceByCell, activeReason !== null, layout);
   const decisionCount = filteredDecisions.length;
   const currentPage = boundedPage(review.page, groups.length);
   const pageStart = currentPage * DECISIONS_PER_PAGE;
@@ -762,7 +768,7 @@ export function SupplierReferenceReview({
   const groupNoun = groupKind === "supplier" ? ["fournisseur distinct", "fournisseurs distincts"] : ["article distinct", "articles distincts"];
 
   /** The workbook names no supplier bears, each once: what a proposal is asked for. */
-  const unknownSuppliers = groupSupplierDecisions(decisions.filter((entry) => entry.reason === "supplier_not_found" && !entry.archived_supplier_alias), sourceByCell, true)
+  const unknownSuppliers = groupSupplierDecisions(decisions.filter((entry) => entry.reason === "supplier_not_found" && !entry.archived_supplier_alias), sourceByCell, true, layout)
     .filter((group) => group.kind === "supplier");
   const retained = unknownSuppliers.flatMap((group) => {
     const suggestion = supplierSuggestions.get(workbookSupplierNameKey(group.label));
@@ -1094,7 +1100,7 @@ export function SupplierReferenceReview({
                                         {contextAtCell && contextAtCell !== context ? (
                                           <div className="sm:col-span-full">
                                             <p className="text-xs text-muted-foreground">{contextAtCell}</p>
-                                            <CatalogueArticleLookup source={cell} reason={occurrence.reason} />
+                                            <CatalogueArticleLookup source={cell} reason={occurrence.reason} layout={layout} />
                                           </div>
                                         ) : null}
                                       </li>
@@ -1103,7 +1109,7 @@ export function SupplierReferenceReview({
                                 </ul>
                               </details>
                               <div className="flex flex-col items-end gap-1">
-                                <CatalogueArticleLookup source={source} reason={entry.reason} />
+                                <CatalogueArticleLookup source={source} reason={entry.reason} layout={layout} />
                                 <IgnoreButton subject={`l’article ${source?.article_reference ?? ""}`} dismissed={isDismissed} onClick={toggleDismissed} />
                               </div>
                             </div>
@@ -1117,7 +1123,7 @@ export function SupplierReferenceReview({
                         <td>
                           <EditableValue row={entry.row} column={source?.article_column} empty="Sans ID" />
                           {context ? <p className="text-xs text-muted-foreground">{context}</p> : null}
-                          <CatalogueArticleLookup source={source} reason={entry.reason} />
+                          <CatalogueArticleLookup source={source} reason={entry.reason} layout={layout} />
                         </td>
                         <td><EditableValue row={entry.row} column={source?.supplier_name_column} empty="Sans nom" /></td>
                         <td><EditableValue row={entry.row} column={source?.column} /></td>

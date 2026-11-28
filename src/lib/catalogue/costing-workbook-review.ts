@@ -2,6 +2,7 @@ import {
   workbookReferenceKey,
   workbookSupplierNameKey,
   type CostingWorkbookArticle,
+  type CostingWorkbookLayout,
   type CostingWorkbookColumn,
   type CostingWorkbookColumnInspection,
   type CostingWorkbookSupplierOccurrence,
@@ -33,10 +34,11 @@ export const ARTICLE_FINDINGS: Record<ArticleFinding, { label: string; short: st
   possible_duplicate: { label: "Doublon possible au catalogue", short: "doublon possible" },
 };
 
+/** `materialExpected`: the sheet has a material column. On a list without one, no article lacks its material. */
 export function articleFindings(
   article: CostingWorkbookArticle,
   withoutSupplyType: boolean,
-  { typeChosen = false, referenceRepeated = false, possibleDuplicate = false } = {},
+  { typeChosen = false, referenceRepeated = false, possibleDuplicate = false, materialExpected = true } = {},
 ): ArticleFinding[] {
   const findings: ArticleFinding[] = [];
   if (article.unit_price_cents === 0) findings.push("price_missing");
@@ -44,7 +46,7 @@ export function articleFindings(
   else if (!normalizeMeasurementUnit(article.unit).unitCode) findings.push("unit_unknown");
   if (withoutSupplyType) findings.push("without_supply_type");
   else if (article.supply_type_defaulted && !typeChosen) findings.push("supply_type_defaulted");
-  if (!article.material) findings.push("material_missing");
+  if (!article.material && materialExpected) findings.push("material_missing");
   if (referenceRepeated) findings.push("reference_repeated");
   if (possibleDuplicate) findings.push("possible_duplicate");
   return findings;
@@ -54,15 +56,18 @@ export function articleFindings(
 const MISSING_COLUMN_EFFECT: Partial<Record<CostingWorkbookColumn, string>> = {
   "PR. FO": "tous les articles seraient importés sans prix (0 €)",
   "Unité": "tous les articles prendraient l’unité « u »",
+  "Matériau": "aucun article n’aurait de matière",
   "Type FO": "la famille serait déduite du libellé seul",
   "Fiabilité (/10)": "aucun article n’aurait de note de fiabilité",
   "Dimension": "aucun article n’aurait de dimension",
 };
+/** What a list of articles is expected to say: the costing workbook's other columns are not missed in a list. */
+const LIST_COLUMNS: ReadonlySet<CostingWorkbookColumn> = new Set(["PR. FO", "Unité"]);
 
-export function missingColumnEffect(column: CostingWorkbookColumn): string | null {
+export function missingColumnEffect(column: CostingWorkbookColumn, layout: CostingWorkbookLayout = "costing"): string | null {
   const supplier = /^F([123])_(nom|ref)$/.exec(column);
   if (supplier) return `les références du fournisseur ${supplier[1]} ne seraient pas lues`;
-  return MISSING_COLUMN_EFFECT[column] ?? null;
+  return layout === "costing" || LIST_COLUMNS.has(column) ? MISSING_COLUMN_EFFECT[column] ?? null : null;
 }
 
 /** The missing columns whose absence changes what is imported, each with its consequence. */
@@ -75,7 +80,7 @@ export function missingColumnWarnings(inspection: CostingWorkbookColumnInspectio
       const twin = `F${supplier[1]}_${supplier[2] === "nom" ? "ref" : "nom"}` as CostingWorkbookColumn;
       if (missing.has(twin)) return [];
     }
-    const effect = missingColumnEffect(column);
+    const effect = missingColumnEffect(column, inspection.layout);
     return effect ? [{ column, effect }] : [];
   });
 }
@@ -181,12 +186,14 @@ export type DecisionGroup = {
 /**
  * The decisions by the one thing to fix. A reason about the article groups its cells by article, a reason
  * about the supplier by supplier name; a cell without that identifier or name, and any other reason, stands
- * alone. Groups keep the sheet order of their first cell.
+ * alone. Groups keep the sheet order of their first cell. `layout` is the sheet's: it says how two article
+ * references are the same one.
  */
 export function groupSupplierDecisions(
   decisions: readonly SupplierDecision[],
   sourceByCell: ReadonlyMap<string, CostingWorkbookSupplierOccurrence>,
   grouped: boolean,
+  layout: CostingWorkbookLayout = "costing",
 ): DecisionGroup[] {
   const groups = new Map<string, DecisionGroup>();
   for (const entry of decisions) {
@@ -196,7 +203,7 @@ export function groupSupplierDecisions(
     let key = `cell:${cellKey}`;
     let label = "";
     if (kind === "article" && source?.article_reference_valid) {
-      key = `article:${workbookReferenceKey(source.article_reference)}`;
+      key = `article:${workbookReferenceKey(source.article_reference, layout)}`;
       label = source.article_reference;
     } else if (kind === "supplier" && source?.supplier_name) {
       key = `supplier:${workbookSupplierNameKey(source.supplier_name)}`;

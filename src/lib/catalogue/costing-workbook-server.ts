@@ -7,6 +7,7 @@ import {
   readCostingWorkbookRows,
   workbookReferenceKey,
   type CostingWorkbookArticle,
+  type CostingWorkbookLayout,
   type CostingWorkbookReadResult,
 } from "@/lib/catalogue/costing-workbook";
 import {
@@ -32,15 +33,17 @@ import { readAllRows } from "@/lib/supabase/read-all";
 import type { Database } from "@/types/database";
 
 /**
- * The office's costing workbook becomes catalogue drafts (TI-690, lot 1). Only articles the catalogue does not
- * hold yet are created, as drafts the office then checks and validates one by one in the catalogue:
- *  - an article whose reference the company already holds (any status, active or archived, or under an earlier
- *    import's « DB_<sheet>__ » prefix: workbookReferenceKey) is skipped and never modified, so running the same
- *    workbook again creates nothing. A draft keeps the workbook's own code (workbook_source_reference), so the
- *    article is still recognised once the office gave it another reference;
- *  - its supply type is the one the office chose in the screen for the code the reader proposes, else the
- *    company's own with that code, else none (counted): supply types carry the estimate's FO provision and are
- *    never created here;
+ * A sheet of articles becomes catalogue drafts (TI-690, lot 1): the office's costing workbook, or any list of
+ * articles. Only articles the catalogue does not hold yet are created, as drafts the office then checks and
+ * validates one by one in the catalogue:
+ *  - an article whose reference the company already holds (any status, active or archived, and for the costing
+ *    workbook under an earlier import's « DB_<sheet>__ » prefix: workbookReferenceKey) is skipped and never
+ *    modified, so running the same workbook again creates nothing. A draft keeps the workbook's own code
+ *    (workbook_source_reference), so the article is still recognised once the office gave it another reference;
+ *  - its supply type is the one the office chose in the screen for its rows or its family, else, for the costing
+ *    workbook, the one chosen for the code the reader proposes or the company's own with that code, else none
+ *    (counted). A list's article has the family the office matched its family text to, or none: supply types
+ *    carry the estimate's FO provision and are never created here;
  *  - the draft import only counts supplier references. Supplier references have their own confirmed import;
  *    supplier prices are undated and never written by either action.
  * Whoever may add articles to the catalogue imports (TI-689); the drafts are written with their own client, so
@@ -100,13 +103,15 @@ export const WORKBOOK_NAMED_PRODUCTS = "reference.not.is.null,workbook_source_re
  */
 export function workbookCodesOfProduct(
   product: { reference: string | null; workbook_source_reference: string | null },
+  layout: CostingWorkbookLayout,
 ): string[] {
   const codes = [product.reference, product.workbook_source_reference]
-    .map((code) => (code ? workbookReferenceKey(code) : "")).filter(Boolean);
+    .map((code) => (code ? workbookReferenceKey(code, layout) : "")).filter(Boolean);
   return [...new Set(codes)];
 }
 
-async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext): Promise<Company> {
+/** `layout` is the sheet's: it says how its references and the catalogue's are compared. */
+async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext, layout: CostingWorkbookLayout): Promise<Company> {
   const [products, supplyTypes] = await Promise.all([
     readAllRows(() => supabase.from("products")
       .select("id, reference, workbook_source_reference, unit_price_cents, unit, is_active", { count: "exact" })
@@ -117,8 +122,8 @@ async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext): 
   if (supplyTypes.error) throw mapSupabaseError(supplyTypes.error, "Impossible de lire les familles.");
   const articles = new Map<string, RankedArticle>();
   for (const product of products.data ?? []) {
-    const own = product.reference ? workbookReferenceKey(product.reference) : "";
-    for (const key of workbookCodesOfProduct(product)) {
+    const own = product.reference ? workbookReferenceKey(product.reference, layout) : "";
+    for (const key of workbookCodesOfProduct(product, layout)) {
       // An active article speaks for a code before an archived twin; then the article whose reference it is
       // before one that was only imported under it.
       const rank = (product.is_active ? 2 : 0) + (key === own ? 1 : 0);
@@ -151,14 +156,15 @@ function planImport(
   const drafts: PlannedDraft[] = [];
   const differences: Difference[] = [];
   for (const article of read.articles) {
-    const existing = company.articles.get(workbookReferenceKey(article.reference));
+    const existing = company.articles.get(workbookReferenceKey(article.reference, read.layout));
     if (!existing) {
+      // A list's article has no code proposed by the reader: only the office's own choices give it a family.
+      const kind = article.supply_type_code;
       drafts.push({
         article,
         supplyTypeId: ofRow.get(article.row)
           ?? (article.family_code ? ofFamily.get(article.family_code) : undefined)
-          ?? chosen?.[article.supply_type_code]
-          ?? ownByCode.get(article.supply_type_code) ?? null,
+          ?? (kind ? chosen?.[kind] ?? ownByCode.get(kind) : undefined) ?? null,
       });
       continue;
     }
@@ -290,7 +296,7 @@ export async function importCostingWorkbook(input: CostingWorkbookArticlesInput)
 
   // The sheet first: a sheet of another shape is refused without reading the catalogue.
   const read = readCostingWorkbookImportSheet(input.rows);
-  const plan = planImport(read, await readCompany(context), input);
+  const plan = planImport(read, await readCompany(context, read.layout), input);
   if (!input.confirm) return { ...reportOf(plan, false, plan.drafts), review_tenant_id: context.tenantId };
   const selected = input.selected_rows ? new Set(input.selected_rows) : null;
   const drafts = selected ? plan.drafts.filter(({ article }) => selected.has(article.row)) : plan.drafts;

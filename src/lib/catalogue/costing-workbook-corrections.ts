@@ -13,7 +13,7 @@ import {
   type WorkbookEdit,
   type WorkbookEditEntry,
 } from "@/lib/catalogue/costing-workbook-edits";
-import { applyWorkbookFileEdits, COSTING_WORKBOOK_MAX_FILE_BYTES } from "@/lib/catalogue/costing-workbook-file";
+import { applyWorkbookFileEdits, COSTING_WORKBOOK_MAX_FILE_BYTES, workbookFileSheet } from "@/lib/catalogue/costing-workbook-file";
 import { exportToExcelWithSheets, type ExportColumn } from "@/lib/export";
 import { foldText, foldWords } from "@/lib/text/fold";
 
@@ -63,26 +63,34 @@ export function workbookCorrection(decision: SupplierDecision, source?: CostingW
 type SourceMap = ReadonlyMap<string, CostingWorkbookSupplierOccurrence>;
 type Rows = CostingWorkbookImportInput["rows"];
 
+/** The sheet the corrections are to be copied back into: the one the rows were read from. */
+const sheetOf = (rows: Rows) => workbookFileSheet(rows)?.name ?? COSTING_WORKBOOK_SHEET;
+
 function workbookArticleIdentity(rows: Rows, mapped: Rows = rows) {
-  const { headerRow, found } = inspectCostingWorkbookColumns(mapped);
+  const { headerRow, found, layout } = inspectCostingWorkbookColumns(mapped);
   const column = found.find((field) => field.column === "ID")?.index;
+  // An article is counted as the reader compares its reference in a sheet of this layout.
+  const keyOf = (article: string) => workbookReferenceKey(article, layout);
   const counts = new Map<string, number>();
   if (column !== undefined && headerRow !== null) {
     for (let row = headerRow + 1; row <= rows.length; row += 1) {
-      const key = workbookReferenceKey(workbookCellText(rows, row, column));
+      const key = keyOf(workbookCellText(rows, row, column));
       if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
-  return { headerRow, found, column, counts };
+  return { headerRow, found, column, counts, keyOf };
 }
 
-function exportedArticleUniqueness(article: string, counts: ReadonlyMap<string, number>) {
-  const count = counts.get(workbookReferenceKey(article));
+type ArticleIdentity = Pick<ReturnType<typeof workbookArticleIdentity>, "counts" | "keyOf">;
+
+function exportedArticleUniqueness(article: string, { counts, keyOf }: ArticleIdentity) {
+  const count = counts.get(keyOf(article));
   return count === undefined ? "" : count === 1 ? "Oui" : "Non";
 }
 
 export function workbookCorrectionRows(decisions: readonly SupplierDecision[], sources: SourceMap, rows: Rows, mapped: Rows = rows) {
   const identity = workbookArticleIdentity(rows, mapped);
+  const sheet = sheetOf(rows);
   const groups = new Map<string, {
     address: string;
     reason: Reason;
@@ -111,12 +119,12 @@ export function workbookCorrectionRows(decisions: readonly SupplierDecision[], s
     // The report sees edits and filters, but only the full original workbook can attest an ID.
     const originalArticle = source && identity.column !== undefined ? workbookCellText(rows, source.row, identity.column) : "";
     return {
-      sheet: COSTING_WORKBOOK_SHEET,
+      sheet,
       address,
       field: correction.field,
       value: correction.value,
       article,
-      sourceArticleUnique: originalArticle === article ? exportedArticleUniqueness(article, identity.counts) : "",
+      sourceArticleUnique: originalArticle === article ? exportedArticleUniqueness(article, identity) : "",
       designation: source?.article_wording ?? "",
       material: source?.article_material ?? "",
       dimension: source?.article_dimension ?? "",
@@ -193,16 +201,18 @@ const JOURNAL_COLUMNS: ExportColumn<JournalRow>[] = [
  * workbook, or reads the file back at the next import of the same workbook.
  */
 export function workbookJournalRows(entries: readonly WorkbookEditEntry[], rows: Rows, mapped: Rows = rows): JournalRow[] {
-  const { headerRow, column, counts } = workbookArticleIdentity(rows, mapped);
+  const identity = workbookArticleIdentity(rows, mapped);
+  const { headerRow, column } = identity;
+  const sheet = sheetOf(rows);
   return entries.map((entry) => {
     const headerLine = entry.row === headerRow;
     const article = column === undefined || headerLine ? "" : workbookCellText(rows, entry.row, column);
     return {
       ...entry,
-      sheet: COSTING_WORKBOOK_SHEET,
+      sheet,
       header: headerLine ? entry.before : entry.header,
       article,
-      sourceArticleUnique: exportedArticleUniqueness(article, counts),
+      sourceArticleUnique: exportedArticleUniqueness(article, identity),
       clear: entry.after === "" ? "Oui" : "",
       headerLine: headerLine ? "Oui" : "",
     };
@@ -243,12 +253,13 @@ function verifiedCorrections(lines: readonly CorrectionLine[], rows: Rows): Work
     column: number;
     counts: Map<string, number>;
     fields: Map<number, string>;
+    keyOf: (article: string) => string;
   }) {
     const cell = parseWorkbookCellAddress(line.address);
     let reason: SkipReason | undefined;
     if (!cell || cell.row > sheet.length || headerRow === null || cell.row < headerRow) reason = "address";
     else if (line.headerLine !== (cell.row === headerRow)) reason = "field";
-    else if (!line.headerLine && (!identity || !line.article || identity.counts.get(workbookReferenceKey(line.article)) !== 1
+    else if (!line.headerLine && (!identity || !line.article || identity.counts.get(identity.keyOf(line.article)) !== 1
       || workbookCellText(sheet, cell.row, identity.column) !== line.article)) reason = "article";
     else if (!line.field || fieldKey(line.field) !== fieldKey(
       line.headerLine ? workbookCellText(sheet, headerRow, cell.column) : identity?.fields.get(cell.column) ?? "",
@@ -260,9 +271,9 @@ function verifiedCorrections(lines: readonly CorrectionLine[], rows: Rows): Work
   }
   for (const line of lines) if (line.headerLine) verify(line, rows, initialHeader);
   const mapped = edits.size ? applyWorkbookFileEdits(rows, [...edits.values()]) : rows;
-  const { headerRow, found, column, counts } = workbookArticleIdentity(mapped);
+  const { headerRow, found, column, counts, keyOf } = workbookArticleIdentity(mapped);
   const fields = new Map<number, string>(found.map(({ column: field, index }) => [index, field]));
-  const identity = column === undefined ? undefined : { column, counts, fields };
+  const identity = column === undefined ? undefined : { column, counts, fields, keyOf };
   for (const line of lines) if (!line.headerLine) verify(line, mapped, headerRow, identity);
   return { edits: [...edits.values()], skipped: skipped.sort((a, b) => a.line - b.line) };
 }
@@ -304,6 +315,15 @@ export function exportRejectedWorkbookEdits(entries: readonly RejectedWorkbookEd
       { key: "reason", header: "Motif" },
     ],
   }], { filename: "corrections-ecartees" });
+}
+
+/**
+ * Whether rows read as a workbook are a corrections file exported from the import screen: one of their first rows
+ * holds its « Cellule à vérifier » header. Such a file is read back with its own button, never as a list of articles.
+ */
+export function isWorkbookCorrectionsSheet(rows: Rows): boolean {
+  const wanted = foldWords(CORRECTION_HEADERS.address);
+  return rows.slice(0, 10).some((cells) => cells.some((value) => typeof value === "string" && foldWords(value) === wanted));
 }
 
 export class WorkbookCorrectionsFileError extends Error {

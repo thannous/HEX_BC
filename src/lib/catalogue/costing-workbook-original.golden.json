@@ -1,0 +1,1040 @@
+{
+ "sheet": {
+  "articles": [
+   {
+    "row": 4,
+    "reference": "Tub.X4so.20",
+    "designation": "Tube — Inox 304L soudé DN20 (21,3x1,6)",
+    "product_type": "Tube",
+    "material": "Inox 304L soudé",
+    "grade": "304L",
+    "dimensions": "DN20 — 21,3x1,6",
+    "standard": "EN 10217-7",
+    "unit": "ml",
+    "unit_price_cents": 1250,
+    "reliability_score": 8,
+    "supply_type_code": "tube",
+    "family_code": "I4L",
+    "supplier_references": [
+     {
+      "supplier_name": "Fournisseur Atlas",
+      "supplier_sku": "AT-TUB-20",
+      "product_url": "https://example.test/atlas/tub-20"
+     },
+     {
+      "supplier_name": "Comptoir Boréal",
+      "supplier_sku": "CB 4420",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 5,
+    "reference": "Cou.X4so.20",
+    "designation": "Coude 90° – à souder — Inox 304L soudé DN20",
+    "product_type": "Coude 90°",
+    "material": "Inox 304L soudé",
+    "grade": "304L",
+    "dimensions": "DN20",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 544,
+    "reliability_score": 6,
+    "supply_type_code": "raccord",
+    "family_code": "I4L",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 6,
+    "reference": "Van.R.25",
+    "designation": "Vanne à sphère DN25",
+    "product_type": "Vanne à sphère",
+    "material": "Robinetterie",
+    "grade": null,
+    "dimensions": "DN25",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 123450,
+    "reliability_score": null,
+    "supply_type_code": "vanne",
+    "family_code": "ROB",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 7,
+    "reference": "Rob.R.15",
+    "designation": "Robinet d’arrêt DN15",
+    "product_type": "Robinet d’arrêt",
+    "material": "Robinetterie",
+    "grade": null,
+    "dimensions": "DN15",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 1250,
+    "reliability_score": null,
+    "supply_type_code": "robinetterie",
+    "family_code": "ROB",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 9,
+    "reference": "Col.S.20",
+    "designation": "Collier isophonique DN20",
+    "product_type": "Collier isophonique",
+    "material": "Supportage",
+    "grade": null,
+    "dimensions": "DN20",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 85,
+    "reliability_score": null,
+    "supply_type_code": "support",
+    "family_code": "SUP",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 10,
+    "reference": "Cal.C.20",
+    "designation": "Coquille laine de roche DN20 (ép.30)",
+    "product_type": "Coquille laine de roche",
+    "material": "Calorifuge",
+    "grade": null,
+    "dimensions": "DN20 — ép.30",
+    "standard": null,
+    "unit": "ml",
+    "unit_price_cents": 320,
+    "reliability_score": null,
+    "supply_type_code": "calorifuge",
+    "family_code": "CAL",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 11,
+    "reference": "Col.CONS.1",
+    "designation": "Tube de colle PVC",
+    "product_type": "Tube de colle PVC",
+    "material": "Consommables",
+    "grade": null,
+    "dimensions": null,
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 700,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": "CONS",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 12,
+    "reference": "Div.1",
+    "designation": "Circulateur double — Débit : 25 m3/h",
+    "product_type": "Circulateur double",
+    "material": "Divers",
+    "grade": null,
+    "dimensions": null,
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 349180,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": null,
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": true
+   },
+   {
+    "row": 13,
+    "reference": "Tuy.1",
+    "designation": "Tuyau enterré — PEHD Ø63",
+    "product_type": "Tuyau enterré",
+    "material": "PEHD",
+    "grade": null,
+    "dimensions": "Ø63",
+    "standard": null,
+    "unit": "ml",
+    "unit_price_cents": 410,
+    "reliability_score": null,
+    "supply_type_code": "tube",
+    "family_code": null,
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "designation": "Té réduit DN25 (28x22x28)",
+    "product_type": "Té réduit",
+    "material": null,
+    "grade": null,
+    "dimensions": "DN25 — 28x22x28",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 0,
+    "reliability_score": null,
+    "supply_type_code": "raccord",
+    "family_code": "I4L",
+    "supplier_references": [
+     {
+      "supplier_name": "Négoce Cérès",
+      "supplier_sku": "NC-T-25",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": true,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 20,
+    "reference": "0031",
+    "designation": "Mamelon — Laiton 40 mm",
+    "product_type": "Mamelon",
+    "material": "Laiton",
+    "grade": null,
+    "dimensions": "40 mm",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 235,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": null,
+    "supplier_references": [
+     {
+      "supplier_name": "Fournisseur Atlas",
+      "supplier_sku": "004205",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": false,
+    "supply_type_defaulted": true
+   }
+  ],
+  "issues": [
+   {
+    "row": 14,
+    "reference": "DB_All_data__Tub.X4so.20",
+    "message": "Référence déjà lue ligne 4 : ignorée."
+   },
+   {
+    "row": 15,
+    "reference": null,
+    "message": "Ligne sans référence (colonne ID) : ignorée."
+   },
+   {
+    "row": 16,
+    "reference": "Cou.X.25",
+    "message": "Ligne sans caractéristique : ignorée."
+   },
+   {
+    "row": 17,
+    "reference": "N.1",
+    "message": "Ligne de type « Note » : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Cellule en erreur dans le classeur (Matériau : #N/A) : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Prix « 12,345 » illisible : article importé sans prix."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Fiabilité « 12 » hors de 0 à 10 : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Unité absente : « u » retenue."
+   }
+  ],
+  "sections": 2,
+  "supplierReferenceOccurrences": [
+   {
+    "row": 4,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "Tub.X4so.20",
+    "article_wording": "Tube",
+    "article_material": "Inox 304L soudé",
+    "article_dimension": "DN20",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "AT-TUB-20",
+    "product_url": "https://example.test/atlas/tub-20",
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 4,
+    "slot": 2,
+    "column": 24,
+    "article_column": 1,
+    "supplier_name_column": 22,
+    "url_column": 25,
+    "article_reference": "Tub.X4so.20",
+    "article_wording": "Tube",
+    "article_material": "Inox 304L soudé",
+    "article_dimension": "DN20",
+    "supplier_name": "Comptoir Boréal",
+    "supplier_sku": "CB 4420",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 19,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "Devis 70102",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": "quote"
+   },
+   {
+    "row": 19,
+    "slot": 2,
+    "column": 24,
+    "article_column": 1,
+    "supplier_name_column": 22,
+    "url_column": 25,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Comptoir Boréal",
+    "supplier_sku": "idem",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": false,
+    "price_source_kind": null
+   },
+   {
+    "row": 19,
+    "slot": 3,
+    "column": 28,
+    "article_column": 1,
+    "supplier_name_column": 26,
+    "url_column": 29,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Négoce Cérès",
+    "supplier_sku": "NC-T-25",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 20,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "0031",
+    "article_wording": "Mamelon",
+    "article_material": "Laiton",
+    "article_dimension": "40 mm",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "004205",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   }
+  ],
+  "repeatedRows": [
+   4
+  ],
+  "columns": {
+   "headerRow": 2,
+   "found": [
+    {
+     "column": "Fiabilité (/10)",
+     "index": 0
+    },
+    {
+     "column": "ID",
+     "index": 1
+    },
+    {
+     "column": "Matériau",
+     "index": 2
+    },
+    {
+     "column": "Dimension",
+     "index": 3
+    },
+    {
+     "column": "Caractéristique",
+     "index": 4
+    },
+    {
+     "column": "Précision",
+     "index": 5
+    },
+    {
+     "column": "norme",
+     "index": 6
+    },
+    {
+     "column": "Unité",
+     "index": 8
+    },
+    {
+     "column": "PR. FO",
+     "index": 9
+    },
+    {
+     "column": "Type FO",
+     "index": 10
+    },
+    {
+     "column": "F1_nom",
+     "index": 18
+    },
+    {
+     "column": "F1_ref",
+     "index": 20
+    },
+    {
+     "column": "F1_URL",
+     "index": 21
+    },
+    {
+     "column": "F2_nom",
+     "index": 22
+    },
+    {
+     "column": "F2_ref",
+     "index": 24
+    },
+    {
+     "column": "F2_URL",
+     "index": 25
+    },
+    {
+     "column": "F3_nom",
+     "index": 26
+    },
+    {
+     "column": "F3_ref",
+     "index": 28
+    },
+    {
+     "column": "F3_URL",
+     "index": 29
+    },
+    {
+     "column": "Type_ligne",
+     "index": 30
+    }
+   ],
+   "missingRequired": [],
+   "unrecognised": [
+    {
+     "index": 7,
+     "text": "Qté"
+    },
+    {
+     "index": 11,
+     "text": "K FO"
+    },
+    {
+     "index": 12,
+     "text": "h MO"
+    },
+    {
+     "index": 13,
+     "text": "Type MO"
+    },
+    {
+     "index": 14,
+     "text": "K MO"
+    },
+    {
+     "index": 15,
+     "text": "Commentaire"
+    },
+    {
+     "index": 16,
+     "text": "h / \""
+    },
+    {
+     "index": 17,
+     "text": "soudure (\")"
+    },
+    {
+     "index": 19,
+     "text": "F1_prix"
+    },
+    {
+     "index": 23,
+     "text": "F2_prix"
+    },
+    {
+     "index": 27,
+     "text": "F3_prix"
+    }
+   ]
+  }
+ },
+ "sent": {
+  "articles": [
+   {
+    "row": 4,
+    "reference": "Tub.X4so.20",
+    "designation": "Tube — Inox 304L soudé DN20 (21,3x1,6)",
+    "product_type": "Tube",
+    "material": "Inox 304L soudé",
+    "grade": "304L",
+    "dimensions": "DN20 — 21,3x1,6",
+    "standard": "EN 10217-7",
+    "unit": "ml",
+    "unit_price_cents": 1250,
+    "reliability_score": 8,
+    "supply_type_code": "tube",
+    "family_code": "I4L",
+    "supplier_references": [
+     {
+      "supplier_name": "Fournisseur Atlas",
+      "supplier_sku": "AT-TUB-20",
+      "product_url": "https://example.test/atlas/tub-20"
+     },
+     {
+      "supplier_name": "Comptoir Boréal",
+      "supplier_sku": "CB 4420",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 5,
+    "reference": "Cou.X4so.20",
+    "designation": "Coude 90° – à souder — Inox 304L soudé DN20",
+    "product_type": "Coude 90°",
+    "material": "Inox 304L soudé",
+    "grade": "304L",
+    "dimensions": "DN20",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 544,
+    "reliability_score": 6,
+    "supply_type_code": "raccord",
+    "family_code": "I4L",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 6,
+    "reference": "Van.R.25",
+    "designation": "Vanne à sphère DN25",
+    "product_type": "Vanne à sphère",
+    "material": "Robinetterie",
+    "grade": null,
+    "dimensions": "DN25",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 123450,
+    "reliability_score": null,
+    "supply_type_code": "vanne",
+    "family_code": "ROB",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 7,
+    "reference": "Rob.R.15",
+    "designation": "Robinet d’arrêt DN15",
+    "product_type": "Robinet d’arrêt",
+    "material": "Robinetterie",
+    "grade": null,
+    "dimensions": "DN15",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 1250,
+    "reliability_score": null,
+    "supply_type_code": "robinetterie",
+    "family_code": "ROB",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 9,
+    "reference": "Col.S.20",
+    "designation": "Collier isophonique DN20",
+    "product_type": "Collier isophonique",
+    "material": "Supportage",
+    "grade": null,
+    "dimensions": "DN20",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 85,
+    "reliability_score": null,
+    "supply_type_code": "support",
+    "family_code": "SUP",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 10,
+    "reference": "Cal.C.20",
+    "designation": "Coquille laine de roche DN20 (ép.30)",
+    "product_type": "Coquille laine de roche",
+    "material": "Calorifuge",
+    "grade": null,
+    "dimensions": "DN20 — ép.30",
+    "standard": null,
+    "unit": "ml",
+    "unit_price_cents": 320,
+    "reliability_score": null,
+    "supply_type_code": "calorifuge",
+    "family_code": "CAL",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 11,
+    "reference": "Col.CONS.1",
+    "designation": "Tube de colle PVC",
+    "product_type": "Tube de colle PVC",
+    "material": "Consommables",
+    "grade": null,
+    "dimensions": null,
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 700,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": "CONS",
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 12,
+    "reference": "Div.1",
+    "designation": "Circulateur double — Débit : 25 m3/h",
+    "product_type": "Circulateur double",
+    "material": "Divers",
+    "grade": null,
+    "dimensions": null,
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 349180,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": null,
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": true
+   },
+   {
+    "row": 13,
+    "reference": "Tuy.1",
+    "designation": "Tuyau enterré — PEHD Ø63",
+    "product_type": "Tuyau enterré",
+    "material": "PEHD",
+    "grade": null,
+    "dimensions": "Ø63",
+    "standard": null,
+    "unit": "ml",
+    "unit_price_cents": 410,
+    "reliability_score": null,
+    "supply_type_code": "tube",
+    "family_code": null,
+    "supplier_references": [],
+    "unit_defaulted": false,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "designation": "Té réduit DN25 (28x22x28)",
+    "product_type": "Té réduit",
+    "material": null,
+    "grade": null,
+    "dimensions": "DN25 — 28x22x28",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 0,
+    "reliability_score": null,
+    "supply_type_code": "raccord",
+    "family_code": "I4L",
+    "supplier_references": [
+     {
+      "supplier_name": "Négoce Cérès",
+      "supplier_sku": "NC-T-25",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": true,
+    "supply_type_defaulted": false
+   },
+   {
+    "row": 20,
+    "reference": "0031",
+    "designation": "Mamelon — Laiton 40 mm",
+    "product_type": "Mamelon",
+    "material": "Laiton",
+    "grade": null,
+    "dimensions": "40 mm",
+    "standard": null,
+    "unit": "u",
+    "unit_price_cents": 235,
+    "reliability_score": null,
+    "supply_type_code": "divers",
+    "family_code": null,
+    "supplier_references": [
+     {
+      "supplier_name": "Fournisseur Atlas",
+      "supplier_sku": "004205",
+      "product_url": null
+     }
+    ],
+    "unit_defaulted": false,
+    "supply_type_defaulted": true
+   }
+  ],
+  "issues": [
+   {
+    "row": 14,
+    "reference": "DB_All_data__Tub.X4so.20",
+    "message": "Référence déjà lue ligne 4 : ignorée."
+   },
+   {
+    "row": 15,
+    "reference": null,
+    "message": "Ligne sans référence (colonne ID) : ignorée."
+   },
+   {
+    "row": 16,
+    "reference": "Cou.X.25",
+    "message": "Ligne sans caractéristique : ignorée."
+   },
+   {
+    "row": 17,
+    "reference": "N.1",
+    "message": "Ligne de type « Note » : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Cellule en erreur dans le classeur (Matériau : #N/A) : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Prix « 12,345 » illisible : article importé sans prix."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Fiabilité « 12 » hors de 0 à 10 : ignorée."
+   },
+   {
+    "row": 19,
+    "reference": "Té.X4se.25",
+    "message": "Unité absente : « u » retenue."
+   }
+  ],
+  "sections": 2,
+  "supplierReferenceOccurrences": [
+   {
+    "row": 4,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "Tub.X4so.20",
+    "article_wording": "Tube",
+    "article_material": "Inox 304L soudé",
+    "article_dimension": "DN20",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "AT-TUB-20",
+    "product_url": "https://example.test/atlas/tub-20",
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 4,
+    "slot": 2,
+    "column": 24,
+    "article_column": 1,
+    "supplier_name_column": 22,
+    "url_column": 25,
+    "article_reference": "Tub.X4so.20",
+    "article_wording": "Tube",
+    "article_material": "Inox 304L soudé",
+    "article_dimension": "DN20",
+    "supplier_name": "Comptoir Boréal",
+    "supplier_sku": "CB 4420",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 19,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "Devis 70102",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": "quote"
+   },
+   {
+    "row": 19,
+    "slot": 2,
+    "column": 24,
+    "article_column": 1,
+    "supplier_name_column": 22,
+    "url_column": 25,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Comptoir Boréal",
+    "supplier_sku": "idem",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": false,
+    "price_source_kind": null
+   },
+   {
+    "row": 19,
+    "slot": 3,
+    "column": 28,
+    "article_column": 1,
+    "supplier_name_column": 26,
+    "url_column": 29,
+    "article_reference": "Té.X4se.25",
+    "article_wording": "Té réduit",
+    "article_material": "",
+    "article_dimension": "DN25",
+    "supplier_name": "Négoce Cérès",
+    "supplier_sku": "NC-T-25",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   },
+   {
+    "row": 20,
+    "slot": 1,
+    "column": 20,
+    "article_column": 1,
+    "supplier_name_column": 18,
+    "url_column": 21,
+    "article_reference": "0031",
+    "article_wording": "Mamelon",
+    "article_material": "Laiton",
+    "article_dimension": "40 mm",
+    "supplier_name": "Fournisseur Atlas",
+    "supplier_sku": "004205",
+    "product_url": null,
+    "article_reference_valid": true,
+    "supplier_name_valid": true,
+    "supplier_sku_valid": true,
+    "price_source_kind": null
+   }
+  ],
+  "repeatedRows": [
+   4
+  ],
+  "columns": {
+   "headerRow": 2,
+   "found": [
+    {
+     "column": "Fiabilité (/10)",
+     "index": 0
+    },
+    {
+     "column": "ID",
+     "index": 1
+    },
+    {
+     "column": "Matériau",
+     "index": 2
+    },
+    {
+     "column": "Dimension",
+     "index": 3
+    },
+    {
+     "column": "Caractéristique",
+     "index": 4
+    },
+    {
+     "column": "Précision",
+     "index": 5
+    },
+    {
+     "column": "norme",
+     "index": 6
+    },
+    {
+     "column": "Unité",
+     "index": 8
+    },
+    {
+     "column": "PR. FO",
+     "index": 9
+    },
+    {
+     "column": "Type FO",
+     "index": 10
+    },
+    {
+     "column": "F1_nom",
+     "index": 18
+    },
+    {
+     "column": "F1_ref",
+     "index": 20
+    },
+    {
+     "column": "F1_URL",
+     "index": 21
+    },
+    {
+     "column": "F2_nom",
+     "index": 22
+    },
+    {
+     "column": "F2_ref",
+     "index": 24
+    },
+    {
+     "column": "F2_URL",
+     "index": 25
+    },
+    {
+     "column": "F3_nom",
+     "index": 26
+    },
+    {
+     "column": "F3_ref",
+     "index": 28
+    },
+    {
+     "column": "F3_URL",
+     "index": 29
+    },
+    {
+     "column": "Type_ligne",
+     "index": 30
+    }
+   ],
+   "missingRequired": [],
+   "unrecognised": [
+    {
+     "index": 7,
+     "text": "Qté"
+    },
+    {
+     "index": 11,
+     "text": "K FO"
+    },
+    {
+     "index": 12,
+     "text": "h MO"
+    },
+    {
+     "index": 13,
+     "text": "Type MO"
+    },
+    {
+     "index": 14,
+     "text": "K MO"
+    },
+    {
+     "index": 15,
+     "text": "Commentaire"
+    },
+    {
+     "index": 16,
+     "text": "h / \""
+    },
+    {
+     "index": 17,
+     "text": "soudure (\")"
+    },
+    {
+     "index": 19,
+     "text": "F1_prix"
+    },
+    {
+     "index": 23,
+     "text": "F2_prix"
+    },
+    {
+     "index": 27,
+     "text": "F3_prix"
+    }
+   ]
+  }
+ }
+}

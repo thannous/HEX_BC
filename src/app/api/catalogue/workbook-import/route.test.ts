@@ -53,6 +53,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     previewed one; or a page opened before that check, which names none, is refused.
  * 18. An article imported from the workbook whose reference the office changed since is proposed again as a new
  *     draft: the draft does not keep the workbook's own code, or the comparison ignores it.
+ * 19. (any list of articles) A list without « Matériau » nor « Type_ligne » is refused; its drafts get a family the
+ *     file does not give (« divers » by default, « tube » by a first word) instead of the one the office matches
+ *     its family text to, or lose the price read from the file; a reference that starts with « DB_…__ » is taken
+ *     for the article the catalogue holds under the rest of it.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -517,6 +521,59 @@ describe("POST /api/catalogue/workbook-import", () => {
     expect(draftsOf(fake).get("Van.X.50")).toMatchObject({ tenant_id: TENANT });
   });
 
+  it("imports a list of articles with its prices, and the family the office matches its family text to (19)", async () => {
+    // The company has a « divers » and a « tube » family: neither is given to a list's article by default.
+    const fake = seed(ADMIN, "admin");
+    const rows = [
+      ["Tarif fictif 2026"],
+      ["ID", "Caractéristique", "Unité", "PR. FO", "Type FO"],
+      ["PL-01", "Mitigeur lavabo", "u", "89,90 €", "Plomberie"],
+      ["PL-03", "Tube PER 16", "ml", "1 045,00 €", "Tubes"],
+      ["CV-01", "Bouche d’extraction", "U", 24, null],
+      [null, "Total", null, 1158.9, null],
+    ];
+    const supply_type_families = [{ family_code: "Plomberie", supply_type_id: supplyTypeId(TENANT, "robinetterie") }];
+
+    const preview = await send({ rows, confirm: false, supply_type_families });
+    expect(preview.status).toBe(200);
+    expect(preview.data).toMatchObject({
+      articles: 3, new_articles: 3, already_in_catalogue: 0, without_supply_type: 2, sections: 0,
+      proposed_articles: [
+        { row: 3, without_supply_type: false }, { row: 4, without_supply_type: true }, { row: 5, without_supply_type: true },
+      ],
+      issues: [{ row: 6, reference: null, message: "Ligne sans référence : ignorée." }],
+    });
+    expect(fake.writes).toEqual([]);
+
+    expect((await send({ rows, confirm: true, supply_type_families })).status).toBe(200);
+    const drafts = draftsOf(fake);
+    expect([...drafts.keys()]).toEqual(["PL-01", "PL-03", "CV-01"]);
+    expect(drafts.get("PL-01")).toMatchObject({
+      designation: "Mitigeur lavabo", unit: "u", unit_price_cents: 8990, supply_type_id: supplyTypeId(TENANT, "robinetterie"),
+      catalogue_status: "draft", workbook_source_reference: "PL-01", material: null,
+    });
+    expect(drafts.get("PL-03")).toMatchObject({ unit: "ml", unit_price_cents: 104500, supply_type_id: null });
+    expect(drafts.get("CV-01")).toMatchObject({ unit: "u", unit_price_cents: 2400, supply_type_id: null });
+  });
+
+  it("compares a list's references as they are written, without the earlier import's prefix (19)", async () => {
+    // The catalogue holds « Tub.X4so.20 » and « DB_I4Lsoude__Cou.X4so.20 ».
+    const list = [
+      ["ID", "Caractéristique", "Unité"],
+      ["DB_Tarif__Tub.X4so.20", "Un autre article", "u"],
+      ["Cou.X4so.20", "Coude d’une autre liste", "u"],
+      ["tub.x4so.20", "Le tube du catalogue", "ml"],
+    ];
+    seed(ADMIN, "admin");
+    expect((await importSheet(list, false)).data).toMatchObject({
+      new_articles: 2, already_in_catalogue: 1, proposed_articles: [{ row: 2 }, { row: 3 }],
+    });
+    // The same rows in the costing workbook's layout: both prefixed references are the catalogue's articles.
+    seed(ADMIN, "admin");
+    const original = [[...list[0], "Type_ligne"], ...list.slice(1).map((cells) => [...cells, "Art"])];
+    expect((await importSheet(original, false)).data).toMatchObject({ new_articles: 0, already_in_catalogue: 2 });
+  });
+
   it("creates nothing when the same workbook is imported again (5)", async () => {
     const fake = seed(ADMIN, "admin");
     await importSheet(SHEET, true);
@@ -574,7 +631,7 @@ describe("POST /api/catalogue/workbook-import", () => {
     expect(answer.status).toBe(422);
     expect(answer.error).toMatchObject({
       code: COSTING_WORKBOOK_FORMAT,
-      message: "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : ID, Caractéristique, Matériau, Type_ligne manquantes.",
+      message: "Aucune colonne de référence (« ID ») ni de désignation (« Caractéristique ») n’a été reconnue dans les lignes envoyées.",
     });
     expect(fake.writes).toEqual([]);
   });

@@ -6,7 +6,11 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { CostingWorkbookColumn, CostingWorkbookColumnInspection } from "@/lib/catalogue/costing-workbook";
+import {
+  COSTING_WORKBOOK_COLUMN_LABELS,
+  type CostingWorkbookColumn,
+  type CostingWorkbookColumnInspection,
+} from "@/lib/catalogue/costing-workbook";
 import { workbookCellAddress, workbookCellText } from "@/lib/catalogue/costing-workbook-edits";
 import { missingColumnEffect } from "@/lib/catalogue/costing-workbook-review";
 import { requestWorkbookSuggestions } from "@/lib/catalogue/costing-workbook-suggestions-client";
@@ -23,30 +27,40 @@ type ColumnSuggestion = NonNullable<CostingWorkbookSuggestionsResponseOf<"column
 
 /**
  * The columns the reader found in the sheet's header row, and those it did not (TI-711). A renamed header
- * (« PR FO » for « PR. FO ») is the usual cause: the office points the missing column to its header here, which
- * renames that header in the rows the screen holds, never in the Excel file.
+ * (« PR FO » for « PR. FO ») or a list with headers of its own is the usual cause: the office points a missing
+ * column to any header of the sheet here, which renames that header in the rows the screen holds, never in the
+ * Excel file. A header read as a column this way, by the office or when the file was loaded, can be given back.
+ *
+ * The costing workbook's columns are named as its headers are (« ID », « PR. FO »), which is what its office
+ * reads in Excel; a list's columns are named in plain words (« Référence », « Prix »).
  */
 
 const columnLetter = (row: number, index: number) => workbookCellAddress(row, index).replace(/\d+$/, "");
 
-function MissingColumn({ column, required, inspection, suggestion }: Readonly<{
+/** A labelled cell of the header row: what the file says there, and the column it is read as, if any. */
+type SheetHeader = { index: number; text: string; readAs?: CostingWorkbookColumn; renamed: boolean };
+
+function MissingColumn({ column, required, inspection, suggestion, headers, nameOf }: Readonly<{
   column: CostingWorkbookColumn;
   required: boolean;
   inspection: CostingWorkbookColumnInspection;
   /** The header proposed for this column, by the rules or by the AI source. */
   suggestion?: ColumnSuggestion;
+  headers: readonly SheetHeader[];
+  nameOf: (column: CostingWorkbookColumn) => string;
 }>) {
   const selectId = useId();
   const { busy, applyEdits } = useWorkbookEditor();
   const headerRow = inspection.headerRow;
-  const effect = required ? "sans elle, le classeur ne peut pas être lu" : missingColumnEffect(column);
+  const effect = required ? "sans elle, le classeur ne peut pas être lu" : missingColumnEffect(column, inspection.layout);
+  const name = nameOf(column);
   const proposed = suggestion?.index === null || suggestion?.index === undefined
     ? undefined : inspection.unrecognised.find((header) => header.index === suggestion.index);
   return (
     <li className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-center sm:gap-4">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          <span className="font-mono">{column}</span>
+          <span className={name === column ? "font-mono" : undefined}>{name}</span>
           <Badge variant={required ? "danger" : effect ? "warning" : "neutral"} size="sm">
             {required ? "obligatoire" : "absente"}
           </Badge>
@@ -62,7 +76,7 @@ function MissingColumn({ column, required, inspection, suggestion }: Readonly<{
               variant="outline"
               size="xs"
               disabled={busy}
-              aria-label={`Lire ${proposed.text} comme ${column}`}
+              aria-label={`Lire ${proposed.text} comme ${name}`}
               onClick={() => applyEdits([{ row: headerRow, column: proposed.index, value: column }])}
             >
               Utiliser
@@ -70,9 +84,9 @@ function MissingColumn({ column, required, inspection, suggestion }: Readonly<{
           </p>
         ) : null}
       </div>
-      {headerRow !== null && inspection.unrecognised.length > 0 ? (
+      {headerRow !== null && headers.length > 0 ? (
         <div className="min-w-0">
-          <label htmlFor={selectId} className="sr-only">{`En-tête du classeur à lire comme ${column}`}</label>
+          <label htmlFor={selectId} className="sr-only">{`En-tête du classeur à lire comme ${name}`}</label>
           <NativeSelect
             id={selectId}
             size="sm"
@@ -86,8 +100,10 @@ function MissingColumn({ column, required, inspection, suggestion }: Readonly<{
             }}
           >
             <option value="">Lire une autre colonne…</option>
-            {inspection.unrecognised.map(({ index, text }) => (
-              <option key={index} value={index}>{`${columnLetter(headerRow, index)} · ${text}`}</option>
+            {headers.map(({ index, text, readAs }) => (
+              <option key={index} value={index}>
+                {`${columnLetter(headerRow, index)} · ${text}${readAs ? ` (lue comme ${nameOf(readAs)})` : ""}`}
+              </option>
             ))}
           </NativeSelect>
         </div>
@@ -98,8 +114,17 @@ function MissingColumn({ column, required, inspection, suggestion }: Readonly<{
 
 export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkbookColumnInspection }>) {
   const { headerRow, found, missingRequired, missingOptional, unrecognised } = inspection;
-  const { rows, busy } = useWorkbookEditor();
+  const { rows, originalRows, busy, applyEdits } = useWorkbookEditor();
   const { requestOptions } = useWorkbookAssistant();
+  const nameOf = (column: CostingWorkbookColumn) => (inspection.layout === "costing" ? column : COSTING_WORKBOOK_COLUMN_LABELS[column]);
+  // Every header of the row that says something: those no column reads first, then those read as a column,
+  // under the text the file holds (a header read as a column is renamed in the rows of the screen only).
+  const readHeaders: SheetHeader[] = headerRow === null ? [] : found.map(({ column, index }) => {
+    const held = workbookCellText(rows, headerRow, index);
+    const text = originalRows ? workbookCellText(originalRows, headerRow, index) || held : held;
+    return { index, text, readAs: column, renamed: text !== held };
+  });
+  const headers: SheetHeader[] = [...unrecognised.map((header) => ({ ...header, renamed: false })), ...readHeaders];
   const [suggestions, setSuggestions] = useState<ReadonlyMap<string, ColumnSuggestion>>(new Map());
   const [outcome, setOutcome] = useState<{ status: CostingWorkbookSuggestionsResponseOf<"columns">["status"]; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -147,7 +172,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
 
       {missingRequired.length > 0 ? (
         <Alert variant="danger">
-          {`${missingRequired.length === 1 ? "Une colonne obligatoire manque" : "Des colonnes obligatoires manquent"} : ${missingRequired.join(", ")}.`}
+          {`${missingRequired.length === 1 ? "Une colonne obligatoire manque" : "Des colonnes obligatoires manquent"} : ${missingRequired.map(nameOf).join(", ")}.`}
         </Alert>
       ) : null}
 
@@ -163,10 +188,10 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       {missing.length > 0 ? (
         <ul aria-label="Colonnes absentes du classeur" className="divide-y divide-border rounded-md border border-border px-3">
           {missingRequired.map((column) => (
-            <MissingColumn key={column} column={column} required inspection={inspection} suggestion={suggestions.get(column)} />
+            <MissingColumn key={column} column={column} required inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf} />
           ))}
           {missingOptional.map((column) => (
-            <MissingColumn key={column} column={column} required={false} inspection={inspection} suggestion={suggestions.get(column)} />
+            <MissingColumn key={column} column={column} required={false} inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf} />
           ))}
         </ul>
       ) : (
@@ -177,11 +202,26 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
         <div className="space-y-1.5">
           <h4 className="text-sm font-semibold">{`${found.length} colonnes reconnues`}</h4>
           <ul aria-label="Colonnes reconnues" className="flex flex-wrap gap-1.5">
-            {found.map(({ column, index }) => (
-              <li key={column} className="rounded border border-border bg-surface-subtle px-2 py-0.5 text-xs">
-                <span className="font-mono text-muted-foreground">{columnLetter(headerRow, index)}</span> {column}
+            {readHeaders.map(({ readAs: column, index, text, renamed }) => (column ? (
+              <li key={column} className="flex items-center gap-1.5 rounded border border-border bg-surface-subtle px-2 py-0.5 text-xs">
+                <span>
+                  <span className="font-mono text-muted-foreground">{columnLetter(headerRow, index)}</span>
+                  {renamed ? ` « ${text} » → ${nameOf(column)}` : ` ${nameOf(column)}`}
+                </span>
+                {renamed ? (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={busy}
+                    aria-label={`Ne plus lire « ${text} » comme ${nameOf(column)}`}
+                    // The header gets back the text the file holds: the correction that renamed it leaves the journal.
+                    onClick={() => applyEdits([{ row: headerRow, column: index, value: text }])}
+                  >
+                    Ne plus lire
+                  </Button>
+                ) : null}
               </li>
-            ))}
+            ) : null))}
           </ul>
         </div>
       ) : null}

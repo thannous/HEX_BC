@@ -39,6 +39,8 @@ export type ReviewChoice = { id: string; label: string; count: number; tone?: "w
  */
 export type WorkbookEditor = {
   rows: CostingWorkbookRows;
+  /** The sheet as the file holds it, header cells included: what a header read as a column says in the file. */
+  originalRows?: CostingWorkbookRows;
   busy: boolean;
   revision: number;
   isCurrentRevision: (revision: number) => boolean;
