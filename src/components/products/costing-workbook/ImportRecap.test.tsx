@@ -44,6 +44,13 @@ describe("articleImportRecap", () => {
     expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates, flaggedDuplicates: 0, shown: null } }).lines).toEqual([line]);
   });
 
+  it("says how many of the rows set aside the file hid or filtered out in Excel", () => {
+    expect(articleImportRecap({ ...base, excludedRows: 5, hiddenRows: 2, corrections: 0, summary: null }).lines)
+      .toEqual(["5 lignes écartées, dont 2 masquées ou filtrées dans Excel", "Doublons possibles : non cherchés"]);
+    expect(articleImportRecap({ ...base, excludedRows: 1, hiddenRows: 1, summary: null }).lines[0])
+      .toBe("1 ligne écartée, dont 1 masquée ou filtrée dans Excel");
+  });
+
   it("says the drafts still flagged once a correction dropped the search (B2)", () => {
     expect(articleImportRecap({ ...base, summary: { toExamine: 4, duplicates: null, flaggedDuplicates: 4, shown: null } }).lines)
       .toEqual(["4 à examiner", "Doublons possibles : 4 signalés, recherche à relancer"]);

@@ -416,10 +416,17 @@ describe("CostingWorkbookImport", () => {
     expect(within(importPage()).getByText(
       "2 lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.",
     )).toBeInTheDocument();
+    // The recap before the import says how many of the rows set aside the file hid itself.
+    await user.click(screen.getByRole("button", { name: IMPORT_1842 }));
+    const recap = within(await screen.findByRole("alertdialog", { name: `${IMPORT_1842} ?` }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toContain("2 lignes écartées, dont 2 masquées ou filtrées dans Excel");
+    await user.click(recap.getByRole("button", { name: "Revenir à l’aperçu" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 
-    // The file's own exclusions are not the office's work: another file is read without a question.
+    // The file's own exclusions are not the office's work: another file is read without a question (and, its
+    // display chosen, without the columns dialog).
     await user.upload(fileInput(), hidden());
-    await showWorkbookPreview(user);
     expect(screen.queryByRole("alertdialog", { name: "Changer de classeur ?" })).not.toBeInTheDocument();
     await vi.waitFor(() => expect(sentBodies()).toHaveLength(2));
     expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], [], rows[3], []], confirm: false });
@@ -458,7 +465,7 @@ describe("CostingWorkbookImport", () => {
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false }));
 
     // The office now leaves that same row out itself, by its reliability at zero.
-    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous supprimer ?" }), "Fiabilité à zéro");
+    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Fiabilité à zéro");
     await user.click(screen.getByRole("button", { name: "Analyser 3 lignes" }));
     const selection = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
     await user.click(selection.getByRole("checkbox"));

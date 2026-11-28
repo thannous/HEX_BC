@@ -790,10 +790,10 @@ export function CostingWorkbookImport({
   }
 
   const recap = !preview || (result && supplierMode) ? null : supplierReport && supplierMode
-    ? supplierImportRecap({ report: supplierReport, excludedRows: excludedRows.size, corrections: journal.length, summary: supplierSummary })
+    ? supplierImportRecap({ report: supplierReport, excludedRows: excludedRows.size, hiddenRows: hiddenExcluded, corrections: journal.length, summary: supplierSummary })
     : articlePreview && !supplierMode
       ? articleImportRecap({
-        articles: toImport, withoutFamily: articlePreview.without_supply_type, excludedRows: excludedRows.size,
+        articles: toImport, withoutFamily: articlePreview.without_supply_type, excludedRows: excludedRows.size, hiddenRows: hiddenExcluded,
         corrections: journal.length, summary: articleSummary,
       })
       : null;

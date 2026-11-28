@@ -29,12 +29,17 @@ export type ImportRecap = {
 const count = (value: number, one: string, many: string) => `${formatCount(value)} ${plural(value, one, many)}`;
 const UNDO = "Vous pourrez annuler cet import depuis « Imports récents ».";
 const notImported = (value: number) => `non ${plural(value, "importée", "importées")}`;
+/** The rows set aside, with those the file itself hid or filtered out in Excel. */
+const excludedLine = (excluded: number, hidden: number) => count(excluded, "ligne écartée", "lignes écartées")
+  + (hidden > 0 ? `, dont ${formatCount(hidden)} ${plural(hidden, "masquée ou filtrée", "masquées ou filtrées")} dans Excel` : "");
 
-export function articleImportRecap({ articles, withoutFamily, excludedRows, corrections, summary }: Readonly<{
+export function articleImportRecap({ articles, withoutFamily, excludedRows, hiddenRows = 0, corrections, summary }: Readonly<{
   /** The drafts the import creates: the preview's count, the one on the button. */
   articles: number;
   withoutFamily: number;
   excludedRows: number;
+  /** Among them, the rows hidden or filtered out in Excel that the file left out. */
+  hiddenRows?: number;
   corrections: number;
   summary: ArticlePreviewSummary | null;
 }>): ImportRecap {
@@ -42,7 +47,7 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, corr
   const lines: string[] = [];
   if (summary && summary.toExamine > 0) lines.push(`${formatCount(summary.toExamine)} à examiner`);
   if (withoutFamily > 0) lines.push(`${formatCount(withoutFamily)} sans famille`);
-  if (excludedRows > 0) lines.push(count(excludedRows, "ligne écartée", "lignes écartées"));
+  if (excludedRows > 0) lines.push(excludedLine(excludedRows, hiddenRows));
   if (corrections > 0) lines.push(count(corrections, "correction appliquée", "corrections appliquées"));
   const duplicates = summary?.duplicates;
   const flagged = summary?.flaggedDuplicates ?? 0;
@@ -73,9 +78,10 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, corr
  * ignored, references and the articles they wait for, groups of codes as the menu counts them. Without it (the
  * tab not drawn yet), the report's cells, each unit named.
  */
-export function supplierImportRecap({ report, excludedRows, corrections, summary }: Readonly<{
+export function supplierImportRecap({ report, excludedRows, hiddenRows = 0, corrections, summary }: Readonly<{
   report: CostingWorkbookSupplierReferenceReport;
   excludedRows: number;
+  hiddenRows?: number;
   corrections: number;
   summary: SupplierReviewSummary | null;
 }>): ImportRecap {
@@ -108,7 +114,7 @@ export function supplierImportRecap({ report, excludedRows, corrections, summary
   if (report.already_registered > 0) lines.push(count(report.already_registered, "référence déjà enregistrée", "références déjà enregistrées"));
   // The tab's own words: a double is a repeated cell grouped with its pair, whether that pair is imported or not.
   if (report.duplicates > 0) lines.push(count(report.duplicates, "doublon identique regroupé", "doublons identiques regroupés"));
-  if (excludedRows > 0) lines.push(count(excludedRows, "ligne écartée", "lignes écartées"));
+  if (excludedRows > 0) lines.push(excludedLine(excludedRows, hiddenRows));
   if (corrections > 0) lines.push(count(corrections, "correction appliquée", "corrections appliquées"));
   return {
     title: `Importer ${count(references, "référence fournisseur", "références fournisseur")} ?`,
