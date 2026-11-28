@@ -1026,7 +1026,10 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
   const events = "**/api/assistant/voice/session?id=*";
   await browser.route(events, (route) => route.fulfill({
     contentType: "text/event-stream",
-    body: 'data: {"type":"activity","label":"Comparaison de deux devis"}\n\n',
+    body: [
+      { type: "activity", label: "Comparaison de deux devis" },
+      { type: "answer", id: "answer-fixture", text: "L’écart est de 2 140,50 € HT." },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
   }));
   let posts = 0;
   let stops = 0;
@@ -1066,6 +1069,8 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
       .toHaveText("L’écart est de 2 140 euros HT.");
     await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
     await expect(assistant.getByText("Comparaison de deux devis", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("region", "Réponses de l’assistant vocal", { exact: true }))
+      .toHaveText("L’écart est de 2 140,50 € HT.");
     await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
     expect(sources).toEqual(["chatgpt_plan", "chatgpt_plan"]);

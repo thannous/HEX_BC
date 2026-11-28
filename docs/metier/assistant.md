@@ -259,8 +259,9 @@ déjà.
 
 GPT-Live-1.1 (voix Brise) répond en français. Le navigateur gère le micro,
 l’audio et les sous-titres. Le serveur contrôle la session OpenAI par un canal
-authentifié, exécute les lectures selon les droits du membre et publie leurs
-libellés à l’écran. Les chiffres viennent des moteurs de MergeOne et les
+authentifié, exécute les lectures selon les droits du membre et affiche
+la réponse écrite de MergeOne avec les libellés de ses lectures. La réponse
+écrite fait foi pour les chiffres. Le sous-titre reprend ce que dit la voix. Les chiffres viennent des moteurs de MergeOne et les
 contenus lus restent des données. Les fragments de parole utiles à la question
 restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
 transcription, et la session OpenAI utilise `store: false`. Les pièces trop
@@ -269,19 +270,23 @@ volumineuses restent consultables avec l’assistant écrit.
 La voix reprend la source choisie dans « Accès IA ». Si OpenAI refuse le
 forfait pour la voix ou son canal de contrôle, enregistrez une clé API
 OpenAI dans Mon profil, puis sélectionnez-la. Avec la clé, OpenAI facture
-la voix séparément à 0,05 $ US par minute active, à la seconde. La délégation
+la voix séparément à 0,05 $ US par minute active, à la seconde. OpenAI
+facture 15 secondes au démarrage WebRTC, créditées sur la durée de la session.
+La délégation
 client permet à MergeOne de déclencher lui-même les appels au modèle de lecture.
 Dès le premier appel et avant chaque suite, MergeOne fait compter les jetons
 d’entrée et réserve la sortie dans le plafond de 0,50 $ US par réponse,
 comme pour l’assistant écrit. Si le budget restant est insuffisant,
-la voix l’annonce. Une session autorise jusqu’à 24 lectures.
+la voix l’annonce. Une session répond à 24 questions au plus et autorise
+jusqu’à 24 lectures.
 
 Le serveur demande la fermeture après 10 minutes au plus ou 60 secondes
-sans parole détectée dans la transcription. « Arrêter la voix », la fermeture
-du panneau et la navigation coupent le micro et demandent la fermeture.
-Une nouvelle session peut démarrer après la confirmation d’OpenAI ou
-l’échéance annoncée par OpenAI. Si le canal se coupe avant de transmettre
-l’échéance, le serveur attend une confirmation.
+sans parole détectée dans la transcription. Le navigateur applique aussi ces
+limites en coupant le micro et la connexion. « Arrêter la voix », la fermeture
+du panneau et la navigation appliquent le même arrêt local avant la demande
+au serveur. Une nouvelle session peut démarrer après la confirmation d’OpenAI
+ou à l’échéance annoncée par OpenAI. En l’absence d’échéance du fournisseur,
+la réservation expire 15 minutes après avoir été prise.
 
 ## Activation
 

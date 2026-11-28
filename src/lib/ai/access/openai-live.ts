@@ -23,7 +23,7 @@ export class OpenAiLiveError extends Error {
   }
 
   get rejected() {
-    return this.status !== undefined && [400, 401, 403, 404, 422, 429].includes(this.status);
+    return this.status !== undefined && this.status >= 400 && this.status < 500;
   }
 }
 

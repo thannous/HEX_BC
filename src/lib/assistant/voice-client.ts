@@ -1,17 +1,19 @@
 import {
-  VOICE_CLOSE_UNCONFIRMED, type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
+  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS,
+  type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
 } from "./voice-contract";
 
 export type VoiceStatus = "idle" | "connecting" | "listening" | "speaking" | "ended" | "error";
 export type VoiceView = {
   status: VoiceStatus;
   transcript: string;
+  answers: { id: string; text: string }[];
   activities: string[];
   message?: string;
   closing?: boolean;
 };
 
-export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", activities: [] };
+export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
 const CONNECTION_ERROR = "La connexion vocale a échoué. Réessayez.";
 const CONNECT_MS = 45_000;
 const ICE_TIMEOUT_MS = 10_000;
@@ -43,7 +45,7 @@ export function waitForVoiceIce(
   });
 }
 
-export function createVoiceDisplay(change: (view: VoiceView) => void, started: () => void) {
+export function createVoiceDisplay(change: (view: VoiceView) => void, started: () => void, speech: () => void) {
   let view: VoiceView = { ...IDLE_VOICE, status: "connecting" };
   let speaking: ReturnType<typeof setTimeout> | undefined;
   let lastOutputEnd: number | undefined;
@@ -64,7 +66,9 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
       started();
       update({ status: "listening" });
     }
-    if (!ready || event?.type !== "session.output_transcript.delta" || typeof event.delta !== "string") return;
+    if (!ready || typeof event?.delta !== "string") return;
+    if ((event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta") && event.delta.trim()) speech();
+    if (event.type !== "session.output_transcript.delta") return;
     clearTimeout(speaking);
     const paragraph = typeof event.start_ms === "number" && lastOutputEnd !== undefined && event.start_ms - lastOutputEnd > SPEAKING_GAP_MS;
     if (typeof event.end_ms === "number") lastOutputEnd = event.end_ms;
@@ -79,6 +83,9 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
       if (finished || view.closing) return;
       if (event.type === "activity") update({ activities: [...view.activities, event.label].slice(-24) });
       if (event.type === "notice") update({ message: event.message });
+      if (event.type === "answer" && !view.answers.some(({ id }) => id === event.id)) {
+        update({ answers: [...view.answers, { id: event.id, text: event.text }] });
+      }
     },
     closing() {
       clearTimeout(speaking);
@@ -101,8 +108,27 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
   let displayEvents: EventSource | undefined;
   let session: VoiceSessionAnswer | undefined;
   let stopping = false;
+  let duration: ReturnType<typeof setTimeout> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let durationEndsAt = Infinity;
+  let silenceEndsAt = Infinity;
   const connect = setTimeout(() => { void stop("Le démarrage de la voix a expiré."); }, CONNECT_MS);
-  const display = createVoiceDisplay(change, () => clearTimeout(connect));
+  const display = createVoiceDisplay(change, () => {
+    clearTimeout(connect);
+    resetSilence();
+  }, resetSilence);
+
+  function resetSilence() {
+    clearTimeout(silence);
+    silenceEndsAt = Date.now() + VOICE_SILENCE_MS;
+    silence = setTimeout(checkLimits, VOICE_SILENCE_MS);
+  }
+
+  // Wall-clock deadlines also apply when a background tab resumes.
+  function checkLimits() {
+    if (Date.now() >= durationEndsAt) void stop("La durée maximale de 10 minutes est atteinte.", "ended");
+    else if (Date.now() >= silenceEndsAt) void stop("Session terminée après 60 secondes sans parole.", "ended");
+  }
 
   const requestStop = async (id: string): Promise<VoiceTermination> => {
     try {
@@ -117,25 +143,28 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
 
   function dispose() {
     clearTimeout(connect);
+    clearTimeout(duration);
+    clearTimeout(silence);
     abort.abort();
     displayEvents?.close();
     media?.getTracks().forEach((track) => track.stop());
     peer?.close();
     audio.srcObject = null;
     window.removeEventListener("pagehide", pageHide);
+    document.removeEventListener("visibilitychange", checkLimits);
   }
-  async function stop(message?: string) {
+  async function stop(message?: string, status: "ended" | "error" = message ? "error" : "ended") {
     if (stopping) return;
     stopping = true;
-    display.closing();
-    // Dispatch the close request before dropping the local media connection.
-    const end = session ? requestStop(session.id) : null;
     dispose();
-    const reply = await end;
-    display.finish(message || reply?.status === "unconfirmed" ? "error" : "ended", reply?.message ?? message);
+    display.closing();
+    const reply = session ? await requestStop(session.id) : null;
+    const note = [message, reply?.message].filter(Boolean).join(" ");
+    display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined);
   }
   function pageHide() { void stop(); }
   window.addEventListener("pagehide", pageHide);
+  document.addEventListener("visibilitychange", checkLimits);
 
   const open = async () => {
     try {
@@ -159,12 +188,18 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
       });
       for (const track of media.getAudioTracks()) peer.addTrack(track, media);
       const channel = peer.createDataChannel("oai-events");
-      channel.addEventListener("message", ({ data }) => display.onMedia(data));
+      channel.addEventListener("message", ({ data }) => {
+        checkLimits();
+        if (!stopping) display.onMedia(data);
+      });
       // The data channel is receive-only. All outcome and activity state comes from MergeOne.
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       const sdp = await waitForVoiceIce(peer, abort.signal);
       if (stopping) return;
+      // Start the hard limit when creating the provider session can first begin.
+      durationEndsAt = Date.now() + VOICE_MAX_SECONDS * 1_000;
+      duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
       const response = await fetch(SESSION_URL, {
         method: "POST", headers, body: JSON.stringify({ ...input, sdp }),
       });
@@ -180,7 +215,7 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
         if (event.type === "ended") {
           stopping = true;
           dispose();
-          display.finish(event.status === "closed" ? "ended" : "error", event.message);
+          display.finish("ended", event.status === "unconfirmed" ? `La voix est arrêtée. ${event.message ?? VOICE_CLOSE_UNCONFIRMED}` : event.message);
         } else display.show(event);
       });
       await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });

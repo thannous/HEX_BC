@@ -18,11 +18,12 @@ function fixture() {
     ({ event, disconnect } = handlers);
     return { send, close };
   });
+  const reservationExpiresAt = Date.now() + 900_000;
   const runtime = createVoiceRuntime({
     live: { sessionId: "live_fixture", sdp: "v=0 answer", expiresAt: null, attach },
-    deadline: voiceDeadline(), release, saveExpiry, answer,
+    deadline: voiceDeadline(), reservationExpiresAt, release, saveExpiry, answer,
   });
-  return { ...runtime, release, saveExpiry, send, answer, close, attach,
+  return { ...runtime, reservationExpiresAt, release, saveExpiry, send, answer, close, attach,
     event: (value: LiveEvent) => event(value), disconnect: () => disconnect() };
 }
 
@@ -94,6 +95,9 @@ it("dispatches one assistant answer for a trusted delegation correlated with the
   const runtime = fixture();
   await runtime.start();
   runtime.event({ type: "response.event", event: { type: "response.output_item.done" } });
+  const display = vi.fn();
+  runtime.subscribe(display);
+  runtime.answer.mockResolvedValueOnce("L’écart est de 2 140,50 € HT.");
   const delegation = { type: "session.delegation.created", delegation: { target: "client", id: "question" }, offset_ms: 800 };
   runtime.event(delegation);
   runtime.event({ type: "session.input_transcript.delta", delta: "Quel est l’écart ?", end_ms: 830 });
@@ -101,8 +105,9 @@ it("dispatches one assistant answer for a trusted delegation correlated with the
   await vi.advanceTimersByTimeAsync(500);
   expect(runtime.answer).toHaveBeenCalledTimes(1);
   expect(runtime.answer.mock.calls[0]?.[0]).toBe("Quel est l’écart ?");
+  expect(display).toHaveBeenCalledWith({ type: "answer", id: "question", text: "L’écart est de 2 140,50 € HT." });
   expect(runtime.send).toHaveBeenCalledWith(expect.objectContaining({
-    type: "session.commentary.append", delegation_id: "question", content: "L’écart est de 2 140 euros HT.",
+    type: "session.commentary.append", delegation_id: "question", content: "L’écart est de 2 140,50 € HT.",
   }));
   runtime.event(closed);
 });
@@ -110,12 +115,29 @@ it("dispatches one assistant answer for a trusted delegation correlated with the
 it("never bills the same fragment again when the transcript arrives out of order", async () => {
   const runtime = fixture();
   await runtime.start();
-  runtime.event({ type: "session.input_transcript.delta", delta: "La V4 ?", end_ms: 850 });
-  runtime.event({ type: "session.input_transcript.delta", delta: "La V3 ?", end_ms: 800 });
+  runtime.event({ type: "session.input_transcript.delta", delta: "à la V4 ?", end_ms: 850 });
+  runtime.event({ type: "session.input_transcript.delta", delta: "Compare la V3 ", end_ms: 800 });
   runtime.event({ type: "session.delegation.created", delegation: { target: "client", id: "first" }, offset_ms: 900 });
   await vi.advanceTimersByTimeAsync(500);
   runtime.event({ type: "session.delegation.created", delegation: { target: "client", id: "second" }, offset_ms: 1_000 });
   await vi.advanceTimersByTimeAsync(500);
-  expect(runtime.answer).toHaveBeenCalledTimes(1);
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("Compare la V3 à la V4 ?", expect.any(Array), expect.any(AbortSignal), expect.any(Function));
   runtime.event(closed);
+});
+
+it("publishes the lost-sideband end as soon as reattachment fails", async () => {
+  const runtime = fixture();
+  const display = vi.fn();
+  runtime.subscribe(display);
+  await runtime.start();
+  runtime.attach.mockRejectedValueOnce(new Error("sideband unavailable"));
+  runtime.disconnect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(display).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    type: "ended", status: "unconfirmed",
+    message: expect.stringMatching(/canal de contrôle vocal a été interrompu.*redémarrer au plus tard/),
+  }));
+  expect(runtime.release).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(runtime.reservationExpiresAt - Date.now());
+  expect(runtime.release).toHaveBeenCalledTimes(1);
 });

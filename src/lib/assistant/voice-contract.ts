@@ -11,7 +11,13 @@ export const VOICE_SILENCE_MS = 60_000;
 export const VOICE_MAX_CALLS = 24;
 export const VOICE_MAX_OUTPUT_BYTES = 48 * 1024;
 export const VOICE_PLAN_UNAVAILABLE = "Le forfait ChatGPT n’est pas disponible pour la voix. Enregistrez une clé API OpenAI dans Mon profil, puis sélectionnez-la dans Accès IA.";
-export const VOICE_CLOSE_UNCONFIRMED = "La fermeture de la session vocale n’a pas été confirmée. Une nouvelle session reste bloquée jusqu’à confirmation ou jusqu’à l’expiration annoncée par OpenAI.";
+export const VOICE_CLOSE_UNCONFIRMED = "La fermeture de la session vocale n’a pas été confirmée.";
+const retryDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Paris" });
+export function voiceCloseUnconfirmed(expiresAt: number, now = Date.now()) {
+  return VOICE_CLOSE_UNCONFIRMED + (expiresAt > now
+    ? ` Vous pourrez redémarrer au plus tard le ${retryDate.format(expiresAt)} (heure de Paris).`
+    : " Vous pouvez redémarrer la voix.");
+}
 export const VOICE_KEY_PRICE = `Voix · ${formatUsdCeiling(OPENAI_LIVE_PRICING.activeNanoUsdPerMinute)}/min active, facturation à la seconde, ${VOICE_MAX_SECONDS / 60} min max. Modèle de lecture facturé en plus, plafonné à ${formatUsdCeiling(ASSISTANT_KEY_CEILING)} par réponse.`;
 
 export type VoiceHistory = Array<{ role: "user" | "assistant"; content: string }>;
@@ -31,5 +37,6 @@ export type VoiceSessionAnswer = { id: string; sdp: string; source: AiBillingSou
 export type VoiceTermination = { status: "closed" | "unconfirmed"; message?: string };
 export type VoiceDisplayEvent =
   | { type: "activity"; label: string }
+  | { type: "answer"; id: string; text: string }
   | { type: "notice"; message: string }
   | ({ type: "ended" } & VoiceTermination);

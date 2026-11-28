@@ -31,9 +31,13 @@ it("shows the payer and captions, then closes from the stop control and on unmou
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
   expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
-  act(() => update({ ...IDLE_VOICE, status: "speaking", transcript: "L’écart est de 2 140 euros HT.", activities: ["Comparaison de deux devis"] }));
+  act(() => update({
+    ...IDLE_VOICE, status: "speaking", transcript: "L’écart est d’environ 2 140 euros HT.",
+    answers: [{ id: "rep-1", text: "L’écart est de 2 140,50 € HT." }], activities: ["Comparaison de deux devis"],
+  }));
   expect(screen.getByRole("status")).toHaveTextContent("L’assistant parle");
-  expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("2 140 euros HT");
+  expect(screen.getByRole("region", { name: "Réponses de l’assistant vocal" })).toHaveTextContent("L’écart est de 2 140,50 € HT.");
+  expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("environ 2 140 euros HT");
   expect(screen.getByRole("list", { name: "Lectures de l’assistant vocal" })).toHaveTextContent("Comparaison de deux devis");
   await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
   expect(stop).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@ import "server-only";
 import type { createOpenAiLiveSession, LiveEvent, LiveSideband } from "@/lib/ai/access/openai-live";
 
 import {
-  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS,
+  VOICE_MAX_SECONDS, VOICE_SILENCE_MS, voiceCloseUnconfirmed,
   type VoiceDisplayEvent, type VoiceHistory, type VoiceTermination,
 } from "./voice-contract";
 
@@ -24,6 +24,7 @@ const timer = (run: () => void, ms: number) => {
 export function createVoiceRuntime(options: {
   live: LiveHandle;
   deadline: number;
+  reservationExpiresAt: number;
   saveExpiry(expiresAt: number): Promise<void>;
   release(): Promise<void>;
   answer(question: string, history: VoiceHistory, signal: AbortSignal, emit: Listener): Promise<string>;
@@ -43,7 +44,8 @@ export function createVoiceRuntime(options: {
   let closingTimeout: ReturnType<typeof setTimeout> | undefined;
   let reason: string | undefined;
   let closing = false;
-  let confirmed = false;
+  let finalized = false;
+  let unconfirmedReported = false;
   let reattached = false;
   let attaching = false;
   let latestExpiry: number | undefined;
@@ -62,9 +64,19 @@ export function createVoiceRuntime(options: {
     settle(end);
   }
 
-  async function confirm() {
-    if (confirmed) return;
-    confirmed = true;
+  const retryAt = () => latestExpiry ?? options.reservationExpiresAt;
+
+  function reportUnconfirmed() {
+    if (finalized || unconfirmedReported) return;
+    unconfirmedReported = true;
+    clearTimeout(closingTimeout);
+    const message = [reason, voiceCloseUnconfirmed(retryAt())].filter(Boolean).join(" ");
+    report({ status: "unconfirmed", message });
+  }
+
+  async function finalize(providerConfirmed: boolean) {
+    if (finalized) return;
+    finalized = true;
     clearTimeout(expiry);
     clearTimeout(closingTimeout);
     stopWork();
@@ -72,23 +84,29 @@ export function createVoiceRuntime(options: {
     sideband = undefined;
     try {
       await options.release();
-      report({ status: "closed", message: reason });
+      report(providerConfirmed
+        ? { status: "closed", message: reason }
+        : { status: "unconfirmed", message: voiceCloseUnconfirmed(retryAt()) });
     } catch {
-      report({ status: "unconfirmed", message: VOICE_CLOSE_UNCONFIRMED });
+      report({ status: "unconfirmed", message: voiceCloseUnconfirmed(retryAt()) });
     }
   }
 
-  function noteExpiry(expiresAt: number) {
-    if (latestExpiry === expiresAt || confirmed) return;
-    latestExpiry = expiresAt;
+  function scheduleExpiry(expiresAt: number, providerExpiry: boolean) {
     clearTimeout(expiry);
     // Large provider timestamps must not overflow the Node timer and expire the slot early.
     const wait = () => {
-      if (Date.now() >= expiresAt) void confirm();
+      if (Date.now() >= expiresAt) void finalize(providerExpiry);
       else expiry = timer(wait, Math.min(2_147_000_000, expiresAt - Date.now()));
     };
-    void options.saveExpiry(expiresAt).catch(() => {});
     wait();
+  }
+
+  function noteExpiry(expiresAt: number) {
+    if (latestExpiry === expiresAt || finalized) return;
+    latestExpiry = expiresAt;
+    void options.saveExpiry(expiresAt).catch(() => {});
+    scheduleExpiry(expiresAt, true);
   }
 
   function resetSilence() {
@@ -109,11 +127,11 @@ export function createVoiceRuntime(options: {
   }
 
   function stop(message?: string) {
-    if (!confirmed && !closing) {
+    if (!finalized && !closing) {
       closing = true;
       reason = message;
       stopWork();
-      closingTimeout = timer(() => report({ status: "unconfirmed", message: VOICE_CLOSE_UNCONFIRMED }), CLOSE_TIMEOUT_MS);
+      closingTimeout = timer(reportUnconfirmed, CLOSE_TIMEOUT_MS);
       requestClose();
     }
     return termination;
@@ -121,19 +139,24 @@ export function createVoiceRuntime(options: {
 
   function onDisconnect() {
     sideband = undefined;
-    if (confirmed) return;
-    void stop("Le canal de contrôle vocal a été interrompu.");
-    if (reattached || attaching) return;
+    if (finalized) return;
+    reason ??= "Le canal de contrôle vocal a été interrompu.";
+    void stop(reason);
+    if (reattached) {
+      reportUnconfirmed();
+      return;
+    }
+    if (attaching) return;
     reattached = true;
     // Never create another session to recover a lost control channel.
-    void attach().catch(() => {});
+    void attach().catch(reportUnconfirmed);
   }
 
   async function attach() {
     attaching = true;
     try {
       const result = await options.live.attach({ event: receive, disconnect: onDisconnect });
-      if (confirmed) result.close();
+      if (finalized) result.close();
       else {
         sideband = result;
         if (closing) requestClose();
@@ -153,7 +176,8 @@ export function createVoiceRuntime(options: {
   async function handleDelegation(id: string, offset: number) {
     try {
       const end = offset + TRANSCRIPT_WAIT_MS;
-      const selected = fragments.filter((fragment) => fragment.end > lastQuestionEnd && fragment.end <= end);
+      const selected = fragments.filter((fragment) => fragment.end > lastQuestionEnd && fragment.end <= end)
+        .sort((first, second) => first.end - second.end);
       const question = selected.map(({ text }) => text).join("").slice(-TRANSCRIPT_MAX_CHARACTERS).trim();
       if (!question) {
         speak(id, "Je n’ai pas pu transcrire votre demande. Pouvez-vous la reformuler ?");
@@ -164,7 +188,8 @@ export function createVoiceRuntime(options: {
       if (abort.signal.aborted) return;
       history.push({ role: "user", content: question }, { role: "assistant", content: text });
       if (history.length > 8) history.splice(0, history.length - 8);
-      speak(id, text);
+      emit({ type: "answer", id, text });
+      speak(id, Buffer.byteLength(text) <= 500 ? text : "La réponse détaillée est affichée à l’écran.");
     } catch {
       speak(id, "La lecture a échoué. Vous pouvez reformuler votre demande.");
     } finally {
@@ -176,7 +201,7 @@ export function createVoiceRuntime(options: {
     const snapshot = record(event.session);
     if (event.type === "session.closed" && snapshot.id === options.live.sessionId) {
       if (!reason && ["connection_lost", "content"].includes(String(event.reason))) reason = "La session vocale a été interrompue.";
-      void confirm();
+      void finalize(true);
       return;
     }
     if ((event.type === "session.started" || event.type === "session.updated") && snapshot.id === options.live.sessionId
@@ -219,6 +244,7 @@ export function createVoiceRuntime(options: {
   }
 
   if (options.live.expiresAt) noteExpiry(options.live.expiresAt);
+  else scheduleExpiry(options.reservationExpiresAt, false);
   resetSilence();
 
   return {
@@ -227,7 +253,8 @@ export function createVoiceRuntime(options: {
       catch (error) { onDisconnect(); throw error; }
     },
     stop,
-    isClosing: () => closing || confirmed,
+    isClosing: () => closing || finalized,
+    retryAt,
     subscribe(listener: Listener) {
       for (const event of display) listener(event);
       listeners.add(listener);

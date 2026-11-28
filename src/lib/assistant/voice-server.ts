@@ -24,10 +24,10 @@ import { prepareSessionTools } from "./session-tools";
 import { readAssistantThread, requireAssistantProject, type AssistantMessage } from "./threads-server";
 import { buildAssistantTools } from "./tools";
 import {
-  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE,
+  VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed,
   type VoiceHistory, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
 } from "./voice-contract";
-import { claimVoiceReservation, hasVoiceReservation } from "./voice-reservation";
+import { claimVoiceReservation, voiceReservationExpiry } from "./voice-reservation";
 import { createVoiceRuntime, voiceDeadline } from "./voice-runtime";
 
 export const voiceStartSchema = z.object({
@@ -68,16 +68,16 @@ function sameOwner(a: Pick<Member, "userId" | "tenantId">, b: Pick<Member, "user
   return a.userId === b.userId && a.tenantId === b.tenantId;
 }
 
-async function prepareVoiceScope(scope: Scope, member: Member, readThread: boolean): Promise<{
+async function prepareVoiceScope(scope: Scope, member: Member, readThread: boolean, documents = new AssistantDocumentLedger()): Promise<{
   projectId?: string; tools: AssistantTool[]; instructions: string; messages?: AssistantMessage[];
 }> {
-  if (scope.kind === "page") return prepareSessionTools(scope.context, member, new AssistantDocumentLedger(), () => {});
+  if (scope.kind === "page") return prepareSessionTools(scope.context, member, documents, () => {});
   const thread = readThread && scope.threadId ? await readAssistantThread(scope.threadId) : null;
   const { context, project } = thread ?? await requireAssistantProject(scope.projectId);
   if (!sameOwner(member, context) || project.id !== scope.projectId) throw notFound("Affaire introuvable.");
   return {
     projectId: project.id,
-    tools: buildAssistantTools({ context, projectId: project.id }),
+    tools: buildAssistantTools({ context, projectId: project.id, documents }),
     instructions: buildAssistantInstructions({
       project: { name: project.name, reference: project.reference, clientName: project.client_name },
       screen: scope.screen, today: new Date().toISOString().slice(0, 10),
@@ -111,24 +111,24 @@ function prepareVoiceAnswer(options: {
   const { member, scope, access, prepared } = options;
   const owner = { userId: member.userId, tenantId: member.tenantId };
   let reads = 0;
-  const tools = prepared.tools.map((definition): AssistantTool => ({
-    ...definition,
-    run: (args, signal) => withSupabaseReadClient(member.supabase, () => withUserFacingRefusals(async () => {
-      // Use the original member's authenticated client, but reload the user, active tenant,
-      // role and project on each read. No browser event can supply a scope or dispatch a read.
-      const current = await getAuthenticatedContext();
-      if (!sameOwner(current, member)) throw forbidden("La session active a changé.");
-      const currentScope = await prepareVoiceScope(scope, current, false);
-      if (currentScope.projectId !== prepared.projectId) throw forbidden("L’affaire de cette conversation a changé.");
-      const tool = currentScope.tools.find(({ name }) => name === definition.name);
-      if (!tool) throw forbidden("Cette lecture n’est plus disponible.");
-      signal.throwIfAborted();
-      return boundVoiceOutput(await tool.run(args, signal));
-    })),
-  }));
-
   return async (question, spokenHistory, sessionSignal, publish) => {
     if (reads >= VOICE_MAX_CALLS) return "La limite de lectures de cette session est atteinte.";
+    const documents = new AssistantDocumentLedger();
+    const tools = prepared.tools.map((definition): AssistantTool => ({
+      ...definition,
+      run: (args, signal) => withSupabaseReadClient(member.supabase, () => withUserFacingRefusals(async () => {
+        // Use the original member's authenticated client, but reload the user, active tenant,
+        // role and project on each read. No browser event can supply a scope or dispatch a read.
+        const current = await getAuthenticatedContext();
+        if (!sameOwner(current, member)) throw forbidden("La session active a changé.");
+        const currentScope = await prepareVoiceScope(scope, current, false, documents);
+        if (currentScope.projectId !== prepared.projectId) throw forbidden("L’affaire de cette conversation a changé.");
+        const tool = currentScope.tools.find(({ name }) => name === definition.name);
+        if (!tool) throw forbidden("Cette lecture n’est plus disponible.");
+        signal.throwIfAborted();
+        return boundVoiceOutput(await tool.run(args, signal));
+      })),
+    }));
     // Client delegation starts no managed Responses call. The existing written assistant
     // adapter counts the exact request and reserves output before the first call and every
     // continuation. One adapter per answer shares the written per-message dollar ceiling.
@@ -138,7 +138,7 @@ function prepareVoiceAnswer(options: {
     try {
       const result = await runAssistantLoop({
         input: [...options.history, ...spokenHistory, { role: "user", content: question }],
-        tools, callModel: model.callModel,
+        tools, callModel: model.callModel, documents,
         maxToolCalls: Math.min(ASSISTANT_MAX_TOOL_CALLS, VOICE_MAX_CALLS - reads),
         signal: AbortSignal.any([sessionSignal, AbortSignal.timeout(60_000)]),
         emit(event) {
@@ -147,9 +147,7 @@ function prepareVoiceAnswer(options: {
           publish({ type: "activity", label: event.activity });
         },
       });
-      return result.text.trim() && Buffer.byteLength(result.text) <= 500
-        ? result.text
-        : "La réponse est trop longue pour la voix. Vous pouvez poser une question plus ciblée.";
+      return result.text.trim() ? result.text : "Aucune réponse n’a été produite. Vous pouvez reformuler votre demande.";
     } catch (error) {
       if (isApiKeyError(error) && error.code === "AI_KEY_CEILING") {
         publish({ type: "notice", message: ASSISTANT_CEILING_MESSAGE });
@@ -180,7 +178,8 @@ export async function startAssistantVoice(
     client: { data_channel: {
       allowed_client_events: [],
       allowed_server_events: [
-        { type: "session.started" }, { type: "session.closed" }, { type: "error" }, { type: "session.output_transcript.delta" },
+        { type: "session.started" }, { type: "session.closed" }, { type: "error" },
+        { type: "session.input_transcript.delta" }, { type: "session.output_transcript.delta" },
       ],
     } },
     delegation: { type: "client" },
@@ -210,24 +209,25 @@ export async function startAssistantVoice(
       throw conflict(VOICE_PLAN_UNAVAILABLE, undefined, "ASSISTANT_VOICE_PLAN_UNAVAILABLE");
     }
     if (isApiKeyError(error) || error instanceof StructuredAiError) throw conflict(error.message, undefined, error.code);
-    if (error instanceof OpenAiLiveError && !error.rejected) throw conflict(VOICE_CLOSE_UNCONFIRMED);
+    if (error instanceof OpenAiLiveError && !error.rejected) throw conflict(voiceCloseUnconfirmed(lease.expiresAt));
     throw conflict("La connexion vocale n’a pas pu être ouverte. Vérifiez la source sélectionnée dans Accès IA.",
       undefined, "ASSISTANT_VOICE_START_FAILED");
   }
   const runtime = createVoiceRuntime({
-    live, deadline, release, saveExpiry: lease.setExpiry,
+    live, deadline, reservationExpiresAt: lease.expiresAt, release, saveExpiry: lease.setExpiry,
     answer: prepareVoiceAnswer({ member, scope: input.scope, access, prepared, history }),
   });
   sessions.set(key, { id, runtime });
   try {
     await runtime.start();
   } catch {
-    const message = access.source === "chatgpt_plan" ? VOICE_PLAN_UNAVAILABLE + " " + VOICE_CLOSE_UNCONFIRMED : VOICE_CLOSE_UNCONFIRMED;
+    const unconfirmed = voiceCloseUnconfirmed(runtime.retryAt());
+    const message = access.source === "chatgpt_plan" ? VOICE_PLAN_UNAVAILABLE + " " + unconfirmed : unconfirmed;
     throw conflict(message, undefined, access.source === "chatgpt_plan" ? "ASSISTANT_VOICE_PLAN_UNAVAILABLE" : "ASSISTANT_VOICE_CLOSE_UNCONFIRMED");
   }
   if (signal.aborted || !live.sdp || runtime.isClosing()) {
     const end = await runtime.stop();
-    throw conflict(end.status === "unconfirmed" ? VOICE_CLOSE_UNCONFIRMED : "La connexion vocale a été interrompue.");
+    throw conflict(end.message ?? "La connexion vocale a été interrompue.");
   }
   return { id, sdp: live.sdp, source: access.source };
 }
@@ -238,9 +238,8 @@ export function findAssistantVoice(id: string, member: Member) {
 }
 
 export async function missingVoiceStatus(id: string, member: Member): Promise<VoiceTermination> {
-  return await hasVoiceReservation(member, id)
-    ? { status: "unconfirmed", message: VOICE_CLOSE_UNCONFIRMED }
-    : { status: "closed" };
+  const expiresAt = await voiceReservationExpiry(member, id);
+  return expiresAt ? { status: "unconfirmed", message: voiceCloseUnconfirmed(expiresAt) } : { status: "closed" };
 }
 
 export function stopAssistantVoice(id: string, member: Member): Promise<VoiceTermination> {

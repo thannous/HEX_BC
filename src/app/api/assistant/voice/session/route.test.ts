@@ -9,11 +9,15 @@ import { z } from "zod";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
 import { createOpenAiApiKeyAccess } from "@/lib/ai/access/openai-api";
-import { VOICE_PLAN_UNAVAILABLE } from "@/lib/assistant/voice-contract";
+import type { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
+import { assertDocumentBudget } from "@/lib/assistant/document-reading";
+import { AssistantToolResult } from "@/lib/assistant/loop";
+import { VOICE_RESERVATION_MS } from "@/lib/assistant/voice-reservation";
+import { VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
 import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
-  authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(),
+  authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(),
   directory: "",
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
@@ -31,10 +35,14 @@ vi.mock("@/lib/ai/chatgpt-local-store", async (original) => ({
   ...await original<object>(), localChatGptDirectory: async () => mocks.directory,
 }));
 vi.mock("@/lib/assistant/tools", () => ({
-  buildAssistantTools: (scope: { projectId: string }) => [{
+  buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
     name: "comparer_devis", activity: "Comparaison de deux devis", description: "Compare deux devis.",
     input: z.object({ versionId: z.uuid() }).strict(),
     run: (args: unknown) => mocks.run(scope.projectId, args),
+  }, {
+    name: "lire_piece", activity: "Lecture de document", description: "Lit une plage de pages.",
+    input: z.object({ from: z.number().int() }).strict(),
+    run: ({ from }: { from: number }) => mocks.readDocument(scope.documents, from),
   }],
 }));
 
@@ -299,11 +307,63 @@ it("closes an upstream SDP containing a reflected credential without returning i
   expect((await open()).response.status).toBe(201);
 });
 
-it("fails closed when session creation is ambiguous and another start would risk billing twice", async () => {
-  fetcher.mockRejectedValueOnce(new Error("Network failure after dispatch"));
+it.each([408, 413, 451])("releases the reservation on a definitive HTTP %s refusal", async (status) => {
+  fetcher.mockResolvedValueOnce(new Response(null, { status }));
   expect((await open()).response.status).toBe(409);
-  const second = await open();
-  expect(second.response.status).toBe(409);
-  expect(second.body.error.message).toContain("n’a pas été confirmée");
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect((await open()).response.status).toBe(201);
+});
+
+it.each(["network", "5xx"])("keeps an ambiguous %s reservation for only 15 minutes without provider expiry", async (failure) => {
+  const startedAt = Date.UTC(2026, 10, 28, 14);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+  try {
+    if (failure === "network") fetcher.mockRejectedValueOnce(new Error("Network failure after dispatch"));
+    else fetcher.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    const expiresAt = startedAt + VOICE_RESERVATION_MS;
+    const first = await open();
+    expect(first.response.status).toBe(409);
+    expect(first.body.error.message).toBe(voiceCloseUnconfirmed(expiresAt));
+    clock.mockReturnValue(expiresAt - 1);
+    const second = await open();
+    expect(second.response.status).toBe(409);
+    expect(second.body.error.message).toBe(voiceCloseUnconfirmed(expiresAt));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(expiresAt);
+    expect((await open()).response.status).toBe(201);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("applies the written answer’s 30-page read and 60-page resend limits to successive document ranges", async () => {
+  await open();
+  let readPages = 0;
+  const pagesSent: number[] = [];
+  mocks.readDocument.mockImplementation((ledger: AssistantDocumentLedger, from: number) => {
+    const allowance = assertDocumentBudget(ledger);
+    const pages = Math.min(10, allowance.pagesLeft);
+    readPages += pages;
+    ledger.recordRead({ documentId: versionId, fileName: "fixture.pdf", pagesTotal: 70,
+      from, to: from + pages - 1, pages, bytes: 100 });
+    return new AssistantToolResult({ pages }, {
+      intro: "PDF fictif",
+      parts: Array.from({ length: pages }, () => ({ type: "input_image", image_url: "data:image/png;base64,AAAA" })),
+    });
+  });
+  respond = (body) => {
+    const input = body.input as Array<{ content?: unknown }>;
+    pagesSent.push(input.flatMap(({ content }) => Array.isArray(content) ? content : [])
+      .filter(({ type }) => type === "input_image").length);
+    return body.tool_choice === "none"
+      ? stream(say("Les autres pages restent à lire."))
+      : stream(tool("lire_piece", { from: readPages + 1 }, "doc_" + readPages));
+  };
+
+  expect(await question()).toMatchObject({ content: "Les autres pages restent à lire." });
+  expect(mocks.readDocument).toHaveBeenCalledTimes(3);
+  expect(readPages).toBe(30);
+  expect(pagesSent).toEqual([0, 10, 20, 30]);
+  expect(pagesSent.reduce((total, pages) => total + pages)).toBe(60);
+  expect(new Set(mocks.readDocument.mock.calls.map(([ledger]) => ledger)).size).toBe(1);
 });
