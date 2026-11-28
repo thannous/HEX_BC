@@ -125,7 +125,7 @@ export type CostingWorkbookColumnInspection = {
   unrecognised: Array<{ index: number; text: string }>;
 };
 
-const HEADER_SEARCH_ROWS = 10;
+export const HEADER_SEARCH_ROWS = 10;
 
 /** Materials that name a trade, not a material: never repeated in a designation. */
 const GENERIC_MATERIALS = new Set(["divers", "robinetterie", "supportage", "consommables", "calorifuge", "collier"]);
@@ -315,21 +315,128 @@ function productTypeOf(wording: string): string {
   return head.trim().slice(0, 200);
 }
 
-function contains(haystack: string, needle: string) {
-  return foldText(haystack).replace(/\s+/g, "").includes(foldText(needle).replace(/\s+/g, ""));
+/**
+ * A word without the brackets, punctuation and quotation marks around it: « (DN50), » and « «DN25» » are « dn50 »
+ * and « dn25 ». A straight quote is taken off a word of the wording only (`quoted`): on a size it may be a mark.
+ */
+function bareWord(word: string, quoted: boolean): string {
+  const bare = word.replace(/^[([{«»“”‘’]+|[)\]},;:.«»“”‘’]+$/g, "");
+  const quote = bare[0];
+  // A straight quote closes a word as the inch mark (« 1" »), or is one alone after a space (« 2 " »): it is a
+  // quotation mark only when it opens a word.
+  if (!quoted || (quote !== "\"" && quote !== "'") || bare.length === 1) return bare;
+  return bare.endsWith(quote) ? bare.slice(1, -1) : bare.slice(1);
+}
+
+/**
+ * A word cut where a joint joins two parts (« DN50/PN16 », « PVC-U », « L=6m »). A joint between two digits holds
+ * one size together and is kept (« 1/2 », « 2.5 », « 21,3-26,9 »): cut there, « 3/4 pouce » would say « 4 pouce ».
+ * A hyphen that opens a number is its sign and is kept too (« -0.5 », « (-20°C) »): a signed size is said only by
+ * the same signed size.
+ */
+function cutAtJoints(word: string, joints: RegExp): string[] {
+  return word.replace(joints, (joint, at: number) => {
+    const before = word[at - 1] ?? "";
+    const digitNext = /\d/.test(word[at + 1] ?? "");
+    const sign = joint === "-" && digitNext && (at === 0 || /[([{]/.test(before));
+    return sign || (digitNext && /\d/.test(before)) ? joint : " ";
+  }).split(" ");
+}
+
+/** The words of a text, case and accents aside: « 90° » and « 1/2" » stay whole. */
+function wordsOf(value: string, quoted: boolean): string[] {
+  return foldText(value).split(/\s+/).map((word) => bareWord(word, quoted)).filter(Boolean);
+}
+
+/** The parts of words joined by a slash, a hyphen, an equals sign or a dot: « DN50/PN16 », « PVC-U », « L=6m ». */
+function partsOf(words: readonly string[], quoted: boolean): string[] {
+  return words.flatMap((word) => cutAtJoints(word, /[/=.-]/g)).map((word) => bareWord(word, quoted)).filter(Boolean);
+}
+
+/** What a size is glued to in a wording: « DN50 », « Ø16 », « ép.30 », « 2,5mm », « 1" ». */
+const SIZE_PREFIX = "(?:dn|diam|ø|⌀|d|ep)[.=:]?";
+const SIZE_UNIT = "(?:mm|\")";
+
+/**
+ * Whether the words give this bare number as a size: alone (« DN 50 », « 2.5 mm »), or glued to a size prefix or
+ * unit (« DN50 », « Ø16 », « ép.30 », « 2,5mm »), a part joined to it aside (« DN50/PN16 »). Next to anything else
+ * the number may be another one (« 90° », « 304L », « T10 », « PN16 », « 28x22x28 », « 1/2" »): not said.
+ */
+function saysNumber(words: readonly string[], number: string): boolean {
+  const wanted = number.replace(",", ".");
+  const escaped = wanted.replace(".", "\\.");
+  const glued = new RegExp(`^(?:${SIZE_PREFIX}${escaped}${SIZE_UNIT}?|${escaped}${SIZE_UNIT})$`);
+  return words.some((word) => {
+    const decimal = word.replace(/(\d),(?=\d)/g, "$1.");
+    if (decimal === wanted) return true;
+    // Both ends of a range stand alone (« 21,3-26,9 »).
+    if (/^\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)+$/.test(decimal) && decimal.split("-").includes(wanted)) return true;
+    return cutAtJoints(decimal, /[/=-]/g).some((part) => glued.test(part));
+  });
+}
+
+/**
+ * Whether the text already says the part, as whole words: spaces aside (« DN 50 » says « DN50 », « 28x22x28 » says
+ * « 28 x 22 x 28 »), never inside another word (« 90° » does not say « 90 », « 304L » « 4 », nor « Mamelon » « M »).
+ * A part that holds a letter is also said when joined to another (« DN50/PN16 » says « DN50 », « PVC-U » « PVC »);
+ * a bare number only as a size (`saysNumber`), so that « 1/2 » never says « 1 ».
+ */
+function saysInWords(text: string, part: string) {
+  const partWords = wordsOf(part, false);
+  if (partWords.length === 1 && /^\d+(?:[.,]\d+)?$/.test(partWords[0])) return saysNumber(wordsOf(text, true), partWords[0]);
+  const split = /[a-z]/.test(partWords.join("")) ? partsOf : (words: readonly string[]) => words;
+  const wanted = split(partWords, false).join("");
+  if (!wanted) return false;
+  const words = split(wordsOf(text, true), true);
+  for (let start = 0; start < words.length; start += 1) {
+    let run = "";
+    for (let end = start; end < words.length && run.length < wanted.length; end += 1) {
+      run += words[end];
+      if (run === wanted) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The numbers of a text as they are written: an optional sign (« - », « + », « ± ») when it is not glued to a letter or
+ * a digit before it (« 21,3-26,9 » is two plain numbers, « DN50-PN16 » has no sign), the digits with their decimal
+ * marks and fraction bars (« 2,5 » is « 2.5 », « 1/2 », « 11/2 »), a leading decimal mark (« .5 », « -.5 », « ,5 »)
+ * unless it is glued to a letter (« ép.30 » is « 30 »). Comma and dot are one mark; nothing else is brought together:
+ * « .5 » is neither « 5 » nor « 0.5 », « -10 » is not « 10 », « 2.0 » is neither « 2 » nor « 20 ».
+ */
+function numbersOf(value: string): string[] {
+  return [...value.matchAll(/([-+±−]?)([.,]?)(\d+(?:[.,/]\d+)*)/g)].map((match) => {
+    const [, sign, mark, digits] = match;
+    const free = !/[\p{L}\p{N}]/u.test(value[match.index - 1] ?? "");
+    return (sign && free ? sign : "") + (mark && (sign || free) ? "." : "") + digits.replace(/,/g, ".");
+  });
+}
+
+/**
+ * Whether the text already says the part: as words (`saysInWords`), and never unless every number of the part is in
+ * the text as it is written. The second condition can only refuse: whatever the words and their joints do, a size
+ * is repeated rather than taken for another number (« .5 mm » after « 5 mm », « -0.5 » after « 0.5 »).
+ */
+function says(text: string, part: string) {
+  if (!saysInWords(text, part)) return false;
+  const written = numbersOf(text);
+  return numbersOf(part).every((number) => written.includes(number));
 }
 
 /**
  * The wording, then « — material » unless it is a trade or already said, then the size unless already said,
  * then « (precision) » unless already said: two reduced tees of the same size differ by their precision alone.
+ * « Already said » is read on whole words, so that a short size (« 90 », « 4 ») or precision (« M ») is kept:
+ * in doubt a part is repeated, never lost.
  */
 function designationOf(wording: string, material: string, dimension: string, precision: string): string {
   let designation = wording;
-  if (material && !GENERIC_MATERIALS.has(foldText(material)) && !contains(wording, material)) {
+  if (material && !GENERIC_MATERIALS.has(foldText(material)) && !says(wording, material)) {
     designation += ` — ${material}`;
   }
-  if (dimension && !contains(designation, dimension)) designation += ` ${dimension}`;
-  if (precision && !contains(designation, precision)) designation += ` (${precision})`;
+  if (dimension && !says(designation, dimension)) designation += ` ${dimension}`;
+  if (precision && !says(designation, precision)) designation += ` (${precision})`;
   return designation.slice(0, 500);
 }
 
