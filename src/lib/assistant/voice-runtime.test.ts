@@ -125,6 +125,46 @@ it("never bills the same fragment again when the transcript arrives out of order
   runtime.event(closed);
 });
 
+it.each([
+  { arrival: "during the first answer", firstPending: false, late: false },
+  { arrival: "after the third delegation", firstPending: false, late: true },
+  { arrival: "while the first transcript is pending", firstPending: true, late: false },
+])("excludes rejected speech arriving $arrival", async ({ firstPending, late }) => {
+  const runtime = fixture();
+  const firstAnswer = Promise.withResolvers<string>();
+  runtime.answer.mockReturnValueOnce(firstAnswer.promise);
+  await runtime.start();
+
+  const transcript = (delta: string, end_ms: number) => runtime.event({ type: "session.input_transcript.delta", delta, end_ms });
+  const delegate = (id: string, offset_ms: number) => runtime.event({
+    type: "session.delegation.created", delegation: { target: "client", id }, offset_ms,
+  });
+  transcript("Quel est l’écart ?", 800);
+  delegate("first", 900);
+  if (!firstPending) await vi.advanceTimersByTimeAsync(500);
+
+  transcript("Quel est le total ", 3_400);
+  if (!late) transcript("de la V3 ?", 3_530);
+  delegate("rejected", 3_500);
+  expect(runtime.send).toHaveBeenCalledWith(expect.objectContaining({
+    type: "session.commentary.append", delegation_id: "rejected", content: expect.stringContaining("déjà en cours"),
+  }));
+  if (firstPending) await vi.advanceTimersByTimeAsync(500);
+  expect(runtime.answer).toHaveBeenCalledTimes(1);
+  firstAnswer.resolve("L’écart est de 50 € HT.");
+  await vi.advanceTimersByTimeAsync(0);
+
+  transcript("Donnez seulement le total de la V4.", 5_900);
+  delegate("third", 6_000);
+  if (late) transcript("de la V3 ?", 3_530);
+  await vi.advanceTimersByTimeAsync(500);
+
+  expect(runtime.answer.mock.calls.map(([question]) => question)).toEqual([
+    "Quel est l’écart ?", "Donnez seulement le total de la V4.",
+  ]);
+  runtime.event(closed);
+});
+
 it("publishes the lost-sideband end as soon as reattachment fails", async () => {
   const runtime = fixture();
   const display = vi.fn();

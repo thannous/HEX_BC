@@ -173,17 +173,16 @@ export function createVoiceRuntime(options: {
     } catch { onDisconnect(); }
   }
 
-  async function handleDelegation(id: string, offset: number) {
+  async function handleDelegation(id: string, start: number, end: number) {
     try {
-      const end = offset + TRANSCRIPT_WAIT_MS;
-      const selected = fragments.filter((fragment) => fragment.end > lastQuestionEnd && fragment.end <= end)
+      const selected = fragments.filter((fragment) => fragment.end > start && fragment.end <= end)
         .sort((first, second) => first.end - second.end);
       const question = selected.map(({ text }) => text).join("").slice(-TRANSCRIPT_MAX_CHARACTERS).trim();
       if (!question) {
         speak(id, "Je n’ai pas pu transcrire votre demande. Pouvez-vous la reformuler ?");
         return;
       }
-      lastQuestionEnd = Math.max(...selected.map(({ end }) => end));
+      lastQuestionEnd = Math.max(lastQuestionEnd, ...selected.map(({ end }) => end));
       const text = await options.answer(question, history, abort.signal, emit);
       if (abort.signal.aborted) return;
       history.push({ role: "user", content: question }, { role: "assistant", content: text });
@@ -233,14 +232,17 @@ export function createVoiceRuntime(options: {
       return;
     }
     const id = delegation.id;
-    const offset = Number(event.offset_ms);
+    const end = Number(event.offset_ms) + TRANSCRIPT_WAIT_MS;
     delegations.add(id);
     if (processing) {
+      // Consume the full window even if some transcript fragments have yet to arrive.
+      lastQuestionEnd = Math.max(lastQuestionEnd, end);
       speak(id, "Une lecture est déjà en cours. Vous pouvez répéter ensuite.");
       return;
     }
+    const start = lastQuestionEnd;
     processing = true;
-    pending = timer(() => { void handleDelegation(id, offset); }, TRANSCRIPT_WAIT_MS);
+    pending = timer(() => { void handleDelegation(id, start, end); }, TRANSCRIPT_WAIT_MS);
   }
 
   if (options.live.expiresAt) noteExpiry(options.live.expiresAt);
