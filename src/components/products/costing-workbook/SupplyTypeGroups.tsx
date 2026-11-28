@@ -99,7 +99,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
       setSuggestions(next);
       setOutcome({ status: answer.status, message: answer.message });
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, "Les propositions de types n’ont pas pu être demandées."));
+      setError(catalogueErrorMessage(failure, "Les propositions de familles n’ont pas pu être demandées."));
     } finally {
       setLoading(false);
     }
@@ -110,14 +110,14 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
     <section aria-labelledby="costing-workbook-classify-title" className="space-y-3 border-t border-border pt-4">
       <div className="space-y-1">
         <h4 id="costing-workbook-classify-title" className="text-sm font-semibold">
-          {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type", "types")}`}
+          {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
         </h4>
         <p className="text-xs text-muted-foreground">
           Le classeur ne dit pas de quelle fourniture il s’agit, ou l’entreprise n’a pas de famille pour son code. Un choix vaut pour tous les brouillons du type.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <SuggestButton label="Proposer des types" withAi loading={loading} disabled={busy || companyTypes.length === 0} onClick={() => void suggest()} />
+        <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0} onClick={() => void suggest()} />
         {retainable.length > 0 ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onChoose(retainable)}>
             {`Retenir ${formatCount(retainable.length)} ${plural(retainable.length, "proposition", "propositions")}`}
@@ -160,7 +160,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
                       disabled={busy || companyTypes.length === 0}
                       onChange={(event) => onChoose([{ rows: group.rows, supplyTypeId: event.currentTarget.value || null }])}
                     >
-                      <option value="">Celle de son code</option>
+                      <option value="">Famille du code du classeur</option>
                       {companyTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
                     </NativeSelect>
                   </td>

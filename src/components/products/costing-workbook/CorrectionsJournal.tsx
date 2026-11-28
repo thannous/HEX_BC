@@ -9,7 +9,7 @@ import { exportWorkbookEdits } from "@/lib/catalogue/costing-workbook-correction
 import type { CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import type { WorkbookEditEntry } from "@/lib/catalogue/costing-workbook-edits";
 
-import { formatCount, plural } from "./shared";
+import { formatCount, PAGE_ONLY_WORK, plural } from "./shared";
 
 /**
  * The corrections made in the screen (TI-711), as a journal the office reads, undoes and exports. The preview
@@ -35,7 +35,9 @@ export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndo
           <span className="font-semibold">
             {`${formatCount(entries.length)} ${plural(entries.length, "correction appliquée", "corrections appliquées")} à l’aperçu.`}
           </span>{" "}
-          <span className="text-foreground-secondary">Le fichier Excel n’est pas modifié : exportez-les pour les y reporter.</span>
+          <span className="text-foreground-secondary">
+            {`Le fichier Excel n’est pas modifié : exportez-les pour les y reporter. ${PAGE_ONLY_WORK}`}
+          </span>
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>

@@ -85,7 +85,7 @@ function deferred<T>() {
 }
 
 // The accessible name keeps the narrow no-break space that French puts between thousands.
-const IMPORT_1842 = `Importer ${(1842).toLocaleString("fr-FR")} brouillons`;
+const IMPORT_1842 = `Importer ${(1842).toLocaleString("fr-FR")} articles en brouillon`;
 
 const fetchMock = vi.fn<typeof fetch>();
 function sentBodies() {
@@ -114,8 +114,17 @@ async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
 const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
 const importPage = () => screen.getByRole("region", { name: "Importer le classeur de chiffrage" });
 
+
+/** The main import opens its recap: it is sent from the recap's button, which bears the same words. */
+async function confirmImport(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name }));
+  const recap = await screen.findByRole("alertdialog");
+  await user.click(within(recap).getByRole("button", { name }));
+}
 describe("CostingWorkbookImport", () => {
   beforeEach(() => {
+    // No saved display of the preview: each workbook opens the columns dialog first.
+    window.localStorage.clear();
     fetchMock.mockReset();
     const fetchImport: typeof fetch = (input, init) => input === "/api/catalogue/workbook-import/suggestions" && init?.method === "GET"
       ? respond(200, { ok: true, data: {
@@ -178,6 +187,11 @@ describe("CostingWorkbookImport", () => {
     await showWorkbookPreview(user);
     const importButton = await screen.findByRole("button", { name: IMPORT_1842 });
     await user.click(importButton);
+    // Nothing is sent before the recap is confirmed; the recap's button sends it once, then is gone.
+    expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
+    const recap = await screen.findByRole("alertdialog", { name: `${IMPORT_1842} ?` });
+    await user.click(within(recap).getByRole("button", { name: IMPORT_1842 }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await user.click(importButton);
 
     expect(within(importPage()).getByText("Création des brouillons…")).toBeInTheDocument();
@@ -217,7 +231,7 @@ describe("CostingWorkbookImport", () => {
     expect(await within(importPage()).findByText("Aucun nouvel article en brouillon")).toBeInTheDocument();
     expect(within(importPage()).getByText("2 621 déjà au catalogue (inchangés)")).toBeInTheDocument();
     expect(within(importPage()).queryByText(/pas reprises? : elles? le sera/)).not.toBeInTheDocument();
-    const importButton = screen.getByRole("button", { name: "Importer 0 brouillon" });
+    const importButton = screen.getByRole("button", { name: "Importer 0 article en brouillon" });
     expect(importButton).toBeDisabled();
     await user.click(importButton);
     expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
@@ -244,7 +258,7 @@ describe("CostingWorkbookImport", () => {
     [403, { ok: false }, "L’import du classeur est réservé aux administrateurs et aux ingénieurs."],
     [500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de lire les articles du catalogue." } },
       "Impossible de lire les articles du catalogue."],
-    [500, { ok: false }, "L’import n’a pas abouti (erreur 500). Réessayez dans un instant."],
+    [500, { ok: false }, "L’import n’a pas abouti. Réessayez dans un instant."],
     // The schema's « Payload invalide. » says nothing to the office: the dialog's own sentence instead.
     [400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Payload invalide." } },
       "Le serveur a refusé le contenu de l’onglet « All_data »."],
@@ -273,7 +287,7 @@ describe("CostingWorkbookImport", () => {
       "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.",
     );
 
-    await user.click(within(importPage()).getByRole("button", { name: "Réessayer" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
 
     expect(await within(importPage()).findByText("1 842 nouveaux articles en brouillon")).toBeInTheDocument();
     expect(within(importPage()).queryByRole("alert")).not.toBeInTheDocument();
@@ -289,7 +303,7 @@ describe("CostingWorkbookImport", () => {
 
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
-    await user.click(await screen.findByRole("button", { name: IMPORT_1842 }));
+    await confirmImport(user, IMPORT_1842);
 
     expect(await within(importPage()).findByRole("alert")).toHaveTextContent("La gestion du catalogue est réservée aux administrateurs.");
     expect(within(importPage()).getByText("1 842 nouveaux articles en brouillon")).toBeInTheDocument();
@@ -312,7 +326,7 @@ describe("CostingWorkbookImport", () => {
 
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
-    await user.click(await screen.findByRole("button", { name: IMPORT_1842 }));
+    await confirmImport(user, IMPORT_1842);
 
     expect(await within(importPage()).findByRole("alert")).toHaveTextContent(stopped);
     expect(props.onImported).toHaveBeenCalledTimes(1);
@@ -320,10 +334,10 @@ describe("CostingWorkbookImport", () => {
     expect(within(importPage()).queryByText("1 842 nouveaux articles en brouillon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
 
-    await user.click(within(importPage()).getByRole("button", { name: "Réessayer" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
 
     expect(await within(importPage()).findByText("1 342 nouveaux articles en brouillon")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: `Importer ${(1342).toLocaleString("fr-FR")} brouillons` })).toBeEnabled();
+    expect(screen.getByRole("button", { name: `Importer ${(1342).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
     expect(sentBodies().map((body) => body.confirm)).toEqual([false, true, false]);
   });
 
@@ -338,15 +352,15 @@ describe("CostingWorkbookImport", () => {
 
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
-    await user.click(await screen.findByRole("button", { name: IMPORT_1842 }));
+    await confirmImport(user, IMPORT_1842);
 
     expect(await within(importPage()).findByRole("alert")).toHaveTextContent(conflict);
     expect(within(importPage()).queryByText(/erreur 409/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_1842 })).not.toBeInTheDocument();
     expect(props.onImported).toHaveBeenCalledTimes(1);
 
-    await user.click(within(importPage()).getByRole("button", { name: "Réessayer" }));
-    expect(await screen.findByRole("button", { name: `Importer ${(1841).toLocaleString("fr-FR")} brouillons` })).toBeEnabled();
+    await user.click(within(importPage()).getByRole("button", { name: "Actualiser l’aperçu" }));
+    expect(await screen.findByRole("button", { name: `Importer ${(1841).toLocaleString("fr-FR")} articles en brouillon` })).toBeEnabled();
     expect(sentBodies().map((body) => body.confirm)).toEqual([false, true, false]);
   });
 
@@ -367,8 +381,9 @@ describe("CostingWorkbookImport", () => {
     const late = deferred<Response>();
     fetchMock.mockImplementationOnce(() => late.promise);
     await user.upload(fileInput(), costingWorkbook());
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: the next one goes straight to its preview.
     expect(await within(importPage()).findByText("Comparaison avec le catalogue…")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Colonnes à afficher" })).not.toBeInTheDocument();
     rerender(<></>);
     rerender(<CostingWorkbookImport {...props} />);
     await act(async () => {
@@ -401,10 +416,17 @@ describe("CostingWorkbookImport", () => {
     expect(within(importPage()).getByText(
       "2 lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.",
     )).toBeInTheDocument();
+    // The recap before the import says how many of the rows set aside the file hid itself.
+    await user.click(screen.getByRole("button", { name: IMPORT_1842 }));
+    const recap = within(await screen.findByRole("alertdialog", { name: `${IMPORT_1842} ?` }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toContain("2 lignes écartées, dont 2 masquées ou filtrées dans Excel");
+    await user.click(recap.getByRole("button", { name: "Revenir à l’aperçu" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 
-    // The file's own exclusions are not the office's work: another file is read without a question.
+    // The file's own exclusions are not the office's work: another file is read without a question (and, its
+    // display chosen, without the columns dialog).
     await user.upload(fileInput(), hidden());
-    await showWorkbookPreview(user);
     expect(screen.queryByRole("alertdialog", { name: "Changer de classeur ?" })).not.toBeInTheDocument();
     await vi.waitFor(() => expect(sentBodies()).toHaveLength(2));
     expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], [], rows[3], []], confirm: false });
@@ -443,7 +465,7 @@ describe("CostingWorkbookImport", () => {
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false }));
 
     // The office now leaves that same row out itself, by its reliability at zero.
-    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous supprimer ?" }), "Fiabilité à zéro");
+    await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Fiabilité à zéro");
     await user.click(screen.getByRole("button", { name: "Analyser 3 lignes" }));
     const selection = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
     await user.click(selection.getByRole("checkbox"));

@@ -81,7 +81,7 @@ test("ASSIST05 workbook reliability filters Excel in the assistant and requires 
   await screen.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(filename);
   await screen.getByRole("dialog", "Colonnes à afficher", { exact: true })
     .getByRole("button", "Afficher l’aperçu", { exact: true }).tap(DEV_SERVER_WORK);
-  const importThree = screen.getByRole("button", "Importer 3 brouillons", { exact: true });
+  const importThree = screen.getByRole("button", "Importer 3 articles en brouillon", { exact: true });
   await expect(importThree).toBeEnabled(DEV_SERVER_WORK);
   const entry = screen.getByRole("banner").getByTestId("assistant-toggle");
   await expect(entry).toHaveAttribute("aria-expanded", "false");
@@ -94,7 +94,7 @@ test("ASSIST05 workbook reliability filters Excel in the assistant and requires 
   await expect(preview.getByRole("button", "Écarter les lignes sélectionnées", { exact: true })).toBeDisabled();
   await preview.getByRole("checkbox", /^Ligne Excel 2\b/).check();
   await preview.getByRole("button", "Écarter 1 ligne de l’import", { exact: true }).click();
-  await expect(screen.getByRole("button", "Importer 2 brouillons", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
+  await expect(screen.getByRole("button", "Importer 2 articles en brouillon", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
   expect(await readFile(transportLog, "utf8")).toBe(callsBefore);
   await recordEvidence(army, "assistant-workbook-reliability", { analysed: 3, retained: 2, excludedExcelRow: 2, providerRequests: 0 });
 });

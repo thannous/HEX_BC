@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import Link from "next/link";
 import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
@@ -75,6 +75,19 @@ export const SUPPLY_KIND_LABELS: Record<CostingWorkbookSupplyKind, string> = {
 
 type ProposedArticle = { row: number; article: CostingWorkbookArticle; findings: ArticleFinding[] };
 
+/**
+ * What the preview knows beyond the server's counts, for the recap shown before the import: the proposed drafts
+ * with a remark, the possible duplicates found (null before any search) and, while a filter or a search narrows
+ * the table, how many proposed articles it shows. The import itself takes every proposed article.
+ */
+export type ArticlePreviewSummary = {
+  toExamine: number;
+  duplicates: { found: number; searched: number } | null;
+  /** Proposed drafts a search flagged as possible duplicates and still flagged, the search being dropped since. */
+  flaggedDuplicates: number;
+  shown: number | null;
+};
+
 function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: () => Promise<void> }>) {
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
   return (
@@ -96,10 +109,28 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
   );
 }
 
+/** « les 3 articles affichés », or « 2 des 3 articles affichés » when some shown are not selected. */
+function shownArticles(selected: number, shown: number) {
+  if (selected < shown) return `${formatCount(selected)} des ${formatCount(shown)} articles affichés`;
+  return selected === 1 ? "l’article affiché" : `les ${formatCount(selected)} articles affichés`;
+}
+
+/** Said while a filter or a search narrows the table: the main import still takes every proposed article. */
+export function filterNotice(shown: number, total: number) {
+  return `${formatCount(shown)} ${shown > 1 ? "articles affichés" : "article affiché"} sur ${formatCount(total)}. `
+    + `« ${importArticlesLabel(total)} » importe tous les articles proposés, filtres ou non. `
+    + "Pour en laisser de côté, écartez leurs lignes.";
+}
+
+/** The main import's button and its confirmation (« 0 article », as French counts nothing in the singular). */
+export function importArticlesLabel(count: number) {
+  return `Importer ${formatCount(count)} ${count > 1 ? "articles" : "article"} en brouillon`;
+}
+
 export function ArticlePreview({
   report, rows, review, onReviewChange, supplyTypeChoices, onSupplyTypeChoice, supplyTypeRows, onSupplyTypeRows,
   duplicateSearch, knownDuplicateRows, onDuplicateSearch, onShowSupplierReferences, onValidate, editorDirty,
-  columnPreferences, onColumnPreferencesChange,
+  columnPreferences, onColumnPreferencesChange, canValidate = false, onSummaryChange,
 }: Readonly<{
   report: CostingWorkbookImportReport;
   rows: CostingWorkbookRows;
@@ -118,6 +149,9 @@ export function ArticlePreview({
   editorDirty: boolean;
   columnPreferences: WorkbookColumnPreferences;
   onColumnPreferencesChange: (preferences: WorkbookColumnPreferences) => void;
+  /** The member may validate drafts (an administrator): the articles without remark are « prêts à valider ». */
+  canValidate?: boolean;
+  onSummaryChange?: (summary: ArticlePreviewSummary | null) => void;
 }>) {
   const { busy, applyEdits, revision, isCurrentRevision } = useWorkbookEditor();
   const [family, setFamily] = useState("");
@@ -232,6 +266,9 @@ export function ArticlePreview({
   const unitSourceActive = sourceUnit.startsWith(":");
   const proposed = unitSourceActive ? filtered.filter(({ row }) => sourceOf(row) === sourceUnit.slice(1)) : filtered;
   const selectedRows = proposed.filter(({ row, findings }) => !findings.length && !excluded.has(row)).map(({ row }) => row);
+  // Any filter or search of the table: it narrows what is shown, never what « Importer » sends.
+  const filterActive = Boolean(family || query || review.filter || unitSourceActive
+    || Object.values(categoryFilters).some(Boolean) || workbookColumns.activeFilterIds.size > 0);
   const normalizedUnit = normalizeMeasurementUnit(newUnit).unitCode;
   const canCorrectUnits = unitColumn !== undefined && proposed.length > 0 && unitSourceActive && normalizedUnit && normalizedUnit !== sourceUnit.slice(1);
   const locked = busy || editorDirty;
@@ -251,11 +288,29 @@ export function ArticlePreview({
     filterBy(undefined);
   }
 
+  const toExamineAll = proposedAll.filter(({ findings }) => findings.length > 0).length;
+  const shownCount = filterActive ? proposed.length : null;
+  const duplicatesFound = duplicates ? duplicates.found.length : null;
+  const duplicatesSearched = duplicates ? duplicates.searched : null;
+  const flaggedDuplicates = proposedAll.filter(({ row }) => knownDuplicateRows.has(row)).length;
+  useEffect(() => {
+    onSummaryChange?.({
+      toExamine: toExamineAll,
+      duplicates: duplicatesFound === null || duplicatesSearched === null ? null : { found: duplicatesFound, searched: duplicatesSearched },
+      flaggedDuplicates,
+      shown: shownCount,
+    });
+  }, [onSummaryChange, toExamineAll, duplicatesFound, duplicatesSearched, flaggedDuplicates, shownCount]);
+  useEffect(() => () => onSummaryChange?.(null), [onSummaryChange]);
+
   const mainViews: ReviewChoice[] = [{ id: "proposed", label: "Articles proposés", count: newArticles }];
   if (families.length > 0) mainViews.push({ id: "supply-types", label: "Familles", count: unclassified, tone: "warning" });
   mainViews.push({ id: "columns", label: "Colonnes du classeur", count: columnWarnings.length, tone: "warning" });
   const checkViews: ReviewChoice[] = [];
-  if (proposedAll.length > 0) checkViews.push({ id: "duplicates", label: "Doublons possibles", count: duplicates?.found.length ?? 0, tone: "warning" });
+  if (proposedAll.length > 0) checkViews.push({
+    id: "duplicates", label: "Doublons possibles", count: duplicates?.found.length, tone: "warning",
+    pending: flaggedDuplicates > 0 ? `${formatCount(flaggedDuplicates)} ${plural(flaggedDuplicates, "signalé", "signalés")}` : "non cherchés",
+  });
   if (differences.length > 0) checkViews.push({ id: "differences", label: "Écarts avec le catalogue", count: differences.length });
   if (report.issue_count > 0) checkViews.push({ id: "issues", label: "Remarques sur le classeur", count: report.issue_count });
   const active = [...mainViews, ...checkViews].some(({ id }) => id === review.view) ? review.view : "proposed";
@@ -356,7 +411,7 @@ export function ArticlePreview({
                       {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
                       {families.map(([key, group]) => (
                         <option key={key} value={key}>
-                          {`${group.family ?? SUPPLY_KIND_LABELS[[...group.kinds][0]]} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} prêts · ${formatCount(group.rows.length - group.ready)} à examiner`}
+                          {`${group.family ?? SUPPLY_KIND_LABELS[[...group.kinds][0]]} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
                         </option>
                       ))}
                     </NativeSelect>
@@ -364,7 +419,7 @@ export function ArticlePreview({
                   <div role="group" aria-label="État des articles" className="flex flex-wrap gap-1 [&>button]:scroll-mt-20">
                     <Button size="sm" variant="outline" aria-pressed={!review.filter} onClick={() => filterBy(undefined)}>Tous</Button>
                     <Button size="sm" variant="outline" aria-pressed={review.filter === "ready"} onClick={() => filterBy("ready")}>
-                      {`Prêts à valider · ${formatCount(ready)}`}
+                      {`${canValidate ? "Prêts à valider" : "Sans remarque"} · ${formatCount(ready)}`}
                     </Button>
                     <Button size="sm" variant="outline" aria-pressed={review.filter === "exceptions"} onClick={() => filterBy("exceptions")}>
                       {`À examiner · ${formatCount(toCheck)}`}
@@ -437,8 +492,13 @@ export function ArticlePreview({
                 ) : null}
                 {onValidate && selectedRows.length > 0 ? (
                   <Button size="sm" variant="secondary" disabled={locked} onClick={() => setPending({ rows: selectedRows, revision })}>
-                    {`Importer et valider ${formatCount(selectedRows.length)} ${plural(selectedRows.length, "article", "articles")}`}
+                    {`Importer et valider ${shownArticles(selectedRows.length, proposed.length)}`}
                   </Button>
+                ) : null}
+                {shownCount !== null ? (
+                  <p role="status" className="text-sm text-foreground-secondary">
+                    {filterNotice(shownCount, newArticles)}
+                  </p>
                 ) : null}
                 <div className="overflow-x-auto rounded-md border border-border">
                   <table aria-label="Articles proposés en brouillon" className="w-full min-w-200 text-left text-sm">

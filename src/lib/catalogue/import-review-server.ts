@@ -216,13 +216,17 @@ function productBulkError(error: SupabaseErrorLike, fallback: string) {
   return catalogueStatusError(error) ?? (error.code === "42501" ? forbidden(PRODUCT_WRITE_REFUSAL) : mapSupabaseError(error, fallback));
 }
 
+/**
+ * A refusal after a first statement: what was written stays, counted in `details.committed`, and `details.cause`
+ * is the code of the refusal that stopped the rest (an undo of the import started meanwhile, a right, a conflict).
+ */
 function bulkRefusal(start: number, refusal: ApiError, committed: BulkProductsResult | ReviewReferencesResult, summary: string) {
   if (start === 0) return refusal;
   return new ApiError({
     status: refusal.status,
     code: CATALOGUE_BULK_INCOMPLETE,
     message: `${summary} ${refusal.message} Actualisez la liste avant de réessayer.`,
-    details: { committed },
+    details: { committed, cause: refusal.code },
   });
 }
 
