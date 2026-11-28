@@ -331,9 +331,16 @@ function bareWord(word: string, quoted: boolean): string {
 /**
  * A word cut where a joint joins two parts (« DN50/PN16 », « PVC-U », « L=6m »). A joint between two digits holds
  * one size together and is kept (« 1/2 », « 2.5 », « 21,3-26,9 »): cut there, « 3/4 pouce » would say « 4 pouce ».
+ * A hyphen that opens a number is its sign and is kept too (« -0.5 », « (-20°C) »): a signed size is said only by
+ * the same signed size.
  */
 function cutAtJoints(word: string, joints: RegExp): string[] {
-  return word.replace(joints, (joint, at: number) => (/\d/.test(word[at - 1] ?? "") && /\d/.test(word[at + 1] ?? "") ? joint : " ")).split(" ");
+  return word.replace(joints, (joint, at: number) => {
+    const before = word[at - 1] ?? "";
+    const digitNext = /\d/.test(word[at + 1] ?? "");
+    const sign = joint === "-" && digitNext && (at === 0 || /[([{]/.test(before));
+    return sign || (digitNext && /\d/.test(before)) ? joint : " ";
+  }).split(" ");
 }
 
 /** The words of a text, case and accents aside: « 90° » and « 1/2" » stay whole. */

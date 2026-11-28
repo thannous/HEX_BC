@@ -74,6 +74,8 @@ import {
  *     is cut at its dot or its bar (« 2.0 mm » read « 2 », « 0 mm » after « 20 mm »; « 3/4 pouce » saying « 4 pouce »):
  *     the thickness is lost. An inch mark typed after a space (« 2 " ») is thrown away with its size. In doubt a part
  *     is repeated, never lost.
+ * 27. (review) A signed size counts as said by the same number without its sign, or the reverse (« -0.5 mm » after
+ *     « 0.5 mm », « 20°C » after « -20°C »): the minus that opens a number is taken for a joint between two words.
  */
 
 const HEADERS = [
@@ -486,6 +488,20 @@ describe("readCostingWorkbookRows", () => {
     ["Mamelon 1/2", "Laiton", "1/2 \"", "", "Mamelon 1/2 — Laiton 1/2 \""],
     ["Mamelon", "Laiton", "25 mm", "1 \"", "Mamelon — Laiton 25 mm (1 \")"],
     ["Té égal \" DN25 \"", "Inox", "DN25", "", "Té égal \" DN25 \" — Inox"],
+    // A minus that opens a number is its sign: a signed size is said only by the same signed size (27).
+    ["Tube 0.5 mm", "PVC", "", "-0.5 mm", "Tube 0.5 mm — PVC (-0.5 mm)"],
+    ["Tube 0,5 mm", "PVC", "", "-0,5 mm", "Tube 0,5 mm — PVC (-0,5 mm)"],
+    ["Tube 20 mm", "PVC", "", "-20 mm", "Tube 20 mm — PVC (-20 mm)"],
+    ["Isolant 10°C", "Laine", "", "-10°C", "Isolant 10°C — Laine (-10°C)"],
+    ["Vanne -20°C", "Laiton", "", "20°C", "Vanne -20°C — Laiton (20°C)"],
+    ["Vanne (-20°C)", "Laiton", "", "20°C", "Vanne (-20°C) — Laiton (20°C)"],
+    ["Vanne -20mm", "Laiton", "20", "", "Vanne -20mm — Laiton 20"],
+    ["Vanne -20°C", "Laiton", "", "-20°C", "Vanne -20°C — Laiton"],
+    ["Tube 0.5 mm", "PVC", "", "+0.5 mm", "Tube 0.5 mm — PVC (+0.5 mm)"],
+    ["Tube 0.5 mm", "PVC", "", "±0.5 mm", "Tube 0.5 mm — PVC (±0.5 mm)"],
+    ["Tube 0.5 mm", "PVC", "", "+/-0.5 mm", "Tube 0.5 mm — PVC (+/-0.5 mm)"],
+    ["Tube 5", "PVC", "-5", "", "Tube 5 — PVC -5"],
+    ["Tube 20 mm", "PVC", "20 mm", "-0.5 mm", "Tube 20 mm — PVC (-0.5 mm)"],
   ])("says a size once when « %s » (%s) already gives « %s » « %s » (25)", (wording, material, dimension, precision, designation) => {
     const [entry] = read(article({ "ID": "A.1", "Caractéristique": wording, "Matériau": material, "Dimension": dimension, "Précision": precision })).articles;
     expect(entry.designation).toBe(designation);
