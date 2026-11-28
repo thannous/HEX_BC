@@ -49,6 +49,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     import is opened for a preview or for nothing to create, or a refused opening still writes drafts.
  * 16. (TI-711) The supply type the office gave to the articles of given rows is ignored, or does not come before
  *     the family's.
+ * 17. The main confirmation is written in another company than the one previewed although the screen names the
+ *     previewed one; or a page opened before that check, which names none, is refused.
+ * 18. An article imported from the workbook whose reference the office changed since is proposed again as a new
+ *     draft: the draft does not keep the workbook's own code, or the comparison ignores it.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -146,6 +150,7 @@ function seed(
   role: Role,
   overrides: {
     supplyTypes?: FakeRow[];
+    products?: FakeRow[];
     refuseInsert?: Parameters<typeof createFakeSupabase>[0]["refuseInsert"];
     startImport?: FakeRpcHandler;
   } = {},
@@ -160,7 +165,7 @@ function seed(
       supply_types: [...(overrides.supplyTypes ?? supplyTypes(TENANT)), ...supplyTypes(OTHER_TENANT)],
       // A supplier the workbook names: still nothing is written for it.
       suppliers: [{ id: ALPHA, tenant_id: TENANT, name: "Fournisseur Alpha", is_active: true }],
-      products: EXISTING_PRODUCTS(),
+      products: [...EXISTING_PRODUCTS(), ...(overrides.products ?? [])],
       supplier_catalog_items: [],
       supplier_pricebook: [],
     },
@@ -225,6 +230,92 @@ describe("POST /api/catalogue/workbook-import", () => {
     const answer = await send({ rows: SHEET, confirm: true, selected_rows: [6], expected_tenant_id: OTHER_TENANT });
     expect(answer.status).toBe(409);
     expect(fake.writes).toEqual([]);
+  });
+
+  it("refuses any confirmation that names another company than the active one, and accepts one that names none (17)", async () => {
+    const fake = seed(ADMIN, "admin");
+    // The whole import, previewed in another company: nothing is written here.
+    const elsewhere = await send({ rows: SHEET, confirm: true, expected_tenant_id: OTHER_TENANT });
+    expect(elsewhere.status).toBe(409);
+    expect(elsewhere.error?.message).toBe("L’entreprise active a changé depuis l’aperçu. Actualisez le classeur avant de confirmer.");
+    expect(fake.writes).toEqual([]);
+    expect(fake.rpcCalls).toEqual([]);
+    // A selection still has to name the company it was previewed in.
+    expect((await send({ rows: SHEET, confirm: true, selected_rows: [6] })).status).toBe(409);
+    expect(fake.writes).toEqual([]);
+    // The preview is not bound: it answers the company to name at the confirmation.
+    expect((await send({ rows: SHEET, confirm: false, expected_tenant_id: OTHER_TENANT })).data?.review_tenant_id).toBe(TENANT);
+
+    // A page opened before this check names no company on the whole import: it keeps working.
+    expect((await send({ rows: SHEET, confirm: true })).data).toMatchObject({ new_articles: 4, import_batch_id: BATCH });
+    const again = seed(ADMIN, "admin");
+    expect((await send({ rows: SHEET, confirm: true, expected_tenant_id: TENANT })).data).toMatchObject({ new_articles: 4 });
+    expect(draftsOf(again).size).toBe(4);
+  });
+
+  it("recognises an imported article whose reference changed since, by the workbook's own code (18)", async () => {
+    const RENAMED = "90000000-0000-4000-8000-000000000004";
+    const RENAMED_ARCHIVED = "90000000-0000-4000-8000-000000000005";
+    const fake = seed(ADMIN, "admin", { products: [
+      // Imported as « Tub.X4so.25 », then given the company's format; compared as the reader compares references.
+      existingProduct(RENAMED, {
+        reference: "TUB-I4L-DN25", workbook_source_reference: " tub.x4so.25 ", designation: "Tube inox 304L DN25",
+        unit: "ml", unit_price_cents: 1100, import_batch_id: BATCH,
+      }),
+      // Renamed, then archived: still not an article to create again.
+      existingProduct(RENAMED_ARCHIVED, {
+        reference: "VAN-DN50", workbook_source_reference: "DB_Robinetterie__Van.X.50", is_active: false,
+      }),
+    ] });
+
+    const preview = await importSheet(SHEET, false);
+    expect(preview.data).toMatchObject({ articles: 7, new_articles: 2, already_in_catalogue: 5 });
+    expect(preview.data?.proposed_articles?.map(({ row }) => row)).toEqual([8, 9]);
+    // The gaps are said against the renamed articles (14): 12,59 in the workbook, 11,00 in the catalogue.
+    expect(preview.data?.catalogue_differences).toEqual([
+      { row: 6, product_id: RENAMED, unit_price_cents: 1100, unit: "ml", is_active: true },
+      { row: 7, product_id: RENAMED_ARCHIVED, unit_price_cents: 700, unit: "u", is_active: false },
+    ]);
+
+    const answer = await importSheet(SHEET, true);
+    expect(answer.data).toMatchObject({ new_articles: 2, already_in_catalogue: 5 });
+    expect([...draftsOf(fake).keys()].filter((reference) => reference !== "TUB-I4L-DN25" && reference !== "VAN-DN50"))
+      .toEqual(["Coq.K.25", "Div.1"]);
+    expect(fake.writes.every((write) => write.operation === "insert")).toBe(true);
+  });
+
+  it.each([["read first", 0], ["read last", 1]])(
+    "compares a workbook row to the article whose reference it is, %s, before one only imported under that code (18)",
+    async (_order, position) => {
+      const OWN = "90000000-0000-4000-8000-000000000006";
+      const RENAMED = "90000000-0000-4000-8000-000000000007";
+      const products = [existingProduct(RENAMED, {
+        reference: "TUB-I4L-DN25", workbook_source_reference: "Tub.X4so.25", unit: "ml", unit_price_cents: 1100,
+      })];
+      products.splice(position, 0, existingProduct(OWN, { reference: "tub.x4so.25", unit: "ml", unit_price_cents: 900 }));
+      seed(ADMIN, "admin", { products });
+
+      const preview = await importSheet(SHEET, false);
+
+      expect(preview.data).toMatchObject({ new_articles: 3, already_in_catalogue: 4 });
+      expect(preview.data?.catalogue_differences).toEqual([
+        { row: 6, product_id: OWN, unit_price_cents: 900, unit: "ml", is_active: true },
+      ]);
+    },
+  );
+
+  it("keeps the workbook's own code on every draft, so that a later change of reference does not lose it (18)", async () => {
+    const fake = seed(ADMIN, "admin");
+    await importSheet(SHEET, true);
+    expect([...draftsOf(fake).values()].map(({ reference, workbook_source_reference }) => [reference, workbook_source_reference]))
+      .toEqual(["Tub.X4so.25", "Van.X.50", "Coq.K.25", "Div.1"].map((reference) => [reference, reference]));
+
+    // The office gives a draft the company's format: the same workbook still creates nothing.
+    const tube = fake.tables.products.find((entry) => entry.reference === "Tub.X4so.25");
+    if (!tube) throw new Error("Draft not created.");
+    tube.reference = "TUB-I4L-DN25";
+    const again = await importSheet(SHEET, true);
+    expect(again.data).toMatchObject({ new_articles: 0, already_in_catalogue: 7, import_batch_id: null });
   });
 
   it("rejects the whole selection when a line is already in the catalogue", async () => {

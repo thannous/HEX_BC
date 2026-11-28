@@ -24,7 +24,9 @@ import {
   type SupplierAlias,
   type UndoImportResult,
 } from "@/lib/catalogue/import-review-contract";
-import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
+import {
+  bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE, CATALOGUE_IMPORT_UNDO_IN_PROGRESS,
+} from "@/lib/catalogue/import-review-feedback";
 import { catalogueStatusError, PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { ApiError, badRequest, conflict, forbidden, mapSupabaseError, notFound, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -231,6 +233,25 @@ async function draftIdsOfBatch({ supabase, tenantId }: Context, batchId: string)
   return (data ?? []).map((row) => row.id);
 }
 
+const IMPORT_BEING_UNDONE =
+  "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.";
+
+/**
+ * An undo removes the drafts of an import that nobody touched: validated meanwhile, it would keep them. The
+ * drafts of an import are therefore not validated together between the start and the end of its undo; what an
+ * undone import kept is validated like any draft.
+ *
+ * Read before each statement, not locked with it: an undo that starts between this read and the statement still
+ * finds the drafts of that statement validated, and keeps them. Only the database can close that window (the
+ * import's row held by the validation), and the articles named one by one are not checked at all.
+ */
+async function refuseImportBeingUndone({ supabase, tenantId }: Context, batchId: string) {
+  const { data, error } = await supabase.from("catalogue_import_batches").select("id, undo_started_at, undone_at")
+    .eq("tenant_id", tenantId).eq("id", batchId).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de lire cet import.");
+  if (data?.undo_started_at && !data.undone_at) throw conflict(IMPORT_BEING_UNDONE, undefined, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
+}
+
 /**
  * Articles one statement edits. The database accepts 5 000, but each article passes its row policy and its
  * triggers: measured locally, 5 000 take 1,2 to 2,4 s, too close to the API roles' 8 s once the planning factor
@@ -257,9 +278,16 @@ export async function bulkUpdateProducts(input: BulkProductsInput): Promise<Bulk
   }
 
   if (context.tenantRole !== "admin") throw forbidden("La validation d’un article en brouillon est réservée aux administrateurs.");
+  const batchId = "ids" in input ? null : input.import_batch_id;
+  if (batchId) await refuseImportBeingUndone(context, batchId);
   const ids = "ids" in input ? input.ids : await draftIdsOfBatch(context, input.import_batch_id);
   const result = { action: "validate" as const, validated: 0, incomplete: 0, skipped: 0 };
   for (let start = 0; start < ids.length; start += PRODUCTS_PER_STATEMENT) {
+    if (batchId && start > 0) {
+      await refuseImportBeingUndone(context, batchId).catch((refusal: unknown) => {
+        throw refusal instanceof ApiError ? bulkRefusal(start, refusal, result, bulkValidationSummary(result)) : refusal;
+      });
+    }
     const { data, error } = await context.supabase.rpc("validate_draft_products", {
       p_product_ids: ids.slice(start, start + PRODUCTS_PER_STATEMENT),
     });

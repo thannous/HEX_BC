@@ -36,7 +36,8 @@ import type { Database } from "@/types/database";
  * hold yet are created, as drafts the office then checks and validates one by one in the catalogue:
  *  - an article whose reference the company already holds (any status, active or archived, or under an earlier
  *    import's « DB_<sheet>__ » prefix: workbookReferenceKey) is skipped and never modified, so running the same
- *    workbook again creates nothing;
+ *    workbook again creates nothing. A draft keeps the workbook's own code (workbook_source_reference), so the
+ *    article is still recognised once the office gave it another reference;
  *  - its supply type is the one the office chose in the screen for the code the reader proposes, else the
  *    company's own with that code, else none (counted): supply types carry the estimate's FO provision and are
  *    never created here;
@@ -63,13 +64,15 @@ const IMPORT_TENANT_REFUSAL = "Vérifiez l’entreprise sélectionnée et vos dr
 const IMPORT_UNDO_STARTED = "L’import s’est arrêté car son annulation est en cours ou terminée. Terminez toute annulation en cours avant de relancer l’import du classeur.";
 
 type CatalogueArticle = { id: string; unit_price_cents: number; unit: string | null; is_active: boolean };
+/** Which article speaks for a workbook code several hold: an active one first, then the one whose reference it is. */
+type RankedArticle = CatalogueArticle & { rank: number };
 type SupplyType = { id: string; code: string; name: string };
 type Difference = NonNullable<Report["catalogue_differences"]>[number];
 
 type Plan = { read: CostingWorkbookReadResult; drafts: PlannedDraft[]; supplyTypes: SupplyType[]; differences: Difference[] };
 
 type Company = {
-  /** By compared reference; the first article read when an earlier import left a prefixed twin. */
+  /** By compared workbook code (workbookCodesOfProduct); the first article read when several rank the same. */
   articles: ReadonlyMap<string, CatalogueArticle>;
   supplyTypes: SupplyType[];
 };
@@ -87,22 +90,42 @@ export function readCostingWorkbookImportSheet(rows: CostingWorkbookImportInput[
   }
 }
 
+/** Articles the workbook can name: by their reference, or by the code they were imported under. */
+export const WORKBOOK_NAMED_PRODUCTS = "reference.not.is.null,workbook_source_reference.not.is.null";
+
+/**
+ * The workbook codes a catalogue article answers to, as the reader compares them: its reference, then the code
+ * it was imported under (workbook_source_reference) when the office changed its reference since. Both imports
+ * of the workbook (drafts, supplier references) look an article up with these.
+ */
+export function workbookCodesOfProduct(
+  product: { reference: string | null; workbook_source_reference: string | null },
+): string[] {
+  const codes = [product.reference, product.workbook_source_reference]
+    .map((code) => (code ? workbookReferenceKey(code) : "")).filter(Boolean);
+  return [...new Set(codes)];
+}
+
 async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext): Promise<Company> {
   const [products, supplyTypes] = await Promise.all([
-    readAllRows(() => supabase.from("products").select("id, reference, unit_price_cents, unit, is_active", { count: "exact" })
-      .eq("tenant_id", tenantId).not("reference", "is", null), { concurrency: 4 }),
+    readAllRows(() => supabase.from("products")
+      .select("id, reference, workbook_source_reference, unit_price_cents, unit, is_active", { count: "exact" })
+      .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
     readAllRows(() => supabase.from("supply_types").select("id, code, name", { count: "exact" }).eq("tenant_id", tenantId)),
   ]);
   if (products.error) throw mapSupabaseError(products.error, "Impossible de lire les articles du catalogue.");
   if (supplyTypes.error) throw mapSupabaseError(supplyTypes.error, "Impossible de lire les familles.");
-  const articles = new Map<string, CatalogueArticle>();
+  const articles = new Map<string, RankedArticle>();
   for (const product of products.data ?? []) {
-    if (!product.reference) continue;
-    const key = workbookReferenceKey(product.reference);
-    const known = articles.get(key);
-    // An active article speaks for its reference before an archived twin.
-    if (!known || (!known.is_active && product.is_active)) {
-      articles.set(key, { id: product.id, unit_price_cents: product.unit_price_cents, unit: product.unit, is_active: product.is_active });
+    const own = product.reference ? workbookReferenceKey(product.reference) : "";
+    for (const key of workbookCodesOfProduct(product)) {
+      // An active article speaks for a code before an archived twin; then the article whose reference it is
+      // before one that was only imported under it.
+      const rank = (product.is_active ? 2 : 0) + (key === own ? 1 : 0);
+      const known = articles.get(key);
+      if (!known || known.rank < rank) {
+        articles.set(key, { id: product.id, unit_price_cents: product.unit_price_cents, unit: product.unit, is_active: product.is_active, rank });
+      }
     }
   }
   return {
@@ -180,6 +203,8 @@ function productRow({ article, supplyTypeId }: PlannedDraft, tenantId: string, b
     tenant_id: tenantId,
     import_batch_id: batchId,
     reference: article.reference,
+    // The workbook's own code: the article stays recognised when its reference changes.
+    workbook_source_reference: article.reference,
     designation: article.designation,
     product_type: article.product_type,
     material: article.material,
@@ -257,7 +282,9 @@ export async function importCostingWorkbook(input: CostingWorkbookArticlesInput)
   const context = await getAuthenticatedTenantContext();
   if (!canAddToCatalogue(context.tenantRole)) throw forbidden(PRODUCT_WRITE_REFUSAL);
 
-  if (input.confirm && input.selected_rows && context.tenantId !== input.expected_tenant_id) {
+  // A confirmation is written in the company it was previewed in. A selection must name it; the whole import
+  // names it too, except from a page opened before it did.
+  if (input.confirm && (input.selected_rows || input.expected_tenant_id) && context.tenantId !== input.expected_tenant_id) {
     throw conflict("L’entreprise active a changé depuis l’aperçu. Actualisez le classeur avant de confirmer.");
   }
 
