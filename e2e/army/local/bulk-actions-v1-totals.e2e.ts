@@ -115,7 +115,7 @@ async function bulkMajoration({ screen }: Ui, title: string, persisted: () => Pr
   await screen.getByTestId("estimate-editor-bulk-majoration-apply-button").click();
   // The bulk write is committed once the line is read back; the totals are then read once,
   // without waiting for any later save.
-  await expect.poll(persisted, { timeout: 30_000, interval: 500 }).toBe(1.5);
+  await expect.poll(persisted, { timeout: 30_000, intervals: [500] }).toBe(1.5);
   await select.uncheck();
   await expect(bulkBar).toBeHidden();
 }
@@ -126,7 +126,7 @@ async function history({ screen }: Ui, action: "Annuler" | "Rétablir", persiste
   );
   await expect(button).toBeEnabled();
   await button.click();
-  await expect.poll(persisted, { timeout: 30_000, interval: 500 }).toBe(expected);
+  await expect.poll(persisted, { timeout: 30_000, intervals: [500] }).toBe(expected);
 }
 
 // The suggestions of the controls menu, as in bulk-edit-sync-sources (S1).
@@ -139,7 +139,7 @@ async function applySuggestions({ screen }: Ui, persisted: () => Promise<unknown
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", "Appliquer", { exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect.poll(persisted, { timeout: 30_000, interval: 500 }).toBe(1.3);
+  await expect.poll(persisted, { timeout: 30_000, intervals: [500] }).toBe(1.3);
 }
 
 // The margin x1,2 through the settings dialog of the mounted editor, opened from the summary bar
@@ -153,7 +153,7 @@ async function saveMargin1_2({ screen, browser }: Ui, versionId: string) {
   const save = dialog.getByRole("button", "Enregistrer le paramétrage", { exact: true });
   await save.click();
   await expect.poll(async () => (await readEstimate(browser, versionId)).version.margin_multiplier,
-    { timeout: 30_000, interval: 500 }).toBe(1.2);
+    { timeout: 30_000, intervals: [500] }).toBe(1.2);
   // The API sees the commit before the editor receives it: the button label only comes back with
   // the acknowledgement ("Enregistrement…" meanwhile).
   await expect(save).toBeEnabled({ timeout: 30_000 });
@@ -180,7 +180,7 @@ armyTest("V1BT01 a bulk majoration on a legacy V1 draft stores the version total
     // The bulk write is committed once the line is read back at 150 %; the totals are then read
     // once, without waiting for any later save.
     await expect.poll(async () => lineOf((await readEstimate(browser, draft.versionId)).items)?.h_mo_majoration,
-      { timeout: 30_000, interval: 500 }).toBe(1.5);
+      { timeout: 30_000, intervals: [500] }).toBe(1.5);
     await expectStoredTotalsMatchLines(ui, army, {
       estimate, projectName: army.projectName, step: "v1-bulk-majoration", expected: EXPECTED,
     });
@@ -251,7 +251,7 @@ armyTest("V1BT03 suggestions on a legacy V1 draft store their totals and a margi
     await expectStoredTotals(browser, army, { estimate, step: "v1-suggestions-apply", expected: K_FO_1_3 });
     const undoSuggestions = screen.getByTestId("estimate-editor-alert-undo-bulk-suggest-button");
     await undoSuggestions.click();
-    await expect.poll(kFo, { timeout: 30_000, interval: 500 }).toBe(1);
+    await expect.poll(kFo, { timeout: 30_000, intervals: [500] }).toBe(1);
     await expectStoredTotals(browser, army, { estimate, step: "v1-suggestions-undo", expected: SEEDED });
     await applySuggestions(ui, kFo);
     await expectStoredTotals(browser, army, { estimate, step: "v1-suggestions-reapply", expected: K_FO_1_3 });

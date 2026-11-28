@@ -188,5 +188,5 @@ export async function ensureEstimatePdfReady(ui: NativeUi, versionId: string) {
     const response = await ui.request.get(`/api/estimates/${versionId}/pdf?format=json`);
     const payload = await response.json() as { data?: { status?: string } };
     return payload.data?.status ?? `http-${response.status()}`;
-  }, { timeout: 60_000, interval: 1_000 }).toBe("ready");
+  }, { timeout: 60_000, intervals: [1_000] }).toBe("ready");
 }

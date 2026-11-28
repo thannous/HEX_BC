@@ -236,7 +236,7 @@ async function suggestionJourney(
   await beforeApply?.(ids.versionId);
   await dialog.getByRole("button", "Appliquer", { exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect.poll(persistedKFo, { timeout: 30_000, interval: 500 }).toBe(1.3);
+  await expect.poll(persistedKFo, { timeout: 30_000, intervals: [500] }).toBe(1.3);
   await expect(cell).toHaveValue("1,3");
   return { ids, line, cell, persistedKFo };
 }
@@ -310,7 +310,7 @@ armyTest(
       await reconcileStoredTotals({ browser, screen }, army, { estimate: ids, step: "bulk-sync-s2-apply", expected: AT_K_FO_1_3 });
       await undo.click();
       try {
-        await expect.poll(persistedKFo, { timeout: 30_000, interval: 500 }).toBe(1);
+        await expect.poll(persistedKFo, { timeout: 30_000, intervals: [500] }).toBe(1);
       } finally {
         await recordEvidence(army, "bulk-sync-s2-undo-press", {
           versionId: ids.versionId, itemId: line.id, before, after, enabledDuringGating,
@@ -379,7 +379,7 @@ armyTest(
       await dialog.getByLabel("Sélectionner toutes les présélections fournisseurs", { exact: true }).check();
       await dialog.getByRole("button", "Appliquer la sélection", { exact: true }).click();
       await expect(dialog).toBeHidden({ timeout: 30_000 });
-      await expect.poll(persistedLine, { timeout: 30_000, interval: 500 })
+      await expect.poll(persistedLine, { timeout: 30_000, intervals: [500] })
         .toEqual({ unit_price_ht_cents: 1234, selected_supplier_price_id: offer.id });
       await expect(price).toHaveValue("12.34");
       // V2 draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.

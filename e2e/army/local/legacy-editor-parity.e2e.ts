@@ -535,7 +535,7 @@ armyTest("LEP03 automatic title save reaches the saved badge and survives leave 
         expect(response.body.ok).toBe(true);
         observed = { project: response.body.data.version.estimate_projects, ...response.body.data };
         return observed.items.find((item) => item.id === lineId)?.title ?? null;
-      }, { timeout: 90_000, interval: 1000, message: "The automatic save must persist this exact line title without Ctrl+S or a manual save." })
+      }, { timeout: 90_000, intervals: [1000], message: "The automatic save must persist this exact line title without Ctrl+S or a manual save." })
         .toBe(updatedTitle);
       await expect(status).toHaveText("Sauvegardé");
     } finally {
@@ -672,7 +672,7 @@ armyTest("LEP05 keyboard drag, undo and redo persist the exact sibling order and
     const assertOrder = async (step: string, expected: string[]) => {
       try {
         await expect.poll(domOrder).toEqual(expected);
-        await expect.poll(async () => placement(await readEstimate(browser, ids.versionId)), { timeout: 30_000, interval: 500 })
+        await expect.poll(async () => placement(await readEstimate(browser, ids.versionId)), { timeout: 30_000, intervals: [500] })
           .toEqual(expectedPlacement(expected));
       } finally {
         observations.push({ step, expected: expectedPlacement(expected), actual: placement(await readEstimate(browser, ids.versionId)), domOrder: await domOrder() });

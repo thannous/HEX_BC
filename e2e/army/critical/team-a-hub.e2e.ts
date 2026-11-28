@@ -130,7 +130,7 @@ armyTest("HUB11 the affaire hub hydrates its streamed panel once when the reveal
   await app.open(`/dashboard/affaires/${estimate.projectId}`);
   await expect.poll(() => browser.evaluate(() =>
     (window as unknown as { __hubRevealProbe?: RevealProbe }).__hubRevealProbe?.releasedAtMs ?? null,
-  ), { timeout: 30_000, interval: 100 }).not.toBeNull();
+  ), { timeout: 30_000, intervals: [100] }).not.toBeNull();
   const probe = await browser.evaluate(() =>
     (window as unknown as { __hubRevealProbe: RevealProbe }).__hubRevealProbe);
   const expected = { maxCopies: 1, maxLiveCopies: 1, heldAndLive: false, serverCardKept: true };

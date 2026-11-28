@@ -8,7 +8,7 @@ import tailwindcss from "@tailwindcss/postcss";
 
 test(
   "Drive uses one account, read by default, explicit writing and removal",
-  { tags: ["smoke", "anonymous", "google-drive"], requires: ["browser"] },
+  { tags: ["smoke", "anonymous", "google-drive"], platforms: ["web"] },
   async ({ app, browser, screen }) => {
     const bundle = await build({
       absWorkingDir: process.cwd(),

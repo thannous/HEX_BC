@@ -25,7 +25,7 @@ function responsePattern(term: string) {
 // preserved. Only the order directory response is synthetic; no writes occur.
 test(
   "dogfood directories: real product filters and 120 read-only orders",
-  { tags: ["performance", "directory-performance"], session: "army", requires: ["browser"], timeout: 300_000 },
+  { tags: ["performance", "directory-performance"], session: "army", platforms: ["web"], timeout: 300_000 },
   async ({ app, browser, screen }) => {
     await app.open("/dashboard/affaires");
     await browser.setViewport({ width: 1440, height: 900 });

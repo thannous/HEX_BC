@@ -159,7 +159,7 @@ function moneyAndInputs(state: ArmyEstimate) {
 
 armyTest(
   "dogfood editor draft: seven exact persistent Ctrl+S edits on the complete OPTIMA fixture with 80 suggestion rules",
-  { session: "army", tags: ["performance", "editor-draft-performance"], requires: ["browser"], timeout: 600_000 },
+  { session: "army", tags: ["performance", "editor-draft-performance"], platforms: ["web"], timeout: 600_000 },
   async ({ app, browser, screen, army }) => {
     assertOwnedLocalBackend();
     const allowedHost = process.env.E2E_ALLOWED_SUPABASE_HOST;

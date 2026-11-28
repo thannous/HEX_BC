@@ -215,7 +215,7 @@ armyTest("V3S02 guard: a v2 duplicated while its tenant creates engine 3 stays a
     await expect.poll(async () => {
       const match = /\/dashboard\/estimates\/([0-9a-f-]{36})\/edit/i.exec(await browser.url());
       return match && match[1] !== sourceId ? match[1] : null;
-    }, { timeout: 60_000, interval: 500 }).not.toBeNull();
+    }, { timeout: 60_000, intervals: [500] }).not.toBeNull();
     const duplicateId = /\/dashboard\/estimates\/([0-9a-f-]{36})\/edit/i.exec(await browser.url())![1];
     ownEstimate(army, { projectId, versionId: duplicateId });
 

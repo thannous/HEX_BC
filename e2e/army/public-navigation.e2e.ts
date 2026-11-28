@@ -23,7 +23,7 @@ beforeEach(async ({ app, browser }) => {
 
 test(
   "agent follows public signup and login links without submitting forms",
-  { tags: ["agent", "anonymous"], requires: ["browser"], timeout: 120_000 },
+  { tags: ["agent", "anonymous"], platforms: ["web"], timeout: 120_000 },
   async ({ app, agent, screen, browser }) => {
     await app.open("/login");
     await expect(screen.getByRole("heading", "Connexion", { exact: true })).toBeVisible();

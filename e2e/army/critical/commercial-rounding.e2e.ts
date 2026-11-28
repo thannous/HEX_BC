@@ -35,7 +35,7 @@ async function expectSavedRounding(
       mode: version.rounding_mode, step: version.rounding_step_cents,
       ht: version.total_ht_cents, ttc: version.total_ttc_cents,
     };
-  }, { timeout: 30_000, interval: 500 }).toEqual(expected);
+  }, { timeout: 30_000, intervals: [500] }).toEqual(expected);
   const snapshot = await readEstimate(ui.browser, versionId);
   await recordEvidence(army, `rounding-${label}`, {
     versionId, expected,
@@ -222,7 +222,7 @@ armyTest(
       await screen.getByLabel("Titre", { exact: true }).fill(updatedTitle);
       await saveSettings(ui);
       await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.title,
-        { timeout: 30_000, interval: 500 }).toBe(updatedTitle);
+        { timeout: 30_000, intervals: [500] }).toBe(updatedTitle);
       await expectSavedRounding(ui, ids.versionId, { mode, step, ht: 76063, ttc }, army, `historical-${mode}`);
       await openSettings(ui, ids.versionId);
       await expect(screen.getByLabel("Titre", { exact: true })).toHaveValue(updatedTitle);

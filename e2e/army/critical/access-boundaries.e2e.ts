@@ -47,7 +47,7 @@ async function probeIncompleteImport(origin: string, progress: string[]) {
 
 test(
   "anonymous requests cannot read or create estimates or imports, nor read or restart takeoff jobs",
-  { tags: ["critical", "anonymous", "access-boundary"], requires: ["browser"], trace: "on" },
+  { tags: ["critical", "anonymous", "access-boundary"], platforms: ["web"], trace: "on" },
   async ({ app, browser, screen }) => {
     const runId = randomUUID();
     const runPrefix = `ARMY access ${runId}`;

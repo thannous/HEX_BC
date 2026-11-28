@@ -101,7 +101,7 @@ export async function saveEditor(c: Case, totals: number[]) {
         evidence.samples.push(sample);
         await recordEvidence(c.army, label, evidence);
       }
-    }, { timeout: 45_000, interval: 1000 }).toBe(true);
+    }, { timeout: 45_000, intervals: [1000] }).toBe(true);
     evidence.confirmed = true;
   } finally {
     evidence.finishedAt = new Date().toISOString();

@@ -105,7 +105,7 @@ async function armClick(browser: Browser, destination: string, heading: string) 
 // Failure oracles, cache lifetime, write-bearing approval reads and exact fixture boundaries are
 // defined before application changes in docs/testing/dogfood-affaire-remaining-failures.md.
 armyTest("remaining affaire performance: 1000 real lines, register freshness and five transitions",
-  { tags: ["performance", "remaining-performance", "remaining-affaire"], session: "army", requires: ["browser"], timeout: 300_000 },
+  { tags: ["performance", "remaining-performance", "remaining-affaire"], session: "army", platforms: ["web"], timeout: 300_000 },
   async ({ app, browser, screen, army }) => {
     const backendOrigin = localOwnership();
     await app.open("/dashboard/affaires");
@@ -212,7 +212,7 @@ WHERE id = '${receipt.assumptionId}' AND project_id = '${receipt.projectId}' AND
   });
 
 test("remaining affaire performance: a fresh anonymous context stays isolated",
-  { tags: ["performance", "remaining-performance", "remaining-affaire"], requires: ["browser"], timeout: 90_000 },
+  { tags: ["performance", "remaining-performance", "remaining-affaire"], platforms: ["web"], timeout: 90_000 },
   async ({ app, browser, screen }) => {
     const receipt = await retainedReceipt();
     if (!receipt) throw new Error("Missing owned remaining-affaire fixture.");

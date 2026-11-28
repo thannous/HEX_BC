@@ -18,7 +18,7 @@ const routes = [
 for (const route of routes) {
   test(
     `production performance: ${route.path}`,
-    { tags: ["performance"], requires: ["browser"], session: route.session, timeout: 180_000 },
+    { tags: ["performance"], platforms: ["web"], session: route.session, timeout: 180_000 },
     async ({ app, browser, screen }) => {
       const samples = [];
       for (let repeat = 0; repeat < 3; repeat += 1) {

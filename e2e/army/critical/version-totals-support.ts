@@ -90,7 +90,7 @@ export async function reconcileStoredTotals(
   let read = await readStoredTotals(browser, estimate.versionId);
   try {
     await expect.poll(async () => (read = await readStoredTotals(browser, estimate.versionId)).stored,
-      { timeout: 30_000, interval: 500 }).toEqual(expected);
+      { timeout: 30_000, intervals: [500] }).toEqual(expected);
   } finally {
     await recordEvidence(army, `${step}-reconciled-totals`, { projectId: estimate.projectId, expected, ...read.evidence });
   }

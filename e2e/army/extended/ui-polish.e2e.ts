@@ -48,7 +48,7 @@ async function axe(ui: Ui, selectors: string[], contrastOnly = false) {
 // This wait asserts the temporal contract itself (queued/hovered toast lifetime).
 async function afterLifetime(ui: Ui, milliseconds: number) {
   const started = await ui.browser.evaluate(() => performance.now());
-  await expect.poll(() => ui.browser.evaluate(() => performance.now()), { timeout: milliseconds + 5000, interval: 100 }).toBeGreaterThanOrEqual(started + milliseconds);
+  await expect.poll(() => ui.browser.evaluate(() => performance.now()), { timeout: milliseconds + 5000, intervals: [100] }).toBeGreaterThanOrEqual(started + milliseconds);
 }
 
 armyTest("UI01 notifications keep FIFO and a queued toast receives its full visible lifetime", options, async ({ app, screen, browser, army }) => {

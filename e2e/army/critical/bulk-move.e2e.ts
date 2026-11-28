@@ -38,7 +38,7 @@ armyTest(
     const observed: Array<{ step: string; expected: unknown; actual: unknown }> = [];
     const expectPlacement = async (step: string, expected: typeof atSource) => {
       try {
-        await expect.poll(placement, { timeout: 30_000, interval: 500 }).toEqual(expected);
+        await expect.poll(placement, { timeout: 30_000, intervals: [500] }).toEqual(expected);
       } finally {
         observed.push({ step, expected, actual: await placement() });
         await recordEvidence(army, "bulk-move-placements", {

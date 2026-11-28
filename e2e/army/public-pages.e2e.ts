@@ -19,7 +19,7 @@ beforeEach(async ({ app, browser }) => {
 
 test(
   "public MergeOne pages explain Drive permissions and data deletion without login",
-  { tags: ["smoke", "anonymous"], requires: ["browser"] },
+  { tags: ["smoke", "anonymous"], platforms: ["web"] },
   async ({ app, screen, browser }) => {
     await app.open("/");
     await expect(screen.getByRole("heading", "Vos affaires, du dossier au devis.", { exact: true })).toBeVisible();

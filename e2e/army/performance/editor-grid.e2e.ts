@@ -181,7 +181,7 @@ async function readLastLineReachability(browser: Browser) {
 // 1,000-line read-only payload measures grid rendering without changing their status/data.
 test(
   "local grid performance: 1000 synthetic read-only lines on the production editor",
-  { tags: ["grid-performance"], session: "army", requires: ["browser"], timeout: 180_000 },
+  { tags: ["grid-performance"], session: "army", platforms: ["web"], timeout: 180_000 },
   async ({ app, browser, screen }) => {
     await app.open("/dashboard/affaires");
     const fixture = await browser.evaluate(async () => {
