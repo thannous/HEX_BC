@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTakeoffToolView } from "@/components/takeoff/takeoff-tool-view";
 import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import useSWR from "swr";
@@ -564,6 +565,12 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
   // An access removed: the table, its detail, its history and its dialogs are withdrawn, whatever was read before.
   const refused = [error, revisions.error].find(isTakeoffReadRefusal) ?? refusal;
+  const toolQuery = searchParams.toString();
+  const toolError = refused ?? error;
+  const toolView = useMemo(() => toolError ? { query: toolQuery, error: toolError }
+    : result && !isLoading && showResults ? { query: toolQuery, result } : null, [toolError, toolQuery, result, isLoading, showResults]);
+  useTakeoffToolView("table", toolView);
+
   if (refused) {
     return (
       <JourneyPanel headingId="postes-du-metre" title="Postes du métré">

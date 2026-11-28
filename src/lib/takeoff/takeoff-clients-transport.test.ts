@@ -68,6 +68,11 @@ const cases: Case[] = [
     path: `${ITEMS}?sectionFacet=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
+    name: "fetchItemTable with both section and DPGF reference metadata",
+    run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true }),
+    path: `${ITEMS}?sectionFacet=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
+  },
+  {
     name: "fetchMeasureReview", run: () => fetchMeasureReview(PROJECT, "a/3"),
     path: `${ITEMS}/measures/a%2F3`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
   },

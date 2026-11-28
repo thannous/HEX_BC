@@ -135,7 +135,7 @@ describe("usePdfPage", () => {
     const { rerender } = render(<Reader source={sourceOf("https://files.test/a.pdf")} page={1} scale={1} />);
     await settle();
     expect(renders).toHaveLength(1);
-    expect(state?.rendering).toBe(true);
+    expect(state).toMatchObject({ rendering: true, painted: false });
     const first = renders[0]!;
 
     rerender(<Reader source={sourceOf("https://files.test/b.pdf")} page={1} scale={1} />);
@@ -143,7 +143,7 @@ describe("usePdfPage", () => {
     expect(first.cancelled).toBe(true);
     expect(destroyed).toEqual(["https://files.test/a.pdf"]);
     expect(renders.at(-1)).toMatchObject({ url: "https://files.test/b.pdf", page: 1, settled: true });
-    expect(state).toMatchObject({ failure: null, rendering: false });
+    expect(state).toMatchObject({ failure: null, rendering: false, painted: true });
 
     // The old render answering late changes nothing.
     first.release();

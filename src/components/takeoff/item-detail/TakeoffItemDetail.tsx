@@ -24,6 +24,7 @@ import {
   type ItemDetailDocumentState,
   type ItemDetailPlanResolution,
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { TAKEOFF_TOOL_NOT_FOUND, useTakeoffToolView } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -503,6 +504,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (sentJob) void refreshRevision();
   }, [rereadItem, refreshRevision, sentJob]);
 
+  const toolError = load.state === "missing" || gone ? TAKEOFF_TOOL_NOT_FOUND
+    : load.state === "error" ? "Les postes du métré n’ont pas pu être lus. Revenez aux postes puis réessayez."
+      : choice.kind === "mismatch" ? "Ce lien ne désigne pas une lecture de ce poste." : null;
+  const toolPlanName = choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null;
+  const toolView = useMemo(() => toolError ? { query: tableQuery, error: toolError }
+    : offeredKey !== null && line ? { query: tableQuery, line, planName: toolPlanName, page: opening.page } : null,
+  [toolError, tableQuery, offeredKey, line, toolPlanName, opening.page]);
+  useTakeoffToolView("detail", unconfirmed[itemId] ? null : toolView);
+
   return (
     <div className="flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle" data-testid="poste-detail">
       <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
@@ -525,11 +535,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         <div role="alert" className="p-4">État inconnu · {read?.label ?? "Poste"}. {unconfirmed[itemId] === "reading"
           ? "Relecture en cours…" : <Button variant="outline" onClick={() => rereadItem(itemId, true)}>Relire le poste</Button>}</div>
       ) : load.state === "missing" || gone ? (
-        <div className="p-4"><Alert variant="danger">Ce poste est introuvable dans la liste de l’affaire.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{TAKEOFF_TOOL_NOT_FOUND}</Alert></div>
       ) : load.state === "error" ? (
-        <div className="p-4"><Alert variant="danger">Les postes du métré n’ont pas pu être lus. Revenez aux postes puis réessayez.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{toolError}</Alert></div>
       ) : choice.kind === "mismatch" ? (
-        <div className="p-4"><Alert variant="danger">Ce lien ne désigne pas une lecture de ce poste.</Alert></div>
+        <div className="p-4"><Alert variant="danger">{toolError}</Alert></div>
       ) : (
         <div className="flex min-h-0 flex-1 max-lg:flex-col">
           <aside aria-label="Postes de la sélection" className={cn("flex w-72 shrink-0 flex-col border-r border-border bg-surface max-lg:w-full max-lg:border-b max-lg:border-r-0",
@@ -559,7 +569,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <ItemDetailPlanPane resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
+              <ItemDetailPlanPane toolQuery={tableQuery} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
                 tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />

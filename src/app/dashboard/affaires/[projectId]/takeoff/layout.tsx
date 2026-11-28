@@ -1,0 +1,22 @@
+import type { ReactNode } from "react";
+
+import { TakeoffPageTools } from "@/components/takeoff/TakeoffPageTools";
+import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { getUserContext } from "@/lib/auth/server";
+import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+
+export default async function AffaireTakeoffLayout({ children, params }: {
+  children: ReactNode;
+  params: Promise<{ projectId: string }>;
+}) {
+  const enabled = process.env.MERGEONE_WEBMCP === "1";
+  if (!enabled) return children;
+
+  const [{ projectId }, { tenantId }] = await Promise.all([params, getUserContext()]);
+  if (!tenantId || !await isTakeoffEnabled(tenantId)) return children;
+  // The page owns its error UI. Register only after the same affaire read it uses succeeds.
+  const project = await fetchAffaireProjectBasic(projectId).catch(() => null);
+  if (!project) return children;
+
+  return <TakeoffPageTools projectId={projectId} enabled={enabled}>{children}</TakeoffPageTools>;
+}

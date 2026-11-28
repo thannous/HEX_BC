@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
   type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 
+import { useTakeoffToolView } from "@/components/takeoff/takeoff-tool-view";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -64,7 +65,8 @@ function pdfSourceOf(view: ItemDetailPlanView | null): { key: string; href: stri
 }
 
 export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer }: {
+  tools, layer, toolQuery }: {
+  toolQuery?: string;
   resolution: ItemDetailPlanResolution;
   page: number;
   requestedMissing: boolean;
@@ -137,6 +139,13 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
   const failure = reader.failure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[reader.failure] : null;
+  const message = resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure;
+  const planName = view?.plan.name ?? null;
+  const toolView = useMemo(() => toolQuery === undefined ? null : {
+    query: toolQuery, name: planName, page, painted: reader.painted && !message, unavailable: message,
+  }, [toolQuery, planName, page, reader.painted, message]);
+  useTakeoffToolView("plan", toolView);
+
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
     if (!pageSize || !(scale > 0)) return;
@@ -204,11 +213,11 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
           <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-white shadow-sm" />
           {layer && pageFrame ? layer(pageFrame) : null}
         </div>
-        {resolution.state === "none" || resolution.state === "error" || unavailable || failure ? (
+        {message !== null ? (
           <div className="absolute inset-0 flex items-start justify-center p-6">
             <div role="status" className="max-w-md space-y-1 rounded-md border border-border bg-surface p-4 text-sm shadow-sm">
               <p className="font-medium text-foreground">
-                {resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure}
+                {message}
               </p>
               {view && unavailable ? (
                 <p className="text-xs text-muted-foreground">

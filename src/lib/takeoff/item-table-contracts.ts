@@ -184,6 +184,7 @@ export const itemTableResponseSchema = z.object({
   canReview: z.boolean().describe("Le membre peut revoir les postes (opérateur du métré de l’affaire)."),
   list: z.object({ revisionId: uuid, revision: count, itemCount: count }).strict().nullable()
     .describe("La révision enregistrée de la liste des postes ; nulle tant qu’aucune n’est enregistrée."),
+  hasDpgfReference: z.boolean().optional().describe("Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée."),
   scope: itemTableScopeSchema,
   filter: itemTableFilterSchema,
   plans: z.array(z.object({ key: planKey, name: z.string(), location: z.object({ key: z.string(), label: z.string() }).strict().nullable() }).strict()),

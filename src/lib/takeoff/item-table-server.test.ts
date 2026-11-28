@@ -81,9 +81,14 @@ function memberClient() {
     const builder: Record<string, unknown> = {};
     // The journal is read as PostgREST reads it: its filters, its order and its range (both ends included).
     const filters: Array<[string, unknown]> = [];
+    let referenceOnly = false;
     let order: { column: string; ascending: boolean } | null = null;
     let range: [number, number] | null = null;
     for (const method of ["select", "in", "limit", "is"]) builder[method] = () => builder;
+    builder.not = (column: string, operator: string, value: unknown) => {
+      if (column === "reference_quantity" && operator === "is" && value === null) referenceOnly = true;
+      return builder;
+    };
     builder.eq = (column: string, value: unknown) => {
       filters.push([column, value]);
       return builder;
@@ -98,6 +103,7 @@ function memberClient() {
       return builder;
     };
     const result = () => {
+      if (referenceOnly) return data.filter((row) => "reference_quantity" in row && row.reference_quantity !== null);
       if (table !== "takeoff_item_review_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
       const by = order;
@@ -208,6 +214,16 @@ describe("readAffaireItemTable", () => {
     expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
     expect(result.page.total).toBe(501);
   });
+
+  it("checks for a DPGF quantity across the revision only when requested, including a zero reference", async () => {
+    sectionRows = [tableRow(0), tableRow(1, { reference_quantity: 0 })];
+    tableRows = [sectionRows[0]];
+    expect(await readAffaireItemTable(PROJECT, affaireQuery)).not.toHaveProperty("hasDpgfReference");
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeDpgfReference: true })).toMatchObject({ hasDpgfReference: true });
+    sectionRows.pop();
+    expect(await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeDpgfReference: true })).toMatchObject({ hasDpgfReference: false });
+  });
+
   it("pages exactly the highlighted gap lines and locates focus in the filtered order", async () => {
     seedGapRows();
     const full = await readAffaireItemTable(PROJECT, affaireQuery);

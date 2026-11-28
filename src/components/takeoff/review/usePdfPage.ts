@@ -46,6 +46,8 @@ export type PdfPageState = {
   /** The document or the page is being read. */
   loading: boolean;
   rendering: boolean;
+  /** The current page and scale have completed their render to the canvas. */
+  painted: boolean;
   failure: PdfPageFailure | null;
 };
 
@@ -93,6 +95,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
   const [pageFailure, setPageFailure] = useState<PdfPageFailure | null>(null);
   const [opening, setOpening] = useState(false);
   const [rendering, setRendering] = useState(false);
+  const [painted, setPainted] = useState<{ page: LoadedPage; scale: number } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -183,7 +186,10 @@ export function usePdfPage({ source, page, scale, canvas }: {
       element.style.height = `${shown.size.height * scale}px`;
       task = shown.page.render({ canvas: element, viewport });
       task.promise.then(() => {
-        if (active) setRendering(false);
+        if (active) {
+          setRendering(false);
+          setPainted({ page: shown, scale });
+        }
       }).catch(() => {
         // A cancelled render (zoom, page or source change) is not a failure: its effect is no longer active.
         if (!active) return;
@@ -210,6 +216,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
     loading: opening || (document !== null && page !== null && current === null && pageFailure === null),
     // A failure never coexists with a render in progress.
     rendering: rendering && sourceFailure === null && pageFailure === null,
+    painted: painted !== null && painted.page === current && painted.scale === scale && !rendering && !pageFailure,
     failure: sourceFailure ?? pageFailure,
   };
 }
