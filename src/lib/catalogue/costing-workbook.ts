@@ -369,6 +369,8 @@ function saysNumber(words: readonly string[], number: string): boolean {
   return words.some((word) => {
     const decimal = word.replace(/(\d),(?=\d)/g, "$1.");
     if (decimal === wanted) return true;
+    // Both ends of a range stand alone (« 21,3-26,9 »).
+    if (/^\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)+$/.test(decimal) && decimal.split("-").includes(wanted)) return true;
     return cutAtJoints(decimal, /[/=-]/g).some((part) => glued.test(part));
   });
 }
@@ -379,7 +381,7 @@ function saysNumber(words: readonly string[], number: string): boolean {
  * A part that holds a letter is also said when joined to another (« DN50/PN16 » says « DN50 », « PVC-U » « PVC »);
  * a bare number only as a size (`saysNumber`), so that « 1/2 » never says « 1 ».
  */
-function says(text: string, part: string) {
+function saysInWords(text: string, part: string) {
   const partWords = wordsOf(part, false);
   if (partWords.length === 1 && /^\d+(?:[.,]\d+)?$/.test(partWords[0])) return saysNumber(wordsOf(text, true), partWords[0]);
   const split = /[a-z]/.test(partWords.join("")) ? partsOf : (words: readonly string[]) => words;
@@ -394,6 +396,32 @@ function says(text: string, part: string) {
     }
   }
   return false;
+}
+
+/**
+ * The numbers of a text as they are written: an optional sign (« - », « + », « ± ») when it is not glued to a letter or
+ * a digit before it (« 21,3-26,9 » is two plain numbers, « DN50-PN16 » has no sign), the digits with their decimal
+ * marks and fraction bars (« 2,5 » is « 2.5 », « 1/2 », « 11/2 »), a leading decimal mark (« .5 », « -.5 », « ,5 »)
+ * unless it is glued to a letter (« ép.30 » is « 30 »). Comma and dot are one mark; nothing else is brought together:
+ * « .5 » is neither « 5 » nor « 0.5 », « -10 » is not « 10 », « 2.0 » is neither « 2 » nor « 20 ».
+ */
+function numbersOf(value: string): string[] {
+  return [...value.matchAll(/([-+±−]?)([.,]?)(\d+(?:[.,/]\d+)*)/g)].map((match) => {
+    const [, sign, mark, digits] = match;
+    const free = !/[\p{L}\p{N}]/u.test(value[match.index - 1] ?? "");
+    return (sign && free ? sign : "") + (mark && (sign || free) ? "." : "") + digits.replace(/,/g, ".");
+  });
+}
+
+/**
+ * Whether the text already says the part: as words (`saysInWords`), and never unless every number of the part is in
+ * the text as it is written. The second condition can only refuse: whatever the words and their joints do, a size
+ * is repeated rather than taken for another number (« .5 mm » after « 5 mm », « -0.5 » after « 0.5 »).
+ */
+function says(text: string, part: string) {
+  if (!saysInWords(text, part)) return false;
+  const written = numbersOf(text);
+  return numbersOf(part).every((number) => written.includes(number));
 }
 
 /**

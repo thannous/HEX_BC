@@ -76,6 +76,9 @@ import {
  *     is repeated, never lost.
  * 27. (review) A signed size counts as said by the same number without its sign, or the reverse (« -0.5 mm » after
  *     « 0.5 mm », « 20°C » after « -20°C »): the minus that opens a number is taken for a joint between two words.
+ * 28. (review) The same family once more, a decimal written without its zero (« .5 mm » after « 5 mm »): whatever
+ *     the words and their joints do, a part must never count as said when one of its numbers is not in the text
+ *     as it is written, sign, decimal mark and fraction bar included. Proved on generated wordings, not case by case.
  */
 
 const HEADERS = [
@@ -502,9 +505,117 @@ describe("readCostingWorkbookRows", () => {
     ["Tube 0.5 mm", "PVC", "", "+/-0.5 mm", "Tube 0.5 mm — PVC (+/-0.5 mm)"],
     ["Tube 5", "PVC", "-5", "", "Tube 5 — PVC -5"],
     ["Tube 20 mm", "PVC", "20 mm", "-0.5 mm", "Tube 20 mm — PVC (-0.5 mm)"],
+    // A number is said only by the same number as written: a decimal without its zero is neither « 5 » nor « 0,5 » (28).
+    ["Tube 5 mm", "PVC", ".5 mm", "", "Tube 5 mm — PVC .5 mm"],
+    ["Tube 5 mm", "PVC", "", "-.5 mm", "Tube 5 mm — PVC (-.5 mm)"],
+    ["Tube 0,5 mm", "PVC", ",5 mm", "", "Tube 0,5 mm — PVC ,5 mm"],
+    ["Tube .5 mm", "PVC", ".5 mm", "", "Tube .5 mm — PVC"],
+    ["Tube 1200", "PVC", "1 200", "", "Tube 1200 — PVC 1 200"],
+    // A hyphen between two numbers is no sign: both ends of a range are plain numbers, and « PN16 » has none.
+    ["Tube 21,3-26,9", "PVC", "26,9", "", "Tube 21,3-26,9 — PVC"],
+    ["Tube 21,3-26,9", "PVC", "-26,9", "", "Tube 21,3-26,9 — PVC -26,9"],
+    ["Vanne DN50-PN16", "Laiton", "", "PN16", "Vanne DN50-PN16 — Laiton"],
   ])("says a size once when « %s » (%s) already gives « %s » « %s » (25)", (wording, material, dimension, precision, designation) => {
     const [entry] = read(article({ "ID": "A.1", "Caractéristique": wording, "Matériau": material, "Dimension": dimension, "Précision": precision })).articles;
     expect(entry.designation).toBe(designation);
+  });
+
+  it("never counts a size as said when one of its numbers is not in the designation as written (28)", () => {
+    // The numbers of a text, read here on their own (never with the reader's code): an optional sign that is not
+    // glued to a letter or a digit, the digits with their decimal marks and fraction bars, a leading decimal mark.
+    const digit = (character: string | undefined) => character !== undefined && character >= "0" && character <= "9";
+    const glued = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character);
+    function numbersIn(value: string): string[] {
+      const numbers: string[] = [];
+      let at = 0;
+      while (at < value.length) {
+        const leading = (value[at] === "." || value[at] === ",") && digit(value[at + 1]) && !glued(value[at - 1]);
+        if (!digit(value[at]) && !leading) { at += 1; continue; }
+        const signAt = at - 1;
+        let end = leading ? at + 1 : at;
+        const start = end;
+        while (digit(value[end])) end += 1;
+        while ((value[end] === "." || value[end] === "," || value[end] === "/") && digit(value[end + 1])) {
+          end += 1;
+          while (digit(value[end])) end += 1;
+        }
+        const signed = "-+±−".includes(value[signAt] ?? "x") && !glued(value[signAt - 1]);
+        numbers.push((signed ? value[signAt] : "") + (leading ? "." : "") + value.slice(start, end).replace(/,/g, "."));
+        at = end;
+      }
+      return numbers;
+    }
+    expect(numbersIn("Tube -.5 ép.30 21,3-26,9 DN50-PN16 (±0,5) 1/2\" L=-5 x1,5 ,5")).toEqual([
+      "-.5", "30", "21.3", "26.9", "50", "16", "±0.5", "1/2", "-5", "1.5", ".5",
+    ]);
+
+    // Generated articles, the same at every run.
+    let seed = 20261128;
+    const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    const pick = <Value,>(values: readonly Value[]): Value => values[Math.floor(random() * values.length)];
+    const NUMBERS = [
+      "5", "0.5", "0,5", ".5", ",5", "-.5", "-,5", "-0.5", "-0,5", "+0.5", "±0.5", "+.5", "-5", "2", "2.0", "2,0", "20", "2.5",
+      "2,5", "25", "1/2", "3/4", "11/2", "-1/2", "21,3-26,9", "16", "-16", "10", "-10", "50", "60.3", "3", "1200", "1 200", "304",
+    ];
+    const PREFIXES = ["", "", "", "", "DN", "DN ", "Ø", "Ø ", "D", "ép.", "ép. ", "PN", "L=", "M", "T", "x", "(", "«", "\"", "'"];
+    const SUFFIXES = ["", "", "", "", " mm", "mm", "\"", " \"", "°C", "°", " m", "L", "x1,5", "x.5", "/PN16", "-PN16", "-16", ")", "»", ".", ","];
+    const WORDS = ["Tube", "Coude", "Vanne", "Té", "Mamelon", "Isolant", "PVC-U", "M-F", "inox", "304L", "PN16", "90°", "à", "lot de"];
+    const UNITS = ["", "", " mm", "mm", "\"", " \"", "°C", " m"];
+    // A number of the wording as a column would give it, or nearly: its sign, its zero or its decimal mark changed.
+    const NEARLY: ReadonlyArray<(number: string) => string> = [
+      (number) => number, (number) => number, (number) => number,
+      (number) => (/^[-+±]/.test(number) ? number.slice(1) : `-${number}`),
+      (number) => number.replace(/^(-?)0[.,]/, "$1."),
+      (number) => number.replace(/[.,]/, ""),
+      (number) => number.replace(/[.,]/, (mark) => (mark === "," ? "." : ",")),
+      (number) => (/[.,/]/.test(number) ? number : `${number}.0`),
+      (number) => number.replace(/^\d+[/-]/, ""),
+    ];
+    const cases = Array.from({ length: 6000 }, () => {
+      const numbers: string[] = [];
+      const unit = pick(UNITS);
+      const size = () => {
+        numbers.push(pick(NUMBERS));
+        return pick(PREFIXES) + numbers[numbers.length - 1] + (random() < 0.5 ? unit : pick(SUFFIXES));
+      };
+      const words = [pick(WORDS), size()];
+      for (let count = Math.floor(random() * 3); count > 0; count -= 1) words.push(random() < 0.6 ? size() : pick(WORDS));
+      const part = () => (random() < 0.75
+        ? pick(NEARLY)(pick(numbers)) + (random() < 0.7 ? unit : pick(UNITS))
+        : pick(PREFIXES) + pick(NUMBERS) + pick(SUFFIXES));
+      return {
+        wording: words.join(random() < 0.85 ? " " : pick(["/", "-", " - ", ", ", "="])),
+        material: pick(["Inox", "Laiton", "PVC", "Inox 304L", "Acier T10"]),
+        dimension: random() < 0.85 ? part() : "", precision: random() < 0.6 ? part() : "",
+      };
+    });
+    const result = read(...cases.map((entry, index) => article({
+      "ID": `G.${index}`, "Caractéristique": entry.wording, "Matériau": entry.material, "Dimension": entry.dimension, "Précision": entry.precision,
+    })));
+    expect(result.articles).toHaveLength(cases.length);
+
+    const lost: string[] = [];
+    let dropped = 0;
+    for (const [index, { designation }] of result.articles.entries()) {
+      const { dimension, precision } = cases[index];
+      // The reader appends « dimension » then « (precision) »: a part that does not close the designation was said.
+      let rest = designation;
+      const said: string[] = [];
+      if (precision) {
+        if (rest.endsWith(` (${precision})`)) rest = rest.slice(0, -(precision.length + 3));
+        else said.push(precision);
+      }
+      if (dimension && !rest.endsWith(` ${dimension}`)) said.push(dimension);
+      const held = numbersIn(designation);
+      for (const text of said) {
+        dropped += 1;
+        const missing = numbersIn(text).filter((number) => !held.includes(number));
+        if (missing.length > 0) lost.push(`${JSON.stringify(cases[index])} → ${designation} : ${missing.join(", ")}`);
+      }
+    }
+    expect(lost).toEqual([]);
+    // The run does exercise « already said »: hundreds of parts are not repeated.
+    expect(dropped).toBeGreaterThan(1000);
   });
 
   it("cuts the type of article at a spaced hyphen, never inside a word (19)", () => {
