@@ -183,6 +183,9 @@ export type ItemTableFilter = {
   states?: ItemAggregateState[];
   /** Section paths, as « Plomberie / Robinetterie ». */
   families?: string[];
+  /** Exact titles of the root sections. */
+  sections?: string[];
+  gap?: "review";
   /** Plan locations (their key): the items read on a plan there. */
   locations?: string[];
   decisions?: ItemLineDecision[];
@@ -251,6 +254,8 @@ export type ItemTableFacets = {
   states: Record<ItemAggregateState, number>;
   decisions: Record<ItemLineDecision, number>;
   families: Array<{ value: string; count: number }>;
+  /** The root sections; in a response only when it was asked with `sectionFacet`. */
+  sections?: Array<{ value: string; count: number }>;
   locations: Array<{ value: string; label: string; count: number }>;
   plans: Array<{ key: string; name: string; count: number }>;
 };

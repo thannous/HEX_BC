@@ -27,6 +27,16 @@ describe("the address of a view of the table of items", () => {
     expect(next.toString()).toBe("tab=jobs&postePlan=plan-a&posteState=uncertain");
     expect(readItemTableAddress(next, "poste")).toMatchObject({ scope: { kind: "plan", planKey: "plan-a" }, filter: { states: ["uncertain"] } });
   });
+
+  it.each(["", "poste"])("round trips gap and repeated exact root titles with prefix %j", (prefix) => {
+    const filter = { sections: ["Plomberie / Sanitaires", "Eau, gaz"], gap: "review" as const };
+    const params = withItemTableParams("tab=jobs", itemTableAddressParams({ filter }, prefix));
+    expect(params.getAll(prefix ? "posteSection" : "section")).toEqual(filter.sections);
+    expect(params.get(prefix ? "posteGap" : "gap")).toBe("review");
+    expect(readItemTableAddress(params, prefix).filter).toEqual(filter);
+    expect(withItemTableParams(params.toString(), itemTableAddressParams({ filter: {} }, prefix)).toString()).toBe("tab=jobs");
+    expect(readItemTableAddress(new URLSearchParams("gap=other&section=")).filter).toEqual({});
+  });
 });
 
 it("normalises UUID plan addresses while preserving case in opaque logical keys", () => {

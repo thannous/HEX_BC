@@ -46,10 +46,11 @@ const literal = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "'
 const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
 const PAGES = [2, 7];
 
-/** An affaire of the dedicated owner, its list of items (unit « u », one section), read on `plans`, nothing accepted yet. */
+/** An affaire of the dedicated owner, its list of items (unit « u »), read on `plans`, nothing accepted yet. */
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
-  dpgfLabels?: string[]; referenceQuantities?: Record<string, number> }): Promise<SeededSend> {
+  dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
+  sectionPaths?: Record<string, string[]> }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
     intent: randomUUID(), listIntent: randomUUID() };
   const host = `urn:uuid:${randomUUID()}`;
@@ -57,7 +58,8 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const dpgfImport = randomUUID();
   const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
     ? { kind: "dpgf", importId: dpgfImport, mappingId: randomUUID(), rawRowId: randomUUID(), mappedRowId: randomUUID(), rowIndex: 1,
-      sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null, reference: "1.1", sourceUnit: "u",
+      sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null,
+      reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: "u",
       measurementNotesDigest: null, factsDigest: "f".repeat(64) }
     // Each item added by hand, as the list's write function records it (its intent, its author, in which revision).
     : { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 };
@@ -158,8 +160,10 @@ values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
   sections, origin_kind, origin, reference_quantity)
 select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, 'manual:' || (entry ->> 'id'),
-  entry ->> 'label', 'u', '[{"id":"appareils","title":"Appareils sanitaires","order":1}]'::jsonb, entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
-from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, reference: input.referenceQuantities?.[label], origin: originOf(label, randomUUID()) })))})
+  entry ->> 'label', 'u', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
+from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, reference: input.referenceQuantities?.[label],
+    origin: originOf(label, randomUUID()), sections: input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
+      ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }] })))})
   with ordinality as e(entry, position);
 insert into public.takeoff_preparations (tenant_id, project_id, revision, draft, confirmed_snapshot, confirmed_at, confirmed_by, updated_by)
 select '${owner.tenantId}', '${ids.project}', 1, snapshot -> 'preparation', snapshot, now(), '${owner.userId}', '${owner.userId}'

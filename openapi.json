@@ -7066,6 +7066,33 @@
             }
           },
           {
+            "name": "section",
+            "in": "query",
+            "description": "Titres des sections racines à garder (répétable). Intersectés avec family.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsSectionParameter"
+            }
+          },
+          {
+            "name": "gap",
+            "in": "query",
+            "description": "Ne garder que les écarts DPGF signalés à vérifier. Le seuil est strictement supérieur à 1 %.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsGapParameter"
+            }
+          },
+          {
+            "name": "sectionFacet",
+            "in": "query",
+            "description": "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsSectionFacetParameter"
+            }
+          },
+          {
             "name": "location",
             "in": "query",
             "description": "Localisations de plans à garder (répétable).",
@@ -7168,6 +7195,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -50971,6 +51008,23 @@
         "type": "string",
         "maxLength": 4000
       },
+      "GetAffaireTakeoffItemsSectionParameter": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      },
+      "GetAffaireTakeoffItemsGapParameter": {
+        "type": "string",
+        "const": "review"
+      },
+      "GetAffaireTakeoffItemsSectionFacetParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsLocationParameter": {
         "type": "string",
         "maxLength": 200
@@ -51119,6 +51173,19 @@
                       "maxLength": 4000
                     }
                   },
+                  "sections": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    }
+                  },
+                  "gap": {
+                    "type": "string",
+                    "const": "review"
+                  },
                   "locations": {
                     "maxItems": 200,
                     "type": "array",
@@ -51249,6 +51316,28 @@
                     ]
                   },
                   "families": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "count"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "sections": {
+                    "description": "Titres racines et nombre de postes dans la portée, avant les filtres. Présent seulement si la demande porte sectionFacet=1.",
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -58464,6 +58553,19 @@
                           "minLength": 1,
                           "maxLength": 4000
                         }
+                      },
+                      "sections": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        }
+                      },
+                      "gap": {
+                        "type": "string",
+                        "const": "review"
                       },
                       "locations": {
                         "maxItems": 200,

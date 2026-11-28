@@ -32,6 +32,7 @@ import {
   ITEM_SET_ASIDE_REASON_LABELS,
   ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
+  formatItemPercent,
   formatItemQuantity,
   itemReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
@@ -289,12 +290,17 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       <Section title="État">
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
           {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
+        {line.reference && <p>Référence DPGF : {formatItemQuantity(line.reference.quantity, line.expectedUnit)}
+          {line.reference.dpgfReference && ` (réf. ${line.reference.dpgfReference})`}</p>}
         <p>Observé : {line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"}</p>
         {reading?.verifiedMarks?.verified ? <p>{reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
           `Comptage vérifié${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
         {wholeEntry ? <p>Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
           Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
         {showPosteDecision && <p>Retenu : {line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—"}</p>}
+        {showPosteDecision && line.reference && <p>Écart : {line.gap
+          ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, line.expectedUnit)}${line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}${line.gap.requiresReview ? " · à vérifier" : ""}`
+          : "—"}</p>}
         {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}
       </Section>
 

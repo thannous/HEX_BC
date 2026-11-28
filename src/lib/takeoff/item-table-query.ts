@@ -1,6 +1,6 @@
 import { ITEM_AGGREGATE_STATES, type ItemAggregateState } from "./item-answer-aggregation";
 import { ITEM_LINE_DECISIONS, type ItemLineDecision, type ItemTableFilter, type ItemTableScope } from "./item-table";
-import { ITEM_TABLE_PAGE_SIZES } from "./item-table-contracts";
+import { ITEM_TABLE_PAGE_SIZES, itemTableGapSchema, itemTableSectionTitleSchema } from "./item-table-contracts";
 
 /**
  * The address of a view of the table of items, read by its API and written by the screen alike: its scope (one plan or
@@ -34,6 +34,9 @@ export function readItemTableAddress(params: Params, prefix = ""): ItemTableAddr
   const states = oneOf<ItemAggregateState>(ITEM_AGGREGATE_STATES, values(params, key("state")));
   const decisions = oneOf<ItemLineDecision>(ITEM_LINE_DECISIONS, values(params, key("decision")));
   const families = [...new Set(params.getAll(key("family")).filter(Boolean))].slice(0, MAX_VALUES);
+  const sections = [...new Set(params.getAll(key("section")).filter((title) => itemTableSectionTitleSchema.safeParse(title).success))]
+    .slice(0, MAX_VALUES);
+  const gap = itemTableGapSchema.safeParse(params.get(key("gap"))).data;
   const locations = [...new Set(values(params, key("location")))];
   const offset = Number(params.get(key("offset")));
   const limit = Number(params.get(key("limit")));
@@ -43,6 +46,8 @@ export function readItemTableAddress(params: Params, prefix = ""): ItemTableAddr
     filter: {
       ...(states.length ? { states } : {}),
       ...(families.length ? { families } : {}),
+      ...(sections.length ? { sections } : {}),
+      ...(gap ? { gap } : {}),
       ...(locations.length ? { locations } : {}),
       ...(decisions.length ? { decisions } : {}),
     },
@@ -61,6 +66,8 @@ export function itemTableAddressParams(address: Partial<ItemTableAddress>, prefi
   if ("filter" in address) {
     out[key("state")] = list(address.filter?.states);
     out[key("family")] = list(address.filter?.families);
+    out[key("section")] = list(address.filter?.sections);
+    out[key("gap")] = address.filter?.gap ? [address.filter.gap] : null;
     out[key("location")] = list(address.filter?.locations);
     out[key("decision")] = list(address.filter?.decisions);
   }

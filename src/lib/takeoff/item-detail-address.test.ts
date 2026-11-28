@@ -90,6 +90,15 @@ describe("readItemDetailAddress", () => {
 describe("itemDetailHref and itemTableReturnHref", () => {
   const table = `postePlan=${PIECE}&posteState=measured&posteLimit=25&posteOffset=25&posteFocus=${ITEM}&tab=jobs`;
 
+  it("keeps gap and repeated section filters when opening a row and returning", () => {
+    const filters = "posteGap=review&posteSection=Plomberie&posteSection=Gros+%C5%93uvre";
+    const open = new URL(itemTableLineDetailHref(PROJECT, basinLine, filters), "https://app.test");
+    expect(open.searchParams.get("posteGap")).toBe("review");
+    expect(open.searchParams.getAll("posteSection")).toEqual(["Plomberie", "Gros œuvre"]);
+    const back = itemTableReturnHref(PROJECT, open.searchParams, { itemId: basinLine.itemId, offset: 0 });
+    expect(back).toBe(`${TAKEOFF}?${filters}&posteFocus=${basinLine.itemId}`);
+  });
+
   it("opens the detail beside the table's parameters, in one order, and reads back as written", () => {
     const address = detail({ planKey: PIECE, jobId: JOB, page: 7, answerId: ANSWER });
     const href = itemDetailHref(PROJECT, address, table);

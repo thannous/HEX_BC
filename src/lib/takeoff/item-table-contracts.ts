@@ -48,9 +48,14 @@ export const itemTableScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("plan"), planKey }).strict(),
 ]).describe("affaire : tous les plans où le poste a été demandé ; plan : la réponse du poste sur ce plan.");
 
+export const itemTableSectionTitleSchema = z.string().min(1).max(4000);
+export const itemTableGapSchema = z.literal("review");
+
 export const itemTableFilterSchema = z.object({
   states: z.array(z.enum(ITEM_AGGREGATE_STATES)).max(ITEM_AGGREGATE_STATES.length).optional(),
   families: z.array(z.string().min(1).max(4000)).max(200).optional(),
+  sections: z.array(itemTableSectionTitleSchema).max(50).optional(),
+  gap: itemTableGapSchema.optional(),
   locations: z.array(z.string().min(1).max(200)).max(200).optional(),
   decisions: z.array(z.enum(ITEM_LINE_DECISIONS)).max(ITEM_LINE_DECISIONS.length).optional(),
 }).strict();
@@ -186,6 +191,8 @@ export const itemTableResponseSchema = z.object({
     states: z.record(z.enum(ITEM_AGGREGATE_STATES), count),
     decisions: z.record(z.enum(ITEM_LINE_DECISIONS), count),
     families: z.array(z.object({ value: z.string(), count }).strict()),
+    sections: z.array(z.object({ value: z.string(), count }).strict()).optional()
+      .describe("Titres racines et nombre de postes dans la portée, avant les filtres. Présent seulement si la demande porte sectionFacet=1."),
     locations: z.array(z.object({ value: z.string(), label: z.string(), count }).strict()),
     plans: z.array(z.object({ key: planKey, name: z.string(), count }).strict()),
   }).strict(),

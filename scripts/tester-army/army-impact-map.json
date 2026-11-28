@@ -1149,7 +1149,7 @@
     },
     {
       "id": "takeoff-item-table",
-      "note": "Tableau des postes (lot 4 PR 4, migration B2, POSTE-REVUE01) : lecture paginée en SQL, sélection sur deux pages, acceptation, écart, saisie et sélection périmée.",
+      "note": "Tableau des postes (POSTE-REVUE01 et POSTE-ECART01) : lecture paginée, sélection sur deux pages, décisions, filtres par section et écart DPGF, preuve sur le plan.",
       "paths": [
         "src/components/takeoff/item-table/**",
         "src/components/takeoff/TakeoffActivityCenter.tsx",
@@ -1162,6 +1162,7 @@
         "supabase/migrations/*_takeoff_item_review_decisions.sql"
       ],
       "journeys": [
+        "e2e/army/takeoff/poste-ecart-preuve.e2e.ts",
         "e2e/army/takeoff/poste-bulk-review.e2e.ts",
         "e2e/army/takeoff/poste-detail.e2e.ts",
         "e2e/army/takeoff/poste-send.e2e.ts"

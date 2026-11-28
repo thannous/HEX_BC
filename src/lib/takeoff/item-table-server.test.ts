@@ -11,6 +11,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
+import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema } from "./item-table-contracts";
 import { describeItemUncertainty } from "./item-uncertainty";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -54,6 +55,7 @@ function tableRow(index: number, extra: Record<string, unknown> = {}) {
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 const reads: string[] = [];
 let tableRows: Array<Record<string, unknown>> = [];
+let sectionRows: ReturnType<typeof tableRow>[] | null = null;
 let takeoffRows: Array<Record<string, unknown>> = [];
 let wholeEntries: Array<Record<string, unknown>> = [];
 let events: Array<Record<string, unknown>> = [];
@@ -69,7 +71,8 @@ function memberClient() {
     const data = table === "plan_files" ? (visiblePlanFiles ?? []).map((id) => ({ id }))
       : table === "affaire_intake_documents" ? []
       : table === "takeoff_items" ? takeoffRows
-      : table === "takeoff_list_revisions" ? [{ id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: 2 }]
+      : table === "takeoff_list_revisions" ? [{ id: "44444444-4444-4444-8444-444444444444", revision: 2, item_count: sectionRows?.length ?? 2 }]
+        : table === "takeoff_list_revision_entries" ? sectionRows ?? []
         : table === "takeoff_item_review_events" ? events
           : table === "takeoff_jobs" ? jobRows
           : table === "takeoff_item_entries" ? wholeEntries : table === "takeoff_item_answer_decisions" ? []
@@ -106,18 +109,45 @@ function memberClient() {
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: result(), error: null }).then(resolve);
     return builder;
   };
+  // The facets are read in pages: order, then a range, as the Data API serves them.
+  const paged = (rows: unknown[]) => {
+    let range: [number, number] | null = null;
+    const builder = {
+      order: () => builder,
+      range: (from: number, to: number) => { range = [from, to]; return builder; },
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+        data: range ? rows.slice(range[0], range[1] + 1) : rows, error: null,
+      }).then(resolve),
+    };
+    return builder;
+  };
   const rpc = (name: string, args: Record<string, unknown>) => {
     calls.push({ name, args });
     if (name === "can_access_takeoff_project") return Promise.resolve({ data: visiblePlanFiles === null, error: null });
     if (name === "read_takeoff_count_mark_summaries") return Promise.resolve({ data: [], error: null });
     if (name === "read_takeoff_item_table") {
       const offset = Number(args.p_offset ?? 0);
+      if (sectionRows) {
+        const families = args.p_families as string[] | undefined;
+        const ids = args.p_item_ids as string[] | undefined;
+        const matching = tableRows.filter((row) => (!families || families.includes(String(row.family)))
+          && (!ids || ids.includes(String(row.item_id))));
+        const data = matching.slice(offset, offset + Number(args.p_limit)).map((row) => ({
+          ...row, matching_items: matching.length, page_offset: offset,
+        }));
+        return Promise.resolve({ data, error: null });
+      }
       return Promise.resolve({ data: offset > 0 && tableRows.length && tableRows[0].page_offset === 0 ? [] : tableRows, error: null });
     }
     if (name === "count_takeoff_item_table") {
-      return Promise.resolve({ data: [{ facet: "state", value: "measured", label: null, items: 1 },
+      if (sectionRows) {
+        const families = new Map<string, number>();
+        for (const row of tableRows) families.set(String(row.family), (families.get(String(row.family)) ?? 0) + 1);
+        return paged([...families].map(([value, items]) => ({ facet: "family", value, items })));
+      }
+      return paged([{ facet: "state", value: "measured", label: null, items: 1 },
         { facet: "plan", value: PLAN, label: "Plan RDC", items: 2 }, { facet: "family", value: "Plomberie", label: null, items: 2 },
-        { facet: "location", value: "A|RDC", label: "A · RDC", items: 2 }], error: null });
+        { facet: "location", value: "A|RDC", label: "A · RDC", items: 2 }]);
     }
     throw new Error(`Unexpected call of ${name}.`);
   };
@@ -134,6 +164,7 @@ beforeEach(() => {
   jobRows = [];
   visiblePlanFiles = null;
   marksStates = [];
+  sectionRows = null;
   tableRows = [tableRow(0), tableRow(1)];
   takeoffRows = [{ id: rowId(0), quantity: 3, unit: "u", is_verified: false, is_excluded: false, rules_stale: false, rule_results: [], confidence: 0.4, evidence: "Symboles",
     source_page: 1, metadata: {}, quantity_entry_category: null }];
@@ -145,7 +176,92 @@ beforeEach(() => {
 const query = { scope: { kind: "plan" as const, planKey: PLAN }, filter: { states: ["measured" as const], families: ["Plomberie"],
   locations: ["A|RDC"], decisions: ["pending" as const] }, offset: 0, limit: 50, focusItemId: itemId(1) };
 
+const affaireQuery = { ...query, scope: { kind: "affaire" as const }, filter: {}, focusItemId: null };
+
+function seedGapRows() {
+  const measured = (index: number, path: string[], reference: number | null) => tableRow(index, {
+    sections: path.map((title) => ({ title })), family: path.join(" / "), reference_quantity: reference, origin_kind: "dpgf",
+    readings: [{ ...tableRow(index).readings[0], answer: answer(index, "measured") }],
+  });
+  sectionRows = [
+    measured(0, ["Plomberie", "Sanitaires"], 1),
+    measured(1, ["Plomberie", "Sanitaires"], 2.98),
+    measured(2, ["Plomberie / Sanitaires"], 1),
+    measured(3, ["Plomberie"], null),
+    measured(4, ["Plomberie"], 6),
+  ];
+  tableRows = sectionRows;
+  takeoffRows = sectionRows.map((_, index) => ({ ...takeoffRows[0], id: rowId(index) }));
+}
+
 describe("readAffaireItemTable", () => {
+  it("reads every page of the facets so that a section keeps all its families", async () => {
+    const row = (index: number) => tableRow(index, {
+      sections: [{ title: "Plomberie" }, { title: `Local ${index}` }], family: `Plomberie / Local ${index}`,
+    });
+    sectionRows = Array.from({ length: 501 }, (_, index) => row(index));
+    tableRows = sectionRows;
+    takeoffRows = [];
+    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie"] }, limit: 25 }, false, true);
+    expect(calls.filter(({ name }) => name === "count_takeoff_item_table")).toHaveLength(2);
+    expect(result.facets.families).toHaveLength(501);
+    expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
+    expect(result.page.total).toBe(501);
+  });
+  it("pages exactly the highlighted gap lines and locates focus in the filtered order", async () => {
+    seedGapRows();
+    const full = await readAffaireItemTable(PROJECT, affaireQuery);
+    const ids = full.page.lines.filter(({ reasons }) => reasons.includes("dpgf_gap")).map(({ itemId }) => itemId);
+    expect(ids).toEqual([itemId(0), itemId(2), itemId(4)]);
+    const gapQuery = { ...affaireQuery, filter: { gap: "review" as const }, limit: 2 };
+    const first = await readAffaireItemTable(PROJECT, gapQuery);
+    expect(first.page).toMatchObject({ total: 3, offset: 0, focusFound: false });
+    expect(first.page.lines.map(({ itemId }) => itemId)).toEqual(ids.slice(0, 2));
+    const second = await readAffaireItemTable(PROJECT, { ...gapQuery, offset: 2 });
+    expect(second.page.lines.map(({ itemId }) => itemId)).toEqual(ids.slice(2));
+    expect(second.page).toMatchObject({ total: 3, offset: 2, focusFound: false });
+    const focused = await readAffaireItemTable(PROJECT, { ...gapQuery, focusItemId: itemId(4) });
+    expect(focused.page).toEqual({ ...second.page, focusFound: true });
+    const absent = await readAffaireItemTable(PROJECT, { ...gapQuery, offset: 50, focusItemId: itemId(1) });
+    expect(absent.page).toEqual(first.page);
+    expect(calls.at(-1)?.args).toMatchObject({ p_offset: 0, p_limit: ITEM_REVIEW_LIMITS.items + 1 });
+    expect(calls.at(-1)?.args).not.toHaveProperty("p_focus_item_id");
+  });
+
+  it("resolves exact roots using structured sections, including a title that shares a flattened family with a nested path", async () => {
+    seedGapRows();
+    const nested = await readAffaireItemTable(PROJECT, { ...affaireQuery,
+      filter: { sections: ["Plomberie"], families: ["Plomberie / Sanitaires"] } }, false, true);
+    expect(nested.facets.sections).toEqual([{ value: "Plomberie", count: 4 }, { value: "Plomberie / Sanitaires", count: 1 }]);
+    expect(nested.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(0), itemId(1)]);
+    expect(calls.at(-1)?.args).toMatchObject({ p_families: ["Plomberie / Sanitaires"], p_item_ids: [itemId(0), itemId(1)] });
+    const literal = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie / Sanitaires"] } });
+    expect(literal.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(2)]);
+    // Not asked for: a client from before this facet gets the response it knows, and the filter still applies.
+    expect(literal.facets).not.toHaveProperty("sections");
+    const both = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie", "Plomberie / Sanitaires"] } });
+    expect(both.page.total).toBe(5);
+    const none = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Inconnue"], families: ["Plomberie"] } });
+    expect(none.page.total).toBe(0);
+    expect(calls.at(-1)?.args.p_families).toEqual([]);
+  });
+
+  it("splits a colliding family's count using only the items asked about on the selected plan", async () => {
+    seedGapRows();
+    tableRows = [sectionRows![2], sectionRows![3]];
+    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, scope: query.scope, filter: { sections: ["Plomberie"] } }, false, true);
+    expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 1 }, { value: "Plomberie / Sanitaires", count: 1 }]);
+    expect(result.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(3)]);
+  });
+
+  it("refuses a gap search over the candidate bound from SQL's count", async () => {
+    tableRows = [tableRow(0, { matching_items: ITEM_REVIEW_LIMITS.items + 1 })];
+    await expect(readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { gap: "review" } })).rejects.toMatchObject({
+      status: 422, code: "TAKEOFF_ITEM_SELECTION_TOO_LARGE", message: "Choisissez une section pour chercher les écarts.",
+    });
+    expect(reads).not.toContain("takeoff_items");
+  });
+
   it("returns the confirmed plans on both detail reads after a failed attempt with no answer", async () => {
     const failed = { ...tableRow(0).readings[0], unit_state: "failed", reading: "ended", answer: null };
     tableRows = [tableRow(0, { state: "to_measure", answered: 0, ended: 1, decision: "none", readings: [failed] })];
@@ -237,6 +353,37 @@ describe("one item on its own", () => {
 });
 
 describe("freezeAffaireItemSelection", () => {
+  it("freezes the same filtered set as the table across every page, with targets for only those items", async () => {
+    seedGapRows();
+    const filter = { sections: ["Plomberie"], gap: "review" as const };
+    const table = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter });
+    const selection = await freezeAffaireItemSelection(PROJECT, { scope: affaireQuery.scope, entryPlans: true,
+      selection: { kind: "filter", filter } });
+    expect(selection.items.map(({ itemId }) => itemId)).toEqual([itemId(0), itemId(4)]);
+    expect(selection.items.map(({ target }) => target)).toEqual(table.page.lines.map(({ targets }) => targets));
+    expect(selection.count).toBe(table.page.total);
+    const commandBase = { command_version: 1, scope: affaireQuery.scope };
+    const targets = selection.items.map(({ target }) => target);
+    const item_ids = selection.items.map(({ itemId }) => itemId);
+    const seen = { list_revision_id: table.list?.revisionId, targets };
+    const commands = [
+      [itemReviewCommandSchema, { ...commandBase, gesture: "set_aside", intent_key: PROJECT, targets, reason: "other", note: "Essai" }],
+      [itemRemeasurePreviewRequestSchema, { ...commandBase, item_ids, seen }],
+      [itemRemeasureCommandSchema, { ...commandBase, item_ids, seen, intent_key: PROJECT, plan_keys: [PLAN],
+        preview_digest: "a".repeat(64), setting: null }],
+    ] as const;
+    for (const [schema, command] of commands) {
+      expect(schema.safeParse(command).success).toBe(true);
+      expect(schema.safeParse({ ...command, filter }).success).toBe(false);
+    }
+  });
+
+  it("also refuses an oversized gap scope when freezing it", async () => {
+    tableRows = [tableRow(0, { matching_items: ITEM_REVIEW_LIMITS.items + 1 })];
+    await expect(freezeAffaireItemSelection(PROJECT, { scope: affaireQuery.scope, selection: { kind: "filter", filter: { gap: "review" } } }))
+      .rejects.toMatchObject({ status: 422, code: "TAKEOFF_ITEM_SELECTION_TOO_LARGE", message: "Choisissez une section pour chercher les écarts." });
+  });
+
   it("keeps plan and whole entry facts distinct and preserves the 0.9.0 response bytes", async () => {
     const row = tableRow(1);
     const entry = { item_id: row.item_id, plan_logical_id: PLAN, quantity: 2, unit: "u", category: "site_survey",

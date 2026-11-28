@@ -208,9 +208,17 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const address = useMemo(() => readItemTableAddress(searchParams, PREFIX), [searchParams]);
   const scopeKey = JSON.stringify(address.scope);
   const key = ["item-table", viewerKey, projectId, address] as const;
-  const { data, error, isLoading, mutate } = useSWR(key, fetchTable, {
+  const { data: result, error, isLoading, mutate } = useSWR(key, fetchTable, {
     keepPreviousData: true, revalidateOnFocus: true, shouldRetryOnError: false,
   });
+  const gapTooLarge = address.filter.gap === "review" && isTakeoffApiError(error)
+    && error.code === "TAKEOFF_ITEM_SELECTION_TOO_LARGE";
+  const { data: recovery } = useSWR(gapTooLarge && !result
+    ? ["item-table", viewerKey, projectId, { ...address, filter: {}, offset: 0, focusItemId: null }] as const
+    : null, fetchTable, { shouldRetryOnError: false });
+  const data = result ?? recovery;
+  const usingNewFilters = address.filter.gap || address.filter.sections?.length || result?.filter.gap || result?.filter.sections?.length;
+  const showResults = !usingNewFilters || (!error && !isLoading);
 
   const findRead = useSWR(data?.list ? ["unlisted-finds",viewerKey,projectId] : null,
     () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false });
@@ -328,7 +336,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     if (line) setDrafts(current => current[id] ? { ...current, [id]: { ...current[id], line, needsRead: false } } : current);
     setHistoryVersion(version => version + 1);
     await mutate(current => current && ({ ...current, canReview: allowed, page: { ...current.page,
-      lines: current.page.lines.flatMap(old => old.itemId !== id ? [old] : line ? [line] : []) } }), { revalidate: false });
+      lines: current.page.lines.flatMap(old => old.itemId !== id ? [old] : line ? [line] : []) } }),
+      // Under the gap or section filter the line read again may have left the view, and the total with it.
+      { revalidate: !!(address.filter.gap || address.filter.sections?.length) });
   });
   const filterKey = JSON.stringify(address.filter);
   const forSelection = useCompletions({ screen: screenKey, item: selectionToken(selection) });
@@ -600,6 +610,10 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 [{ value: "all", label: "Tous les états" }, ...ITEM_AGGREGATE_STATES.map((state) =>
                   ({ value: state, label: `${ITEM_STATE_LABELS[state]} (${data.facets.states[state] ?? 0})` }))],
                 (value) => navigate({ filter: { ...address.filter, states: value === "all" ? undefined : [value as typeof ITEM_AGGREGATE_STATES[number]] }, offset: 0 }))}
+              {filterSelect("poste-filtre-section", "Section", address.filter.sections?.[0] ?? "",
+                [{ value: "", label: "Toutes" }, ...(data.facets.sections ?? []).map(({ value, count }) =>
+                  ({ value, label: `${value} (${count})` }))],
+                (value) => navigate({ filter: { ...address.filter, sections: value ? [value] : undefined }, offset: 0 }))}
               {filterSelect("poste-filtre-famille", "Famille", address.filter.families?.[0] ?? "all",
                 [{ value: "all", label: "Toutes les familles" }, ...data.facets.families.map(({ value, count }) =>
                   ({ value, label: `${value} (${count})` }))],
@@ -612,6 +626,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 [{ value: "all", label: "Toutes les décisions" }, ...ITEM_LINE_DECISIONS.map((decision) =>
                   ({ value: decision, label: `${ITEM_DECISION_LABELS[decision]} (${data.facets.decisions[decision] ?? 0})` }))],
                 (value) => navigate({ filter: { ...address.filter, decisions: value === "all" ? undefined : [value as typeof ITEM_LINE_DECISIONS[number]] }, offset: 0 }))}
+              {filterSelect("poste-filtre-ecart", "Écart DPGF", address.filter.gap ?? "",
+                [{ value: "", label: "Tous" }, { value: "review", label: "À vérifier (> 1 %)" }],
+                (value) => navigate({ filter: { ...address.filter, gap: value === "review" ? value : undefined }, offset: 0 }))}
               {hasFilter ? (
                 <div className="flex items-end">
                   <Button variant="ghost" size="sm" onClick={() => navigate({ scope: { kind: "affaire" }, filter: {}, offset: 0 })}>
@@ -621,6 +638,11 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               ) : null}
             </div>
 
+            {!showResults ? (
+              <p role="status" className="text-sm">
+                {error ? isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré." : "Chargement des postes…"}
+              </p>
+            ) : <>
             {canReview ? (
               <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Gestes sur la sélection">
                 <span className="text-sm" data-testid="poste-selection-count">
@@ -699,7 +721,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
             {data.page.total === 0 ? (
               <p className="text-sm">
-                {hasFilter ? "Aucun poste ne correspond à ces filtres." : "La liste des postes est vide."}
+                {address.filter.gap === "review" ? "Aucun écart à la DPGF à vérifier dans cette vue."
+                  : hasFilter ? "Aucun poste ne correspond à ces filtres." : "La liste des postes est vide."}
               </p>
             ) : (
               <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
@@ -922,6 +945,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 </label>
               </nav>
             ) : null}
+            </>}
           </>
         )}
       </div>
