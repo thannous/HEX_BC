@@ -315,21 +315,41 @@ function productTypeOf(wording: string): string {
   return head.trim().slice(0, 200);
 }
 
-function contains(haystack: string, needle: string) {
-  return foldText(haystack).replace(/\s+/g, "").includes(foldText(needle).replace(/\s+/g, ""));
+/** The words of a text, case and accents aside, without the brackets and punctuation around them: « 90° » stays whole. */
+function wordsOf(value: string): string[] {
+  return foldText(value).split(/\s+/).map((word) => word.replace(/^[([{]+|[)\]},;:.]+$/g, "")).filter(Boolean);
+}
+
+/**
+ * Whether the text already says the part, as whole words: spaces aside (« DN 50 » says « DN50 », « 28x22x28 » says
+ * « 28 x 22 x 28 »), never inside another word (« 90° » does not say « 90 », « 304L » « 4 », nor « Mamelon » « M »).
+ */
+function says(text: string, part: string) {
+  const wanted = wordsOf(part).join("");
+  if (!wanted) return false;
+  const words = wordsOf(text);
+  for (let start = 0; start < words.length; start += 1) {
+    let run = "";
+    for (let end = start; end < words.length && run.length < wanted.length; end += 1) {
+      run += words[end];
+      if (run === wanted) return true;
+    }
+  }
+  return false;
 }
 
 /**
  * The wording, then « — material » unless it is a trade or already said, then the size unless already said,
  * then « (precision) » unless already said: two reduced tees of the same size differ by their precision alone.
+ * « Already said » is read on whole words, so that a short size (« 90 », « 4 ») or precision (« M ») is kept.
  */
 function designationOf(wording: string, material: string, dimension: string, precision: string): string {
   let designation = wording;
-  if (material && !GENERIC_MATERIALS.has(foldText(material)) && !contains(wording, material)) {
+  if (material && !GENERIC_MATERIALS.has(foldText(material)) && !says(wording, material)) {
     designation += ` — ${material}`;
   }
-  if (dimension && !contains(designation, dimension)) designation += ` ${dimension}`;
-  if (precision && !contains(designation, precision)) designation += ` (${precision})`;
+  if (dimension && !says(designation, dimension)) designation += ` ${dimension}`;
+  if (precision && !says(designation, precision)) designation += ` (${precision})`;
   return designation.slice(0, 500);
 }
 

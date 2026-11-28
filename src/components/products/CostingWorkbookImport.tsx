@@ -43,7 +43,9 @@ import {
   CostingWorkbookFileError,
   costingWorkbookImportBody,
   readCostingWorkbookFile,
+  workbookFileHiddenRows,
   workbookFileOriginalRows,
+  workbookFileUnreadColumns,
   type CostingWorkbookRows,
 } from "@/lib/catalogue/costing-workbook-file";
 import { validateDraftProducts } from "@/lib/catalogue/import-review-client";
@@ -274,8 +276,16 @@ export function CostingWorkbookImport({
     };
   }, []);
 
+  // Rows hidden or filtered out in Excel start excluded: they are the file's doing, the other exclusions the office's.
+  const hiddenExcluded = useMemo(
+    () => (baseRows ? workbookFileHiddenRows(baseRows).filter((row) => excludedRows.has(row)).length : 0),
+    [baseRows, excludedRows],
+  );
+  const ownExclusions = excludedRows.size - hiddenExcluded;
+  const unreadColumns = useMemo(() => (baseRows ? workbookFileUnreadColumns(baseRows) : null), [baseRows]);
+
   // Leaving loses a running import's answer, and the corrections made here: they live in this page only.
-  const warnBeforeLeaving = phase === "importing" || edits.length > 0 || excludedRows.size > 0 || rejectedWorkbookEdits.length > 0;
+  const warnBeforeLeaving = phase === "importing" || edits.length > 0 || ownExclusions > 0 || rejectedWorkbookEdits.length > 0;
   useEffect(() => {
     if (!warnBeforeLeaving) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -512,7 +522,7 @@ export function CostingWorkbookImport({
       if (!isCurrentRevision(expected)) return;
       if (edits.length > 0 && originalRows && mappedRows) {
         setReplacement({ ...next, replay: reapplyWorkbookJournal(workbookJournalRows(journal, originalRows, mappedRows), next.rows) });
-      } else if (excludedRows.size > 0) {
+      } else if (ownExclusions > 0) {
         setReplacement(next);
       } else {
         configureWorkbook(next, false);
@@ -558,7 +568,10 @@ export function CostingWorkbookImport({
     assistant.loadProviders();
     fileNameRef.current = next.name;
     setEdits(nextEdits);
-    setExcludedRows(new Set());
+    const mapped = applyWorkbookFileEdits(next.rows, nextEdits);
+    const nextHeaderRow = inspectCostingWorkbookColumns(mapped).headerRow;
+    const hidden = new Set(workbookFileHiddenRows(next.rows).filter((row) => nextHeaderRow !== null && row > nextHeaderRow));
+    setExcludedRows(hidden);
     forgetSupplyTypes();
     setDismissed(new Set());
     setDuplicateSearch(null);
@@ -570,7 +583,7 @@ export function CostingWorkbookImport({
     setSkippedCorrections([]);
     if (reapplied?.skipped.length) setRejectedWorkbookEdits((previous) => [...previous, ...reapplied.skipped]);
     setNotice(reapplied ? `${formatCount(nextEdits.length)} ${plural(nextEdits.length, "correction reprise", "corrections reprises")}, ${formatCount(reapplied.skipped.length)} écartées.` : null);
-    void runPreview(mode, applyWorkbookFileEdits(next.rows, nextEdits), new Map(), {});
+    void runPreview(mode, excludeWorkbookRows(mapped, hidden, nextHeaderRow), new Map(), {});
   }
 
   /** A corrections file exported from this screen and filled by the office: each filled line corrects its cell. */
@@ -803,6 +816,9 @@ export function CostingWorkbookImport({
               <p className="text-xs text-muted-foreground">
                 {`${fileName} · ${formatCount(baseRows.length)} ${plural(baseRows.length, "ligne lue", "lignes lues")} dans l’onglet « ${COSTING_WORKBOOK_SHEET} »`}
               </p>
+              {unreadColumns && !unreadColumns.expected ? (
+                <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
+              ) : null}
             </div>
           ) : null}
 
@@ -814,6 +830,13 @@ export function CostingWorkbookImport({
               <Button size="xs" variant="outline" disabled={isBusy || editorDirty} onClick={() => updateRowExclusions(null)}>
                 Réintégrer les lignes écartées
               </Button>
+              {hiddenExcluded > 0 ? (
+                <p role="status" className="basis-full text-sm text-muted-foreground">
+                  {hiddenExcluded === 1
+                    ? "1 ligne est masquée ou filtrée dans Excel : elle reste écartée de l’import tant que vous ne la réintégrez pas."
+                    : `${formatCount(hiddenExcluded)} lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.`}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -825,6 +848,7 @@ export function CostingWorkbookImport({
               </p>
             ) : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
+            {unreadColumns?.expected ? <Alert variant="warning">{unreadColumns.message}</Alert> : null}
             {notice ? <Alert variant="info">{notice}</Alert> : null}
             {articleResult && validationFeedback ? (
               <Alert variant={validationFeedback.failed ? "warning" : "success"}>{validationFeedback.text}</Alert>
@@ -954,7 +978,7 @@ export function CostingWorkbookImport({
             {replacement?.replay
               ? "Des corrections sont en cours. Vous pouvez les reprendre si l’article, la colonne et la valeur d’origine correspondent dans le nouveau classeur."
               : "Le changement de classeur effacera les exclusions de lignes de cet aperçu."}
-            {replacement?.replay && excludedRows.size > 0 ? " Les exclusions de lignes seront effacées." : null}
+            {replacement?.replay && ownExclusions > 0 ? " Les exclusions de lignes seront effacées." : null}
           </AlertDialogDescription>
           <RejectedWorkbookEdits entries={replacement?.replay?.skipped ?? []} />
           <AlertDialogFooter className="sm:flex-wrap">

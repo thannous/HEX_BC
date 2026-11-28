@@ -13,6 +13,8 @@ import {
   CostingWorkbookFileError,
   costingWorkbookImportBody,
   readCostingWorkbookFile,
+  workbookFileHiddenRows,
+  workbookFileUnreadColumns,
 } from "./costing-workbook-file";
 
 /**
@@ -35,6 +37,17 @@ import {
  *  8. (found by review, after the first version) An error cell (#N/A, #REF!) or a formula saved without its value
  *     is sent as an empty cell: a price « #N/A » becomes a silent 0 € draft instead of a remark the office reads.
  *     An empty cell must stay empty.
+ *  9. (audit) A numeric code of 12 digits or more (an EAN-13 typed as a number) is read as what Excel shows in a
+ *     narrow cell, « 3.25061E+12 »: its digits are lost, and every code sharing its first six digits becomes the
+ *     same reference. A thousands separator of the cell's format ends up inside a code.
+ * 10. (audit) A size, a precision or a standard typed as a number with its unit in the cell's format (« 40 mm »,
+ *     « DN 25 », « EN 10242 ») is read as the bare number. A plain number format must not rewrite a size.
+ * 11. (audit) Rows hidden or filtered out in Excel are read without the screen knowing which they are.
+ * 12. (audit) A column past the 60th is dropped without a word: the screen says « PR. FO » is missing, and cannot
+ *     say where it is nor let the office point to it.
+ * 13. (audit) The columns the reader does not use (remarks, labour) are sent anyway and count toward the body's
+ *     limit: a long sheet is refused as too heavy for text the server never reads. What is sent must be read by
+ *     the server exactly as the whole sheet would be.
  */
 
 const HEADERS = [
@@ -87,6 +100,105 @@ describe("readCostingWorkbookFile", () => {
     expect(read.supplierReferenceOccurrences).toMatchObject([{
       article_reference: "0031", supplier_sku: "004205",
     }]);
+  });
+
+  it("keeps every digit of a long numeric code, whatever Excel shows for it (9)", async () => {
+    const tube = (id: number, values: Record<string, Cell> = {}) => row({
+      "Type_ligne": "Art", "ID": id, "Caractéristique": "Tube", "Matériau": "Inox", "Unité": "ml", ...values,
+    });
+    const source = sheet([
+      HEADERS,
+      // Two invented EAN-13 that share their first six digits, shown « 3.25061E+12 » by Excel in General format.
+      tube(3250614312345, { "F1_nom": "Fournisseur Atlas", "F1_ref": 123456789012, "F2_nom": "Fournisseur Boréal", "F2_ref": 3250619876543 }),
+      tube(3250614398765, { "F1_nom": "Fournisseur Atlas", "F1_ref": 8199, "F2_nom": "Fournisseur Boréal", "F2_ref": 12345678901 }),
+    ]);
+    source[XLSX.utils.encode_cell({ r: 1, c: HEADERS.indexOf("F2_ref") })].z = "0.00E+00";
+    source[XLSX.utils.encode_cell({ r: 2, c: HEADERS.indexOf("F1_ref") })].z = "#,##0";
+    const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
+    expect(read.articles.map((article) => article.reference)).toEqual(["3250614312345", "3250614398765"]);
+    expect(read.issues.filter((issue) => issue.message.includes("déjà lue"))).toEqual([]);
+    expect(read.supplierReferenceOccurrences.map((entry) => entry.supplier_sku)).toEqual([
+      "123456789012", "3250619876543", "8199", "12345678901",
+    ]);
+  });
+
+  it("reads a size, a precision or a standard with the unit its cell shows, and leaves a plain number alone (10)", async () => {
+    const coude = (id: string, values: Record<string, Cell>) => row({
+      "Type_ligne": "Art", "ID": id, "Caractéristique": "Coude", "Matériau": "Inox", "Unité": "u", ...values,
+    });
+    const source = sheet([
+      HEADERS,
+      coude("C.1", { "Dimension": 40, "Précision": 0.5, "norme": 10242, "PR. FO": 12.5 }),
+      coude("C.2", { "Dimension": 1200, "Précision": 33.7, "norme": 25 }),
+    ]);
+    const format = (r: number, label: string, z: string) => { source[XLSX.utils.encode_cell({ r, c: HEADERS.indexOf(label) })].z = z; };
+    format(1, "Dimension", "0\" mm\"");
+    format(1, "Précision", "# ?/?\\\"");
+    format(1, "norme", "\"EN \"0");
+    format(1, "PR. FO", "0.00\" €\"");
+    format(2, "Dimension", "#,##0");
+    format(2, "Précision", "0.00");
+    const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
+    expect(read.articles.map((article) => [article.designation, article.dimensions, article.standard, article.unit_price_cents])).toEqual([
+      ["Coude — Inox 40 mm (1/2\")", "40 mm — 1/2\"", "EN 10242", 1250],
+      // A thousands separator or fixed decimals are a way to show a number, not text of the size.
+      ["Coude — Inox 1200 (33.7)", "1200 — 33.7", "25", 0],
+    ]);
+  });
+
+  it("says which rows Excel hides, and still reads them (11)", async () => {
+    const tube = (id: string) => row({ "Type_ligne": "Art", "ID": id, "Caractéristique": "Tube", "Matériau": "Inox", "Unité": "ml" });
+    const source = sheet([HEADERS, tube("T.1"), tube("T.2"), [], tube("T.4"), tube("T.5")]);
+    // Hidden by hand, filtered out or in a collapsed group: Excel writes the same mark on the row. Row 4 is hidden
+    // and empty.
+    source["!rows"] = [{}, {}, { hidden: true }, { hidden: true }, { hidden: true }];
+    const rows = await readCostingWorkbookFile(workbook({ All_data: source }));
+    expect(workbookFileHiddenRows(rows)).toEqual([3, 5]);
+    expect(readCostingWorkbookRows(rows).articles.map((article) => article.reference)).toEqual(["T.1", "T.2", "T.4", "T.5"]);
+
+    const none = await readCostingWorkbookFile(workbook({ All_data: sheet([HEADERS, tube("T.1")]) }));
+    expect(workbookFileHiddenRows(none)).toEqual([]);
+    expect(workbookFileHiddenRows([HEADERS])).toEqual([]);
+  });
+
+  it("names the columns past the 60th, which the import cannot read (12)", async () => {
+    const headers = [...HEADERS.filter((header) => header !== "PR. FO"), ...Array(COSTING_WORKBOOK_MAX_CELLS).fill(null)]
+      .slice(0, COSTING_WORKBOOK_MAX_CELLS);
+    const cells = sheet([["Bible de chiffrage"], headers, ["x", "A.1"]]);
+    const far = (r: number, offset: number, v: string | number) => {
+      cells[XLSX.utils.encode_cell({ r, c: COSTING_WORKBOOK_MAX_CELLS + offset })] = typeof v === "number" ? { t: "n", v } : { t: "s", v };
+    };
+    far(1, 0, "Remarque");
+    far(1, 1, "PR. FO");
+    far(1, 2, "ID"); // read from the first 60 columns already: a second « ID » is one more column that is not read
+    far(2, 1, 12.5);
+    far(2, 4, "sans en-tête");
+    cells["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 2, c: COSTING_WORKBOOK_MAX_CELLS + 4 } });
+    const rows = await readCostingWorkbookFile(workbook({ All_data: cells }));
+    expect(rows[1]).toEqual(headers.slice(0, headers.findLastIndex((value) => value !== null) + 1));
+    expect(workbookFileUnreadColumns(rows)).toEqual({
+      columns: [
+        { column: 61, header: "PR. FO", expected: true },
+        { column: 60, header: "Remarque", expected: false },
+        { column: 62, header: "ID", expected: false },
+        { column: 64, header: "", expected: false },
+      ],
+      expected: true,
+      message: "4 colonnes sont au-delà de la 60ᵉ colonne (BH) et ne sont pas lues : BJ · PR. FO, BI · Remarque, BK · ID, BM. "
+        + "Pour en lire une, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
+    });
+
+    const one = sheet([HEADERS, TUBE]);
+    one[XLSX.utils.encode_cell({ r: 0, c: COSTING_WORKBOOK_MAX_CELLS })] = { t: "s", v: "Stock" };
+    one["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: COSTING_WORKBOOK_MAX_CELLS } });
+    expect(workbookFileUnreadColumns(await readCostingWorkbookFile(workbook({ All_data: one })))).toEqual({
+      columns: [{ column: 60, header: "Stock", expected: false }],
+      expected: false,
+      message: "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BI · Stock. "
+        + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
+    });
+    expect(workbookFileUnreadColumns(await readCostingWorkbookFile(workbook({ All_data: sheet([HEADERS, TUBE]) })))).toBeNull();
+    expect(workbookFileUnreadColumns([HEADERS])).toBeNull();
   });
 
   it.each(["Fiche produit", "", null])("keeps a linked product page with the Excel display value %j", async (label) => {
@@ -198,6 +310,45 @@ describe("readCostingWorkbookFile", () => {
     expect(() => costingWorkbookImportBody(heavy, false)).toThrow(
       /^L’onglet « All_data » est trop lourd pour être envoyé \(4,6 Mo, 4 Mo au plus\)\.$/,
     );
+  });
+
+  it("sends only the columns the server reads, and the server reads them as it would the whole sheet (13)", () => {
+    const long = "remarque ".repeat(100);
+    const withRemarks = (values: Record<string, Cell>) => row({ "Commentaire": long, "h MO": 1.5, "F1_prix": 12, ...values });
+    const rows = [
+      ["Bible de chiffrage", "Édition fictive"],
+      HEADERS,
+      withRemarks({ "Type_ligne": "Rub", "Caractéristique": "Tuyauterie" }),
+      withRemarks({ "Type_ligne": "Art", "ID": "Tub.X4so.20", "Matériau": "Inox 304L soudé", "Caractéristique": "Tube", "Unité": "ml", "PR. FO": 12.5, "F1_nom": "Atlas", "F1_ref": "A-1" }),
+      // Only an unread column holds something: the reader reports this row, so it is sent whole.
+      row({ "Commentaire": "à revoir avec le bureau" }),
+      withRemarks({ "Type_ligne": "Art", "ID": "Tub.X4so.25", "Matériau": "Inox 304L soudé", "Caractéristique": "Tube" }),
+      [],
+    ];
+    const sent = (JSON.parse(costingWorkbookImportBody(rows, false)) as { rows: Cell[][] }).rows;
+    expect(readCostingWorkbookRows(sent)).toEqual(readCostingWorkbookRows(rows));
+    expect(readCostingWorkbookRows(sent).issues.map((issue) => issue.row)).toEqual([5, 6]);
+    expect(sent.slice(0, 2)).toEqual(rows.slice(0, 2));
+    expect(sent[4]).toEqual(rows[4]);
+    expect(sent[6]).toEqual([]);
+    expect(sent.length).toBe(rows.length);
+    for (const index of [2, 3, 5]) {
+      expect(sent[index]).not.toContain(long);
+      for (const label of ["Commentaire", "h MO", "F1_prix"]) expect(sent[index][HEADERS.indexOf(label)] ?? null).toBeNull();
+      expect(sent[index][HEADERS.indexOf("Type_ligne")]).toBe(rows[index][HEADERS.indexOf("Type_ligne")]);
+    }
+    expect(costingWorkbookImportSchema.safeParse({ rows: sent, confirm: false }).success).toBe(true);
+
+    // A sheet of 5 000 articles with long remarks: refused as too heavy when every column was sent.
+    const heavy = [HEADERS, ...Array.from({ length: 5000 }, (_, index) => withRemarks({ "Type_ligne": "Art", "ID": `A.${index}`, "Matériau": "Inox", "Caractéristique": "Tube" }))];
+    expect(new TextEncoder().encode(JSON.stringify({ rows: heavy })).length).toBeGreaterThan(COSTING_WORKBOOK_MAX_BODY_BYTES);
+    const body = costingWorkbookImportBody(heavy, true, { source_name: "bible-fictive.xlsx" });
+    expect(new TextEncoder().encode(body).length).toBeLessThan(COSTING_WORKBOOK_MAX_BODY_BYTES / 4);
+    expect(readCostingWorkbookRows((JSON.parse(body) as { rows: Cell[][] }).rows).articles).toHaveLength(5000);
+
+    // Without its required columns the sheet is refused by the server in its own words: it is sent as it is.
+    const unreadable = [["Référence", "Désignation", "Remarque"], ["A.1", "Tube", long]];
+    expect((JSON.parse(costingWorkbookImportBody(unreadable, false)) as { rows: Cell[][] }).rows).toEqual(unreadable);
   });
 
   it("says in a sentence that a file is not the workbook rather than failing (6)", async () => {

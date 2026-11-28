@@ -27,6 +27,10 @@ import { CostingWorkbookImport } from "./CostingWorkbookImport";
  *  9. (found by review) A refusal that carries a sentence of the server (a 409 « un article vient d’être
  *     ajouté », a 500 that says what failed) is replaced by a generic « erreur 409 »; after a 409 on the
  *     confirmation, the stale preview is still offered instead of a new one.
+ * 10. (audit) Rows hidden or filtered out in Excel are previewed and imported like the others, without a word; or
+ *     they are left out with no way to bring them back; or the screen treats them as exclusions the office made
+ *     (a question before changing file).
+ * 11. (audit) A column the reader needs sits past the 60th: the screen only says it is missing.
  */
 
 const SHEET_ROWS = [
@@ -52,10 +56,12 @@ function report(overrides: Partial<CostingWorkbookImportReport> = {}): CostingWo
   };
 }
 
-function workbookFile(name: string, sheets: Record<string, unknown[][]>) {
+function workbookFile(name: string, sheets: Record<string, unknown[][]>, prepare?: (sheet: XLSX.WorkSheet) => void) {
   const book = XLSX.utils.book_new();
   for (const [sheetName, rows] of Object.entries(sheets)) {
-    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), sheetName);
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    if (sheetName === "All_data") prepare?.(sheet);
+    XLSX.utils.book_append_sheet(book, sheet, sheetName);
   }
   const bytes = XLSX.write(book, { bookType: name.endsWith(".xlsm") ? "xlsm" : "xlsx", type: "array" }) as ArrayBuffer;
   const file = new File([bytes], name);
@@ -368,5 +374,62 @@ describe("CostingWorkbookImport", () => {
     });
     expect(within(importPage()).queryByText("1 842 nouveaux articles en brouillon")).not.toBeInTheDocument();
     expect(within(importPage()).queryByText("Comparaison avec le catalogue…")).not.toBeInTheDocument();
+  });
+
+  it("leaves the rows hidden in Excel out of the import, says so, and reinstates them on request (10)", async () => {
+    const user = userEvent.setup();
+    const rows = [
+      ...SHEET_ROWS,
+      ["Tub.X4so.25", "Tube", "Inox 304L soudé", "Art"],
+      ["Tub.X4so.32", "Tube", "Inox 304L soudé", "Art"],
+      ["Tub.X4so.40", "Tube", "Inox 304L soudé", "Art"],
+    ];
+    // Sheet rows 3 and 5 are hidden: by hand, by a filter or in a collapsed group, Excel marks the row the same way.
+    const hidden = () => workbookFile("bible-chiffrage.xlsx", { All_data: rows }, (sheet) => {
+      sheet["!rows"] = [{}, {}, { hidden: true }, {}, { hidden: true }];
+    });
+    fetchMock.mockImplementation(() => success(report()));
+    renderImport();
+
+    await user.upload(fileInput(), hidden());
+    await showWorkbookPreview(user);
+    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    expect(sentBodies()).toEqual([{ rows: [rows[0], rows[1], [], rows[3], []], confirm: false }]);
+    expect(within(importPage()).getByText("2 lignes écartées de l’import")).toBeInTheDocument();
+    expect(within(importPage()).getByText(
+      "2 lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.",
+    )).toBeInTheDocument();
+
+    // The file's own exclusions are not the office's work: another file is read without a question.
+    await user.upload(fileInput(), hidden());
+    await showWorkbookPreview(user);
+    expect(screen.queryByRole("alertdialog", { name: "Changer de classeur ?" })).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(sentBodies()).toHaveLength(2));
+    expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], [], rows[3], []], confirm: false });
+
+    await user.click(screen.getByRole("button", { name: "Réintégrer les lignes écartées" }));
+    await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false }));
+    expect(within(importPage()).queryByText(/masquées ou filtrées dans Excel/)).not.toBeInTheDocument();
+    expect(within(importPage()).queryByText(/écartées de l’import/)).not.toBeInTheDocument();
+  });
+
+  it("says where a column the reader needs is when it sits past the 60th column (11)", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => success(report()));
+    renderImport();
+
+    await user.upload(fileInput(), workbookFile("bible-chiffrage.xlsx", { All_data: SHEET_ROWS }, (sheet) => {
+      sheet[XLSX.utils.encode_cell({ r: 0, c: 61 })] = { t: "s", v: "PR. FO" };
+      sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "n", v: 12.5 };
+      sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
+    }));
+    await showWorkbookPreview(user);
+    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+
+    expect(within(importPage()).getByText(
+      "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · PR. FO. "
+        + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
+    )).toBeInTheDocument();
+    expect(sentBodies()).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
   });
 });

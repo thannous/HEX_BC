@@ -62,6 +62,10 @@ import {
  *     « DOC 42 », « BL 20x30 ») must stay a code.
  * 23. (TI-711) A draft takes a default (« u » without unit, « divers » without classification) that the screen
  *     cannot tell from a value the workbook gives.
+ * 24. (audit) A short size or precision is taken for « already said » because its characters appear inside another
+ *     word of the designation (« 90 » in « 90° », « 4 » in « 304L », « M » in « Mamelon »): the size is lost, and
+ *     two articles that differ by their precision read the same designation. A size written with other spaces
+ *     (« DN 50 » for « DN50 ») is still said once.
  */
 
 const HEADERS = [
@@ -393,6 +397,36 @@ describe("readCostingWorkbookRows", () => {
       "Mamelon 1/2\" — Laiton",
     ]);
     expect(result.articles[3].designation).toHaveLength(500);
+  });
+
+  it("keeps a short size or precision that only appears inside another word of the designation (24)", () => {
+    const result = read(
+      article({ "ID": "C.1", "Matériau": "PVC pression", "Dimension": "90", "Caractéristique": "Coude 90°" }),
+      article({ "ID": "C.2", "Matériau": "Inox 304L", "Dimension": "4", "Caractéristique": "Coude 90°" }),
+      article({ "ID": "C.3", "Matériau": "Inox 316L", "Dimension": "16", "Caractéristique": "Coude 90°" }),
+      article({ "ID": "C.4", "Matériau": "Acier T10", "Dimension": "10", "Caractéristique": "Coude 90°" }),
+      article({ "ID": "M.1", "Matériau": "Fonte malléable", "Dimension": "1\"", "Caractéristique": "Mamelon", "Précision": "M" }),
+      article({ "ID": "M.2", "Matériau": "Fonte malléable", "Dimension": "1\"", "Caractéristique": "Mamelon", "Précision": "F" }),
+      // Counterexamples: said once when the wording already holds it as whole words, whatever the spaces or brackets.
+      article({ "ID": "F.1", "Matériau": "Laiton", "Dimension": "DN50", "Caractéristique": "Filtre à tamis DN 50" }),
+      article({ "ID": "F.2", "Matériau": "Laiton", "Dimension": "DN 50", "Caractéristique": "Filtre à tamis (DN50), à brides" }),
+      article({ "ID": "T.1", "Matériau": "Inox 304L", "Dimension": "DN25", "Caractéristique": "Té réduit inox 304L", "Précision": "28 x 22 x 28" }),
+      article({ "ID": "T.2", "Matériau": "Cuivre", "Dimension": "22", "Caractéristique": "Té 28x22x28" }),
+      article({ "ID": "V.1", "Matériau": "Laiton", "Dimension": "7", "Caractéristique": "Vanne 33,7" }),
+    );
+    expect(result.articles.map((entry) => entry.designation)).toEqual([
+      "Coude 90° — PVC pression 90",
+      "Coude 90° — Inox 304L 4",
+      "Coude 90° — Inox 316L 16",
+      "Coude 90° — Acier T10 10",
+      "Mamelon — Fonte malléable 1\" (M)",
+      "Mamelon — Fonte malléable 1\" (F)",
+      "Filtre à tamis DN 50 — Laiton",
+      "Filtre à tamis (DN50), à brides — Laiton",
+      "Té réduit inox 304L DN25 (28 x 22 x 28)",
+      "Té 28x22x28 — Cuivre 22",
+      "Vanne 33,7 — Laiton 7",
+    ]);
   });
 
   it("cuts the type of article at a spaced hyphen, never inside a word (19)", () => {
