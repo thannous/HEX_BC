@@ -64,6 +64,14 @@ export const OPENAI_PRICE_TABLE = {
   } satisfies Record<string, OpenAiModelPrice>,
 } as const;
 
+// GPT-Live-1.1 duration rates, billed per second. Delegated Responses usage is separate.
+// https://developers.openai.com/api/docs/pricing
+export const OPENAI_LIVE_PRICING = {
+  model: "gpt-live-1.1",
+  activeNanoUsdPerMinute: 50_000_000,
+  standbyNanoUsdPerMinute: 20_000_000,
+} as const;
+
 /** Message framing and the request's own overhead. */
 const REQUEST_OVERHEAD_TOKENS = 1_000;
 

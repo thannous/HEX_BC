@@ -10,6 +10,8 @@ import {
 } from "@/app/dashboard/_actions/assistant";
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { AssistantVoice } from "./AssistantVoice";
+
 import type { AssistantScope } from "@/components/assistant/dock-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -124,12 +126,13 @@ function ActivityList({ activity, running }: { activity: AssistantActivity[]; ru
   );
 }
 
-export default function AssistantPanel({ scope, activeThreadId, onActiveThreadChange, onClose, embedded = false, owner }: {
+export default function AssistantPanel({ scope, activeThreadId, onActiveThreadChange, onClose, embedded = false, owner, voiceContext = "" }: {
   scope: AssistantScope;
   activeThreadId: string | null;
   onActiveThreadChange(threadId: string | null): void;
   onClose(): void;
   embedded?: boolean;
+  voiceContext?: string | null;
   owner?: { userId: string; tenantId: string };
 }) {
   const { projectId, screen } = scope;
@@ -449,6 +452,14 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         ) : (
           <Spinner aria-label="Chargement des réglages IA" />
         )}
+        {voiceContext !== null && owner && (settings?.source === "chatgpt_plan" || settings?.source === "personal_api_key") && settings.preferences ? (
+          <AssistantVoice key={JSON.stringify([voiceContext, screen, activeThreadId, settings.source, options?.keyConnectionId])}
+            blocked={!canSend || sending || loading} input={{
+              ...owner, scope: { kind: "affaire", projectId, threadId: activeThreadId, screen }, history: [],
+              aiSettings: { source: settings.source, model: settings.preferences.model, effort: settings.preferences.reasoningEffort,
+                ...(settings.source === "personal_api_key" && options?.keyConnectionId ? { connectionId: options.keyConnectionId } : {}) },
+            }} />
+        ) : null}
         <div className="flex items-end gap-2">
           <Textarea
             value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown}

@@ -985,3 +985,83 @@ if (!existsSync(liveProbePath)) test("ASSIST03 timeout is explained and retry ke
 // answers with a page citation that opens the dossier's preview; a citation of a page it never read stays plain text;
 // the same document asked from another affaire is refused. The provider is the fixture: it proves the reads, the rights,
 // the framing of the document as data and the citation check, not what a real model understands of a CCTP.
+
+if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, listens, captions and stops with a simulated peer", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST06 requires its own temporary ChatGPT fixture.");
+  await browser.addInitScript(() => {
+    class FakeChannel extends EventTarget {
+      readyState = "open";
+      close() {}
+      send(data: string) {
+        if (JSON.parse(data).type === "session.close") {
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {
+            data: JSON.stringify({ type: "session.closed", reason: "close_requested", usage: { seconds: 2 } }),
+          })));
+        }
+      }
+    }
+    class FakePeer extends EventTarget {
+      channel = new FakeChannel();
+      createDataChannel(label: string) {
+        if (label !== "oai-events") throw new Error("Unexpected channel");
+        return this.channel;
+      }
+      createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 fake offer" }); }
+      setLocalDescription() { return Promise.resolve(); }
+      setRemoteDescription() {
+        for (const event of [{ type: "session.started" }, { type: "session.output_transcript.delta", delta: "L’écart est de 2 140 euros HT." }]) {
+          this.channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
+        }
+        return Promise.resolve();
+      }
+      close() {}
+    }
+    Object.defineProperty(window, "RTCPeerConnection", { value: FakePeer });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
+  });
+  const endpoint = "**/api/assistant/voice/session";
+  let posts = 0;
+  const sources: string[] = [];
+  await browser.route(endpoint, async (route) => {
+    if (route.request.method === "DELETE") {
+      await route.fulfill({ json: { ok: true, data: null } });
+      return;
+    }
+    posts += 1;
+    sources.push(JSON.parse(route.request.postData ?? "{}").aiSettings?.source);
+    if (posts === 1) {
+      await route.fulfill({ status: 409, json: { ok: false, error: {
+        code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE",
+        message: "Le forfait ChatGPT n’est pas disponible pour la voix. Enregistrez une clé API OpenAI dans Mon profil, puis sélectionnez-la dans Accès IA.",
+      } } });
+      return;
+    }
+    await route.fulfill({ status: 201, json: { ok: true, data: {
+      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", sessionId: "session_fixture", source: "chatgpt_plan",
+      sdp: "v=0 fake answer", remainingMs: 600_000,
+    } } });
+  });
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    await hydratedUi({ app, screen, browser }, localOrigin).app.open("/dashboard/affaires");
+    await screen.getByTestId("assistant-toggle").click();
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    const start = assistant.getByRole("button", "Démarrer la voix", { exact: true });
+    await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    await start.click();
+    await expect(assistant.getByRole("alert")).toContainText("Enregistrez une clé API OpenAI dans Mon profil");
+    await start.click();
+    await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
+      .toHaveText("L’écart est de 2 140 euros HT.");
+    await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+    await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
+    await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
+    expect(sources).toEqual(["chatgpt_plan", "chatgpt_plan"]);
+  } finally {
+    await browser.unroute(endpoint);
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});

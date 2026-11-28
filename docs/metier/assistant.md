@@ -255,6 +255,26 @@ déjà.
 - Le nom, la référence et le client de l'affaire sont transmis au modèle comme
   une ligne de données entre guillemets, pas comme des consignes.
 
+## Voix
+
+Le micro utilise GPT-Live-1.1 (voix Brise). Il répond en français et
+reprend à l’écran ce qu’il dit, avec la liste de ses lectures. Il garde le
+contexte de l’écran et de la conversation ouverte. Les lectures restent
+soumises aux droits du membre, les chiffres viennent des moteurs de MergeOne
+et les contenus lus restent des données. Les pièces trop volumineuses pour
+le canal vocal peuvent être lues dans l’assistant écrit. MergeOne ne conserve
+ni l’audio ni la transcription, et la session OpenAI est créée avec
+`store: false`.
+
+La voix reprend la source choisie dans « Accès IA ». Si OpenAI refuse le
+forfait ChatGPT pour la voix, enregistrez une clé API OpenAI dans Mon profil,
+puis sélectionnez-la. Avec la clé, OpenAI facture 0,05 $ US par minute active,
+à la seconde, plus les jetons du modèle qui effectue les lectures. La voix a
+son propre tarif. Une session dure au plus 10 minutes et s’arrête après
+60 secondes sans parole détectée dans la transcription. Elle autorise jusqu’à
+24 lectures. « Arrêter la voix », la fermeture du panneau et la navigation
+coupent le micro.
+
 ## Activation
 
 L'assistant est éteint par défaut. Il existe seulement là où `MERGEONE_ASSISTANT=1`
