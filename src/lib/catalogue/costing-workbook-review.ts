@@ -21,7 +21,7 @@ export type SupplierDecision = CostingWorkbookSupplierReferenceReport["for_decis
 export type SupplierDecisionReason = SupplierDecision["reason"];
 
 /** What the office checks on a proposed draft before importing it. */
-export type ArticleFinding = "price_missing" | "unit_defaulted" | "supply_type_defaulted" | "without_supply_type" | "material_missing" | "unit_unknown" | "reference_repeated" | "possible_duplicate";
+export type ArticleFinding = "price_missing" | "unit_defaulted" | "supply_type_defaulted" | "without_supply_type" | "material_missing" | "material_to_complete" | "unit_unknown" | "reference_repeated" | "possible_duplicate";
 
 export const ARTICLE_FINDINGS: Record<ArticleFinding, { label: string; short: string }> = {
   price_missing: { label: "Sans prix (0 €)", short: "sans prix" },
@@ -29,12 +29,17 @@ export const ARTICLE_FINDINGS: Record<ArticleFinding, { label: string; short: st
   supply_type_defaulted: { label: "Classé « divers » par défaut", short: "classé par défaut" },
   without_supply_type: { label: "Sans famille", short: "sans famille" },
   material_missing: { label: "Sans matière", short: "sans matière" },
+  // A list without a material column: a draft is validated with its material only (validate_draft_products).
+  material_to_complete: { label: "Matière à compléter avant validation", short: "matière à compléter" },
   unit_unknown: { label: "Unité non reconnue", short: "unité non reconnue" },
   reference_repeated: { label: "Référence répétée dans le classeur", short: "référence répétée" },
   possible_duplicate: { label: "Doublon possible au catalogue", short: "doublon possible" },
 };
 
-/** `materialExpected`: the sheet has a material column. On a list without one, no article lacks its material. */
+/**
+ * `materialExpected`: the sheet has a material column. Without one the material is not « missing » from the file,
+ * but a draft is validated with its material only: it is to complete before validation.
+ */
 export function articleFindings(
   article: CostingWorkbookArticle,
   withoutSupplyType: boolean,
@@ -46,7 +51,7 @@ export function articleFindings(
   else if (!normalizeMeasurementUnit(article.unit).unitCode) findings.push("unit_unknown");
   if (withoutSupplyType) findings.push("without_supply_type");
   else if (article.supply_type_defaulted && !typeChosen) findings.push("supply_type_defaulted");
-  if (!article.material && materialExpected) findings.push("material_missing");
+  if (!article.material) findings.push(materialExpected ? "material_missing" : "material_to_complete");
   if (referenceRepeated) findings.push("reference_repeated");
   if (possibleDuplicate) findings.push("possible_duplicate");
   return findings;

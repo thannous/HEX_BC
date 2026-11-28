@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
+  costingWorkbookPointingEdits,
   type CostingWorkbookColumn,
   type CostingWorkbookColumnInspection,
 } from "@/lib/catalogue/costing-workbook";
@@ -50,10 +51,13 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
   nameOf: (column: CostingWorkbookColumn) => string;
 }>) {
   const selectId = useId();
-  const { busy, applyEdits } = useWorkbookEditor();
+  const { rows, busy, applyEdits } = useWorkbookEditor();
   const headerRow = inspection.headerRow;
   const effect = required ? "sans elle, le classeur ne peut pas être lu" : missingColumnEffect(column, inspection.layout);
   const name = nameOf(column);
+  const competing = inspection.contested.find((entry) => entry.column === column)?.headers;
+  // The header pointed becomes the column; those that competed for it are set aside.
+  const point = (index: number) => applyEdits(costingWorkbookPointingEdits(rows, inspection, column, index));
   const proposed = suggestion?.index === null || suggestion?.index === undefined
     ? undefined : inspection.unrecognised.find((header) => header.index === suggestion.index);
   return (
@@ -65,6 +69,11 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
             {required ? "obligatoire" : "absente"}
           </Badge>
         </p>
+        {competing ? (
+          <p className="text-xs text-muted-foreground">
+            {`Plusieurs en-têtes peuvent l’être : ${competing.map(({ text }) => `« ${text} »`).join(", ")}.`}
+          </p>
+        ) : null}
         {effect ? <p className="text-xs text-muted-foreground">{`Sans cette colonne, ${effect}.`}</p> : null}
         {headerRow !== null && proposed && suggestion ? (
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -77,7 +86,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
               size="xs"
               disabled={busy}
               aria-label={`Lire ${proposed.text} comme ${name}`}
-              onClick={() => applyEdits([{ row: headerRow, column: proposed.index, value: column }])}
+              onClick={() => point(proposed.index)}
             >
               Utiliser
             </Button>
@@ -94,9 +103,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
             disabled={busy}
             onChange={(event) => {
               const index = Number(event.currentTarget.value);
-              if (event.currentTarget.value !== "" && Number.isInteger(index)) {
-                applyEdits([{ row: headerRow, column: index, value: column }]);
-              }
+              if (event.currentTarget.value !== "" && Number.isInteger(index)) point(index);
             }}
           >
             <option value="">Lire une autre colonne…</option>

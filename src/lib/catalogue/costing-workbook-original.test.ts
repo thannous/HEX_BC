@@ -101,7 +101,7 @@ describe("the original costing workbook", () => {
     const rows = await originalWorkbook();
     // The other sheets, a list among them, are neither read nor offered.
     expect(workbookFileSheet(rows)).toEqual({ name: "All_data", names: ["All_data"] });
-    expect(workbookFileRecognisedColumns(rows)).toEqual({ columns: [], edits: [] });
+    expect(workbookFileRecognisedColumns(rows)).toEqual({ columns: [], edits: [], undecided: [] });
     expect(readCostingWorkbookRows(rows).layout).toBe("costing");
     expect(inspectCostingWorkbookColumns(rows).layout).toBe("costing");
   });

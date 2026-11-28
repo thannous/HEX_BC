@@ -461,6 +461,53 @@ describe("CostingWorkbookImport", () => {
 
   it("stops saying the reader misses a far column once the office has pointed it to another header (11)", async () => {
     const user = userEvent.setup();
+    // The costing workbook's sheet without its « Type_ligne » header: never read as a list, nothing sent until pointed.
+    const refusal = "L’onglet « All_data » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. "
+      + "Indiquez-la dans « Colonnes du classeur ».";
+    fetchMock.mockImplementation(() => success(report()));
+    renderImport();
+
+    // « Type_ligne » sits in BJ; the same values are in a column « Type » the reader does not know.
+    const renamed = [["ID", "Caractéristique", "Matériau", "Type"], SHEET_ROWS[1]];
+    await user.upload(fileInput(), workbookFile("bible-chiffrage.xlsx", { All_data: renamed }, (sheet) => {
+      sheet[XLSX.utils.encode_cell({ r: 0, c: 61 })] = { t: "s", v: "Type_ligne" };
+      sheet[XLSX.utils.encode_cell({ r: 1, c: 61 })] = { t: "s", v: "Art" };
+      sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: 61 } });
+    }));
+    const message = "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BJ · Type_ligne. "
+      + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.";
+    const warning = () => within(importPage()).getByText(message).closest("[data-slot='alert']");
+    expect(await screen.findByText(refusal)).toBeVisible();
+    expect(warning()).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), "D · Type");
+    await showWorkbookPreview(user);
+    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    expect(sentBodies().at(-1)?.rows[0]).toEqual(["ID", "Caractéristique", "Matériau", "Type_ligne"]);
+    // Still a column the import does not read, no longer one it misses: said under the file's name, not as a warning.
+    expect(warning()).toBeNull();
+  });
+
+  it.each(["Type ligne", "Type"])("waits for « Type_ligne » when the costing workbook's header reads « %s » (11)", async (header) => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(() => success(report()));
+    renderImport();
+    const rows = [["ID", "Matériau", "Caractéristique", "Unité", "PR. FO", "Type FO", header], ["Tub.1", "Inox 304L", "Tube", "ml", 12.5, "I4L", "Art"]];
+    await user.upload(fileInput(), workbookFile("bible-chiffrage.xlsx", { All_data: rows }));
+
+    expect(await within(importPage()).findByText(/a la forme du classeur de chiffrage, mais sa colonne « Type_ligne »/)).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Nothing taken for another column at load on that sheet.
+    expect(within(importPage()).queryByText(/Colonnes? reconnues? :/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Type_ligne"), `G · ${header}`);
+    await showWorkbookPreview(user);
+    await within(importPage()).findByRole("region", { name: "Aperçu de l’import" });
+    expect(sentBodies()).toEqual([{ rows: [[...rows[0].slice(0, 6), "Type_ligne"], rows[1]], confirm: false }]);
+  });
+
+  it("stops saying the reader misses a far column once the office has pointed it to another header (11, reference)", async () => {
+    const user = userEvent.setup();
     const refusal = "Aucune colonne de référence n’a été reconnue dans l’onglet « All_data ». Indiquez-la dans « Colonnes du classeur ».";
     fetchMock
       .mockImplementationOnce(() => respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Refus du serveur." } }))

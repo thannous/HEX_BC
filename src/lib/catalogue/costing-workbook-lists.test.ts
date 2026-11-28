@@ -2,7 +2,10 @@ import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 
 import {
+  costingWorkbookCompetingHeadersMessage,
   costingWorkbookMissingColumnsMessage,
+  costingWorkbookPointingEdits,
+  hasCostingWorkbookShape,
   inspectCostingWorkbookColumns,
   readCostingWorkbookRows,
   recogniseCostingWorkbookColumns,
@@ -14,9 +17,11 @@ import {
   costingWorkbookImportBody,
   CostingWorkbookFileError,
   readCostingWorkbookFile,
+  workbookFileCostingShape,
   workbookFileRecognisedColumns,
   workbookFileSheet,
 } from "./costing-workbook-file";
+import { applyWorkbookEdits } from "./costing-workbook-edits";
 
 /**
  * Failure modes, written before the code: an ordinary Excel list of articles, which is not the costing workbook
@@ -36,6 +41,14 @@ import {
  *     imported.
  *  7. A message names « All_data » when another sheet is read, or a refusal lists column codes instead of
  *     saying what is missing.
+ *  8. (review) The original workbook with its « Type_ligne » header renamed is read as a list: a note row and an
+ *     earlier import's prefixed reference become drafts, every family is lost. A sheet of the original's shape
+ *     must wait for the office to point that column.
+ *  9. (review) A list that names a column by its own header and also holds a usual header of it (« ID » and
+ *     « Réf », « Caractéristique » and « Désignation ») has one of them read without a word.
+ * 10. (review) A price is read from a usual header while another price-like header sits beside it (« Prix net HT »,
+ *     « Remise », « Prix de vente »): the wrong amount may become the reference price.
+ * 11. (review) A password-protected workbook or an old .xls renamed .xlsx is refused without saying why.
  */
 
 type Cell = string | number | null;
@@ -54,7 +67,11 @@ async function load(file: ArrayBuffer, wanted?: string) {
   const recognised = workbookFileRecognisedColumns(rows);
   const mapped = applyWorkbookFileEdits(rows, recognised.edits);
   const sent = (JSON.parse(costingWorkbookImportBody(mapped, false, {}, sheet?.name)) as { rows: typeof rows }).rows;
-  return { rows, sheet, recognised, mapped, sent, read: readCostingWorkbookRows(sent), inspection: inspectCostingWorkbookColumns(mapped) };
+  return {
+    rows, sheet, recognised, mapped, sent, inspection: inspectCostingWorkbookColumns(mapped),
+    // Read on demand: a sheet the reader refuses throws here.
+    get read() { return readCostingWorkbookRows(sent); },
+  };
 }
 
 const recognisedAs = (columns: ReadonlyArray<{ column: string; text: string }>) => columns.map(({ column, text }) => [text, column]);
@@ -311,5 +328,122 @@ describe("readCostingWorkbookFile, on a list", () => {
     await expect(readCostingWorkbookFile(workbook({ Feuil1: [] }, (book) => {
       book.Workbook = { Sheets: [{ Hidden: 1 }] };
     }))).rejects.toThrow(CostingWorkbookFileError);
+  });
+});
+
+describe("the original workbook's shape, on a sheet whose « Type_ligne » header was renamed (8)", () => {
+  const HEADERS = ["ID", "Matériau", "Caractéristique", "Unité", "PR. FO", "Type FO", "Type_ligne"];
+  const BODY: Cell[][] = [
+    [null, null, "Tuyauterie inox", null, null, null, "Rub"],
+    ["Tub.1", "Inox 304L", "Tube", "ml", 12.5, "I4L", "Art"],
+    ["N.1", null, "À revoir", null, null, null, "Note"],
+    ["DB_All_data__Tub.1", "Inox 304L", "Tube", "ml", 13, "I4L", "Art"],
+    ["Div.1", "Divers", "Circulateur", "u", 10, null, "Art"],
+  ];
+  const renamed = (to: string) => [HEADERS.map((header) => (header === "Type_ligne" ? to : header)), ...BODY];
+
+  it.each(["Type ligne", "Type"])("waits for « Type_ligne » to be pointed when the header reads « %s », then reads it as before", async (header) => {
+    const { rows, recognised, inspection } = await load(workbook({ Sommaire: [["Bible"]], All_data: renamed(header) }));
+    expect(workbookFileCostingShape(rows)).toBe(true);
+    // Nothing is taken for another column on such a sheet: the office points it.
+    expect(recognised).toEqual({ columns: [], edits: [], undecided: [] });
+    const shaped = inspectCostingWorkbookColumns(rows, { costingShape: true });
+    expect(shaped).toMatchObject({ layout: "costing", missingRequired: ["Type_ligne"], contested: [] });
+    expect(shaped.unrecognised).toContainEqual({ index: 6, text: header });
+    expect(inspection.missingRequired).toEqual([]);
+
+    // Pointed, it is read as the original workbook: sections, row types, families, the prefix of an earlier import.
+    const pointed = readCostingWorkbookRows(applyWorkbookEdits(rows, [{ row: 1, column: 6, value: "Type_ligne" }]));
+    expect(pointed).toMatchObject({ layout: "costing", sections: 1 });
+    expect(pointed.articles.map(({ reference, supply_type_code, unit_price_cents }) => [reference, supply_type_code, unit_price_cents]))
+      .toEqual([["Tub.1", "tube", 1250], ["Div.1", "divers", 1000]]);
+    expect(pointed.issues.map(({ row, message }) => [row, message])).toEqual([
+      [4, "Ligne de type « Note » : ignorée."], [5, "Référence déjà lue ligne 3 : ignorée."],
+    ]);
+  });
+
+  it("knows the shape by the sheet's name or by the original's own headers, never on a list", async () => {
+    // Another sheet name, the original's headers: three of its own headers or more.
+    expect(hasCostingWorkbookShape(renamed("Type ligne"), "Tarif")).toBe(true);
+    expect(hasCostingWorkbookShape([["Liste"], ["ID", "Caractéristique", "Matériau", "PR. FO"]], "Tarif")).toBe(true);
+    // Two of its headers are not its shape: a list may write « Caractéristique » and « Matériau ».
+    expect(hasCostingWorkbookShape([["ID", "Caractéristique", "Matériau", "Prix"]], "Tarif")).toBe(false);
+    expect(hasCostingWorkbookShape([["Référence", "Désignation", "Caractéristique", "Prix"]], "Tarif")).toBe(false);
+    expect(hasCostingWorkbookShape([["Référence", "Désignation"]], "ALL_DATA")).toBe(true);
+    for (const file of [FILE_A, FILE_B, FILE_C]) expect(workbookFileCostingShape((await load(file())).rows)).toBe(false);
+    // A sheet that names « Type_ligne » needs nothing more.
+    expect(inspectCostingWorkbookColumns([HEADERS, ...BODY], { costingShape: true }).missingRequired).toEqual([]);
+  });
+});
+
+describe("a column a list names by its own header and by a usual one (9)", () => {
+  it("reads neither, says which headers compete, and reads the one the office points", async () => {
+    const { recognised, mapped, inspection } = await load(workbook({ Tarif: [["ID", "Réf", "Libellé", "PU HT"], [101, "A", "x", 5]] }));
+    expect(recognisedAs(recognised.columns)).toEqual([["Libellé", "Caractéristique"], ["PU HT", "PR. FO"]]);
+    expect(inspection).toMatchObject({
+      layout: "list", missingRequired: ["ID"],
+      contested: [{ column: "ID", headers: [{ index: 0, text: "ID" }, { index: 1, text: "Réf" }] }],
+    });
+    expect(inspection.unrecognised).toEqual([{ index: 0, text: "ID" }, { index: 1, text: "Réf" }]);
+    // The server refuses the same rows in the same terms.
+    expect(() => readCostingWorkbookRows(mapped)).toThrow(
+      "Plusieurs en-têtes peuvent être la colonne « Référence » (« ID », « Réf ») : ne gardez qu’un en-tête pour cette colonne.",
+    );
+    expect(costingWorkbookCompetingHeadersMessage("ID", ["ID", "Réf"], "Tarif")).toBe(
+      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l’onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
+    );
+
+    // The office points « Réf »: the other header is no longer read as the reference.
+    const edits = costingWorkbookPointingEdits(mapped, inspection, "ID", 1);
+    expect(edits).toEqual([{ row: 1, column: 1, value: "ID" }, { row: 1, column: 0, value: "ID (non lue)" }]);
+    const read = readCostingWorkbookRows(applyWorkbookEdits(mapped, edits));
+    expect(read.articles.map(({ reference, unit_price_cents }) => [reference, unit_price_cents])).toEqual([["A", 500]]);
+    // Pointing the header that names the column itself sets the other one aside the same way.
+    expect(costingWorkbookPointingEdits(mapped, inspection, "ID", 0)).toEqual([{ row: 1, column: 0, value: "ID" }, { row: 1, column: 1, value: "Réf (non lue)" }]);
+  });
+
+  it("does the same for the designation, and never on the original workbook", async () => {
+    const { recognised, inspection } = await load(workbook({ Tarif: [["Référence", "Désignation", "Caractéristique", "Prix"], ["A", "Tube cuivre", "Ø 12 recuit", 5]] }));
+    expect(recognisedAs(recognised.columns)).toEqual([["Référence", "ID"], ["Prix", "PR. FO"]]);
+    expect(inspection).toMatchObject({
+      missingRequired: ["Caractéristique"],
+      contested: [{ column: "Caractéristique", headers: [{ index: 1, text: "Désignation" }, { index: 2, text: "Caractéristique" }] }],
+    });
+    // The original workbook names its own columns: a usual header beside them is one more column it does not read.
+    const original = inspectCostingWorkbookColumns([["ID", "Réf", "Caractéristique", "Type_ligne"], ["A", "B", "Tube", "Art"]]);
+    expect(original).toMatchObject({ layout: "costing", missingRequired: [], contested: [] });
+  });
+});
+
+describe("a price among other price-like headers (10)", () => {
+  it.each([
+    [["Réf", "Désignation", "Prix HT", "Prix net HT"], ["Prix HT", "Prix net HT"]],
+    [["Réf", "Désignation", "Prix", "Remise", "Net"], ["Prix", "Remise", "Net"]],
+    [["Réf", "Désignation", "Prix", "Prix de vente"], ["Prix", "Prix de vente"]],
+    [["Réf", "Désignation", "PU HT", "Montant"], ["PU HT", "Montant"]],
+  ])("reads no price from %j and says which headers compete", (headers, competing) => {
+    const result = recogniseCostingWorkbookColumns([headers, ["A", "x", 100, 70, 30]]);
+    expect(recognisedAs(result.columns)).toEqual([["Réf", "ID"], ["Désignation", "Caractéristique"]]);
+    expect(result.undecided).toEqual([{ column: "PR. FO", headers: competing.map((text) => ({ index: headers.indexOf(text), text })) }]);
+  });
+
+  it("still reads the price of a list beside a quantity, a unit of sale or a power", () => {
+    for (const headers of [["Réf", "Désignation", "Qté", "Prix"], ["Réf", "Désignation", "Unité de vente", "Prix"], ["Réf", "Désignation", "Puissance", "PU"]]) {
+      const result = recogniseCostingWorkbookColumns([headers, ["A", "x", 3, 300]]);
+      expect(result.columns.find(({ column }) => column === "PR. FO")?.text).toBe(headers[3]);
+      expect(result.undecided).toEqual([]);
+    }
+    // Two usual names of the price: neither, and both are said.
+    expect(recogniseCostingWorkbookColumns([["Réf", "Désignation", "Prix", "Prix HT"]]).undecided)
+      .toEqual([{ column: "PR. FO", headers: [{ index: 2, text: "Prix" }, { index: 3, text: "Prix HT" }] }]);
+  });
+});
+
+describe("a file Excel protects or saved in the old format (11)", () => {
+  it("says why it is not read", async () => {
+    const cfb = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]);
+    await expect(readCostingWorkbookFile(cfb.buffer as ArrayBuffer)).rejects.toThrow(
+      "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
+    );
   });
 });

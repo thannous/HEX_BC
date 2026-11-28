@@ -1,9 +1,11 @@
 import {
   COSTING_WORKBOOK_SHEET,
   HEADER_SEARCH_ROWS,
+  hasCostingWorkbookShape,
   inspectCostingWorkbookColumns,
   recogniseCostingWorkbookColumns,
   type CostingWorkbookColumnInspection,
+  type CostingWorkbookCompetingHeaders,
   type CostingWorkbookRecognisedColumn,
 } from "@/lib/catalogue/costing-workbook";
 import { applyWorkbookEdits, workbookCellAddress, workbookEditKey, type WorkbookEdit } from "@/lib/catalogue/costing-workbook-edits";
@@ -116,18 +118,28 @@ export function workbookFileSheet(rows: CostingWorkbookRows): WorkbookFileSheet 
   return fileSheets.get(rows) ?? null;
 }
 
+/** Whether rows read from a file have the costing workbook's shape (`hasCostingWorkbookShape`); false for other rows. */
+export function workbookFileCostingShape(rows: CostingWorkbookRows): boolean {
+  const sheet = fileSheets.get(rows);
+  return sheet !== undefined && hasCostingWorkbookShape(rows, sheet.name);
+}
+
 /**
  * The usual headers of a list read as their column when the file is loaded (`recogniseCostingWorkbookColumns`),
  * and the corrections that do it: each renames one header cell in the rows the screen holds, as the columns panel
- * does, so the office undoes or changes them there and the server is sent the columns' own names.
+ * does, so the office undoes or changes them there and the server is sent the columns' own names. Nothing is read
+ * this way on a sheet of the costing workbook's shape: its office points a renamed header itself, as before.
  */
 export function workbookFileRecognisedColumns(rows: CostingWorkbookRows): {
   columns: CostingWorkbookRecognisedColumn[];
   edits: WorkbookEdit[];
+  undecided: CostingWorkbookCompetingHeaders[];
 } {
-  const { headerRow, columns } = recogniseCostingWorkbookColumns(rows);
-  if (headerRow === null) return { columns: [], edits: [] };
-  return { columns, edits: columns.map(({ column, index }) => ({ row: headerRow, column: index, value: column })) };
+  const none = { columns: [], edits: [], undecided: [] };
+  if (workbookFileCostingShape(rows)) return none;
+  const { headerRow, columns, undecided } = recogniseCostingWorkbookColumns(rows);
+  if (headerRow === null) return none;
+  return { columns, edits: columns.map(({ column, index }) => ({ row: headerRow, column: index, value: column })), undecided };
 }
 
 /**
@@ -264,6 +276,9 @@ function sheetName(names: readonly string[]): string | null {
 
 type Xlsx = typeof import("xlsx");
 
+/** The signature of a compound file (CFB): an encrypted workbook, or the old binary .xls. */
+const COMPOUND_FILE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
 /**
  * The sheet to read in a workbook that is not the costing workbook, and those the office can read instead: its
  * visible sheets, in the workbook's order. Without a wanted sheet: the only one, else the one whose first rows
@@ -309,6 +324,13 @@ function chooseSheet(xlsx: Xlsx, bytes: Uint8Array, wanted: string | undefined):
 export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: string): Promise<CostingWorkbookRows> {
   const xlsx = await import("xlsx");
   const bytes = new Uint8Array(input);
+  // A workbook protected by a password, or saved as an old .xls, is a compound file: say what to do with it.
+  if (COMPOUND_FILE.every((byte, index) => bytes[index] === byte)) {
+    throw new CostingWorkbookFileError(
+      "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). "
+        + "Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
+    );
+  }
   // An .xlsx or .xlsm file is a ZIP archive. SheetJS reads any other text as a sheet of its own (a PDF, a CSV):
   // without a sheet's name to look for, such a file would be read as a list of articles.
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");

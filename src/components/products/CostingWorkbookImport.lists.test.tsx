@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import * as XLSX from "xlsx";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CostingWorkbookFormatError, readCostingWorkbookRows } from "@/lib/catalogue/costing-workbook";
 import type { CostingWorkbookImportReport } from "@/lib/catalogue/costing-workbook-contract";
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
@@ -18,8 +19,11 @@ import { CostingWorkbookImport } from "./CostingWorkbookImport";
  *  3. A column taken at load cannot be given back; a column cannot be pointed at a header once every header is
  *     read, or when only optional columns are missing.
  *  4. A sheet with no usual header is refused with the costing workbook's column codes, or names « All_data ».
- *  5. A list's families cannot be matched to the company's, or its articles are flagged for a material the file
- *     never had a column for.
+ *  5. A list's families cannot be matched to the company's; its drafts without material, which cannot be
+ *     validated, are shown ready.
+ *  6. (review) A column named by its own header and by a usual one (« ID » and « Réf ») is read without a word, or
+ *     a price is read beside another price-like header; the office is not told which headers compete.
+ *  7. (review) A password-protected workbook is refused without saying why.
  */
 
 type Cell = string | number | null;
@@ -57,11 +61,15 @@ function respond(status: number, body: unknown) {
 
 type Body = { rows: Cell[][]; confirm: boolean; [key: string]: unknown };
 const sent: Body[] = [];
-/** The server's part: a sheet without « ID » and « Caractéristique » is refused, any other is previewed row by row. */
+/** The server's part: the rows are read by the same reader; a sheet it refuses is refused, any other previewed. */
 let answer = (body: Body) => {
-  const header = body.rows.findIndex((cells) => cells.includes("ID") && cells.includes("Caractéristique"));
-  if (header < 0) return respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Refus du serveur." } });
-  const articles = body.rows.flatMap((cells, index) => (index > header && cells.length > 0 ? [index + 1] : []));
+  let articles: number[];
+  try {
+    articles = readCostingWorkbookRows(body.rows).articles.map(({ row }) => row);
+  } catch (failure) {
+    if (!(failure instanceof CostingWorkbookFormatError)) throw failure;
+    return respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: failure.message } });
+  }
   const report: CostingWorkbookImportReport = {
     confirmed: body.confirm, articles: articles.length, new_articles: articles.length, already_in_catalogue: 0,
     proposed_articles: articles.map((row) => ({ row, without_supply_type: true })),
@@ -119,9 +127,10 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
       confirm: false,
     }]);
     expect(within(table).getByText("TUB-020")).toBeVisible();
-    // No family in the file, and none invented; no material column, so no article lacks its material.
+    // No family in the file, and none invented. No material either: each draft says it is needed before validation.
     expect(within(table).getAllByText("sans famille")).toHaveLength(3);
-    expect(screen.queryByText(/sans matière/i)).not.toBeInTheDocument();
+    expect(within(table).getAllByText("matière à compléter")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Matière à compléter avant validation · 3" })).toBeVisible();
     expect(screen.queryByText(/divers/i)).not.toBeInTheDocument();
     // The headers read at load are the file's doing: no journal of corrections, nothing to lose by leaving.
     expect(journal()).not.toBeInTheDocument();
@@ -221,7 +230,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(await screen.findByText(
       "Aucune colonne de référence ni de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
     )).toBeVisible();
-    expect(screen.queryByText(/All_data|Refus du serveur/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All_data|lignes envoyées/)).not.toBeInTheDocument();
     expect(screen.getByText("Des colonnes obligatoires manquent : Référence, Désignation.")).toBeVisible();
 
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
@@ -243,5 +252,61 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.upload(fileInput(), tarif());
     await showWorkbookPreview(user);
     expect(await screen.findByText("Le serveur a refusé le contenu de l’onglet « Tarif ».")).toBeVisible();
+  });
+
+  it("reads neither of two headers that could be the reference, says so, and reads the one the office points (6)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), listFile("liste.xlsx", { Tarif: [["ID", "Réf", "Libellé", "PU HT"], [101, "A", "Tube", 5]] }));
+
+    expect(await screen.findByText(
+      "Plusieurs en-têtes peuvent être la colonne « Référence » dans l’onglet « Tarif » : « ID », « Réf ». Indiquez le bon dans « Colonnes du classeur ».",
+    )).toBeVisible();
+    expect(screen.getByText("Colonnes reconnues : « Libellé » → Désignation, « PU HT » → Prix. Modifiez-les dans « Colonnes du classeur ».")).toBeVisible();
+    const missing = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
+    expect(missing.getByText("Plusieurs en-têtes peuvent l’être : « ID », « Réf ».")).toBeVisible();
+
+    await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme Référence"), "B · Réf");
+    await showWorkbookPreview(user);
+    const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    // « ID » is set aside: the reference is « Réf », and the server reads that column only.
+    expect(sent.at(-1)?.rows).toEqual([["ID (non lue)", "ID", "Caractéristique", "PR. FO"], [null, "A", "Tube", 5]]);
+    expect(within(table).getByText("A")).toBeVisible();
+    expect(screen.queryByText(/Plusieurs en-têtes/)).not.toBeInTheDocument();
+  });
+
+  it("reads no price beside another price-like header, says which compete, and reads the one the office points (6)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await user.upload(fileInput(), listFile("liste.xlsx", { Tarif: [["Réf", "Désignation", "Prix HT", "Prix net HT"], ["A", "Tube", 100, 70]] }));
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+
+    const sentence = "Plusieurs en-têtes peuvent être la colonne « Prix » dans l’onglet « Tarif » : « Prix HT », « Prix net HT ». "
+      + "Indiquez le bon dans « Colonnes du classeur ».";
+    expect(screen.getByText(sentence)).toBeVisible();
+    expect(screen.getByText("Colonnes reconnues : « Réf » → Référence, « Désignation » → Désignation. Modifiez-les dans « Colonnes du classeur ».")).toBeVisible();
+    // No price is sent: neither column is read.
+    expect(sent[0].rows).toEqual([["ID", "Caractéristique", "Prix HT", "Prix net HT"], ["A", "Tube"]]);
+
+    await user.click(view("Colonnes du classeur"));
+    await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Prix"), "D · Prix net HT");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    // « Prix HT », a usual name of the price, is set aside so that it does not contest the office's choice.
+    expect(sent[1].rows).toEqual([["ID", "Caractéristique", "Prix HT (non lue)", "PR. FO"], ["A", "Tube", null, 70]]);
+    await waitFor(() => expect(screen.queryByText(sentence)).not.toBeInTheDocument());
+  });
+
+  it("says why a password-protected workbook is not read (7)", async () => {
+    const user = userEvent.setup();
+    const bytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]).buffer;
+    const file = new File([bytes], "tarif-protege.xlsx");
+    Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(bytes) });
+    renderImport();
+    await user.upload(fileInput(), file);
+    expect(await screen.findByText(
+      "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
+    )).toBeVisible();
+    expect(sent).toEqual([]);
   });
 });

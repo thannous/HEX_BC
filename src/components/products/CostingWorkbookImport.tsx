@@ -14,8 +14,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
   COSTING_WORKBOOK_SHEET,
-  costingWorkbookMissingColumnsMessage,
+  costingWorkbookColumnsRefusal,
+  costingWorkbookCompetingHeadersMessage,
   inspectCostingWorkbookColumns,
+  type CostingWorkbookCompetingHeaders,
   type CostingWorkbookRecognisedColumn,
 } from "@/lib/catalogue/costing-workbook";
 import {
@@ -49,6 +51,7 @@ import {
   costingWorkbookImportBody,
   readCostingWorkbookFile,
   workbookFileHiddenRows,
+  workbookFileCostingShape,
   workbookFileOriginalRows,
   workbookFileRecognisedColumns,
   workbookFileSheet,
@@ -230,6 +233,12 @@ export function CostingWorkbookImport({
   /** The file on screen, kept to read another of its sheets. */
   const fileRef = useRef<File | null>(null);
   const [recognised, setRecognised] = useState<RecognisedColumn[]>([]);
+  /** Columns left to the office at load because several headers of the file could be them. */
+  const [undecided, setUndecided] = useState<CostingWorkbookCompetingHeaders[]>([]);
+  const undecidedRef = useRef<CostingWorkbookCompetingHeaders[]>([]);
+  /** The sheet has the costing workbook's shape: read in its layout only, « Type_ligne » required. */
+  const [costingShape, setCostingShape] = useState(false);
+  const costingShapeRef = useRef(false);
   const [fileGeneration, setFileGeneration] = useState(0);
   /** The sheet as the file holds it, and the corrections made here: the import reads the first with the second. */
   const [baseRows, setBaseRows] = useState<CostingWorkbookRows | null>(null);
@@ -272,7 +281,7 @@ export function CostingWorkbookImport({
 
   const assistant = useWorkbookAssistantState();
   const mappedRows = useMemo(() => (baseRows ? applyWorkbookFileEdits(baseRows, edits) : null), [baseRows, edits]);
-  const inspection = useMemo(() => (mappedRows ? inspectCostingWorkbookColumns(mappedRows) : null), [mappedRows]);
+  const inspection = useMemo(() => (mappedRows ? inspectCostingWorkbookColumns(mappedRows, { costingShape }) : null), [mappedRows, costingShape]);
   const headerRow = inspection?.headerRow ?? null;
   const rows = useMemo(
     () => (mappedRows ? excludeWorkbookRows(mappedRows, excludedRows, headerRow) : null),
@@ -291,6 +300,14 @@ export function CostingWorkbookImport({
     () => recognised.filter(({ row, index, column }) => edits.some((edit) => edit.row === row && edit.column === index && edit.value === column)),
     [recognised, edits],
   );
+  // Headers that compete for a column the reader still misses: an optional one contested on the header row, or one
+  // left undecided at load. A required one is the refusal's to say.
+  const competing = useMemo(() => {
+    if (!inspection) return [];
+    const missing = new Set(inspection.missingOptional);
+    return [...inspection.contested, ...undecided].filter(({ column }, index, all) =>
+      missing.has(column) && all.findIndex((entry) => entry.column === column) === index);
+  }, [inspection, undecided]);
   const ownEdits = useMemo(
     () => edits.filter((edit) => !recognisedInPlace.some(({ row, index }) => edit.row === row && edit.column === index)),
     [edits, recognisedInPlace],
@@ -420,6 +437,18 @@ export function CostingWorkbookImport({
     rowChoices: SupplyTypeRows = supplyTypeRows,
   ) {
     const expected = revisionRef.current;
+    // A sheet of the costing workbook's shape without its « Type_ligne » would be read as a list: nothing is sent
+    // until the office points that column.
+    const inspected = inspectCostingWorkbookColumns(currentRows, { costingShape: costingShapeRef.current });
+    // A required column left undecided at load is refused with the headers that compete for it.
+    const shaped = { ...inspected, contested: [...inspected.contested, ...undecidedRef.current] };
+    if (shaped.missingRequired.includes("Type_ligne")) {
+      setPhase("idle");
+      setPreviews((previous) => ({ ...previous, [targetMode]: undefined }));
+      setError(costingWorkbookColumnsRefusal(shaped, sheetNameRef.current));
+      setCanRetry(false);
+      return;
+    }
     setPhase("previewing");
     setError(null);
     setCanRetry(false);
@@ -432,10 +461,10 @@ export function CostingWorkbookImport({
       // A preview left on screen while this one was computed no longer holds.
       setPreviews((previous) => ({ ...previous, [targetMode]: undefined }));
       if (outcome.code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN) forgetSupplyTypes();
-      // A sheet without its reference or its designation: the screen knows which sheet it is and where the office
-      // points the column, the server's sentence names neither.
-      const missing = outcome.code === COSTING_WORKBOOK_FORMAT ? inspectCostingWorkbookColumns(currentRows).missingRequired : [];
-      setError(missing.length > 0 ? costingWorkbookMissingColumnsMessage(missing, sheetNameRef.current) : outcome.message);
+      // A sheet without its reference or its designation, or with headers that compete for one: the screen knows
+      // which sheet it is and where the office points the column, the server's sentence names neither.
+      const refused = outcome.code === COSTING_WORKBOOK_FORMAT ? costingWorkbookColumnsRefusal(shaped, sheetNameRef.current) : null;
+      setError(refused ?? outcome.message);
       setCanRetry(outcome.retry);
     }
   }
@@ -512,7 +541,7 @@ export function CostingWorkbookImport({
     { exclusions = excludedRows, onApply }: { exclusions?: ReadonlySet<number>; onApply?: () => void } = {},
   ) {
     const mapped = applyWorkbookFileEdits(base, nextEdits);
-    const nextInspection = inspectCostingWorkbookColumns(mapped);
+    const nextInspection = inspectCostingWorkbookColumns(mapped, { costingShape });
     const nextRows = excludeWorkbookRows(mapped, exclusions, nextInspection.headerRow);
     const readable = nextInspection.missingRequired.length === 0;
     // A preview is drawn from the rows: once they lose a required column (a header mapping undone), the one on
@@ -620,8 +649,12 @@ export function CostingWorkbookImport({
    */
   function startingEdits(next: Replacement, keep: boolean) {
     const own = keep ? next.replay?.edits ?? [] : [];
-    const { columns, edits: renames } = workbookFileRecognisedColumns(applyWorkbookFileEdits(next.rows, own));
-    return { edits: [...renames, ...own], recognised: columns.map((column, index) => ({ ...column, row: renames[index].row })) };
+    // The costing workbook's shape: its office points a renamed header itself, nothing is read at load.
+    if (workbookFileCostingShape(next.rows)) return { edits: own, recognised: [], undecided: [] };
+    const { columns, edits: renames, undecided: left } = workbookFileRecognisedColumns(applyWorkbookFileEdits(next.rows, own));
+    return {
+      edits: [...renames, ...own], recognised: columns.map((column, index) => ({ ...column, row: renames[index].row })), undecided: left,
+    };
   }
 
   function configureWorkbook(next: Replacement, keep: boolean) {
@@ -634,7 +667,7 @@ export function CostingWorkbookImport({
 
   function offerColumnChoice(fileName: string, workbook: CostingWorkbookRows, rows: CostingWorkbookRows, showPreview: () => void) {
     if (layoutWorkbook.current === workbook) return false;
-    const inspection = inspectCostingWorkbookColumns(rows);
+    const inspection = inspectCostingWorkbookColumns(rows, { costingShape: workbookFileCostingShape(workbook) });
     if (inspection.missingRequired.length > 0) return false;
     setReplacement(null);
     setPhase("choosing-columns");
@@ -648,7 +681,7 @@ export function CostingWorkbookImport({
   function replaceWorkbook(next: Replacement, keep: boolean) {
     const reapplied = keep ? next.replay : undefined;
     const kept = reapplied?.edits ?? [];
-    const { edits: nextEdits, recognised: nextRecognised } = startingEdits(next, keep);
+    const { edits: nextEdits, recognised: nextRecognised, undecided: nextUndecided } = startingEdits(next, keep);
     if (layoutWorkbook.current !== next.rows) layoutWorkbook.current = null;
     advanceRevision();
     setReplacement(null);
@@ -659,10 +692,14 @@ export function CostingWorkbookImport({
     assistant.loadProviders();
     fileNameRef.current = next.name;
     sheetNameRef.current = workbookFileSheet(next.rows)?.name ?? COSTING_WORKBOOK_SHEET;
+    costingShapeRef.current = workbookFileCostingShape(next.rows);
+    setCostingShape(costingShapeRef.current);
     setRecognised(nextRecognised);
+    undecidedRef.current = nextUndecided;
+    setUndecided(nextUndecided);
     setEdits(nextEdits);
     const mapped = applyWorkbookFileEdits(next.rows, nextEdits);
-    const nextHeaderRow = inspectCostingWorkbookColumns(mapped).headerRow;
+    const nextHeaderRow = inspectCostingWorkbookColumns(mapped, { costingShape: costingShapeRef.current }).headerRow;
     const hidden = new Set(workbookFileHiddenRows(next.rows).filter((row) => nextHeaderRow !== null && row > nextHeaderRow));
     setExcludedRows(hidden);
     setHiddenExcluded(hidden.size);
@@ -970,6 +1007,14 @@ export function CostingWorkbookImport({
               {unreadColumns && !unreadColumns.expected ? (
                 <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
               ) : null}
+            </div>
+          ) : null}
+
+          {competing.length > 0 ? (
+            <div role="status" className="space-y-1 text-sm text-warning">
+              {competing.map(({ column, headers }) => (
+                <p key={column}>{costingWorkbookCompetingHeadersMessage(column, headers.map(({ text }) => text), sheetName)}</p>
+              ))}
             </div>
           ) : null}
 
