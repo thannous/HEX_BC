@@ -43,6 +43,7 @@ export function createVoiceProtocol(io: {
   let calls = 0;
   const connect = setTimeout(() => close("Le démarrage de la voix a expiré.", "error"), CONNECT_MS);
   const pending = new Map<string, Map<string, ToolCall>>();
+  const activeResponses = new Map<string, string | undefined>();
   let continuation = Promise.resolve();
 
   function update(change: Partial<VoiceView>) {
@@ -58,6 +59,7 @@ export function createVoiceProtocol(io: {
     closed = true;
     [connect, silence, hardLimit, speaking, grace].forEach(clearTimeout);
     pending.clear();
+    activeResponses.clear();
     io.releaseMicrophone();
     io.dispose();
     const message = finishMessage ?? (started && !confirmed ? "La fermeture de la session n’a pas été confirmée." : undefined);
@@ -81,11 +83,7 @@ export function createVoiceProtocol(io: {
   async function submitCalls(batch: ToolCall[]) {
     for (const call of batch) {
       if (closed || view.closing) return;
-      if (calls > VOICE_MAX_CALLS + 1) {
-        close("La limite de lectures de cette session est atteinte.");
-        return;
-      }
-      const result = await io.runTool(call).catch(() => TOOL_ERROR as VoiceToolResult);
+      const result = await io.runTool(call).catch((): VoiceToolResult => TOOL_ERROR);
       if (closed || view.closing) return;
       if (result.activity) update({ activities: [...view.activities, result.activity] });
       if (!io.send({ type: "response.item.create", item: {
@@ -96,26 +94,43 @@ export function createVoiceProtocol(io: {
   }
   function onResponse(envelope: WireObject) {
     const event = record(envelope.event);
-    const delegation = envelope.delegation_id;
-    if (typeof delegation !== "string") return;
+    const delegation = typeof envelope.delegation_id === "string" ? envelope.delegation_id : undefined;
+    const id = record(event.response).id ?? event.response_id;
+    const responseId = typeof id === "string" ? id : undefined;
+    if (event.type === "response.created" && responseId) {
+      activeResponses.set(responseId, delegation);
+      return;
+    }
+    if (event.type === "response.failed" || event.type === "response.incomplete" || event.type === "response.error") {
+      close("Le modèle de lecture n’a pas pu répondre. Réessayez.", "error");
+      return;
+    }
+    // Live can omit the delegation ID. A nested response ID or a sole
+    // compatible in-flight response still identifies the correct batch.
+    const sole = activeResponses.size === 1 ? activeResponses.entries().next().value : undefined;
+    const key = (responseId && activeResponses.has(responseId) ? responseId : undefined)
+      ?? (delegation ? [...activeResponses].find(([, owner]) => owner === delegation)?.[0] : undefined)
+      ?? (!responseId && sole && (!delegation || !sole[1]) ? sole[0] : undefined)
+      ?? delegation;
     const item = record(event.item);
     if (event.type === "response.output_item.done" && item.type === "function_call"
         && typeof item.call_id === "string" && typeof item.name === "string" && typeof item.arguments === "string") {
-      const batch = pending.get(delegation) ?? new Map<string, ToolCall>();
+      if (!key) { close(CONNECTION_ERROR, "error"); return; }
+      if (delegation && activeResponses.has(key)) activeResponses.set(key, delegation);
+      const batch = pending.get(key) ?? new Map<string, ToolCall>();
       if (!batch.has(item.call_id)) calls += 1;
       if (calls > VOICE_MAX_CALLS + 1) {
         close("La limite de lectures de cette session est atteinte.");
         return;
       }
       batch.set(item.call_id, { callId: item.call_id, name: item.name, arguments: item.arguments });
-      pending.set(delegation, batch);
-    } else if (event.type === "response.completed") {
-      const batch = pending.get(delegation);
-      pending.delete(delegation);
+      pending.set(key, batch);
+    } else if (event.type === "response.completed" && key) {
+      const batch = pending.get(key);
+      activeResponses.delete(key);
+      pending.delete(key);
       if (batch?.size) continuation = continuation.then(() => submitCalls([...batch.values()]))
         .catch(() => close(CONNECTION_ERROR, "error"));
-    } else if (event.type === "response.failed" || event.type === "response.incomplete") {
-      close("Le modèle de lecture n’a pas pu répondre. Réessayez.", "error");
     }
   }
   function onMessage(data: unknown) {

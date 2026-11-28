@@ -140,7 +140,7 @@ export async function startAssistantVoice(input: z.infer<typeof voiceStartSchema
         allowed_server_events: [
           { type: "session.started" }, { type: "session.closed" }, { type: "error" },
           { type: "session.input_transcript.delta" }, { type: "session.output_transcript.delta" },
-          ...["response.created", "response.output_item.done", "response.completed", "response.failed", "response.incomplete"]
+          ...["response.created", "response.output_item.done", "response.completed", "response.failed", "response.incomplete", "response.error"]
             .map((type) => ({ type: "response.event", response_event: type })),
         ],
       } },

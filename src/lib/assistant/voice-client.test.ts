@@ -4,7 +4,7 @@ import { createVoiceProtocol, type VoiceView } from "./voice-client";
 
 function fixture() {
   const change = vi.fn<(view: VoiceView) => void>();
-  const send = vi.fn(() => true);
+  const send = vi.fn<(event: Record<string, unknown>) => boolean>(() => true);
   const releaseMicrophone = vi.fn();
   const dispose = vi.fn();
   const runTool = vi.fn(async () => ({ output: '{"ecart_ht":"2 140 euros HT"}', activity: "Comparaison de deux devis" }));
@@ -35,6 +35,28 @@ it("waits for the whole function-call batch and forwards the exact outputs befor
     [{ type: "response.create" }],
   ]);
   expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ activities: ["Comparaison de deux devis", "Comparaison de deux devis"] }));
+});
+
+it("continues the right response when Live omits the delegation ID", async () => {
+  const voice = fixture();
+  voice.event({ type: "session.started" });
+  voice.event({ type: "response.event", event: { type: "response.created", response: { id: "resp_a" } } });
+  voice.event({ type: "response.event", event: {
+    type: "response.output_item.done", item: { type: "function_call", call_id: "call_a", name: "comparer_devis", arguments: "{}" },
+  } });
+  voice.event({ type: "response.event", delegation_id: "delegation_b", event: {
+    type: "response.created", response: { id: "resp_b" },
+  } });
+  voice.event({ type: "response.event", delegation_id: "delegation_b", event: {
+    type: "response.output_item.done", item: { type: "function_call", call_id: "call_b", name: "lire_devis", arguments: "{}" },
+  } });
+  voice.event({ type: "response.event", event: { type: "response.completed", response: { id: "resp_b" } } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(voice.runTool).toHaveBeenCalledExactlyOnceWith({ callId: "call_b", name: "lire_devis", arguments: "{}" });
+  voice.event({ type: "response.event", event: { type: "response.completed", response: { id: "resp_a" } } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(voice.runTool).toHaveBeenLastCalledWith({ callId: "call_a", name: "comparer_devis", arguments: "{}" });
+  expect(voice.send.mock.calls.filter(([event]) => event.type === "response.create")).toHaveLength(2);
 });
 
 it("displays transcript fragments in order and closes gracefully without the microphone", async () => {
