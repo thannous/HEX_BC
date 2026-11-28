@@ -88,7 +88,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
   headerStyle === "business"
     ? "CSV DPGF becomes a new estimate with exact values, zero quantities and canonical provenance"
     : "opaque CSV DPGF headers preserve every row and canonical provenance",
-  { session: "army", tags: ["critical", "dpgf"], requires: ["browser"], timeout: 120_000 },
+  { session: "army", tags: ["critical", "dpgf"], platforms: ["web"], timeout: 120_000 },
   async ({ app, screen, browser, army }) => {
     let projectId: string | null = null;
     let initialVersionId: string | null = null;

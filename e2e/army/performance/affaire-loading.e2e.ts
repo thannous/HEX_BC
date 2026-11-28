@@ -58,7 +58,7 @@ async function retainedFixture(): Promise<Fixture | null> {
 // docs/testing/affaire-loading-performance.md. Only this lot's new ARMY draft is visited.
 armyTest(
   "affaire loading: same owned draft, exact values and five real client transitions",
-  { tags: ["affaire-performance"], session: "army", requires: ["browser"], timeout: 300_000 },
+  { tags: ["affaire-performance"], session: "army", platforms: ["web"], timeout: 300_000 },
   async ({ app, browser, screen, army }) => {
     await app.open("/dashboard/affaires");
     let fixture = await retainedFixture();
@@ -98,7 +98,7 @@ armyTest(
       expect(lines.reduce((total, item) => total + (item.line_total_ht_cents ?? 0), 0)).toBe(5000);
       const versionId = fixture.versionId;
       await expect.poll(async () => (await apiRequest(browser, "POST", `/api/estimates/${versionId}/lock`)).status,
-        { timeout: 140_000, interval: 10_000 }).toBe(201);
+        { timeout: 140_000, intervals: [10_000] }).toBe(201);
       try {
         const saved = await apiRequest(browser, "POST", `/api/estimates/${versionId}/items/bulk`, {
           updated_at: before.version.updated_at, updates: [],
@@ -194,7 +194,7 @@ armyTest(
 
 test(
   "affaire loading: anonymous requests after an authenticated render stay isolated",
-  { tags: ["affaire-performance"], requires: ["browser"], timeout: 90_000 },
+  { tags: ["affaire-performance"], platforms: ["web"], timeout: 90_000 },
   async ({ app, browser, screen }) => {
     const fixture = await retainedFixture();
     if (!fixture) throw new Error("Missing owned fixture: request-isolation proof is unavailable.");

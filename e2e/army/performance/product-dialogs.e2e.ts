@@ -5,7 +5,7 @@ import { expect } from "e2e";
 // Exercise every deferred import without submitting forms or changing catalogue data.
 test(
   "production performance: product dialogs load on their first open",
-  { tags: ["performance"], session: "army", requires: ["browser"] },
+  { tags: ["performance"], session: "army", platforms: ["web"] },
   async ({ app, browser, screen }) => {
     await app.open("/dashboard/products");
     const add = screen.getByRole("button", "Ajouter", { exact: true });

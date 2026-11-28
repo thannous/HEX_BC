@@ -112,7 +112,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
 
 armyTest(
   "OPTIMA workbook imported into a fixed-margin 1,30 v2 stores h/u × Q line hours and exact totals",
-  { session: "army", tags: ["critical", "dpgf", "optima"], requires: ["browser"], timeout: 240_000 },
+  { session: "army", tags: ["critical", "dpgf", "optima"], platforms: ["web"], timeout: 240_000 },
   async ({ app, screen, browser, army }) => {
     let projectId: string | null = null;
     let importId: string | null = null;
@@ -371,7 +371,7 @@ async function confirmPreviewedImport({ screen, browser }: Ui, army: ArmyState, 
 // import at all. The preview now offers an explicit « Aucun rôle (MO à 0 €/h) » choice.
 armyTest(
   "OPTIMA workbook whose hourly rate matches no role imports after an explicit no-role choice",
-  { session: "army", tags: ["critical", "dpgf", "optima"], requires: ["browser"], timeout: 240_000 },
+  { session: "army", tags: ["critical", "dpgf", "optima"], platforms: ["web"], timeout: 240_000 },
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     let projectId: string | null = null;
@@ -445,7 +445,7 @@ armyTest(
 // percent it shows.
 armyTest(
   "percent-formatted « Majoration MO (%) » cell imports as the percent it shows",
-  { session: "army", tags: ["critical", "dpgf"], requires: ["browser"], timeout: 240_000 },
+  { session: "army", tags: ["critical", "dpgf"], platforms: ["web"], timeout: 240_000 },
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     let projectId: string | null = null;

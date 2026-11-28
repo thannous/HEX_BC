@@ -99,7 +99,7 @@ SELECT 'ORDERS_PERFORMANCE_COMMITTED';
 }
 
 test("dogfood remaining orders: bounded global list, exact quotes, lookups and complete export",
-  { tags: ["performance", "remaining-performance"], session: "army", requires: ["browser"], timeout: 300_000 },
+  { tags: ["performance", "remaining-performance"], session: "army", platforms: ["web"], timeout: 300_000 },
   async ({ app, browser, screen }) => {
     const seeded = await fixture();
     const samples: Array<Record<string, unknown>> = [];

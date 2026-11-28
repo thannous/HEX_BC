@@ -8,7 +8,7 @@ import { recordEvidence, restrictCriticalBrowser, type ArmyState } from "./fixtu
 for (const page of ["login", "signup"] as const) {
   test(
     `${page} pre-hydration submission keeps credentials out of the URL`,
-    { tags: ["critical", "anonymous", "prehydration"], requires: ["browser"] },
+    { tags: ["critical", "anonymous", "prehydration"], platforms: ["web"] },
     async ({ app, browser, screen }) => {
       const prefix = `ARMY-${Date.now()}-${randomUUID().slice(0, 8)}`;
       const army: ArmyState = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };

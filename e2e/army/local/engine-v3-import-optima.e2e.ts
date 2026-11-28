@@ -1199,7 +1199,7 @@ armyTest("IO11 a v3 section is duplicated in place and to another v3 with the sa
       await duplicateButton.click();
       const copyTitle = "duplication lot (copie)";
       await expect.poll(async () => (await readEstimate(browser, versionId)).items.some((item) => item.title === copyTitle),
-        { timeout: 60_000, interval: 500 }).toBe(true);
+        { timeout: 60_000, intervals: [500] }).toBe(true);
       const afterInPlace = await readEstimate(browser, versionId);
       const copyId = afterInPlace.items.find((item) => item.title === copyTitle)!.id;
       await recordEvidence(army, "io-duplicate-in-place", { versionId, copyId, items: afterInPlace.items.length });

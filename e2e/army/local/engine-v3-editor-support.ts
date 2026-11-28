@@ -212,7 +212,7 @@ export async function switchToExpertMode(ui: Ui) {
     await ui.browser.reload();
     await waitForHydration(ui.browser);
     return withNavigationDrawer(ui, (navigation) => expert(navigation).isVisible());
-  }, { timeout: 30_000, interval: 1_000 }).toBe(true);
+  }, { timeout: 30_000, intervals: [1_000] }).toBe(true);
 }
 
 export const grid = (ui: Ui) => ui.screen.getByRole("grid", "Lignes de devis", { exact: true });
@@ -574,7 +574,7 @@ const DRAFT_LEASE_TIMEOUT_MS = 150_000;
  */
 export async function waitForDraftLease(ui: Ui) {
   const status = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
-  await expect.poll(async () => LEASE_PENDING_LABELS.has(normalized(await status.textContent())), { timeout: DRAFT_LEASE_TIMEOUT_MS, interval: 1_000 })
+  await expect.poll(async () => LEASE_PENDING_LABELS.has(normalized(await status.textContent())), { timeout: DRAFT_LEASE_TIMEOUT_MS, intervals: [1_000] })
     .toBe(false);
 }
 

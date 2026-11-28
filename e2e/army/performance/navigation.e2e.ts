@@ -8,7 +8,7 @@ import { expect } from "e2e";
 // between routes. Record actual click -> URL -> visible destination and its requests.
 test(
   "client navigation: global menu and catalogue",
-  { tags: ["navigation-performance"], session: "army", requires: ["browser"], timeout: 300_000 },
+  { tags: ["navigation-performance"], session: "army", platforms: ["web"], timeout: 300_000 },
   async ({ app, browser, screen }) => {
     await app.open("/dashboard/affaires");
     await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();

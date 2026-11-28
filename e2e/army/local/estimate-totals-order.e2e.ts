@@ -31,7 +31,7 @@ test("canonical save uses publication line order for discount allocation and exa
   await expect.poll(async () => {
     const { version } = await readEstimate(browser, f.versionId);
     return [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
-  }, { timeout: 30_000, interval: 500 }).toEqual([5, 0, 5]);
+  }, { timeout: 30_000, intervals: [500] }).toEqual([5, 0, 5]);
   const saved = await readEstimate(browser, f.versionId);
   await recordEvidence(army, "position-tax-saved", { saveAt, expected: [5, 0, 5], totals: [saved.version.total_ht_cents, saved.version.total_tax_cents, saved.version.total_ttc_cents], lines: saved.items.filter((i) => i.item_type === "line").map((i) => ({ id: i.id, position: i.position, price: i.unit_price_ht_cents, taxRate: i.tax_rate_bp })), directTotalsWrite: false });
   expect(saved.items.filter((i) => i.item_type === "line").map((i) => i.unit_price_ht_cents)).toEqual([3, 3]);

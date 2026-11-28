@@ -8,7 +8,7 @@ import { recordEvidence, restrictCriticalBrowser, type ArmyState } from "./fixtu
 // A hydrated rejection must be visible without a native form submission or a
 // second authentication attempt. Only a synthetic, intercepted account is used.
 test("AUTH01 a hydrated authentication rejection stays visible without restarting login", {
-  tags: ["critical", "anonymous", "auth-rejection"], requires: ["browser"], timeout: 90_000,
+  tags: ["critical", "anonymous", "auth-rejection"], platforms: ["web"], timeout: 90_000,
 }, async ({ app, browser, screen }) => {
   const prefix = `ARMY-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const army: ArmyState = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };

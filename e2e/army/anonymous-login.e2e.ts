@@ -23,7 +23,7 @@ beforeEach(async ({ app, browser }) => {
 
 test(
   "anonymous dashboard access redirects to the hydrated login form",
-  { tags: ["smoke", "anonymous"], requires: ["browser"] },
+  { tags: ["smoke", "anonymous"], platforms: ["web"] },
   async ({ app, screen, browser }) => {
     await app.open("/dashboard/affaires");
     await expect(browser).toHaveURL("/login");

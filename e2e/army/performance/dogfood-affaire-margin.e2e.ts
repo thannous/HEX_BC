@@ -27,7 +27,7 @@ function ownedOrigin() {
 // active; only Expert mode mounts its margin card. A completely new affaire
 // intentionally keeps the upload/manual start and shows no analysis card.
 armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and historical inputs",
-  { session: "army", tags: ["performance", "remaining-performance"], requires: ["browser"], timeout: 180_000 },
+  { session: "army", tags: ["performance", "remaining-performance"], platforms: ["web"], timeout: 180_000 },
   async ({ app, browser, screen, army }) => {
     const backendOrigin = ownedOrigin();
     await app.open("/dashboard/affaires");
@@ -88,7 +88,7 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
 // reopen the public home page, whose third-party effects are outside this owned
 // journey and correctly blocked by the campaign's existing network guard.
 test("dogfood remaining margin: a fresh anonymous context cannot read the rendered owned v3",
-  { tags: ["performance", "remaining-performance"], requires: ["browser"], timeout: 90_000 },
+  { tags: ["performance", "remaining-performance"], platforms: ["web"], timeout: 90_000 },
   async ({ app, browser, screen }) => {
     const backendOrigin = ownedOrigin();
     const receipt = JSON.parse(await readFile(receiptPath, "utf8")) as MarginReceipt;

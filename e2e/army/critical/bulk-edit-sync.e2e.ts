@@ -63,7 +63,7 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
       await withSelection(async () => {
         await screen.getByLabel("Majoration MO en pourcentage", { exact: true }).fill(percent);
         await screen.getByTestId("estimate-editor-bulk-majoration-apply-button").click();
-        await expect.poll(persisted, { timeout: 30_000, interval: 500 }).toBe(expected);
+        await expect.poll(persisted, { timeout: 30_000, intervals: [500] }).toBe(expected);
       });
     },
     async bulkLaborRole(laborRoleId: string) {
@@ -71,7 +71,7 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
         await screen.getByTestId("estimate-editor-bulk-selection-bar")
           .getByLabel("Rôle de main-d’œuvre", { exact: true }).selectOption({ value: laborRoleId });
         await screen.getByTestId("estimate-editor-bulk-labor-role-apply-button").click();
-        await expect.poll(persistedRole, { timeout: 30_000, interval: 500 }).toBe(laborRoleId);
+        await expect.poll(persistedRole, { timeout: 30_000, intervals: [500] }).toBe(laborRoleId);
       });
     },
     async history(action: "Annuler" | "Rétablir", expected: unknown, read: () => Promise<unknown> = persisted) {
@@ -80,7 +80,7 @@ async function openMajorationLine(ui: Ui, army: ArmyState, label: string, labour
       );
       await expect(button).toBeEnabled();
       await button.click();
-      await expect.poll(read, { timeout: 30_000, interval: 500 }).toBe(expected);
+      await expect.poll(read, { timeout: 30_000, intervals: [500] }).toBe(expected);
     },
     // Line autosave is debounced (60 s): Ctrl+S flushes it, as in commercial-rounding.e2e.ts.
     async editCellAndSave(step: string, value: string, expected: number) {
