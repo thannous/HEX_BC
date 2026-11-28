@@ -69,6 +69,9 @@ function createProductsSupabase(options: {
   holder?: { id: string; reference: string; designation: string } | null;
   /** The read of the article before an update fails. */
   currentReadError?: { message: string; code?: string };
+  /** Where the article comes from, read before an administrator changes its reference. */
+  origin?: { id: string; reference: string | null; import_batch_id: string | null; workbook_source_reference: string | null } | null;
+  originReadError?: { message: string; code?: string };
 } = {}) {
   const inserted: unknown[] = [];
   const updated: Array<{ id: string; payload: unknown }> = [];
@@ -118,10 +121,12 @@ function createProductsSupabase(options: {
 
       return {
         select: vi.fn((columns: string) => {
+          const originRead = columns === "id, reference, import_batch_id, workbook_source_reference";
           const row = columns === "id, reference" ? options.currentRow
             : columns === "id, reference, designation" ? options.holder
+            : originRead ? options.origin
             : options.readableRow;
-          const failed = columns === "id, reference" ? options.currentReadError : undefined;
+          const failed = columns === "id, reference" ? options.currentReadError : originRead ? options.originReadError : undefined;
           const read: Record<string, unknown> = {
             maybeSingle: vi.fn(async () => (failed ? { data: null, error: failed } : { data: row ?? null, error: null })),
           };
@@ -554,6 +559,48 @@ describe("POST /api/products", () => {
 
       expect(response.status).toBe(200);
       expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "TUB-16" } }]);
+    });
+
+    // The costing workbook names an article by the code it was imported under: an article imported before the
+    // import kept that code loses it at its first change of reference, and the next import creates it again.
+    const IMPORT = "b0000000-0000-4000-8000-000000000001";
+    const rename = (reference: string | null) => POST(postRequest({ action: "update", id: PRODUCT_ID, item: { reference } }));
+
+    it("keeps the workbook's code of an imported article when an administrator changes its reference", async () => {
+      const { supabase, updated } = createProductsSupabase({
+        origin: { id: PRODUCT_ID, reference: "Tub.X4so.20", import_batch_id: IMPORT, workbook_source_reference: null },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await rename("TUB-I4L-DN20")).status).toBe(200);
+      expect((await rename(null)).status).toBe(200);
+
+      expect(updated).toEqual([
+        { id: PRODUCT_ID, payload: { reference: "TUB-I4L-DN20", workbook_source_reference: "Tub.X4so.20" } },
+        { id: PRODUCT_ID, payload: { reference: null, workbook_source_reference: "Tub.X4so.20" } },
+      ]);
+    });
+
+    it.each([
+      ["was not imported from the workbook", { reference: "TUB-15", import_batch_id: null, workbook_source_reference: null }],
+      ["already keeps the workbook's code", { reference: "TUB-I4L-DN15", import_batch_id: IMPORT, workbook_source_reference: "Tub.X4so.15" }],
+      ["keeps a reference the workbook still names", { reference: "tub-16", import_batch_id: IMPORT, workbook_source_reference: null }],
+      ["has no reference yet", { reference: null, import_batch_id: IMPORT, workbook_source_reference: null }],
+    ])("writes no workbook code for an article that %s", async (_case, origin) => {
+      const { supabase, updated } = createProductsSupabase({ origin: { id: PRODUCT_ID, ...origin } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await rename("TUB-16")).status).toBe(200);
+
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "TUB-16" } }]);
+    });
+
+    it("changes no reference when where the article comes from cannot be read", async () => {
+      const { supabase, updated } = createProductsSupabase({ originReadError: { message: "connection reset" } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await rename("TUB-16")).status).toBeGreaterThanOrEqual(400);
+      expect(updated).toEqual([]);
     });
   });
 

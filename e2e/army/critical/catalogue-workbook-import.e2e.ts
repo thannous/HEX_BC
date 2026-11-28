@@ -574,6 +574,20 @@ armyTest(
     expect(sent).toEqual([false, false, true, false]);
     expect((await cataloguePage(browser, prefix, "draft")).map((item) => item.id).sort()).toEqual(drafts.map((item) => item.id).sort());
 
+    // The office gives a draft the company's own reference: the workbook still names it by the code it was
+    // imported under, so the same workbook proposes no second draft. The reference is then put back.
+    const renamedRef = `${prefix}-TUB-I4L-DN20`;
+    const rename = (reference: string) => apiRequest<Envelope<{ item: Product }>>(browser, "POST", "/api/products", {
+      action: "update", id: draftOf(tubeRef).id, item: { reference },
+    });
+    expect((await rename(renamedRef)).body.data.item.reference).toBe(renamedRef);
+    const afterRename = await apiRequest<Envelope<CostingWorkbookImportReport>>(
+      browser, "POST", "/api/catalogue/workbook-import", { rows: sheetRows, confirm: false },
+    );
+    expect(afterRename.status).toBe(200);
+    expect(afterRename.body.data).toMatchObject({ new_articles: 0, already_in_catalogue: 4, proposed_articles: [] });
+    expect((await rename(tubeRef)).body.data.item.reference).toBe(tubeRef);
+
     // The complete drafts of the import are validated together; one without a supply type stays a draft.
     const complete = [tubeRef, elbowRef, valveRef].filter((reference) => draftOf(reference).supply_type_id !== null);
     const imports = screen.getByRole("list", "Imports récents", { exact: true });

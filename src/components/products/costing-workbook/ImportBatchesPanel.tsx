@@ -20,7 +20,8 @@ import { formatCount, plural } from "./shared";
 /**
  * The imports of the costing workbook and what is left to do on each (TI-711): validate the complete
  * drafts of an import together, check its references together, or undo it. An undo removes only what the import
- * created and nobody touched since: untouched drafts and references still « à vérifier ».
+ * created and nobody touched since: untouched drafts and references still « à vérifier ». What it kept stays
+ * the import's: an undone import says how much it still holds, and keeps the actions on what is left open.
  */
 
 const MOMENT = new Intl.DateTimeFormat("fr-FR", {
@@ -148,13 +149,17 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
           const articles = batch.kind === "workbook_articles";
           const busy = working !== null || loadingOlder;
           const undoInProgress = Boolean(batch.undo_started_at && !batch.undone_at);
+          const kept = articles ? plural(batch.total, "article gardé", "articles gardés")
+            : plural(batch.total, "référence gardée", "références gardées");
           return (
             <li key={batch.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
               <div className="min-w-0 space-y-0.5">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span>{articles ? "Articles en brouillon" : "Références fournisseur"}</span>
                   <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
-                  {batch.undone_at ? <Badge variant="neutral" size="sm">annulé</Badge> : null}
+                  {batch.undone_at ? (
+                    <Badge variant="neutral" size="sm">{batch.total > 0 ? `annulé, ${formatCount(batch.total)} ${kept}` : "annulé"}</Badge>
+                  ) : null}
                   {undoInProgress ? <Badge variant="neutral" size="sm">Annulation en cours</Badge> : null}
                 </p>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
@@ -164,7 +169,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
                     : `${formatCount(batch.total)} ${plural(batch.total, "référence", "références")}, dont ${formatCount(batch.open)} à vérifier`}
                 </p>
               </div>
-              {batch.undone_at ? null : (
+              {batch.undone_at && batch.open === 0 ? null : (
                 <div className="flex flex-wrap items-center gap-2">
                   {articles && batch.open > 0 ? (
                     <>
@@ -184,7 +189,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
                       Vérifier les références
                     </Link>
                   ) : null}
-                  {batch.can_undo && (batch.open > 0 || undoInProgress) ? (
+                  {!batch.undone_at && batch.can_undo && (batch.open > 0 || undoInProgress) ? (
                     <Button variant="danger" size="sm" disabled={busy} onClick={() => void undo(batch)}>Annuler l’import</Button>
                   ) : null}
                 </div>

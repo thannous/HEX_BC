@@ -55,7 +55,7 @@ export const COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN = "COSTING_WORKBOOK_SUPPLY_TYP
  */
 export const costingWorkbookArticlesSchema = costingWorkbookImportSchema.extend({
   expected_tenant_id: z.uuid().optional()
-    .describe("Entreprise de l’aperçu. Requise pour confirmer une sélection de lignes."),
+    .describe("Entreprise de l’aperçu (review_tenant_id). Fournie à la confirmation, elle fait refuser (409) une écriture dans une autre entreprise. Requise pour confirmer une sélection de lignes."),
   selected_rows: z.array(z.number().int().min(1).max(COSTING_WORKBOOK_MAX_ROWS))
     .min(1).max(COSTING_WORKBOOK_MAX_ROWS).optional()
     .describe("Lignes Excel des brouillons à créer. Utilisé uniquement lors de la confirmation."),

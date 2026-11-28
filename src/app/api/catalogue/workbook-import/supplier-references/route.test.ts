@@ -28,6 +28,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     that share the name, takes the place of a supplier that bears the name itself, or is read from another
  *     company or for an archived supplier.
  *  7. The link the workbook gives with a reference is lost, or the references are not written under an import.
+ *  8. The references of an imported article whose reference the office changed since wait for a draft the draft
+ *     import no longer creates (« article à créer »), or are not attached to that article.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -77,7 +79,7 @@ function supplier(id: string, name: string, extra: FakeRow = {}): FakeRow {
 
 const importReferences: FakeRpcHandler = (args) => ({ data: { batch_id: BATCH, imported: (args.p_rows as unknown[]).length } });
 
-function seed(aliases: FakeRow[] = [], role: "admin" | "engineer" = "admin") {
+function seed(aliases: FakeRow[] = [], role: "admin" | "engineer" = "admin", products: FakeRow[] = []) {
   const fake = createFakeSupabase({
     userId: ADMIN,
     rpc: { import_workbook_supplier_reference_batch: importReferences },
@@ -90,6 +92,7 @@ function seed(aliases: FakeRow[] = [], role: "admin" | "engineer" = "admin") {
         product(DOUBLE_B, "DB_Raccords__double-1", { designation: "Té égal DN25 (ancien import)" }),
         // Another company holds the article the sheet creates here (5).
         product("90000000-0000-4000-8000-000000000009", "COUDE-32", { tenant_id: OTHER_TENANT }),
+        ...products,
       ],
       suppliers: [
         supplier(ATLAS, "Comptoir Atlas"),
@@ -120,6 +123,47 @@ async function send(body: unknown) {
 describe("POST /api/catalogue/workbook-import/supplier-references", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("attaches the references of an article renamed since its import, found by the workbook's own code (8)", async () => {
+    const RENAMED = "90000000-0000-4000-8000-000000000005";
+    const RENAMED_ARCHIVED = "90000000-0000-4000-8000-000000000006";
+    const sheet = [...SHEET, article({ "ID": "VANNE-50", "Caractéristique": "Vanne", "F1_nom": "Comptoir Atlas", "F1_ref": "AT-V50" })];
+    const fake = seed([], "admin", [
+      product(RENAMED, "COU-I4L-DN32", { workbook_source_reference: "DB_Raccords__coude-32" }),
+      // Renamed, then archived: the draft import skips it, so its references are not « to create ».
+      product(RENAMED_ARCHIVED, "VAN-DN50", { workbook_source_reference: "VANNE-50", is_active: false }),
+    ]);
+
+    const preview = await send({ rows: sheet, confirm: false });
+
+    expect(preview.data?.proposed).toEqual([
+      { row: 2, slot: 1, article_reference: "TUBE-32", supplier_name: "Comptoir Atlas", product_id: TUBE },
+      { row: 3, slot: 1, article_reference: "COU-I4L-DN32", supplier_name: "Comptoir Atlas", product_id: RENAMED },
+    ]);
+    expect(preview.data?.for_decision.filter(({ row }) => row === 3 || row === 7)).toEqual([
+      { row: 3, slot: 2, reason: "supplier_not_found", product_id: RENAMED },
+      { row: 7, slot: 1, reason: "article_not_found" },
+    ]);
+
+    const confirmed = await send({ rows: sheet, confirm: true, preview_token: preview.data?.preview_token });
+    expect(confirmed.data).toMatchObject({ imported: 2 });
+    expect(fake.rpcArgs[0]?.args.p_rows).toEqual([
+      expect.objectContaining({ product_id: TUBE, supplier_sku: "AT-32" }),
+      { product_id: RENAMED, product_reference: "COU-I4L-DN32", supplier_id: ATLAS, supplier_name: "Comptoir Atlas", supplier_sku: "AT-C32", product_url: null },
+    ]);
+  });
+
+  it("asks which article is meant when a renamed article and another one answer to the same workbook code (8)", async () => {
+    const RENAMED = "90000000-0000-4000-8000-000000000005";
+    seed([], "admin", [product(RENAMED, "TUB-I4L-DN32", { workbook_source_reference: "TUBE-32", designation: "Tube renommé" })]);
+
+    const preview = await send({ rows: SHEET, confirm: false });
+
+    expect(preview.data?.for_decision.find(({ row, slot }) => row === 2 && slot === 1)).toEqual({
+      row: 2, slot: 1, reason: "ambiguous_article",
+      candidates: [{ id: TUBE, label: "TUBE-32 · Fiche TUBE-32" }, { id: RENAMED, label: "TUB-I4L-DN32 · Tube renommé" }],
+    });
   });
 
   it("says what each cell waits for, with what the catalogue holds, and writes nothing (1, 2, 3, 5)", async () => {
