@@ -298,7 +298,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         {wholeEntry ? <p>Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
           Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
         {showPosteDecision && <p>Retenu : {line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—"}</p>}
-        {line.reference && <p>Écart : {line.gap
+        {showPosteDecision && line.reference && <p>Écart : {line.gap
           ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, line.expectedUnit)}${line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}${line.gap.requiresReview ? " · à vérifier" : ""}`
           : "—"}</p>}
         {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}

@@ -191,8 +191,8 @@ export const itemTableResponseSchema = z.object({
     states: z.record(z.enum(ITEM_AGGREGATE_STATES), count),
     decisions: z.record(z.enum(ITEM_LINE_DECISIONS), count),
     families: z.array(z.object({ value: z.string(), count }).strict()),
-    sections: z.array(z.object({ value: z.string(), count }).strict())
-      .describe("Titres racines et nombre de postes dans la portée, avant les filtres."),
+    sections: z.array(z.object({ value: z.string(), count }).strict()).optional()
+      .describe("Titres racines et nombre de postes dans la portée, avant les filtres. Présent seulement si la demande porte sectionFacet=1."),
     locations: z.array(z.object({ value: z.string(), label: z.string(), count }).strict()),
     plans: z.array(z.object({ key: planKey, name: z.string(), count }).strict()),
   }).strict(),

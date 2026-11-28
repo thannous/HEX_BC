@@ -550,10 +550,15 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
 }
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
-export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false): Promise<ItemTableResponse> {
+export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
+  sectionFacet = false): Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [list, facets, canReview] = await Promise.all([latestList(access), readFacets(access, query.scope), reviewerRight(access)]);
-  const { filter, itemIds, checkRevision } = await sectionFilter(access, query.scope, list, facets, query.filter, true);
+  const { filter, itemIds, checkRevision } = await sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet);
+  // The root sections go only to a client that asks for them: one from before this facet refuses a property it does
+  // not know, and would keep showing a page it can no longer refresh.
+  const knownFacets: ItemTableFacets = { states: facets.states, decisions: facets.decisions, families: facets.families,
+    locations: facets.locations, plans: facets.plans };
   const byGap = filter.gap === "review";
   const input = { ...query, filter, itemIds, ...(byGap && {
     offset: 0, limit: ITEM_REVIEW_LIMITS.items + 1, focusItemId: null,
@@ -578,7 +583,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     scope: query.scope,
     filter: query.filter,
     plans: detailPlans,
-    facets,
+    facets: sectionFacet ? facets : knownFacets,
     page: { lines, total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
       focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
     names: await memberNames(access.context.supabase as unknown as Client, lines),

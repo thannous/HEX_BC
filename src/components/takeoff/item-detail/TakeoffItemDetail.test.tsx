@@ -180,7 +180,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(stateQuantities()).toEqual(expected);
   });
 
-  it("does not say what is retained while the measure's review could not be read", async () => {
+  it("says neither what is retained nor the gap while the measure's review could not be read", async () => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
       answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
@@ -189,7 +189,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
       ? new Response(JSON.stringify({ ok: false, error: { message: "Lecture impossible." } }), { status: 500 }) : others(input)));
     open(address({}), { items: [item], readings: [reading] });
     await settle();
-    expect(stateQuantities()).toEqual(["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u", "Écart : +2 u (+200 %) · à vérifier"]);
+    expect(stateQuantities()).toEqual(["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u"]);
   });
 
   it("opens a measured item on its first observation's page, with its evidence, its journal and its other plan", async () => {

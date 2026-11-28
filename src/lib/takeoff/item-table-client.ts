@@ -38,8 +38,9 @@ const base = (projectId: string) => `/api/affaires/${encodeURIComponent(projectI
 export function fetchItemTable(projectId: string, address: ItemTableAddress, detail = false) {
   const params = withItemTableParams("", itemTableAddressParams(address));
   if (detail) params.set("detail", "1");
-  const query = params.toString();
-  return call(`${base(projectId)}${query ? `?${query}` : ""}`, { method: "GET" }, itemTableResponseSchema, READ_FAILURE,
+  // Asked for by name: a tab still running the client from before the section filter refuses a facet it does not know.
+  params.set("sectionFacet", "1");
+  return call(`${base(projectId)}?${params.toString()}`, { method: "GET" }, itemTableResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 

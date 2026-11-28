@@ -336,7 +336,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     if (line) setDrafts(current => current[id] ? { ...current, [id]: { ...current[id], line, needsRead: false } } : current);
     setHistoryVersion(version => version + 1);
     await mutate(current => current && ({ ...current, canReview: allowed, page: { ...current.page,
-      lines: current.page.lines.flatMap(old => old.itemId !== id ? [old] : line ? [line] : []) } }), { revalidate: false });
+      lines: current.page.lines.flatMap(old => old.itemId !== id ? [old] : line ? [line] : []) } }),
+      // Under the gap or section filter the line read again may have left the view, and the total with it.
+      { revalidate: !!(address.filter.gap || address.filter.sections?.length) });
   });
   const filterKey = JSON.stringify(address.filter);
   const forSelection = useCompletions({ screen: screenKey, item: selectionToken(selection) });
@@ -609,7 +611,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   ({ value: state, label: `${ITEM_STATE_LABELS[state]} (${data.facets.states[state] ?? 0})` }))],
                 (value) => navigate({ filter: { ...address.filter, states: value === "all" ? undefined : [value as typeof ITEM_AGGREGATE_STATES[number]] }, offset: 0 }))}
               {filterSelect("poste-filtre-section", "Section", address.filter.sections?.[0] ?? "",
-                [{ value: "", label: "Toutes" }, ...data.facets.sections.map(({ value, count }) =>
+                [{ value: "", label: "Toutes" }, ...(data.facets.sections ?? []).map(({ value, count }) =>
                   ({ value, label: `${value} (${count})` }))],
                 (value) => navigate({ filter: { ...address.filter, sections: value ? [value] : undefined }, offset: 0 }))}
               {filterSelect("poste-filtre-famille", "Famille", address.filter.families?.[0] ?? "all",

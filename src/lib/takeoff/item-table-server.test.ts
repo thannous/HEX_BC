@@ -202,7 +202,7 @@ describe("readAffaireItemTable", () => {
     sectionRows = Array.from({ length: 501 }, (_, index) => row(index));
     tableRows = sectionRows;
     takeoffRows = [];
-    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie"] }, limit: 25 });
+    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie"] }, limit: 25 }, false, true);
     expect(calls.filter(({ name }) => name === "count_takeoff_item_table")).toHaveLength(2);
     expect(result.facets.families).toHaveLength(501);
     expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
@@ -231,12 +231,14 @@ describe("readAffaireItemTable", () => {
   it("resolves exact roots using structured sections, including a title that shares a flattened family with a nested path", async () => {
     seedGapRows();
     const nested = await readAffaireItemTable(PROJECT, { ...affaireQuery,
-      filter: { sections: ["Plomberie"], families: ["Plomberie / Sanitaires"] } });
+      filter: { sections: ["Plomberie"], families: ["Plomberie / Sanitaires"] } }, false, true);
     expect(nested.facets.sections).toEqual([{ value: "Plomberie", count: 4 }, { value: "Plomberie / Sanitaires", count: 1 }]);
     expect(nested.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(0), itemId(1)]);
     expect(calls.at(-1)?.args).toMatchObject({ p_families: ["Plomberie / Sanitaires"], p_item_ids: [itemId(0), itemId(1)] });
     const literal = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie / Sanitaires"] } });
     expect(literal.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(2)]);
+    // Not asked for: a client from before this facet gets the response it knows, and the filter still applies.
+    expect(literal.facets).not.toHaveProperty("sections");
     const both = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie", "Plomberie / Sanitaires"] } });
     expect(both.page.total).toBe(5);
     const none = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Inconnue"], families: ["Plomberie"] } });
@@ -247,7 +249,7 @@ describe("readAffaireItemTable", () => {
   it("splits a colliding family's count using only the items asked about on the selected plan", async () => {
     seedGapRows();
     tableRows = [sectionRows![2], sectionRows![3]];
-    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, scope: query.scope, filter: { sections: ["Plomberie"] } });
+    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, scope: query.scope, filter: { sections: ["Plomberie"] } }, false, true);
     expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 1 }, { value: "Plomberie / Sanitaires", count: 1 }]);
     expect(result.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(3)]);
   });

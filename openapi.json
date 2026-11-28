@@ -7084,6 +7084,15 @@
             }
           },
           {
+            "name": "sectionFacet",
+            "in": "query",
+            "description": "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsSectionFacetParameter"
+            }
+          },
+          {
             "name": "location",
             "in": "query",
             "description": "Localisations de plans à garder (répétable).",
@@ -51012,6 +51021,10 @@
         "type": "string",
         "const": "review"
       },
+      "GetAffaireTakeoffItemsSectionFacetParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsLocationParameter": {
         "type": "string",
         "maxLength": 200
@@ -51324,6 +51337,7 @@
                     }
                   },
                   "sections": {
+                    "description": "Titres racines et nombre de postes dans la portée, avant les filtres. Présent seulement si la demande porte sectionFacet=1.",
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -51342,8 +51356,7 @@
                         "count"
                       ],
                       "additionalProperties": false
-                    },
-                    "description": "Titres racines et nombre de postes dans la portée, avant les filtres."
+                    }
                   },
                   "locations": {
                     "type": "array",
@@ -51403,7 +51416,6 @@
                   "states",
                   "decisions",
                   "families",
-                  "sections",
                   "locations",
                   "plans"
                 ],

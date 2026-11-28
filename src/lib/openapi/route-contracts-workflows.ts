@@ -757,6 +757,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "family", schema: z.string().max(4000), description: "Chemins de sections à garder (répétable)." },
       { name: "section", schema: z.array(itemTableSectionTitleSchema).max(50), description: "Titres des sections racines à garder (répétable). Intersectés avec family." },
       { name: "gap", schema: itemTableGapSchema, description: "Ne garder que les écarts DPGF signalés à vérifier. Le seuil est strictement supérieur à 1 %." },
+      { name: "sectionFacet", schema: z.literal("1"), description: "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },
       { name: "decision", schema: z.enum(ITEM_LINE_DECISIONS), description: "Décisions à garder (répétable)." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page." },

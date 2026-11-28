@@ -254,7 +254,8 @@ export type ItemTableFacets = {
   states: Record<ItemAggregateState, number>;
   decisions: Record<ItemLineDecision, number>;
   families: Array<{ value: string; count: number }>;
-  sections: Array<{ value: string; count: number }>;
+  /** The root sections; in a response only when it was asked with `sectionFacet`. */
+  sections?: Array<{ value: string; count: number }>;
   locations: Array<{ value: string; label: string; count: number }>;
   plans: Array<{ key: string; name: string; count: number }>;
 };

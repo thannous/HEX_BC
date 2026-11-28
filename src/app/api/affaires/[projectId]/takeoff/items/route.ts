@@ -8,7 +8,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
   try {
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const query = new URL(request.url).searchParams;
-    return ok(await readAffaireItemTable(projectId, readItemTableAddress(query), query.get("detail") === "1"));
+    return ok(await readAffaireItemTable(projectId, readItemTableAddress(query), query.get("detail") === "1",
+      query.get("sectionFacet") === "1"));
   } catch (error) {
     return toErrorResponse(error);
   }
