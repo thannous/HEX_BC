@@ -30,9 +30,16 @@ export async function mountComponentFixture(
       ...(input.entry.startsWith("deslop-") ? { "process.env": "{}" } : {}) },
     ...(input.entry === "ui-polish" ? {
       banner: { js: "var process = { env: {}, browser: true };" },
-      plugins: [{ name: "local-profile-action", setup(builder: import("esbuild").PluginBuild) {
+      // esbuild does not turn Next Server Actions into browser-side references.
+      // Keep these transport boundaries local; UI01-UI04 never request AI settings.
+      plugins: [{ name: "local-server-actions", setup(builder: import("esbuild").PluginBuild) {
         builder.onResolve({ filter: /\/dashboard\/_actions\/profile$/ }, () => ({ path: "profile", namespace: "fixture" }));
-        builder.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ contents: "export async function updateProfileUiMode(input) { return input; }", loader: "js" }));
+        builder.onLoad({ filter: /^profile$/, namespace: "fixture" }, () => ({ contents: "export async function updateProfileUiMode(input) { return input; }", loader: "js" }));
+        builder.onResolve({ filter: /\/dashboard\/_actions\/assistant$/ }, () => ({ path: "assistant", namespace: "fixture" }));
+        builder.onLoad({ filter: /^assistant$/, namespace: "fixture" }, () => ({
+          contents: 'export async function loadAssistantAiOptions() { throw new Error("Unexpected Server Action in ui-polish fixture: loadAssistantAiOptions"); }',
+          loader: "js",
+        }));
       } }],
     } : {}),
   });
