@@ -70,6 +70,10 @@ import {
  *     quotes (« «DN25» »), joined to another part (« DN50/PN16 », « PVC-U », « L=6m ») or to its prefix or unit
  *     (« Ø16 », « DN50 », « ép.30 », « 2,5mm » for a bare « 16 », « 50 », « 30 », « 2,5 »). A bare number next to
  *     anything else (« PN16 », « L=6m », « 28x22x28 », « 1/2" ») is repeated rather than lost: it may be another size.
+ * 26. (review) A different size counts as already said because a decimal or a fraction of the part or of the wording
+ *     is cut at its dot or its bar (« 2.0 mm » read « 2 », « 0 mm » after « 20 mm »; « 3/4 pouce » saying « 4 pouce »):
+ *     the thickness is lost. An inch mark typed after a space (« 2 " ») is thrown away with its size. In doubt a part
+ *     is repeated, never lost.
  */
 
 const HEADERS = [
@@ -464,6 +468,24 @@ describe("readCostingWorkbookRows", () => {
     ["Vanne PN16", "Laiton", "16", "", "Vanne PN16 — Laiton 16"],
     ["Tube L=6m", "Cuivre", "6", "", "Tube L=6m — Cuivre 6"],
     ["Vanne DN50/65", "Laiton", "65", "", "Vanne DN50/65 — Laiton 65"],
+    // Another size, never said by the digits of a decimal or of a fraction cut in two (26).
+    ["Tube multicouche 20 mm", "PER", "20 mm", "2.0 mm", "Tube multicouche 20 mm — PER (2.0 mm)"],
+    ["Tube inox 60.3 mm", "Inox 304L", "", "3 mm", "Tube inox 60.3 mm — Inox 304L (3 mm)"],
+    ["Tôle 25 mm", "Acier", "2.5 mm", "", "Tôle 25 mm — Acier 2.5 mm"],
+    ["Cornière 30x30", "Acier", "30x3.0", "", "Cornière 30x30 — Acier 30x3.0"],
+    ["Vanne PN16", "Laiton", "", "PN1.6", "Vanne PN16 — Laiton (PN1.6)"],
+    ["Panneau 1.2 m", "Acier", "2 m", "", "Panneau 1.2 m — Acier 2 m"],
+    ["Raccord 3/4 pouce", "Laiton", "4 pouce", "", "Raccord 3/4 pouce — Laiton 4 pouce"],
+    ["Tube 25mm", "Cuivre", "2.5 mm", "", "Tube 25mm — Cuivre 2.5 mm"],
+    ["Tube 12 pouces", "Cuivre", "1/2 pouces", "", "Tube 12 pouces — Cuivre 1/2 pouces"],
+    // Still said once with a decimal: the same size, whole.
+    ["Tube 2.5 mm", "Cuivre", "2.5mm", "", "Tube 2.5 mm — Cuivre"],
+    ["Raccord 3/4 pouce", "Laiton", "3/4 pouce", "", "Raccord 3/4 pouce — Laiton"],
+    // An inch mark typed after a space stays with its size.
+    ["Vanne 2 voies", "Laiton", "2 \"", "", "Vanne 2 voies — Laiton 2 \""],
+    ["Mamelon 1/2", "Laiton", "1/2 \"", "", "Mamelon 1/2 — Laiton 1/2 \""],
+    ["Mamelon", "Laiton", "25 mm", "1 \"", "Mamelon — Laiton 25 mm (1 \")"],
+    ["Té égal \" DN25 \"", "Inox", "DN25", "", "Té égal \" DN25 \" — Inox"],
   ])("says a size once when « %s » (%s) already gives « %s » « %s » (25)", (wording, material, dimension, precision, designation) => {
     const [entry] = read(article({ "ID": "A.1", "Caractéristique": wording, "Matériau": material, "Dimension": dimension, "Précision": precision })).articles;
     expect(entry.designation).toBe(designation);

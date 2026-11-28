@@ -125,7 +125,7 @@ export type CostingWorkbookColumnInspection = {
   unrecognised: Array<{ index: number; text: string }>;
 };
 
-const HEADER_SEARCH_ROWS = 10;
+export const HEADER_SEARCH_ROWS = 10;
 
 /** Materials that name a trade, not a material: never repeated in a designation. */
 const GENERIC_MATERIALS = new Set(["divers", "robinetterie", "supportage", "consommables", "calorifuge", "collier"]);
@@ -315,23 +315,35 @@ function productTypeOf(wording: string): string {
   return head.trim().slice(0, 200);
 }
 
-/** A word without the brackets, punctuation and quotation marks around it: « (DN50), » and « «DN25» » are « dn50 » and « dn25 ». */
-function bareWord(word: string): string {
+/**
+ * A word without the brackets, punctuation and quotation marks around it: « (DN50), » and « «DN25» » are « dn50 »
+ * and « dn25 ». A straight quote is taken off a word of the wording only (`quoted`): on a size it may be a mark.
+ */
+function bareWord(word: string, quoted: boolean): string {
   const bare = word.replace(/^[([{«»“”‘’]+|[)\]},;:.«»“”‘’]+$/g, "");
   const quote = bare[0];
-  // A straight quote closes a word as the inch mark (« 1" »): it is a quotation mark only when it also opens the word.
-  if (quote !== "\"" && quote !== "'") return bare;
-  return bare.endsWith(quote) && bare.length > 1 ? bare.slice(1, -1) : bare.slice(1);
+  // A straight quote closes a word as the inch mark (« 1" »), or is one alone after a space (« 2 " »): it is a
+  // quotation mark only when it opens a word.
+  if (!quoted || (quote !== "\"" && quote !== "'") || bare.length === 1) return bare;
+  return bare.endsWith(quote) ? bare.slice(1, -1) : bare.slice(1);
+}
+
+/**
+ * A word cut where a joint joins two parts (« DN50/PN16 », « PVC-U », « L=6m »). A joint between two digits holds
+ * one size together and is kept (« 1/2 », « 2.5 », « 21,3-26,9 »): cut there, « 3/4 pouce » would say « 4 pouce ».
+ */
+function cutAtJoints(word: string, joints: RegExp): string[] {
+  return word.replace(joints, (joint, at: number) => (/\d/.test(word[at - 1] ?? "") && /\d/.test(word[at + 1] ?? "") ? joint : " ")).split(" ");
 }
 
 /** The words of a text, case and accents aside: « 90° » and « 1/2" » stay whole. */
-function wordsOf(value: string): string[] {
-  return foldText(value).split(/\s+/).map(bareWord).filter(Boolean);
+function wordsOf(value: string, quoted: boolean): string[] {
+  return foldText(value).split(/\s+/).map((word) => bareWord(word, quoted)).filter(Boolean);
 }
 
 /** The parts of words joined by a slash, a hyphen, an equals sign or a dot: « DN50/PN16 », « PVC-U », « L=6m ». */
-function partsOf(words: readonly string[]): string[] {
-  return words.flatMap((word) => word.split(/[/=.-]/)).map(bareWord).filter(Boolean);
+function partsOf(words: readonly string[], quoted: boolean): string[] {
+  return words.flatMap((word) => cutAtJoints(word, /[/=.-]/g)).map((word) => bareWord(word, quoted)).filter(Boolean);
 }
 
 /** What a size is glued to in a wording: « DN50 », « Ø16 », « ép.30 », « 2,5mm », « 1" ». */
@@ -350,9 +362,7 @@ function saysNumber(words: readonly string[], number: string): boolean {
   return words.some((word) => {
     const decimal = word.replace(/(\d),(?=\d)/g, "$1.");
     if (decimal === wanted) return true;
-    // A joint between two digits holds one size together (« 1/2 », « 21,3-26,9 »); elsewhere it joins two parts.
-    const parts = decimal.replace(/[/=-]/g, (joint, at: number) => (/\d/.test(decimal[at - 1] ?? "") && /\d/.test(decimal[at + 1] ?? "") ? joint : " "));
-    return parts.split(" ").some((part) => glued.test(part));
+    return cutAtJoints(decimal, /[/=-]/g).some((part) => glued.test(part));
   });
 }
 
@@ -363,12 +373,12 @@ function saysNumber(words: readonly string[], number: string): boolean {
  * a bare number only as a size (`saysNumber`), so that « 1/2 » never says « 1 ».
  */
 function says(text: string, part: string) {
-  const partWords = wordsOf(part);
-  if (partWords.length === 1 && /^\d+(?:[.,]\d+)?$/.test(partWords[0])) return saysNumber(wordsOf(text), partWords[0]);
+  const partWords = wordsOf(part, false);
+  if (partWords.length === 1 && /^\d+(?:[.,]\d+)?$/.test(partWords[0])) return saysNumber(wordsOf(text, true), partWords[0]);
   const split = /[a-z]/.test(partWords.join("")) ? partsOf : (words: readonly string[]) => words;
-  const wanted = split(partWords).join("");
+  const wanted = split(partWords, false).join("");
   if (!wanted) return false;
-  const words = split(wordsOf(text));
+  const words = split(wordsOf(text, true), true);
   for (let start = 0; start < words.length; start += 1) {
     let run = "";
     for (let end = start; end < words.length && run.length < wanted.length; end += 1) {

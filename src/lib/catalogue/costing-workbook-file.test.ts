@@ -43,7 +43,9 @@ import {
  *     same reference. A thousands separator of the cell's format ends up inside a code.
  * 10. (audit) A size, a precision or a standard typed as a number with its unit in the cell's format (« 40 mm »,
  *     « DN 25 », « EN 10242 ») is read as the bare number. A plain number format must not rewrite a size, and a
- *     format that groups thousands never gives its separator to a size (« 1,200 mm » reads 1,2 mm in French).
+ *     format that groups thousands never gives its separator to a size (« 1,200 mm » reads 1,2 mm in French), and
+ *     keeps its unit all the same (« 1200 mm », « 40 mm »). (review) A French number format carries a locale tag
+ *     (« [$-40C] ») that SheetJS shows as « $ »: a code « $1000 », a size « $40 ».
  * 11. (audit) Rows hidden or filtered out in Excel are read without the screen knowing which they are.
  * 12. (audit) A column past the 60th is dropped without a word: the screen says « PR. FO » is missing, and cannot
  *     say where it is nor let the office point to it. Once the office has pointed the column to another header,
@@ -152,8 +154,52 @@ describe("readCostingWorkbookFile", () => {
       ["Coude — Inox 40 mm (1/2\")", "40 mm — 1/2\"", "EN 10242", 1250],
       // A thousands separator or fixed decimals are a way to show a number, not text of the size.
       ["Coude — Inox 1200 (33.7)", "1200 — 33.7", "25", 0],
-      // With its unit too: « 1,200 mm » would be read 1,2 mm. The number is kept, the unit of such a format is not.
-      ["Coude — Inox 1200 (2500)", "1200 — 2500", "10242", 0],
+      // With its unit too: « 1,200 mm » would be read 1,2 mm. The unit is kept, the separator is not.
+      ["Coude — Inox 1200 mm (L 2500.0)", "1200 mm — L 2500.0", "EN 10242", 0],
+    ]);
+
+    // What a size shows, format by format: a separator of the format never, one written in its text always.
+    const formats: Array<[number, string, string | number]> = [
+      [40, "#,##0\" mm\"", "40 mm"],
+      [1234.5, "#,##0.0\" m\"", "1234.5 m"],
+      [1200, "?,???\" mm\"", "1200 mm"],
+      [40, "0\" mm\";[Red]-#,##0\" mm\"", "40 mm"],
+      [40, "0\" mm (tol. 0,0)\"", "40 mm (tol. 0,0)"],
+      [40, "0 \"mm\"_);(#,##0)", "40 mm"],
+      [1200, "0 \"mm\"_);(#,##0)", "1200 mm"],
+      [1200000, "0,\" k\"", "1200 k"],
+      [40, "0\\,0\" mm\"", "4,0 mm"],
+      [1200, "#,##0", 1200],
+      [1200, "[$-40C]#,##0\" mm\"", "1200 mm"],
+    ];
+    const shown = sheet([HEADERS, ...formats.map(([value], index) => coude(`F.${index}`, { "Dimension": value }))]);
+    for (const [index, [, z]] of formats.entries()) shown[XLSX.utils.encode_cell({ r: index + 1, c: HEADERS.indexOf("Dimension") })].z = z;
+    const sizes = await readCostingWorkbookFile(workbook({ All_data: shown }));
+    expect(sizes.slice(1).map((cells, index) => [formats[index][1], cells[HEADERS.indexOf("Dimension")]]))
+      .toEqual(formats.map(([, z, text]) => [z, text]));
+  });
+
+  it("reads a number under a French locale tag as Excel shows it, without the « $ » SheetJS puts for the tag (9, 10)", async () => {
+    const tube = (id: number, values: Record<string, Cell> = {}) => row({
+      "Type_ligne": "Art", "ID": id, "Caractéristique": "Tube", "Matériau": "Inox", "Unité": "ml",
+      "F1_nom": "Fournisseur Atlas", "F1_ref": 8199, "Dimension": 40, "norme": 10242, ...values,
+    });
+    const formats = ["[$-40C]0", "[$-40C]00000", "[$-40C]General", "[$-40C]#,##0", "[$-40C]0\" mm\"", "[$€-40C]0", "0\\ [$€-40C]"];
+    const source = sheet([HEADERS, ...formats.map((_, index) => tube(1000 + index))]);
+    for (const [index, z] of formats.entries()) {
+      for (const label of ["ID", "F1_ref", "Dimension", "norme"]) source[XLSX.utils.encode_cell({ r: index + 1, c: HEADERS.indexOf(label) })].z = z;
+    }
+    const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
+    const skus = read.supplierReferenceOccurrences.map((entry) => entry.supplier_sku);
+    expect(read.articles.map((article, index) => [formats[index], article.reference, skus[index], article.dimensions, article.standard])).toEqual([
+      ["[$-40C]0", "1000", "8199", "40", "10242"],
+      ["[$-40C]00000", "01001", "08199", "40", "10242"],
+      ["[$-40C]General", "1002", "8199", "40", "10242"],
+      ["[$-40C]#,##0", "1003", "8199", "40", "10242"],
+      ["[$-40C]0\" mm\"", "1004 mm", "8199 mm", "40 mm", "10242 mm"],
+      // A currency the format names is part of what the cell shows: kept, as before.
+      ["[$€-40C]0", "€1005", "€8199", "€40", "€10242"],
+      ["0\\ [$€-40C]", "1006 €", "8199 €", "40 €", "10242 €"],
     ]);
   });
 

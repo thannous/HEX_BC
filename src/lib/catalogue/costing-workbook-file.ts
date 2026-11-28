@@ -1,5 +1,6 @@
 import {
   COSTING_WORKBOOK_SHEET,
+  HEADER_SEARCH_ROWS,
   inspectCostingWorkbookColumns,
   type CostingWorkbookColumnInspection,
 } from "@/lib/catalogue/costing-workbook";
@@ -26,8 +27,9 @@ import { workbookNumericReferenceText } from "@/lib/material-requests/workbook-m
  *
  * A number is sent as the number the cell holds. Where the reader takes it for text, it reads what the cell says:
  * a code keeps its leading zeros and every digit (never Excel's « 3.25061E+12 »), a size keeps the unit of its
- * format (« 40 mm »), never a thousands separator. The rows Excel hides and the columns past the 60th are read
- * here and nowhere else, so the file says which they are (`workbookFileHiddenRows`, `workbookFileUnreadColumns`).
+ * format (« 40 mm »), never a thousands separator nor the « $ » SheetJS shows for a locale tag. The rows Excel hides
+ * and the columns past the 60th are read here and nowhere else, so the file says which they are
+ * (`workbookFileHiddenRows`, `workbookFileUnreadColumns`).
  */
 
 export type CostingWorkbookRows = CostingWorkbookImportInput["rows"];
@@ -56,12 +58,10 @@ type FileCells = {
   raw: CostingWorkbookRows;
   display: DisplayCell[];
   hiddenRows: readonly number[];
-  /** The columns past the 60th that hold something, in sheet order, and what their first rows say (a header, maybe). */
+  /** The columns past the 60th that hold something, in sheet order, and what the rows searched for a header say there. */
   farColumns: readonly number[];
   farHeaders: ReadonlyMap<string, string>;
 };
-/** The reader looks for its header row among the first ten rows of the sheet: the far cells kept are those. */
-const FAR_HEADER_ROWS = 10;
 const fileCells = new WeakMap<CostingWorkbookRows, FileCells>();
 
 /** Free text of the designation, where a number is read with the unit its cell shows. */
@@ -159,6 +159,33 @@ const UNREADABLE_CELL = "#ERREUR";
 /** What Excel shows for a long number in a cell too narrow or in General format (« 3.25061E+12 »): digits are lost. */
 const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/i;
 
+/**
+ * A number format without what is no text of the number: the locale tags Excel writes for a French format
+ * (« [$-40C] », which SheetJS shows as « $ ») and, when `grouping` is dropped too, the commas that group thousands
+ * (« 1,200 mm » would be read 1,2 mm). Quoted or escaped text, a scaling comma (« 0, ») and a currency tag
+ * (« [$€-40C] ») are left as they are.
+ */
+function numberFormatWithout(format: string, grouping: boolean): string {
+  let kept = "";
+  for (let at = 0; at < format.length; at += 1) {
+    const character = format[at];
+    if (character === "\"" || character === "[") {
+      const closing = format.indexOf(character === "[" ? "]" : "\"", at + 1);
+      const end = closing < 0 ? format.length - 1 : closing;
+      const section = format.slice(at, end + 1);
+      if (character === "\"" || !/^\[\$-[^\]]*\]$/.test(section)) kept += section;
+      at = end;
+    } else if (character === "\\" || character === "_" || character === "*") {
+      // The next character is text (« \, »), a space of its width (« _) ») or a filler (« * »).
+      kept += format.slice(at, at + 2);
+      at += 1;
+    } else if (!(grouping && character === "," && /[#0?]/.test(format[at - 1] ?? "") && /[#0?]/.test(format[at + 1] ?? ""))) {
+      kept += character;
+    }
+  }
+  return kept;
+}
+
 const formatCount = (value: number) => value.toLocaleString("fr-FR");
 const formatMegabytes = (bytes: number) =>
   (bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -231,6 +258,7 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
   const errors: Array<{ r: number; c: number; text: string }> = [];
   const farColumns = new Set<number>();
   const farHeaders = new Map<string, string>();
+  const numberFormats = new Map<string, { code: string; label: string }>();
   for (const address of Object.keys(sheet)) {
     if (address.startsWith("!")) continue;
     const cell = sheet[address] as XlsxCell;
@@ -241,21 +269,36 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
     const { r, c } = xlsx.utils.decode_cell(address);
     if (c >= COSTING_WORKBOOK_MAX_CELLS) {
       farColumns.add(c);
-      if (r < FAR_HEADER_ROWS && holdsValue(cell)) farHeaders.set(workbookEditKey(r + 1, c), String(cell.v).trim());
+      if (r < HEADER_SEARCH_ROWS && holdsValue(cell)) farHeaders.set(workbookEditKey(r + 1, c), String(cell.v).trim());
       continue;
     }
     if (error !== null) errors.push({ r, c, text: error });
     if (cell.t === "n" && typeof cell.v === "number") {
       const raw = String(cell.v);
-      const shown = typeof cell.w === "string" ? cell.w.trim().slice(0, COSTING_WORKBOOK_MAX_TEXT) : "";
+      const value = cell.v;
+      const format = typeof cell.z === "string" ? cell.z : undefined;
+      let shows = format === undefined ? undefined : numberFormats.get(format);
+      if (format !== undefined && !shows) {
+        shows = { code: numberFormatWithout(format, false), label: numberFormatWithout(format, true) };
+        numberFormats.set(format, shows);
+      }
+      // What the cell shows: SheetJS's text, or the number under the format once a locale tag or a separator is out.
+      const shownAs = (wanted: string | undefined) => {
+        if (wanted === format) return typeof cell.w === "string" ? cell.w.trim().slice(0, COSTING_WORKBOOK_MAX_TEXT) : "";
+        try {
+          return String(xlsx.SSF.format(wanted ?? "General", value)).trim().slice(0, COSTING_WORKBOOK_MAX_TEXT);
+        } catch {
+          return "";
+        }
+      };
       // As a code: its digits, with the zeros of a zero-padded format and without the separators of a number format.
-      const code = workbookNumericReferenceText(cell.v, typeof cell.z === "string" ? cell.z : undefined, shown || undefined);
+      const code = workbookNumericReferenceText(value, shows?.code, shownAs(shows?.code) || undefined);
       if (code !== raw && !SCIENTIFIC.test(code)) display.push({ row: r + 1, column: c, text: code, kind: "reference" });
-      // As a size: what the cell shows when its format adds text to the number (« 40 mm », « DN 25 », « 1/2" »).
-      // Never with a format that groups thousands: its « 1,200 mm » would be read 1,2 mm.
-      const grouped = typeof cell.z === "string" && /[#0?],[#0?]/.test(cell.z);
-      if (shown !== raw && !grouped && !SCIENTIFIC.test(shown) && /[^\d\s.,+-]/.test(shown)) {
-        display.push({ row: r + 1, column: c, text: shown, kind: "label" });
+      // As a size: what the cell shows when its format adds text to the number (« 40 mm », « DN 25 », « 1/2" »),
+      // never with the separator of a format that groups thousands: « 1,200 mm » would be read 1,2 mm.
+      const label = shownAs(shows?.label);
+      if (label !== raw && !SCIENTIFIC.test(label) && /[^\d\s.,+-]/.test(label)) {
+        display.push({ row: r + 1, column: c, text: label, kind: "label" });
       }
     }
     if (url) display.push({ row: r + 1, column: c, text: url, kind: "url" });
