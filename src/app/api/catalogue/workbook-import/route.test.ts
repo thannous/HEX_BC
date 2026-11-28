@@ -57,6 +57,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     file does not give (« divers » by default, « tube » by a first word) instead of the one the office matches
  *     its family text to, or lose the price read from the file; a reference that starts with « DB_…__ » is taken
  *     for the article the catalogue holds under the rest of it.
+ * 20. (review) The costing workbook sent with its « Type_ligne » header renamed is read as a list: its notes and the
+ *     twins of an earlier import become drafts.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -554,6 +556,20 @@ describe("POST /api/catalogue/workbook-import", () => {
     });
     expect(drafts.get("PL-03")).toMatchObject({ unit: "ml", unit_price_cents: 104500, supply_type_id: null });
     expect(drafts.get("CV-01")).toMatchObject({ unit: "u", unit_price_cents: 2400, supply_type_id: null });
+  });
+
+  it("refuses the costing workbook without its « Type_ligne » header, and writes nothing (20)", async () => {
+    const fake = seed(ADMIN, "admin");
+    const renamed = SHEET.map((cells, index) => (index === 0 ? cells.map((cell) => (cell === "Type_ligne" ? "Type ligne" : cell)) : cells));
+
+    const answer = await importSheet(renamed, true);
+
+    expect(answer.status).toBe(422);
+    expect(answer.error).toMatchObject({
+      code: COSTING_WORKBOOK_FORMAT,
+      message: "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
+    });
+    expect(fake.writes).toEqual([]);
   });
 
   it("compares a list's references as they are written, without the earlier import's prefix (19)", async () => {

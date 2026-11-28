@@ -365,7 +365,23 @@ export function compareCostingWorkbookSupplierValues(
     .map(([key, pair]) => ({ ...pair, key, values: [...pair.values.values()] }));
 }
 
-type HeaderScan = { index: number; columns: Map<Column, number>; missing: Column[]; labels: number; contested: CostingWorkbookCompetingHeaders[] };
+type HeaderScan = {
+  index: number; columns: Map<Column, number>; missing: Column[]; labels: number; contested: CostingWorkbookCompetingHeaders[];
+  /** The row names the costing workbook's own headers (`namesCostingWorkbookHeaders`). */
+  shaped: boolean;
+};
+
+/**
+ * Headers of the costing workbook that the screen never writes at load, nor a list as it is: on the rows as they are
+ * sent, three of them or more say the costing workbook, whatever the screen renamed (« PR. FO », « Type FO »,
+ * « F1_nom » and « F1_ref » may be a list's usual headers read as their columns).
+ */
+const COSTING_SENT_HEADERS: readonly Column[] = ["Fiabilité (/10)", "F1_URL", "F2_nom", "F2_ref", "F2_URL", "F3_nom", "F3_ref", "F3_URL"];
+
+function namesCostingWorkbookHeaders(cells: readonly Cell[]): boolean {
+  const own = new Set(COSTING_SENT_HEADERS.map(headerKey));
+  return new Set(cells.map(headerKey).filter((key) => own.has(key))).size >= 3;
+}
 
 /** The columns a row names, by their exact name: accents, case and repeated spaces aside. */
 function namedColumns(cells: readonly Cell[]): { columns: Map<Column, number>; labels: number } {
@@ -387,7 +403,8 @@ function namedColumns(cells: readonly Cell[]): { columns: Map<Column, number>; l
 function headerColumns(cells: readonly Cell[], costing: boolean) {
   const { columns, labels } = namedColumns(cells);
   const contested: CostingWorkbookCompetingHeaders[] = [];
-  if (!costing && !columns.has("Type_ligne")) {
+  const shaped = namesCostingWorkbookHeaders(cells);
+  if (!costing && !shaped && !columns.has("Type_ligne")) {
     const names = costingWorkbookColumnNames();
     const named = new Set(columns.values());
     for (const [column, position] of [...columns]) {
@@ -401,7 +418,7 @@ function headerColumns(cells: readonly Cell[], costing: boolean) {
       columns.delete(column);
     }
   }
-  return { columns, labels, contested };
+  return { columns, labels, contested, shaped };
 }
 
 /** Whether a row of headers reads better than the best one so far: fewer required columns missing, then more
@@ -415,36 +432,39 @@ function betterHeader(row: { missing: number; named: number; labels: number }, b
 function scanHeader(rows: readonly Cell[][], costing = false): HeaderScan | null {
   let best: HeaderScan | null = null;
   for (let index = 0; index < Math.min(rows.length, HEADER_SEARCH_ROWS); index += 1) {
-    const { columns, labels, contested } = headerColumns(rows[index] ?? [], costing);
+    const { columns, labels, contested, shaped } = headerColumns(rows[index] ?? [], costing);
     const missing = REQUIRED.filter((column) => !columns.has(column));
-    if (missing.length === 0) return { index, columns, missing, labels, contested };
+    if (missing.length === 0) return { index, columns, missing, labels, contested, shaped };
     if (betterHeader(
       { missing: missing.length, named: columns.size + contested.length, labels },
       best && { missing: best.missing.length, named: best.columns.size + best.contested.length, labels: best.labels },
     )) {
-      best = { index, columns, missing, labels, contested };
+      best = { index, columns, missing, labels, contested, shaped };
     }
   }
   return best;
 }
 
-/** The costing workbook's own headers, which a list does not write as they are. */
-const COSTING_OWN_HEADERS: readonly Column[] = [
-  "Caractéristique", "Matériau", "PR. FO", "Type FO", "Type_ligne", "Fiabilité (/10)", "Précision", "norme",
+/**
+ * The costing workbook's own headers that an ordinary list never writes as they are. « Caractéristique »,
+ * « Matériau », « Précision » and « norme » are words a list may use for its own columns: they do not count.
+ */
+const COSTING_ONLY_HEADERS: readonly Column[] = [
+  "PR. FO", "Type FO", "Fiabilité (/10)", "Type_ligne",
   "F1_nom", "F1_ref", "F1_URL", "F2_nom", "F2_ref", "F2_URL", "F3_nom", "F3_ref", "F3_URL",
 ];
 
 /**
  * Whether a sheet, as the file holds it, has the shape of the costing workbook: it is its sheet (« All_data »), or
- * one of its first rows names three of the workbook's own headers or more (a list writes none of them). Such a sheet
+ * one of its first rows names two of the headers only the workbook writes or more (`COSTING_ONLY_HEADERS`). Such a sheet
  * is read in the workbook's layout only: while it does not name « Type_ligne », the screen asks the office to point
  * that column (`inspectCostingWorkbookColumns` with `costingShape`) instead of reading it as a list. The screen
  * alone knows the sheet's name and its headers before any correction; the server reads the layout from the rows.
  */
 export function hasCostingWorkbookShape(rows: readonly Cell[][], sheet?: string): boolean {
   if (sheet !== undefined && sheet.trim().toLocaleLowerCase("fr-FR") === COSTING_WORKBOOK_SHEET.toLocaleLowerCase("fr-FR")) return true;
-  const own = new Set(COSTING_OWN_HEADERS.map(headerKey));
-  return rows.slice(0, HEADER_SEARCH_ROWS).some((cells) => new Set(cells.map(headerKey).filter((key) => own.has(key))).size >= 3);
+  const own = new Set(COSTING_ONLY_HEADERS.map(headerKey));
+  return rows.slice(0, HEADER_SEARCH_ROWS).some((cells) => new Set(cells.map(headerKey).filter((key) => own.has(key))).size >= 2);
 }
 
 /** The sheet's layout, by its one signature: the costing workbook names a « Type_ligne » column. */
@@ -496,15 +516,27 @@ function missingColumnsRefusal(header: Pick<HeaderScan, "missing" | "contested">
  */
 export function costingWorkbookColumnsRefusal(inspection: CostingWorkbookColumnInspection, sheet: string): string | null {
   if (inspection.missingRequired.length === 0) return null;
-  const shape = inspection.missingRequired.includes("Type_ligne")
-    ? `L’onglet « ${sheet} » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. Indiquez-la dans « Colonnes du classeur ».`
-    : "";
+  const shape = inspection.missingRequired.includes("Type_ligne") ? costingWorkbookShapeMessage(sheet) : "";
   const others = inspection.missingRequired.filter((column) => column !== "Type_ligne");
   return [others.length > 0 ? missingColumnsRefusal({ missing: others, contested: inspection.contested }, sheet) : "", shape].filter(Boolean).join(" ");
 }
 
+/**
+ * A sheet of the costing workbook's shape without its « Type_ligne »: the screen's sentence names the sheet and the
+ * panel, the server's the header to send.
+ */
+export function costingWorkbookShapeMessage(sheet?: string): string {
+  return sheet === undefined
+    ? "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne »."
+    : `L’onglet « ${sheet} » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. Indiquez-la dans « Colonnes du classeur ».`;
+}
+
 function findHeader(rows: readonly Cell[][]): { index: number; columns: Map<Column, number> } {
   const header = scanHeader(rows);
+  // Read as a list, the costing workbook would import its notes and its earlier import's twins.
+  if (header?.shaped && !header.columns.has("Type_ligne")) {
+    throw new CostingWorkbookFormatError([costingWorkbookShapeMessage(), header.missing.length > 0 ? missingColumnsRefusal(header) : ""].filter(Boolean).join(" "));
+  }
   if (header && header.missing.length === 0) return header;
   throw new CostingWorkbookFormatError(missingColumnsRefusal(header));
 }
@@ -534,15 +566,25 @@ export function costingWorkbookPointingEdits(
   ];
 }
 
+/** First words of a price header: « Prix … », « Tarif … », « PU », « PA », « PV », « Px » (« P.A. » is « pa »). */
+const PRICE_LEADS = new Set(["prix", "tarif", "pu", "pa", "pv", "px"]);
+/** Words that name a price wherever they are. */
+const PRICE_WORDS = ["cout", "achat", "revient", "remise", "montant", "ttc", "public"];
+/** Words that name a price only beside one of PRICE_LEADS, « montant », « ht » or « ttc » (« Poids net » is no price). */
+const PRICE_QUALIFIERS = ["net", "total", "totale", "vente"];
+
 /**
- * Headers that read like another price than the one recognised: a net, a discount, an amount, a total, a sale or a
- * public price. Beside them a usual price header is not taken: the wrong one would become the reference price.
- * « Puissance » is no price.
+ * Headers that read like another price than the one recognised, word by word: a purchase, sale or net price, a cost,
+ * a discount, an amount, a total. Beside them a usual price header is not taken: the wrong one would become the
+ * reference price. « Pupitre », « Puissance », « Tarification », « Point de vente » are no price.
  */
 function priceLike(label: string): boolean {
-  const name = costingWorkbookHeaderName(label);
-  return /^(?:prix|tarif)/.test(name) || /^pu(?!iss)/.test(name) || foldWords(label).split(" ").includes("net")
-    || /remise|montant|total|ttc|vente|public/.test(name);
+  const words = foldWords(label).split(" ").filter(Boolean);
+  // « P.A. », « P.U. » are written letter by letter.
+  const lead = words[0] === "p" && words[1]?.length === 1 ? `p${words[1]}` : words[0] ?? "";
+  const priced = PRICE_LEADS.has(lead) || words.some((word) => ["montant", "ht", "ttc"].includes(word));
+  return PRICE_LEADS.has(lead) || words.some((word) => PRICE_WORDS.includes(word))
+    || (priced && words.some((word) => PRICE_QUALIFIERS.includes(word)));
 }
 
 export type CostingWorkbookRecognisedColumn = { column: Column; index: number; text: string };
@@ -642,10 +684,12 @@ export function inspectCostingWorkbookColumns(rows: readonly Cell[][], { costing
     };
   }
   const known = new Set(header.columns.values());
-  const typeMissing = costingShape && !header.columns.has("Type_ligne");
+  // The sheet's shape as the screen knows it, or the workbook's own headers on the rows themselves (as the server).
+  const shaped = costingShape || header.shaped;
+  const typeMissing = shaped && !header.columns.has("Type_ligne");
   return {
     headerRow: header.index + 1,
-    layout: costingShape ? "costing" : layoutOf(header.columns),
+    layout: shaped ? "costing" : layoutOf(header.columns),
     found: [...header.columns.entries()].map(([column, index]) => ({ column, index })).sort((left, right) => left.index - right.index),
     missingRequired: typeMissing ? [...header.missing, "Type_ligne"] : header.missing,
     missingOptional: OPTIONAL.filter((column) => !header.columns.has(column) && !(typeMissing && column === "Type_ligne")),

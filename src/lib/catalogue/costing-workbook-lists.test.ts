@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 
 import {
+  costingWorkbookColumnsRefusal,
   costingWorkbookCompetingHeadersMessage,
   costingWorkbookMissingColumnsMessage,
   costingWorkbookPointingEdits,
@@ -367,11 +368,13 @@ describe("the original workbook's shape, on a sheet whose « Type_ligne » heade
   });
 
   it("knows the shape by the sheet's name or by the original's own headers, never on a list", async () => {
-    // Another sheet name, the original's headers: three of its own headers or more.
+    // Another sheet name: two of the headers a list never writes (« PR. FO », « Type FO », « Fiabilité (/10) »,
+    // « Type_ligne », « F1_nom »…« F3_URL »).
     expect(hasCostingWorkbookShape(renamed("Type ligne"), "Tarif")).toBe(true);
-    expect(hasCostingWorkbookShape([["Liste"], ["ID", "Caractéristique", "Matériau", "PR. FO"]], "Tarif")).toBe(true);
-    // Two of its headers are not its shape: a list may write « Caractéristique » and « Matériau ».
-    expect(hasCostingWorkbookShape([["ID", "Caractéristique", "Matériau", "Prix"]], "Tarif")).toBe(false);
+    expect(hasCostingWorkbookShape([["Liste"], ["ID", "Caractéristique", "Matériau", "PR. FO", "Type FO"]], "Tarif")).toBe(true);
+    expect(hasCostingWorkbookShape([["ID", "Caractéristique", "Matériau", "PR. FO"]], "Tarif")).toBe(false);
+    // Headers a list may write as they are do not count: « Caractéristique », « Matériau », « Précision », « norme ».
+    expect(hasCostingWorkbookShape([["ID", "Caractéristique", "Matériau", "Précision", "norme", "Prix"]], "Tarif")).toBe(false);
     expect(hasCostingWorkbookShape([["Référence", "Désignation", "Caractéristique", "Prix"]], "Tarif")).toBe(false);
     expect(hasCostingWorkbookShape([["Référence", "Désignation"]], "ALL_DATA")).toBe(true);
     for (const file of [FILE_A, FILE_B, FILE_C]) expect(workbookFileCostingShape((await load(file())).rows)).toBe(false);
@@ -422,7 +425,8 @@ describe("a column a list names by its own header and by a usual one (9)", () =>
 describe("a price among other price-like headers (10)", () => {
   it.each([
     [["Réf", "Désignation", "Prix HT", "Prix net HT"], ["Prix HT", "Prix net HT"]],
-    [["Réf", "Désignation", "Prix", "Remise", "Net"], ["Prix", "Remise", "Net"]],
+    // « Net » alone says no price (« Poids net »): only « Remise » competes.
+    [["Réf", "Désignation", "Prix", "Remise", "Net"], ["Prix", "Remise"]],
     [["Réf", "Désignation", "Prix", "Prix de vente"], ["Prix", "Prix de vente"]],
     [["Réf", "Désignation", "PU HT", "Montant"], ["PU HT", "Montant"]],
   ])("reads no price from %j and says which headers compete", (headers, competing) => {
@@ -479,4 +483,68 @@ describe("corrections taken over when the same list is chosen again (12)", () =>
     const replay = reapplyWorkbookJournal(entries, await readCostingWorkbookFile(file()), prepare);
     expect(replay).toEqual({ edits: own, skipped: [] });
   });
+});
+
+describe("review round 2: the original's shape and price rivals", () => {
+  const list = (headers: Cell[]) => workbook({ Tarif: [headers, ["A1", "Tube cuivre", "Cuivre", "EN 1057", "12x1", 10]] });
+
+  it.each([
+    ["Référence", "Désignation", "Matériau", "Norme", "Précision", "Prix HT"],
+    ["RÉFÉRENCE", "DÉSIGNATION", "MATÉRIAU", "NORME", "PRÉCISION", "PRIX HT"],
+  ])("reads a list that writes « Matériau », « Norme » and « Précision » as a list: %j", async (...headers) => {
+    const { rows, recognised, read } = await load(list(headers));
+    expect(workbookFileCostingShape(rows)).toBe(false);
+    expect(recognised.columns.map(({ column }) => column)).toEqual(["ID", "Caractéristique", "PR. FO"]);
+    expect(read).toMatchObject({ layout: "list" });
+    expect(read.articles.map(({ reference, designation, unit_price_cents, material }) => [reference, designation, unit_price_cents, material]))
+      .toEqual([["A1", "Tube cuivre (12x1)", 1000, "Cuivre"]]);
+  });
+
+  it("keeps « CARACTERISTIQUE | MATERIAU | NORME » a list, its designation contested as in round 1", async () => {
+    const { rows, inspection } = await load(workbook({ Tarif: [["REFERENCE", "DESIGNATION", "CARACTERISTIQUE", "MATERIAU", "NORME", "PRIX"], ["A1", "Tube", "Ø 12", "Cu", "EN", 10]] }));
+    expect(workbookFileCostingShape(rows)).toBe(false);
+    expect(inspection).toMatchObject({ layout: "list", missingRequired: ["Caractéristique"] });
+    expect(inspection.contested.map(({ column }) => column)).toEqual(["Caractéristique"]);
+  });
+
+  it("blocks a cut-down original without « Type_ligne » with the same sentence", async () => {
+    const rows = await readCostingWorkbookFile(workbook({ Feuil1: [["ID", "Caractéristique", "Matériau", "PR. FO", "Type FO"], ["T.1", "Tube", "Cu", 5, "I4L"]] }));
+    expect(workbookFileCostingShape(rows)).toBe(true);
+    expect(costingWorkbookColumnsRefusal(inspectCostingWorkbookColumns(rows, { costingShape: true }), "Feuil1")).toBe(
+      "L’onglet « Feuil1 » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. Indiquez-la dans « Colonnes du classeur ».",
+    );
+  });
+
+  it("refuses on the server rows of the original without « Type_ligne », and still reads files b and c as sent", async () => {
+    const original = [
+      ["Fiabilité (/10)", "ID", "Matériau", "Caractéristique", "Unité", "PR. FO", "Type FO", "F1_nom", "F1_ref", "F1_URL", "F2_nom", "F2_ref", "Type ligne"],
+      [8, "Tub.1", "Inox", "Tube", "ml", 12.5, "I4L", "Atlas", "A-1", null, null, null, "Art"],
+      [null, "N.1", null, "À revoir", null, null, null, null, null, null, null, null, "Note"],
+    ];
+    expect(() => readCostingWorkbookRows(original)).toThrow(
+      "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
+    );
+    expect(inspectCostingWorkbookColumns(original)).toMatchObject({ layout: "costing", missingRequired: ["Type_ligne"] });
+    // The rows of files b and c as the screen sends them name « PR. FO », « Type FO », « F1_nom », « F1_ref »: still lists.
+    expect((await load(FILE_B())).read.layout).toBe("list");
+    expect((await load(FILE_C())).read.articles).toHaveLength(3);
+  });
+
+  it.each([
+    ["Prix HT", "PA HT"], ["Prix HT", "P.A."], ["Prix HT", "Px achat"], ["Prix HT", "Coût d’achat"], ["PU HT", "PV HT"],
+    ["Prix", "Coût unitaire"], ["Prix HT", "Px net"], ["Prix HT", "Prix de revient"],
+    ["Prix HT", "Prix net HT"], ["Prix HT", "Remise"], ["Prix HT", "Montant"], ["Prix HT", "Prix de vente"], ["Prix HT", "Prix TTC"], ["Prix HT", "Total HT"],
+  ])("reads no price from « %s » beside « %s »", (price, rival) => {
+    const result = recogniseCostingWorkbookColumns([["Référence", "Désignation", price, rival], ["A", "x", 100, 70]]);
+    expect(result.columns.map(({ column }) => column)).toEqual(["ID", "Caractéristique"]);
+    expect(result.undecided).toEqual([{ column: "PR. FO", headers: [{ index: 2, text: price }, { index: 3, text: rival }] }]);
+  });
+
+  it.each(["Poids net", "Hauteur totale", "Point de vente", "Coefficient de vente", "Pupitre", "Pulvérisateur", "Tarification", "Sous-total", "Puissance"])(
+    "reads the price beside « %s », which is no price", (other) => {
+      const result = recogniseCostingWorkbookColumns([["Référence", "Désignation", "Prix HT", other], ["A", "x", 100, 70]]);
+      expect(result.columns.find(({ column }) => column === "PR. FO")?.text).toBe("Prix HT");
+      expect(result.undecided).toEqual([]);
+    },
+  );
 });

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
+  COSTING_WORKBOOK_COLUMN_LABELS,
   inspectCostingWorkbookColumns,
   readCostingWorkbookRows,
   type CostingWorkbookArticle,
@@ -224,6 +225,8 @@ export function ArticlePreview({
     ? { ...duplicateSearch, found: duplicateSearch.found.filter(({ row, article }) => proposedRows.get(row) === article) } : null;
 
   const columnWarnings = missingColumnWarnings(inspection);
+  // A list's columns in plain words, the costing workbook's by their headers, as in « Colonnes du classeur ».
+  const columnName = (name: CostingWorkbookColumn) => (inspection.layout === "costing" ? name : COSTING_WORKBOOK_COLUMN_LABELS[name]);
   const differences = (report.catalogue_differences ?? []).flatMap((difference) => {
     const article = articleByRow.get(difference.row);
     return article ? [{ ...difference, article }] : [];
@@ -359,8 +362,8 @@ export function ArticlePreview({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
               {columnWarnings.length === 1
-                ? `Colonne « ${columnWarnings[0].column} » introuvable : ${columnWarnings[0].effect}.`
-                : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => name).join(", ")}) : l’import en tiendrait compte.`}
+                ? `Colonne « ${columnName(columnWarnings[0].column)} » introuvable : ${columnWarnings[0].effect}.`
+                : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l’import en tiendrait compte.`}
             </span>
             <Button variant="outline" size="sm" onClick={() => onReviewChange({ ...review, page: 0, view: "columns" })}>
               Voir les colonnes

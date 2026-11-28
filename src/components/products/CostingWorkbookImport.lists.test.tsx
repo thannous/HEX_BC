@@ -384,4 +384,20 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await waitFor(() => expect(sent.length).toBeGreaterThan(before));
     expect(sent.at(-1)?.rows.slice(0, 2)).toEqual([["ID", "Caractéristique", "PR. FO"], ["X-1", "Tube", "3,50"]]);
   });
+
+  it.each([["Prix HT", "PA HT"], ["Prix HT", "Coût d’achat"], ["PU HT", "PV HT"]])(
+    "reads no price from « %s » beside « %s », says which compete and that drafts would cost 0 € (review round 2)",
+    async (price, rival) => {
+      const user = userEvent.setup();
+      renderImport();
+      await user.upload(fileInput(), listFile("liste.xlsx", { Tarif: [["Référence", "Désignation", "Unité", price, rival], ["A", "Tube", "u", 100, 70]] }));
+      await showWorkbookPreview(user);
+      await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+      expect(screen.getByText(
+        `Plusieurs en-têtes peuvent être la colonne « Prix » dans l’onglet « Tarif » : « ${price} », « ${rival} ». Indiquez le bon dans « Colonnes du classeur ».`,
+      )).toBeVisible();
+      expect(screen.getByText("Colonne « Prix » introuvable : tous les articles seraient importés sans prix (0 €).")).toBeVisible();
+      expect(sent[0].rows[1]).toEqual(["A", "Tube", "u"]);
+    },
+  );
 });
