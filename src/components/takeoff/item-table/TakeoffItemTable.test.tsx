@@ -14,6 +14,7 @@ import {
   fixtureRemeasurePreview,
 } from "@/lib/takeoff/item-table.test-fixtures";
 import type { ItemTableResponse } from "@/lib/takeoff/item-table-contracts";
+import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 
 const readPayment = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readTakeoffPaymentOptionsAction: readPayment }));
@@ -131,6 +132,57 @@ describe("TakeoffItemTable, a journal's refusal", () => {
 });
 
 describe("TakeoffItemTable", () => {
+  it("writes both selects to the URL, resets the offset, and freezes that same filter", async () => {
+    searchParams = new URLSearchParams("posteOffset=50&tab=jobs");
+    client.fetchItemTable.mockImplementation(async (_project: string, address: ItemTableAddress) => fixtureItemTable({
+      items: [fixturePoste(0, "Lavabo", { referenceQuantity: 1 })],
+      readings: [fixtureReading(0, RDC, fixtureAnswer("measured", 3))],
+      filter: address.filter,
+    }));
+    const view = renderTable();
+    const section = await screen.findByRole("combobox", { name: "Section" });
+    expect(within(section).getByRole("option", { name: "Toutes" })).toBeInTheDocument();
+    expect(within(section).getByRole("option", { name: "Plomberie (1)" })).toBeInTheDocument();
+    fireEvent.change(section, { target: { value: "Plomberie" } });
+    expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie", { scroll: false });
+    searchParams = new URLSearchParams("posteSection=Plomberie&posteOffset=50&tab=jobs");
+    view.rerenderWith({});
+    const gap = screen.getByRole("combobox", { name: "Écart DPGF" });
+    expect(within(gap).getByRole("option", { name: "Tous" })).toBeInTheDocument();
+    expect(within(gap).getByRole("option", { name: "À vérifier (> 1 %)" })).toBeInTheDocument();
+    fireEvent.change(gap, { target: { value: "review" } });
+    expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie&posteGap=review", { scroll: false });
+    searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review&tab=jobs");
+    view.rerenderWith({});
+    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 1 résultat du filtre" }));
+    expect(client.fetchFrozenItemSelection).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { kind: "affaire" }, {
+      kind: "filter", filter: { sections: ["Plomberie"], gap: "review" },
+    });
+  });
+
+  it("shows a gap-specific empty state", async () => {
+    searchParams = new URLSearchParams("posteGap=review");
+    client.fetchItemTable.mockResolvedValue(table({ filter: { gap: "review" } }));
+    renderTable();
+    expect(await screen.findByText("Aucun écart à la DPGF à vérifier dans cette vue.")).toBeInTheDocument();
+  });
+
+  it("offers sections after opening an oversized gap search directly, without exposing the unfiltered rows", async () => {
+    searchParams = new URLSearchParams("posteGap=review");
+    const message = "Choisissez une section pour chercher les écarts.";
+    client.fetchItemTable.mockImplementation(async (_project: string, address: ItemTableAddress) => {
+      if (address.filter.gap) throw new TakeoffApiError(message, 422, null, "TAKEOFF_ITEM_SELECTION_TOO_LARGE");
+      return table();
+    });
+    renderTable();
+    const section = await screen.findByRole("combobox", { name: "Section" });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Postes du métré" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Gestes sur la sélection" })).toBeNull();
+    fireEvent.change(section, { target: { value: "Plomberie" } });
+    expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?posteSection=Plomberie&posteGap=review", { scroll: false });
+  });
+
   it("shows a reader every item with its state, its partial total and its coverage, without any gesture", async () => {
     client.fetchItemTable.mockResolvedValue(table({ canReview: false }));
     renderTable();

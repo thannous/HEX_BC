@@ -21,6 +21,8 @@ import {
   ITEM_HISTORY_LIMIT,
   itemHistoryResponseSchema,
   itemTableResponseSchema,
+  itemTableGapSchema,
+  itemTableSectionTitleSchema,
 } from "@/lib/takeoff/item-table-contracts";
 import { takeoffJobActionResponseSchema } from "@/lib/takeoff/job-response-contracts";
 import {
@@ -753,12 +755,15 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "plan", schema: z.string().max(200), description: "Portée d’un plan (son identité logique) ; sans valeur, toute l’affaire." },
       { name: "state", schema: z.enum(ITEM_AGGREGATE_STATES), description: "États à garder (répétable ou séparé par des virgules)." },
       { name: "family", schema: z.string().max(4000), description: "Chemins de sections à garder (répétable)." },
+      { name: "section", schema: z.array(itemTableSectionTitleSchema).max(50), description: "Titres des sections racines à garder (répétable). Intersectés avec family." },
+      { name: "gap", schema: itemTableGapSchema, description: "Ne garder que les écarts DPGF signalés à vérifier. Le seuil est strictement supérieur à 1 %." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },
       { name: "decision", schema: z.enum(ITEM_LINE_DECISIONS), description: "Décisions à garder (répétable)." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page." },
       { name: "limit", schema: z.number().int().refine((value) => (ITEM_TABLE_PAGE_SIZES as readonly number[]).includes(value)), description: "25, 50 (défaut) ou 100 postes par page." },
       { name: "focus", schema: uuidSchema, description: "Poste à montrer : la page qui le contient est rendue." },
     ],
+    extraErrors: [{ status: "422", description: "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts." }],
     success: [{ status: "200", description: "Une page du tableau des postes, ses filtres et ses plans.", schema: {
       schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: itemTableResponseSchema }), io: "output",
     } }],

@@ -461,6 +461,13 @@ l’affaire, ou un plan choisi dans le filtre « Plan » ; les filtres État, Fa
 Localisation et Décision s’ajoutent, et l’adresse de la page les garde avec le poste
 en vue. Une adresse choisit une vue, jamais un geste, un payeur ni un droit.
 
+Le filtre **Section** regroupe les postes par titre de leur section racine, avec
+le nombre de postes dans chaque section. Combiné à **Écart DPGF → À vérifier (> 1 %)**,
+il ne montre que les postes signalés pour cet écart. Si les autres filtres laissent
+plus de 1 000 postes à comparer, choisissez une section pour réduire le périmètre.
+Le détail ouvert depuis la ligne affiche la référence et l’écart avec la preuve du
+plan. Les filtres sont conservés au retour au tableau.
+
 **États.** « À mesurer » : aucun plan n’a été interrogé sur ce poste, par exemple un
 poste ajouté après le lancement. Un poste qu’aucune demande n’a posé à un plan n’est pas
 attendu sur ce plan : dans la portée de ce plan, le tableau ne le montre pas. « En lecture », « Lecture incomplète » et « Échec de

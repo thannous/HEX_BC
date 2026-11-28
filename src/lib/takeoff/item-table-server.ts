@@ -5,7 +5,7 @@ import { entryPlans, entryFacts } from "./item-entry-choice";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
-import { mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
+import { conflict, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { asFiniteNumber, asRecord } from "@/lib/value-guards";
@@ -58,9 +58,10 @@ import { describeTakeoffJobFailure } from "./visible-status";
  *
  * Statements for a page, whatever the length of the list: the session's tenant membership and the affaire (its access),
  * the list's revision, the facets, the operator's right, the page itself (twice for an address past the end: the first
- * page is read instead), the positive rows of the page's answers (one statement per 500 rows), the tenant's confidence
- * threshold (when the page holds an answer) and the authors' names (when a decision or an entry is shown): 9, plus one
- * per 500 positive rows beyond the first 500, plus one past the end. The session's user is read from Auth, not SQL.
+ * page is read instead), the positive rows and counted marks of the page's answers, the tenant's confidence threshold
+ * (when the page holds an answer) and the authors' names (when a decision or an entry is shown). Reads that pass IDs in
+ * the URL are chunked so the whole filtered set can be built safely. Root facets may also read the stored section paths.
+ * The DPGF gap filter builds a bounded set before paging because the gap is decided here.
  */
 
 type Client = SupabaseClient<Database>;
@@ -190,18 +191,16 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
 /** The positive rows the page's measured answers count (takeoff_items), read with the member's session. */
 async function contributionRows(client: Client, tenantId: string, ids: readonly string[]) {
   const rows = new Map<string, ItemContributionRow>();
-  for (let start = 0; start < ids.length; start += ROWS_PER_READ) {
-    const { data, error } = await client.from("takeoff_items")
-      .select("id, quantity, unit, is_verified, is_excluded, rules_stale, rule_results, confidence, evidence, source_page, metadata, quantity_entry_category")
-      .eq("tenant_id", tenantId).in("id", ids.slice(start, start + ROWS_PER_READ));
-    if (error) readFailure(error);
-    for (const row of data ?? []) {
-      rows.set(row.id, { id: row.id, quantity: Number(row.quantity), unit: row.unit, isVerified: row.is_verified === true,
-        isExcluded: row.is_excluded, rulesStale: row.rules_stale === true,
-        ruleResults: row.rule_results, confidence: row.confidence === null ? null : Number(row.confidence),
-        evidence: row.evidence, sourcePage: row.source_page, metadata: row.metadata,
-        quantityEntryCategory: row.quantity_entry_category });
-    }
+  const { data, error } = await selectInChunks(ids, (chunk) => client.from("takeoff_items")
+    .select("id, quantity, unit, is_verified, is_excluded, rules_stale, rule_results, confidence, evidence, source_page, metadata, quantity_entry_category")
+    .eq("tenant_id", tenantId).in("id", chunk));
+  if (error) readFailure(error);
+  for (const row of data) {
+    rows.set(row.id, { id: row.id, quantity: Number(row.quantity), unit: row.unit, isVerified: row.is_verified === true,
+      isExcluded: row.is_excluded, rulesStale: row.rules_stale === true,
+      ruleResults: row.rule_results, confidence: row.confidence === null ? null : Number(row.confidence),
+      evidence: row.evidence, sourcePage: row.source_page, metadata: row.metadata,
+      quantityEntryCategory: row.quantity_entry_category });
   }
   return rows;
 }
@@ -211,14 +210,10 @@ async function contributionRows(client: Client, tenantId: string, ids: readonly 
  * compares it (an answer without marks is at 0).
  */
 async function countMarksRevisions(client: Client, answerIds: readonly string[]) {
-  const revisions = new Map<string, number>();
-  for (let start = 0; start < answerIds.length; start += 500) {
-    const { data, error } = await client.from("takeoff_count_answer_states").select("answer_id, revision")
-      .in("answer_id", answerIds.slice(start, start + 500));
-    if (error) throw mapSupabaseError(error, "Impossible de lire les repères des postes.");
-    for (const row of data ?? []) revisions.set(row.answer_id, row.revision);
-  }
-  return revisions;
+  const { data, error } = await selectInChunks(answerIds, (ids) => client.from("takeoff_count_answer_states")
+    .select("answer_id, revision").in("answer_id", ids));
+  if (error) throw mapSupabaseError(error, "Impossible de lire les repères des postes.");
+  return new Map(data.map((row) => [row.answer_id, row.revision]));
 }
 
 async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<string, number>, answers: ReadonlyMap<string, TakeoffItemAnswer>,
@@ -266,14 +261,10 @@ function rawReadings(row: TableRow) {
  * read under the member's own rights: the public reason of a plan's analysis, never its code.
  */
 async function endedAttemptReasons(client: Client, tenantId: string, jobIds: readonly string[]) {
-  const reasons = new Map<string, string>();
-  for (let start = 0; start < jobIds.length; start += ROWS_PER_READ) {
-    const { data, error } = await client.from("takeoff_jobs").select("id, error_code")
-      .eq("tenant_id", tenantId).in("id", jobIds.slice(start, start + ROWS_PER_READ));
-    if (error) readFailure(error);
-    for (const row of data ?? []) reasons.set(row.id, describeTakeoffJobFailure(toPublicFailureCode(row.error_code, true)));
-  }
-  return reasons;
+  const { data, error } = await selectInChunks(jobIds, (ids) => client.from("takeoff_jobs").select("id, error_code")
+    .eq("tenant_id", tenantId).in("id", ids));
+  if (error) readFailure(error);
+  return new Map(data.map((row) => [row.id, describeTakeoffJobFailure(toPublicFailureCode(row.error_code, true))]));
 }
 
 /** A later reading asked of the plan than its current answer's: in flight, or ended without an answer. */
@@ -365,7 +356,7 @@ function emptyFacets(): ItemTableFacets {
   return {
     states: Object.fromEntries(ITEM_AGGREGATE_STATES.map((state) => [state, 0])) as ItemTableFacets["states"],
     decisions: Object.fromEntries(ITEM_LINE_DECISIONS.map((decision) => [decision, 0])) as ItemTableFacets["decisions"],
-    families: [], locations: [], plans: [],
+    families: [], sections: [], locations: [], plans: [],
   };
 }
 
@@ -397,7 +388,7 @@ async function readRows(access: AffaireAccess, input: { scope: ItemTableScope; f
     p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
     ...(input.scope.kind === "plan" ? { p_plan_logical_id: input.scope.planKey } : {}),
     ...(filter.states?.length ? { p_states: filter.states } : {}),
-    ...(filter.families?.length ? { p_families: filter.families } : {}),
+    ...(filter.families?.length || filter.sections?.length ? { p_families: filter.families ?? [] } : {}),
     ...(filter.locations?.length ? { p_locations: filter.locations } : {}),
     ...(filter.decisions?.length ? { p_decisions: filter.decisions } : {}),
     ...(input.itemIds ? { p_item_ids: [...input.itemIds] } : {}),
@@ -416,6 +407,101 @@ async function latestList(access: AffaireAccess) {
   return row ? { revisionId: row.id, revision: row.revision, itemCount: row.item_count } : null;
 }
 
+type ItemList = Awaited<ReturnType<typeof latestList>>;
+const FAMILY_SEPARATOR = " / ";
+
+/**
+ * A family with a separator can be a nested path or a literal root title. Index the structured paths of the
+ * immutable revision for those tables. Keep item IDs to disambiguate a family shared by two different roots.
+ */
+async function readFamilyRoots(access: AffaireAccess, list: ItemList, families: ItemTableFacets["families"]) {
+  const roots = new Map<string, Map<string, string[]>>();
+  if (!list || !families.some(({ value }) => value.includes(FAMILY_SEPARATOR))) return roots;
+  const client = access.context.supabase as unknown as Client;
+  for (let offset = 0; offset < list.itemCount; offset += ROWS_PER_READ) {
+    const { data, error } = await client.from("takeoff_list_revision_entries").select("item_id, sections")
+      .eq("revision_id", list.revisionId).order("position").range(offset, offset + ROWS_PER_READ - 1);
+    if (error) readFailure(error);
+    for (const { item_id, sections } of data ?? []) {
+      const path = sectionTitles(sections);
+      if (!path.length) continue;
+      const family = path.join(FAMILY_SEPARATOR);
+      const byRoot = roots.get(family) ?? new Map<string, string[]>();
+      const ids = byRoot.get(path[0]) ?? [];
+      ids.push(item_id);
+      byRoot.set(path[0], ids);
+      roots.set(family, byRoot);
+    }
+  }
+  return roots;
+}
+
+async function sectionFilter(access: AffaireAccess, scope: ItemTableScope, list: ItemList, facets: ItemTableFacets,
+  filter: ItemTableFilter, withCounts: boolean) {
+  const roots = await readFamilyRoots(access, list, facets.families);
+  const counts = new Map<string, number>();
+  const add = (root: string, count: number) => counts.set(root, (counts.get(root) ?? 0) + count);
+  const requested = new Set(filter.sections);
+  const requestedFamilies = new Set(filter.families);
+  const families: string[] = [];
+  const itemIds: string[] = [];
+  let restrictToIds = false;
+  const splitFamilies: string[] = [];
+  let splitCount = 0;
+  for (const { value, count } of facets.families) {
+    const byRoot = roots.get(value);
+    const titles = byRoot ? [...byRoot.keys()] : [value];
+    if (withCounts) {
+      if (!byRoot || titles.length === 1) add(titles[0], count);
+      else if (scope.kind === "affaire" || [...byRoot.values()].reduce((sum, ids) => sum + ids.length, 0) === count) {
+        for (const [root, ids] of byRoot) add(root, ids.length);
+      } else {
+        splitFamilies.push(value);
+        splitCount += count;
+      }
+    }
+    if (!requested.size || (requestedFamilies.size && !requestedFamilies.has(value))) continue;
+    const matches = titles.filter((title) => requested.has(title));
+    if (!matches.length) continue;
+    families.push(value);
+    if (matches.length < titles.length) restrictToIds = true;
+    if (byRoot) for (const title of matches) itemIds.push(...byRoot.get(title)!);
+  }
+  // Only a plan whose facet count cannot be split from the revision needs to read those ambiguous families again.
+  for (let offset = 0; offset < splitCount; offset += ROWS_PER_READ) {
+    const rows = await readRows(access, { scope, filter: { families: splitFamilies }, offset, limit: ROWS_PER_READ });
+    for (const row of rows) {
+      const [root] = sectionTitles(row.sections);
+      if (root !== undefined) add(root, 1);
+    }
+  }
+  facets.sections = [...counts].map(([value, count]) => ({ value, count }))
+    .sort((left, right) => left.value.localeCompare(right.value, "fr", { numeric: true }));
+  return {
+    filter: requested.size ? { ...filter, families } : filter,
+    itemIds: restrictToIds ? itemIds : undefined,
+    checkRevision: requested.size > 0,
+  };
+}
+
+async function checkSectionRevision(access: AffaireAccess, list: ItemList) {
+  if ((await latestList(access))?.revisionId !== list?.revisionId) {
+    throw conflict("La liste des postes a changé pendant sa lecture : rechargez la page.");
+  }
+}
+
+function assertItemReadBound(rows: readonly TableRow[], gap: ItemTableFilter["gap"]) {
+  if (Math.max(rows.length, rows[0]?.matching_items ?? 0) > ITEM_REVIEW_LIMITS.items) {
+    throw unprocessableEntity(gap === "review" ? "Choisissez une section pour chercher les écarts." : ITEM_SELECTION_TOO_LARGE,
+      undefined, "TAKEOFF_ITEM_SELECTION_TOO_LARGE");
+  }
+}
+
+function buildFilteredLines(rows: readonly ItemTableRow[], scope: ItemTableScope, plans: ItemTablePlan[], filter?: ItemTableFilter) {
+  const lines = buildItemLines(rows, { plans, scope });
+  return filter?.gap === "review" ? lines.filter((line) => line.gap?.requiresReview) : lines;
+}
+
 async function reviewerRight(access: AffaireAccess) {
   const { context, project } = access;
   const { data, error } = await createServiceRoleClient().rpc("takeoff_item_list_may_write", {
@@ -432,9 +518,9 @@ async function memberNames(client: Client, lines: readonly ItemTableLine[], extr
   ])])].filter(Boolean);
   const names: Record<string, string> = {};
   if (!people.length) return names;
-  const { data, error } = await client.from("profiles").select("id, full_name").in("id", people);
+  const { data, error } = await selectInChunks(people, (ids) => client.from("profiles").select("id, full_name").in("id", ids));
   if (error) throw mapSupabaseError(error, "Impossible de lire les auteurs des décisions sur les postes.");
-  for (const profile of data ?? []) if (profile.full_name?.trim()) names[profile.id] = profile.full_name.trim();
+  for (const profile of data) if (profile.full_name?.trim()) names[profile.id] = profile.full_name.trim();
   return names;
 }
 
@@ -459,11 +545,22 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false): Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [list, facets, canReview] = await Promise.all([latestList(access), readFacets(access, query.scope), reviewerRight(access)]);
-  let rows = list ? await readRows(access, { ...query, offset: query.offset, limit: query.limit }) : [];
+  const { filter, itemIds, checkRevision } = await sectionFilter(access, query.scope, list, facets, query.filter, true);
+  const byGap = filter.gap === "review";
+  const input = { ...query, filter, itemIds, ...(byGap && {
+    offset: 0, limit: ITEM_REVIEW_LIMITS.items + 1, focusItemId: null,
+  }) };
+  let rows = list ? await readRows(access, input) : [];
   // A page past the end (the filter shrank since the address was written) reads the first page.
-  if (list && !rows.length && query.offset > 0) rows = await readRows(access, { ...query, offset: 0, limit: query.limit });
+  if (list && !rows.length && input.offset > 0) rows = await readRows(access, { ...input, offset: 0 });
+  if (checkRevision) await checkSectionRevision(access, list);
+  if (byGap) assertItemReadBound(rows, filter.gap);
   const plans = plansOf(facets);
-  const lines = buildItemLines(await tableRows(access, rows, query.scope), { plans, scope: query.scope });
+  const matching = buildFilteredLines(await tableRows(access, rows, query.scope), query.scope, plans, filter);
+  const focusIndex = byGap && query.focusItemId ? matching.findIndex((line) => line.itemId === query.focusItemId) : -1;
+  const offset = byGap ? (focusIndex >= 0 ? Math.floor(focusIndex / query.limit) * query.limit
+    : query.offset < matching.length ? query.offset : 0) : rows[0]?.page_offset ?? 0;
+  const lines = byGap ? matching.slice(offset, offset + query.limit) : matching;
   const detailPlans = detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
     ? await readFirstMeasurePlans(access.context, access.project.id) : plans;
   return {
@@ -474,8 +571,8 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     filter: query.filter,
     plans: detailPlans,
     facets,
-    page: { lines, total: rows[0]?.matching_items ?? 0, offset: rows[0]?.page_offset ?? 0, limit: query.limit,
-      focusFound: rows[0]?.focus_found ?? false },
+    page: { lines, total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
+      focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
     names: await memberNames(access.context.supabase as unknown as Client, lines),
     observedAt: new Date().toISOString(),
   };
@@ -505,18 +602,28 @@ export async function freezeAffaireItemSelection(projectId: string, input: {
   selection: { kind: "filter"; filter: ItemTableFilter } | { kind: "items"; itemIds: string[] };
 }): Promise<ItemSelectionResponse> {
   const access = await requireAffaireAccess(projectId, "read");
+  let filter = input.selection.kind === "filter" ? input.selection.filter : undefined;
+  let itemIds = input.selection.kind === "items" ? input.selection.itemIds : undefined;
+  let list: ItemList = null;
+  let checkRevision = false;
+  if (filter?.sections?.length) {
+    const [current, facets] = await Promise.all([latestList(access), readFacets(access, input.scope)]);
+    list = current;
+    ({ filter, itemIds, checkRevision } = await sectionFilter(access, input.scope, list, facets, filter, false));
+  }
   const rows = await readRows(access, { scope: input.scope, offset: 0, limit: ITEM_REVIEW_LIMITS.items + 1,
-    ...(input.selection.kind === "filter" ? { filter: input.selection.filter } : { itemIds: input.selection.itemIds }) });
+    filter, itemIds });
+  if (checkRevision) await checkSectionRevision(access, list);
+  // The Data API can cap the page at 1,000 rows. Check SQL's count before building any line.
+  assertItemReadBound(rows, filter?.gap);
   try {
-    // The count SQL gives, never the rows returned: a page of the Data API holds 1 000 rows at most, so 1 001 items
-    // matching would arrive as 1 000. Above the bound the selection is refused before anything is built.
-    if (Math.max(rows.length, rows[0]?.matching_items ?? 0) > ITEM_REVIEW_LIMITS.items) throw new RangeError(ITEM_SELECTION_TOO_LARGE);
     const scopedRows = await tableRows(access, rows, input.scope);
-    const lines = buildItemLines(scopedRows, { plans: [], scope: input.scope });
+    const lines = buildFilteredLines(scopedRows, input.scope, [], filter);
     const frozen = freezeItemSelection(lines, input.selection.kind === "items" ? input.selection.itemIds : null);
     if (!input.entryPlans) return frozen;
     const totals = new Map(scopedRows.map(row => [row.item.id, input.scope.kind === "plan" ? row.wholeEntryFacts ?? null : row.entry]));
-    const names = await memberNames(access.context.supabase as unknown as Client, lines, [...totals.values()].flatMap(entry => entry ? [entry.actorId] : []));
+    const names = await memberNames(access.context.supabase as unknown as Client, lines,
+      lines.flatMap(({ itemId }) => totals.get(itemId)?.actorId ?? []));
     return { ...frozen, items: frozen.items.map((item, index) => ({
       ...item, entryPlans: entryPlans(lines[index], names), wholeEntry: entryFacts(totals.get(item.itemId) ?? null, names),
     })) };

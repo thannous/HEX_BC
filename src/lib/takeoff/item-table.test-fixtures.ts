@@ -110,7 +110,7 @@ export function fixtureItemTable(input: {
   const facets: ItemTableFacets = {
     states: { to_measure: 0, reading: 0, incomplete: 0, failed: 0, measured: 0, uncertain: 0, not_found: 0 },
     decisions: { pending: 0, accepted: 0, set_aside: 0, entered: 0, none: 0 },
-    families: [], locations: [], plans: plans.map(({ key, name }) => ({ key, name, count: rows.filter((row) =>
+    families: [], sections: [], locations: [], plans: plans.map(({ key, name }) => ({ key, name, count: rows.filter((row) =>
       row.readings.some((reading) => reading.planKey === key)).length })),
   };
   for (const row of rows) {
@@ -118,20 +118,26 @@ export function fixtureItemTable(input: {
     facets.decisions[row.decision] += 1;
   }
   const families = new Map<string, number>();
+  const sections = new Map<string, number>();
   for (const row of rows) if (row.item.sectionPath.length) {
     const family = row.item.sectionPath.join(" / ");
     families.set(family, (families.get(family) ?? 0) + 1);
+    const root = row.item.sectionPath[0];
+    sections.set(root, (sections.get(root) ?? 0) + 1);
   }
   facets.families = [...families].map(([value, count]) => ({ value, count }));
+  facets.sections = [...sections].map(([value, count]) => ({ value, count }));
   const filtered = rows.filter((row) => (!filter.states?.length || filter.states.includes(row.state))
     && (!filter.decisions?.length || filter.decisions.includes(row.decision))
-    && (!filter.families?.length || filter.families.includes(row.item.sectionPath.join(" / "))))
+    && (!filter.families?.length || filter.families.includes(row.item.sectionPath.join(" / ")))
+    && (!filter.sections?.length || filter.sections.includes(row.item.sectionPath[0])))
     .sort((left, right) => Number(right.decision === "pending") - Number(left.decision === "pending")
       || left.item.position - right.item.position);
   const limit = input.limit ?? 50;
-  const focus = input.focusItemId ? filtered.findIndex((row) => row.item.id === input.focusItemId) : -1;
+  const matching = buildItemLines(filtered, { plans, scope }).filter((line) => filter.gap !== "review" || line.gap?.requiresReview);
+  const focus = input.focusItemId ? matching.findIndex((line) => line.itemId === input.focusItemId) : -1;
   const offset = focus >= 0 ? Math.floor(focus / limit) * limit : input.offset ?? 0;
-  const lines = buildItemLines(filtered.slice(offset, offset + limit), { plans, scope });
+  const lines = matching.slice(offset, offset + limit);
   return {
     projectId: FIXTURE_ITEM_PROJECT,
     canReview: input.canReview ?? true,
@@ -141,7 +147,7 @@ export function fixtureItemTable(input: {
     filter,
     plans,
     facets,
-    page: { lines, total: filtered.length, offset, limit, focusFound: focus >= 0 },
+    page: { lines, total: matching.length, offset, limit, focusFound: focus >= 0 },
     names: { [FIXTURE_MEMBER]: "Léa Martin" },
     observedAt: "2026-11-22T09:00:00.000Z",
   };

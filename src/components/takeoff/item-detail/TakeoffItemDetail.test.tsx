@@ -32,7 +32,7 @@ import {
   COPY_RDC, DETAIL_ITEMS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, JOB_SCAN, MEMBER, MEMBER_NAME, PLAN_R1,
   PLAN_RDC, PLAN_SCAN, OUTSIDE_ITEM, basinLine, fixtureItemDetailReader, fixtureMeasureReview, notFoundLine, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
-import { fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
+import { fixtureAnswer, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
 
 const rendered: Array<{ url: string; page: number }> = [];
 const failing = new Set<string>();
@@ -154,6 +154,24 @@ afterEach(() => {
 });
 
 describe("TakeoffItemDetail, the states of an item", () => {
+  it.each([
+    { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u",
+      "Retenu : —", "Écart : +2 u (+200 %) · à vérifier"] },
+    { referenceQuantity: 3.01, dpgfReference: null, expected: ["Référence DPGF : 3,01 u", "Observé : 3 u",
+      "Retenu : —", "Écart : -0,01 u (-0,33 %)"] },
+    { referenceQuantity: null, dpgfReference: null, expected: ["Observé : 3 u"] },
+  ])("shows the state quantities in order with reference $referenceQuantity", async ({ referenceQuantity, dpgfReference, expected }) => {
+    const item = { ...DETAIL_ITEMS[0], referenceQuantity, dpgfReference, origin: "dpgf" as const };
+    const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
+      answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
+    open(address({}), { items: [item], readings: [reading] });
+    await settle();
+    const state = evidence().getByRole("heading", { name: "État" }).closest("section")!;
+    const values = [...state.querySelectorAll("p")].map((paragraph) => paragraph.textContent?.trim())
+      .filter((value) => /^(Référence DPGF|Observé|Retenu|Écart) :/.test(value ?? ""));
+    expect(values).toEqual(expected);
+  });
+
   it("opens a measured item on its first observation's page, with its evidence, its journal and its other plan", async () => {
     const { calls } = open(address({}));
     await settle();
