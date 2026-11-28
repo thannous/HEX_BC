@@ -361,13 +361,21 @@ function emptyFacets(): ItemTableFacets {
 }
 
 async function readFacets(access: AffaireAccess, scope: ItemTableScope): Promise<ItemTableFacets> {
-  const { data, error } = await (access.context.supabase as unknown as Client).rpc("count_takeoff_item_table", {
-    p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
-    ...(scope.kind === "plan" ? { p_plan_logical_id: scope.planKey } : {}),
-  });
-  if (error) readFailure(error);
+  // The Data API caps a page of rows: the facets are read in pages, in a stable order, so that an affaire with many
+  // families loses none of them (the section filter is built on this list).
+  const rows: FacetRow[] = [];
+  for (let offset = 0; ; offset += ROWS_PER_READ) {
+    const { data, error } = await (access.context.supabase as unknown as Client).rpc("count_takeoff_item_table", {
+      p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
+      ...(scope.kind === "plan" ? { p_plan_logical_id: scope.planKey } : {}),
+    }).order("facet").order("value").range(offset, offset + ROWS_PER_READ - 1);
+    if (error) readFailure(error);
+    const page = (data ?? []) as FacetRow[];
+    rows.push(...page);
+    if (page.length < ROWS_PER_READ) break;
+  }
   const facets = emptyFacets();
-  for (const row of (data ?? []) as FacetRow[]) {
+  for (const row of rows) {
     if (row.facet === "state" && isState(row.value)) facets.states[row.value] = row.items;
     else if (row.facet === "decision" && isDecision(row.value)) facets.decisions[row.value] = row.items;
     else if (row.facet === "family") facets.families.push({ value: row.value, count: row.items });

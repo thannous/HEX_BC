@@ -109,6 +109,18 @@ function memberClient() {
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: result(), error: null }).then(resolve);
     return builder;
   };
+  // The facets are read in pages: order, then a range, as the Data API serves them.
+  const paged = (rows: unknown[]) => {
+    let range: [number, number] | null = null;
+    const builder = {
+      order: () => builder,
+      range: (from: number, to: number) => { range = [from, to]; return builder; },
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+        data: range ? rows.slice(range[0], range[1] + 1) : rows, error: null,
+      }).then(resolve),
+    };
+    return builder;
+  };
   const rpc = (name: string, args: Record<string, unknown>) => {
     calls.push({ name, args });
     if (name === "can_access_takeoff_project") return Promise.resolve({ data: visiblePlanFiles === null, error: null });
@@ -131,11 +143,11 @@ function memberClient() {
       if (sectionRows) {
         const families = new Map<string, number>();
         for (const row of tableRows) families.set(String(row.family), (families.get(String(row.family)) ?? 0) + 1);
-        return Promise.resolve({ data: [...families].map(([value, items]) => ({ facet: "family", value, items })), error: null });
+        return paged([...families].map(([value, items]) => ({ facet: "family", value, items })));
       }
-      return Promise.resolve({ data: [{ facet: "state", value: "measured", label: null, items: 1 },
+      return paged([{ facet: "state", value: "measured", label: null, items: 1 },
         { facet: "plan", value: PLAN, label: "Plan RDC", items: 2 }, { facet: "family", value: "Plomberie", label: null, items: 2 },
-        { facet: "location", value: "A|RDC", label: "A · RDC", items: 2 }], error: null });
+        { facet: "location", value: "A|RDC", label: "A · RDC", items: 2 }]);
     }
     throw new Error(`Unexpected call of ${name}.`);
   };
@@ -183,6 +195,19 @@ function seedGapRows() {
 }
 
 describe("readAffaireItemTable", () => {
+  it("reads every page of the facets so that a section keeps all its families", async () => {
+    const row = (index: number) => tableRow(index, {
+      sections: [{ title: "Plomberie" }, { title: `Local ${index}` }], family: `Plomberie / Local ${index}`,
+    });
+    sectionRows = Array.from({ length: 501 }, (_, index) => row(index));
+    tableRows = sectionRows;
+    takeoffRows = [];
+    const result = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { sections: ["Plomberie"] }, limit: 25 });
+    expect(calls.filter(({ name }) => name === "count_takeoff_item_table")).toHaveLength(2);
+    expect(result.facets.families).toHaveLength(501);
+    expect(result.facets.sections).toEqual([{ value: "Plomberie", count: 501 }]);
+    expect(result.page.total).toBe(501);
+  });
   it("pages exactly the highlighted gap lines and locates focus in the filtered order", async () => {
     seedGapRows();
     const full = await readAffaireItemTable(PROJECT, affaireQuery);

@@ -153,23 +153,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The quantities the « État » section says, in the order shown. */
+function stateQuantities() {
+  const state = evidence().getByRole("heading", { name: "État" }).closest("section")!;
+  return [...state.querySelectorAll("p")].map((paragraph) => paragraph.textContent?.trim())
+    .filter((value) => /^(Référence DPGF|Observé|Retenu|Écart) :/.test(value ?? ""));
+}
+
 describe("TakeoffItemDetail, the states of an item", () => {
   it.each([
     { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u",
       "Retenu : —", "Écart : +2 u (+200 %) · à vérifier"] },
     { referenceQuantity: 3.01, dpgfReference: null, expected: ["Référence DPGF : 3,01 u", "Observé : 3 u",
       "Retenu : —", "Écart : -0,01 u (-0,33 %)"] },
-    { referenceQuantity: null, dpgfReference: null, expected: ["Observé : 3 u"] },
+    { referenceQuantity: null, dpgfReference: null, expected: ["Observé : 3 u", "Retenu : —"] },
   ])("shows the state quantities in order with reference $referenceQuantity", async ({ referenceQuantity, dpgfReference, expected }) => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity, dpgfReference, origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
       answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
+    // The measure's review agrees with the reading shown: the item's decision, hence what is retained, may be said.
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
+      ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
     open(address({}), { items: [item], readings: [reading] });
     await settle();
-    const state = evidence().getByRole("heading", { name: "État" }).closest("section")!;
-    const values = [...state.querySelectorAll("p")].map((paragraph) => paragraph.textContent?.trim())
-      .filter((value) => /^(Référence DPGF|Observé|Retenu|Écart) :/.test(value ?? ""));
-    expect(values).toEqual(expected);
+    expect(stateQuantities()).toEqual(expected);
+  });
+
+  it("does not say what is retained while the measure's review could not be read", async () => {
+    const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
+    const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
+      answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
+      ? new Response(JSON.stringify({ ok: false, error: { message: "Lecture impossible." } }), { status: 500 }) : others(input)));
+    open(address({}), { items: [item], readings: [reading] });
+    await settle();
+    expect(stateQuantities()).toEqual(["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u", "Écart : +2 u (+200 %) · à vérifier"]);
   });
 
   it("opens a measured item on its first observation's page, with its evidence, its journal and its other plan", async () => {
