@@ -39,8 +39,9 @@ const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" })
 const preferencesKey = "mergeone:workbook-preview-columns:v1";
 const defaultPreferences: WorkbookColumnPreferences = { visibility: new Map(), order: [] };
 
-function readColumnPreferences(key: string): WorkbookColumnPreferences {
-  if (typeof window === "undefined") return defaultPreferences;
+/** The member's saved display of the preview, or null when none was ever saved in this browser. */
+function readColumnPreferences(key: string): WorkbookColumnPreferences | null {
+  if (typeof window === "undefined") return null;
   try {
     const saved = JSON.parse(window.localStorage.getItem(key) ?? "null");
     if (Array.isArray(saved?.visibility) && Array.isArray(saved?.order)) {
@@ -53,7 +54,7 @@ function readColumnPreferences(key: string): WorkbookColumnPreferences {
   } catch {
     // The preview remains usable when browser storage is unavailable.
   }
-  return defaultPreferences;
+  return null;
 }
 
 export type WorkbookCategory = "material" | "unit" | "supplyType";
@@ -75,7 +76,9 @@ export function useWorkbookColumnPreferences(profileId: string | undefined) {
   const key = `${preferencesKey}:${profileId ?? "guest"}`;
   const saved = useMemo(() => readColumnPreferences(key), [key]);
   const [session, setSession] = useState<{ key: string; preferences: WorkbookColumnPreferences } | null>(null);
-  const preferences = session?.key === key ? session.preferences : saved;
+  const preferences = session?.key === key ? session.preferences : saved ?? defaultPreferences;
+  /** A display was chosen here or saved earlier: a new workbook goes straight to its preview. */
+  const chosen = session?.key === key || saved !== null;
   function update(next: WorkbookColumnPreferences) {
     setSession({ key, preferences: next });
     try {
@@ -87,7 +90,7 @@ export function useWorkbookColumnPreferences(profileId: string | undefined) {
       // The current view remains available in this preview.
     }
   }
-  return [preferences, update] as const;
+  return [preferences, update, chosen] as const;
 }
 
 function useWorkbookColumnLayout(
@@ -319,6 +322,10 @@ function WorkbookColumnChoices({ view, allowEmpty = false, onChange }: Readonly<
   );
 }
 
+/**
+ * Offered on a first workbook, before any display was chosen. Display only: closing it keeps the default display
+ * and still shows the preview of the file read, with its header mappings.
+ */
 export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, preferences, onCancel, onConfirm }: Readonly<{
   fileName: string;
   rows: CostingWorkbookRows;
@@ -335,7 +342,8 @@ export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, prefer
         <DialogHeader>
           <DialogTitle>Colonnes à afficher</DialogTitle>
           <DialogDescription>
-            Choisissez les colonnes et leur ordre dans l’aperçu des articles.
+            Toutes les colonnes reconnues sont importées : ce choix ne change que l’affichage de l’aperçu.
+            Vous pourrez le modifier ensuite.
             <span className="mt-1 block wrap-anywhere font-medium">{fileName}</span>
           </DialogDescription>
         </DialogHeader>
@@ -348,7 +356,7 @@ export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, prefer
         <WorkbookColumnChoices view={view} allowEmpty />
         <DialogFooter>
           <Button variant="ghost" className="sm:mr-auto" onClick={view.reset}>Rétablir</Button>
-          <Button variant="outline" onClick={onCancel}>Annuler</Button>
+          <Button variant="outline" onClick={onCancel}>Garder l’affichage par défaut</Button>
           <Button disabled={view.visibleColumns.length === 0} onClick={() => onConfirm(draft)}>Afficher l’aperçu</Button>
         </DialogFooter>
       </DialogContent>

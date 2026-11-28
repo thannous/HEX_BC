@@ -58,6 +58,8 @@ export class CostingWorkbookFileError extends Error {
 type XlsxCell = { t?: string; v?: unknown; w?: unknown; z?: unknown; f?: unknown; F?: unknown; l?: { Target?: string } };
 
 export const COSTING_WORKBOOK_MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** What the office can do about a sheet too heavy to be sent. */
+export const COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT = "Supprimez les colonnes inutiles de l’onglet ou découpez-le en plusieurs fichiers.";
 
 type DisplayCell = { row: number; column: number; text: string; kind: "reference" | "label" | "url" };
 /** A column past the last one read; `expected` when its header names a column the reader misses among the first 60. */
@@ -491,7 +493,7 @@ export function costingWorkbookImportBody(
   const size = new TextEncoder().encode(body).length;
   if (size > COSTING_WORKBOOK_MAX_BODY_BYTES) {
     throw new CostingWorkbookFileError(
-      `L’onglet « ${sheet} » est trop lourd pour être envoyé (${formatMegabytes(size)} Mo, ${formatMegabytes(COSTING_WORKBOOK_MAX_BODY_BYTES)} Mo au plus).`,
+      `L’onglet « ${sheet} » est trop lourd pour être envoyé (${formatMegabytes(size)} Mo, ${formatMegabytes(COSTING_WORKBOOK_MAX_BODY_BYTES)} Mo au plus). ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`,
     );
   }
   return body;

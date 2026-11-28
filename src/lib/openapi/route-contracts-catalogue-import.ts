@@ -95,7 +95,7 @@ export const catalogueImportContracts: RouteContract[] = [
     path: "/api/catalogue/supplier-references",
     summary: "Vérifier des références fournisseur ensemble",
     description:
-      "Valide (elles servent alors aux achats telles qu’importées) ou retire les références nommées, ou toutes celles à vérifier que le filtre désigne. Ce que l’appelant ne peut pas vérifier (article d’un autre pour un ingénieur sans la base partagée, article ou fournisseur archivé) est laissé en attente et compté dans skipped. Réservé aux administrateurs et aux ingénieurs.",
+      "Valide (elles servent alors aux achats telles qu’importées) ou retire les références nommées, ou toutes celles à vérifier que le filtre désigne. Ce que l’appelant ne peut pas vérifier (article d’un autre pour un ingénieur sans la base partagée, article ou fournisseur archivé) est laissé en attente et compté dans skipped. Un refus survenu après un premier lot laisse écrit ce qui l’est : CATALOGUE_BULK_INCOMPLETE, avec details.committed (le compte écrit) et details.cause (le code du refus qui a arrêté la suite). Réservé aux administrateurs et aux ingénieurs.",
     tags: ["Catalogue"],
     body: { schema: reviewReferencesSchema, description: "Action et références nommées, ou filtre accompagné du nombre confirmé et de l’empreinte de sélection renvoyée par la liste." },
     extraErrors: [{ status: "409", description: "L’empreinte est absente ou la sélection a changé depuis sa lecture. Actualisez la liste." }],
@@ -106,10 +106,10 @@ export const catalogueImportContracts: RouteContract[] = [
     path: "/api/products/bulk",
     summary: "Valider des brouillons ou donner un type de fourniture à plusieurs articles",
     description:
-      "validate : valide les brouillons complets parmi les articles nommés ou ceux d’un import (réservé aux administrateurs) ; un brouillon incomplet reste un brouillon et est compté. Les brouillons d’un import ne sont pas validés ensemble pendant son annulation (409, CATALOGUE_IMPORT_UNDO_IN_PROGRESS) ; ce qu’un import annulé a gardé reste validable. assign-supply-type : donne un type de fourniture de l’entreprise aux articles nommés que l’appelant peut modifier.",
+      "validate : valide les brouillons complets parmi les articles nommés ou ceux d’un import (réservé aux administrateurs) ; un brouillon incomplet reste un brouillon et est compté. Les brouillons d’un import ne sont pas validés ensemble pendant son annulation (409, CATALOGUE_IMPORT_UNDO_IN_PROGRESS) ; ce qu’un import annulé a gardé reste validable. Un refus survenu après un premier lot d’articles laisse écrit ce qui l’est : CATALOGUE_BULK_INCOMPLETE, avec details.committed (le compte écrit) et details.cause (le code du refus qui a arrêté la suite, CATALOGUE_IMPORT_UNDO_IN_PROGRESS quand l’annulation de l’import a commencé entre deux lots). assign-supply-type : donne un type de fourniture de l’entreprise aux articles nommés que l’appelant peut modifier.",
     tags: ["Catalogue"],
     body: { schema: bulkProductsSchema, description: "Action sur plusieurs articles." },
-    extraErrors: [{ status: "409", description: "L’annulation de l’import nommé est en cours (CATALOGUE_IMPORT_UNDO_IN_PROGRESS). Terminez-la avant de valider ses brouillons." }],
+    extraErrors: [{ status: "409", description: "Conflit métier ou de concurrence ; notamment, l’annulation de l’import nommé est en cours (CATALOGUE_IMPORT_UNDO_IN_PROGRESS) : terminez-la avant de valider ses brouillons." }],
   },
   {
     id: "list-catalogue-import-batches",

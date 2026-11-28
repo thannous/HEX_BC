@@ -146,6 +146,8 @@ async function openSupplierReferences(user: ReturnType<typeof userEvent.setup>) 
 
 describe("CostingWorkbookImport, proposals", () => {
   beforeEach(() => {
+    // No saved display of the preview: each workbook opens the columns dialog first.
+    window.localStorage.clear();
     sent.length = 0;
     answers.articles = () => ok(articleReport());
     answers.suppliers = () => ok(supplierReport());
@@ -329,9 +331,9 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Familles" }));
     const groups = within(screen.getByRole("table", { name: "Brouillons à classer par type" }));
-    expect(groups.getByLabelText("Coquille porteuse")).toHaveDisplayValue("Celle de son code");
+    expect(groups.getByLabelText("Coquille porteuse")).toHaveDisplayValue("Famille du code du classeur");
 
-    await user.click(screen.getByRole("button", { name: "Proposer des types" }));
+    await user.click(screen.getByRole("button", { name: "Proposer des familles" }));
     await waitFor(() => expect(suggestions()).toEqual([{
       task: "supply_types",
       groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse — Kooltherm"], count: 1 }],
@@ -396,7 +398,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
     await user.click(screen.getByRole("button", { name: "Changer de fichier Excel" }));
     await user.upload(screen.getByLabelText("Fichier Excel"), workbook([HEADERS, ["AUTRE-20", ...SHEET_ROWS[1].slice(1)], SHEET_ROWS[2]]));
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(signal?.aborted).toBe(true));
     await act(async () => finish(await ok({
       task: "articles", provider: null, model: null, status: "deterministic", message: "",
@@ -531,5 +533,37 @@ describe("CostingWorkbookImport, proposals", () => {
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
     expect(supplierPreviews()[1].body?.rows?.[1]?.[7]).toBeNull();
     expect(supplierPreviews()[1].body?.rows?.[2]?.[7]).toBe("P-25");
+  });
+
+  it("still says the flagged duplicates once a correction drops the search (lot 4a, B2)", async () => {
+    const user = userEvent.setup();
+    answers.suggest = (body) => ({
+      task: "articles", provider: null, model: null, status: "deterministic", message: "",
+      items: (body.lines as Array<{ key: string }>).map(({ key }) => ({
+        key,
+        candidates: [{
+          product_id: CATALOGUE_TUBE, reference: `CAT-${key}`, designation: "Article fictif du catalogue", score: 82,
+          reasons: ["même type d’article"], warnings: [],
+        }],
+        suggestion: null,
+      })),
+    });
+    await openImport(user);
+    await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
+    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    const duplicates = within(await screen.findByRole("list", { name: "Doublons possibles" }));
+
+    // « C'est cet article » is a correction: the search no longer holds, the other flagged draft is still one.
+    answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
+    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-2" }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
+    expect(await screen.findByText("Des doublons signalés restent à examiner. Relancez la recherche après les corrections.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possibles1 signalé");
+
+    await user.click(screen.getByRole("button", { name: "Importer 1 article en brouillon" }));
+    const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toContain("Doublons possibles : 1 signalé, recherche à relancer");
+    expect(recap.queryByText("Doublons possibles : non cherchés")).not.toBeInTheDocument();
   });
 });

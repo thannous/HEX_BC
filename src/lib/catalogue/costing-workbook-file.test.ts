@@ -395,7 +395,7 @@ describe("readCostingWorkbookFile", () => {
     expect(new TextEncoder().encode(JSON.stringify({ rows: heavy })).length).toBeGreaterThan(COSTING_WORKBOOK_MAX_BODY_BYTES);
     expect(() => costingWorkbookImportBody(heavy, false)).toThrow(CostingWorkbookFileError);
     expect(() => costingWorkbookImportBody(heavy, false)).toThrow(
-      /^L’onglet « All_data » est trop lourd pour être envoyé \(4,6 Mo, 4 Mo au plus\)\.$/,
+      /^L’onglet « All_data » est trop lourd pour être envoyé \(4,6 Mo, 4 Mo au plus\)\. Supprimez les colonnes inutiles de l’onglet ou découpez-le en plusieurs fichiers\.$/,
     );
   });
 

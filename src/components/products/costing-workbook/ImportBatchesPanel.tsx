@@ -44,6 +44,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
   const [olderError, setOlderError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const listRequest = useRef<AbortController | null>(null);
   const loadedPages = useRef(1);
@@ -64,9 +65,13 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
       loadedPages.current = pages;
       setPage(latest);
       setOlderError(null);
+      setLoadError(null);
     }
     void refresh()
-      .catch(() => { /* Keep the last successful list if its refresh fails. */ })
+      // The last list read stays on screen; the failure is said with a way to read it again.
+      .catch((failure: unknown) => {
+        if (!abort.signal.aborted) setLoadError(catalogueErrorMessage(failure, "Les imports récents n’ont pas pu être chargés."));
+      })
       .finally(() => {
         if (listRequest.current === abort) listRequest.current = null;
       });
@@ -127,6 +132,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
         ? "Les brouillons de cet import que personne n’a validés ni utilisés sont supprimés, avec leurs références à vérifier. Les articles validés sont conservés."
         : "Les références de cet import encore à vérifier sont supprimées. Celles déjà vérifiées sont conservées.",
       confirmLabel: "Annuler l’import",
+      cancelLabel: "Garder l’import",
       tone: "danger",
     });
     if (!confirmed) return;
@@ -138,12 +144,23 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
     }, "Cet import n’a pas pu être annulé.");
   }
 
-  if (!page?.items.length) return null;
+  if (!page?.items.length && !loadError) return null;
 
   return (
     <section aria-labelledby="costing-workbook-batches-title" className="mt-6 space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
       <h2 id="costing-workbook-batches-title" className="typo-h3">Imports récents</h2>
+      {loadError ? (
+        <Alert variant="danger">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span>{loadError}</span>
+            <Button variant="outline" size="sm" disabled={working !== null} onClick={() => setReload((value) => value + 1)}>
+              Réessayer
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
       {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
+      {page?.items.length ? (
       <ul aria-label="Imports récents" className="divide-y divide-border">
         {page.items.map((batch) => {
           const articles = batch.kind === "workbook_articles";
@@ -198,8 +215,9 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
           );
         })}
       </ul>
+      ) : null}
       {olderError ? <Alert variant="danger">{olderError}</Alert> : null}
-      {page.next_cursor ? (
+      {page?.next_cursor ? (
         <Button variant="outline" size="sm" loading={loadingOlder} disabled={working !== null} onClick={() => void loadOlder()}>
           Afficher les imports plus anciens
         </Button>

@@ -26,12 +26,17 @@ export function reviewPageLength(total: number, pageSize: ReviewPageSize): numbe
 
 export const formatCount = (value: number) => value.toLocaleString("fr-FR");
 
+/** Corrections, excluded rows and families chosen live in the page only: said wherever they are shown. */
+export const PAGE_ONLY_WORK = "Les corrections, lignes écartées et familles choisies ne sont gardées que tant que cette page reste ouverte. "
+  + "Exportez les corrections avant de la quitter.";
+
 export function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many;
 }
 
 export type WorkbookReview = { page: number; view: string; search: string; filter?: string };
-export type ReviewChoice = { id: string; label: string; count: number; tone?: "warning" };
+/** `count` absent: the view has not been computed yet, and `pending` says why (« non cherchés »). */
+export type ReviewChoice = { id: string; label: string; count?: number; pending?: string; tone?: "warning" };
 
 /**
  * What a preview may do to the sheet the screen holds: read a cell, correct cells (the preview is then computed
@@ -71,7 +76,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
         <aside aria-label="Vues de l’aperçu" className="min-w-0 space-y-2 rounded-lg border border-border bg-surface-subtle p-2">
           {visibleGroups.map((group, index) => (
             <div key={group[0].id} className={index > 0 ? "grid gap-1 border-t border-border pt-2" : "grid gap-1"}>
-              {group.map(({ id, label, count, tone }) => (
+              {group.map(({ id, label, count, pending, tone }) => (
                 <Button
                   key={id}
                   type="button"
@@ -86,9 +91,9 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
                   <span
                     id={`${menuId}-${id}`}
                     aria-hidden="true"
-                    className={`shrink-0 text-xs tabular-nums ${tone === "warning" && count > 0 ? "font-semibold text-warning" : "text-muted-foreground"}`}
+                    className={`shrink-0 text-xs tabular-nums ${tone === "warning" && count ? "font-semibold text-warning" : "text-muted-foreground"}`}
                   >
-                    {formatCount(count)}
+                    {count === undefined ? pending : formatCount(count)}
                   </span>
                 </Button>
               ))}

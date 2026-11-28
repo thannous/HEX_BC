@@ -166,8 +166,17 @@ async function openSupplierReferences(user: ReturnType<typeof userEvent.setup>) 
   await waitFor(() => expect(supplierPreviews()).toHaveLength(1));
 }
 
+
+/** The main import opens its recap: it is sent from the recap's button, which bears the same words. */
+async function confirmImport(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name }));
+  const recap = await screen.findByRole("alertdialog");
+  await user.click(within(recap).getByRole("button", { name }));
+}
 describe("CostingWorkbookImport, corrections in the screen", () => {
   beforeEach(() => {
+    // No saved display of the preview: each workbook opens the columns dialog first.
+    window.localStorage.clear();
     sent.length = 0;
     answers.articles = () => respond(200, { ok: true, data: articleReport() });
     answers.suppliers = () => respond(200, { ok: true, data: supplierReport() });
@@ -195,7 +204,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     // A dialog closed without a choice keeps the workbook in hand.
     expect(screen.getByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
     await user.upload(fileInput(), costingWorkbook());
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(previews()).toHaveLength(2));
 
     await user.click(screen.getByRole("button", { name: "Actualiser l’aperçu" }));
@@ -224,7 +233,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(journal).getByRole("button", { name: "Voir" }));
     expect(within(journal).getByRole("listitem")).toHaveTextContent("E3 · PR. FO : vide → 9,90");
 
-    await user.click(await screen.findByRole("button", { name: "Importer 2 brouillons" }));
+    await confirmImport(user, "Importer 2 articles en brouillon");
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews()[2].body).toMatchObject({ confirm: true });
     expect(previews()[2].body?.rows?.[2]?.[4]).toBe("9,90");
@@ -320,7 +329,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.upload(fileInput(), xlsxFile("classeur.xlsx", { All_data: rows }, { A2: "000000" }));
     await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
     await showWorkbookPreview(user);
-    await user.click(await screen.findByRole("button", { name: "Importer 2 brouillons" }));
+    await confirmImport(user, "Importer 2 articles en brouillon");
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews().slice(1).map((entry) => [entry.body?.confirm, entry.body?.rows?.[1][0]])).toEqual([[false, "000042"], [true, "000042"]]);
   });
@@ -355,7 +364,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     renderImport();
     await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
     await user.upload(fileInput(), workbook);
-    const criterion = await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous supprimer ?" });
+    const criterion = await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" });
     await user.type(criterion, "Fiabilité à zéro");
     await user.click(screen.getByRole("button", { name: "Analyser 2 lignes" }));
     const proposal = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
@@ -364,6 +373,11 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(proposal.getByRole("button", { name: "Écarter 1 ligne de l’import" }));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
     expect(supplierPreviews()[1].body?.rows?.[1]).toEqual([]);
+    // What is set aside lives in the page only, and the screen says so next to it.
+    expect(screen.getByText("1 ligne écartée de l’import").parentElement).toHaveTextContent(
+      "1 ligne écartée de l’import. Les corrections, lignes écartées et familles choisies ne sont gardées que tant que "
+      + "cette page reste ouverte. Exportez les corrections avant de la quitter.",
+    );
 
     await user.click(screen.getByRole("tab", { name: "Articles en brouillon" }));
     expect(await screen.findByRole("dialog", { name: "Colonnes à afficher" })).toBeVisible();
@@ -372,7 +386,19 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90{Enter}");
-    await user.click(await screen.findByRole("button", { name: "Importer 1 brouillon" }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
+    // The journal says the Excel file is unchanged, and that the work lives in the page; that last sentence is said
+    // once, even with rows set aside next to it.
+    const journal = await screen.findByRole("region", { name: "Corrections appliquées à l’aperçu" });
+    expect(journal).toHaveTextContent("Le fichier Excel n’est pas modifié : exportez-les pour les y reporter.");
+    expect(screen.getAllByText(/ne sont gardées que tant que cette page reste ouverte/)).toHaveLength(1);
+    expect(journal).toHaveTextContent("cette page reste ouverte. Exportez les corrections avant de la quitter.");
+    // The recap counts the row set aside and the correction the import sends.
+    await user.click(await screen.findByRole("button", { name: "Importer 1 article en brouillon" }));
+    const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual(["1 à examiner", "1 sans famille", "1 ligne écartée", "1 correction appliquée", "Doublons possibles : non cherchés"]);
+    await user.click(recap.getByRole("button", { name: "Importer 1 article en brouillon" }));
 
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews().map(({ body }) => [body?.confirm, body?.rows?.[1], body?.rows?.[2]?.[4]])).toEqual([
@@ -426,7 +452,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(previews()[1].body).toMatchObject({ confirm: false, supply_type_families: [{ family_code: "CAL", supply_type_id: SUPPORT_TYPE }] });
     expect(previews()[0].body).not.toHaveProperty("supply_types");
 
-    await user.click(await screen.findByRole("button", { name: "Importer 2 brouillons" }));
+    await confirmImport(user, "Importer 2 articles en brouillon");
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews()[2].body).toMatchObject({ confirm: true, supply_type_families: [{ family_code: "CAL", supply_type_id: SUPPORT_TYPE }] });
   });
@@ -512,7 +538,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     const table = await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90");
-    const confirm = screen.getByRole("button", { name: "Importer 2 brouillons" });
+    const confirm = screen.getByRole("button", { name: "Importer 2 articles en brouillon" });
     expect(confirm).toBeDisabled();
     await user.click(confirm);
     expect(previews()).toHaveLength(1);
@@ -538,7 +564,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await showWorkbookPreview(user);
     await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
-    const conflict = within(await screen.findByRole("list", { name: "Références produit à départager" }));
+    const conflict = within(await screen.findByRole("list", { name: "Codes fournisseur à départager" }));
     expect(conflict.getByText("Devis n° 90210")).toBeVisible();
     await user.click(conflict.getByRole("button", { name: /Garder le code B-2/ }));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
@@ -583,7 +609,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(picker).toBeDisabled();
     expect(fileInput()).toBeDisabled();
     expect(within(table).getByRole("button", { name: "Corriger la cellule E3" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Importer 2 brouillons" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Importer 2 articles en brouillon" })).toBeDisabled();
     await act(async () => finish(bytes));
     await waitFor(() => expect(previews()).toHaveLength(2));
     expect(previews()[1].body?.rows?.[1][6]).toBe("Point P Matériaux");
@@ -602,7 +628,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Changer de classeur ?" });
     expect(previews()).toHaveLength(2);
     await user.click(within(dialog).getByRole("button", { name: "Reprendre les corrections" }));
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(previews()).toHaveLength(3));
     expect(previews()[2].body?.rows?.[2][4]).toBe("9,90");
     expect(screen.getByText(/1 correction.*reprise/)).toBeVisible();
@@ -650,7 +676,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(dialog.getByText(/E3.*9,90.*la valeur d’origine a changé/)).toBeVisible();
     expect(previews()).toHaveLength(2);
     await user.click(dialog.getByRole("button", { name: "Reprendre les corrections" }));
-    await showWorkbookPreview(user);
+    // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(previews()[2].body?.rows?.[2][4]).toBe(13));
     expect(screen.getByText(/E3.*9,90.*la valeur d’origine a changé/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Exporter les corrections écartées" }));
@@ -737,7 +763,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     renderImport();
     await openSupplierReferences(user);
 
-    await user.click(await screen.findByRole("button", { name: "Importer 1 référence" }));
+    await confirmImport(user, "Importer 1 référence");
     expect(await screen.findByText("1 référence importée, à vérifier.")).toBeVisible();
     expect(supplierPreviews()[1].body).toMatchObject({ confirm: true, preview_token: "a".repeat(64) });
     const imported = within(await screen.findByRole("table", { name: "Références importées" }));
@@ -760,7 +786,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await openSupplierReferences(user);
     await user.click(await screen.findByRole("button", { name: "Voir les articles à importer" }));
 
-    await user.click(await screen.findByRole("button", { name: "Importer 2 brouillons" }));
+    await confirmImport(user, "Importer 2 articles en brouillon");
     expect(await screen.findByText("Import terminé : 2 brouillons créés.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Reprendre leurs références fournisseur" }));
 
@@ -784,5 +810,55 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(screen.queryByRole("button", { name: /référence ignorée/ })).not.toBeInTheDocument();
     // Nothing was asked of the server: setting aside changes neither the sheet nor the import.
     expect(supplierPreviews()).toHaveLength(1);
+  });
+
+  it("says in the references recap what the tab says, in its units (lot 4a, B1, B3)", async () => {
+    const user = userEvent.setup();
+    const product_id = "90000000-0000-4000-8000-000000000001";
+    const supplier_id = "90000000-0000-4000-8000-000000000002";
+    const conflicting = "conflicting_workbook_references" as const;
+    // Five examinable cells would read « 3 » naively: one is ignored here. Two conflicting cells are one group on the
+    // screen; two references wait for one article. The double belongs to a pair already registered: not imported.
+    answers.suppliers = () => respond(200, { ok: true, data: supplierReport({
+      to_import: 1, already_registered: 1, duplicates: 1,
+      for_decision: [
+        { row: 2, slot: 1, reason: conflicting, product_id, supplier_id },
+        { row: 2, slot: 2, reason: conflicting, product_id, supplier_id },
+        { row: 2, slot: 3, reason: "price_source_reference" },
+        { row: 3, slot: 1, reason: "supplier_not_found" },
+        { row: 4, slot: 1, reason: "article_to_create" },
+        { row: 4, slot: 2, reason: "article_to_create" },
+        { row: 5, slot: 1, reason: "supplier_not_found" },
+        { row: 5, slot: 2, reason: "supplier_not_found" },
+      ],
+    }) });
+    renderImport();
+    const extra = ["F1_URL", "F2_nom", "F2_ref", "F2_URL", "F3_nom", "F3_ref"];
+    const rows = [
+      [...HEADERS, ...extra],
+      [...SHEET_ROWS[1], "https://example.test/products/A", "Négoce Nord", "B-2", "https://example.test/products/B", "Pt.P", "Devis n° 90210"],
+      [...SHEET_ROWS[2], null, null, null, null, null, null],
+      ["ART-NEUF", "Manchon", "Inox", "u", 3, "I4L", "Pt.P", "N-1", "Art", null, "Négoce Nord", "N-2", null, null, null],
+      ["ART-SEUL", "Bride", "Inox", "u", 6, "I4L", "Fourniseur fictif", "F-1", "Art", null, "Autre fictif", "F-2", null, null, null],
+    ];
+    await user.upload(fileInput(), costingWorkbook(rows));
+    await showWorkbookPreview(user);
+    await screen.findByRole("table", { name: "Articles proposés en brouillon" });
+    await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
+
+    const decisions = await screen.findByRole("table", { name: "3 références à examiner" });
+    await user.click(within(decisions).getByRole("button", { name: "Ignorer la référence de la ligne 3, fournisseur 1" }));
+    expect(await screen.findByRole("table", { name: "2 références à examiner" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Importer 1 référence" }));
+    const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 référence fournisseur ?" }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "2 références à examiner, 1 ignorée, non importées",
+      "2 références attendent 1 article à créer, non importées",
+      "Codes fournisseur à départager : 1 (2 références non importées)",
+      "1 source de prix, non importée",
+      "1 référence déjà enregistrée",
+      "1 doublon identique regroupé",
+    ]);
   });
 });

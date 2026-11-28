@@ -101,6 +101,8 @@ const journal = () => screen.queryByRole("region", { name: "Corrections appliqu�
 
 describe("CostingWorkbookImport, an ordinary list of articles", () => {
   beforeEach(() => {
+    // The display chosen in one test would skip the columns dialog in the next.
+    window.localStorage.clear();
     sent.length = 0;
     answer = defaultAnswer;
     fetchMock.mockClear();
@@ -141,7 +143,13 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     window.removeEventListener("beforeunload", beforeUnload);
     expect(beforeUnload).toHaveReturnedWith(false);
 
-    await user.click(screen.getByRole("button", { name: "Importer 3 brouillons" }));
+    // The recap counts every draft to examine (no family, material to complete) and no correction.
+    await user.click(screen.getByRole("button", { name: "Importer 3 articles en brouillon" }));
+    const recap = await screen.findByRole("alertdialog", { name: "Importer 3 articles en brouillon ?" });
+    expect(within(within(recap).getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual(["3 à examiner", "3 sans famille", "Doublons possibles : non cherchés"]);
+    expect(sent).toHaveLength(1);
+    await user.click(within(recap).getByRole("button", { name: "Importer 3 articles en brouillon" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({ rows: sent[0].rows, confirm: true, source_name: "tarif-fictif.xlsx" });
   });
@@ -171,7 +179,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
-    await showWorkbookPreview(user);
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false });
     expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
@@ -189,7 +196,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(question).toHaveTextContent("Les corrections et les exclusions de lignes de cet onglet seront effacées.");
     expect(within(question).queryByRole("button", { name: "Reprendre les corrections" })).not.toBeInTheDocument();
     await user.click(within(question).getByRole("button", { name: "Changer d’onglet" }));
-    await showWorkbookPreview(user);
     await waitFor(() => expect(sent).toHaveLength(5));
     expect(sent[4].rows[3]).toEqual(["PL-01", "Mitigeur lavabo", "Plomberie", "u", "89,90 €"]);
     expect(journal()).not.toBeInTheDocument();
@@ -332,7 +338,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect([...sheets.options].map((option) => option.value)).toEqual(["Notes", "Plomberie", "CVC"]);
     await user.selectOptions(sheets, "CVC");
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" })).getByRole("button", { name: "Changer d’onglet" }));
-    await showWorkbookPreview(user);
     await waitFor(() => expect(sent).toHaveLength(3));
     // The CVC sheet of the file on screen, not of the cancelled one.
     expect(sent[2].rows.at(-1)).toEqual(["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]);
@@ -352,7 +357,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     await user.upload(fileInput(), tarif());
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Reprendre les corrections" }));
-    await showWorkbookPreview(user);
     expect(await screen.findByText("1 correction reprise, 0 écartées.")).toBeVisible();
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2].rows[2]).toEqual(["TUB-020", "Tube cuivre écroui 20x22", "ml", "13,00"]);
@@ -363,7 +367,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Abandonner les corrections" }));
     await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
     await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Désignation"), "B · Nom");
-    await showWorkbookPreview(user);
     // A row of headers that gave neither reference nor designation was not taken for one at load: the price too.
     await user.click(await screen.findByRole("button", { name: "Colonnes du classeur", pressed: false }));
     await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme Prix"), "C · Prix HT");
@@ -377,7 +380,6 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     const before = sent.length;
     await user.upload(fileInput(), pointed());
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Reprendre les corrections" }));
-    await showWorkbookPreview(user);
     expect(await screen.findByText("4 corrections reprises, 0 écartées.")).toBeVisible();
     await waitFor(() => expect(sent.length).toBeGreaterThan(before));
     expect(sent.at(-1)?.rows.slice(0, 2)).toEqual([["ID", "Caractéristique", "PR. FO"], ["X-1", "Tube", "3,50"]]);
