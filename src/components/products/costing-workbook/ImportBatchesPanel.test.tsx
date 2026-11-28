@@ -18,6 +18,8 @@ import { ImportBatchesPanel } from "./ImportBatchesPanel";
  *  2. An import cannot be undone, is undone without a confirmation, or by a member who may not.
  *  3. What the server left out (incomplete drafts, articles kept) is not said.
  *  4. An undone import still offers its actions; the list is not read again after an import.
+ *  5. An undo keeps what somebody used (a draft priced in an estimate, a reference with a price): the import
+ *     reads « annulé » as if nothing were left, and offers nothing for the drafts or references it still holds.
  */
 
 const batch = (extra: Partial<CatalogueImportBatch>): CatalogueImportBatch => ({
@@ -103,6 +105,38 @@ describe("ImportBatchesPanel", () => {
     expect(await screen.findByText("Import annulé : 9 brouillons supprimés. 1 conservé.")).toBeVisible();
   });
 
+  it("says what an undone import kept, and still offers to see and validate its drafts (5)", async () => {
+    const KEPT = "b0000000-0000-4000-8000-000000000006";
+    const KEPT_REFERENCES = "b0000000-0000-4000-8000-000000000007";
+    const undone = { undo_started_at: "2026-11-25T11:00:00.000Z", undone_at: "2026-11-25T11:00:05.000Z", can_undo: false };
+    batches = [
+      batch({ id: KEPT, ...undone, total: 40, open: 38 }),
+      batch({ id: KEPT_REFERENCES, kind: "workbook_supplier_references", ...undone, total: 3, open: 1 }),
+      // Everything kept was validated since: only the count is left to say.
+      batch({ id: "b0000000-0000-4000-8000-000000000008", ...undone, total: 1, open: 0 }),
+      batch({ id: "b0000000-0000-4000-8000-000000000009", ...undone, total: 0, open: 0 }),
+    ];
+    const user = userEvent.setup();
+    renderPanel();
+    const [articles, references, validated, emptied] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+
+    expect(within(articles).getByText("annulé, 40 articles gardés")).toBeVisible();
+    expect(articles).toHaveTextContent("40 articles, dont 38 encore en brouillon");
+    expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toHaveAttribute("href", "/dashboard/products?catalogue_status=draft");
+    // Nothing is left to undo: the undo already removed what it could.
+    expect(within(articles).queryByRole("button", { name: "Annuler l’import" })).not.toBeInTheDocument();
+    expect(within(references).getByText("annulé, 3 références gardées")).toBeVisible();
+    expect(within(references).getByRole("link", { name: "Vérifier les références" }))
+      .toHaveAttribute("href", `/dashboard/products/supplier-references?import_batch_id=${KEPT_REFERENCES}`);
+    expect(within(validated).getByText("annulé, 1 article gardé")).toBeVisible();
+    expect(within(validated).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(emptied).getByText("annulé")).toBeVisible();
+    expect(within(emptied).queryByRole("link")).not.toBeInTheDocument();
+
+    await user.click(within(articles).getByRole("button", { name: "Valider les brouillons complets" }));
+    await waitFor(() => expect(posts()).toEqual([{ url: "/api/products/bulk", method: "POST", body: { action: "validate", import_batch_id: KEPT } }]));
+  });
+
   it("offers to finish an interrupted undo even when all its articles have been deleted", async () => {
     batches = [batch({ undo_started_at: "2026-11-25T11:00:00.000Z", total: 0, open: 0 })];
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -114,6 +148,18 @@ describe("ImportBatchesPanel", () => {
 
     expect(confirm).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${batch({}).id}/undo`]));
+  });
+
+  it("does not offer to validate the drafts of an import while it is being undone", async () => {
+    batches = [batch({ undo_started_at: "2026-11-25T11:00:00.000Z", total: 12, open: 10 })];
+    renderPanel();
+    const [articles] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+
+    expect(within(articles).getByText("Annulation en cours")).toBeVisible();
+    // The server refuses it until the undo is finished: the undo is what is left to do.
+    expect(within(articles).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
+    expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toBeVisible();
+    expect(within(articles).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
   });
 
   it("offers an engineer neither the validation nor an undo that is not theirs (1, 2)", async () => {

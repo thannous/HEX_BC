@@ -6,7 +6,9 @@ import { z } from "zod";
 import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { buildCatalogueAccess, canAddToCatalogue, canEditCatalogueRecord } from "@/lib/catalogue/access";
 import { readEngineersCanEditShared } from "@/lib/catalogue/access-server";
-import { readCostingWorkbookImportSheet } from "@/lib/catalogue/costing-workbook-server";
+import {
+  readCostingWorkbookImportSheet, WORKBOOK_NAMED_PRODUCTS, workbookCodesOfProduct,
+} from "@/lib/catalogue/costing-workbook-server";
 import {
   workbookReferenceKey,
   workbookSupplierNameKey,
@@ -61,8 +63,9 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
   const { supabase, tenantId, tenantRole, userId } = context;
   const [products, suppliers, aliases, engineersCanEditShared] = await Promise.all([
     // Archived articles too: the draft import skips their reference, so it is not one « to create ».
-    readAllRows(() => supabase.from("products").select("id, reference, designation, created_by, is_active", { count: "exact" })
-      .eq("tenant_id", tenantId).not("reference", "is", null), { concurrency: 4 }),
+    readAllRows(() => supabase.from("products")
+      .select("id, reference, workbook_source_reference, designation, created_by, is_active", { count: "exact" })
+      .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
     readAllRows(() => supabase.from("suppliers").select("id, name, city, email, siret, created_at, is_active", { count: "exact" })
       .eq("tenant_id", tenantId)),
     readAllRows(() => supabase.from("supplier_aliases").select("id, supplier_id, alias_key, created_by", { count: "exact" }).eq("tenant_id", tenantId)),
@@ -73,9 +76,12 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
   if (aliases.error) throw mapSupabaseError(aliases.error, "Impossible de lire les noms associés aux fournisseurs.");
 
   const access = buildCatalogueAccess({ userId, role: tenantRole, engineersCanEditShared });
-  const heldReferences = new Set((products.data ?? []).map((product) => workbookReferenceKey(product.reference ?? "")));
-  const articlesByReference = groupBy((products.data ?? []).filter((product) => product.is_active),
-    (product) => workbookReferenceKey(product.reference ?? ""));
+  // An article answers to its reference and to the code it was imported under: the same lookup as the draft
+  // import's, so an article renamed since is neither « to create » nor lost.
+  const coded = (products.data ?? []).flatMap((product) => workbookCodesOfProduct(product).map((code) => ({ code, product })));
+  const heldReferences = new Set(coded.map(({ code }) => code));
+  const articlesByReference = new Map([...groupBy(coded.filter(({ product }) => product.is_active), ({ code }) => code)]
+    .map(([code, entries]) => [code, entries.map(({ product }) => product)]));
   const supplierById = new Map((suppliers.data ?? []).map((supplier) => [supplier.id, supplier]));
   const activeSuppliers = (suppliers.data ?? []).filter((supplier) => supplier.is_active);
   const suppliersByName = groupBy(activeSuppliers, (supplier) => workbookSupplierNameKey(supplier.name));

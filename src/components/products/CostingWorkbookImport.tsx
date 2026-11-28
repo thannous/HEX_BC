@@ -47,8 +47,9 @@ import {
   type CostingWorkbookRows,
 } from "@/lib/catalogue/costing-workbook-file";
 import { validateDraftProducts } from "@/lib/catalogue/import-review-client";
-import { bulkValidationSummary } from "@/lib/catalogue/import-review-feedback";
+import { bulkValidationSummary, CATALOGUE_IMPORT_UNDO_IN_PROGRESS } from "@/lib/catalogue/import-review-feedback";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
+import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { asRecord } from "@/lib/value-guards";
 
@@ -87,6 +88,10 @@ const FILE_INPUT_ID = "costing-workbook-file";
 const CORRECTIONS_INPUT_ID = "costing-workbook-corrections-file";
 
 const NETWORK_FAILURE = "Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.";
+/** After a confirmation whose answer never came or cannot be read: the write may have happened all the same. */
+const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout : « Réessayer » compare à nouveau le classeur au catalogue.";
+/** The hour the recent imports show for an import, to name one started here. */
+const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
 
 type Phase = "idle" | "reading" | "choosing-columns" | "previewing" | "changing-catalogue" | "importing";
@@ -114,7 +119,15 @@ const PHASE_LABELS: Record<Exclude<Phase, "idle">, string> = {
 type Outcome =
   | { ok: true; report: Report }
   | { ok: false; aborted: true }
-  | { ok: false; aborted: false; message: string; retry: boolean; stale: boolean; code: string | null };
+  | {
+    ok: false; aborted: false; message: string; retry: boolean; stale: boolean; code: string | null;
+    /** The server's own answer did not arrive (network, gateway) or cannot be read: what it did is unknown. */
+    lost: boolean;
+    /** What an import that stopped half-way had already created (COSTING_WORKBOOK_IMPORT_INCOMPLETE). */
+    created?: CostingWorkbookImportReport;
+  };
+
+type Feedback = { text: string; failed: boolean };
 
 /** The supply type the office gave to the articles of given sheet rows: those the reader could not classify. */
 type SupplyTypeRows = Readonly<Record<number, string>>;
@@ -157,7 +170,10 @@ function refusal(status: number, payload: unknown): Extract<Outcome, { aborted: 
   }
   // The file itself is refused (format, rights, size, content): choosing it again changes nothing.
   const retry = stale || ![400, 403, 413, 422].includes(status);
-  return { ok: false, aborted: false, message: message ?? fallback, retry, stale, code };
+  const created = code === COSTING_WORKBOOK_IMPORT_INCOMPLETE ? asRecord(error?.details)?.report : undefined;
+  // A gateway answered for the server, or the body is not the server's refusal: nothing says what was written.
+  const lost = [502, 503, 504].includes(status) || !error;
+  return { ok: false, aborted: false, message: message ?? fallback, retry, stale, code, lost, ...(isReport(created) ? { created } : {}) };
 }
 
 type SkippedCorrection = WorkbookCorrectionsRead["skipped"][number];
@@ -216,7 +232,9 @@ export function CostingWorkbookImport({
   const [supplierReview, setSupplierReview] = useState(INITIAL_SUPPLIER_REVIEW);
   const [articleReview, setArticleReview] = useState(INITIAL_ARTICLE_REVIEW);
   const [error, setError] = useState<string | null>(null);
-  const [validationFeedback, setValidationFeedback] = useState<{ text: string; failed: boolean } | null>(null);
+  const [validationFeedback, setValidationFeedback] = useState<Feedback | null>(null);
+  /** What became of the drafts of an « Importer et valider » that did not end: said until another file is chosen. */
+  const [unfinishedValidations, setUnfinishedValidations] = useState<Feedback[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [skippedCorrections, setSkippedCorrections] = useState<SkippedCorrection[]>([]);
   const [rejectedWorkbookEdits, setRejectedWorkbookEdits] = useState<RejectedWorkbookEdit[]>([]);
@@ -312,7 +330,7 @@ export function CostingWorkbookImport({
       });
     } catch (bodyError) {
       const message = bodyError instanceof CostingWorkbookFileError ? bodyError.message : UNREADABLE_FILE;
-      return { ok: false, aborted: false, message, retry: false, stale: false, code: null };
+      return { ok: false, aborted: false, message, retry: false, stale: false, code: null, lost: false };
     }
     const controller = new AbortController();
     requestRef.current = controller;
@@ -333,10 +351,10 @@ export function CostingWorkbookImport({
       } else if (isReport(data)) {
         return { ok: true, report: data };
       }
-      return { ok: false, aborted: false, message: "Réponse inattendue du serveur. Réessayez dans un instant.", retry: true, stale: false, code: null };
+      return { ok: false, aborted: false, message: "Réponse inattendue du serveur. Réessayez dans un instant.", retry: true, stale: false, code: null, lost: true };
     } catch {
       if (controller.signal.aborted) return { ok: false, aborted: true };
-      return { ok: false, aborted: false, message: NETWORK_FAILURE, retry: true, stale: false, code: null };
+      return { ok: false, aborted: false, message: NETWORK_FAILURE, retry: true, stale: false, code: null, lost: true };
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
     }
@@ -568,6 +586,7 @@ export function CostingWorkbookImport({
     setSupplierReview(INITIAL_SUPPLIER_REVIEW);
     setArticleReview(INITIAL_ARTICLE_REVIEW);
     setSkippedCorrections([]);
+    setUnfinishedValidations([]);
     if (reapplied?.skipped.length) setRejectedWorkbookEdits((previous) => [...previous, ...reapplied.skipped]);
     setNotice(reapplied ? `${formatCount(nextEdits.length)} ${plural(nextEdits.length, "correction reprise", "corrections reprises")}, ${formatCount(reapplied.skipped.length)} écartées.` : null);
     void runPreview(mode, applyWorkbookFileEdits(next.rows, nextEdits), new Map(), {});
@@ -618,9 +637,44 @@ export function CostingWorkbookImport({
   const articlePreview = preview && "new_articles" in preview ? preview : null;
   const toImport = articlePreview?.new_articles ?? supplierReport?.to_import ?? 0;
 
+  /** Validates the complete drafts of the import just made; `left` is said when some of them stay to validate. */
+  async function validateImport(batchId: string, created: number, left: string): Promise<Feedback> {
+    try {
+      const checked = await validateDraftProducts({ import_batch_id: batchId });
+      const failed = checked.validated !== created || checked.incomplete > 0 || checked.skipped > 0;
+      return { text: failed ? `${bulkValidationSummary(checked)} ${left}` : bulkValidationSummary(checked), failed };
+    } catch (failure) {
+      return { text: `${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`, failed: true };
+    }
+  }
+
+  /** The same for the drafts an « Importer et valider » created before it stopped, with what became of them. */
+  async function validateStoppedImport(batchId: string, created: number, startedImport: string): Promise<Feedback> {
+    const left = `Ils sont dans ${startedImport} : validez-les depuis les imports récents.`;
+    try {
+      const checked = await validateDraftProducts({ import_batch_id: batchId });
+      const summary = `Brouillons créés avant l’arrêt : ${bulkValidationSummary(checked)}`;
+      if (checked.validated === created && checked.incomplete === 0 && checked.skipped === 0) return { text: summary, failed: false };
+      // Neither validated nor left as drafts: an undo of that import removed them, or somebody validated them.
+      // Nothing waits for the office in the recent imports.
+      const gone = checked.incomplete + checked.skipped === 0;
+      return { text: `${summary} ${gone ? "Les brouillons qui manquent au compte ont été annulés ou validés entre-temps." : left}`, failed: true };
+    } catch (failure) {
+      // Somebody is undoing that import: its drafts are the undo's to remove, not ours to validate.
+      if (isEstimateApiError(failure) && failure.code === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
+        return { text: `Les brouillons créés avant l’arrêt ne sont pas validés : ${startedImport} est en cours d’annulation.`, failed: true };
+      }
+      return {
+        text: `Brouillons créés avant l’arrêt : ${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`,
+        failed: true,
+      };
+    }
+  }
+
   async function runImport(selectedRows?: readonly number[]) {
     if (!visible || !rows || !preview || toImport === 0 || isBusy || editorDirty || phaseRef.current !== "idle") return;
-    const expectedTenantId = selectedRows ? articlePreview?.review_tenant_id : undefined;
+    // Every confirmation of drafts names the company it was previewed in: the server refuses another one.
+    const expectedTenantId = articlePreview?.review_tenant_id;
     if (selectedRows && (!isAdmin || !expectedTenantId || selectedRows.length === 0)) return;
     importingRef.current = true;
     setValidationFeedback(null);
@@ -631,6 +685,7 @@ export function CostingWorkbookImport({
     setCanRetry(false);
     // A write can change the catalogue that the other mode's preview was based on.
     setPreviews({ [mode]: preview });
+    const startedImport = `l’import « ${fileNameRef.current ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
     const outcome = await send(mode, rows, true, {
       selectedRows,
       expectedTenantId,
@@ -638,34 +693,34 @@ export function CostingWorkbookImport({
       supplyTypes: supplyTypeChoices,
       supplyTypeRows,
     });
-    let validation: { text: string; failed: boolean } | null = null;
+    let validation: Feedback | null = null;
+    let unfinished: Feedback | null = null;
     if (selectedRows && outcome.ok && "new_articles" in outcome.report) {
       const report = outcome.report;
-      if (report.confirmed && report.import_batch_id && report.new_articles === selectedRows.length) {
-        try {
-          const checked = await validateDraftProducts({ import_batch_id: report.import_batch_id });
-          const failed = checked.validated !== report.new_articles || checked.incomplete > 0 || checked.skipped > 0;
-          validation = {
-            text: failed
-              ? `${bulkValidationSummary(checked)} Vérifiez l’état du lot dans les imports récents.`
-              : bulkValidationSummary(checked),
-            failed,
-          };
-        } catch (failure) {
-          validation = {
-            text: catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée. Vérifiez son état dans les imports récents."),
-            failed: true,
-          };
-        }
-      } else {
-        validation = { text: "L’import ne correspond plus à la sélection. Vérifiez le lot dans les imports récents.", failed: true };
+      validation = report.confirmed && report.import_batch_id && report.new_articles === selectedRows.length
+        ? await validateImport(report.import_batch_id, report.new_articles, "Vérifiez l’état du lot dans les imports récents.")
+        : { text: "L’import ne correspond plus à la sélection. Vérifiez le lot dans les imports récents.", failed: true };
+    } else if (selectedRows && !outcome.ok && !outcome.aborted && outcome.retry) {
+      // The office asked for validated articles. The drafts an import created before it stopped are validated
+      // now: the retry creates and validates the others only. Drafts left as they are belong to a named import.
+      const created = outcome.created;
+      if (created?.import_batch_id && created.new_articles > 0) {
+        unfinished = await validateStoppedImport(created.import_batch_id, created.new_articles, startedImport);
+      } else if (outcome.lost) {
+        unfinished = {
+          text: `Si des brouillons ont été créés, ils ne sont pas validés : retrouvez-les dans ${startedImport}, à valider depuis les imports récents.`,
+          failed: true,
+        };
       }
     }
     importingRef.current = false;
     if (!outcome.ok && outcome.aborted) return;
-    if (!supplierMode && !outcome.ok && outcome.code === COSTING_WORKBOOK_IMPORT_INCOMPLETE) onImportRecorded?.();
+    // A confirmation that failed otherwise than by a refusal of the file: the catalogue may have changed, an
+    // import may be recorded in part (stopped half-way) or, when the answer is lost, whole.
+    const retryable = !outcome.ok && outcome.retry;
+    if (retryable) onImportRecorded?.();
     if (!aliveRef.current) {
-      if (!supplierMode && (outcome.ok || outcome.stale)) await refreshCatalogue();
+      if (!supplierMode && (outcome.ok || retryable)) await refreshCatalogue();
       return;
     }
     setPhase("idle");
@@ -681,9 +736,12 @@ export function CostingWorkbookImport({
       return;
     }
     if (outcome.code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN) forgetSupplyTypes();
-    setError(outcome.message);
-    if (outcome.stale || ((supplierMode || selectedRows) && outcome.retry)) {
-      // The catalogue may have changed, or the response may have been lost after a successful write.
+    // The server's own sentence says what happened; without it, the write may have happened all the same.
+    setError(retryable && outcome.lost ? `${outcome.message} ${MAYBE_RECORDED}` : outcome.message);
+    if (unfinished) setUnfinishedValidations((previous) => (previous.some(({ text }) => text === unfinished.text) ? previous : [...previous, unfinished]));
+    if (retryable) {
+      // The catalogue may have changed, or the response may have been lost after a successful write: the preview
+      // of before no longer says what is left to import.
       setPreviews({});
       setCanRetry(true);
       if (!supplierMode) await refreshCatalogue();
@@ -825,6 +883,9 @@ export function CostingWorkbookImport({
               </p>
             ) : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
+            {unfinishedValidations.map((entry) => (
+              <Alert key={entry.text} variant={entry.failed ? "warning" : "success"}>{entry.text}</Alert>
+            ))}
             {notice ? <Alert variant="info">{notice}</Alert> : null}
             {articleResult && validationFeedback ? (
               <Alert variant={validationFeedback.failed ? "warning" : "success"}>{validationFeedback.text}</Alert>

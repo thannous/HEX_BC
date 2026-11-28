@@ -266,6 +266,53 @@ describe("bulkUpdateProducts", () => {
     ]);
   });
 
+  it("refuses to validate the drafts of an import while it is being undone, and validates what an undone import kept", async () => {
+    const batch = (undo: FakeRow) => ({
+      id: BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: null, created_at: "2026-11-25T10:00:00.000Z", created_by: ADMIN, ...undo,
+    });
+    const started = "2026-11-25T11:00:00.000Z";
+    const fake = seed("admin", { rpc: { validate_draft_products: validate } });
+
+    // An undo removes the drafts nobody touched: validating them meanwhile would make it keep them.
+    fake.tables.catalogue_import_batches = [batch({ undo_started_at: started, undone_at: null })];
+    await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({
+      status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
+      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+    });
+    expect(fake.rpcCalls).toEqual([]);
+    // The articles named one by one are not an import's: the catalogue list keeps validating them.
+    expect(await bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1)] })).toMatchObject({ validated: 1 });
+
+    // Once undone, what the import kept is validated like any draft.
+    fake.tables.catalogue_import_batches = [batch({ undo_started_at: started, undone_at: started })];
+    expect(await bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).toMatchObject({ validated: 2 });
+    fake.tables.catalogue_import_batches = [batch({ undo_started_at: null, undone_at: null })];
+    expect(await bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).toMatchObject({ validated: 2 });
+  });
+
+  it("stops between two statements when the undo of the import starts meanwhile, and says what it validated", async () => {
+    const fake = seed("admin");
+    fake.tables.products = Array.from({ length: 1001 }, (_, index) => product(index + 1));
+    const row = {
+      id: BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: null, created_at: "2026-11-25T10:00:00.000Z",
+      created_by: ADMIN, undo_started_at: null as string | null, undone_at: null,
+    };
+    fake.tables.catalogue_import_batches = [row];
+    const supabase = fake.supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<unknown> };
+    const rpc = supabase.rpc.bind(supabase);
+    const calls: number[] = [];
+    supabase.rpc = async (name, args) => {
+      calls.push((args.p_product_ids as string[]).length);
+      row.undo_started_at = "2026-11-25T11:00:00.000Z";
+      return name === "validate_draft_products" ? { data: { validated: 1000, incomplete: 0, skipped: 0 }, error: null } : rpc(name, args);
+    };
+
+    await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({
+      status: 409, details: { committed: { action: "validate", validated: 1000, incomplete: 0, skipped: 0 } },
+    });
+    expect(calls).toEqual([1000]);
+  });
+
   it("rejects an engineer before reading even an empty batch", async () => {
     const fake = seed("engineer");
     await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({ status: 403 });
