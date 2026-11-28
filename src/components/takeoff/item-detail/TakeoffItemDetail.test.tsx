@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { getDocument, loads, destroyed } = vi.hoisted(() => ({ getDocument: vi.fn(), loads: [] as string[], destroyed: [] as string[] }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
+import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { TakeoffItemDetail, type ItemDetailGestureRequest } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { readItemDetailAddress, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import type { ItemDetailReader } from "@/lib/takeoff/item-detail-client";
@@ -95,7 +96,7 @@ async function settle() {
 }
 
 function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItemDetailReader>[0] = {},
-  prepare?: (reader: ItemDetailReader) => void) {
+  prepare?: (reader: ItemDetailReader) => void, toolViews: ReturnType<typeof createTakeoffToolViewStore> | null = null) {
   const { reader, calls } = fixtureItemDetailReader(options);
   prepare?.(reader);
   const onBack = vi.fn();
@@ -105,8 +106,10 @@ function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItem
   // A cache of the journal's reads of its own: each test reads the journal its stub serves.
   const view = render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <Page initial={initial} reader={reader} onBack={onBack} onGesture={onGesture} onRefused={onRefused}
-        setter={(value) => { set = value; }} />
+      <TakeoffToolViewContext.Provider value={toolViews}>
+        <Page initial={initial} reader={reader} onBack={onBack} onGesture={onGesture} onRefused={onRefused}
+          setter={(value) => { set = value; }} />
+      </TakeoffToolViewContext.Provider>
     </SWRConfig>);
   return { ...view, reader, calls, onBack, onGesture, onRefused, setAddress: (next: ItemDetailAddress) => act(() => set(next)) };
 }
@@ -180,16 +183,29 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(stateQuantities()).toEqual(expected);
   });
 
-  it("says neither what is retained nor the gap while the measure's review could not be read", async () => {
+  it.each([
+    { state: "pending", pending: true, message: "Vérification de la décision sur cette mesure…" },
+    { state: "failed", pending: false, message: "Impossible de vérifier la décision sur cette mesure." },
+    { state: "disagrees", pending: true, message: "La décision sur cette mesure a changé. Relecture du poste…" },
+  ])("publishes that retained and gap quantities are hidden when the decision is $state", async ({ state, pending, message }) => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
       answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
     const others = globalThis.fetch;
-    vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
-      ? new Response(JSON.stringify({ ok: false, error: { message: "Lecture impossible." } }), { status: 500 }) : others(input)));
-    open(address({}), { items: [item], readings: [reading] });
+    vi.stubGlobal("fetch", vi.fn((input: string) => {
+      if (!String(input).includes("/items/measures/")) return others(input);
+      if (state === "pending") return new Promise<Response>(() => undefined);
+      if (state === "failed") return Promise.resolve(Response.json({ ok: false, error: { message: "Lecture impossible." } }, { status: 500 }));
+      return Promise.resolve(Response.json({ ok: true, data: {
+        ...fixtureMeasureReview(reading.answer.answerId, [reading]), effective_decision: "accepted", decision_revision: 1,
+      } }));
+    }));
+    const toolViews = createTakeoffToolViewStore();
+    open(address({}), { items: [item], readings: [reading] }, undefined, toolViews);
     await settle();
     expect(stateQuantities()).toEqual(["Référence DPGF : 1 u (réf. 3.1.2)", "Observé : 3 u"]);
+    expect(evidence().getByText(message)).toBeVisible();
+    expect(toolViews.read().detail).toMatchObject({ decision: { shown: false, pending, message } });
   });
 
   it("opens a measured item on its first observation's page, with its evidence, its journal and its other plan", async () => {

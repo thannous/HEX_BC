@@ -41,6 +41,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { TakeoffItemTable } from "./TakeoffItemTable";
+import { createTakeoffToolViewStore, TakeoffToolViewContext } from "../takeoff-tool-view";
 
 const RDC = "plan-rdc";
 const R1 = "plan-r1";
@@ -69,10 +70,12 @@ const SCENARIO = readings();
 const table = (extra: Partial<Parameters<typeof fixtureItemTable>[0]> = {}) =>
   fixtureItemTable({ items: ITEMS, readings: SCENARIO, ...extra });
 
-function renderTable(props: { signature?: string } = {}) {
+function renderTable(props: { signature?: string } = {}, toolViews: ReturnType<typeof createTakeoffToolViewStore> | null = null) {
   const view = (next: { signature?: string }) => (
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <TakeoffItemTable projectId={FIXTURE_ITEM_PROJECT} viewerKey="tenant:member" {...next} />
+      <TakeoffToolViewContext.Provider value={toolViews}>
+        <TakeoffItemTable projectId={FIXTURE_ITEM_PROJECT} viewerKey="tenant:member" {...next} />
+      </TakeoffToolViewContext.Provider>
     </SWRConfig>
   );
   const rendered = render(view(props));
@@ -856,6 +859,27 @@ it.each(["stale", "lost"])("reports all three typed postes when the middle comma
   expect([...stored.values()]).toEqual(failure === "lost" ? [2, 3, 4] : [2, 4]);
   expect(screen.getByRole("list", { name: "Résultat des saisies" })).toHaveTextContent("Receveur de douche · 4 u · Sous-sol · Enregistré");
   if (failure === "stale") expect(screen.getByLabelText("Quantité saisie pour « Vanne DN32 »")).toHaveValue("3");
+});
+
+it("publishes only the masked row while the outcome of its entry is being read", async () => {
+  client.sendItemReviewCommand.mockRejectedValueOnce(new TypeError("lost"));
+  client.fetchItemLine.mockImplementationOnce(() => new Promise(() => undefined));
+  const toolViews = createTakeoffToolViewStore();
+  const data = table();
+  client.fetchItemTable.mockResolvedValue(data);
+  renderTable({}, toolViews);
+  fireEvent.change(await screen.findByLabelText("Quantité saisie pour « Baignoire »"), { target: { value: "7" } });
+  fireEvent.click(screen.getByText("Enregistrer les saisies (1)"));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
+  fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.click(dialog.getByText("Enregistrer"));
+  await dialog.findByText("Réessayer la même saisie");
+  fireEvent.click(dialog.getByText("Annuler"));
+  expect(row("Baignoire")).toHaveTextContent("État inconnu");
+  const published = toolViews.read().table;
+  expect(published && "page" in published && published.page.lines.find((entry) => "itemId" in entry && entry.itemId === fixtureItemId(3)))
+    .toEqual({ itemId: fixtureItemId(3), label: "Baignoire", etat: "État inconnu · Relecture en cours…" });
 });
 
 it("rereads an uncertain draft on another page by id and withholds entry until the read succeeds", async () => {

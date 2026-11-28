@@ -61,7 +61,7 @@ const page = (children?: ReactNode, enabled = true) => (
 const overview = () => ({ ...fixture, hasDpgfReference: true });
 const query = () => new URLSearchParams(window.location.search).toString();
 const item = { ...fixture, line: lavabo };
-const filtered = () => ({ ...fixture, page: { ...fixture.page, total: 1, lines: [lavabo] } });
+const filtered = () => ({ total: 1, lines: [{ line: lavabo }] });
 
 beforeEach(() => {
   window.history.replaceState(null, "", base);
@@ -114,9 +114,9 @@ describe("Outils WebMCP du métré", () => {
     const call = executeTool(filterTool, { section: "  PLÔMBERIE " }).then(result);
     await waitFor(() => expect(query()).toBe("posteSection=Plomberie&posteGap=review"));
     expect(result).not.toHaveBeenCalled();
-    rerender(page(<Screen table={{ query: "posteGap=review", result: fixture }} />));
+    rerender(page(<Screen table={{ query: "posteGap=review", page: filtered() }} />));
     expect(result).not.toHaveBeenCalled();
-    rerender(page(<Screen table={{ query: query(), result: filtered() }} />));
+    rerender(page(<Screen table={{ query: query(), page: filtered() }} />));
     await call;
     expect(result).toHaveBeenCalledWith({ section: "Plomberie", total: 1, lignes: [{ ...expected, plan: true }], autres: 0 });
     expect(registerTool).toHaveBeenCalledTimes(2);
@@ -144,7 +144,7 @@ describe("Outils WebMCP du métré", () => {
     const { executeTool, rerender } = await mountTools();
     const call = executeTool(filterTool, { section: "GROS OEUVRE" });
     await waitFor(() => expect(new URLSearchParams(query()).get("posteSection")).toBe("Gros œuvre"));
-    rerender(page(<Screen table={{ query: query(), result: { ...fixture, page: { ...fixture.page, total: 0, lines: [] } } }} />));
+    rerender(page(<Screen table={{ query: query(), page: { total: 0, lines: [] } }} />));
     await expect(call).resolves.toEqual({ section: "Gros œuvre", total: 0, lignes: [], autres: 0 });
     const sections = Array.from({ length: 40 }, (_, index) => ({ value: `Section ${index} ${"x".repeat(70)}`, count: 1 }));
     vi.mocked(fetchItemTable).mockResolvedValueOnce({ ...overview(), facets: { ...fixture.facets, sections } });
@@ -179,7 +179,7 @@ describe("Outils WebMCP du métré", () => {
     await waitFor(() => expect(query()).toBe("posteGap=review"));
     const rows = Array.from({ length: 12 }, (_, index) => ({ ...lavabo, itemId: fixtureItemId(index + 1), label: "WC" }));
     const renderRows = (lines: typeof rows) => rerender(page(<Screen table={{ query: query(),
-      result: { ...fixture, page: { ...fixture.page, lines, total: 20 } } }} />));
+      page: { lines: lines.map((line) => ({ line })), total: 20 } }} />));
     renderRows(rows);
     await expect(call).resolves.toMatchObject({ section: null, total: 20, lignes: Array(8).fill(expect.objectContaining({ libelle: "WC" })), autres: 4 });
     renderRows(rows.map((row) => ({ ...row, label: "«".repeat(120) + "…", expectedUnit: "\u0001".repeat(50) })));
@@ -202,8 +202,10 @@ describe("Outils WebMCP du métré", () => {
       retained: { quantity: 2, unit: "u", source: "entered" as const, partial: false },
       gap: { quantity: 1, percent: 100, requiresReview: false },
     };
-    const detail = { query: query(), line, planName: "sanitaires.pdf", page: 2 };
-    const plan = { query: query(), name: "sanitaires.pdf", page: 2, painted: false, unavailable: null };
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const decision = { shown: true } as const;
+    const detail = { query: query(), line, planName: "sanitaires.pdf", planIdentity: identity, decision };
+    const plan = { query: query(), name: "sanitaires.pdf", identity, painted: false, unavailable: null };
     rerender(page(<Screen detail={detail} plan={plan} />));
     expect(reply).not.toHaveBeenCalled();
     const message = "Le plan ne peut pas être ouvert.";
@@ -216,6 +218,85 @@ describe("Outils WebMCP du métré", () => {
         : { plan: { nom: "sanitaires.pdf", page: 2, affiche: outcome === "painted" } }),
     });
     expect(registerTool).toHaveBeenCalledTimes(2);
+  });
+
+  it("masque l’unité et les quantités d’une ligne que le tableau relit", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const call = executeTool(filterTool, {});
+    await waitFor(() => expect(query()).toBe("posteGap=review"));
+    const etat = "État inconnu · Relecture en cours…";
+    const table = { query: query(), page: { total: 1, lines: [
+      { itemId: lavabo.itemId, label: lavabo.label, etat },
+    ] } };
+    rerender(page(<Screen table={table} />));
+    await expect(call).resolves.toMatchObject({
+      lignes: [{ ...expected, unite: null, dpgf: null, mesure: null, retenu: null, ecart: null, ecartPct: null, plan: null, etat }],
+    });
+  });
+
+  it.each([
+    { pending: true, message: "Vérification de la décision sur cette mesure…" },
+    { pending: false, message: "Impossible de vérifier la décision sur cette mesure." },
+    { pending: true, message: "La décision sur cette mesure a changé. Relecture du poste…" },
+  ])("masque la décision pendant « $message »", async ({ pending, message }) => {
+    const { executeTool, rerender } = await mountTools();
+    const timeout = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    const reply = vi.fn();
+    const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const line = { ...lavabo, retained: { quantity: 2, unit: "u", source: "entered" as const, partial: false } };
+    const detail = { query: query(), line, planName: "sanitaires.pdf", planIdentity: identity,
+      decision: { shown: false as const, pending, message } };
+    const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
+    await act(async () => rerender(page(<Screen detail={detail} plan={plan} />)));
+    if (pending) {
+      expect(reply).not.toHaveBeenCalled();
+      timeout.abort();
+    }
+    await call;
+    expect(reply).toHaveBeenCalledWith({
+      ...expected, refDpgf: "3.1.2", retenu: null, ecart: null, ecartPct: null, decisionIndisponible: message,
+      plan: { nom: "sanitaires.pdf", page: 2, affiche: true },
+    });
+  });
+
+  it("renvoie la décision affichée si la vérification aboutit avant le délai", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const reply = vi.fn();
+    const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const baseDetail = { query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity };
+    const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
+    await act(async () => rerender(page(<Screen plan={plan} detail={{ ...baseDetail, decision: {
+      shown: false, pending: true, message: "Vérification de la décision sur cette mesure…",
+    } }} />)));
+    expect(reply).not.toHaveBeenCalled();
+    rerender(page(<Screen plan={plan} detail={{ ...baseDetail, decision: { shown: true } }} />));
+    await call;
+    expect(reply).toHaveBeenCalledWith({
+      ...expected, refDpgf: "3.1.2", plan: { nom: "sanitaires.pdf", page: 2, affiche: true },
+    });
+  });
+
+  it("ignore l’échec d’un ancien poste même si la publication porte la nouvelle adresse", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const reply = vi.fn();
+    const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const detail = { query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity,
+      decision: { shown: true as const } };
+    const stalePlan = { query: query(), name: "ancien.pdf", painted: false, unavailable: "Ancien PDF indisponible",
+      identity: { itemId: fixtureItemId(2), planRequest: "ancien-plan", page: 1, documentKey: "pdf-a" } };
+    await act(async () => rerender(page(<Screen detail={detail} plan={stalePlan} />)));
+    expect(reply).not.toHaveBeenCalled();
+    const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
+    rerender(page(<Screen detail={detail} plan={plan} />));
+    await expect(call).resolves.toBeUndefined();
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ plan: { nom: "sanitaires.pdf", page: 2, affiche: true } }));
   });
 
   it("annule un appel en cours quand la déclaration est retirée", async () => {

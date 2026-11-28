@@ -35,7 +35,7 @@ const WRITE_FAILURE = "Impossible d’enregistrer la décision sur les postes.";
 
 const base = (projectId: string) => `/api/affaires/${encodeURIComponent(projectId)}/takeoff/items`;
 
-export function fetchItemTable(projectId: string, address: ItemTableAddress, detail = false, options?: { includeDpgfReference?: boolean }) {
+export function fetchItemTable(projectId: string, address: ItemTableAddress, detail = false, options?: { includeDpgfReference?: boolean; signal?: AbortSignal }) {
   const params = withItemTableParams("", itemTableAddressParams(address));
   if (detail) params.set("detail", "1");
   // Asked for by name: a tab still running the client from before the section filter refuses a facet it does not know.
@@ -43,6 +43,7 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
   if (options?.includeDpgfReference) params.set("includeDpgfReference", "1");
   return call(`${base(projectId)}?${params.toString()}`, { method: "GET",
     ...(options?.includeDpgfReference && { cache: "no-store" }),
+    signal: options?.signal,
   }, itemTableResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
@@ -66,8 +67,8 @@ export function fetchItemHistory(projectId: string, itemId: string, page: { offs
 }
 
 /** One item of the list outside any filter (a link of the radar, the detail of an item). */
-export function fetchItemLine(projectId: string, itemId: string, detail = false) {
-  return call(`${base(projectId)}/${encodeURIComponent(itemId)}${detail ? "?detail=1" : ""}`, { method: "GET" }, itemTableLineResponseSchema, READ_FAILURE,
+export function fetchItemLine(projectId: string, itemId: string, detail = false, options?: { signal?: AbortSignal }) {
+  return call(`${base(projectId)}/${encodeURIComponent(itemId)}${detail ? "?detail=1" : ""}`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 

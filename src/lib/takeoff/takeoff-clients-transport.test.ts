@@ -216,6 +216,22 @@ describe("takeoff browser clients transport", () => {
     vi.restoreAllMocks();
   });
 
+  it("aborts the WebMCP preflight reads and keeps their timeout", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementation((_path, init) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    }));
+    const options = { includeDpgfReference: true, signal: controller.signal };
+    const reads = [
+      caught(fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, options)),
+      caught(fetchItemLine(PROJECT, ITEM, false, options)),
+    ];
+    controller.abort();
+    expect(fetchMock.mock.calls.map(([, init]) => init.signal?.aborted)).toEqual([true, true]);
+    expect(timeouts).toEqual([10_000, 10_000]);
+    await expect(Promise.all(reads)).resolves.toEqual(Array(2).fill({ message: READ_ITEMS, status: 0, details: null, code: null }));
+  });
+
   describe.each(cases)("$name", (entry) => {
     it("sends its path and request init, with a timeout signal", async () => {
       fetchMock.mockResolvedValue(respond(409, { ok: false, error: { message: "Refus", code: "CODE", details: { reason: "x" } } }));

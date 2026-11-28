@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
   type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 
-import { useTakeoffToolView } from "@/components/takeoff/takeoff-tool-view";
+import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -56,7 +56,7 @@ export type ItemDetailPageFrame = {
 export type ItemDetailDocumentState = "opening" | "served" | "failed" | null;
 
 /** The identity of the bytes a resolution names (the copy and its generation), and where to fetch them now. */
-function pdfSourceOf(view: ItemDetailPlanView | null): { key: string; href: string } | null {
+export function itemDetailPlanPdfSource(view: ItemDetailPlanView | null): { key: string; href: string } | null {
   if (!view) return null;
   const { document } = view;
   if (document.kind === "attested") return { key: `attested:${document.href}`, href: document.href };
@@ -65,8 +65,9 @@ function pdfSourceOf(view: ItemDetailPlanView | null): { key: string; href: stri
 }
 
 export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer, toolQuery }: {
+  tools, layer, toolQuery, toolIdentity }: {
   toolQuery?: string;
+  toolIdentity?: TakeoffToolPlanIdentity;
   resolution: ItemDetailPlanResolution;
   page: number;
   requestedMissing: boolean;
@@ -80,7 +81,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   layer?: (frame: ItemDetailPageFrame) => ReactNode;
 }) {
   const view = resolution.state === "ready" ? resolution.view : null;
-  const bytes = pdfSourceOf(view);
+  const bytes = itemDetailPlanPdfSource(view);
   // The latest address of these bytes, read when they are loaded: a new resolution of the same copy loads nothing again.
   const href = useRef<string | null>(null);
   href.current = bytes?.href ?? null;
@@ -114,9 +115,10 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const fit = size && size.key === viewKey ? (frameWidth > 0 ? frameWidth / size.width : 0.25) : 0;
   const scale = fit * current.zoom;
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas });
+  const currentFailure = reader.currentFailure;
   if (reader.size && (size?.key !== viewKey || size.width !== reader.size.width)) setSize({ key: viewKey, width: reader.size.width });
   const documentState: ItemDetailDocumentState = !source ? null
-    : reader.failure === "unavailable" || reader.failure === "load_failed" ? "failed"
+    : currentFailure === "unavailable" || currentFailure === "load_failed" ? "failed"
       : reader.pageCount !== null ? "served" : "opening";
   useEffect(() => {
     onDocumentState?.(documentState);
@@ -138,12 +140,12 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
-  const failure = reader.failure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[reader.failure] : null;
+  const failure = currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
   const message = resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure;
   const planName = view?.plan.name ?? null;
-  const toolView = useMemo(() => toolQuery === undefined ? null : {
-    query: toolQuery, name: planName, page, painted: reader.painted && !message, unavailable: message,
-  }, [toolQuery, planName, page, reader.painted, message]);
+  const toolView = useMemo(() => toolQuery !== undefined && toolIdentity?.page === page && toolIdentity.documentKey === bytesKey ? {
+    query: toolQuery, identity: toolIdentity, name: planName, painted: reader.painted && !message, unavailable: message,
+  } : null, [toolQuery, toolIdentity, bytesKey, planName, page, reader.painted, message]);
   useTakeoffToolView("plan", toolView);
 
   const pageSize = reader.size;
@@ -153,9 +155,9 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
     setShownView((value) => ({ key: viewKey, view: { ...(value.key === viewKey ? value.view : FITTED), offset } }));
   }, [frameSize, pageSize, scale, viewKey]);
   const painted = !reader.loading && !reader.rendering;
-  const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !reader.failure
+  const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted } : null),
-  [centre, current.offset, frameSize, page, pageSize, painted, reader.failure, reader.geometry, scale]);
+  [centre, current.offset, frameSize, page, pageSize, painted, currentFailure, reader.geometry, scale]);
   const onPointerDown = (event: ReactPointerEvent) => {
     drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
   };

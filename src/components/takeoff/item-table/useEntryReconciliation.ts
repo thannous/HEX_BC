@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
@@ -43,5 +43,6 @@ export function useEntryReconciliation(projectId: string, screen: string, addres
   function clear(ids: string[]) {
     setReads(current => Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(id))));
   }
-  return { reads, reconcile, clear, blocked: (id: string) => !!reads[id] && reads[id].state !== "read" };
+  const blocked = useCallback((id: string) => !!reads[id] && reads[id].state !== "read", [reads]);
+  return { reads, reconcile, clear, blocked };
 }

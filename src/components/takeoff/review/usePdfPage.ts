@@ -49,6 +49,8 @@ export type PdfPageState = {
   /** The current page and scale have completed their render to the canvas. */
   painted: boolean;
   failure: PdfPageFailure | null;
+  /** A failure attributed to the current document and page, including on the first render of a new request. */
+  currentFailure: PdfPageFailure | null;
 };
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy };
@@ -91,8 +93,10 @@ export function usePdfPage({ source, page, scale, canvas }: {
 
   const [loaded, setLoaded] = useState<LoadedDocument | null>(null);
   const [shown, setShown] = useState<LoadedPage | null>(null);
-  const [sourceFailure, setSourceFailure] = useState<PdfPageFailure | null>(null);
-  const [pageFailure, setPageFailure] = useState<PdfPageFailure | null>(null);
+  const [sourceFailure, setSourceFailure] = useState<{ key: string; failure: PdfPageFailure } | null>(null);
+  const [pageFailure, setPageFailure] = useState<{
+    document: LoadedDocument; page: number; scale?: number; failure: PdfPageFailure;
+  } | null>(null);
   const [opening, setOpening] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [painted, setPainted] = useState<{ page: LoadedPage; scale: number } | null>(null);
@@ -116,7 +120,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
       .then(async (url) => {
         if (!active) return;
         if (!url) {
-          setSourceFailure("unavailable");
+          setSourceFailure({ key, failure: "unavailable" });
           setOpening(false);
           return;
         }
@@ -132,7 +136,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
       })
       .catch(() => {
         if (!active) return;
-        setSourceFailure("load_failed");
+        setSourceFailure({ key, failure: "load_failed" });
         setOpening(false);
       });
     return () => {
@@ -158,7 +162,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
       if (!active) return;
       clear(canvas.current);
       setRendering(false);
-      setPageFailure("page_missing");
+      setPageFailure({ document: loaded, page, failure: "page_missing" });
     });
     return () => {
       active = false;
@@ -175,6 +179,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
     let task: RenderTask | undefined;
     setPageFailure(null);
     setRendering(true);
+    const renderFailure = { document: loaded, page: shown.number, scale, failure: "render_failed" as const };
     try {
       const wanted = shown.page.getViewport({ scale: backing });
       // Rounded down and bounded: the canvas never exceeds the pixel ceiling, a sliver of a page included.
@@ -194,11 +199,11 @@ export function usePdfPage({ source, page, scale, canvas }: {
         // A cancelled render (zoom, page or source change) is not a failure: its effect is no longer active.
         if (!active) return;
         setRendering(false);
-        setPageFailure("render_failed");
+        setPageFailure(renderFailure);
       });
     } catch {
       setRendering(false);
-      setPageFailure("render_failed");
+      setPageFailure(renderFailure);
     }
     return () => {
       active = false;
@@ -209,6 +214,8 @@ export function usePdfPage({ source, page, scale, canvas }: {
   // What is reported belongs to the source requested now, never to the previous one.
   const document = loaded?.key === key ? loaded : null;
   const current = shown && document && shown.key === key && shown.number === page ? shown : null;
+  const currentPageFailure = pageFailure?.document === document && pageFailure.page === page
+    && (pageFailure.scale === undefined || pageFailure.scale === scale) ? pageFailure.failure : null;
   return {
     size: current?.size ?? null,
     geometry: current?.geometry ?? null,
@@ -217,6 +224,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
     // A failure never coexists with a render in progress.
     rendering: rendering && sourceFailure === null && pageFailure === null,
     painted: painted !== null && painted.page === current && painted.scale === scale && !rendering && !pageFailure,
-    failure: sourceFailure ?? pageFailure,
+    failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
+    currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
   };
 }

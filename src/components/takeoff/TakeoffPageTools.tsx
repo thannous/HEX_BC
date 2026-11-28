@@ -16,7 +16,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import {
-  createTakeoffToolViewStore, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
+  createTakeoffToolViewStore, TakeoffToolViewContext, TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolRow,
 } from "./takeoff-tool-view";
 
 const SECTION_INPUT = z.strictObject({ section: z.string().trim().pipe(itemTableSectionTitleSchema).optional() });
@@ -64,11 +64,17 @@ function reviewError(error: unknown) {
   return { erreur: TAKEOFF_TOOL_TABLE_FAILURE };
 }
 
-function reviewResult(section: string | null, page: { total: number; lines: ItemTableResponseLine[] }) {
-  const lignes = page.lines.slice(0, 8).map((line) => ({
-    ...lineFacts(line),
-    plan: chooseItemDetailPlan(line, { planKey: null, jobId: null, source: null, answerId: null, observationId: null }).kind !== "none",
-  }));
+function reviewResult(section: string | null, page: { total: number; lines: TakeoffToolRow[] }) {
+  const lignes = page.lines.slice(0, 8).map((row) => {
+    if (!("line" in row)) return {
+      poste: row.itemId, libelle: cut(row.label, 60), unite: null, dpgf: null, mesure: null,
+      retenu: null, ecart: null, ecartPct: null, plan: null, etat: row.etat,
+    };
+    return {
+      ...lineFacts(row.line),
+      plan: chooseItemDetailPlan(row.line, { planKey: null, jobId: null, source: null, answerId: null, observationId: null }).kind !== "none",
+    };
+  });
   const result = { section: section === null ? null : cut(section, 120), total: page.total, lignes, autres: 0 };
   do {
     result.autres = page.lines.length - lignes.length;
@@ -121,7 +127,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
       execute: execute(async (input, signal, from) => {
         const parsed = SECTION_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un nom de section valide ou omettez la section." };
-        const overview = await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true });
+        const overview = await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true, signal });
         if (signal.aborted || current().href !== from.href) return CANCELLED;
         const titles = (overview.facets.sections ?? []).map(({ value }) => value);
         const requested = parsed.data.section;
@@ -145,7 +151,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         if (signal.aborted) return CANCELLED;
         if (!shown) return { erreur: "Le tableau des écarts ne s’est pas affiché à temps." };
         if ("error" in shown) return reviewError(shown.error);
-        return reviewResult(section, shown.result.page);
+        return reviewResult(section, shown.page);
       }),
     },
     {
@@ -160,7 +166,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         const parsed = POSTE_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "L’identifiant du poste est invalide." };
         const itemId = parsed.data.poste.toLowerCase();
-        const item = await fetchItemLine(projectId, itemId).catch((error: unknown) => {
+        const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
           if (isTakeoffApiError(error) && error.status === 404) return null;
           throw error;
         });
@@ -173,11 +179,15 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         const readDetail = () => {
           const { detail, plan } = store.read();
           if (detail?.query !== query || !showsQuery(query) || ("line" in detail && detail.line.itemId !== itemId)) return;
-          return { detail, plan: plan?.query === query ? plan : undefined };
+          const currentPlan = "line" in detail && plan?.query === query && plan.identity === detail.planIdentity ? plan : undefined;
+          return { detail, plan: currentPlan };
         };
         await store.wait(() => {
           const view = readDetail();
-          if (view && ("error" in view.detail || view.plan?.painted || view.plan?.unavailable)) return view;
+          if (!view) return;
+          if ("error" in view.detail) return view;
+          const { decision } = view.detail;
+          if ((decision.shown || !decision.pending) && (view.plan?.painted || view.plan?.unavailable)) return view;
         }, AbortSignal.any([signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
         if (signal.aborted) return CANCELLED;
         const shown = readDetail();
@@ -186,10 +196,16 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore):
         if ("error" in detail) return { erreur: detail.error };
         const line = detail.line;
         const reference = line.reference?.dpgfReference;
-        const facts = { ...lineFacts(line), ...(reference && { refDpgf: cut(reference, 70) }) };
+        const facts = {
+          ...lineFacts(line),
+          ...(reference && { refDpgf: cut(reference, 70) }),
+          ...(!detail.decision.shown && {
+            retenu: null, ecart: null, ecartPct: null, decisionIndisponible: detail.decision.message,
+          }),
+        };
         if (plan?.unavailable) return { ...facts, plan: null, planIndisponible: plan.unavailable };
         const name = plan?.name ?? detail.planName;
-        return { ...facts, plan: { nom: name === null ? null : cut(name, 70), page: plan?.page ?? detail.page, affiche: plan?.painted ?? false } };
+        return { ...facts, plan: { nom: name === null ? null : cut(name, 70), page: detail.planIdentity.page, affiche: plan?.painted ?? false } };
       }),
     },
   ];

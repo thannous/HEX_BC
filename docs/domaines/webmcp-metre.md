@@ -13,16 +13,20 @@ paramètre est désactivé par défaut.
   section si le périmètre dépasse la limite de lecture.
 - `ouvrir_preuve_ecart` ouvre le détail avec l’identifiant `poste` d’une
   ligne et conserve les filtres pour le retour. Il attend jusqu’à 15 secondes
-  que le plan soit dessiné ou qu’un message d’indisponibilité s’affiche. Le
-  champ `affiche` vaut `false` si le rendu dépasse ce délai.
+  le rendu du plan ou son message d’indisponibilité, ainsi que la vérification
+  de la décision. Le champ `affiche` vaut `false` si le rendu dépasse ce délai.
+  La quantité retenue et l’écart sont renvoyés quand la fiche les affiche.
+  Sinon, `decisionIndisponible` reprend le message de la fiche.
 
 Les outils modifient la vue et renvoient les données des lignes affichées. Accepter,
 retenir, écarter ou saisir une mesure reste un geste du membre. Les refus
 sont renvoyés sous la forme `{ "erreur": "…" }`. Une réponse tient en
 1 500 caractères, avec au plus huit lignes et des libellés limités à
 60 caractères. Le champ `autres` compte les lignes de la page affichée
-omises de la réponse. Les libellés et noms de plans proviennent des documents
-du dossier et sont signalés à l’agent comme contenu non fiable.
+omises de la réponse. Pour un poste en « État inconnu », le champ `etat`
+indique la relecture et les quantités sont masquées. Les libellés et noms de
+plans proviennent des documents du dossier et sont signalés à l’agent comme
+contenu non fiable.
 
 Dans l’application ChatGPT, ouvrir **Outils du site** dans la barre
 d’adresse. Dans Chrome avec WebMCP activé, ouvrir **DevTools › Application ›
