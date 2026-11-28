@@ -955,16 +955,16 @@ export function CostingWorkbookImport({
               ) : null}
             </div>
           ) : null}
-
-          <CorrectionsJournal
-            entries={journal}
-            rows={originalRows ?? []}
-            mapped={mappedRows ?? []}
-            busy={isBusy}
-            onUndo={(entry) => commitEdits(edits.filter((edit) => edit.row !== entry.row || edit.column !== entry.column))}
-            onUndoAll={() => commitEdits([])}
-          />
         </div>
+        {/* Below the pinned block, not in it: its explanation would cover the top of the preview on a wide screen. */}
+        <CorrectionsJournal
+          entries={journal}
+          rows={originalRows ?? []}
+          mapped={mappedRows ?? []}
+          busy={isBusy}
+          onUndo={(entry) => commitEdits(edits.filter((edit) => edit.row !== entry.row || edit.column !== entry.column))}
+          onUndoAll={() => commitEdits([])}
+        />
         {rows ? (
           <WorkbookEditorProvider value={{ rows, busy: isBusy, applyEdits, revision, isCurrentRevision, setEditorDirty }}>
             {columnsToMap ? (
