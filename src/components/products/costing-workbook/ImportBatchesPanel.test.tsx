@@ -150,6 +150,18 @@ describe("ImportBatchesPanel", () => {
     await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${batch({}).id}/undo`]));
   });
 
+  it("does not offer to validate the drafts of an import while it is being undone", async () => {
+    batches = [batch({ undo_started_at: "2026-11-25T11:00:00.000Z", total: 12, open: 10 })];
+    renderPanel();
+    const [articles] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+
+    expect(within(articles).getByText("Annulation en cours")).toBeVisible();
+    // The server refuses it until the undo is finished: the undo is what is left to do.
+    expect(within(articles).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
+    expect(within(articles).getByRole("link", { name: "Voir les brouillons" })).toBeVisible();
+    expect(within(articles).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
+  });
+
   it("offers an engineer neither the validation nor an undo that is not theirs (1, 2)", async () => {
     role.current = "engineer";
     batches = [batch({ can_undo: false })];

@@ -174,7 +174,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
                   {articles && batch.open > 0 ? (
                     <>
                       <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={draftsHref}>Voir les brouillons</Link>
-                      {isAdmin ? (
+                      {isAdmin && !undoInProgress ? (
                         <Button variant="secondary" size="sm" loading={working === batch.id} disabled={busy} onClick={() => void validate(batch)}>
                           Valider les brouillons complets
                         </Button>

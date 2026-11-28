@@ -573,11 +573,23 @@ describe("POST /api/products", () => {
       vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
 
       expect((await rename("TUB-I4L-DN20")).status).toBe(200);
-      expect((await rename(null)).status).toBe(200);
 
       expect(updated).toEqual([
         { id: PRODUCT_ID, payload: { reference: "TUB-I4L-DN20", workbook_source_reference: "Tub.X4so.20" } },
-        { id: PRODUCT_ID, payload: { reference: null, workbook_source_reference: "Tub.X4so.20" } },
+      ]);
+    });
+
+    it("writes no workbook code with a blank reference, which the database turns back into the one the article held", async () => {
+      const { supabase, updated } = createProductsSupabase({
+        origin: { id: PRODUCT_ID, reference: "Tub.X4so.20", import_batch_id: IMPORT, workbook_source_reference: null },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await rename(null)).status).toBe(200);
+      expect((await rename("  ")).status).toBe(200);
+
+      expect(updated).toEqual([
+        { id: PRODUCT_ID, payload: { reference: null } }, { id: PRODUCT_ID, payload: { reference: null } },
       ]);
     });
 

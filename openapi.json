@@ -27874,7 +27874,7 @@
           "Catalogue"
         ],
         "summary": "Valider des brouillons ou donner un type de fourniture à plusieurs articles",
-        "description": "validate : valide les brouillons complets parmi les articles nommés ou ceux d’un import (réservé aux administrateurs) ; un brouillon incomplet reste un brouillon et est compté. assign-supply-type : donne un type de fourniture de l’entreprise aux articles nommés que l’appelant peut modifier.",
+        "description": "validate : valide les brouillons complets parmi les articles nommés ou ceux d’un import (réservé aux administrateurs) ; un brouillon incomplet reste un brouillon et est compté. Les brouillons d’un import ne sont pas validés ensemble pendant son annulation (409, CATALOGUE_IMPORT_UNDO_IN_PROGRESS) ; ce qu’un import annulé a gardé reste validable. assign-supply-type : donne un type de fourniture de l’entreprise aux articles nommés que l’appelant peut modifier.",
         "requestBody": {
           "description": "Action sur plusieurs articles.",
           "required": true,
@@ -27938,11 +27938,11 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "L’annulation de l’import nommé est en cours (CATALOGUE_IMPORT_UNDO_IN_PROGRESS). Terminez-la avant de valider ses brouillons.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }

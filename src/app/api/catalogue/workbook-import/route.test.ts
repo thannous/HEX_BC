@@ -284,6 +284,26 @@ describe("POST /api/catalogue/workbook-import", () => {
     expect(fake.writes.every((write) => write.operation === "insert")).toBe(true);
   });
 
+  it.each([["read first", 0], ["read last", 1]])(
+    "compares a workbook row to the article whose reference it is, %s, before one only imported under that code (18)",
+    async (_order, position) => {
+      const OWN = "90000000-0000-4000-8000-000000000006";
+      const RENAMED = "90000000-0000-4000-8000-000000000007";
+      const products = [existingProduct(RENAMED, {
+        reference: "TUB-I4L-DN25", workbook_source_reference: "Tub.X4so.25", unit: "ml", unit_price_cents: 1100,
+      })];
+      products.splice(position, 0, existingProduct(OWN, { reference: "tub.x4so.25", unit: "ml", unit_price_cents: 900 }));
+      seed(ADMIN, "admin", { products });
+
+      const preview = await importSheet(SHEET, false);
+
+      expect(preview.data).toMatchObject({ new_articles: 3, already_in_catalogue: 4 });
+      expect(preview.data?.catalogue_differences).toEqual([
+        { row: 6, product_id: OWN, unit_price_cents: 900, unit: "ml", is_active: true },
+      ]);
+    },
+  );
+
   it("keeps the workbook's own code on every draft, so that a later change of reference does not lose it (18)", async () => {
     const fake = seed(ADMIN, "admin");
     await importSheet(SHEET, true);

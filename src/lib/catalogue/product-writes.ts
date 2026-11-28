@@ -167,16 +167,18 @@ export async function updateProduct(input: UpdateProductInput) {
   }
 
   // An article imported from the costing workbook is recognised by the workbook's own code. The import keeps it
-  // at creation; an article imported before that keeps it here, at the first change of the reference that still
-  // is that code. Only an administrator changes a reference an article holds.
-  if (payload.reference !== undefined && writer.isTenantAdmin) {
+  // at creation; an article imported before that keeps here the reference it holds at its first change after
+  // this code shipped: the workbook's code, unless the reference had already been changed before. Only an
+  // administrator changes a reference an article holds, and a blank one changes nothing (the database keeps
+  // the reference held).
+  if (typeof payload.reference === "string" && writer.isTenantAdmin) {
     const { data: origin, error: originError } = await supabase.from("products")
       .select("id, reference, import_batch_id, workbook_source_reference").eq("id", input.id).maybeSingle();
     if (originError) throw mapSupabaseError(originError, "Impossible de lire la référence de l’article.");
     const held = origin?.reference?.trim();
     if (
       held && origin?.import_batch_id && !origin.workbook_source_reference
-      && workbookReferenceKey(held) !== workbookReferenceKey(payload.reference ?? "")
+      && workbookReferenceKey(held) !== workbookReferenceKey(payload.reference)
     ) {
       payload.workbook_source_reference = held;
     }
