@@ -66,6 +66,10 @@ import {
  *     word of the designation (« 90 » in « 90° », « 4 » in « 304L », « M » in « Mamelon »): the size is lost, and
  *     two articles that differ by their precision read the same designation. A size written with other spaces
  *     (« DN 50 » for « DN50 ») is still said once.
+ * 25. (review) A size the wording already gives is said twice because it is glued to its neighbour there: between
+ *     quotes (« «DN25» »), joined to another part (« DN50/PN16 », « PVC-U », « L=6m ») or to its prefix or unit
+ *     (« Ø16 », « DN50 », « ép.30 », « 2,5mm » for a bare « 16 », « 50 », « 30 », « 2,5 »). A bare number next to
+ *     anything else (« PN16 », « L=6m », « 28x22x28 », « 1/2" ») is repeated rather than lost: it may be another size.
  */
 
 const HEADERS = [
@@ -427,6 +431,42 @@ describe("readCostingWorkbookRows", () => {
       "Té 28x22x28 — Cuivre 22",
       "Vanne 33,7 — Laiton 7",
     ]);
+  });
+
+  it.each([
+    // Said once: the part is in the wording, glued to its neighbour.
+    ["Vanne à sphère DN50/PN16", "Laiton", "DN50", "PN16", "Vanne à sphère DN50/PN16 — Laiton"],
+    ["Vanne à sphère DN50-PN16", "Laiton", "DN50", "PN16", "Vanne à sphère DN50-PN16 — Laiton"],
+    ["Té égal «DN25»", "Inox", "DN25", "", "Té égal «DN25» — Inox"],
+    ["Té égal « DN25 »", "Inox", "DN25", "", "Té égal « DN25 » — Inox"],
+    ["Té égal 'DN25'", "Inox", "DN25", "", "Té égal 'DN25' — Inox"],
+    ["Té égal \"DN25\"", "Inox", "DN25", "", "Té égal \"DN25\" — Inox"],
+    ["Tube L=6m", "Cuivre", "6m", "", "Tube L=6m — Cuivre"],
+    ["Isolant ép.30", "Laine de roche", "30", "", "Isolant ép.30 — Laine de roche"],
+    ["Tôle 2,5mm", "Acier", "2,5", "", "Tôle 2,5mm — Acier"],
+    ["Tôle 2.5 mm", "Acier", "2,5", "", "Tôle 2.5 mm — Acier"],
+    ["Tube inox 304L Ø16", "Inox 304L", "16", "", "Tube inox 304L Ø16"],
+    ["Vanne DN50", "Laiton", "50", "", "Vanne DN50 — Laiton"],
+    ["Vanne DN50/PN16", "Laiton", "50", "", "Vanne DN50/PN16 — Laiton"],
+    ["Mamelon 1\"", "Laiton", "1", "", "Mamelon 1\" — Laiton"],
+    ["Tube PVC-U", "PVC", "32", "", "Tube PVC-U 32"],
+    ["Tube 40mm", "Cuivre", "40 mm", "", "Tube 40mm — Cuivre"],
+    // Kept: the characters are there, the part is not (24).
+    ["Coude 90°", "PVC pression", "90", "", "Coude 90° — PVC pression 90"],
+    ["Coude 90°", "Inox 304L", "4", "", "Coude 90° — Inox 304L 4"],
+    ["Coude 90°", "Inox 316L", "16", "", "Coude 90° — Inox 316L 16"],
+    ["Coude 90°", "Acier T10", "10", "", "Coude 90° — Acier T10 10"],
+    ["Mamelon", "Fonte malléable", "1\"", "M", "Mamelon — Fonte malléable 1\" (M)"],
+    ["Mamelon 1/2\"", "Laiton", "1", "", "Mamelon 1/2\" — Laiton 1"],
+    ["Mamelon 1/2\"", "Laiton", "2", "", "Mamelon 1/2\" — Laiton 2"],
+    ["Vanne DN150", "Laiton", "50", "", "Vanne DN150 — Laiton 50"],
+    // Repeated rather than lost: a bare number next to something that is not a size prefix or unit may be another size.
+    ["Vanne PN16", "Laiton", "16", "", "Vanne PN16 — Laiton 16"],
+    ["Tube L=6m", "Cuivre", "6", "", "Tube L=6m — Cuivre 6"],
+    ["Vanne DN50/65", "Laiton", "65", "", "Vanne DN50/65 — Laiton 65"],
+  ])("says a size once when « %s » (%s) already gives « %s » « %s » (25)", (wording, material, dimension, precision, designation) => {
+    const [entry] = read(article({ "ID": "A.1", "Caractéristique": wording, "Matériau": material, "Dimension": dimension, "Précision": precision })).articles;
+    expect(entry.designation).toBe(designation);
   });
 
   it("cuts the type of article at a spaced hyphen, never inside a word (19)", () => {

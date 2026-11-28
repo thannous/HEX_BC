@@ -1,4 +1,8 @@
-import { COSTING_WORKBOOK_SHEET, inspectCostingWorkbookColumns } from "@/lib/catalogue/costing-workbook";
+import {
+  COSTING_WORKBOOK_SHEET,
+  inspectCostingWorkbookColumns,
+  type CostingWorkbookColumnInspection,
+} from "@/lib/catalogue/costing-workbook";
 import { applyWorkbookEdits, workbookCellAddress, workbookEditKey, type WorkbookEdit } from "@/lib/catalogue/costing-workbook-edits";
 import {
   COSTING_WORKBOOK_MAX_BODY_BYTES,
@@ -22,8 +26,8 @@ import { workbookNumericReferenceText } from "@/lib/material-requests/workbook-m
  *
  * A number is sent as the number the cell holds. Where the reader takes it for text, it reads what the cell says:
  * a code keeps its leading zeros and every digit (never Excel's « 3.25061E+12 »), a size keeps the unit of its
- * format (« 40 mm »). The rows Excel hides and the columns past the 60th are read here and nowhere else, so the
- * file says which they are (`workbookFileHiddenRows`, `workbookFileUnreadColumns`).
+ * format (« 40 mm »), never a thousands separator. The rows Excel hides and the columns past the 60th are read
+ * here and nowhere else, so the file says which they are (`workbookFileHiddenRows`, `workbookFileUnreadColumns`).
  */
 
 export type CostingWorkbookRows = CostingWorkbookImportInput["rows"];
@@ -52,8 +56,12 @@ type FileCells = {
   raw: CostingWorkbookRows;
   display: DisplayCell[];
   hiddenRows: readonly number[];
-  unreadColumns: readonly WorkbookUnreadColumn[];
+  /** The columns past the 60th that hold something, in sheet order, and what their first rows say (a header, maybe). */
+  farColumns: readonly number[];
+  farHeaders: ReadonlyMap<string, string>;
 };
+/** The reader looks for its header row among the first ten rows of the sheet: the far cells kept are those. */
+const FAR_HEADER_ROWS = 10;
 const fileCells = new WeakMap<CostingWorkbookRows, FileCells>();
 
 /** Free text of the designation, where a number is read with the unit its cell shows. */
@@ -105,15 +113,30 @@ const UNREAD_COLUMNS_LISTED = 6;
 /**
  * The columns of the file past the 60th, which the import cannot carry, those the reader misses first, and the
  * sentence that says so: without it, « PR. FO » in column BJ reads as a missing column the office cannot point to.
- * Null when the file has none.
+ * Read against the sheet as it is mapped now: a column the office has since pointed to another header is no longer
+ * missed. Null when the file has none.
  */
-export function workbookFileUnreadColumns(rows: CostingWorkbookRows): {
+export function workbookFileUnreadColumns(
+  rows: CostingWorkbookRows,
+  inspection: Pick<CostingWorkbookColumnInspection, "headerRow" | "missingRequired" | "missingOptional">,
+): {
   columns: readonly WorkbookUnreadColumn[];
   expected: boolean;
   message: string;
 } | null {
-  const columns = fileCells.get(rows)?.unreadColumns ?? [];
-  if (columns.length === 0) return null;
+  const file = fileCells.get(rows);
+  if (!file || file.farColumns.length === 0) return null;
+  const far = file.farColumns.map((column) => ({
+    column, header: file.farHeaders.get(workbookEditKey(inspection.headerRow ?? 0, column)) ?? "",
+  }));
+  // The reader's own header matching, on the far headers alone: those it knows and still misses.
+  const missing = new Set<string>([...inspection.missingRequired, ...inspection.missingOptional]);
+  const expected = new Set(
+    inspectCostingWorkbookColumns([far.map(({ header }) => header)]).found.flatMap(({ column, index }) => (missing.has(column) ? [index] : [])),
+  );
+  const columns = far
+    .map((column, index) => ({ ...column, expected: expected.has(index) }))
+    .sort((left, right) => Number(right.expected) - Number(left.expected) || left.column - right.column);
   const listed = columns.slice(0, UNREAD_COLUMNS_LISTED)
     .map(({ column, header }) => (header ? `${columnLetters(column)} · ${header.slice(0, 60)}` : columnLetters(column)))
     .join(", ");
@@ -123,7 +146,7 @@ export function workbookFileUnreadColumns(rows: CostingWorkbookRows): {
   const move = `avant la colonne ${columnLetters(COSTING_WORKBOOK_MAX_CELLS)} dans Excel, puis choisissez à nouveau le fichier.`;
   return {
     columns,
-    expected: columns.some((column) => column.expected),
+    expected: expected.size > 0,
     message: columns.length === 1
       ? `1 colonne est au-delà de ${limit} et n’est pas lue : ${listed}. Pour la lire, déplacez-la ${move}`
       : `${formatCount(columns.length)} colonnes sont au-delà de ${limit} et ne sont pas lues : ${listed}${more}. Pour en lire une, déplacez-la ${move}`,
@@ -207,6 +230,7 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
   const display: DisplayCell[] = [];
   const errors: Array<{ r: number; c: number; text: string }> = [];
   const farColumns = new Set<number>();
+  const farHeaders = new Map<string, string>();
   for (const address of Object.keys(sheet)) {
     if (address.startsWith("!")) continue;
     const cell = sheet[address] as XlsxCell;
@@ -217,6 +241,7 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
     const { r, c } = xlsx.utils.decode_cell(address);
     if (c >= COSTING_WORKBOOK_MAX_CELLS) {
       farColumns.add(c);
+      if (r < FAR_HEADER_ROWS && holdsValue(cell)) farHeaders.set(workbookEditKey(r + 1, c), String(cell.v).trim());
       continue;
     }
     if (error !== null) errors.push({ r, c, text: error });
@@ -227,7 +252,9 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
       const code = workbookNumericReferenceText(cell.v, typeof cell.z === "string" ? cell.z : undefined, shown || undefined);
       if (code !== raw && !SCIENTIFIC.test(code)) display.push({ row: r + 1, column: c, text: code, kind: "reference" });
       // As a size: what the cell shows when its format adds text to the number (« 40 mm », « DN 25 », « 1/2" »).
-      if (shown !== raw && !SCIENTIFIC.test(shown) && /[^\d\s.,+-]/.test(shown)) {
+      // Never with a format that groups thousands: its « 1,200 mm » would be read 1,2 mm.
+      const grouped = typeof cell.z === "string" && /[#0?],[#0?]/.test(cell.z);
+      if (shown !== raw && !grouped && !SCIENTIFIC.test(shown) && /[^\d\s.,+-]/.test(shown)) {
         display.push({ row: r + 1, column: c, text: shown, kind: "label" });
       }
     }
@@ -258,26 +285,13 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
   }
   const rowProperties = (sheet["!rows"] ?? []) as ReadonlyArray<{ hidden?: boolean } | undefined>;
   const hiddenRows = contractRows.flatMap((cells, index) => (cells.length > 0 && rowProperties[index]?.hidden ? [index + 1] : []));
-  const file: FileCells = { raw: contractRows, display, hiddenRows, unreadColumns: [] };
+  const file: FileCells = {
+    raw: contractRows, display, hiddenRows, farColumns: [...farColumns].sort((left, right) => left - right), farHeaders,
+  };
   fileCells.set(contractRows, file);
   const projected = applyWorkbookFileEdits(contractRows, []);
   fileCells.set(projected, file);
 
-  if (farColumns.size > 0) {
-    const { headerRow, found } = inspectCostingWorkbookColumns(projected);
-    const read = new Set(found.map(({ column }) => column));
-    const far = [...farColumns].sort((left, right) => left - right).map((column) => {
-      const cell = headerRow === null ? undefined : sheet[xlsx.utils.encode_cell({ r: headerRow - 1, c: column })] as XlsxCell | undefined;
-      return { column, header: holdsValue(cell) ? String(cell?.v).trim() : "" };
-    });
-    // The reader's own header matching, on the far headers alone: those it knows and has not found.
-    const expected = new Set(
-      inspectCostingWorkbookColumns([far.map(({ header }) => header)]).found.flatMap(({ column, index }) => (read.has(column) ? [] : [index])),
-    );
-    file.unreadColumns = far
-      .map((column, index) => ({ ...column, expected: expected.has(index) }))
-      .sort((left, right) => Number(right.expected) - Number(left.expected) || left.column - right.column);
-  }
   return projected;
 }
 

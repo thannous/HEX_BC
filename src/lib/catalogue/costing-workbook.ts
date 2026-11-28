@@ -315,19 +315,60 @@ function productTypeOf(wording: string): string {
   return head.trim().slice(0, 200);
 }
 
-/** The words of a text, case and accents aside, without the brackets and punctuation around them: « 90° » stays whole. */
+/** A word without the brackets, punctuation and quotation marks around it: « (DN50), » and « «DN25» » are « dn50 » and « dn25 ». */
+function bareWord(word: string): string {
+  const bare = word.replace(/^[([{«»“”‘’]+|[)\]},;:.«»“”‘’]+$/g, "");
+  const quote = bare[0];
+  // A straight quote closes a word as the inch mark (« 1" »): it is a quotation mark only when it also opens the word.
+  if (quote !== "\"" && quote !== "'") return bare;
+  return bare.endsWith(quote) && bare.length > 1 ? bare.slice(1, -1) : bare.slice(1);
+}
+
+/** The words of a text, case and accents aside: « 90° » and « 1/2" » stay whole. */
 function wordsOf(value: string): string[] {
-  return foldText(value).split(/\s+/).map((word) => word.replace(/^[([{]+|[)\]},;:.]+$/g, "")).filter(Boolean);
+  return foldText(value).split(/\s+/).map(bareWord).filter(Boolean);
+}
+
+/** The parts of words joined by a slash, a hyphen, an equals sign or a dot: « DN50/PN16 », « PVC-U », « L=6m ». */
+function partsOf(words: readonly string[]): string[] {
+  return words.flatMap((word) => word.split(/[/=.-]/)).map(bareWord).filter(Boolean);
+}
+
+/** What a size is glued to in a wording: « DN50 », « Ø16 », « ép.30 », « 2,5mm », « 1" ». */
+const SIZE_PREFIX = "(?:dn|diam|ø|⌀|d|ep)[.=:]?";
+const SIZE_UNIT = "(?:mm|\")";
+
+/**
+ * Whether the words give this bare number as a size: alone (« DN 50 », « 2.5 mm »), or glued to a size prefix or
+ * unit (« DN50 », « Ø16 », « ép.30 », « 2,5mm »), a part joined to it aside (« DN50/PN16 »). Next to anything else
+ * the number may be another one (« 90° », « 304L », « T10 », « PN16 », « 28x22x28 », « 1/2" »): not said.
+ */
+function saysNumber(words: readonly string[], number: string): boolean {
+  const wanted = number.replace(",", ".");
+  const escaped = wanted.replace(".", "\\.");
+  const glued = new RegExp(`^(?:${SIZE_PREFIX}${escaped}${SIZE_UNIT}?|${escaped}${SIZE_UNIT})$`);
+  return words.some((word) => {
+    const decimal = word.replace(/(\d),(?=\d)/g, "$1.");
+    if (decimal === wanted) return true;
+    // A joint between two digits holds one size together (« 1/2 », « 21,3-26,9 »); elsewhere it joins two parts.
+    const parts = decimal.replace(/[/=-]/g, (joint, at: number) => (/\d/.test(decimal[at - 1] ?? "") && /\d/.test(decimal[at + 1] ?? "") ? joint : " "));
+    return parts.split(" ").some((part) => glued.test(part));
+  });
 }
 
 /**
  * Whether the text already says the part, as whole words: spaces aside (« DN 50 » says « DN50 », « 28x22x28 » says
  * « 28 x 22 x 28 »), never inside another word (« 90° » does not say « 90 », « 304L » « 4 », nor « Mamelon » « M »).
+ * A part that holds a letter is also said when joined to another (« DN50/PN16 » says « DN50 », « PVC-U » « PVC »);
+ * a bare number only as a size (`saysNumber`), so that « 1/2 » never says « 1 ».
  */
 function says(text: string, part: string) {
-  const wanted = wordsOf(part).join("");
+  const partWords = wordsOf(part);
+  if (partWords.length === 1 && /^\d+(?:[.,]\d+)?$/.test(partWords[0])) return saysNumber(wordsOf(text), partWords[0]);
+  const split = /[a-z]/.test(partWords.join("")) ? partsOf : (words: readonly string[]) => words;
+  const wanted = split(partWords).join("");
   if (!wanted) return false;
-  const words = wordsOf(text);
+  const words = split(wordsOf(text));
   for (let start = 0; start < words.length; start += 1) {
     let run = "";
     for (let end = start; end < words.length && run.length < wanted.length; end += 1) {
@@ -341,7 +382,8 @@ function says(text: string, part: string) {
 /**
  * The wording, then « — material » unless it is a trade or already said, then the size unless already said,
  * then « (precision) » unless already said: two reduced tees of the same size differ by their precision alone.
- * « Already said » is read on whole words, so that a short size (« 90 », « 4 ») or precision (« M ») is kept.
+ * « Already said » is read on whole words, so that a short size (« 90 », « 4 ») or precision (« M ») is kept:
+ * in doubt a part is repeated, never lost.
  */
 function designationOf(wording: string, material: string, dimension: string, precision: string): string {
   let designation = wording;

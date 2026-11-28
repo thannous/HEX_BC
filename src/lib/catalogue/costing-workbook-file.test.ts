@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 
-import { readCostingWorkbookRows } from "./costing-workbook";
+import { inspectCostingWorkbookColumns, readCostingWorkbookRows } from "./costing-workbook";
 import {
   COSTING_WORKBOOK_MAX_BODY_BYTES,
   COSTING_WORKBOOK_MAX_ROWS,
@@ -10,6 +10,7 @@ import {
 import {
   COSTING_WORKBOOK_MAX_CELLS,
   COSTING_WORKBOOK_MAX_TEXT,
+  applyWorkbookFileEdits,
   CostingWorkbookFileError,
   costingWorkbookImportBody,
   readCostingWorkbookFile,
@@ -41,10 +42,12 @@ import {
  *     narrow cell, « 3.25061E+12 »: its digits are lost, and every code sharing its first six digits becomes the
  *     same reference. A thousands separator of the cell's format ends up inside a code.
  * 10. (audit) A size, a precision or a standard typed as a number with its unit in the cell's format (« 40 mm »,
- *     « DN 25 », « EN 10242 ») is read as the bare number. A plain number format must not rewrite a size.
+ *     « DN 25 », « EN 10242 ») is read as the bare number. A plain number format must not rewrite a size, and a
+ *     format that groups thousands never gives its separator to a size (« 1,200 mm » reads 1,2 mm in French).
  * 11. (audit) Rows hidden or filtered out in Excel are read without the screen knowing which they are.
  * 12. (audit) A column past the 60th is dropped without a word: the screen says « PR. FO » is missing, and cannot
- *     say where it is nor let the office point to it.
+ *     say where it is nor let the office point to it. Once the office has pointed the column to another header,
+ *     the screen must stop saying the reader misses it.
  * 13. (audit) The columns the reader does not use (remarks, labour) are sent anyway and count toward the body's
  *     limit: a long sheet is refused as too heavy for text the server never reads. What is sent must be read by
  *     the server exactly as the whole sheet would be.
@@ -111,14 +114,16 @@ describe("readCostingWorkbookFile", () => {
       // Two invented EAN-13 that share their first six digits, shown « 3.25061E+12 » by Excel in General format.
       tube(3250614312345, { "F1_nom": "Fournisseur Atlas", "F1_ref": 123456789012, "F2_nom": "Fournisseur Boréal", "F2_ref": 3250619876543 }),
       tube(3250614398765, { "F1_nom": "Fournisseur Atlas", "F1_ref": 8199, "F2_nom": "Fournisseur Boréal", "F2_ref": 12345678901 }),
+      // Fifteen digits, the most a spreadsheet number holds.
+      tube(325061439876543, { "F1_nom": "Fournisseur Atlas", "F1_ref": 100000000000001 }),
     ]);
     source[XLSX.utils.encode_cell({ r: 1, c: HEADERS.indexOf("F2_ref") })].z = "0.00E+00";
     source[XLSX.utils.encode_cell({ r: 2, c: HEADERS.indexOf("F1_ref") })].z = "#,##0";
     const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
-    expect(read.articles.map((article) => article.reference)).toEqual(["3250614312345", "3250614398765"]);
+    expect(read.articles.map((article) => article.reference)).toEqual(["3250614312345", "3250614398765", "325061439876543"]);
     expect(read.issues.filter((issue) => issue.message.includes("déjà lue"))).toEqual([]);
     expect(read.supplierReferenceOccurrences.map((entry) => entry.supplier_sku)).toEqual([
-      "123456789012", "3250619876543", "8199", "12345678901",
+      "123456789012", "3250619876543", "8199", "12345678901", "100000000000001",
     ]);
   });
 
@@ -130,6 +135,7 @@ describe("readCostingWorkbookFile", () => {
       HEADERS,
       coude("C.1", { "Dimension": 40, "Précision": 0.5, "norme": 10242, "PR. FO": 12.5 }),
       coude("C.2", { "Dimension": 1200, "Précision": 33.7, "norme": 25 }),
+      coude("C.3", { "Dimension": 1200, "Précision": 2500, "norme": 10242 }),
     ]);
     const format = (r: number, label: string, z: string) => { source[XLSX.utils.encode_cell({ r, c: HEADERS.indexOf(label) })].z = z; };
     format(1, "Dimension", "0\" mm\"");
@@ -138,11 +144,16 @@ describe("readCostingWorkbookFile", () => {
     format(1, "PR. FO", "0.00\" €\"");
     format(2, "Dimension", "#,##0");
     format(2, "Précision", "0.00");
+    format(3, "Dimension", "#,##0\" mm\"");
+    format(3, "Précision", "\"L \"#,##0.0");
+    format(3, "norme", "\"EN \"#,###");
     const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
     expect(read.articles.map((article) => [article.designation, article.dimensions, article.standard, article.unit_price_cents])).toEqual([
       ["Coude — Inox 40 mm (1/2\")", "40 mm — 1/2\"", "EN 10242", 1250],
       // A thousands separator or fixed decimals are a way to show a number, not text of the size.
       ["Coude — Inox 1200 (33.7)", "1200 — 33.7", "25", 0],
+      // With its unit too: « 1,200 mm » would be read 1,2 mm. The number is kept, the unit of such a format is not.
+      ["Coude — Inox 1200 (2500)", "1200 — 2500", "10242", 0],
     ]);
   });
 
@@ -176,7 +187,8 @@ describe("readCostingWorkbookFile", () => {
     cells["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 2, c: COSTING_WORKBOOK_MAX_CELLS + 4 } });
     const rows = await readCostingWorkbookFile(workbook({ All_data: cells }));
     expect(rows[1]).toEqual(headers.slice(0, headers.findLastIndex((value) => value !== null) + 1));
-    expect(workbookFileUnreadColumns(rows)).toEqual({
+    const unread = (read: typeof rows) => workbookFileUnreadColumns(rows, inspectCostingWorkbookColumns(read));
+    expect(unread(rows)).toEqual({
       columns: [
         { column: 61, header: "PR. FO", expected: true },
         { column: 60, header: "Remarque", expected: false },
@@ -188,17 +200,45 @@ describe("readCostingWorkbookFile", () => {
         + "Pour en lire une, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
     });
 
+    // The office points « PR. FO » to the header « Qté » (column G of this sheet): the reader no longer misses it.
+    const pointed = applyWorkbookFileEdits(rows, [{ row: 2, column: headers.indexOf("Qté"), value: "PR. FO" }]);
+    expect(inspectCostingWorkbookColumns(pointed).missingOptional).not.toContain("PR. FO");
+    expect(unread(pointed)).toMatchObject({
+      columns: [
+        { column: 60, header: "Remarque", expected: false },
+        { column: 61, header: "PR. FO", expected: false },
+        { column: 62, header: "ID", expected: false },
+        { column: 64, header: "", expected: false },
+      ],
+      expected: false,
+    });
+    expect(unread(pointed)?.message).toContain(" : BI · Remarque, BJ · PR. FO, BK · ID, BM. ");
+
+    // More columns than the sentence lists.
+    const many = sheet([HEADERS, TUBE]);
+    for (let offset = 0; offset < 8; offset += 1) {
+      many[XLSX.utils.encode_cell({ r: 0, c: COSTING_WORKBOOK_MAX_CELLS + offset })] = { t: "s", v: `Stock ${offset + 1}` };
+    }
+    many["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: COSTING_WORKBOOK_MAX_CELLS + 7 } });
+    const manyRows = await readCostingWorkbookFile(workbook({ All_data: many }));
+    expect(workbookFileUnreadColumns(manyRows, inspectCostingWorkbookColumns(manyRows))?.message).toBe(
+      "8 colonnes sont au-delà de la 60ᵉ colonne (BH) et ne sont pas lues : BI · Stock 1, BJ · Stock 2, BK · Stock 3, BL · Stock 4, "
+        + "BM · Stock 5, BN · Stock 6 et 2 autres. Pour en lire une, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
+    );
+
     const one = sheet([HEADERS, TUBE]);
     one[XLSX.utils.encode_cell({ r: 0, c: COSTING_WORKBOOK_MAX_CELLS })] = { t: "s", v: "Stock" };
     one["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1, c: COSTING_WORKBOOK_MAX_CELLS } });
-    expect(workbookFileUnreadColumns(await readCostingWorkbookFile(workbook({ All_data: one })))).toEqual({
+    const oneRows = await readCostingWorkbookFile(workbook({ All_data: one }));
+    expect(workbookFileUnreadColumns(oneRows, inspectCostingWorkbookColumns(oneRows))).toEqual({
       columns: [{ column: 60, header: "Stock", expected: false }],
       expected: false,
       message: "1 colonne est au-delà de la 60ᵉ colonne (BH) et n’est pas lue : BI · Stock. "
         + "Pour la lire, déplacez-la avant la colonne BI dans Excel, puis choisissez à nouveau le fichier.",
     });
-    expect(workbookFileUnreadColumns(await readCostingWorkbookFile(workbook({ All_data: sheet([HEADERS, TUBE]) })))).toBeNull();
-    expect(workbookFileUnreadColumns([HEADERS])).toBeNull();
+    const none = await readCostingWorkbookFile(workbook({ All_data: sheet([HEADERS, TUBE]) }));
+    expect(workbookFileUnreadColumns(none, inspectCostingWorkbookColumns(none))).toBeNull();
+    expect(workbookFileUnreadColumns([HEADERS], inspectCostingWorkbookColumns([HEADERS]))).toBeNull();
   });
 
   it.each(["Fiche produit", "", null])("keeps a linked product page with the Excel display value %j", async (label) => {

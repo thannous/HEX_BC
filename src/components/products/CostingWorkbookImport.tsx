@@ -200,6 +200,8 @@ export function CostingWorkbookImport({
   const [baseRows, setBaseRows] = useState<CostingWorkbookRows | null>(null);
   const [edits, setEdits] = useState<WorkbookEdit[]>([]);
   const [excludedRows, setExcludedRows] = useState<ReadonlySet<number>>(new Set());
+  /** How many of them the file excluded: its rows hidden or filtered out in Excel, until the office reinstates the rows. */
+  const [hiddenExcluded, setHiddenExcluded] = useState(0);
   const [supplyTypeChoices, setSupplyTypeChoices] = useState<SupplyTypeChoices>(() => new Map());
   const [supplyTypeRows, setSupplyTypeRows] = useState<SupplyTypeRows>({});
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
@@ -277,12 +279,11 @@ export function CostingWorkbookImport({
   }, []);
 
   // Rows hidden or filtered out in Excel start excluded: they are the file's doing, the other exclusions the office's.
-  const hiddenExcluded = useMemo(
-    () => (baseRows ? workbookFileHiddenRows(baseRows).filter((row) => excludedRows.has(row)).length : 0),
-    [baseRows, excludedRows],
-  );
   const ownExclusions = excludedRows.size - hiddenExcluded;
-  const unreadColumns = useMemo(() => (baseRows ? workbookFileUnreadColumns(baseRows) : null), [baseRows]);
+  // Against the sheet as it is mapped now: a far column the office has pointed to another header is no longer missed.
+  const unreadColumns = useMemo(
+    () => (baseRows && inspection ? workbookFileUnreadColumns(baseRows, inspection) : null), [baseRows, inspection],
+  );
 
   // Leaving loses a running import's answer, and the corrections made here: they live in this page only.
   const warnBeforeLeaving = phase === "importing" || edits.length > 0 || ownExclusions > 0 || rejectedWorkbookEdits.length > 0;
@@ -480,6 +481,8 @@ export function CostingWorkbookImport({
     if (!baseRows || !rows || editorDirty || phaseRef.current !== "idle" || !isCurrentRevision(revision)) return false;
     const next = new Set(selection ? [...excludedRows, ...selection] : []);
     setExcludedRows(next);
+    // Reinstated, a hidden row is a row like the others: leaving it out again is the office's own exclusion.
+    if (!selection) setHiddenExcluded(0);
     setKnownDuplicateRows(new Set());
     setNotice(null);
     previewWorkbookChanges(baseRows, edits, { exclusions: next });
@@ -572,6 +575,7 @@ export function CostingWorkbookImport({
     const nextHeaderRow = inspectCostingWorkbookColumns(mapped).headerRow;
     const hidden = new Set(workbookFileHiddenRows(next.rows).filter((row) => nextHeaderRow !== null && row > nextHeaderRow));
     setExcludedRows(hidden);
+    setHiddenExcluded(hidden.size);
     forgetSupplyTypes();
     setDismissed(new Set());
     setDuplicateSearch(null);
