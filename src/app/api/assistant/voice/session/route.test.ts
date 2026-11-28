@@ -1,0 +1,369 @@
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
+import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
+import { createOpenAiApiKeyAccess } from "@/lib/ai/access/openai-api";
+import type { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
+import { assertDocumentBudget } from "@/lib/assistant/document-reading";
+import { AssistantToolResult } from "@/lib/assistant/loop";
+import { VOICE_RESERVATION_MS } from "@/lib/assistant/voice-reservation";
+import { VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
+import { unauthorized, forbidden } from "@/lib/http/api-response";
+
+const mocks = vi.hoisted(() => ({
+  authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(),
+  directory: "",
+}));
+vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
+vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
+vi.mock("@/lib/assistant/conversation", async (original) => ({
+  ...await original<object>(), resolveAssistantAccess: mocks.access,
+}));
+vi.mock("@/lib/ai/chatgpt-local-auth", async (original) => ({
+  ...await original<object>(), getLocalChatGptCredential: mocks.plan,
+}));
+vi.mock("@/lib/ai/access/openai-api", async (original) => ({
+  ...await original<object>(), openAiApiKeyAccess: mocks.key,
+}));
+vi.mock("@/lib/ai/chatgpt-local-store", async (original) => ({
+  ...await original<object>(), localChatGptDirectory: async () => mocks.directory,
+}));
+vi.mock("@/lib/assistant/tools", () => ({
+  buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
+    name: "comparer_devis", activity: "Comparaison de deux devis", description: "Compare deux devis.",
+    input: z.object({ versionId: z.uuid() }).strict(),
+    run: (args: unknown) => mocks.run(scope.projectId, args),
+  }, {
+    name: "lire_piece", activity: "Lecture de document", description: "Lit une plage de pages.",
+    input: z.object({ from: z.number().int() }).strict(),
+    run: ({ from }: { from: number }) => mocks.readDocument(scope.documents, from),
+  }],
+}));
+
+import { DELETE, GET, POST } from "./route";
+
+const owner = { userId: "662548ea-a072-4423-87a2-132bfea2ff42", tenantId: "1da9d63b-ce30-4328-a863-f1926990ee50" };
+const projectId = "6d55a2a1-bdb0-4a9b-804d-7cbf5948e236";
+const threadId = "419f1fd6-913b-470d-b2ff-be9c9ec9ffa2";
+const versionId = "775791de-d203-4270-8fb1-faf5357ba8dc";
+const connectionId = "2aefa93d-26ab-45ad-8ebe-6d2168cbd781";
+const model = "gpt-6.2-astra";
+const providerId = "live_fixture";
+const bearer = "fixture-private-bearer";
+const settings = { source: "chatgpt_plan", model, effort: "high" };
+const member = { ...owner, supabase: {} };
+const access = { context: member, project: { id: projectId, name: "Affaire fictive", reference: null, client_name: null } };
+const start = {
+  ...owner, scope: { kind: "affaire", projectId, threadId, screen: { screen: "affaire" } },
+  history: [], aiSettings: settings, sdp: "v=0 offer",
+};
+const sent: Array<{ path: string; body: Record<string, unknown>; bearer: string | null }> = [];
+const fetcher = vi.fn<typeof fetch>();
+const sockets: Socket[] = [];
+
+class Socket extends EventTarget {
+  static OPEN = 1;
+  readyState = 0;
+  sent: Array<Record<string, unknown>> = [];
+  constructor(readonly url: string, readonly options: { headers: Record<string, string> }) {
+    super();
+    sockets.push(this);
+    queueMicrotask(() => { this.readyState = 1; this.dispatchEvent(new Event("open")); });
+  }
+  send(raw: string) {
+    const event = JSON.parse(raw);
+    this.sent.push(event);
+    if (event.type === "session.close") queueMicrotask(() => this.receive({
+      type: "session.closed", session: { id: providerId }, usage: { seconds: 4 },
+    }));
+  }
+  close() { this.readyState = 3; }
+  receive(event: unknown) { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) })); }
+}
+
+const liveReply = (sdp = "v=0 answer") => Response.json({
+  session: { id: providerId, extra: bearer }, transport: { type: "webrtc", sdp },
+}, { status: 201 });
+const terminal = {
+  type: "response.completed", response: {
+    id: "resp_fixture", status: "completed", model, service_tier: "default", output: [],
+    usage: { input_tokens: 10_000, output_tokens: 1_000 },
+  },
+};
+const stream = (...events: unknown[]) => new Response([...events, terminal].map((event) =>
+  "data: " + JSON.stringify(event) + "\n\n").join(""), { headers: { "content-type": "text/event-stream" } });
+const say = (delta: string) => ({ type: "response.output_text.delta", delta });
+const tool = (name: string, args: unknown, id = "read_1") => ({
+  type: "response.output_item.done", item: { type: "function_call", call_id: id, name, arguments: JSON.stringify(args) },
+});
+
+let active: string | undefined;
+let respond: (body: Record<string, unknown>) => Response;
+let count: () => number;
+function request(body: unknown, host = "127.0.0.1:3000", method = "POST", origin = "http://127.0.0.1:3000", query = "") {
+  return new Request(`http://${host}/api/assistant/voice/session${query}`, {
+    method, headers: { host, origin, "content-type": "application/json" }, body: method === "GET" ? undefined : JSON.stringify(body),
+  });
+}
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  mocks.directory = await mkdtemp(path.join(tmpdir(), "assistant-voice-test-"));
+  vi.stubEnv("MERGEONE_ASSISTANT", "1");
+  vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
+  vi.stubEnv("CI", "");
+  vi.stubEnv("VERCEL", "");
+  vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("fetch", fetcher);
+  sockets.length = 0;
+  sent.length = 0;
+  mocks.authenticate.mockResolvedValue(member);
+  mocks.project.mockResolvedValue(access);
+  mocks.thread.mockResolvedValue({
+    ...access, messages: [
+      { role: "user", content: "Compare les versions précédentes.", status: "complete" },
+      { role: "assistant", content: "La V2 dépasse la V1.", status: "complete" },
+    ],
+  });
+  mocks.access.mockResolvedValue({
+    source: "chatgpt_plan", preferences: { model, reasoningEffort: "high" }, connection: { profileId: "fixture-plan" },
+  });
+  mocks.plan.mockResolvedValue({ accessToken: bearer });
+  respond = () => stream(say("L’écart est de 2 140 euros HT."));
+  count = () => 10_000;
+  fetcher.mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    const body = JSON.parse(String(init?.body));
+    sent.push({ path, body, bearer: new Headers(init?.headers).get("authorization") });
+    if (path.endsWith("/live/sessions")) return liveReply();
+    if (path.endsWith("/input_tokens")) return Response.json({ input_tokens: count() });
+    if (path.endsWith("/responses")) return respond(body);
+    throw new Error("Unexpected request");
+  });
+});
+
+afterEach(async () => {
+  if (active) {
+    mocks.authenticate.mockResolvedValue(member);
+    await DELETE(request({ id: active }, undefined, "DELETE"));
+    active = undefined;
+  }
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await rm(mocks.directory, { recursive: true, force: true });
+});
+
+async function open(payload = start) {
+  const response = await POST(request(payload));
+  const body = await response.json();
+  active = body.data?.id ?? active;
+  return { response, body };
+}
+
+function question(text = "De combien la V4 dépasse-t-elle la V3 ?") {
+  const socket = sockets[0]!;
+  socket.receive({ type: "session.input_transcript.delta", delta: text, end_ms: 1_000 });
+  socket.receive({ type: "session.delegation.created", delegation: { target: "client", id: "delegation_a" }, offset_ms: 1_010 });
+  return vi.waitFor(() => {
+    const result = socket.sent.find(({ type }) => type === "session.commentary.append");
+    expect(result).toBeDefined();
+    return result;
+  }, { timeout: 2_000 });
+}
+
+async function personalKey() {
+  const secret = ApiKeySecret.parseOpenAi(`sk-proj-${randomBytes(30).toString("base64url")}`);
+  const now = new Date();
+  await writeAiAccessFile(mocks.directory, owner, {
+    schema_version: 1, next_version: 2, pending: [], retired: [],
+    connections: { openai: {
+      provider: "openai", connection_id: connectionId, version: 1, suffix: secret.suffix, verification: "models_listed",
+      models: [model], saved_at: now.toISOString(), last_test: null, last_used_at: null,
+    } },
+  });
+  mocks.key.mockReturnValue(createOpenAiApiKeyAccess({
+    directory: () => mocks.directory, installationId: async () => "urn:uuid:33333333-3333-4333-8333-333333333333",
+    fetch: (url, init) => fetcher(url, init),
+    secretStore: () => ({
+      kind: "macos-keychain", placeLabel: "Test", read: async () => secret, write: vi.fn(), remove: vi.fn(),
+    }),
+  }));
+  mocks.access.mockResolvedValue({
+    source: "personal_api_key", connectionVersion: 1, connectionId, preferences: { model, reasoningEffort: "high" },
+  });
+  return open({ ...start, aiSettings: { ...settings, source: "personal_api_key", connectionId } } as typeof start);
+}
+
+it("applies feature, host, origin and login checks before reaching OpenAI", async () => {
+  vi.stubEnv("MERGEONE_ASSISTANT", "0");
+  expect((await POST(request(start))).status).toBe(404);
+  vi.stubEnv("MERGEONE_ASSISTANT", "1");
+  expect((await POST(request(start, "example.com"))).status).toBe(404);
+  expect((await POST(request(start, undefined, "POST", "https://example.com"))).status).toBe(403);
+  mocks.authenticate.mockRejectedValue(unauthorized("Connectez-vous."));
+  expect((await POST(request(start))).status).toBe(401);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("uses the plan bearer on both trusted connections and no browser command or calculator allowance", async () => {
+  const { response, body } = await open();
+  expect(response.status).toBe(201);
+  expect(body.data).toEqual({ id: active, sdp: "v=0 answer", source: "chatgpt_plan" });
+  expect(JSON.stringify(body)).not.toContain(bearer);
+  expect(sent[0]).toMatchObject({
+    path: "/v1/live/sessions", bearer: "Bearer " + bearer,
+    body: { session: { store: false, delegation: { type: "client" }, client: { data_channel: { allowed_client_events: [] } } },
+      transport: { type: "webrtc", sdp: start.sdp } },
+  });
+  expect(sockets[0]).toMatchObject({
+    url: "wss://api.openai.com/v1/live/sessions/live_fixture/attach", options: { headers: { Authorization: "Bearer " + bearer } },
+  });
+  sockets[0]!.receive({ type: "response.event", event: tool("comparer_devis", { versionId }) });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(mocks.run).not.toHaveBeenCalled();
+  expect(await question()).toMatchObject({ delegation_id: "delegation_a", content: "L’écart est de 2 140 euros HT." });
+  expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions", "/v1/responses"]);
+  expect(sent[1]?.body).toMatchObject({ reasoning: { effort: "high" }, input: expect.arrayContaining([
+    { role: "assistant", content: "La V2 dépasse la V1." },
+  ]) });
+  expect(mocks.key).not.toHaveBeenCalled();
+  expect((await POST(request(start))).status).toBe(409);
+  const ended = await DELETE(request({ id: active }, undefined, "DELETE"));
+  expect(await ended.json()).toEqual({ ok: true, data: { status: "closed" } });
+  expect(sockets[0]?.sent).toContainEqual({ type: "session.close" });
+});
+
+it("verifies live-owner rights, schema, tool scope and output before preparing the next backend call", async () => {
+  await open();
+  mocks.project.mockRejectedValueOnce(forbidden("Vous n’avez plus accès à cette affaire."));
+  mocks.run.mockResolvedValue({ content: "é".repeat(27_000) });
+  respond = (body) => {
+    const outputs = (body.input as Array<{ type?: string }>).filter(({ type }) => type === "function_call_output");
+    if (outputs.length) {
+      expect(JSON.stringify(outputs)).toMatch(/Outil inconnu.*Arguments refusés.*plus accès.*trop volumineux/);
+      return stream(say("La lecture a atteint sa limite."));
+    }
+    return stream(tool("effacer_devis", {}, "unknown"), tool("comparer_devis", {}, "invalid"),
+      tool("comparer_devis", { versionId }, "denied"), tool("comparer_devis", { versionId }, "bounded"));
+  };
+  const events = await GET(request(null, undefined, "GET", undefined, "?id=" + active));
+  const reader = events.body!.getReader();
+  expect(await question()).toMatchObject({ content: "La lecture a atteint sa limite." });
+  expect(mocks.run).toHaveBeenCalledExactlyOnceWith(projectId, { versionId });
+  const activity = new TextDecoder().decode((await reader.read()).value);
+  expect(activity).toContain('"type":"activity"');
+  expect(activity).not.toContain(versionId);
+  await reader.cancel();
+});
+
+it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {
+  const { body, response } = await personalKey();
+  expect(response.status).toBe(201);
+  expect(body.data.source).toBe("personal_api_key");
+  expect(mocks.plan).not.toHaveBeenCalled();
+  mocks.run.mockResolvedValue({ total: "2 140 euros HT" });
+  let generations = 0;
+  respond = () => stream(tool("comparer_devis", { versionId }, "read_" + (++generations)));
+  expect(await question()).toMatchObject({ content: expect.stringContaining("plafond de cette réponse") });
+  expect(sent.map(({ path }) => path)).toEqual([
+    "/v1/live/sessions", "/v1/responses/input_tokens", "/v1/responses",
+    "/v1/responses/input_tokens", "/v1/responses", "/v1/responses/input_tokens",
+  ]);
+  expect(sent[2]?.body.max_output_tokens).toBe(4096);
+  expect(sent[4]?.body.max_output_tokens).toBe(1500);
+  expect(sent[3]?.body.input).toEqual(expect.arrayContaining([{
+    type: "function_call_output", call_id: "read_1", output: '{"total":"2 140 euros HT"}',
+  }]));
+});
+
+it("declines an expensive first key call without dispatching any text generation", async () => {
+  expect((await personalKey()).response.status).toBe(201);
+  count = () => 90_000;
+  expect(await question()).toMatchObject({ content: expect.stringContaining("plafond") });
+  expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions", "/v1/responses/input_tokens"]);
+});
+
+it("shows the plan refusal without switching sources or exposing provider text", async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ error: { message: bearer } }, { status: 403 }));
+  const { response, body } = await open();
+  expect(response.status).toBe(409);
+  expect(body.error).toMatchObject({ code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE", message: VOICE_PLAN_UNAVAILABLE });
+  expect(JSON.stringify(body)).not.toContain(bearer);
+  expect(mocks.key).not.toHaveBeenCalled();
+});
+
+it("closes an upstream SDP containing a reflected credential without returning it", async () => {
+  fetcher.mockResolvedValueOnce(liveReply("v=0 " + bearer));
+  const { response, body } = await open();
+  expect(response.status).toBe(409);
+  expect(JSON.stringify(body)).not.toContain(bearer);
+  expect(sockets[0]?.sent).toContainEqual({ type: "session.close" });
+  expect((await open()).response.status).toBe(201);
+});
+
+it.each([408, 413, 451])("releases the reservation on a definitive HTTP %s refusal", async (status) => {
+  fetcher.mockResolvedValueOnce(new Response(null, { status }));
+  expect((await open()).response.status).toBe(409);
+  expect((await open()).response.status).toBe(201);
+});
+
+it.each(["network", "5xx"])("keeps an ambiguous %s reservation for only 15 minutes without provider expiry", async (failure) => {
+  const startedAt = Date.UTC(2026, 10, 28, 14);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+  try {
+    if (failure === "network") fetcher.mockRejectedValueOnce(new Error("Network failure after dispatch"));
+    else fetcher.mockResolvedValueOnce(new Response(null, { status: 502 }));
+    const expiresAt = startedAt + VOICE_RESERVATION_MS;
+    const first = await open();
+    expect(first.response.status).toBe(409);
+    expect(first.body.error.message).toBe(voiceCloseUnconfirmed(expiresAt));
+    clock.mockReturnValue(expiresAt - 1);
+    const second = await open();
+    expect(second.response.status).toBe(409);
+    expect(second.body.error.message).toBe(voiceCloseUnconfirmed(expiresAt));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(expiresAt);
+    expect((await open()).response.status).toBe(201);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("applies the written answer’s 30-page read and 60-page resend limits to successive document ranges", async () => {
+  await open();
+  let readPages = 0;
+  const pagesSent: number[] = [];
+  mocks.readDocument.mockImplementation((ledger: AssistantDocumentLedger, from: number) => {
+    const allowance = assertDocumentBudget(ledger);
+    const pages = Math.min(10, allowance.pagesLeft);
+    readPages += pages;
+    ledger.recordRead({ documentId: versionId, fileName: "fixture.pdf", pagesTotal: 70,
+      from, to: from + pages - 1, pages, bytes: 100 });
+    return new AssistantToolResult({ pages }, {
+      intro: "PDF fictif",
+      parts: Array.from({ length: pages }, () => ({ type: "input_image", image_url: "data:image/png;base64,AAAA" })),
+    });
+  });
+  respond = (body) => {
+    const input = body.input as Array<{ content?: unknown }>;
+    pagesSent.push(input.flatMap(({ content }) => Array.isArray(content) ? content : [])
+      .filter(({ type }) => type === "input_image").length);
+    return body.tool_choice === "none"
+      ? stream(say("Les autres pages restent à lire."))
+      : stream(tool("lire_piece", { from: readPages + 1 }, "doc_" + readPages));
+  };
+
+  expect(await question()).toMatchObject({ content: "Les autres pages restent à lire." });
+  expect(mocks.readDocument).toHaveBeenCalledTimes(3);
+  expect(readPages).toBe(30);
+  expect(pagesSent).toEqual([0, 10, 20, 30]);
+  expect(pagesSent.reduce((total, pages) => total + pages)).toBe(60);
+  expect(new Set(mocks.readDocument.mock.calls.map(([ledger]) => ledger)).size).toBe(1);
+});

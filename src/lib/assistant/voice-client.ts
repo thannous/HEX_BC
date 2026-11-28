@@ -1,0 +1,229 @@
+import {
+  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS,
+  type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
+} from "./voice-contract";
+
+export type VoiceStatus = "idle" | "connecting" | "listening" | "speaking" | "ended" | "error";
+export type VoiceView = {
+  status: VoiceStatus;
+  transcript: string;
+  answers: { id: string; text: string }[];
+  activities: string[];
+  message?: string;
+  closing?: boolean;
+};
+
+export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
+const CONNECTION_ERROR = "La connexion vocale a échoué. Réessayez.";
+const CONNECT_MS = 45_000;
+const ICE_TIMEOUT_MS = 10_000;
+const SPEAKING_GAP_MS = 1_500;
+const SESSION_URL = "/api/assistant/voice/session";
+
+class VoiceStartError extends Error {}
+
+export function waitForVoiceIce(
+  peer: Pick<RTCPeerConnection, "iceGatheringState" | "localDescription" | "addEventListener" | "removeEventListener">,
+  signal: AbortSignal,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(new VoiceStartError("La préparation réseau WebRTC a expiré. Réessayez.")), ICE_TIMEOUT_MS);
+    function finish(error?: Error) {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", abort);
+      peer.removeEventListener("icegatheringstatechange", check);
+      if (error) reject(error);
+      else if (peer.localDescription?.sdp) resolve(peer.localDescription.sdp);
+      else reject(new VoiceStartError("Le navigateur n’a pas préparé la connexion WebRTC."));
+    }
+    function abort() { finish(new DOMException("Aborted", "AbortError")); }
+    function check() { if (peer.iceGatheringState === "complete") finish(); }
+    if (signal.aborted) { abort(); return; }
+    signal.addEventListener("abort", abort, { once: true });
+    peer.addEventListener("icegatheringstatechange", check);
+    check();
+  });
+}
+
+export function createVoiceDisplay(change: (view: VoiceView) => void, started: () => void, speech: () => void) {
+  let view: VoiceView = { ...IDLE_VOICE, status: "connecting" };
+  let speaking: ReturnType<typeof setTimeout> | undefined;
+  let lastOutputEnd: number | undefined;
+  let ready = false;
+  let finished = false;
+
+  function update(next: Partial<VoiceView>) {
+    view = { ...view, ...next };
+    change(view);
+  }
+
+  function onMedia(data: unknown) {
+    if (finished || view.closing || typeof data !== "string") return;
+    let event: { type?: string; delta?: string; start_ms?: number; end_ms?: number };
+    try { event = JSON.parse(data); } catch { return; }
+    if (event?.type === "session.started" && !ready) {
+      ready = true;
+      started();
+      update({ status: "listening" });
+    }
+    if (!ready || typeof event?.delta !== "string") return;
+    if ((event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta") && event.delta.trim()) speech();
+    if (event.type !== "session.output_transcript.delta") return;
+    clearTimeout(speaking);
+    const paragraph = typeof event.start_ms === "number" && lastOutputEnd !== undefined && event.start_ms - lastOutputEnd > SPEAKING_GAP_MS;
+    if (typeof event.end_ms === "number") lastOutputEnd = event.end_ms;
+    update({ status: "speaking", transcript: (view.transcript + (paragraph ? "\n\n" : "") + event.delta).slice(-24_000) });
+    speaking = setTimeout(() => { if (!view.closing) update({ status: "listening" }); }, SPEAKING_GAP_MS);
+  }
+
+  update({});
+  return {
+    onMedia,
+    show(event: VoiceDisplayEvent) {
+      if (finished || view.closing) return;
+      if (event.type === "activity") update({ activities: [...view.activities, event.label].slice(-24) });
+      if (event.type === "notice") update({ message: event.message });
+      if (event.type === "answer" && !view.answers.some(({ id }) => id === event.id)) {
+        update({ answers: [...view.answers, { id: event.id, text: event.text }] });
+      }
+    },
+    closing() {
+      clearTimeout(speaking);
+      update({ closing: true });
+    },
+    finish(status: "ended" | "error", message?: string) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(speaking);
+      update({ status, message, closing: false });
+    },
+  };
+}
+
+export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement, change: (view: VoiceView) => void) {
+  const headers = { "content-type": "application/json" };
+  const abort = new AbortController();
+  let media: MediaStream | undefined;
+  let peer: RTCPeerConnection | undefined;
+  let displayEvents: EventSource | undefined;
+  let session: VoiceSessionAnswer | undefined;
+  let stopping = false;
+  let duration: ReturnType<typeof setTimeout> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let durationEndsAt = Infinity;
+  let silenceEndsAt = Infinity;
+  const connect = setTimeout(() => { void stop("Le démarrage de la voix a expiré."); }, CONNECT_MS);
+  const display = createVoiceDisplay(change, () => {
+    clearTimeout(connect);
+    resetSilence();
+  }, resetSilence);
+
+  function resetSilence() {
+    clearTimeout(silence);
+    silenceEndsAt = Date.now() + VOICE_SILENCE_MS;
+    silence = setTimeout(checkLimits, VOICE_SILENCE_MS);
+  }
+
+  // Wall-clock deadlines also apply when a background tab resumes.
+  function checkLimits() {
+    if (Date.now() >= durationEndsAt) void stop("La durée maximale de 10 minutes est atteinte.", "ended");
+    else if (Date.now() >= silenceEndsAt) void stop("Session terminée après 60 secondes sans parole.", "ended");
+  }
+
+  const requestStop = async (id: string): Promise<VoiceTermination> => {
+    try {
+      const response = await fetch(SESSION_URL, {
+        method: "DELETE", headers, body: JSON.stringify({ id }), keepalive: true, signal: AbortSignal.timeout(8_000),
+      });
+      const payload = await response.json() as { ok: boolean; data?: VoiceTermination };
+      if (response.ok && payload.ok && payload.data) return payload.data;
+    } catch { /* The server keeps its reservation when closure is unknown. */ }
+    return { status: "unconfirmed", message: VOICE_CLOSE_UNCONFIRMED };
+  };
+
+  function dispose() {
+    clearTimeout(connect);
+    clearTimeout(duration);
+    clearTimeout(silence);
+    abort.abort();
+    displayEvents?.close();
+    media?.getTracks().forEach((track) => track.stop());
+    peer?.close();
+    audio.srcObject = null;
+    window.removeEventListener("pagehide", pageHide);
+    document.removeEventListener("visibilitychange", checkLimits);
+  }
+  async function stop(message?: string, status: "ended" | "error" = message ? "error" : "ended") {
+    if (stopping) return;
+    stopping = true;
+    dispose();
+    display.closing();
+    const reply = session ? await requestStop(session.id) : null;
+    const note = [message, reply?.message].filter(Boolean).join(" ");
+    display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined);
+  }
+  function pageHide() { void stop(); }
+  window.addEventListener("pagehide", pageHide);
+  document.addEventListener("visibilitychange", checkLimits);
+
+  const open = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        throw new VoiceStartError("Ce navigateur ne permet pas d’utiliser le micro de l’assistant.");
+      }
+      try {
+        media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        throw new VoiceStartError("Le micro est indisponible. Vérifiez son autorisation dans le navigateur.");
+      }
+      if (stopping) { media.getTracks().forEach((track) => track.stop()); return; }
+      peer = new RTCPeerConnection();
+      peer.addEventListener("track", ({ streams, track }) => {
+        if (stopping) return;
+        audio.srcObject = streams[0] ?? new MediaStream([track]);
+        void audio.play().catch(() => stop("La lecture audio est bloquée par le navigateur."));
+      });
+      peer.addEventListener("connectionstatechange", () => {
+        if (peer?.connectionState === "failed") void stop(CONNECTION_ERROR);
+      });
+      for (const track of media.getAudioTracks()) peer.addTrack(track, media);
+      const channel = peer.createDataChannel("oai-events");
+      channel.addEventListener("message", ({ data }) => {
+        checkLimits();
+        if (!stopping) display.onMedia(data);
+      });
+      // The data channel is receive-only. All outcome and activity state comes from MergeOne.
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const sdp = await waitForVoiceIce(peer, abort.signal);
+      if (stopping) return;
+      // Start the hard limit when creating the provider session can first begin.
+      durationEndsAt = Date.now() + VOICE_MAX_SECONDS * 1_000;
+      duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
+      const response = await fetch(SESSION_URL, {
+        method: "POST", headers, body: JSON.stringify({ ...input, sdp }),
+      });
+      const payload = await response.json() as { ok: boolean; data?: VoiceSessionAnswer; error?: { message?: string } };
+      if (!response.ok || !payload.ok || !payload.data) throw new VoiceStartError(payload.error?.message ?? CONNECTION_ERROR);
+      session = payload.data;
+      if (stopping) { void requestStop(session.id); return; }
+      displayEvents = new EventSource(SESSION_URL + "?id=" + encodeURIComponent(session.id));
+      displayEvents.addEventListener("message", ({ data }) => {
+        if (stopping) return;
+        let event: VoiceDisplayEvent;
+        try { event = JSON.parse(data); } catch { return; }
+        if (event.type === "ended") {
+          stopping = true;
+          dispose();
+          display.finish("ended", event.status === "unconfirmed" ? `La voix est arrêtée. ${event.message ?? VOICE_CLOSE_UNCONFIRMED}` : event.message);
+        } else display.show(event);
+      });
+      await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
+    } catch (error) {
+      if (!stopping) void stop(error instanceof VoiceStartError ? error.message : CONNECTION_ERROR);
+    }
+  };
+
+  void open();
+  return () => { void stop(); };
+}

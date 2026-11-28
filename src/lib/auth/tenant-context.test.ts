@@ -5,6 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { ApiError } from "@/lib/http/api-response";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import {
@@ -125,6 +126,23 @@ describe("authenticated tenant context", () => {
     expect((await readAuthenticatedUser("route")).user?.id).toBe(USER_ID);
     expect(createSupabaseServerClient).toHaveBeenCalledWith("route");
     expect(supabase.auth.getUser).toHaveBeenCalledOnce();
+  });
+
+  it("reloads the member role and denies background reads after membership is withdrawn", async () => {
+    const { supabase, membershipBuilder } = createSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    await withSupabaseReadClient(supabase as never, async () => {
+      expect((await getAuthenticatedTenantContext()).tenantRole).toBe("admin");
+      membershipBuilder.limit.mockResolvedValue({
+        data: [{ tenant_id: TENANT_ID, user_id: USER_ID, role: "viewer" }], error: null,
+      });
+      expect((await getAuthenticatedTenantContext()).tenantRole).toBe("viewer");
+      membershipBuilder.limit.mockResolvedValue({ data: [], error: null });
+      await expect(getAuthenticatedTenantContext()).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+    });
+    expect(supabase.auth.getUser).toHaveBeenCalledTimes(3);
+    expect(membershipBuilder.limit).toHaveBeenCalledTimes(3);
   });
 
   it("fails closed when authentication fails", async () => {

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { ApiKeyError, isApiKeyError, type ApiKeyCallUsage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
+import { createOpenAiLiveSession } from "@/lib/ai/access/openai-live";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import {
   defaultAiAccessDirectory, readAiAccessFile, readAnalysisPreferences, wasUnreadable, withAiAccessLock, writeAiAccessFile, type AiAccessFile, type AiAccessItemRef, type AiAccessOwner,
@@ -649,6 +650,13 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
 
   return {
     state: (owner: AiAccessOwner) => guarded(() => state(owner)),
+
+    startLiveSession: async (owner: AiAccessOwner, options: {
+      expectedVersion: number; expectedConnectionId: string; session: Record<string, unknown>; sdp: string;
+    }) => {
+      const { secret } = await guarded(() => readKey(owner, options.expectedVersion, options.expectedConnectionId));
+      return createOpenAiLiveSession(secret.reveal("openai-request"), options.session, options.sdp, deps.fetch);
+    },
 
     /** A counted, capped Responses turn with only application function tools. No provider-hosted tools incur fees. */
     streamToolTurn: <T>(owner: AiAccessOwner, options: {

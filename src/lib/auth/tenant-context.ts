@@ -12,6 +12,7 @@ import {
   mapSupabaseError,
   unauthorized,
 } from "@/lib/http/api-response";
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -55,7 +56,7 @@ type ActiveTenantMembershipLookup = {
  */
 // React clears this memoization for every server request. Repeated RSC readers
 // share the authenticated lookup; there is no process-wide user/tenant cache.
-export const readAuthenticatedUser = cache(async (cookieMode?: "route"): Promise<AuthenticatedUserLookup> => {
+async function loadAuthenticatedUser(cookieMode?: "route"): Promise<AuthenticatedUserLookup> {
   const supabase = cookieMode
     ? await createSupabaseServerClient(cookieMode)
     : await createSupabaseServerClient();
@@ -65,16 +66,22 @@ export const readAuthenticatedUser = cache(async (cookieMode?: "route"): Promise
   } = await supabase.auth.getUser();
 
   return { supabase, user, error };
-});
+}
+
+const readRequestUser = cache(loadAuthenticatedUser);
+export function readAuthenticatedUser(cookieMode?: "route") {
+  if (scopedSupabaseReadClient()) return loadAuthenticatedUser();
+  return cookieMode ? readRequestUser(cookieMode) : readRequestUser();
+}
 
 /**
  * Resolves the same active membership as public.current_tenant_id(): default
  * membership first, then oldest membership, while excluding inactive tenants.
  */
-export const readActiveTenantMembership = cache(async (
+async function loadActiveTenantMembership(
   supabase: ServerSupabaseClient,
   userId: string
-): Promise<ActiveTenantMembershipLookup> => {
+): Promise<ActiveTenantMembershipLookup> {
   const { data, error } = await supabase
     .from("tenant_memberships")
     .select(
@@ -94,12 +101,14 @@ export const readActiveTenantMembership = cache(async (
     tenantName: row?.tenants?.name?.trim() || null,
     error,
   };
-});
+}
+
+export const readActiveTenantMembership = cache(loadActiveTenantMembership);
 
 /**
  * Canonical strict boundary for authenticated tenant-scoped server workflows.
  */
-export const getAuthenticatedTenantContext = cache(async (): Promise<AuthenticatedTenantContext> => {
+async function loadAuthenticatedTenantContext(): Promise<AuthenticatedTenantContext> {
   const { supabase, user, error: userError } = await readAuthenticatedUser();
 
   if (userError || !user) {
@@ -107,7 +116,7 @@ export const getAuthenticatedTenantContext = cache(async (): Promise<Authenticat
   }
 
   const { membership, error: membershipError } =
-    await readActiveTenantMembership(supabase, user.id);
+    await (scopedSupabaseReadClient() ? loadActiveTenantMembership : readActiveTenantMembership)(supabase, user.id);
 
   if (membershipError) {
     throw mapSupabaseError(
@@ -128,7 +137,12 @@ export const getAuthenticatedTenantContext = cache(async (): Promise<Authenticat
     isTenantAdmin: membership.role === "admin",
     membership,
   };
-});
+}
+
+const readRequestTenantContext = cache(loadAuthenticatedTenantContext);
+export function getAuthenticatedTenantContext() {
+  return scopedSupabaseReadClient() ? loadAuthenticatedTenantContext() : readRequestTenantContext();
+}
 
 export { getAuthenticatedTenantContext as getAuthenticatedContext };
 

@@ -126,6 +126,11 @@ export const openApiRouteExclusions = [
     reason: "Flux d’événements de l’assistant général utilisé par l’interface de MergeOne local lorsqu’elle est activée (MERGEONE_ASSISTANT).",
   },
   {
+    path: "/api/assistant/voice/session",
+    methods: ["GET", "POST", "DELETE"],
+    reason: "Échange WebRTC, affichage et fermeture de la voix de l’assistant dans MergeOne local.",
+  },
+  {
     path: "/api/ai-access/api-key",
     methods: ["GET", "PUT", "PATCH", "DELETE"],
     reason: LOCAL_AI_API_KEY,

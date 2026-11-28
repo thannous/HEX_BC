@@ -20,6 +20,7 @@ import {
   assistantFileName, assistantFileType,
 } from "@/lib/assistant/session-files";
 import { AnswerText } from "./AssistantPanel";
+import { AssistantVoice } from "./AssistantVoice";
 
 const storedMessage = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(60_000), contextKey: z.string().max(500),
@@ -53,8 +54,8 @@ function readMessages(key: string): Message[] {
   }
 }
 
-export default function AssistantSessionPanel({ context, userId, tenantId, visible, contextOptions, workbookSnapshot, onWorkbookExclusion, onWorkbookReliabilityZero }: {
-  context: AssistantSessionContext; userId: string; tenantId: string; visible: boolean; contextOptions: readonly AssistantContextOption[];
+export default function AssistantSessionPanel({ context, userId, tenantId, visible, pathname, contextOptions, workbookSnapshot, onWorkbookExclusion, onWorkbookReliabilityZero }: {
+  context: AssistantSessionContext; userId: string; tenantId: string; visible: boolean; pathname: string; contextOptions: readonly AssistantContextOption[];
   workbookSnapshot?: WorkbookSnapshot;
   onWorkbookExclusion(snapshot: WorkbookSnapshot, criterion: string): void;
   onWorkbookReliabilityZero(snapshot: WorkbookSnapshot): boolean;
@@ -77,6 +78,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contextKey = JSON.stringify(context);
+  const history = messages.filter(({ text, contextKey: previous, interrupted }) => previous === contextKey && !interrupted && text.trim())
+    .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
   const directWorkbookFilter = context.kind === "workbook" && isZeroReliabilityCriterion(input);
 
   useEffect(() => {
@@ -138,8 +141,6 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     const attachments = files;
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", text: question, contextKey,
       ...(attachments.length ? { fileNames: attachments.map((file) => assistantFileName(file.name)) } : {}) };
-    const history = messages.filter(({ text, contextKey: previous, interrupted }) => previous === contextKey && !interrupted && text.trim())
-      .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
     setMessages((current) => [...current, userMessage].slice(-MAX_SAVED_MESSAGES));
     setInput("");
     setFiles([]);
@@ -310,6 +311,14 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
               <ArrowUp aria-hidden="true" className="size-5" />
             </Button>}
         </div>
+        {visible && (selection?.source === "chatgpt_plan" || selection?.source === "personal_api_key") && selection.preferences ? (
+          <AssistantVoice key={JSON.stringify([pathname, contextKey, selection.source, options?.keyConnectionId])}
+            blocked={!ready || Boolean(pending)} input={{
+              userId, tenantId, scope: { kind: "page", context }, history,
+              aiSettings: { source: selection.source, model: selection.preferences.model, effort: selection.preferences.reasoningEffort,
+                ...(selection.source === "personal_api_key" && options?.keyConnectionId ? { connectionId: options.keyConnectionId } : {}) },
+            }} />
+        ) : null}
       </form>
     </div>
   );

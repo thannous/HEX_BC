@@ -196,7 +196,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
-            {visited ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId}
+            {visited ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
               workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
               onWorkbookExclusion={prepareWorkbookExclusion}
               onWorkbookReliabilityZero={previewWorkbookReliabilityZero}
@@ -209,6 +209,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                   owner={{ userId, tenantId }}
                   activeThreadId={activeThreads[projectPanel.projectId] ?? null}
                   onActiveThreadChange={(threadId) => setActiveThreads((current) => ({ ...current, [projectPanel.projectId]: threadId }))}
+                  voiceContext={open && showProject && canShow ? pathname : null}
                   onClose={collapse} embedded />
               </div>
             ) : null}

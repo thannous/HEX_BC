@@ -102,7 +102,9 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal) {
   });
 }
 
-async function runTool(tool: AssistantTool | undefined, rawArguments: string, signal: AbortSignal): Promise<ToolOutcome> {
+export async function runAssistantTool(
+  tool: AssistantTool | undefined, rawArguments: string, signal: AbortSignal,
+): Promise<ToolOutcome> {
   if (!tool) return failure("Outil inconnu.");
   let parsed: unknown;
   try {
@@ -194,7 +196,7 @@ export async function runAssistantLoop(options: {
       options.emit({ type: "tool_started", callId: call.callId, name: call.name, activity });
       const result = toolCalls >= maxToolCalls
         ? failure("Limite de lectures atteinte pour cette réponse. Réponds avec ce que tu as déjà lu.")
-        : await runTool(tool, call.arguments, options.signal);
+        : await runAssistantTool(tool, call.arguments, options.signal);
       toolCalls += 1;
       used.push({ name: call.name, activity, ok: result.ok });
       options.emit({ type: "tool_finished", callId: call.callId, ok: result.ok });
