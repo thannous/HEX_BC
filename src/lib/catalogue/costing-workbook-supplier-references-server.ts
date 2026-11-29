@@ -223,7 +223,7 @@ export async function importCostingWorkbookSupplierReferences(
   const context = await getAuthenticatedTenantContext();
   if (!canAddToCatalogue(context.tenantRole)) throw forbidden(PRODUCT_WRITE_REFUSAL);
 
-  const plan = await planReferences(context, readCostingWorkbookImportSheet(input.rows));
+  const plan = await planReferences(context, readCostingWorkbookImportSheet(input.rows, input.layout));
   const previewToken = createHash("sha256")
     .update(JSON.stringify([context.tenantId, context.userId, plan.candidates])).digest("hex");
 

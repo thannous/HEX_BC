@@ -31,6 +31,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *  8. The references of an imported article whose reference the office changed since wait for a draft the draft
  *     import no longer creates (« article à créer »), or are not attached to that article; or the preview does not
  *     say that the article was found by that code.
+ *  9. A sheet the screen read in the costing workbook's layout is read as a list when its « Type_ligne » is missing.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -315,5 +316,20 @@ describe("POST /api/catalogue/workbook-import/supplier-references", () => {
       { row: 6, slot: 1, article_reference: "TUBE-32", supplier_name: "Négoce jumeau", product_id: TUBE,
         matched_by: "reference", designation: "Fiche TUBE-32" },
     ]);
+  });
+
+  it("refuses a sheet said to have the costing layout without « Type_ligne », and reads it as before without the field (9)", async () => {
+    const fake = seed();
+    // « F1_nom » and « F1_ref » only: the costing workbook to the screen, a list to the rows alone.
+    const cutDown = SHEET.map((cells) => cells.slice(0, 6));
+
+    const refused = await send({ rows: cutDown, confirm: false, layout: "costing" });
+    expect(refused.status).toBe(422);
+    expect(refused.error?.code).toBe("COSTING_WORKBOOK_FORMAT");
+    expect(fake.rpcCalls).toEqual([]);
+
+    expect((await send({ rows: cutDown, confirm: false })).status).toBe(200);
+    // With its « Type_ligne », the costing workbook reads the same with the field.
+    expect((await send({ rows: SHEET, confirm: false, layout: "costing" })).data).toEqual((await send({ rows: SHEET, confirm: false })).data);
   });
 });

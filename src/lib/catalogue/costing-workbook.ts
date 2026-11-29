@@ -531,11 +531,12 @@ export function costingWorkbookShapeMessage(sheet?: string): string {
     : `L’onglet « ${sheet} » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. Indiquez-la dans « Colonnes du classeur ».`;
 }
 
-function findHeader(rows: readonly Cell[][]): { index: number; columns: Map<Column, number> } {
+function findHeader(rows: readonly Cell[][], costingShape: boolean): { index: number; columns: Map<Column, number> } {
   const header = scanHeader(rows);
-  // Read as a list, the costing workbook would import its notes and its earlier import's twins.
-  if (header?.shaped && !header.columns.has("Type_ligne")) {
-    throw new CostingWorkbookFormatError([costingWorkbookShapeMessage(), header.missing.length > 0 ? missingColumnsRefusal(header) : ""].filter(Boolean).join(" "));
+  // Read as a list, the costing workbook would import its notes and its earlier import's twins. The rows carry
+  // that shape (`shaped`), or the caller says the sheet has it (`costingShape`, from `hasCostingWorkbookShape`).
+  if ((header?.shaped || costingShape) && !header?.columns.has("Type_ligne")) {
+    throw new CostingWorkbookFormatError([costingWorkbookShapeMessage(), header && header.missing.length > 0 ? missingColumnsRefusal(header) : ""].filter(Boolean).join(" "));
   }
   if (header && header.missing.length === 0) return header;
   throw new CostingWorkbookFormatError(missingColumnsRefusal(header));
@@ -916,8 +917,13 @@ function namesColumn(value: string, column: Column): boolean {
   return Boolean(name && known && (known.own === name || known.recognised.has(name) || known.proposed.has(name)));
 }
 
-export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkbookReadResult {
-  const { index: headerIndex, columns } = findHeader(rows);
+/**
+ * `costingShape`: the sheet has the costing workbook's shape, as the screen reads it from the file
+ * (`hasCostingWorkbookShape`). Without « Type_ligne », it is then refused instead of read as a list. Absent, the rows
+ * alone decide; it never makes a sheet read as the costing workbook.
+ */
+export function readCostingWorkbookRows(rows: readonly Cell[][], { costingShape = false } = {}): CostingWorkbookReadResult {
+  const { index: headerIndex, columns } = findHeader(rows, costingShape);
   const layout = layoutOf(columns);
   const costing = layout === "costing";
   // A list is read by people who never saw the costing workbook: its remarks name the columns in plain words.

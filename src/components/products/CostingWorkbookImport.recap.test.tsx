@@ -140,8 +140,8 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.click(again.getByRole("button", { name: "Importer 2 articles en brouillon" }));
     expect(await within(importPage()).findByText("Import terminé : 2 brouillons créés.")).toBeInTheDocument();
     expect(sent).toEqual([
-      { rows: SHEET_ROWS, confirm: false },
-      { rows: SHEET_ROWS, confirm: true, expected_tenant_id: TENANT, source_name: "tarif-fictif.xlsx" },
+      { rows: SHEET_ROWS, confirm: false, layout: "costing" },
+      { rows: SHEET_ROWS, confirm: true, layout: "costing", expected_tenant_id: TENANT, source_name: "tarif-fictif.xlsx" },
     ]);
   });
 
@@ -180,7 +180,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.click(recap.getByRole("button", { name: "Importer 2 articles en brouillon" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     // Every proposed article, whatever the table shows: no selection is sent with the main import.
-    expect(sent[1]).toEqual({ rows: SHEET_ROWS, confirm: true, expected_tenant_id: TENANT, source_name: "tarif-fictif.xlsx" });
+    expect(sent[1]).toEqual({ rows: SHEET_ROWS, confirm: true, layout: "costing", expected_tenant_id: TENANT, source_name: "tarif-fictif.xlsx" });
   });
 
   it("drops the filter sentence when the search is cleared (2)", async () => {
@@ -222,7 +222,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     const page = within(await within(importPage()).findByRole("region", { name: "Aperçu de l’import" }));
     expect(screen.queryByRole("dialog", { name: "Colonnes à afficher" })).not.toBeInTheDocument();
     expect(page.getByRole("button", { name: "Colonnes à afficher" })).toBeVisible();
-    expect(sent).toEqual([{ rows: SHEET_ROWS, confirm: false }]);
+    expect(sent).toEqual([{ rows: SHEET_ROWS, confirm: false, layout: "costing" }]);
   });
 
   it("shows the preview of the file when the columns dialog is closed without a choice, and does not ask again (3)", async () => {

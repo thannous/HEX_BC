@@ -61,6 +61,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     twins of an earlier import become drafts.
  * 21. (lot 9) The preview does not say which article a row already in the catalogue stands for, nor that it was
  *     recognised by the code it was imported under rather than by its reference; or it names another company's.
+ * 22. (lot 9) A body that says the sheet has the costing workbook's layout is read as a list when its « Type_ligne »
+ *     is missing; a body without that field, or that says « list », is read otherwise than before.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -587,6 +589,66 @@ describe("POST /api/catalogue/workbook-import", () => {
       message: "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
     });
     expect(fake.writes).toEqual([]);
+  });
+
+  describe("the sheet's layout the screen read (22)", () => {
+    // A cut-down costing workbook: two of its own headers (« PR. FO », « Type FO »), below the rows' own signature
+    // of three, and no « Type_ligne ». Read as a list, its section row would become an article.
+    const CUT_DOWN: Cell[][] = [
+      ["ID", "Caractéristique", "Unité", "PR. FO", "Type FO"],
+      ["R.1", "Tuyauterie inox", null, null, null],
+      ["Tub.N.40", "Tube inox DN40", "ml", 21, "I4L"],
+    ];
+
+    it("reads the rows as before when the body does not say it, or says « list »", async () => {
+      for (const layout of [undefined, "list"] as const) {
+        const fake = seed(ADMIN, "admin");
+        const answer = await send({ rows: CUT_DOWN, confirm: true, ...(layout ? { layout } : {}) });
+        expect(answer.status).toBe(200);
+        expect(answer.data).toMatchObject({ articles: 2, new_articles: 2, sections: 0 });
+        // The section title is a draft, as before the field: only « costing » refuses such a sheet.
+        expect([...draftsOf(fake).keys()]).toEqual(["R.1", "Tub.N.40"]);
+      }
+    });
+
+    it("refuses, as the screen does, a sheet said to have the costing layout without « Type_ligne », and writes nothing", async () => {
+      const fake = seed(ADMIN, "admin");
+
+      for (const confirm of [false, true]) {
+        const answer = await send({ rows: CUT_DOWN, confirm, layout: "costing" });
+        expect(answer.status).toBe(422);
+        expect(answer.error).toMatchObject({
+          code: COSTING_WORKBOOK_FORMAT,
+          message: "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
+        });
+      }
+      expect(fake.writes).toEqual([]);
+      expect(fake.rpcCalls).toEqual([]);
+    });
+
+    it("reads the costing workbook with its « Type_ligne » the same with or without the field", async () => {
+      seed(ADMIN, "admin");
+      const without = await importSheet(SHEET, false);
+      seed(ADMIN, "admin");
+      const withLayout = await send({ rows: SHEET, confirm: false, layout: "costing" });
+      expect(withLayout.status).toBe(200);
+      expect(withLayout.data).toEqual(without.data);
+    });
+
+    it("never reads as a list, for « list », a sheet the rows themselves show to be the costing workbook (20)", async () => {
+      const fake = seed(ADMIN, "admin");
+      const renamed = SHEET.map((cells, index) => (index === 0 ? cells.map((cell) => (cell === "Type_ligne" ? "Type ligne" : cell)) : cells));
+      const answer = await send({ rows: renamed, confirm: true, layout: "list" });
+      expect(answer.status).toBe(422);
+      expect(answer.error?.code).toBe(COSTING_WORKBOOK_FORMAT);
+      expect(fake.writes).toEqual([]);
+    });
+
+    it("refuses any other layout before reading anything", async () => {
+      const fake = seed(ADMIN, "admin");
+      expect((await send({ rows: SHEET, confirm: false, layout: "workbook" })).status).toBe(400);
+      expect(fake.writes).toEqual([]);
+    });
   });
 
   it("compares a list's references as they are written, without the earlier import's prefix (19)", async () => {

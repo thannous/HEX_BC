@@ -88,9 +88,13 @@ type Company = {
 
 const UNKNOWN_SUPPLY_TYPE = "Une famille choisie n’existe plus dans l’entreprise. Actualisez l’aperçu, puis choisissez-la à nouveau.";
 
-export function readCostingWorkbookImportSheet(rows: CostingWorkbookImportInput["rows"]): CostingWorkbookReadResult {
+/** `layout`: the shape the screen read from the file. « costing » makes « Type_ligne » required; « list » or none changes nothing. */
+export function readCostingWorkbookImportSheet(
+  rows: CostingWorkbookImportInput["rows"],
+  layout?: CostingWorkbookImportInput["layout"],
+): CostingWorkbookReadResult {
   try {
-    return readCostingWorkbookRows(rows);
+    return readCostingWorkbookRows(rows, { costingShape: layout === "costing" });
   } catch (error) {
     if (error instanceof CostingWorkbookFormatError) {
       throw unprocessableEntity(error.message, undefined, COSTING_WORKBOOK_FORMAT);
@@ -313,7 +317,7 @@ export async function importCostingWorkbook(input: CostingWorkbookArticlesInput)
   }
 
   // The sheet first: a sheet of another shape is refused without reading the catalogue.
-  const read = readCostingWorkbookImportSheet(input.rows);
+  const read = readCostingWorkbookImportSheet(input.rows, input.layout);
   const plan = planImport(read, await readCompany(context, read.layout), input);
   if (!input.confirm) return { ...reportOf(plan, false, plan.drafts), review_tenant_id: context.tenantId };
   const selected = input.selected_rows ? new Set(input.selected_rows) : null;

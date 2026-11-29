@@ -40,6 +40,8 @@ export const costingWorkbookImportSchema = z.object({
   confirm: z.boolean(),
   /** The file's name, kept with the import so that the office recognises it later. */
   source_name: z.string().max(255).optional(),
+  layout: z.enum(["costing", "list"]).optional()
+    .describe("Forme de l’onglet lue par l’écran. « costing » : l’onglet a la forme du classeur de chiffrage (onglet All_data, ou deux en-têtes propres au classeur) ; sans colonne « Type_ligne », il est refusé (422, COSTING_WORKBOOK_FORMAT) au lieu d’être lu comme une liste. « list » ou absent : les lignes seules décident, comme avant ce champ ; « list » n’assouplit aucun refus."),
 }).strict();
 
 export type CostingWorkbookImportInput = z.infer<typeof costingWorkbookImportSchema>;

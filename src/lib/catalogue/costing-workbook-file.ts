@@ -489,6 +489,7 @@ export function costingWorkbookImportBody(
     supply_types?: Record<string, string>;
     supply_type_rows?: Array<{ row: number; supply_type_id: string }>;
     source_name?: string;
+    layout?: "costing" | "list";
   } = {},
   sheet: string = COSTING_WORKBOOK_SHEET,
 ): string {

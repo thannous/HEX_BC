@@ -350,6 +350,8 @@ export function CostingWorkbookImport({
           }),
         // Kept with a confirmed import, so that the office recognises it among its imports.
         source_name: confirm ? fileNameRef.current?.slice(0, 255) : undefined,
+        // The server then refuses, as this screen does, a costing-shaped sheet whose « Type_ligne » is missing.
+        layout: costingShapeRef.current ? "costing" : "list",
       }, sheetNameRef.current);
     } catch (bodyError) {
       const message = bodyError instanceof CostingWorkbookFileError ? bodyError.message : UNREADABLE_FILE;
