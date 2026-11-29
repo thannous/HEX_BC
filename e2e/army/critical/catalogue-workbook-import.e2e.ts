@@ -678,12 +678,24 @@ armyTest(
     const filename = path.join(directory, "tarif-fictif.xlsx");
     await writeFile(filename, bytes);
 
-    // Every request the import page sends: its confirm flag and the header row the server reads.
+    // Every request the import page sends: its confirm flag and the header row the server reads. One preview can be
+    // held at the door (lot 5): it stays in flight until the journey lets it through.
     const sent: Array<{ confirm: boolean; header: Cell[] }> = [];
+    let holdNextPreview = false;
+    let previewHeld: () => void = () => {};
+    const heldPreview = new Promise<void>((resolve) => { previewHeld = resolve; });
+    let releasePreview: () => void = () => {};
+    const previewReleased = new Promise<void>((resolve) => { releasePreview = resolve; });
     await browser.route("**/api/catalogue/workbook-import", async (route) => {
       const body = JSON.parse(route.request.postData ?? "{}") as { confirm?: unknown; rows?: Cell[][] };
       sent.push({ confirm: body.confirm === true, header: body.rows?.[0] ?? [] });
-      await route.fallback();
+      if (holdNextPreview && body.confirm !== true) {
+        holdNextPreview = false;
+        previewHeld();
+        await previewReleased;
+      }
+      // The page may have aborted the held preview for a newer one meanwhile.
+      await route.fallback().catch(() => {});
     });
 
     await app.open("/dashboard/products/import-workbook");
@@ -714,35 +726,41 @@ armyTest(
     expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
 
     // (lot 5) Two designations corrected one after the other, without waiting for the preview: Enter sends the
-    // first and moves to the next row's cell, which is corrected at once. The import waits for the preview of both.
+    // first and moves to the next row's cell. The preview of the first is held in flight while the second is
+    // corrected, so the screen proves it takes a correction during a request; the import waits for the preview of both.
     const designationOf = (row: number) => XLSX.utils.encode_cell({ r: row - 1, c: 1 });
     const fittingDesignation = `${prefix} raccord laiton 15/21 corrigé`;
     const tubeDesignation = `${prefix} tube cuivre écroui 20x22 corrigé`;
     await draftTable.getByRole("button", `Corriger la cellule ${designationOf(2)}`, { exact: true }).tap();
     const firstCell = screen.getByRole("textbox", `Nouvelle valeur de la cellule ${designationOf(2)}`, { exact: true });
     await firstCell.fill(fittingDesignation);
+    holdNextPreview = true;
     await firstCell.press("Enter");
     const nextCell = draftTable.getByRole("button", `Corriger la cellule ${designationOf(3)}`, { exact: true });
     await expect(nextCell).toBeFocused();
+    await heldPreview;
+    const importLabel = "Importer 3 articles en brouillon";
+    await expect(screen.getByRole("button", importLabel, { exact: true })).toBeDisabled();
+    await expect(screen.getByText("Mise à jour de l’aperçu…", { exact: true })).toBeVisible();
     await nextCell.press("Enter");
     const secondCell = screen.getByRole("textbox", `Nouvelle valeur de la cellule ${designationOf(3)}`, { exact: true });
     await secondCell.fill(tubeDesignation);
     await secondCell.press("Enter");
     await expect(draftTable.getByText(tubeDesignation, { exact: true })).toBeVisible();
     await expect(screen.getByText("2 corrections appliquées à l’aperçu.", { exact: true })).toBeVisible();
+    releasePreview();
 
     // The recap says what the import does: the three drafts, each to examine (no family, no material before
     // validation), and the two corrections of the office: the headers read at load are not counted as corrections.
-    const importLabel = "Importer 3 articles en brouillon";
     await expect(screen.getByRole("button", importLabel, { exact: true })).toBeEnabled({ timeout: 30_000 });
     await screen.getByRole("button", importLabel, { exact: true }).tap();
     const recap = screen.getByRole("alertdialog", `${importLabel} ?`, { exact: true });
     expect(await recap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents())
       .toEqual(["3 à examiner", "3 sans famille", "2 corrections appliquées", "Doublons possibles : non cherchés"]);
     await expect(recap.getByText("Les articles déjà au catalogue ne sont pas modifiés. Vous pourrez annuler cet import depuis « Imports récents ».", { exact: true })).toBeVisible();
-    // The corrections were previewed (together, or the first aborted by the second), never confirmed.
+    // Three previews, never confirmed: the file, the first correction (held, then aborted or dropped), both corrections.
     const previewed = sent.length;
-    expect(previewed).toBeGreaterThanOrEqual(2);
+    expect(previewed).toBe(3);
     expect(sent).toEqual(Array.from({ length: previewed }, () => ({ confirm: false, header: columns })));
     const [importResponse] = await Promise.all([
       browser.waitForResponse("**/api/catalogue/workbook-import"),

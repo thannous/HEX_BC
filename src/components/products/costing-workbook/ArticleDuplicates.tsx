@@ -16,7 +16,7 @@ import { workbookCellText } from "@/lib/catalogue/costing-workbook-edits";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { confidenceLabel, RETAINED_CONFIDENCE, SuggestButton, SuggestionStatus, useWorkbookAssistant } from "./assistant";
-import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, PreviewWaitNote, ReviewPager, useWorkbookEditor } from "./shared";
+import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, ReviewPager, usePreviewWait, useWorkbookEditor } from "./shared";
 
 /**
  * Drafts the catalogue may already hold under another reference (TI-711). The import compares references only:
@@ -109,6 +109,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
   const current = boundedPage(page, found.length);
   const start = current * DECISIONS_PER_PAGE;
   const running = progress !== null;
+  const wait = usePreviewWait(waiting && !running);
   const requestCount = Math.ceil(proposed.length / COSTING_WORKBOOK_SUGGESTION_LIMITS.articles);
 
   return (
@@ -132,9 +133,10 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
           loading={running}
           // The search reads the drafts of the preview: it waits for that of the latest change.
           disabled={busy || waiting || proposed.length === 0}
+          describedBy={wait.describedBy}
           onClick={() => void run()}
         />
-        <PreviewWaitNote waiting={waiting && !running} />
+        {wait.note}
         {running ? (
           <>
             <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground">

@@ -65,6 +65,15 @@ export const WorkbookEditorProvider = WorkbookEditorContext.Provider;
 /** Said where a button waits for the preview of the latest change. */
 export const PREVIEW_UPDATING = "L’aperçu se met à jour.";
 
+/**
+ * The note said next to buttons that wait for the preview, and the id they are described by: the buttons stay
+ * natively disabled, the note visible beside them.
+ */
+export function usePreviewWait(waiting: boolean) {
+  const id = useId();
+  return { describedBy: waiting ? id : undefined, note: <PreviewWaitNote waiting={waiting} id={id} /> };
+}
+
 export function PreviewWaitNote({ waiting, id }: Readonly<{ waiting: boolean; id?: string }>) {
   return waiting ? <span id={id} className="text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null;
 }
@@ -73,7 +82,11 @@ export function PreviewWaitNote({ waiting, id }: Readonly<{ waiting: boolean; id
  * Where Enter sends the keyboard once a cell of a table is corrected: the same column on the next row, as in a sheet.
  * Answers false when there is no next row; the corrected cell then keeps the focus.
  */
-export type CellNavigation = { focusNext: (row: number, column: number) => boolean };
+export type CellNavigation = {
+  focusNext: (row: number, column: number) => boolean;
+  /** A cell of `row` is being corrected: the row stays mounted until the returned release. */
+  holdRow?: (row: number) => () => void;
+};
 const CellNavigationContext = createContext<CellNavigation | null>(null);
 export const CellNavigationProvider = CellNavigationContext.Provider;
 
@@ -239,6 +252,12 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
   const [draft, setDraft] = useState<string | null>(null);
   const value = column === undefined ? "" : workbookCellText(rows, row, column);
   const dirty = draft !== null && draft.trim() !== value;
+  const editing = draft !== null;
+  // A virtual table keeps the row of an open editor mounted while it is scrolled away: the draft lives in it.
+  useEffect(() => {
+    if (!editing || !cell || !navigation?.holdRow) return;
+    return navigation.holdRow(row);
+  }, [editing, cell, navigation, row]);
   useEffect(() => {
     if (!dirty) return;
     setEditorDirty(inputId, true);

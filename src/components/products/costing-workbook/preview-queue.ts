@@ -95,16 +95,23 @@ export function createPreviewQueue<T>({ delayMs = PREVIEW_COALESCE_MS, onAnswer,
   };
 }
 
-/** The queue for a component: `pending` to render, the answer handler read at answer time, cancelled on unmount. */
-export function usePreviewQueue<T>(onAnswer: (answer: T, revision: number) => void, delayMs = PREVIEW_COALESCE_MS) {
+/**
+ * The queue for a component: `pending` to render, the handlers read at answer time, cancelled on unmount. A request
+ * that fails otherwise than by its abort ends the wait too, through `onError`.
+ */
+export function usePreviewQueue<T>(
+  onAnswer: (answer: T, revision: number) => void,
+  { delayMs = PREVIEW_COALESCE_MS, onError }: { delayMs?: number; onError: (error: unknown, revision: number) => void },
+) {
   const [pending, setPending] = useState(false);
-  const handler = useRef(onAnswer);
+  const handlers = useRef({ onAnswer, onError });
   useLayoutEffect(() => {
-    handler.current = onAnswer;
+    handlers.current = { onAnswer, onError };
   });
   const [queue] = useState(() => createPreviewQueue<T>({
     delayMs,
-    onAnswer: (answer, revision) => handler.current(answer, revision),
+    onAnswer: (answer, revision) => handlers.current.onAnswer(answer, revision),
+    onError: (error, revision) => handlers.current.onError(error, revision),
     onPendingChange: setPending,
   }));
   useEffect(() => () => queue.cancel(), [queue]);

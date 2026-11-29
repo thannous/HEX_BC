@@ -76,7 +76,7 @@ import { RejectedWorkbookEdits } from "./costing-workbook/RejectedWorkbookEdits"
 import { usePreviewQueue } from "./costing-workbook/preview-queue";
 import { RowExclusions } from "./costing-workbook/RowExclusions";
 import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/SkippedCorrections";
-import { formatCount, plural, PreviewWaitNote, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
+import { formatCount, plural, usePreviewWait, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
 import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
 
@@ -117,6 +117,7 @@ const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout :
 /** The hour the recent imports show for an import, to name one started here. */
 const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
+const UNREADABLE_PREVIEW = "L’aperçu n’a pas pu être calculé. Réessayez avec « Actualiser l’aperçu ».";
 const NO_ROWS: ReadonlySet<number> = new Set();
 
 /** What holds the whole screen; a preview being computed does not (lot 5): the office goes on correcting. */
@@ -229,7 +230,9 @@ export function CostingWorkbookImport({
   const correctionsInputRef = useRef<HTMLInputElement>(null);
   const aliveRef = useRef(true);
   // The previews asked for as the office corrects: the latest only reaches the screen (`preview-queue`).
-  const previewQueue = usePreviewQueue<PreviewAnswer>(showPreview);
+  const previewQueue = usePreviewQueue<PreviewAnswer>(showPreview, {
+    onError: (_, expected) => { if (isCurrentRevision(expected)) setError(UNREADABLE_PREVIEW); },
+  });
 
   const assistant = useWorkbookAssistantState();
   const mappedRows = useMemo(() => (baseRows ? applyWorkbookFileEdits(baseRows, edits) : null), [baseRows, edits]);
@@ -855,6 +858,9 @@ export function CostingWorkbookImport({
     : previewQueue.pending && !preview ? FIRST_PREVIEW : null;
   // A newer preview is computed under the one on screen: said once per update, quietly, without covering the table.
   const updating = !statusLine && previewQueue.pending;
+  const waitingFor = updating ? UPDATING_ID : undefined;
+  const fileWait = usePreviewWait(updating);
+  const aiWait = usePreviewWait(updating);
 
   return (
     <WorkbookAssistantProvider value={assistant}>
@@ -906,11 +912,10 @@ export function CostingWorkbookImport({
         <div className="space-y-1.5 border-b border-border bg-background pb-2 lg:sticky lg:top-15 lg:z-10 lg:pt-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <TabsList aria-label="Type d’import" variant="line" className="h-auto! max-w-full flex-wrap justify-start p-0">
-              <TabsTrigger value="articles" disabled={locked && supplierMode} className="min-h-9 px-3">
+              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
                 Articles en brouillon
               </TabsTrigger>
-              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={updating ? UPDATING_ID : undefined}
-                className="min-h-9 px-3">
+              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
                 Références fournisseur
               </TabsTrigger>
             </TabsList>
@@ -934,7 +939,7 @@ export function CostingWorkbookImport({
                 <Button
                   loading={phase === "importing"}
                   disabled={locked || editorDirty || toImport === 0}
-                  aria-describedby={updating ? UPDATING_ID : undefined}
+                  aria-describedby={waitingFor}
                   onClick={() => setRecapOpen(true)}
                 >
                   {importLabel}
@@ -957,6 +962,7 @@ export function CostingWorkbookImport({
                     wrapperClassName="max-w-56"
                     value={sheet.name}
                     disabled={locked || editorDirty}
+                    aria-describedby={waitingFor}
                     onChange={(event) => chooseSheet(event.currentTarget.value)}
                   >
                     {sheet.names.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -972,9 +978,10 @@ export function CostingWorkbookImport({
                 <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 {statusLine}
               </p>
-            ) : updating ? (
-              <p id={UPDATING_ID} className="text-sm text-muted-foreground">{UPDATING_PREVIEW}</p>
-            ) : editorDirty && preview && (!result || !supplierMode) ? (
+            ) : null}
+            {updating ? <p id={UPDATING_ID} className="text-sm text-muted-foreground">{UPDATING_PREVIEW}</p> : null}
+            {/* Both are said while a cell is typed in during an update: the next one waits for neither. */}
+            {!statusLine && editorDirty && preview && (!result || !supplierMode) ? (
               <p className="text-sm text-muted-foreground">Validez ou annulez la cellule en cours de correction.</p>
             ) : null}
           </div>
@@ -988,6 +995,7 @@ export function CostingWorkbookImport({
                 variant="outline"
                 size="sm"
                 disabled={locked || editorDirty}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<FileSpreadsheetIcon aria-hidden="true" />}
                 onClick={pickFile}
               >
@@ -997,6 +1005,7 @@ export function CostingWorkbookImport({
                 variant="outline"
                 size="sm"
                 disabled={locked}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<RefreshCwIcon aria-hidden="true" />}
                 title="Comparer à nouveau ce classeur au catalogue, sans le choisir à nouveau"
                 onClick={refresh}
@@ -1007,13 +1016,14 @@ export function CostingWorkbookImport({
                 variant="outline"
                 size="sm"
                 disabled={locked || editorDirty}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<FileUpIcon aria-hidden="true" />}
                 title="Lire un fichier de corrections exporté d’ici, puis rempli"
                 onClick={() => correctionsInputRef.current?.click()}
               >
                 Lire un fichier de corrections
               </Button>
-              <PreviewWaitNote waiting={updating} />
+              {fileWait.note}
               {unreadColumns && !unreadColumns.expected ? (
                 <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
               ) : null}
@@ -1041,11 +1051,12 @@ export function CostingWorkbookImport({
               busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)}>
               {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
               {dock && inspection?.missingRequired.length === 0 ? (
-                <Button size="xs" variant="secondary" disabled={locked} leftIcon={<SparklesIcon aria-hidden="true" />}
+                <Button size="xs" variant="secondary" disabled={locked} aria-describedby={aiWait.describedBy} leftIcon={<SparklesIcon aria-hidden="true" />}
                   onClick={() => dock.openWorkbook()}>
                   Écarter des lignes avec l’IA
                 </Button>
               ) : null}
+              {dock && inspection?.missingRequired.length === 0 ? aiWait.note : null}
             </ExcludedRows>
           ) : null}
 
@@ -1077,7 +1088,7 @@ export function CostingWorkbookImport({
                 Les brouillons à valider sont disponibles dans le catalogue et dans les imports récents.
               </p>
               {articleResult.supplier_references_not_imported > 0 ? (
-                <Button variant="secondary" size="sm" disabled={locked} onClick={() => changeMode("supplier-references")}>
+                <Button variant="secondary" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
                   Reprendre leurs références fournisseur
                 </Button>
               ) : null}
@@ -1089,7 +1100,6 @@ export function CostingWorkbookImport({
           rows={originalRows ?? []}
           mapped={mappedRows ?? []}
           busy={isBusy}
-          waiting={previewQueue.pending}
           onUndo={(entry) => commitEdits(edits.filter((edit) => edit.row !== entry.row || edit.column !== entry.column))}
           // The office's corrections only: the headers read as their column at load are given back in the columns panel.
           onUndoAll={() => commitEdits(edits.filter((edit) => !ownEdits.includes(edit)))}

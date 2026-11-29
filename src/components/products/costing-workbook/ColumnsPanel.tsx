@@ -22,7 +22,7 @@ import {
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { confidenceLabel, SuggestButton, SuggestionStatus, useWorkbookAssistant } from "./assistant";
-import { PreviewWaitNote, useWorkbookEditor } from "./shared";
+import { usePreviewWait, useWorkbookEditor } from "./shared";
 
 type ColumnSuggestion = NonNullable<CostingWorkbookSuggestionsResponseOf<"columns">["items"][number]["suggestion"]>;
 
@@ -41,7 +41,7 @@ const columnLetter = (row: number, index: number) => workbookCellAddress(row, in
 /** A labelled cell of the header row: what the file says there, and the column it is read as, if any. */
 type SheetHeader = { index: number; text: string; readAs?: CostingWorkbookColumn; renamed: boolean };
 
-function MissingColumn({ column, required, inspection, suggestion, headers, nameOf }: Readonly<{
+function MissingColumn({ column, required, inspection, suggestion, headers, nameOf, describedBy }: Readonly<{
   column: CostingWorkbookColumn;
   required: boolean;
   inspection: CostingWorkbookColumnInspection;
@@ -49,6 +49,8 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
   suggestion?: ColumnSuggestion;
   headers: readonly SheetHeader[];
   nameOf: (column: CostingWorkbookColumn) => string;
+  /** The panel's note that says why the column waits, when it does. */
+  describedBy?: string;
 }>) {
   const selectId = useId();
   const { rows, busy: editing, waiting, applyEdits } = useWorkbookEditor();
@@ -87,6 +89,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
               variant="outline"
               size="xs"
               disabled={busy}
+              aria-describedby={describedBy}
               aria-label={`Lire ${proposed.text} comme ${name}`}
               onClick={() => point(proposed.index)}
             >
@@ -103,6 +106,7 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
             size="sm"
             value=""
             disabled={busy}
+            aria-describedby={describedBy}
             onChange={(event) => {
               const index = Number(event.currentTarget.value);
               if (event.currentTarget.value !== "" && Number.isInteger(index)) point(index);
@@ -125,6 +129,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
   const { headerRow, found, missingRequired, missingOptional, unrecognised } = inspection;
   const { rows, originalRows, busy: editing, waiting, applyEdits } = useWorkbookEditor();
   const busy = editing || waiting;
+  const { describedBy, note } = usePreviewWait(waiting);
   const { requestOptions } = useWorkbookAssistant();
   const nameOf = (column: CostingWorkbookColumn) => (inspection.layout === "costing" ? column : COSTING_WORKBOOK_COLUMN_LABELS[column]);
   // Every header of the row that says something: those no column reads first, then those read as a column,
@@ -173,7 +178,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
     <section aria-labelledby="costing-workbook-columns-title" className="space-y-4">
       <div className="space-y-1">
         <h3 id="costing-workbook-columns-title" className="typo-h3">Colonnes du classeur</h3>
-        <PreviewWaitNote waiting={waiting} />
+        {note}
         <p className="text-sm text-muted-foreground">
           {headerRow === null
             ? "Aucune ligne d’en-têtes n’a été trouvée dans les dix premières lignes."
@@ -189,7 +194,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
 
       {missing.length > 0 && unrecognised.length > 0 ? (
         <div className="space-y-1">
-          <SuggestButton label="Proposer les colonnes" withAi loading={loading} disabled={busy} onClick={() => void suggest()} />
+          <SuggestButton label="Proposer les colonnes" withAi loading={loading} disabled={busy} describedBy={describedBy} onClick={() => void suggest()} />
           {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
           {outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
           {outcome && suggestions.size === 0 ? <p className="text-xs text-muted-foreground">Aucun en-tête du classeur ne correspond à une colonne absente.</p> : null}
@@ -199,10 +204,12 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
       {missing.length > 0 ? (
         <ul aria-label="Colonnes absentes du classeur" className="divide-y divide-border rounded-md border border-border px-3">
           {missingRequired.map((column) => (
-            <MissingColumn key={column} column={column} required inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf} />
+            <MissingColumn key={column} column={column} required inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf}
+              describedBy={describedBy} />
           ))}
           {missingOptional.map((column) => (
-            <MissingColumn key={column} column={column} required={false} inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf} />
+            <MissingColumn key={column} column={column} required={false} inspection={inspection} suggestion={suggestions.get(column)} headers={headers} nameOf={nameOf}
+              describedBy={describedBy} />
           ))}
         </ul>
       ) : (
@@ -224,6 +231,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
                     variant="outline"
                     size="xs"
                     disabled={busy}
+                    aria-describedby={describedBy}
                     aria-label={`Ne plus lire « ${text} » comme ${nameOf(column)}`}
                     // The header gets back the text the file holds: the correction that renamed it leaves the journal.
                     onClick={() => applyEdits([{ row: headerRow, column: index, value: text }])}

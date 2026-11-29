@@ -73,8 +73,20 @@ export function ProposedArticlesTable({
   onExcludeRow?: (row: number) => void;
 }>) {
   const virtualize = shown.length >= PROPOSED_VIRTUALIZE_FROM_ROWS;
-  const focusedIndex = useRef<number | null>(null);
-  const getPinnedIndex = useCallback(() => focusedIndex.current, []);
+  // Rows kept mounted while scrolled away, by sheet row: the one holding the focus, and every one with a cell being
+  // corrected (its draft would be lost with it). Their indexes are read from the rows shown at each range
+  // computation: a row the preview removes above them shifts them, it never swaps them for their neighbours.
+  const focusedRow = useRef<number | null>(null);
+  const editedRows = useRef(new Map<number, number>());
+  const indexOfRow = useMemo(() => new Map(shown.map(({ row }, index) => [row, index])), [shown]);
+  const getPinnedIndex = useCallback(() => {
+    const rows = new Set(editedRows.current.keys());
+    if (focusedRow.current !== null) rows.add(focusedRow.current);
+    return [...rows].flatMap((row) => {
+      const index = indexOfRow.get(row);
+      return index === undefined ? [] : [index];
+    });
+  }, [indexOfRow]);
   const theadRef = useRef<HTMLTableSectionElement | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -101,6 +113,14 @@ export function ProposedArticlesTable({
   });
 
   const navigation = useMemo<CellNavigation>(() => ({
+    holdRow(row) {
+      editedRows.current.set(row, (editedRows.current.get(row) ?? 0) + 1);
+      return () => {
+        const left = (editedRows.current.get(row) ?? 1) - 1;
+        if (left > 0) editedRows.current.set(row, left);
+        else editedRows.current.delete(row);
+      };
+    },
     focusNext(row, column) {
       const list = shownRef.current;
       const next = list[list.findIndex((entry) => entry.row === row) + 1];
@@ -112,7 +132,7 @@ export function ProposedArticlesTable({
         if (index < 0) return;
         const target = tableRef.current?.querySelector<HTMLElement>(`[data-workbook-cell="${workbookCellKey(next.row, column)}"]`);
         if (target && !(target as HTMLButtonElement).disabled) {
-          focusedIndex.current = index;
+          focusedRow.current = next.row;
           target.focus();
           return;
         }
@@ -125,16 +145,15 @@ export function ProposedArticlesTable({
   }), [scrollToIndex]);
 
   const handleFocus = useCallback((event: FocusEvent<HTMLTableSectionElement>) => {
-    const row = event.target instanceof Element ? event.target.closest("tr[data-index]") : null;
-    const index = row ? Number(row.getAttribute("data-index")) : Number.NaN;
-    focusedIndex.current = Number.isInteger(index) ? index : null;
+    const row = event.target instanceof Element ? event.target.closest("tr[data-row]") : null;
+    const sheetRow = row ? Number(row.getAttribute("data-row")) : Number.NaN;
+    focusedRow.current = Number.isInteger(sheetRow) ? sheetRow : null;
   }, []);
   const handleBlur = useCallback((event: FocusEvent<HTMLTableSectionElement>) => {
+    // A window blur has no related target: the row keeps the focus to come back to. A cell being corrected stays
+    // mounted by its own hold, wherever the focus goes.
     const next = event.relatedTarget;
-    if (!(next instanceof Element) || event.currentTarget.contains(next)) return;
-    // A cell being corrected stays mounted while the office scrolls away from it, or works elsewhere.
-    const editing = event.currentTarget.querySelector(`tr[data-index="${focusedIndex.current}"] [data-workbook-editor]`);
-    if (!editing) focusedIndex.current = null;
+    if (next instanceof Element && !event.currentTarget.contains(next)) focusedRow.current = null;
   }, []);
 
   const columnCount = (selectable ? 2 : 1) + (onExcludeRow ? 1 : 0) + columns.visibleColumns.length;
@@ -167,7 +186,7 @@ export function ProposedArticlesTable({
       ) : null,
     };
     return (
-      <tr key={row} ref={rowRef} data-index={index} aria-rowindex={start + index + 2} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1.5">
+      <tr key={row} ref={rowRef} data-index={index} data-row={row} aria-rowindex={start + index + 2} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1.5">
         {selectable ? (
           <td className="text-center">
             {!findings.length ? (
@@ -222,12 +241,16 @@ export function ProposedArticlesTable({
         ref={scrollRef}
         // Scrolled with the keyboard once focused; the header stays on top of it.
         tabIndex={isVirtualized ? 0 : undefined}
+        role={isVirtualized ? "region" : undefined}
+        aria-label={isVirtualized ? "Articles proposés" : undefined}
         data-workbook-scroll={isVirtualized ? "" : undefined}
         className={cn("overflow-x-auto rounded-md border border-border", isVirtualized && "max-h-[70dvh] overflow-y-auto")}
         style={isVirtualized ? { overflowAnchor: "none" } : undefined}
       >
         <table ref={tableRef} aria-label="Articles proposés en brouillon" aria-rowcount={total + 1}
-          className={cn("sheet-table w-full min-w-200 text-left text-sm", isVirtualized && "table-fixed [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-1")}
+          className={cn("sheet-table w-full min-w-200 text-left text-sm", isVirtualized
+            // The header's bottom line is drawn by its cells: the head's own border scrolls away under them.
+            && "table-fixed [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-1 [&_thead_th]:shadow-[inset_0_-1px_0_var(--border)]")}
           style={widths ? { minWidth: `${widths.reduce((sum, width) => sum + width, 0)}rem` } : undefined}>
           <colgroup>
             {widths ? widths.map((width, index) => <col key={index} style={{ width: `${width}rem` }} />) : (
@@ -257,7 +280,9 @@ export function ProposedArticlesTable({
               {onExcludeRow ? <th scope="col" className="w-10"><span className="sr-only">Écarter</span></th> : null}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border" onFocus={handleFocus} onBlur={handleBlur}>
+          {/* While virtualized, only the article rows take a line: a spacer row is no row of the sheet. */}
+          <tbody className={isVirtualized ? "[&>tr[data-row]]:border-b [&>tr[data-row]]:border-border" : "divide-y divide-border"}
+            onFocus={handleFocus} onBlur={handleBlur}>
             {body}
             {shown.length === 0 ? (
               <tr><td colSpan={columnCount} className="px-3 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
@@ -271,7 +296,8 @@ export function ProposedArticlesTable({
 
 function SpacerRow({ height, columns }: Readonly<{ height: number; columns: number }>) {
   return (
-    <tr aria-hidden="true">
+    // Inline: no tint under the pointer, no line; the table's cell rules would give it both.
+    <tr aria-hidden="true" data-spacer="" style={{ background: "transparent", border: 0 }}>
       {/* Inline padding and border beat the table's cell rules. */}
       <td colSpan={columns} style={{ height, padding: 0, border: 0 }} />
     </tr>

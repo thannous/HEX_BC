@@ -179,4 +179,23 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
     expect(await screen.findByText("Erreur du dernier aperçu.")).toBeVisible();
     expect(screen.queryByText("Mise à jour de l’aperçu…")).not.toBeInTheDocument();
   });
+
+  it("says both the update and the cell being typed in, and why each waiting button waits (3, accessibility)", async () => {
+    const user = userEvent.setup();
+    const table = await openPreview(user);
+
+    await user.click(within(table).getByRole("button", { name: "Corriger la cellule B2" }));
+    await retype(user, "Nouvelle valeur de la cellule B2", "Tube A");
+    await waitFor(() => expect(within(table).getByRole("button", { name: "Corriger la cellule B3" })).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await user.type(screen.getByLabelText("Nouvelle valeur de la cellule B3"), " en cours");
+
+    expect(screen.getByText("Mise à jour de l’aperçu…")).toBeVisible();
+    expect(screen.getByText("Validez ou annulez la cellule en cours de correction.")).toBeVisible();
+    for (const name of ["Changer de fichier Excel", "Actualiser l’aperçu", "Lire un fichier de corrections"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("L’aperçu se met à jour.");
+    }
+    expect(screen.getByRole("tab", { name: "Références fournisseur" })).toHaveAccessibleDescription("Mise à jour de l’aperçu…");
+  });
 });

@@ -89,6 +89,8 @@ function describeRows(rows: CostingWorkbookRows, { found, unrecognised }: Costin
 
 export function RowExclusions({ rows, originalRows, inspection, disabled: locked, waiting = false, visible = true, onApply }: Props) {
   const disabled = locked || waiting;
+  const composerWaitId = useId();
+  const resultWaitId = useId();
   const dock = useDashboardAssistant();
   const sharedAi = useAssistantAiSettings();
   const publish = dock?.setWorkbookStatus;
@@ -389,9 +391,9 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                   {triggerLabel}
                 </DialogTrigger>
               ) : null}
-              {waiting && !loading ? <span className="text-xs text-(--workbook-composer-muted)">{PREVIEW_UPDATING}</span> : null}
+              {waiting && !loading ? <span id={composerWaitId} className="text-xs text-(--workbook-composer-muted)">{PREVIEW_UPDATING}</span> : null}
               {!loading ? (
-                <Button type="submit" size="icon-lg" disabled={!canAnalyse}
+                <Button type="submit" size="icon-lg" disabled={!canAnalyse} aria-describedby={waiting ? composerWaitId : undefined}
                   aria-label={`Analyser ${formatCount(total)} ${plural(total, "ligne", "lignes")}`}
                   className="size-11 shrink-0 rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-none hover:bg-(--workbook-composer-send-hover) focus-visible:outline-(--workbook-composer-send-hover)">
                   <ArrowUpIcon aria-hidden="true" className="size-5" />
@@ -482,9 +484,9 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
           ) : null}
           <DialogFooter>
             {loading ? <Button variant="ghost" onClick={stopAnalysis}>Arrêter l’analyse</Button> : null}
-            {waiting ? <span className="self-center text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null}
+            {waiting ? <span id={resultWaitId} className="self-center text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null}
             <DialogClose render={<Button variant="outline" />}>Fermer les résultats</DialogClose>
-            <Button disabled={!visible || disabled || loading || selection.length === 0} onClick={() => {
+            <Button disabled={!visible || disabled || loading || selection.length === 0} aria-describedby={waiting ? resultWaitId : undefined} onClick={() => {
               if (onApply(selection)) setOpen(false);
             }}>
               {selection.length > 0 ? `Écarter ${formatCount(selection.length)} ${plural(selection.length, "ligne", "lignes")} de l’import` : "Écarter les lignes sélectionnées"}

@@ -46,7 +46,7 @@ import {
   DECISIONS_PER_PAGE,
   formatCount,
   plural,
-  PreviewWaitNote,
+  usePreviewWait,
   ReviewPager,
   reviewPageLength,
   useWorkbookEditor,
@@ -284,8 +284,14 @@ export function ArticlePreview({
   const normalizedUnit = normalizeMeasurementUnit(newUnit).unitCode;
   const canCorrectUnits = unitColumn !== undefined && proposed.length > 0 && unitSourceActive && normalizedUnit && normalizedUnit !== sourceUnit.slice(1);
   const locked = busy || editorDirty;
-  // The import of the rows shown reads the counts of the preview: it waits for that of the latest change.
+  // What is built from the rows of the preview on screen (the import of the rows shown, a unit corrected on the rows
+  // shown, a family given to the rows of a group), or leaves for the other tab, waits for the preview of the latest
+  // change: a row set aside or taken back since would be missed.
   const validationLocked = locked || waiting;
+  const validationWait = usePreviewWait(waiting);
+  const unitWait = usePreviewWait(waiting);
+  const familyWait = usePreviewWait(waiting);
+  const tabWait = usePreviewWait(waiting);
   const pendingValid = pending && isCurrentRevision(pending.revision)
     && pending.rows.length === selectedRows.length && pending.rows.every((row, index) => row === selectedRows[index]);
 
@@ -295,7 +301,7 @@ export function ArticlePreview({
   }
 
   function applyUnitCorrection() {
-    if (locked || !canCorrectUnits || !normalizedUnit || unitColumn === undefined) return;
+    if (validationLocked || !canCorrectUnits || !normalizedUnit || unitColumn === undefined) return;
     applyEdits(proposed.map(({ row }) => ({ row, column: unitColumn, value: normalizedUnit })));
     setSourceUnit("");
     setNewUnit("");
@@ -409,9 +415,10 @@ export function ArticlePreview({
             {notImported > 0 ? (
               <p className="text-xs text-muted-foreground">
                 Les références fournisseur se reprennent après les brouillons, dans l’onglet{" "}
-                <Button variant="link" size="xs" className="align-baseline font-medium" onClick={onShowSupplierReferences}>
+                <Button variant="link" size="xs" className="align-baseline font-medium" disabled={busy || waiting}
+                  aria-describedby={tabWait.describedBy} onClick={onShowSupplierReferences}>
                   Références fournisseur
-                </Button>.
+                </Button>. {tabWait.note}
               </p>
             ) : null}
             {proposedAll.length > 0 ? (
@@ -498,9 +505,11 @@ export function ArticlePreview({
                           Nouvelle unité pour ces lignes
                           <Input size="sm" maxLength={50} value={newUnit} onChange={(event) => setNewUnit(event.currentTarget.value)} placeholder="m, u, kg…" />
                         </label>
-                        <Button size="sm" variant="secondary" disabled={locked || !canCorrectUnits} onClick={applyUnitCorrection}>
+                        <Button size="sm" variant="secondary" disabled={validationLocked || !canCorrectUnits}
+                          aria-describedby={unitWait.describedBy} onClick={applyUnitCorrection}>
                           {`Corriger l’unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
                         </Button>
+                        {unitWait.note}
                         <p className="basis-full text-xs text-muted-foreground">Le prix actuel sera appliqué à la nouvelle unité. Vérifiez le conditionnement des lignes affichées.</p>
                       </>
                     ) : null}
@@ -508,10 +517,11 @@ export function ArticlePreview({
                 ) : null}
                 {onValidate && selectedRows.length > 0 ? (
                   <span className="flex flex-wrap items-center gap-2">
-                    <Button size="sm" variant="secondary" disabled={validationLocked} onClick={() => setPending({ rows: selectedRows, revision })}>
+                    <Button size="sm" variant="secondary" disabled={validationLocked} aria-describedby={validationWait.describedBy}
+                      onClick={() => setPending({ rows: selectedRows, revision })}>
                       {`Importer et valider ${shownArticles(selectedRows.length, proposed.length)}`}
                     </Button>
-                    <PreviewWaitNote waiting={waiting} />
+                    {validationWait.note}
                   </span>
                 ) : null}
                 {shownCount !== null ? (
@@ -523,7 +533,7 @@ export function ArticlePreview({
                   shown={pageSize === "all" ? proposed : proposed.slice(start, start + pageLength)}
                   total={proposed.length} start={pageSize === "all" ? 0 : start} rows={rows} columns={workbookColumns} column={column}
                   typeOfArticle={typeOfArticle} proposedAll={proposedAll} categoryOptions={categoryOptions} categoryFilters={categoryFilters}
-                  onCategory={changeCategory} onColumnsChange={resetPage} editorDirty={editorDirty} locked={busy || editorDirty}
+                  onCategory={changeCategory} onColumnsChange={resetPage} editorDirty={editorDirty} locked={locked}
                   excluded={excluded} selectable={Boolean(onValidate)} onExcludeRow={onExcludeRow}
                   onExcludedChange={(row, selected) => setExcluded((previous) => {
                     const next = new Set(previous);
@@ -540,6 +550,7 @@ export function ArticlePreview({
           <section aria-labelledby="costing-workbook-supply-types-title" className="space-y-3">
             <div className="space-y-1">
               <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
+              {families.some(([, group]) => !group.family) ? familyWait.note : null}
               <p className="text-sm text-muted-foreground">
                 La famille fixe le coefficient FO automatique d’une ligne de devis une fois l’article validé.
                 La famille proposée dépend de chaque article. Vous pouvez choisir ici une même famille pour tout un code du classeur.
@@ -581,7 +592,9 @@ export function ArticlePreview({
                             id={selectId}
                             size="sm"
                             wrapperClassName="max-w-72"
-                            disabled={busy || companyTypes.length === 0}
+                            // A family code is chosen by its code, at any time; a group without one names its rows on screen.
+                            disabled={busy || companyTypes.length === 0 || (!family && waiting)}
+                            aria-describedby={family ? undefined : familyWait.describedBy}
                             value={selected}
                             onChange={(event) => choose(event.currentTarget.value)}
                           >
