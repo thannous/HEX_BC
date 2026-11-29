@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { usePathname } from "next/navigation";
+
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -18,6 +20,12 @@ import { Button } from "@/components/ui/button";
 export function LeaveImportGuard({ warn, guardLinks }: Readonly<{ warn: boolean; guardLinks: boolean }>) {
   const [leaving, setLeaving] = useState<HTMLAnchorElement | null>(null);
   const leavingRef = useRef(false);
+  // Left by « Quitter », the page is not asked about again, even when Next falls back to a full navigation. Only a
+  // new address that keeps the page mounted ends the leaving.
+  const pathname = usePathname();
+  useEffect(() => {
+    leavingRef.current = false;
+  }, [pathname]);
 
   useEffect(() => {
     if (!warn) return;
@@ -55,11 +63,7 @@ export function LeaveImportGuard({ warn, guardLinks }: Readonly<{ warn: boolean;
       window.location.assign(link.href);
       return;
     }
-    try {
-      link.click();
-    } finally {
-      leavingRef.current = false;
-    }
+    link.click();
   }
 
   return (

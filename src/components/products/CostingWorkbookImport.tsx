@@ -308,8 +308,10 @@ export function CostingWorkbookImport({
   );
 
   // The office's own work, which lives in this page only: corrections (a duplicate's « c'est cet article » is one),
-  // rows set aside, families chosen, references ignored. Headers read at load and rows hidden in Excel are the file's.
+  // rows set aside, rows hidden in Excel taken back (left out again on return), families chosen, references ignored.
+  // Headers read at load and rows hidden in Excel are the file's.
   const holdsOwnWork = ownEdits.length > 0 || ownExclusions > 0 || rejectedWorkbookEdits.length > 0
+    || (baseRows !== null && fileHidden.size < workbookFileHiddenRows(baseRows).length)
     || supplyTypeChoices.size > 0 || Object.keys(supplyTypeRows).length > 0 || dismissed.size > 0;
 
   // The recap belongs to the page shown: hidden with it, it does not come back on return.
@@ -519,7 +521,7 @@ export function CostingWorkbookImport({
     setOwnExcluded(own);
     setFileHidden(hidden);
     setKnownDuplicateRows(new Set());
-    setDuplicateSearchRan(false);
+    // The search drops with the rows it read; it ran on this sheet all the same, and is to run again.
     setNotice(null);
     previewWorkbookChanges(baseRows, edits, { exclusions: { own, hidden } });
     return true;

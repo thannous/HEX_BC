@@ -105,6 +105,13 @@ async function recapLines(user: ReturnType<typeof userEvent.setup>, label: strin
   return lines;
 }
 
+/** Whether the browser would ask before a reload, a close or another site. */
+function unloadAsks() {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 /** Whether the link's own click went through, as the browser (or Next's Link) would follow it. */
 function followLink() {
   const link = screen.getByRole("link", { name: "Fournisseurs" });
@@ -235,6 +242,26 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(link);
     await user.click(within(await screen.findByRole("alertdialog", { name: LEAVE })).getByRole("button", { name: "Quitter" }));
     expect(followed).toEqual([true, false, false, true]);
+    // Left by « Quitter »: should Next fall back to a full navigation, the browser does not ask a second time.
+    expect(unloadAsks()).toBe(false);
+  });
+
+  it("counts a row hidden in Excel and taken back as the office's work, before a link and before a reload (review)", async () => {
+    const user = userEvent.setup();
+    renderImport();
+    await preview(user);
+    const { link, followed } = followLink();
+    // Only what the file did: nothing asks.
+    expect(unloadAsks()).toBe(false);
+
+    await user.click(within(importPage()).getByRole("button", { name: "Voir les lignes écartées" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Réintégrer la ligne 3" }));
+    await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], ROWS[3], []]));
+    // Lost on leaving, the row would be left out again on return.
+    expect(unloadAsks()).toBe(true);
+    await user.click(link);
+    expect(followed).toEqual([false]);
+    expect(await screen.findByRole("alertdialog", { name: LEAVE })).toBeVisible();
   });
 
   it("keeps the session without asking when the dashboard assistant holds the page, and leads to its analysis (3, 4)", async () => {

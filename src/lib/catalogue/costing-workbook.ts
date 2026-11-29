@@ -916,15 +916,6 @@ function namesColumn(value: string, column: Column): boolean {
   return Boolean(name && known && (known.own === name || known.recognised.has(name) || known.proposed.has(name)));
 }
 
-/** Two rows that say the same in every cell: a header row repeated lower down, its headers pointed by hand or not. */
-function sameCells(left: readonly Cell[], right: readonly Cell[]): boolean {
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    if (text(left[index] ?? null) !== text(right[index] ?? null)) return false;
-  }
-  return true;
-}
-
 export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkbookReadResult {
   const { index: headerIndex, columns } = findHeader(rows);
   const layout = layoutOf(columns);
@@ -963,7 +954,7 @@ export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkboo
       // No row type on a list: a row with a reference or a designation is an article, any other says nothing of
       // one (a sum under a column, a note). A header row repeated lower down (a page break) is not an article.
       if (!reference && !wording) continue;
-      if ((namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) || sameCells(values, rows[headerIndex] ?? [])) {
+      if (namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) {
         issues.push({ row: sheetRow, reference: null, message: "Ligne d’en-têtes répétée : ignorée." });
         continue;
       }
