@@ -1,3 +1,4 @@
+import { SCIENTIFIC_NUMBER } from "@/lib/spreadsheet-number-format";
 import { foldWords } from "@/lib/text/fold";
 
 /**
@@ -157,8 +158,6 @@ export function roundUpWorkbookQuantity(value: number | null): { quantity: numbe
 
 /** One token of a code: letters, digits and the separators codes use, with at least one digit. */
 const CODE_TOKEN = /^(?=[^\d]*\d)[A-Za-z0-9][A-Za-z0-9.\-_/+]*$/u;
-/** What Excel shows for a long number in General format (« 3.24506E+12 »): its digits are lost, it is no code. */
-const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/iu;
 
 /**
  * The reference is kept only when the cell holds a single code and nothing else: a slash inside a code and one
@@ -168,7 +167,7 @@ const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/iu;
  */
 export function workbookReferenceCode(text: string | undefined): string | null {
   const value = text?.trim() ?? "";
-  if (!value || value.length > 120 || SCIENTIFIC.test(value)) return null;
+  if (!value || value.length > 120 || SCIENTIFIC_NUMBER.test(value)) return null;
   const tokens = value.split(" ");
   if (tokens.length > 2 || tokens.some((token) => !CODE_TOKEN.test(token))) return null;
   if (tokens.length === 2 && tokens.every((token) => /^\d+$/u.test(token))) return null;

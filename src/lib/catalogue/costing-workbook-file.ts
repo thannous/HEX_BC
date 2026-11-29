@@ -1,5 +1,6 @@
 import {
   COSTING_WORKBOOK_SHEET,
+  costingWorkbookHeaderName,
   HEADER_SEARCH_ROWS,
   hasCostingWorkbookShape,
   inspectCostingWorkbookColumns,
@@ -14,8 +15,7 @@ import {
   COSTING_WORKBOOK_MAX_ROWS,
   type CostingWorkbookImportInput,
 } from "@/lib/catalogue/costing-workbook-contract";
-import { numberFormatWithout, workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
-import { foldText } from "@/lib/text/fold";
+import { numberFormatWithout, SCIENTIFIC_NUMBER, workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
 
 /**
  * Reads one sheet of a workbook of articles in the browser (TI-690, lot 1), into the rows
@@ -88,25 +88,21 @@ function shownIn(kind: DisplayCell["kind"], field: string): boolean {
   return LABEL_COLUMNS.has(field);
 }
 
-/** A cell as the file writes it, accents, case and spaces aside. */
-function headerCellKey(value: CostingWorkbookRows[number][number] | undefined): string {
-  return value === null || value === undefined ? "" : foldText(String(value)).replace(/\s+/gu, "");
-}
-
 /**
- * The rows below the header row whose reference and designation cells say, accents, case and spaces aside, what the
- * file's header row says for those two columns, whatever their other cells say: the header row repeated at a page
- * break, even with « Prix HT 2026 » for « Prix HT » or a note beside it. A header the office renames is renamed on
- * them too, so that the reader knows them for headers (lots 4b and 6).
+ * The rows below the header row whose reference and designation cells say what the file's header row says for those
+ * two columns, as the reader compares headers (accents, case, spaces and punctuation aside: « Code int. » is
+ * « Code int »), whatever their other cells say: the header row repeated at a page break, even with « Prix HT 2026 »
+ * for « Prix HT » or a note beside it. A header the office renames is renamed on them too, so that the reader knows
+ * them for headers (lots 4b and 6). An empty reference or designation header finds none.
  */
 function repeatedHeaderRows(rows: CostingWorkbookRows, headerRow: number, found: CostingWorkbookColumnInspection["found"]): number[] {
   const positions = (["ID", "Caractéristique"] as const).map((column) => found.find((entry) => entry.column === column)?.index);
   const header = rows[headerRow - 1] ?? [];
-  if (positions.some((position) => position === undefined || headerCellKey(header[position]) === "")) return [];
+  if (positions.some((position) => position === undefined || costingWorkbookHeaderName(header[position]) === "")) return [];
   const columns = positions as number[];
   return rows.flatMap((cells, index) => {
     if (index < headerRow) return [];
-    return columns.every((position) => headerCellKey(cells[position]) === headerCellKey(header[position])) ? [index + 1] : [];
+    return columns.every((position) => costingWorkbookHeaderName(cells[position]) === costingWorkbookHeaderName(header[position])) ? [index + 1] : [];
   });
 }
 
@@ -235,9 +231,6 @@ export function workbookFileUnreadColumns(
 /** What an error cell, or a formula without its cached value, says in the spreadsheet. */
 const UNREADABLE_CELL = "#ERREUR";
 
-/** What Excel shows for a long number in a cell too narrow or in General format (« 3.25061E+12 »): digits are lost. */
-const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/i;
-
 const formatCount = (value: number) => value.toLocaleString("fr-FR");
 const formatMegabytes = (bytes: number) =>
   (bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -344,6 +337,7 @@ export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: strin
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");
   let chosen: WorkbookFileSheet;
   let sheet: import("xlsx").WorkSheet | undefined;
+  let date1904 = false;
   try {
     // The costing workbook holds other heavy sheets: list the names first, then parse « All_data » alone. Its
     // other sheets are neither parsed nor offered.
@@ -352,7 +346,9 @@ export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: strin
       ? { name: costing, names: [costing] } : chooseSheet(xlsx, bytes, wanted);
     // Stubs keep the formulas saved without their value, which SheetJS drops otherwise. The styles carry the rows
     // Excel hides, the number formats tell a zero-padded code from a number shown with separators.
-    sheet = xlsx.read(bytes, { type: "array", sheets: chosen.name, sheetStubs: true, cellStyles: true, cellNF: true }).Sheets[chosen.name];
+    const book = xlsx.read(bytes, { type: "array", sheets: chosen.name, sheetStubs: true, cellStyles: true, cellNF: true });
+    sheet = book.Sheets[chosen.name];
+    date1904 = Boolean(book.Workbook?.WBProps?.date1904);
   } catch (failure) {
     if (failure instanceof CostingWorkbookFileError) throw failure;
     throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");
@@ -387,7 +383,7 @@ export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: strin
       const format = typeof cell.z === "string" ? cell.z : undefined;
       let label = format === undefined ? undefined : numberFormats.get(format);
       if (format !== undefined && label === undefined) {
-        label = numberFormatWithout(format, true);
+        label = numberFormatWithout(format, { grouping: true });
         numberFormats.set(format, label);
       }
       // What the cell shows: SheetJS's text, or the number under the format once a locale tag or a separator is out.
@@ -400,13 +396,13 @@ export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: strin
         }
       };
       // As a code: its digits, with the zeros of a zero-padded format and without the separators of a number format.
-      const code = workbookNumericReferenceText(value, format, (wanted) => String(xlsx.SSF.format(wanted, value)), shownAs(format) || undefined)
+      const code = workbookNumericReferenceText(value, format, (wanted) => String(xlsx.SSF.format(wanted, value, { date1904 })), shownAs(format))
         .slice(0, COSTING_WORKBOOK_MAX_TEXT);
       if (code !== raw) display.push({ row: r + 1, column: c, text: code, kind: "reference" });
       // As a size: what the cell shows when its format adds text to the number (« 40 mm », « DN 25 », « 1/2" »),
       // never with the separator of a format that groups thousands: « 1,200 mm » would be read 1,2 mm.
       const shownLabel = shownAs(label);
-      if (shownLabel !== raw && !SCIENTIFIC.test(shownLabel) && /[^\d\s.,+-]/.test(shownLabel)) {
+      if (shownLabel !== raw && !SCIENTIFIC_NUMBER.test(shownLabel) && /[^\d\s.,+-]/.test(shownLabel)) {
         display.push({ row: r + 1, column: c, text: shownLabel, kind: "label" });
       }
     }
