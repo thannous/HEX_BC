@@ -43,6 +43,7 @@ import {
 import { assertLocalAppPortAvailable, describeArmyRunFailure, outputTail, reserveAppPort } from "./tester-army/app-port";
 import { runLocalDevelopmentSession } from "./tester-army/local-development";
 import { EvidenceRetentionError, failedPhase, keepRunError } from "./tester-army/phase-failure";
+import { createLineLog } from "./tester-army/hang-diagnostic";
 import { neverTogetherGroups } from "./tester-army/select-journeys";
 import { assertInstalledDependencies } from "./tester-army/installed-dependencies.mjs";
 
@@ -223,13 +224,18 @@ async function runNode(args: string[], environment: NodeJS.ProcessEnv, name: str
   failureCause?: () => string | undefined) {
   console.log(`TesterArmy CI: ${name}`);
   const chunks: Buffer[] = [];
+  // Written as it arrives, redacted line by line: a step stopped at its time limit
+  // still leaves this log for the workflow's diagnostic (scripts/tester-army/hang-diagnostic.ts).
+  // The complete output replaces it below, as before.
+  const logFile = path.join(context.evidence, `${name}.log`);
+  const progress = createLineLog(logFile, redact);
   const exitCode = await new Promise<number>((resolve, reject) => {
     const child = spawn(process.execPath, args, { cwd: root, env: environment, stdio: ["ignore", "pipe", "pipe"] });
     let bytes = 0;
     const capture = (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > 64 * 1024 * 1024) child.kill("SIGTERM");
-      else chunks.push(chunk);
+      else { chunks.push(chunk); progress.write(chunk); }
     };
     child.stdout.on("data", capture);
     child.stderr.on("data", capture);
@@ -242,7 +248,7 @@ async function runNode(args: string[], environment: NodeJS.ProcessEnv, name: str
     child.once("close", (code, signal) => { removeHandlers(); resolve(code ?? (signal ? 130 : 3)); });
   });
   const output = redact(Buffer.concat(chunks).toString("utf8"));
-  fs.writeFileSync(path.join(context.evidence, `${name}.log`), output);
+  fs.writeFileSync(logFile, output);
   (context.manifest.steps as unknown[]).push({ name, command: [process.execPath, ...args], exitCode });
   if (exitCode !== 0) {
     let cause: string | undefined;

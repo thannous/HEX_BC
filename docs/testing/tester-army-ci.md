@@ -768,6 +768,30 @@ pas le masquer par un retry ou un timeout augmenté : la seconde tentative de la
 [classe un échec, elle ne le rend jamais vert](#tentative-unique-et-quarantaine). Les workflows fixent les
 artefacts, délais et durées de rétention actuels.
 
+Un shard Critical bloqué jusqu'à la limite de son job (45 minutes) ne laissait
+rien à lire : ni journal, ni preuve
+([#715](https://github.com/thannous/HEX_BC/issues/715)). L'étape des parcours a
+donc sa propre limite de **38 minutes**. Elle dure 9 à 18 minutes sur les PR et
+sur `main`, et le plafond de 30 minutes des parcours (`maxDuration`) l'arrête
+d'abord. Une étape arrêtée à sa limite échoue sans annuler le job : le shard
+reste rouge, `army-critical` aussi, et les étapes suivantes s'exécutent. Le
+runner écrit le journal de chaque étape (`journeys-critical.log`, par exemple)
+au fil de l'eau, ligne par ligne et déjà expurgé. Quand l'étape des parcours
+échoue sans publier de preuve, une étape suivante, lancée dans un processus
+neuf, écrit `hang-diagnostic.txt` dans l'artefact
+`army-critical-shard-<n>-hang-diagnostic`, gardé sept jours. On y trouve les
+processus encore en cours (durée écoulée, CPU, mémoire, ligne de commande), les
+ports en écoute, la mémoire, le disque, les lignes du noyau sur les manques de
+mémoire, les fichiers et les dernières lignes des journaux du runner, la
+progression de TesterArmy et les journaux des piles natives. Le diagnostic ne
+lit pas l'environnement. Il efface de chaque ligne ce qui ressemble à un
+secret (JWT, URL avec identifiants, `Bearer`, `NOM=valeur` d'un mot de passe ou
+d'une clé, adresse e-mail, UUID, longue valeur opaque) et borne chaque section
+et le fichier (256 Kio). Il ne fait pas partie des preuves que vérifie
+`army-critical`. Si le job atteint encore sa limite sans cet artefact, c'est le
+runner lui-même qui ne répondait plus : les quatre cas de #715 se sont terminés
+à 55 minutes, sans journal ni étape finale.
+
 Les rôles de l'API annulent une requête après 8 s (`57014`), ce que
 l'application répond par un 400 : le parcours échoue alors sur un code HTTP,
 sans dire quelle requête a attendu. Pendant les parcours,
