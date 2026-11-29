@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from "react";
+
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,9 +11,34 @@ vi.mock("@/lib/auth/user-context", () => ({
   useOptionalUserContext: () => ({ profile: { tenant_role: role.current } }),
 }));
 
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: vi.fn(() => Promise.resolve()) }) }));
+// The import screen reduced to what moves the recent imports: above the file picker, then under the page once a
+// file is read.
+vi.mock("@/components/products/CostingWorkbookImport", () => ({
+  CostingWorkbookImport: function ImportScreen({ recentImports }: { recentImports: (placement: "first" | "last") => ReactNode }) {
+    const [read, setRead] = useState(false);
+    return (
+      <>
+        {read ? null : <div data-testid="first">{recentImports("first")}</div>}
+        <button type="button" onClick={() => setRead(true)}>Lire un fichier</button>
+        {read ? <div data-testid="last">{recentImports("last")}</div> : null}
+      </>
+    );
+  },
+}));
+
 import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 
-import { ImportBatchesPanel } from "./ImportBatchesPanel";
+import { ImportBatchesPanel as Panel, useImportBatches } from "./ImportBatchesPanel";
+import WorkbookImportWorkspace from "./WorkbookImportWorkspace";
+
+/** The panel with its own list, as each test needs one. */
+function ImportBatchesPanel({ refreshKey, onChanged, draftsHref, shown }: Readonly<{
+  refreshKey: number; onChanged: () => void | Promise<void>; draftsHref: string; shown?: number;
+}>) {
+  return <Panel batches={useImportBatches({ refreshKey, onChanged })} draftsHref={draftsHref} shown={shown} />;
+}
 
 /**
  * Failure modes of the recent imports of the costing workbook (TI-711), written before the code.
@@ -22,6 +49,8 @@ import { ImportBatchesPanel } from "./ImportBatchesPanel";
  *  4. An undone import still offers its actions; the list is not read again after an import.
  *  6. (lot 4a) The undo dialog offers « Annuler » next to « Annuler l’import »; a list that cannot be read shows
  *     nothing at all, and no way to read it again.
+ *  7. (lot 5) Moved under the page once a file is read, the list is read again, or the message of a validation still
+ *     running when it moved is lost.
  *  5. An undo keeps what somebody used (a draft priced in an estimate, a reference with a price): the import
  *     reads « annulé » as if nothing were left, and offers nothing for the drafts or references it still holds.
  */
@@ -254,5 +283,31 @@ describe("ImportBatchesPanel", () => {
 
     expect(await screen.findByRole("list", { name: "Imports récents" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps its list and a running validation's message when the import screen moves it (7)", async () => {
+    const user = userEvent.setup();
+    let finish: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input);
+      sent.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url === "/api/products/bulk") return new Promise((resolve) => { finish = resolve; });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, data: { items: batches, next_cursor: null } }), { status: 200 }));
+    });
+    render(<WorkbookImportWorkspace />);
+    const first = within(await screen.findByTestId("first"));
+    const [articles] = within(await first.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+    const reads = sent.filter((call) => call.method === "GET").length;
+
+    await user.click(within(articles).getByRole("button", { name: "Valider les brouillons complets" }));
+    await user.click(screen.getByRole("button", { name: "Lire un fichier" }));
+    const last = within(screen.getByTestId("last"));
+    expect(last.getByRole("list", { name: "Imports récents" })).toBeVisible();
+    // Moved, the list is not read again, and the validation still runs.
+    expect(sent.filter((call) => call.method === "GET")).toHaveLength(reads);
+    expect(within(last.getAllByRole("listitem")[0]).getByRole("button", { name: "Valider les brouillons complets" })).toBeDisabled();
+
+    finish(new Response(JSON.stringify({ ok: true, data: { action: "validate", validated: 8, incomplete: 2, skipped: 1 } }), { status: 200 }));
+    expect(await last.findByText(/8 brouillons validés/)).toBeVisible();
   });
 });

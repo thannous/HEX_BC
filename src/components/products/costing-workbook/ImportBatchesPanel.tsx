@@ -30,18 +30,19 @@ const MOMENT = new Intl.DateTimeFormat("fr-FR", {
 
 type Message = { tone: "success" | "danger"; text: string };
 
-export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }: Readonly<{
+/**
+ * The list and its actions, apart from where it is drawn (lot 5): the import screen draws it above the file picker,
+ * then under the page once a file is read. Held by the page that stays, moving it neither reads the list again nor
+ * loses the message of an undo or a validation still running.
+ */
+export function useImportBatches({ refreshKey, onChanged }: Readonly<{
   /** Changes after each confirmed import: the list is read again. */
   refreshKey: number;
-  draftsHref: string;
   /** Drafts were validated or removed: the catalogue's cached pages no longer hold. */
   onChanged: () => void | Promise<void>;
-  /** How many imports to show before the office asks for the others: above the file picker, the list stays short. */
-  shown?: number;
 }>) {
   const [expanded, setExpanded] = useState(false);
   const confirm = useConfirm();
-  const isAdmin = useOptionalUserContext()?.profile?.tenant_role === "admin";
   const [page, setPage] = useState<CatalogueImportBatchPage | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
@@ -149,6 +150,22 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }:
     }, "Cet import n’a pas pu être annulé.");
   }
 
+  return {
+    page, expanded, setExpanded, loadingOlder, olderError, working, message, loadError, loadOlder, validate, undo,
+    retry: () => setReload((value) => value + 1),
+  };
+}
+
+export type ImportBatches = ReturnType<typeof useImportBatches>;
+
+export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
+  batches: ImportBatches;
+  draftsHref: string;
+  /** How many imports to show before the office asks for the others: above the file picker, the list stays short. */
+  shown?: number;
+}>) {
+  const isAdmin = useOptionalUserContext()?.profile?.tenant_role === "admin";
+  const { page, expanded, setExpanded, loadingOlder, olderError, working, message, loadError, loadOlder, validate, undo, retry } = batches;
   if (!page?.items.length && !loadError) return null;
 
   return (
@@ -158,7 +175,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }:
         <Alert variant="danger">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>{loadError}</span>
-            <Button variant="outline" size="sm" disabled={working !== null} onClick={() => setReload((value) => value + 1)}>
+            <Button variant="outline" size="sm" disabled={working !== null} onClick={retry}>
               Réessayer
             </Button>
           </div>

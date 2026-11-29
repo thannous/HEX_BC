@@ -147,12 +147,14 @@ export function SuggestionStatus({ status, message }: Readonly<{ status: Costing
 }
 
 /** The button that asks for proposals: by the rules alone, or arbitrated by the source chosen. */
-export function SuggestButton({ label, withAi, loading, disabled, onClick }: Readonly<{
+export function SuggestButton({ label, withAi, loading, disabled, describedBy, onClick }: Readonly<{
   label: string;
   /** Said on the button when a source is chosen: the request is then billed or counted by it. */
   withAi: boolean;
   loading: boolean;
   disabled?: boolean;
+  /** The note that says why it waits, when it does. */
+  describedBy?: string;
   onClick: () => void;
 }>) {
   const { provider, sources } = useWorkbookAssistant();
@@ -162,6 +164,7 @@ export function SuggestButton({ label, withAi, loading, disabled, onClick }: Rea
       size="sm"
       loading={loading}
       disabled={disabled || (withAi && sources === "loading")}
+      aria-describedby={describedBy}
       leftIcon={<SparklesIcon aria-hidden="true" />}
       title={withAi && provider ? `Arbitré par ${AI_REQUEST_SOURCE_LABELS[provider]} : rien n’est appliqué sans votre accord` : undefined}
       onClick={onClick}

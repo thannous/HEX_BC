@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -43,10 +43,11 @@ export type UseVirtualListOptions = {
   anchorTo?: "start" | "end";
   /**
    * Index of a row that must stay mounted even when it is scrolled out of the
-   * rendered window (the row holding keyboard focus, for example). Read at
-   * each range computation, so it may come from a ref.
+   * rendered window (the row holding keyboard focus, for example), or several
+   * (rows holding a draft). Called at each range computation; a new function
+   * identity computes the range again.
    */
-  getPinnedIndex?: () => number | null;
+  getPinnedIndex?: () => number | readonly number[] | null;
 };
 
 export type UseVirtualListResult<TItem extends Element = HTMLDivElement> = {
@@ -80,19 +81,19 @@ export function useVirtualList<TItem extends Element = HTMLDivElement>({
 }: UseVirtualListOptions): UseVirtualListResult<TItem> {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isVirtualized = enabled && count > 0;
-  const getPinnedIndexRef = useRef(getPinnedIndex);
-  useEffect(() => {
-    getPinnedIndexRef.current = getPinnedIndex;
-  }, [getPinnedIndex]);
+  // A new `getPinnedIndex` gives a new extractor, so the range is computed again in the same render: a list whose rows
+  // moved (one removed above a pinned row) maps its pinned rows to their new indexes before they could unmount. A
+  // stable callback reads its own refs at each range computation.
   const rangeExtractor = useCallback((range: Range) => {
     const indexes = defaultRangeExtractor(range);
-    const pinned = getPinnedIndexRef.current?.() ?? null;
-    if (pinned === null || pinned < 0 || pinned >= range.count) return indexes;
-    if (indexes.includes(pinned)) return indexes;
-    indexes.push(pinned);
+    const asked = getPinnedIndex?.() ?? null;
+    const pinned = (asked === null ? [] : typeof asked === "number" ? [asked] : asked)
+      .filter((index) => index >= 0 && index < range.count && !indexes.includes(index));
+    if (pinned.length === 0) return indexes;
+    indexes.push(...new Set(pinned));
     indexes.sort((left, right) => left - right);
     return indexes;
-  }, []);
+  }, [getPinnedIndex]);
 
   const options: Omit<
     VirtualizerOptions<HTMLDivElement, TItem>,

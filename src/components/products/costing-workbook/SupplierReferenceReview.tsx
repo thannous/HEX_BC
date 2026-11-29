@@ -59,6 +59,7 @@ import {
   formatCount,
   plural,
   ReviewPager,
+  usePreviewWait,
   useWorkbookEditor,
   WorkbookCell,
   WorkbookReviewLayout,
@@ -449,7 +450,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   onCatalogueChange: CatalogueChange;
 }>) {
   const selectId = useId();
-  const { busy } = useWorkbookEditor();
+  const { busy, waiting } = useWorkbookEditor();
   const [working, setWorking] = useState<"create" | "associate" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [first] = group.entries;
@@ -457,7 +458,9 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   const archivedAlias = first.archived_supplier_alias;
   const notFound = !archivedAlias && reasons.includes("supplier_not_found");
   const candidates = notFound && Array.isArray(directory) ? rankSupplierCandidates(group.label, directory) : [];
-  const blocked = busy || working !== null;
+  // A change of the catalogue is followed by a new preview: it waits for that of the latest correction.
+  const blocked = busy || waiting || working !== null;
+  const wait = usePreviewWait(waiting);
 
   async function change(kind: "create" | "associate" | "remove", action: () => Promise<unknown>, fallback: string) {
     setWorking(kind);
@@ -494,6 +497,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                 </span>
               </p>
               <p className="text-xs text-muted-foreground">{reasons.map((reason) => WORKBOOK_CORRECTION_RULES[reason].label).join(" · ")}</p>
+              {wait.note}
             </div>
             <IgnoreButton subject={`le fournisseur ${group.label}`} dismissed={dismissed} onClick={onDismiss} />
           </div>
@@ -505,6 +509,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   variant="outline"
                   size="sm"
                   disabled={blocked}
+                  aria-describedby={wait.describedBy}
                   loading={working === "remove"}
                   aria-label={`Retirer l’association de ${group.label}`}
                   onClick={() => void change("remove", () => forgetSupplierAlias(archivedAlias.id), "Cette association n’a pas pu être retirée.")}
@@ -524,6 +529,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                     variant="secondary"
                     size="sm"
                     disabled={blocked}
+                    aria-describedby={wait.describedBy}
                     aria-label={`Associer ${group.label} à ${candidate.label}`}
                     onClick={() => void associate(candidate.id)}
                   >
@@ -545,6 +551,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                     variant="outline"
                     size="xs"
                     disabled={blocked}
+                    aria-describedby={wait.describedBy}
                     aria-label={`Retenir ${suggestion.label} pour ${group.label}`}
                     onClick={() => void associate(suggestion.supplierId!)}
                   >
@@ -564,6 +571,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   variant="secondary"
                   size="sm"
                   disabled={blocked}
+                  aria-describedby={wait.describedBy}
                   title={`Lire « ${group.label} » comme ${candidate.name}, dans cet import et les suivants`}
                   aria-label={`Associer ${group.label} à ${candidate.label}`}
                   onClick={() => void associate(candidate.id)}
@@ -577,7 +585,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                   id={selectId}
                   size="sm"
                   value=""
-                  disabled={blocked || !Array.isArray(directory)}
+                  disabled={blocked || !Array.isArray(directory)} aria-describedby={wait.describedBy}
                   onChange={(event) => {
                     if (event.currentTarget.value) void associate(event.currentTarget.value);
                   }}
@@ -593,6 +601,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                 size="sm"
                 loading={working === "create"}
                 disabled={blocked}
+                aria-describedby={wait.describedBy}
                 leftIcon={<PlusIcon aria-hidden="true" />}
                 aria-label={`Créer le fournisseur ${group.label}`}
                 onClick={() => void create()}
@@ -656,7 +665,10 @@ export function SupplierReferenceReview({
   onCatalogueChange: CatalogueChange;
   onSummaryChange?: (summary: SupplierReviewSummary | null) => void;
 }>) {
-  const { applyEdits, busy } = useWorkbookEditor();
+  const { applyEdits, busy, waiting } = useWorkbookEditor();
+  const draftsWait = usePreviewWait(waiting);
+  const aliasWait = usePreviewWait(waiting);
+  const suggestWait = usePreviewWait(waiting);
   const { requestOptions } = useWorkbookAssistant();
   const [supplierSuggestions, setSupplierSuggestions] = useState<ReadonlyMap<string, SupplierSuggestion>>(new Map());
   const [suggestionOutcome, setSuggestionOutcome] = useState<Outcome | null>(null);
@@ -902,7 +914,12 @@ export function SupplierReferenceReview({
               Ces articles ne sont pas encore au catalogue : l’onglet « Articles en brouillon » les crée. Importez-les d’abord,
               leurs références seront proposées ici ensuite. Rien n’est à corriger dans le classeur.
             </p>
-            <Button variant="secondary" size="sm" onClick={onShowDrafts}>Voir les articles à importer</Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" disabled={busy || waiting} aria-describedby={draftsWait.describedBy} onClick={onShowDrafts}>
+                Voir les articles à importer
+              </Button>
+              {draftsWait.note}
+            </span>
             <ReviewPager page={toCreatePage} total={articlesToCreate.length} onSelect={(page) => onReviewChange({ ...review, page })} />
             <ul aria-label="Articles à créer d’abord" className="divide-y divide-border rounded-md border border-border px-3 text-sm">
               {articlesToCreate.slice(toCreateStart, toCreateStart + DECISIONS_PER_PAGE).map((group) => {
@@ -948,6 +965,7 @@ export function SupplierReferenceReview({
               Un nom que le classeur écrit autrement que le catalogue, lu comme le fournisseur associé dans cet import et les suivants.
             </p>
             {aliasError ? <Alert variant="danger">{aliasError}</Alert> : null}
+            {aliasWait.note}
             <ul aria-label="Noms associés" className="divide-y divide-border rounded-md border border-border px-3 text-sm">
               {aliases.map((alias) => (
                 <li key={alias.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
@@ -957,7 +975,8 @@ export function SupplierReferenceReview({
                   <Button
                     variant="ghost"
                     size="xs"
-                    disabled={busy}
+                    disabled={busy || waiting}
+                    aria-describedby={aliasWait.describedBy}
                     aria-label={`Retirer l’association de ${alias.alias}`}
                     onClick={() => void forgetAlias(alias)}
                   >
@@ -1039,14 +1058,17 @@ export function SupplierReferenceReview({
                     label="Proposer des fournisseurs"
                     withAi
                     loading={suggesting === "ask"}
-                    disabled={busy || suggesting !== null}
+                    disabled={busy || waiting || suggesting !== null}
+                    describedBy={suggestWait.describedBy}
                     onClick={() => void suggestSuppliers()}
                   />
                   {retained.length > 0 ? (
-                    <Button variant="outline" size="sm" loading={suggesting === "retain"} disabled={busy || suggesting !== null} onClick={() => void retainSuggestions()}>
+                    <Button variant="outline" size="sm" loading={suggesting === "retain"} disabled={busy || waiting || suggesting !== null}
+                      aria-describedby={suggestWait.describedBy} onClick={() => void retainSuggestions()}>
                       {`Retenir ${formatCount(retained.length)} ${plural(retained.length, "proposition", "propositions")}`}
                     </Button>
                   ) : null}
+                  {suggestWait.note}
                 </>
               ) : null}
               {dismissedCount > 0 ? (

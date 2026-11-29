@@ -40,13 +40,19 @@ export type ReviewChoice = { id: string; label: string; count?: number; pending?
 
 /**
  * What a preview may do to the sheet the screen holds: read a cell, correct cells (the preview is then computed
- * again), nothing while a request runs. The Excel file itself is never written.
+ * again, while the office goes on), nothing while the screen reads a file or writes. The Excel file is never written.
  */
 export type WorkbookEditor = {
   rows: CostingWorkbookRows;
   /** The sheet as the file holds it, header cells included: what a header read as a column says in the file. */
   originalRows?: CostingWorkbookRows;
+  /** A file is read, a dialog waits or a write runs: nothing can change. */
   busy: boolean;
+  /**
+   * The preview on screen is not yet that of the latest change. Corrections go on; what reads the preview's counts
+   * or the sheet's columns (an import, a search, a column, the catalogue) waits, and says so with `PREVIEW_UPDATING`.
+   */
+  waiting: boolean;
   revision: number;
   isCurrentRevision: (revision: number) => boolean;
   setEditorDirty: (id: string, dirty: boolean) => void;
@@ -55,6 +61,37 @@ export type WorkbookEditor = {
 
 const WorkbookEditorContext = createContext<WorkbookEditor | null>(null);
 export const WorkbookEditorProvider = WorkbookEditorContext.Provider;
+
+/** Said where a button waits for the preview of the latest change. */
+export const PREVIEW_UPDATING = "L’aperçu se met à jour.";
+
+/**
+ * The note said next to buttons that wait for the preview, and the id they are described by: the buttons stay
+ * natively disabled, the note visible beside them.
+ */
+export function usePreviewWait(waiting: boolean) {
+  const id = useId();
+  return { describedBy: waiting ? id : undefined, note: <PreviewWaitNote waiting={waiting} id={id} /> };
+}
+
+export function PreviewWaitNote({ waiting, id }: Readonly<{ waiting: boolean; id?: string }>) {
+  return waiting ? <span id={id} className="text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null;
+}
+
+/**
+ * Where Enter sends the keyboard once a cell of a table is corrected: the same column on the next row, as in a sheet.
+ * Answers false when there is no next row; the corrected cell then keeps the focus.
+ */
+export type CellNavigation = {
+  focusNext: (row: number, column: number) => boolean;
+  /** A cell of `row` is being corrected: the row stays mounted until the returned release. */
+  holdRow?: (row: number) => () => void;
+};
+const CellNavigationContext = createContext<CellNavigation | null>(null);
+export const CellNavigationProvider = CellNavigationContext.Provider;
+
+/** The cell of a table that corrects `row` × `column`, as `CellNavigation` finds it. */
+export const workbookCellKey = (row: number, column: number) => `${row}:${column}`;
 
 export function useWorkbookEditor(): WorkbookEditor {
   const editor = useContext(WorkbookEditorContext);
@@ -208,12 +245,19 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
   display?: React.ReactNode;
 }>) {
   const { rows, busy, applyEdits, setEditorDirty } = useWorkbookEditor();
+  const navigation = useContext(CellNavigationContext);
   const inputId = useId();
   const cellButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [draft, setDraft] = useState<string | null>(null);
   const value = column === undefined ? "" : workbookCellText(rows, row, column);
   const dirty = draft !== null && draft.trim() !== value;
+  const editing = draft !== null;
+  // A virtual table keeps the row of an open editor mounted while it is scrolled away: the draft lives in it.
+  useEffect(() => {
+    if (!editing || !cell || !navigation?.holdRow) return;
+    return navigation.holdRow(row);
+  }, [editing, cell, navigation, row]);
   useEffect(() => {
     if (!dirty) return;
     setEditorDirty(inputId, true);
@@ -232,10 +276,12 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
     setDraft(null);
   }
 
-  function submit() {
+  /** With Enter in a table, the next row's cell takes the focus at once: the preview is computed meanwhile. */
+  function submit(moveOn = false) {
     if (draft === null || busy) return;
     const next = draft.trim();
     closeEditor();
+    if (moveOn && cell && navigation?.focusNext(row, column!)) restoreFocus.current = false;
     if (next !== value) applyEdits([{ row, column: column!, value: next || null }]);
   }
 
@@ -251,19 +297,20 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
           className={`h-8 min-w-24 px-2 ${mono ? "font-mono text-xs" : ""}`}
           value={draft}
           disabled={busy}
+          data-workbook-editor=""
           maxLength={4000}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              submit();
+              submit(!event.shiftKey);
             } else if (event.key === "Escape") {
               event.preventDefault();
               closeEditor();
             }
           }}
         />
-        <Button variant="outline" size="icon-xs" aria-label={`Appliquer la correction de ${address}`} disabled={busy} onClick={submit}>
+        <Button variant="outline" size="icon-xs" aria-label={`Appliquer la correction de ${address}`} disabled={busy} onClick={() => submit()}>
           <CheckIcon aria-hidden="true" />
         </Button>
         <Button variant="ghost" size="icon-xs" aria-label={`Annuler la correction de ${address}`} onClick={closeEditor}>
@@ -278,6 +325,7 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
   if (cell) {
     return (
       <Button ref={cellButton} variant="ghost" disabled={busy} aria-label={`Corriger la cellule ${address}`} aria-describedby={inputId}
+        data-workbook-cell={workbookCellKey(row, column)}
         title={`Corriger ${address} dans l’aperçu`}
         className={`block h-auto w-full rounded-sm p-0 font-normal whitespace-normal wrap-anywhere [text-align:inherit] hover:bg-primary/5 ${textClass}`}
         onClick={() => setDraft(value)}

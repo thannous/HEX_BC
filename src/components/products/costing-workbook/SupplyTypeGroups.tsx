@@ -14,7 +14,7 @@ import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 import { foldText } from "@/lib/text/fold";
 
 import { confidenceLabel, RETAINED_CONFIDENCE, SuggestButton, SuggestionStatus, useWorkbookAssistant } from "./assistant";
-import { formatCount, plural, useWorkbookEditor } from "./shared";
+import { formatCount, plural, usePreviewWait, useWorkbookEditor } from "./shared";
 
 /**
  * The drafts the reader could not classify (« divers » by default) or whose family has no supply type in the
@@ -35,7 +35,10 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
   onChoose: (choices: ReadonlyArray<{ rows: readonly number[]; supplyTypeId: string | null }>) => void;
 }>) {
   const selectId = useId();
-  const { busy } = useWorkbookEditor();
+  const { busy: editing, waiting } = useWorkbookEditor();
+  // Every choice here names the rows of the preview on screen: it waits for the preview of the latest change.
+  const busy = editing || waiting;
+  const wait = usePreviewWait(waiting);
   const { requestOptions } = useWorkbookAssistant();
   const [suggestions, setSuggestions] = useState<ReadonlyMap<string, Suggestion>>(new Map());
   const [outcome, setOutcome] = useState<{ status: CostingWorkbookSuggestionsResponseOf<"supply_types">["status"]; message: string } | null>(null);
@@ -117,12 +120,14 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0} onClick={() => void suggest()} />
+        <SuggestButton label="Proposer des familles" withAi loading={loading} disabled={busy || companyTypes.length === 0}
+          describedBy={wait.describedBy} onClick={() => void suggest()} />
         {retainable.length > 0 ? (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => onChoose(retainable)}>
+          <Button variant="outline" size="sm" disabled={busy} aria-describedby={wait.describedBy} onClick={() => onChoose(retainable)}>
             {`Retenir ${formatCount(retainable.length)} ${plural(retainable.length, "proposition", "propositions")}`}
           </Button>
         ) : null}
+        {wait.note}
       </div>
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
@@ -158,6 +163,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
                       wrapperClassName="max-w-60"
                       value={chosen}
                       disabled={busy || companyTypes.length === 0}
+                      aria-describedby={wait.describedBy}
                       onChange={(event) => onChoose([{ rows: group.rows, supplyTypeId: event.currentTarget.value || null }])}
                     >
                       <option value="">Famille du code du classeur</option>
@@ -177,6 +183,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
                             variant="outline"
                             size="xs"
                             disabled={busy}
+                            aria-describedby={wait.describedBy}
                             aria-label={`Retenir ${suggested.name} pour ${group.productType}`}
                             onClick={() => onChoose([{ rows: group.rows, supplyTypeId: suggested.id }])}
                           >

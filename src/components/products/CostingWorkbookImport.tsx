@@ -58,11 +58,7 @@ import {
   workbookFileUnreadColumns,
   type CostingWorkbookRows,
 } from "@/lib/catalogue/costing-workbook-file";
-import { validateDraftProducts } from "@/lib/catalogue/import-review-client";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
-import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE, CATALOGUE_IMPORT_UNDO_IN_PROGRESS } from "@/lib/catalogue/import-review-feedback";
-import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
-import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { asRecord } from "@/lib/value-guards";
 
@@ -73,12 +69,14 @@ import { ColumnsPanel } from "./costing-workbook/ColumnsPanel";
 import { CorrectionsJournal } from "./costing-workbook/CorrectionsJournal";
 import { ExcludedRows, excludedRowEntries } from "./costing-workbook/ExcludedRows";
 import { isReport, refusal, type Outcome } from "./costing-workbook/import-outcome";
+import { validateImport, validateStoppedImport, type Feedback } from "./costing-workbook/import-validation";
 import { articleImportRecap, ImportRecapDialog, supplierImportRecap } from "./costing-workbook/ImportRecap";
 import { LeaveImportGuard } from "./costing-workbook/LeaveImportGuard";
 import { RejectedWorkbookEdits } from "./costing-workbook/RejectedWorkbookEdits";
+import { usePreviewQueue } from "./costing-workbook/preview-queue";
 import { RowExclusions } from "./costing-workbook/RowExclusions";
 import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/SkippedCorrections";
-import { formatCount, plural, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
+import { formatCount, plural, usePreviewWait, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
 import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
 
@@ -119,9 +117,11 @@ const MAYBE_RECORDED = "L’import a peut-être été enregistré malgré tout :
 /** The hour the recent imports show for an import, to name one started here. */
 const IMPORT_HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 const UNREADABLE_FILE = "Ce fichier n’a pas pu être lu comme un classeur Excel.";
+const UNREADABLE_PREVIEW = "L’aperçu n’a pas pu être calculé. Réessayez avec « Actualiser l’aperçu ».";
 const NO_ROWS: ReadonlySet<number> = new Set();
 
-type Phase = "idle" | "reading" | "choosing-columns" | "previewing" | "changing-catalogue" | "importing";
+/** What holds the whole screen; a preview being computed does not (lot 5): the office goes on correcting. */
+type Phase = "idle" | "reading" | "choosing-columns" | "changing-catalogue" | "importing";
 
 type Mode = "articles" | "supplier-references";
 type Report = CostingWorkbookImportReport | CostingWorkbookSupplierReferenceReport;
@@ -146,12 +146,16 @@ const INITIAL_ARTICLE_REVIEW: WorkbookReview = { page: 0, view: "proposed", sear
 // Nothing is said while the columns dialog waits for the office: the screen does not work then.
 const PHASE_LABELS: Record<Exclude<Phase, "idle" | "choosing-columns">, string> = {
   reading: "Lecture du classeur…",
-  previewing: "Comparaison avec le catalogue…",
   "changing-catalogue": "Mise à jour des fournisseurs…",
   importing: "Création des brouillons…",
 };
 
-type Feedback = { text: string; failed: boolean };
+/** The first preview of a sheet, with nothing on screen yet; then the quiet line while a newer one is computed. */
+const FIRST_PREVIEW = "Comparaison avec le catalogue…";
+const UPDATING_PREVIEW = "Mise à jour de l’aperçu…";
+const UPDATING_ID = "costing-workbook-updating";
+
+type PreviewAnswer = { mode: Mode; outcome: Outcome; formatRefusal: string | null };
 
 /** The supply type the office gave to the articles of given sheet rows: those the reader could not classify. */
 type SupplyTypeRows = Readonly<Record<number, string>>;
@@ -225,8 +229,10 @@ export function CostingWorkbookImport({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const correctionsInputRef = useRef<HTMLInputElement>(null);
   const aliveRef = useRef(true);
-  const requestRef = useRef<AbortController | null>(null);
-  const importingRef = useRef(false);
+  // The previews asked for as the office corrects: the latest only reaches the screen (`preview-queue`).
+  const previewQueue = usePreviewQueue<PreviewAnswer>(showPreview, {
+    onError: (_, expected) => { if (isCurrentRevision(expected)) setError(UNREADABLE_PREVIEW); },
+  });
 
   const assistant = useWorkbookAssistantState();
   const mappedRows = useMemo(() => (baseRows ? applyWorkbookFileEdits(baseRows, edits) : null), [baseRows, edits]);
@@ -291,13 +297,10 @@ export function CostingWorkbookImport({
     });
   }, []);
 
+  // Leaving the page discards a preview (the queue aborts it). A confirmed write should finish.
   useEffect(() => {
     aliveRef.current = true;
-    return () => {
-      // Leaving the page can discard a preview. A confirmed write should finish.
-      aliveRef.current = false;
-      if (!importingRef.current) requestRef.current?.abort();
-    };
+    return () => { aliveRef.current = false; };
   }, []);
 
   // Rows hidden or filtered out in Excel start excluded: they are the file's doing, the other exclusions the office's.
@@ -318,13 +321,17 @@ export function CostingWorkbookImport({
   useEffect(() => { if (!visible) setRecapOpen(false); }, [visible]);
 
   const isBusy = phase !== "idle";
+  // What reads the preview's counts or the sheet's columns waits for the preview of the latest change.
+  const locked = isBusy || previewQueue.pending;
   const editorDirty = dirtyEditors.size > 0;
   const preview = previews[mode];
   const result = results[mode];
 
   const supplierMode = mode === "supplier-references";
 
-  async function send(targetMode: Mode, currentRows: CostingWorkbookRows, confirm: boolean, options: RequestOptions = {}): Promise<Outcome> {
+  async function send(
+    targetMode: Mode, currentRows: CostingWorkbookRows, confirm: boolean, options: RequestOptions = {}, signal?: AbortSignal,
+  ): Promise<Outcome> {
     const forSuppliers = targetMode === "supplier-references";
     let body: string;
     try {
@@ -348,15 +355,13 @@ export function CostingWorkbookImport({
       const message = bodyError instanceof CostingWorkbookFileError ? bodyError.message : UNREADABLE_FILE;
       return { ok: false, aborted: false, message, retry: false, stale: false, code: null, lost: false };
     }
-    const controller = new AbortController();
-    requestRef.current = controller;
     try {
       const response = await fetch(forSuppliers ? ENDPOINT + "/supplier-references" : ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
         cache: "no-store",
-        signal: controller.signal,
+        signal,
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) return refusal(response.status, payload, sheetNameRef.current);
@@ -369,10 +374,8 @@ export function CostingWorkbookImport({
       }
       return { ok: false, aborted: false, message: "Réponse inattendue du serveur. Réessayez dans un instant.", retry: true, stale: false, code: null, lost: true };
     } catch {
-      if (controller.signal.aborted) return { ok: false, aborted: true };
+      if (signal?.aborted) return { ok: false, aborted: true };
       return { ok: false, aborted: false, message: NETWORK_FAILURE, retry: true, stale: false, code: null, lost: true };
-    } finally {
-      if (requestRef.current === controller) requestRef.current = null;
     }
   }
 
@@ -384,29 +387,40 @@ export function CostingWorkbookImport({
     }
   }
 
-  async function runPreview(
+  /**
+   * Asks for the preview of the rows as they are now, for the current revision. A change (`coalesce`) waits for the
+   * next one a moment; the screen stays usable meanwhile, and the preview on screen stays until the new one comes.
+   */
+  function runPreview(
     targetMode: Mode,
     currentRows: CostingWorkbookRows,
     choices: SupplyTypeChoices = supplyTypeChoices,
     rowChoices: SupplyTypeRows = supplyTypeRows,
+    { coalesce = false }: { coalesce?: boolean } = {},
   ) {
-    const expected = revisionRef.current;
+    setPhase("idle");
     // A sheet of the costing workbook's shape without its « Type_ligne » would be read as a list: nothing is sent
     // until the office points that column.
     const inspected = inspectCostingWorkbookColumns(currentRows, { costingShape: costingShapeRef.current });
     // A required column left undecided at load is refused with the headers that compete for it.
     const shaped = { ...inspected, contested: [...inspected.contested, ...undecidedRef.current] };
+    const formatRefusal = costingWorkbookColumnsRefusal(shaped, sheetNameRef.current);
     if (shaped.missingRequired.includes("Type_ligne")) {
-      setPhase("idle");
+      previewQueue.cancel();
       setPreviews((previous) => ({ ...previous, [targetMode]: undefined }));
-      setError(costingWorkbookColumnsRefusal(shaped, sheetNameRef.current));
+      setError(formatRefusal);
       return;
     }
-    setPhase("previewing");
     setError(null);
-    const outcome = await send(targetMode, currentRows, false, { supplyTypes: choices, supplyTypeRows: rowChoices });
+    previewQueue.request(revisionRef.current, async (signal) => ({
+      mode: targetMode, formatRefusal,
+      outcome: await send(targetMode, currentRows, false, { supplyTypes: choices, supplyTypeRows: rowChoices }, signal),
+    }), { immediate: !coalesce });
+  }
+
+  /** The answer of the latest preview asked for: an older one never comes here (`preview-queue`). */
+  function showPreview({ mode: targetMode, outcome, formatRefusal }: PreviewAnswer, expected: number) {
     if (!isCurrentRevision(expected) || (!outcome.ok && outcome.aborted)) return;
-    setPhase("idle");
     if (outcome.ok) {
       setPreviews((previous) => ({ ...previous, [targetMode]: outcome.report }));
     } else {
@@ -415,8 +429,7 @@ export function CostingWorkbookImport({
       if (outcome.code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN) forgetSupplyTypes();
       // A sheet without its reference or its designation, or with headers that compete for one: the screen knows
       // which sheet it is and where the office points the column, the server's sentence names neither.
-      const refused = outcome.code === COSTING_WORKBOOK_FORMAT ? costingWorkbookColumnsRefusal(shaped, sheetNameRef.current) : null;
-      setError(refused ?? outcome.message);
+      setError((outcome.code === COSTING_WORKBOOK_FORMAT ? formatRefusal : null) ?? outcome.message);
     }
   }
 
@@ -428,6 +441,7 @@ export function CostingWorkbookImport({
   /** One supply type for the articles of these rows, or none again: the preview counts the drafts left without. */
   function chooseSupplyTypeRows(choices: ReadonlyArray<{ rows: readonly number[]; supplyTypeId: string | null }>) {
     if (!rows || isBusy || choices.length === 0) return;
+    advanceRevision();
     const next = { ...supplyTypeRows };
     for (const { rows: sheetRows, supplyTypeId } of choices) {
       for (const row of sheetRows) {
@@ -436,17 +450,17 @@ export function CostingWorkbookImport({
       }
     }
     setSupplyTypeRows(next);
-    void runPreview("articles", rows, supplyTypeChoices, next);
+    runPreview("articles", rows, supplyTypeChoices, next, { coalesce: true });
   }
 
   function changeMode(choice: Mode) {
-    if (choice === mode || isBusy) return;
+    if (choice === mode || locked) return;
     function showMode() {
       modeRef.current = choice;
       setMode(choice);
       if (!rows) return;
       setError(null);
-      if (!previews[choice] && !results[choice]) void runPreview(choice, rows);
+      if (!previews[choice] && !results[choice]) runPreview(choice, rows);
       else setPhase("idle");
     }
     if (choice === "articles" && fileName && baseRows && rows && offerColumnChoice(fileName, baseRows, rows, showMode)) return;
@@ -455,7 +469,7 @@ export function CostingWorkbookImport({
 
   /** The same sheet against the catalogue as it is now: after a fix made in the catalogue, or to see an import's rest. */
   function refresh() {
-    if (!rows || isBusy || phaseRef.current !== "idle" || !isCurrentRevision(revision) || modeRef.current !== mode) return;
+    if (!rows || locked || phaseRef.current !== "idle" || previewQueue.isPending() || !isCurrentRevision(revision) || modeRef.current !== mode) return;
     refreshPreview(rows);
   }
 
@@ -463,12 +477,12 @@ export function CostingWorkbookImport({
     // The preview on screen stays until the new one replaces it: the office keeps its place in the list.
     setPreviews((previous) => ({ [mode]: previous[mode] }));
     setResults((previous) => ({ ...previous, [mode]: undefined }));
-    void runPreview(mode, currentRows);
+    runPreview(mode, currentRows);
   }
 
   /** Hold the workbook in place until the catalogue write can be reflected in its preview. */
   async function changeCatalogue(write: () => Promise<void>) {
-    if (!rows || phaseRef.current !== "idle" || !isCurrentRevision(revision) || modeRef.current !== mode) return;
+    if (!rows || phaseRef.current !== "idle" || previewQueue.isPending() || !isCurrentRevision(revision) || modeRef.current !== mode) return;
     setPhase("changing-catalogue");
     try {
       await write();
@@ -509,7 +523,7 @@ export function CostingWorkbookImport({
       setEdits(nextEdits);
       setPreviews((previous) => (canKeepPreview ? { [mode]: previous[mode] } : {}));
       setResults({});
-      void runPreview(mode, nextRows);
+      runPreview(mode, nextRows, supplyTypeChoices, supplyTypeRows, { coalesce: true });
     }
     if (mode === "articles" && fileName && readable && inspection?.missingRequired.length
       && offerColumnChoice(fileName, base, nextRows, showPreview)) return;
@@ -553,16 +567,17 @@ export function CostingWorkbookImport({
 
   function chooseSupplyType(family: string, supplyTypeId: string | null) {
     if (!rows || isBusy) return;
+    advanceRevision();
     const next = new Map(supplyTypeChoices);
     if (supplyTypeId) next.set(family, supplyTypeId);
     else next.delete(family);
     setSupplyTypeChoices(next);
-    void runPreview("articles", rows, next);
+    runPreview("articles", rows, next, supplyTypeRows, { coalesce: true });
   }
 
   async function chooseFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
-    if (!file || isBusy || editorDirty || phaseRef.current !== "idle") return;
+    if (!file || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
     setError(null);
     if (!/\.xls[xm]$/i.test(file.name)) {
       setError("Choisissez un fichier .xlsm ou .xlsx.");
@@ -611,7 +626,7 @@ export function CostingWorkbookImport({
 
   function chooseSheet(wanted: string) {
     const file = fileRef.current;
-    if (!file || wanted === sheet?.name || isBusy || editorDirty || phaseRef.current !== "idle") return;
+    if (!file || wanted === sheet?.name || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
     setError(null);
     void loadWorkbook(file, wanted);
   }
@@ -693,14 +708,14 @@ export function CostingWorkbookImport({
     setUnfinishedValidations([]);
     if (reapplied?.skipped.length) setRejectedWorkbookEdits((previous) => [...previous, ...reapplied.skipped]);
     setNotice(reapplied ? `${formatCount(kept.length)} ${plural(kept.length, "correction reprise", "corrections reprises")}, ${formatCount(reapplied.skipped.length)} écartées.` : null);
-    void runPreview(mode, excludeWorkbookRows(mapped, workbookExcludedRows(NO_ROWS, hidden, nextHeaderRow).rows, nextHeaderRow), new Map(), {});
+    runPreview(mode, excludeWorkbookRows(mapped, workbookExcludedRows(NO_ROWS, hidden, nextHeaderRow).rows, nextHeaderRow), new Map(), {});
   }
 
   /** A corrections file exported from this screen and filled by the office: each filled line corrects its cell. */
   async function chooseCorrectionsFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
-    if (!file || !baseRows || !mappedRows || isBusy || editorDirty || phaseRef.current !== "idle") return;
+    if (!file || !baseRows || !mappedRows || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
     if (file.size > COSTING_WORKBOOK_MAX_FILE_BYTES) {
       setError("Ce fichier de corrections dépasse 20 Mo.");
       return;
@@ -741,61 +756,13 @@ export function CostingWorkbookImport({
   const articlePreview = preview && "new_articles" in preview ? preview : null;
   const toImport = articlePreview?.new_articles ?? supplierReport?.to_import ?? 0;
 
-  /** Validates the complete drafts of the import just made; `left` is said when some of them stay to validate. */
-  async function validateImport(batchId: string, created: number, left: string): Promise<Feedback> {
-    try {
-      const checked = await validateDraftProducts({ import_batch_id: batchId });
-      const failed = checked.validated !== created || checked.incomplete > 0 || checked.skipped > 0;
-      return { text: failed ? `${bulkValidationSummary(checked)} ${left}` : bulkValidationSummary(checked), failed };
-    } catch (failure) {
-      return { text: `${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`, failed: true };
-    }
-  }
-
-  /** The same for the drafts an « Importer et valider » created before it stopped, with what became of them. */
-  async function validateStoppedImport(batchId: string, created: number, startedImport: string): Promise<Feedback> {
-    const left = `Ils sont dans ${startedImport} : validez-les depuis les imports récents.`;
-    try {
-      const checked = await validateDraftProducts({ import_batch_id: batchId });
-      const summary = `Brouillons créés avant l’arrêt : ${bulkValidationSummary(checked)}`;
-      if (checked.validated === created && checked.incomplete === 0 && checked.skipped === 0) return { text: summary, failed: false };
-      // Only the incomplete drafts wait in the recent imports. The others are neither validated here nor left as
-      // drafts (skipped, or gone before the read): an undo of that import removed them, or somebody validated them.
-      const waiting = checked.incomplete > 0 ? ` ${left}` : "";
-      const gone = created - checked.validated - checked.incomplete > 0
-        ? " Les brouillons qui manquent au compte ont été annulés ou validés entre-temps." : "";
-      return { text: `${summary}${waiting}${gone}`, failed: true };
-    } catch (failure) {
-      // Somebody is undoing that import: its drafts are the undo's to remove, not ours to validate.
-      if (isEstimateApiError(failure) && failure.code === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
-        return { text: `Les brouillons créés avant l’arrêt ne sont pas validés : ${startedImport} est en cours d’annulation.`, failed: true };
-      }
-      // The same undo, started between two blocks of the validation: the first blocks are validated, the rest is
-      // the undo's.
-      const stopped = isEstimateApiError(failure) && failure.code === CATALOGUE_BULK_INCOMPLETE ? asRecord(failure.details) : null;
-      if (stopped?.cause === CATALOGUE_IMPORT_UNDO_IN_PROGRESS) {
-        const committed = asRecord(stopped.committed);
-        const done = committed && [committed.validated, committed.incomplete, committed.skipped].every((value) => typeof value === "number")
-          ? `${bulkValidationSummary({ action: "validate", ...committed } as Parameters<typeof bulkValidationSummary>[0])} ` : "";
-        return {
-          text: `Brouillons créés avant l’arrêt : ${done}Les autres ne sont pas validés : ${startedImport} est en cours d’annulation.`,
-          failed: true,
-        };
-      }
-      return {
-        text: `Brouillons créés avant l’arrêt : ${catalogueErrorMessage(failure, "La validation du lot n’a pas pu être confirmée.")} ${left}`,
-        failed: true,
-      };
-    }
-  }
-
   async function runImport(selectedRows?: readonly number[]) {
     setRecapOpen(false);
-    if (!visible || !rows || !preview || toImport === 0 || isBusy || editorDirty || phaseRef.current !== "idle") return;
+    // Never on a preview of another revision: one is asked for and not answered yet.
+    if (!visible || !rows || !preview || toImport === 0 || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
     // Every confirmation of drafts names the company it was previewed in: the server refuses another one.
     const expectedTenantId = articlePreview?.review_tenant_id;
     if (selectedRows && (!isAdmin || !expectedTenantId || selectedRows.length === 0)) return;
-    importingRef.current = true;
     setValidationFeedback(null);
     setPhase("importing");
     setError(null);
@@ -831,7 +798,6 @@ export function CostingWorkbookImport({
         };
       }
     }
-    importingRef.current = false;
     if (!outcome.ok && outcome.aborted) return;
     // A confirmation that failed otherwise than by a refusal of the file: the catalogue may have changed, an
     // import may be recorded in part (stopped half-way) or, when the answer is lost, whole.
@@ -849,7 +815,7 @@ export function CostingWorkbookImport({
       setResults((previous) => (supplierMode ? { ...previous, [mode]: outcome.report } : { [mode]: outcome.report }));
       onImportRecorded?.();
       setValidationFeedback(validation);
-      if (selectedRows) void runPreview("articles", rows);
+      if (selectedRows) runPreview("articles", rows);
       if (!supplierMode) await refreshCatalogue();
       return;
     }
@@ -884,12 +850,17 @@ export function CostingWorkbookImport({
       : null;
   const importLabel = supplierMode ? `Importer ${formatCount(toImport)} ${toImport > 1 ? "références" : "référence"}` : importArticlesLabel(toImport);
   // The reader cannot start without its required columns: the office points them to their headers here.
-  const columnsToMap = inspection && !preview && !result && phase === "idle" && inspection.missingRequired.length > 0 ? inspection : null;
+  const columnsToMap = inspection && !preview && !result && !locked && inspection.missingRequired.length > 0 ? inspection : null;
 
   // One line under the tabs while the page works or waits: the rest is said under the pinned block.
   const statusLine = phase !== "idle" && phase !== "choosing-columns"
     ? (supplierMode && phase === "importing" ? "Enregistrement des références…" : PHASE_LABELS[phase])
-    : null;
+    : previewQueue.pending && !preview ? FIRST_PREVIEW : null;
+  // A newer preview is computed under the one on screen: said once per update, quietly, without covering the table.
+  const updating = !statusLine && previewQueue.pending;
+  const waitingFor = updating ? UPDATING_ID : undefined;
+  const fileWait = usePreviewWait(updating);
+  const aiWait = usePreviewWait(updating);
 
   return (
     <WorkbookAssistantProvider value={assistant}>
@@ -916,7 +887,7 @@ export function CostingWorkbookImport({
         type="file"
         accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         aria-label="Fichier Excel"
-        disabled={isBusy || editorDirty}
+        disabled={locked || editorDirty}
         onChange={(event) => void chooseFile(event)}
         hidden
       />
@@ -926,7 +897,7 @@ export function CostingWorkbookImport({
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         aria-label="Fichier de corrections"
-        disabled={isBusy || editorDirty || !rows}
+        disabled={locked || editorDirty || !rows}
         onChange={(event) => void chooseCorrectionsFile(event)}
         hidden
       />
@@ -941,10 +912,10 @@ export function CostingWorkbookImport({
         <div className="space-y-1.5 border-b border-border bg-background pb-2 lg:sticky lg:top-15 lg:z-10 lg:pt-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <TabsList aria-label="Type d’import" variant="line" className="h-auto! max-w-full flex-wrap justify-start p-0">
-              <TabsTrigger value="articles" disabled={isBusy && supplierMode} className="min-h-9 px-3">
+              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
                 Articles en brouillon
               </TabsTrigger>
-              <TabsTrigger value="supplier-references" disabled={isBusy && !supplierMode} className="min-h-9 px-3">
+              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor} className="min-h-9 px-3">
                 Références fournisseur
               </TabsTrigger>
             </TabsList>
@@ -952,7 +923,7 @@ export function CostingWorkbookImport({
               {rows ? null : (
                 <Button
                   variant="outline"
-                  disabled={isBusy || editorDirty}
+                  disabled={locked || editorDirty}
                   leftIcon={<FileSpreadsheetIcon aria-hidden="true" />}
                   onClick={pickFile}
                 >
@@ -967,7 +938,8 @@ export function CostingWorkbookImport({
               {preview && (!result || !supplierMode) ? (
                 <Button
                   loading={phase === "importing"}
-                  disabled={isBusy || editorDirty || toImport === 0}
+                  disabled={locked || editorDirty || toImport === 0}
+                  aria-describedby={waitingFor}
                   onClick={() => setRecapOpen(true)}
                 >
                   {importLabel}
@@ -989,7 +961,8 @@ export function CostingWorkbookImport({
                     size="sm"
                     wrapperClassName="max-w-56"
                     value={sheet.name}
-                    disabled={isBusy || editorDirty}
+                    disabled={locked || editorDirty}
+                    aria-describedby={waitingFor}
                     onChange={(event) => chooseSheet(event.currentTarget.value)}
                   >
                     {sheet.names.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -1005,7 +978,10 @@ export function CostingWorkbookImport({
                 <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 {statusLine}
               </p>
-            ) : editorDirty && preview && (!result || !supplierMode) ? (
+            ) : null}
+            {updating ? <p id={UPDATING_ID} className="text-sm text-muted-foreground">{UPDATING_PREVIEW}</p> : null}
+            {/* Both are said while a cell is typed in during an update: the next one waits for neither. */}
+            {!statusLine && editorDirty && preview && (!result || !supplierMode) ? (
               <p className="text-sm text-muted-foreground">Validez ou annulez la cellule en cours de correction.</p>
             ) : null}
           </div>
@@ -1018,7 +994,8 @@ export function CostingWorkbookImport({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={isBusy || editorDirty}
+                disabled={locked || editorDirty}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<FileSpreadsheetIcon aria-hidden="true" />}
                 onClick={pickFile}
               >
@@ -1027,7 +1004,8 @@ export function CostingWorkbookImport({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={isBusy}
+                disabled={locked}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<RefreshCwIcon aria-hidden="true" />}
                 title="Comparer à nouveau ce classeur au catalogue, sans le choisir à nouveau"
                 onClick={refresh}
@@ -1037,13 +1015,15 @@ export function CostingWorkbookImport({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={isBusy || editorDirty}
+                disabled={locked || editorDirty}
+                aria-describedby={fileWait.describedBy}
                 leftIcon={<FileUpIcon aria-hidden="true" />}
                 title="Lire un fichier de corrections exporté d’ici, puis rempli"
                 onClick={() => correctionsInputRef.current?.click()}
               >
                 Lire un fichier de corrections
               </Button>
+              {fileWait.note}
               {unreadColumns && !unreadColumns.expected ? (
                 <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
               ) : null}
@@ -1071,11 +1051,12 @@ export function CostingWorkbookImport({
               busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)}>
               {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
               {dock && inspection?.missingRequired.length === 0 ? (
-                <Button size="xs" variant="secondary" disabled={isBusy} leftIcon={<SparklesIcon aria-hidden="true" />}
+                <Button size="xs" variant="secondary" disabled={locked} aria-describedby={aiWait.describedBy} leftIcon={<SparklesIcon aria-hidden="true" />}
                   onClick={() => dock.openWorkbook()}>
                   Écarter des lignes avec l’IA
                 </Button>
               ) : null}
+              {dock && inspection?.missingRequired.length === 0 ? aiWait.note : null}
             </ExcludedRows>
           ) : null}
 
@@ -1107,7 +1088,7 @@ export function CostingWorkbookImport({
                 Les brouillons à valider sont disponibles dans le catalogue et dans les imports récents.
               </p>
               {articleResult.supplier_references_not_imported > 0 ? (
-                <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => changeMode("supplier-references")}>
+                <Button variant="secondary" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
                   Reprendre leurs références fournisseur
                 </Button>
               ) : null}
@@ -1124,7 +1105,9 @@ export function CostingWorkbookImport({
           onUndoAll={() => commitEdits(edits.filter((edit) => !ownEdits.includes(edit)))}
         />
         {rows ? (
-          <WorkbookEditorProvider value={{ rows, originalRows: originalRows ?? undefined, busy: isBusy, applyEdits, revision, isCurrentRevision, setEditorDirty }}>
+          <WorkbookEditorProvider value={{
+            rows, originalRows: originalRows ?? undefined, busy: isBusy, waiting: previewQueue.pending, applyEdits, revision, isCurrentRevision, setEditorDirty,
+          }}>
             {columnsToMap ? (
               <div className="rounded-lg border border-border bg-surface p-4 sm:p-5">
                 <ColumnsPanel inspection={columnsToMap} />
@@ -1196,7 +1179,7 @@ export function CostingWorkbookImport({
       )}
       {canImport && rows && originalRows && inspection ? (
         <RowExclusions key={fileGeneration} rows={rows} originalRows={originalRows} inspection={inspection} visible={visible} disabled={isBusy || editorDirty}
-          onApply={excludeRows} />
+          waiting={previewQueue.pending} onApply={excludeRows} />
       ) : null}
       {visible && columnChoice ? (
         <WorkbookPreviewColumnDialog fileName={columnChoice.fileName} rows={columnChoice.rows}
@@ -1209,7 +1192,7 @@ export function CostingWorkbookImport({
           }}
           onConfirm={(next) => { setColumnPreferences(next); setColumnChoice(null); columnChoice.showPreview(); }} />
       ) : null}
-      <ImportRecapDialog recap={recap} open={visible && recapOpen} disabled={isBusy || editorDirty || toImport === 0}
+      <ImportRecapDialog recap={recap} open={visible && recapOpen} disabled={locked || editorDirty || toImport === 0}
         onOpenChange={setRecapOpen} onConfirm={() => void runImport()} />
       {/* Leaving loses a running import's answer, and the office's work; with the assistant the shell keeps the page. */}
       <LeaveImportGuard warn={phase === "importing" || holdsOwnWork} guardLinks={visible && !dock && holdsOwnWork} />

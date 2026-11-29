@@ -130,4 +130,16 @@ describe("useVirtualList", () => {
     expect(indexes.slice(0, -1).every((index) => index < 30)).toBe(true);
     expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
   });
+
+  it("keeps several pinned indexes mounted once each, and ignores those out of range", () => {
+    const { result } = renderHook(() =>
+      useVirtualList({
+        count: 2161, enabled: true, estimateSize: 64, overscan: 8, initialRect: INITIAL_RECT,
+        getPinnedIndex: () => [1800, 3, 1500, 1500, 5000, -1],
+      }));
+    const indexes = result.current.virtualItems.map((item) => item.index);
+    expect(indexes.slice(-2)).toEqual([1500, 1800]);
+    expect(indexes.filter((index) => index === 3)).toHaveLength(1);
+    expect(indexes.every((index) => index < 30 || index === 1500 || index === 1800)).toBe(true);
+  });
 });
