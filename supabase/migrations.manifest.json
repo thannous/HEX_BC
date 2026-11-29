@@ -418,6 +418,7 @@
     "20261126233223_takeoff_api_dollar_ceiling.sql": "30c69d0dd59d05ca35ad33d381fe3c117eb0955b8c9ed7c025625207c3801b8e",
     "20261127022446_material_request_optional_material.sql": "8496de6a76b105a51bca50b01f18729805b2f5842f1dcef30cd7f5698bdfc8a0",
     "20261127120151_catalogue_family_is_supply_type.sql": "c2c8c1a919ddde832383eebf28e17348d9a1d01b0b954bfdf1792818b152a29c",
-    "20261127133759_reduce_affaires_page_version_reads.sql": "afacd6fe4703174376ea048562a3cb7e33bb1375429d877dea7746ac60716cca"
+    "20261127133759_reduce_affaires_page_version_reads.sql": "afacd6fe4703174376ea048562a3cb7e33bb1375429d877dea7746ac60716cca",
+    "20261129173454_catalogue_undo_validation_lock.sql": "ed3e6e404381ac6f77c3545b1fc2b396dccb408a186f81cc80b05dcf4656e9b2"
   }
 }

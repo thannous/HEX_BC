@@ -1658,6 +1658,10 @@ select is(
   to_jsonb(5000),
   'volume: 5 000 articles change supply type in one call'
 );
+-- Its undo started above: the database refuses its drafts until the undo ends (lot 8). Every draft left is
+-- protected by a validated reference, so the undo is declared ended here rather than walked page by page.
+update public.catalogue_import_batches set undone_at = now(), undone_by = pg_temp.fx('admin_a')
+where id = pg_temp.fx('batch_volume');
 select is(
   pg_temp.wi_probe_json('validate 5 000 drafts', 'admin_a', format(
     'select public.validate_draft_products(%L::uuid[])',

@@ -300,6 +300,26 @@ describe("POST /api/products", () => {
     );
   });
 
+  // TI-711 lot 8. Failure mode: the database's refusal of a draft whose import is being undone reaches the
+  // administrator as a 500, or as a refusal that does not say to wait for the undo.
+  it("says that a draft cannot be validated while the undo of its import runs", async () => {
+    const { supabase } = createProductsSupabase({
+      role: "admin",
+      updateResult: { data: null, error: { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" } },
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    const response = await POST(
+      postRequest({ action: "update", id: PRODUCT_ID, item: { catalogue_status: "validated" } })
+    );
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatchObject({
+      code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
+      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+    });
+  });
+
   // Sale packagings carry their article's unit (foreign key ON UPDATE RESTRICT). Failure mode: changing the unit of an
   // article that has packagings reaches the office as a raw foreign key error, or as « Impossible de mettre à jour ».
   it("says to remove the packagings before changing the unit of an article that has some", async () => {

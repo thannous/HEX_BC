@@ -6,10 +6,14 @@ import {
   notFound,
   unprocessableEntity,
 } from "@/lib/http/api-response";
+import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import type { Database } from "@/types/database";
 
 import { getCatalogueWriterClient } from "./access-server";
 import { workbookReferenceKey } from "./costing-workbook";
+import {
+  CATALOGUE_IMPORT_UNDO_IN_PROGRESS, CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE, namedImportUndoInProgressMessage,
+} from "./import-review-feedback";
 import type { CreateProductInput, UpdateProductInput } from "./directory-schemas";
 import {
   productReferenceTaken, proposeStoredProductReference, readProductReferenceNaming,
@@ -84,7 +88,38 @@ export function catalogueStatusError(error: { message: string; details?: string 
   if (error.message.includes(PRODUCT_SUPPLY_TYPE_INVALID)) {
     return badRequest("Cette famille n’existe pas dans votre référentiel.");
   }
+  // The database refuses a draft of an import whose undo has started and not ended, whatever the path (TI-711).
+  if (error.message.includes(CATALOGUE_IMPORT_UNDO_IN_PROGRESS)) {
+    return conflict(CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE, undefined, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
+  }
   return null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The database's refusal of a draft whose import is being undone names that import in its detail (TI-711): the
+ * 409 then says which import, read in the active company. Without it (an unreadable or missing import), the
+ * sentence of catalogueStatusError.
+ */
+export async function importUndoRefusal(
+  { supabase, tenantId }: Pick<AuthenticatedTenantContext, "supabase" | "tenantId">,
+  error: { message: string; details?: string | null },
+) {
+  if (!error.message.includes(CATALOGUE_IMPORT_UNDO_IN_PROGRESS)) return null;
+  const batchId = error.details?.trim() ?? "";
+  if (UUID.test(batchId)) {
+    try {
+      const { data } = await supabase.from("catalogue_import_batches").select("id, source_name, created_at")
+        .eq("tenant_id", tenantId).eq("id", batchId).maybeSingle();
+      if (data) {
+        return conflict(namedImportUndoInProgressMessage(data), { import_batch_id: data.id }, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
+      }
+    } catch {
+      // The generic sentence below.
+    }
+  }
+  return conflict(CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE, undefined, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
 }
 
 export async function createProduct(input: CreateProductInput) {
@@ -232,7 +267,8 @@ export async function updateProduct(input: UpdateProductInput) {
     if (error.message.includes("REFERENCE_PRICE_VALIDATION_REQUIRED")) {
       throw conflict("Le prix de référence doit être validé depuis « Examiner le prix ». Une référence validée ne peut pas changer d’unité sans nouvelle validation.");
     }
-    throw catalogueStatusError(error) ?? mapSupabaseError(error, "Impossible de mettre à jour le produit.");
+    throw (await importUndoRefusal(writer, error))
+      ?? catalogueStatusError(error) ?? mapSupabaseError(error, "Impossible de mettre à jour le produit.");
   }
 
   if (!data && withoutReference) {
