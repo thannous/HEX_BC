@@ -96,7 +96,9 @@ function formatSections(pattern: string): string[] {
  * What the number part of a format licenses (`Layout`). Each section that shows a number (digit placeholders, a date
  * or time, « General ») is read on its own; a section of text alone (« "-" », « @ ») shows none, and without conditions
  * the third section shows only zero, which has neither (« "-"?? » in an accounting format). When the other sections
- * disagree, the one Excel uses for a value is not known here: nothing is licensed, so the shown text is kept.
+ * disagree, the one Excel uses for a value is not known here: nothing is licensed, so the shown text is kept. A format
+ * with no section that shows a number (« @ », text alone) shows a number as « General » does, scientific notation
+ * included: it licenses what « General » does.
  */
 function digitLayout(pattern: string): Layout {
   const sections = formatSections(pattern);
@@ -106,7 +108,7 @@ function digitLayout(pattern: string): Layout {
     .map(sectionLayout)
     .filter((layout): layout is Layout => layout !== null);
   const [first] = layouts;
-  if (!first) return NO_SHORTCUT;
+  if (!first) return GENERAL;
   const agree = layouts.every((layout) => layout.grouping === first.grouping && layout.decimals === first.decimals
     && layout.scales === first.scales && layout.exponent === first.exponent);
   return agree ? first : NO_SHORTCUT;

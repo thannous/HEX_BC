@@ -221,8 +221,11 @@ describe("readCostingWorkbookFile", () => {
       "#,##0,",
       "0# ## ## ## ##",
       "[Color10]#,##0",
+      // The Text format, where a long code typed as a number shows « 3.25061E+12 » (round 6).
+      "@",
+      "@",
     ];
-    const ids = [3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234, 1234567, 3250614312350, 612345678, 4321];
+    const ids = [3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234, 1234567, 3250614312350, 612345678, 4321, 3250614312351, 9007199254740992];
     const source = sheet([HEADERS, ...ids.map((id, index) => tube(id, 8199 + index))]);
     for (const [index, z] of formats.entries()) {
       for (const label of ["ID", "F1_ref", "F1_prix", "PR. FO"]) source[XLSX.utils.encode_cell({ r: index + 1, c: HEADERS.indexOf(label) })].z = z;
@@ -242,6 +245,8 @@ describe("readCostingWorkbookFile", () => {
       [formats[7], "3250614312350", "8206", 123450],
       [formats[8], "06 12 34 56 78", "0 82 07", 123450],
       [formats[9], "4321", "8208", 123450],
+      [formats[10], "3250614312351", "8209", 123450],
+      [formats[11], "9007199254740992", "8210", 123450],
     ]);
   });
 

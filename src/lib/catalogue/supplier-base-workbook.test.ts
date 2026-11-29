@@ -31,11 +31,13 @@ describe("readSupplierBaseWorkbook", () => {
       "[<=99999]00000;00000-0000", "0,", "0# ## ## ## ##", "[Blue]#,##0", "dd/mm/yyyy",
       // Groups the format writes the code with, thousands grouped by spaces, a point with no decimals (round 2).
       "00 00 00 00 00", "0 000", "0.###",
+      // The Text format, where a long code typed as a number shows « 3.25061E+12 » (round 6).
+      "@", "@",
     ];
     const references = [
       3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234, 1235, 8199, 3250614312350, 8200, 40,
       1234567, 3250614312351, 612345678, 1234, 123456789,
-      1234567890, 1234, 1234,
+      1234567890, 1234, 1234, 3250614312352, 9007199254740992,
     ];
     const read = await readSupplierBaseWorkbook(workbook(formats.map((format, index) => ({ reference: references[index], format }))));
     expect(read.rows.map((row, index) => [formats[index], row.supplier_reference, row.price?.unit_decimal, row.packaging_quantity]))
@@ -63,6 +65,8 @@ describe("readSupplierBaseWorkbook", () => {
         ["00 00 00 00 00", "12 34 56 78 90", "1234.50", 1200],
         ["0 000", "1234", "1234.50", 1200],
         ["0.###", "1234", "1234.50", 1200],
+        ["@", "3250614312352", "1234.50", 1200],
+        ["@", "9007199254740992", "1234.50", 1200],
       ]);
     expect(read.rows[15]?.issues).not.toContain("missing_reference");
   });

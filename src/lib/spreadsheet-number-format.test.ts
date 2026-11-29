@@ -84,6 +84,10 @@ describe("workbookNumericReferenceText", () => {
     // Sections that disagree on separators or scaling: the shown text is kept (round 4).
     ["[>=100000]#,##0;00\",\"00", 1234, "12,34"],
     ["[>=100000]0,;yyyy", 46000, "2025"],
+    // A number under the Text format shows as under General (« 3.25061E+12 »): its digits (round 6).
+    ["@", 3250614312345, "3250614312345"],
+    ["@", 9007199254740992, "9007199254740992"],
+    ["@", 1234, "1234"],
     // An accounting format: both number sections group with a comma, « "-" » and « @ » show no number.
     ["_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-", 8199, "8199"],
   ])("under %s, %d reads %s", (format, value, expected) => {
