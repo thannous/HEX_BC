@@ -83,6 +83,8 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }:
 
   async function loadOlder() {
     if (!page?.next_cursor || listRequest.current) return;
+    // Older imports asked for: the whole list is shown.
+    setExpanded(true);
     const abort = new AbortController();
     listRequest.current = abort;
     setLoadingOlder(true);
@@ -225,7 +227,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }:
         </Button>
       ) : null}
       {olderError ? <Alert variant="danger">{olderError}</Alert> : null}
-      {page?.next_cursor && (shown === undefined || expanded) ? (
+      {page?.next_cursor ? (
         <Button variant="outline" size="sm" loading={loadingOlder} disabled={working !== null} onClick={() => void loadOlder()}>
           Afficher les imports plus anciens
         </Button>

@@ -201,11 +201,13 @@ describe("ImportBatchesPanel", () => {
     render(<ImportBatchesPanel refreshKey={0} draftsHref="/dashboard/products?catalogue_status=draft" onChanged={vi.fn()} shown={2} />);
     const list = within(await screen.findByRole("list", { name: "Imports récents" }));
     expect(list.getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Afficher les imports plus anciens" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Afficher 1 autre import" }));
     expect(list.getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Afficher les imports plus anciens" })).toBeVisible();
+
+    // Older imports, asked for from the short list, come with the whole list.
+    await user.click(screen.getByRole("button", { name: "Afficher les imports plus anciens" }));
+    await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(4));
   });
 
   it("reads the list again after an import, and shows nothing without imports (4)", async () => {

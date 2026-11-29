@@ -578,7 +578,9 @@ armyTest(
     // The article already in the catalogue is untouched.
     expect(await catalogueItem(browser, existingId)).toEqual(existingBefore);
 
+    // The price corrected in the screen is still the office's work (the references step reads it): leaving asks.
     await importPage.getByRole("link", "Voir les brouillons", { exact: true }).tap();
+    await screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true }).getByRole("button", "Quitter", { exact: true }).tap();
     await expect(importPage).toBeHidden();
     await expect(browser).toHaveURL(/[?&]catalogue_status=draft(?:&|$)/);
 
@@ -1407,11 +1409,13 @@ armyTest(
   { session: "army", tags: ["critical", "catalogue"], timeout: 180_000 },
   async ({ app, screen, browser, army }) => {
     const prefix = army.runPrefix;
-    const reference = (index: number) => `${prefix}-ART-${String(index).padStart(2, "0")}`;
+    // References of an office's length; nothing is imported, the token only keeps them apart from other runs.
+    const token = `L${createHash("sha256").update(prefix).digest("hex").slice(0, 4).toUpperCase()}`;
+    const reference = (index: number) => `${token}-${String(index).padStart(2, "0")}`;
     // A list of 24 invented articles: sheet rows 3 and 5 are hidden in Excel.
     const sheetRows: Cell[][] = [
       ["Référence", "Désignation", "Unité", "Prix HT"],
-      ...Array.from({ length: 24 }, (_, index): Cell[] => [reference(index + 1), `Article fictif ${index + 1}`, "u", 10 + index]),
+      ...Array.from({ length: 24 }, (_, index): Cell[] => [reference(index + 1), `Tube acier galvanisé fictif DN${20 + index}`, "ml", 10 + index]),
     ];
     const sheet = XLSX.utils.aoa_to_sheet(sheetRows);
     sheet["!rows"] = sheetRows.map((_, index) => (index === 2 || index === 4 ? { hidden: true } : {}));
@@ -1438,7 +1442,12 @@ armyTest(
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
       const top = pinned ? pinned.getBoundingClientRect().bottom : 60;
-      if (rows[0]) window.scrollBy(0, rows[0].getBoundingClientRect().top - top);
+      // The dashboard scrolls its main area, not the window: the table's own scrolling ancestor.
+      let scroller: Element | null = rows[0]?.parentElement ?? null;
+      while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
+        scroller = scroller.parentElement;
+      }
+      if (rows[0]) (scroller ?? document.scrollingElement)?.scrollBy(0, rows[0].getBoundingClientRect().top - top);
       const pinnedBox = pinned?.getBoundingClientRect();
       const bottom = composer ? composer.getBoundingClientRect().top : window.innerHeight;
       const visible = rows.filter((row) => {
@@ -1535,7 +1544,7 @@ armyTest(
 
     expect(confirmed.length).toBeGreaterThan(0);
     expect(confirmed.every((confirm) => !confirm)).toBe(true);
-    expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
+    expect(await cataloguePage(browser, token, "draft")).toEqual([]);
     await recordEvidence(army, "workbook-import-layout", { measures, shots, previews: confirmed.length });
   },
 );

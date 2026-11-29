@@ -538,7 +538,8 @@ export function ArticlePreview({
                             <WorkbookPreviewDropdownHeader key={id} label={label} options={categoryOptions[id]}
                               value={categoryFilters[id] ?? ""} disabled={editorDirty} onChange={(value) => changeCategory(id, value)} />
                           );
-                          return <th key={id} scope="col" className={id === "price" ? "text-right" : undefined}>{label}</th>;
+                          // The designation keeps room for a line of words; the table scrolls sideways instead.
+                          return <th key={id} scope="col" className={id === "price" ? "text-right" : id === "designation" ? "min-w-56" : undefined}>{label}</th>;
                         })}
                         {onExcludeRow ? <th scope="col" className="w-10"><span className="sr-only">Écarter</span></th> : null}
                       </tr>
