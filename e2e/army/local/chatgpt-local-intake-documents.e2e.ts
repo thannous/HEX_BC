@@ -76,7 +76,9 @@ test("INTDPGF01 imports the dossier spreadsheet from the IPv4 loopback page", {
   const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
   const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "DPGF du dossier" }, army);
   const fileName = "exemple-dpgf.xlsx";
-  const transportBefore = await readFile(transportLog, "utf8");
+  const readTransport = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
+    .map((entry) => JSON.parse(entry) as Record<string, unknown>);
+  const transportBefore = (await readTransport()).length;
   await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
   await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
     .setInputFiles(path.resolve("public", fileName));
@@ -104,7 +106,10 @@ test("INTDPGF01 imports the dossier spreadsheet from the IPv4 loopback page", {
   const imported = await client.from("dpgf_imports").select("id,filename,status,row_count").eq("project_id", projectId).single();
   expect(imported.error).toBeNull();
   expect(imported.data).toMatchObject({ filename: fileName, status: "completed", row_count: 8 });
-  expect(await readFile(transportLog, "utf8")).toBe(transportBefore);
+  // Nothing reached a provider and the server reported nothing, but for a client leaving a request, which it absorbs
+  // (TI-667): the journey navigates as soon as the row reads « uploaded », and can cut the page's own reload after
+  // the upload while the server still reads it.
+  expect((await readTransport()).slice(transportBefore).filter((entry) => !isAbsorbedClientAbort(entry))).toEqual([]);
   await recordEvidence(army, "dossier-dpgf-loopback", { pageOrigin, status: response.status, documentId, import: imported.data });
 });
 
