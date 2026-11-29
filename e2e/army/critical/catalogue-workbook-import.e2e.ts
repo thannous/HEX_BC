@@ -1477,6 +1477,9 @@ armyTest(
       };
     });
 
+    /** A dialog is captured once its opening animation is over, not on its first, transparent frame. */
+    const dialogShown = () => expect.poll(() => browser.evaluate(() => document.querySelector("[data-starting-style]") === null)).toBe(true);
+
     await browser.setViewport({ width: 1280, height: 800 });
     await app.open("/dashboard/products/import-workbook");
     const page = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
@@ -1536,6 +1539,7 @@ armyTest(
       await page.getByRole("button", importLabel(22), { exact: true }).tap();
       const recap = screen.getByRole("alertdialog", `${importLabel(22)} ?`, { exact: true });
       await expect(recap.getByText("2 lignes écartées, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible();
+      await dialogShown();
       shots.push(await app.screenshot(`cat08-recap-${width}`));
       await recap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
       await expect(recap).toBeHidden();
@@ -1548,6 +1552,7 @@ armyTest(
     await products.tap();
     await expect(leave.getByText("Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.", { exact: true }))
       .toBeVisible();
+    await dialogShown();
     shots.push(await app.screenshot("cat08-leave-1280"));
     await leave.getByRole("button", "Rester", { exact: true }).tap();
     await expect(leave).toBeHidden();
