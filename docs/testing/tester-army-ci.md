@@ -768,6 +768,47 @@ pas le masquer par un retry ou un timeout augmenté : la seconde tentative de la
 [classe un échec, elle ne le rend jamais vert](#tentative-unique-et-quarantaine). Les workflows fixent les
 artefacts, délais et durées de rétention actuels.
 
+Un shard Critical bloqué jusqu'à la limite de son job (45 minutes) ne laissait
+rien à lire : ni journal, ni preuve
+([#715](https://github.com/thannous/HEX_BC/issues/715)). L'étape des parcours a
+donc sa propre limite de **38 minutes**. Elle dure 9 à 18 minutes sur les PR et
+sur `main`, et le plafond de 30 minutes des parcours (`maxDuration`) l'arrête
+d'abord. Une étape arrêtée à sa limite échoue sans annuler le job : le shard
+reste rouge, `army-critical` aussi, et les étapes suivantes s'exécutent. Le
+runner écrit le journal de chaque étape (`journeys-critical.log`, par exemple)
+au fil de l'eau, ligne par ligne et déjà expurgé. Dans un dossier que rien ne
+téléverse (`$RUNNER_TEMP/army-hang-watch`), il tient aussi la liste exacte des
+secrets du run (fichier en mode 0600) et y relève les processus à 36 minutes,
+deux minutes avant que la limite de l'étape n'arrête leur arbre.
+
+Quand l'étape des parcours échoue sans publier de preuve, une étape suivante,
+lancée dans un processus neuf, écrit `hang-diagnostic.txt` dans l'artefact
+`army-critical-shard-<n>-hang-diagnostic`, gardé sept jours. On y trouve :
+- les processus relevés à 36 minutes et ceux encore en cours, sans les threads
+  du noyau, les plus récents d'abord (durée écoulée, CPU, mémoire, ligne de
+  commande) ;
+- les ports en écoute, la mémoire, le disque et les lignes du noyau sur les
+  manques de mémoire ;
+- les fichiers et les dernières lignes des journaux du runner, et la
+  progression de TesterArmy ;
+- pour les journaux des piles natives (`~/.supabase/stacks/<pile>/logs/<service>/`),
+  par service, les noms, tailles et dates des fichiers et le nombre de lignes
+  d'erreur (`FATAL`, `PANIC`, `ERROR`, délai, interblocage, manque de mémoire).
+  Leur texte n'est jamais copié : ceux d'auth et de la base contiennent des
+  adresses, des mots de passe et des réglages secrets.
+
+Le diagnostic ne lit pas l'environnement. Dans chaque ligne, avant de la
+couper, il remplace les secrets exacts du run, en clair ou encodés pour une
+URL (`postgres`, le mot de passe de la base locale, en fait partie), puis ce
+qui ressemble à un secret : JWT, URL avec identifiants, `Bearer`, clés `sb_`,
+`sk-` ou `ghp_`, `NOM=valeur` d'un mot de passe, d'une clé ou d'un code,
+réglage SQL secret, adresse e-mail, UUID, longue valeur opaque. Il borne chaque
+section et le fichier (256 Kio). Il ne publie que la raison du refus si l'un
+des secrets exacts reste dans le texte, ou si leur liste manque. Il ne fait
+pas partie des preuves que vérifie `army-critical`. Si le job atteint encore sa limite sans cet artefact, c'est le
+runner lui-même qui ne répondait plus : les quatre cas de #715 se sont terminés
+à 55 minutes, sans journal ni étape finale.
+
 Les rôles de l'API annulent une requête après 8 s (`57014`), ce que
 l'application répond par un 400 : le parcours échoue alors sur un code HTTP,
 sans dire quelle requête a attendu. Pendant les parcours,

@@ -506,8 +506,15 @@ jobs:
           key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+      # Its own limit, under the job's 45 minutes (issue #715): a step stopped at
+      # its limit fails (the job stays red and army-critical reports it), and the
+      # steps below still run, which a job stopped at its limit does not
+      # guarantee. 38 minutes: the step takes 9 to 18 minutes on pull requests and
+      # main, and the journeys' own 30-minute cap (maxDuration, e2e.config.ts),
+      # reached after the stack and the build, stops them first.
       - name: Run native database and TesterArmy critical journeys
         id: journeys
+        timeout-minutes: 38
         env:
           # pgTAP and the RLS matrix of a pull request or of a push to main run once, in rls-matrix
           # (scripts/tester-army/database-checks.ts); a scheduled or dispatched campaign keeps its own.
@@ -520,7 +527,28 @@ jobs:
           ARMY_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
           ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
+          # Outside every uploaded folder: the run's secrets (mode 0600), for the
+          # diagnostic's exact check, and its process list 36 minutes in, two
+          # minutes before this step's limit kills its process tree.
+          ARMY_HANG_WATCH_DIR: ${{ runner.temp }}/army-hang-watch
+          ARMY_HANG_WATCH_AFTER_MINUTES: "36"
         run: node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
+      # A journeys step that failed without publishing evidence (stopped at its
+      # limit, or evidence withheld by the privacy check) leaves no artifact
+      # above. This step, in a fresh process, records what the machine shows
+      # then: processes (and the runner's snapshot before the limit), ports,
+      # memory, disk, kernel out-of-memory lines, the last lines of the runner's
+      # logs and, for the native stack's logs, names, sizes and error counts
+      # only; scrubbed of the run's exact secrets and of credential-shaped
+      # values, then bounded (scripts/tester-army/hang-diagnostic.ts). Without
+      # the runner's list of secrets it publishes nothing but that reason.
+      # !cancelled(): a step stopped at its own limit fails without cancelling
+      # the job; a cancelled run (a newer push) records nothing.
+      - name: Capture a diagnostic of a journeys step that left no evidence
+        id: hang_diagnostic
+        if: ${{ !cancelled() && steps.journeys.outcome == 'failure' && steps.journeys.outputs.evidence == '' }}
+        timeout-minutes: 2
+        run: node --import tsx scripts/tester-army/hang-diagnostic.ts --out "$RUNNER_TEMP/army-hang-diagnostic" --watch "$RUNNER_TEMP/army-hang-watch"
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -531,6 +559,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
+          overwrite: true
+      # Outside the shard evidence the army-critical job downloads and verifies.
+      - name: Retain the diagnostic of a journeys step that left no evidence
+        if: ${{ !cancelled() && steps.hang_diagnostic.outputs.path != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: army-critical-shard-${{ matrix.shard }}-hang-diagnostic
+          path: ${{ steps.hang_diagnostic.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
           overwrite: true
 
   # GitHub Actions needs is static. This matrix runs the same plan and steps
