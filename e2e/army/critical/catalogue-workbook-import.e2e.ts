@@ -1442,12 +1442,11 @@ armyTest(
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
       const top = pinned ? pinned.getBoundingClientRect().bottom : 60;
-      // The dashboard scrolls its main area, not the window: the table's own scrolling ancestor.
-      let scroller: Element | null = rows[0]?.parentElement ?? null;
-      while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
-        scroller = scroller.parentElement;
+      // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
+      if (rows[0] instanceof HTMLElement) {
+        rows[0].style.scrollMarginTop = `${Math.ceil(top)}px`;
+        rows[0].scrollIntoView({ block: "start", behavior: "instant" });
       }
-      if (rows[0]) (scroller ?? document.scrollingElement)?.scrollBy(0, rows[0].getBoundingClientRect().top - top);
       const pinnedBox = pinned?.getBoundingClientRect();
       const bottom = composer ? composer.getBoundingClientRect().top : window.innerHeight;
       const visible = rows.filter((row) => {

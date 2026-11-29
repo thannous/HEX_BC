@@ -590,7 +590,7 @@ export function ArticlePreview({
                                 ) : null}
                               </td>
                             ) : null}
-                            <td className="text-center tabular-nums">{row}</td>
+                            <td className="text-center whitespace-nowrap tabular-nums">{row}</td>
                             {workbookColumns.visibleColumns.map((visible) => visible.kind === "source" ? (
                               <WorkbookPreviewSourceCell key={visible.id} source={visible} rows={rows} row={row} />
                             ) : (
