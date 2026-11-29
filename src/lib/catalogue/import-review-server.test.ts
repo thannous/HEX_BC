@@ -317,15 +317,39 @@ describe("bulkUpdateProducts", () => {
     expect(fake.reads.filter((table) => table === "catalogue_import_batches")).toHaveLength(1);
   });
 
-  // Lot 8. Failure mode: drafts named by id, whose import is being undone, are validated, or refused as a 500.
-  it("refuses drafts named by id when the database says their import is being undone", async () => {
-    seed("admin", { rpc: {
-      validate_draft_products: () => ({ data: null, error: { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" } }),
+  // Lot 8. Failure mode: drafts named by id, whose import is being undone, are validated, refused as a 500, or refused
+  // without saying which import of the selection holds them.
+  it("names the import being undone when the database refuses a selection of drafts", async () => {
+    const fake = seed("admin", { rpc: {
+      validate_draft_products: () => ({ data: null, error: { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", details: OTHER_BATCH } }),
     } });
-    await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1)] })).rejects.toMatchObject({
-      status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
-      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+    fake.tables.catalogue_import_batches = [{
+      id: OTHER_BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: "Chiffrage démo.xlsx",
+      created_at: "2026-11-25T23:30:00.000Z", created_by: ADMIN, undo_started_at: "2026-11-26T09:00:00.000Z", undone_at: null,
+    }];
+    await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1), uuid("9", 2)] })).rejects.toMatchObject({
+      status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", details: { import_batch_id: OTHER_BATCH },
+      message: "L’import « Chiffrage démo.xlsx » du 26 novembre 2026 est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée. Reprenez l’annulation depuis « Imports récents » ou retirez ses articles de la sélection.",
     });
+  });
+
+  it("falls back to the generic sentence when the import being undone cannot be read", async () => {
+    const generic = "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.";
+    const refusal = { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", details: OTHER_BATCH };
+    // Not in the active company (absent from the fake), then a read that fails outright.
+    seed("admin", { rpc: { validate_draft_products: () => ({ data: null, error: refusal }) } });
+    await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1)] }))
+      .rejects.toMatchObject({ status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", message: generic });
+
+    const fake = seed("admin", { rpc: { validate_draft_products: () => ({ data: null, error: refusal }) } });
+    const supabase = fake.supabase as unknown as { from: (table: string) => unknown };
+    const from = supabase.from.bind(supabase);
+    supabase.from = (table) => {
+      if (table === "catalogue_import_batches") throw new Error("network down");
+      return from(table);
+    };
+    await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1)] }))
+      .rejects.toMatchObject({ status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS", message: generic });
   });
 
   it("rejects an engineer before reading even an empty batch", async () => {

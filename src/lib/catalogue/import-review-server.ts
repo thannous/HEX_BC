@@ -27,7 +27,7 @@ import {
 import {
   bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE, CATALOGUE_IMPORT_UNDO_IN_PROGRESS, CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE,
 } from "@/lib/catalogue/import-review-feedback";
-import { catalogueStatusError, PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
+import { catalogueStatusError, importUndoRefusal, PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { ApiError, badRequest, conflict, forbidden, mapSupabaseError, notFound, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
 
@@ -292,7 +292,9 @@ export async function bulkUpdateProducts(input: BulkProductsInput): Promise<Bulk
       p_product_ids: ids.slice(start, start + PRODUCTS_PER_STATEMENT),
     });
     if (error) {
-      throw bulkRefusal(start, productBulkError(error, "Impossible de valider ces articles."), result, bulkValidationSummary(result));
+      // A draft of an import being undone refuses the whole statement: the refusal names that import.
+      const refusal = (await importUndoRefusal(context, error)) ?? productBulkError(error, "Impossible de valider ces articles.");
+      throw bulkRefusal(start, refusal, result, bulkValidationSummary(result));
     }
     const answer = validateAnswerSchema.parse(data);
     result.validated += answer.validated;

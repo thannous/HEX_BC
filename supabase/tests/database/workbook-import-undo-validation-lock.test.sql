@@ -7,9 +7,10 @@
 --      mixing it with other drafts validates part of them;
 --   A  a draft is refused when its undo has ended, when it belongs to another import or to none, or an edit that
 --      does not validate it is refused;
---   C  a validation and an undo page deadlock, or the undo deletes a draft a validation committed, or a running undo
---      page lets a validation through; an import chunk in flight blocks a validation of the same import, or the
---      reverse.
+--   C  a validation and an undo page deadlock, or the undo deletes a draft a validation committed, or a validation
+--      gets through once an undo has started; a row held by an undo with nothing left to do refuses a draft that
+--      undo kept; an import chunk in flight blocks a validation of the same import, or the reverse.
+--   N  the refusal does not name the import (its id in the detail).
 -- Fixtures are committed so independent sessions see them, and removed at the end.
 begin;
 
@@ -42,7 +43,7 @@ select batch.id, current_setting('undo_lock.tenant_id')::uuid, 'workbook_article
 from (values ('a7118000-0000-4000-8000-000000000010'::uuid), ('a7118000-0000-4000-8000-000000000011'::uuid),
   ('a7118000-0000-4000-8000-000000000012'::uuid), ('a7118000-0000-4000-8000-000000000013'::uuid),
   ('a7118000-0000-4000-8000-000000000014'::uuid), ('a7118000-0000-4000-8000-000000000015'::uuid),
-  ('a7118000-0000-4000-8000-000000000016'::uuid)) as batch(id);
+  ('a7118000-0000-4000-8000-000000000016'::uuid), ('a7118000-0000-4000-8000-000000000017'::uuid)) as batch(id);
 set local role authenticated;
 set local request.jwt.claim.sub = 'a7118000-0000-4000-8000-000000008001';
 insert into public.products (id, designation, unit, unit_price_cents, catalogue_status, import_batch_id, product_type,
@@ -61,8 +62,12 @@ from (values
   ('a7118000-0000-4000-8000-000000000109'::uuid, 'Tube course 2b', 'a7118000-0000-4000-8000-000000000014'::uuid),
   ('a7118000-0000-4000-8000-000000000111'::uuid, 'Tube course 3a', 'a7118000-0000-4000-8000-000000000015'::uuid),
   ('a7118000-0000-4000-8000-000000000112'::uuid, 'Tube course 3b', 'a7118000-0000-4000-8000-000000000015'::uuid),
+  ('a7118000-0000-4000-8000-000000000117'::uuid, 'Tube course 3c', 'a7118000-0000-4000-8000-000000000015'::uuid),
   ('a7118000-0000-4000-8000-000000000113'::uuid, 'Tube lot 4a', 'a7118000-0000-4000-8000-000000000016'::uuid),
-  ('a7118000-0000-4000-8000-000000000114'::uuid, 'Tube lot 4b', 'a7118000-0000-4000-8000-000000000016'::uuid)
+  ('a7118000-0000-4000-8000-000000000114'::uuid, 'Tube lot 4b', 'a7118000-0000-4000-8000-000000000016'::uuid),
+  ('a7118000-0000-4000-8000-000000000118'::uuid, 'Tube course 1c', 'a7118000-0000-4000-8000-000000000017'::uuid),
+  ('a7118000-0000-4000-8000-000000000119'::uuid, 'Tube course 1d', 'a7118000-0000-4000-8000-000000000017'::uuid),
+  ('a7118000-0000-4000-8000-000000000120'::uuid, 'Tube course 1e', 'a7118000-0000-4000-8000-000000000017'::uuid)
 ) as fixture(id, designation, batch_id);
 reset role;
 -- Batch ...0010 is being undone; the undo of ...0011 has ended and kept its draft.
@@ -121,6 +126,20 @@ returns text language sql immutable as $$
   select format('select public.validate_draft_products(%L::uuid[])', p_ids)
 $$;
 
+-- The detail of a refusal, through dblink (which passes the remote detail on).
+create function pg_temp.refusal_detail(p_conn text, p_sql text)
+returns text language plpgsql as $$
+declare
+  refusal_detail text;
+begin
+  perform * from extensions.dblink(p_conn, p_sql) as response(result jsonb);
+  return 'accepted';
+exception when others then
+  get stacked diagnostics refusal_detail = pg_exception_detail;
+  return sqlstate || ' ' || coalesce(refusal_detail, '');
+end;
+$$;
+
 create function pg_temp.statuses(p_ids text[])
 returns text language sql as $$
   select string_agg(status, ',' order by id) from extensions.dblink('lock_holder', format(
@@ -155,6 +174,9 @@ select throws_ok(
     where id = ''a7118000-0000-4000-8000-000000000101''')$$,
   '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'S: a server writer without a user is refused'
 );
+select is(pg_temp.refusal_detail('lock_validate',
+    pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000104', 'a7118000-0000-4000-8000-000000000101'])),
+  '55000 a7118000-0000-4000-8000-000000000010', 'N: the refusal names the import being undone in its detail');
 select is(pg_temp.statuses(array['a7118000-0000-4000-8000-000000000101', 'a7118000-0000-4000-8000-000000000102',
   'a7118000-0000-4000-8000-000000000104']), 'draft,draft,draft', 'S: nothing was validated, the other import''s draft included');
 
@@ -179,33 +201,63 @@ select is(extensions.dblink_exec('lock_validate', $$insert into public.product_a
 select is((select result from extensions.dblink('lock_undo',
     $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000010')$$) as response(result jsonb)),
   '{"deleted": 1, "kept": 1, "done": true}'::jsonb, 'A: the undo ends and keeps the named draft');
+-- A second undo call has nothing left to do but still holds the batch row until it commits: the kept draft is
+-- validated meanwhile, not refused.
+select is(extensions.dblink_exec('lock_undo', 'begin'), 'BEGIN', 'A: a second undo call opens a transaction');
+select is((select result from extensions.dblink('lock_undo',
+    $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000010')$$) as response(result jsonb)),
+  '{"deleted": 0, "kept": 0, "done": true}'::jsonb, 'A: the second undo call holds the row of the undone batch');
 select is((select result from extensions.dblink('lock_validate',
     pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000102'])) as response(result jsonb)),
-  '{"validated": 1, "incomplete": 0, "skipped": 0}'::jsonb, 'A: once the undo has ended, what it kept is validated');
+  '{"validated": 1, "incomplete": 0, "skipped": 0}'::jsonb,
+  'A: once the undo has ended, what it kept is validated, even while an undo call holds the batch row');
+select is(extensions.dblink_exec('lock_undo', 'commit'), 'COMMIT', 'A: the second undo call commits');
 
 -- ---------------------------------------------------------------------------
 -- C1. Articles first, then the batch: the validation holds its articles, an undo page takes the batch and waits for
--- them. The validation must not wait for the batch (a deadlock): it is refused at once, and the undo goes on.
+-- them. The validation never waits for the batch (that would deadlock).
+--   C1a. First page, not committed: the undo has not started for anyone else. The validation is accepted, as if it
+--        had committed before the page; the page then keeps the draft it validated.
+--   C1b. A later page, the undo started: the validation is refused at once, and the page removes the draft.
 -- ---------------------------------------------------------------------------
-select is(extensions.dblink_exec('lock_holder', $hold$
-begin;
-do $lock$ begin perform pg_catalog.pg_advisory_xact_lock(711, 808); end; $lock$;
-$hold$), 'DO', 'C1: the holder arms the pause between the validation''s article locks and its update');
-select is(extensions.dblink_exec('lock_validate', 'set undo_lock.pause = on'), 'SET', 'C1: the validation will pause');
-select is(extensions.dblink_send_query('lock_validate',
-  pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000106'])), 1, 'C1: the validation starts');
-select ok(pg_temp.waits_for('lock_validate', 'lock_holder'), 'C1: the validation holds its draft and pauses');
-select is(extensions.dblink_send_query('lock_undo',
-  $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000013')$$), 1, 'C1: an undo page starts');
-select ok(pg_temp.waits_for('lock_undo', 'lock_validate'), 'C1: the undo page holds the batch and waits for the draft');
-select is(extensions.dblink_exec('lock_holder', 'commit'), 'COMMIT', 'C1: the pause is released');
+create function pg_temp.paused_validation_meets_undo(p_draft text, p_batch text)
+returns boolean language plpgsql as $$
+begin
+  perform extensions.dblink_exec('lock_holder',
+    'begin; do $lock$ begin perform pg_catalog.pg_advisory_xact_lock(711, 808); end; $lock$;');
+  perform extensions.dblink_exec('lock_validate', 'set undo_lock.pause = on');
+  perform extensions.dblink_send_query('lock_validate', pg_temp.validate_sql(array[p_draft]));
+  if not pg_temp.waits_for('lock_validate', 'lock_holder') then return false; end if;
+  perform extensions.dblink_send_query('lock_undo', format('select public.undo_catalogue_import_batch(%L)', p_batch));
+  if not pg_temp.waits_for('lock_undo', 'lock_validate') then return false; end if;
+  perform extensions.dblink_exec('lock_holder', 'commit');
+  return true;
+end;
+$$;
+
+select ok(pg_temp.paused_validation_meets_undo('a7118000-0000-4000-8000-000000000106', 'a7118000-0000-4000-8000-000000000013'),
+  'C1a: the validation holds its draft and pauses; a first undo page holds the batch and waits for that draft');
+select is((select result from extensions.dblink_get_result('lock_validate') as response(result jsonb)),
+  '{"validated": 1, "incomplete": 0, "skipped": 0}'::jsonb, 'C1a: the validation does not wait for the batch and is accepted');
+select count(*) from extensions.dblink_get_result('lock_validate') as response(result jsonb);
+select is((select result from extensions.dblink_get_result('lock_undo') as response(result jsonb)),
+  '{"deleted": 1, "kept": 1, "done": true}'::jsonb, 'C1a: the undo page keeps the validated draft and removes the other');
+select count(*) from extensions.dblink_get_result('lock_undo') as response(result jsonb);
+select is(pg_temp.statuses(array['a7118000-0000-4000-8000-000000000106', 'a7118000-0000-4000-8000-000000000107']),
+  'validated', 'C1a: the validated draft survives the undo');
+
+select is((select result from extensions.dblink('lock_undo',
+    $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000017', 1)$$) as response(result jsonb)),
+  '{"deleted": 1, "kept": 0, "done": false}'::jsonb, 'C1b: a first undo page commits: the undo has started');
+select ok(pg_temp.paused_validation_meets_undo('a7118000-0000-4000-8000-000000000119', 'a7118000-0000-4000-8000-000000000017'),
+  'C1b: the validation holds its draft and pauses; the next undo page holds the batch and waits for that draft');
 select throws_ok(
   $$select * from extensions.dblink_get_result('lock_validate') as response(result jsonb)$$,
-  '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'C1: the validation is refused at once, not deadlocked'
+  '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'C1b: the validation is refused at once, not deadlocked'
 );
 select count(*) from extensions.dblink_get_result('lock_validate', false) as response(result jsonb);
 select is((select result from extensions.dblink_get_result('lock_undo') as response(result jsonb)),
-  '{"deleted": 2, "kept": 0, "done": true}'::jsonb, 'C1: the undo page goes on and removes both untouched drafts');
+  '{"deleted": 2, "kept": 0, "done": true}'::jsonb, 'C1b: the undo page goes on and removes both remaining drafts');
 select count(*) from extensions.dblink_get_result('lock_undo') as response(result jsonb);
 select is(extensions.dblink_exec('lock_validate', 'reset undo_lock.pause'), 'RESET', 'C1: the pause is disarmed');
 
@@ -227,27 +279,26 @@ select is(pg_temp.statuses(array['a7118000-0000-4000-8000-000000000108', 'a71180
   'validated', 'C2: the validated article survives the undo');
 
 -- ---------------------------------------------------------------------------
--- C3. A first undo page runs (not committed): a validation of that import is refused at once, and still after the
--- page commits, until the undo ends.
+-- C3. The first page of an undo runs, not committed (the row says it has not started yet): a validation of a draft
+-- outside that page is accepted, as if it had committed before the page, and the undo keeps it. Once the page has
+-- committed, validations are refused until the undo ends.
 -- ---------------------------------------------------------------------------
 select is(extensions.dblink_exec('lock_undo', 'begin'), 'BEGIN', 'C3: the undo opens a transaction');
 select is((select result from extensions.dblink('lock_undo',
     $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000015', 1)$$) as response(result jsonb)),
   '{"deleted": 1, "kept": 0, "done": false}'::jsonb, 'C3: a first page of one article runs, not yet committed');
-select throws_ok(
-  format('select * from extensions.dblink(%L, %L) as response(result jsonb)', 'lock_validate',
-    pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000112'])),
-  '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'C3: a validation during the page is refused at once'
-);
+select is((select result from extensions.dblink('lock_validate',
+    pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000112'])) as response(result jsonb)),
+  '{"validated": 1, "incomplete": 0, "skipped": 0}'::jsonb, 'C3: a validation during that page does not wait and is accepted');
 select is(extensions.dblink_exec('lock_undo', 'commit'), 'COMMIT', 'C3: the first page commits');
 select throws_ok(
   format('select * from extensions.dblink(%L, %L) as response(result jsonb)', 'lock_validate',
-    pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000112'])),
-  '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'C3: between two pages, the validation is still refused'
+    pg_temp.validate_sql(array['a7118000-0000-4000-8000-000000000117'])),
+  '55000', 'CATALOGUE_IMPORT_UNDO_IN_PROGRESS', 'C3: between two pages, a validation is refused'
 );
 select is((select result from extensions.dblink('lock_undo',
     $$select public.undo_catalogue_import_batch('a7118000-0000-4000-8000-000000000015')$$) as response(result jsonb)),
-  '{"deleted": 1, "kept": 0, "done": true}'::jsonb, 'C3: the last page removes the draft nobody validated');
+  '{"deleted": 1, "kept": 1, "done": true}'::jsonb, 'C3: the last page keeps the draft validated during the first and removes the other');
 
 -- ---------------------------------------------------------------------------
 -- C4. An article chunk of the import in flight and a validation of the same import share the batch: neither waits.
