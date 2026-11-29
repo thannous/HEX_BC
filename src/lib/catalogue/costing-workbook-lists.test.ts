@@ -438,6 +438,29 @@ describe("a column a list names by its own header and by a usual one (9)", () =>
     const lookalike = applyWorkbookFileEdits([header, ["Code interne", "Tube acier", 10]], edits);
     expect(readCostingWorkbookRows(lookalike).articles.map(({ reference }) => reference)).toEqual(["Code interne"]);
   });
+
+  it("skips a repeated header whose other cells differ, on its reference and designation cells alone (lot 6)", () => {
+    const header = ["Code int.", "Libellé", "Prix HT"];
+    const edits: WorkbookEdit[] = [
+      { row: 1, column: 0, value: "ID" }, { row: 1, column: 1, value: "Caractéristique" }, { row: 1, column: 2, value: "PR. FO" },
+    ];
+    const rows = [
+      header, ["A-1", "Tube acier", 10],
+      // The same row.
+      [...header], ["A-2", "Coude acier", 5],
+      // A page-break header with another price header and a note: accents, case, spaces and punctuation aside, the
+      // same reference and designation headers, as the reader compares headers.
+      ["CODE  INT", "libelle", "Prix HT 2026", "suite"], ["A-3", "Té acier", 7],
+      // Its reference header differs: an article.
+      ["Code fournisseur", "Libellé", "Prix HT"],
+    ];
+    const read = readCostingWorkbookRows(applyWorkbookFileEdits(rows, edits));
+    expect(read.articles.map(({ row, reference }) => [row, reference])).toEqual([[2, "A-1"], [4, "A-2"], [6, "A-3"], [7, "Code fournisseur"]]);
+    expect(read.issues.filter(({ message }) => message === "Ligne d’en-têtes répétée : ignorée.").map(({ row }) => row)).toEqual([3, 5]);
+    // The journal and the original values still read the file's own cells on those rows.
+    const original = workbookFileOriginalRows(rows, edits, 1);
+    expect([original[2], original[4]]).toEqual([header, ["CODE  INT", "libelle", "Prix HT 2026", "suite"]]);
+  });
 });
 
 describe("a price among other price-like headers (10)", () => {

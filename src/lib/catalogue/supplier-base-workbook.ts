@@ -8,6 +8,7 @@ import { readXlsxArchiveWithinBudget } from "@/lib/affaires/intake-office-archiv
 import { workbookSupplierNameKey } from "@/lib/catalogue/costing-workbook";
 import { ApiError, badRequest, payloadTooLarge } from "@/lib/http/api-error";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
+import { workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
 import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
 import { foldWords } from "@/lib/text/fold";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
@@ -31,8 +32,10 @@ const WORKER_LIMITS = {
   memory: "Le classeur dépasse le budget mémoire de lecture.",
 } as const;
 
-type Cell = { value: string | number | null; display?: string };
-type RawSheet = { name: string; rows: Array<[number, Array<[number, Cell]>]> };
+/** `format`: the index of a number's format in its sheet's `formats`. */
+type Cell = { value: string | number | null; display?: string; format?: number };
+/** `formats`: the distinct number formats of the sheet, each sent once. */
+type RawSheet = { name: string; rows: Array<[number, Array<[number, Cell]>]>; formats: string[] };
 type WorkbookRead = { sheets: RawSheet[]; skipped: SupplierBaseWorkbook["skipped_sheets"]; date1904: boolean };
 type WorkerResult = WorkbookRead | { limit: keyof typeof WORKER_LIMITS };
 
@@ -63,6 +66,7 @@ try {
     const sheet = workbook.Sheets?.[name];
     if (!sheet) throw new Error("missing sheet");
     const rows = new Map();
+    const formats = new Map();
     for (const address of Object.keys(sheet)) {
       if (address.startsWith("!")) continue;
       const cell = sheet[address];
@@ -78,6 +82,15 @@ try {
         if (value.length > limits.text) throw "cell_text";
         if ((textCount += value.length) > limits.textTotal) throw "total_text";
       }
+      // The format of a number, as long as Excel lets one be, so that a reference is read as the other readers read it.
+      // Each distinct format is sent once per sheet and counts once toward the text budget; a cell names it by index.
+      if (typeof value === "number" && typeof cell.z === "string" && cell.z !== "General" && cell.z.length <= 255) {
+        if (!formats.has(cell.z)) {
+          if ((textCount += cell.z.length) > limits.textTotal) throw "total_text";
+          formats.set(cell.z, formats.size);
+        }
+        projected.format = formats.get(cell.z);
+      }
       if (typeof value === "number" && cell.z && cell.z !== "General" && typeof cell.w === "string") {
         const display = cell.w.trim();
         // Numeric identifiers saved in scientific format still use their full digits.
@@ -90,7 +103,7 @@ try {
       if (!rows.has(r + 1)) rows.set(r + 1, []);
       rows.get(r + 1).push([c, projected]);
     }
-    result.sheets.push({ name, rows: [...rows].sort(([a], [b]) => a - b) });
+    result.sheets.push({ name, rows: [...rows].sort(([a], [b]) => a - b), formats: [...formats.keys()] });
   });
   parentPort.postMessage(result);
 } catch (error) {
@@ -169,6 +182,14 @@ function cellText(cell: Cell | undefined): string | null {
   return null;
 }
 
+/** The reference column: a number is read as all the Excel readers read a numeric reference. */
+function referenceText(cell: Cell | undefined, formats: readonly string[], date1904: boolean): string | null {
+  if (typeof cell?.value !== "number") return cellText(cell);
+  const value = cell.value;
+  const format = cell.format === undefined ? undefined : formats[cell.format];
+  return workbookNumericReferenceText(value, format, (pattern) => SSF.format(pattern, value, { date1904 }), cell.display) || null;
+}
+
 function findHeader(sheet: RawSheet) {
   const candidates = sheet.rows.filter(([row]) => row <= HEADER_SCAN_ROWS)
     .sort(([a], [b]) => Math.abs(a - HEADER_ROW) - Math.abs(b - HEADER_ROW));
@@ -234,7 +255,7 @@ function readSheet(sheet: RawSheet, date1904: boolean, today: string) {
     const value = (field: Field) => cellText(cell(field));
     const supplier = grouped ? value("supplier") : sheet.name.trim();
     const designation = value("designation");
-    const reference = value("reference");
+    const reference = referenceText(cell("reference"), sheet.formats, date1904);
     const priceCell = cell("price");
     const date = excelDate(cell("date"), date1904);
     const priceUnit = value("unit");
@@ -289,6 +310,11 @@ export function flagDuplicateSupplierReferences(rows: SupplierBaseRow[], supplie
       ? { ...row, issues: [...row.issues, "duplicate_reference"] }
       : row;
   });
+}
+
+/** The cells the worker sends for a workbook, as the reader reads them (exported for its tests). */
+export async function readSupplierBaseWorkbookCells(bytes: Buffer): Promise<WorkbookRead> {
+  return readWorkbook(bytes);
 }
 
 export async function readSupplierBaseWorkbook(bytes: Buffer, signal?: AbortSignal): Promise<SupplierBaseWorkbook> {

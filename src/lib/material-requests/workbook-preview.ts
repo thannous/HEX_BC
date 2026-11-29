@@ -1,10 +1,11 @@
 import { Worker } from "node:worker_threads";
 
 import { zipSync } from "fflate";
-import { utils, type CellObject, type WorkBook, type WorkSheet } from "xlsx";
+import { SSF, utils, type CellObject, type WorkBook, type WorkSheet } from "xlsx";
 
 import { readXlsxArchiveWithinBudget } from "@/lib/affaires/intake-office-archive";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
+import { workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
 import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
 import { foldWords } from "@/lib/text/fold";
 
@@ -27,7 +28,6 @@ import {
   hasWorkbookDimensionParts,
   splitWorkbookDimension,
   workbookColumnLetter,
-  workbookNumericReferenceText,
   workbookReferenceCode,
   type WorkbookMapping,
   type WorkbookRole,
@@ -137,10 +137,11 @@ function collectRows(sheet: WorkSheet, include: (row: number, column: number) =>
   return [...rows].sort(([a], [b]) => a - b);
 }
 
-/** A reference cell: a stored whole number is read as its digits, unless its format pads it with zeros. */
+/** A reference cell: a stored number is read as all the Excel readers read a numeric reference. */
 function referenceText(cell: CellObject | undefined) {
   if (cell?.t === "n" && typeof cell.v === "number") {
-    return workbookNumericReferenceText(cell.v, typeof cell.z === "string" ? cell.z : undefined, cell.w);
+    const value = cell.v;
+    return workbookNumericReferenceText(value, typeof cell.z === "string" ? cell.z : undefined, (format) => SSF.format(format, value), cell.w);
   }
   return cellText(cell);
 }

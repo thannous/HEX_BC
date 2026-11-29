@@ -1,3 +1,4 @@
+import { SCIENTIFIC_NUMBER } from "@/lib/spreadsheet-number-format";
 import { foldWords } from "@/lib/text/fold";
 
 /**
@@ -157,8 +158,6 @@ export function roundUpWorkbookQuantity(value: number | null): { quantity: numbe
 
 /** One token of a code: letters, digits and the separators codes use, with at least one digit. */
 const CODE_TOKEN = /^(?=[^\d]*\d)[A-Za-z0-9][A-Za-z0-9.\-_/+]*$/u;
-/** What Excel shows for a long number in General format (« 3.24506E+12 »): its digits are lost, it is no code. */
-const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/iu;
 
 /**
  * The reference is kept only when the cell holds a single code and nothing else: a slash inside a code and one
@@ -168,25 +167,11 @@ const SCIENTIFIC = /^[-+]?\d+(?:[.,]\d+)?e[-+]?\d+$/iu;
  */
 export function workbookReferenceCode(text: string | undefined): string | null {
   const value = text?.trim() ?? "";
-  if (!value || value.length > 120 || SCIENTIFIC.test(value)) return null;
+  if (!value || value.length > 120 || SCIENTIFIC_NUMBER.test(value)) return null;
   const tokens = value.split(" ");
   if (tokens.length > 2 || tokens.some((token) => !CODE_TOKEN.test(token))) return null;
   if (tokens.length === 2 && tokens.every((token) => /^\d+$/u.test(token))) return null;
   return value;
-}
-
-/**
- * The text of a numeric reference cell. Excel's shown text loses digits in General format (« 3.24506E+12 ») and adds
- * separators with a thousands format (« 8 199 »): for General and plain number formats the stored whole number is
- * read as its digits. A zero-padded format (« 000000 ») keeps its shown text, leading zeros included.
- */
-export function workbookNumericReferenceText(value: number, format: string | undefined, shown: string | undefined): string {
-  const pattern = (format ?? "General").trim();
-  const integerPart = pattern.split(".")[0]?.replace(/,/g, "") ?? "";
-  const padded = /^0{2,}$/u.test(integerPart);
-  const plain = /^general$/iu.test(pattern) || /^[#0,]+(?:\.[#0]+)?$/u.test(pattern);
-  if (!padded && plain && Number.isSafeInteger(value)) return String(value);
-  return (shown ?? String(value)).trim();
 }
 
 /** Wording that says the author still doubts, matched on folded words (accents and case aside). */
