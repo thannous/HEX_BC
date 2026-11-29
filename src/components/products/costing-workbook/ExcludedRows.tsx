@@ -5,10 +5,27 @@ import { useState, type ReactNode } from "react";
 import { Undo2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { CostingWorkbookColumnInspection } from "@/lib/catalogue/costing-workbook";
+import { workbookCellText } from "@/lib/catalogue/costing-workbook-edits";
+import type { CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 
 import { boundedPage, DECISIONS_PER_PAGE, formatCount, PAGE_ONLY_WORK, plural, ReviewPager } from "./shared";
 
 export type ExcludedRow = { row: number; reference: string; designation: string; hidden: boolean };
+
+/** The rows left out, in sheet order, as the office reads them: the reference and designation the import would read. */
+export function excludedRowEntries(
+  rows: ReadonlySet<number>, mapped: CostingWorkbookRows | null, inspection: CostingWorkbookColumnInspection | null,
+  own: ReadonlySet<number>, fileHidden: ReadonlySet<number>,
+): ExcludedRow[] {
+  if (!mapped) return [];
+  const columnOf = (name: string) => inspection?.found.find(({ column }) => column === name)?.index;
+  const cell = (row: number, column: number | undefined) => (column === undefined ? "" : workbookCellText(mapped, row, column));
+  const [reference, designation] = [columnOf("ID"), columnOf("Caractéristique")];
+  return [...rows].sort((left, right) => left - right).map((row) => ({
+    row, reference: cell(row, reference), designation: cell(row, designation), hidden: fileHidden.has(row) && !own.has(row),
+  }));
+}
 
 /**
  * The rows the import leaves out (lot 4b): those the office set aside, and those the file hid or filtered out in

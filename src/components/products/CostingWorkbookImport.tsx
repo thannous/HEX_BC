@@ -23,7 +23,6 @@ import {
 } from "@/lib/catalogue/costing-workbook";
 import {
   COSTING_WORKBOOK_FORMAT,
-  COSTING_WORKBOOK_IMPORT_INCOMPLETE,
   COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN,
   costingWorkbookSupplierReferenceReportSchema,
   type CostingWorkbookImportReport,
@@ -37,12 +36,10 @@ import {
   type RejectedWorkbookEdit,
   workbookJournalRows,
   WorkbookCorrectionsFileError,
-  type WorkbookCorrectionsRead,
 } from "@/lib/catalogue/costing-workbook-corrections";
 import {
   excludeWorkbookRows,
   mergeWorkbookEdits,
-  workbookCellText,
   workbookEditEntries,
   workbookExcludedRows,
   type WorkbookEdit,
@@ -50,7 +47,6 @@ import {
 import {
   applyWorkbookFileEdits,
   COSTING_WORKBOOK_MAX_FILE_BYTES,
-  COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT,
   CostingWorkbookFileError,
   costingWorkbookImportBody,
   readCostingWorkbookFile,
@@ -75,13 +71,14 @@ import { ArticlePreview, importArticlesLabel, type ArticlePreviewSummary, type S
 import { useWorkbookAssistantState, WorkbookAssistantProvider } from "./costing-workbook/assistant";
 import { ColumnsPanel } from "./costing-workbook/ColumnsPanel";
 import { CorrectionsJournal } from "./costing-workbook/CorrectionsJournal";
-import { ExcludedRows } from "./costing-workbook/ExcludedRows";
+import { ExcludedRows, excludedRowEntries } from "./costing-workbook/ExcludedRows";
+import { isReport, refusal, type Outcome } from "./costing-workbook/import-outcome";
 import { articleImportRecap, ImportRecapDialog, supplierImportRecap } from "./costing-workbook/ImportRecap";
+import { LeaveImportGuard } from "./costing-workbook/LeaveImportGuard";
 import { RejectedWorkbookEdits } from "./costing-workbook/RejectedWorkbookEdits";
 import { RowExclusions } from "./costing-workbook/RowExclusions";
-import {
-  boundedPage, DECISIONS_PER_PAGE, formatCount, plural, ReviewPager, WorkbookEditorProvider, type WorkbookReview,
-} from "./costing-workbook/shared";
+import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/SkippedCorrections";
+import { formatCount, plural, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
 import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
 
@@ -154,86 +151,11 @@ const PHASE_LABELS: Record<Exclude<Phase, "idle" | "choosing-columns">, string> 
   importing: "Création des brouillons…",
 };
 
-type Outcome =
-  | { ok: true; report: Report }
-  | { ok: false; aborted: true }
-  | {
-    ok: false; aborted: false; message: string; retry: boolean; stale: boolean; code: string | null;
-    /** The server's own answer did not arrive (network, gateway) or cannot be read: what it did is unknown. */
-    lost: boolean;
-    /** What an import that stopped half-way had already created (COSTING_WORKBOOK_IMPORT_INCOMPLETE). */
-    created?: CostingWorkbookImportReport;
-  };
-
 type Feedback = { text: string; failed: boolean };
 
 /** The supply type the office gave to the articles of given sheet rows: those the reader could not classify. */
 type SupplyTypeRows = Readonly<Record<number, string>>;
 type RequestOptions = { selectedRows?: readonly number[]; expectedTenantId?: string; previewToken?: string; supplyTypes?: SupplyTypeChoices; supplyTypeRows?: SupplyTypeRows };
-
-function isReport(value: unknown): value is CostingWorkbookImportReport {
-  const record = asRecord(value);
-  return Boolean(
-    record &&
-      typeof record.new_articles === "number" &&
-      typeof record.already_in_catalogue === "number" &&
-      typeof record.supplier_references_not_imported === "number" &&
-      Array.isArray(record.issues),
-  );
-}
-
-/** A refusal in the server's words when it has some, in plain words otherwise. */
-function refusal(status: number, payload: unknown, sheet: string): Extract<Outcome, { aborted: false }> {
-  const error = asRecord(asRecord(payload)?.error);
-  const code = typeof error?.code === "string" ? error.code : null;
-  const serverMessage = typeof error?.message === "string" && error.message.trim() ? error.message : null;
-  // The schema's refusal (« Payload invalide. ») says nothing to the office: the screen's own sentence instead.
-  const message = code === "VALIDATION_ERROR" ? null : serverMessage;
-  // Drafts may have been created (an import stopped half-way), the catalogue changed meanwhile (409) or a supply
-  // type chosen here is gone: the preview no longer holds, a new one counts what is left.
-  const stale = code === COSTING_WORKBOOK_IMPORT_INCOMPLETE || code === COSTING_WORKBOOK_SUPPLY_TYPE_UNKNOWN || status === 409;
-  let fallback: string;
-  if (code === COSTING_WORKBOOK_IMPORT_INCOMPLETE) {
-    fallback = "L’import s’est arrêté en cours de route. Relancez-le : il reprend où il s’est arrêté.";
-  } else if (code === COSTING_WORKBOOK_FORMAT || status === 422) {
-    fallback = "Ce classeur n’a pas la forme attendue.";
-  } else if (status === 403) {
-    fallback = "L’import du classeur est réservé aux administrateurs et aux ingénieurs.";
-  } else if (status === 413) {
-    fallback = `L’onglet « ${sheet} » est trop lourd pour être envoyé. ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`;
-  } else if (status === 400) {
-    fallback = `Le serveur a refusé le contenu de l’onglet « ${sheet} ».`;
-  } else {
-    fallback = "L’import n’a pas abouti. Réessayez dans un instant.";
-  }
-  // The file itself is refused (format, rights, size, content): choosing it again changes nothing.
-  const retry = stale || ![400, 403, 413, 422].includes(status);
-  const created = code === COSTING_WORKBOOK_IMPORT_INCOMPLETE ? asRecord(error?.details)?.report : undefined;
-  // Any server failure, even one with the server's own words, or a body that is not the server's refusal: nothing
-  // says what was written before it.
-  const lost = status >= 500 || !error;
-  return { ok: false, aborted: false, message: message ?? fallback, retry, stale, code, lost, ...(isReport(created) ? { created } : {}) };
-}
-
-type SkippedCorrection = WorkbookCorrectionsRead["skipped"][number];
-
-function SkippedCorrections({ entries }: Readonly<{ entries: SkippedCorrection[] }>) {
-  const [page, setPage] = useState(0);
-  const current = boundedPage(page, entries.length);
-  const start = current * DECISIONS_PER_PAGE;
-  if (entries.length === 0) return null;
-  return (
-    <details className="space-y-2 text-xs text-muted-foreground">
-      <summary className="cursor-pointer">Voir les corrections écartées</summary>
-      <ReviewPager page={current} total={entries.length} onSelect={setPage} />
-      <ul className="space-y-1">
-        {entries.slice(start, start + DECISIONS_PER_PAGE).map(({ line, address, reason }) => (
-          <li key={line}>{`Ligne ${formatCount(line)}${address ? ` · ${address}` : ""} · ${SKIPPED_CORRECTION_LABELS[reason]}`}</li>
-        ))}
-      </ul>
-    </details>
-  );
-}
 
 export function CostingWorkbookImport({
   catalogueHref,
@@ -298,9 +220,6 @@ export function CostingWorkbookImport({
   const [notice, setNotice] = useState<string | null>(null);
   const [skippedCorrections, setSkippedCorrections] = useState<SkippedCorrection[]>([]);
   const [rejectedWorkbookEdits, setRejectedWorkbookEdits] = useState<RejectedWorkbookEdit[]>([]);
-  /** An in-app link followed while the page holds the office's work: asked about first. */
-  const [leaving, setLeaving] = useState<HTMLAnchorElement | null>(null);
-  const leavingRef = useRef(false);
   const fileNameRef = useRef<string | null>(null);
   const sheetNameRef = useRef<string>(COSTING_WORKBOOK_SHEET);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -392,55 +311,6 @@ export function CostingWorkbookImport({
   // rows set aside, families chosen, references ignored. Headers read at load and rows hidden in Excel are the file's.
   const holdsOwnWork = ownEdits.length > 0 || ownExclusions > 0 || rejectedWorkbookEdits.length > 0
     || supplyTypeChoices.size > 0 || Object.keys(supplyTypeRows).length > 0 || dismissed.size > 0;
-  // Leaving loses a running import's answer, and the office's work.
-  const warnBeforeLeaving = phase === "importing" || holdsOwnWork;
-  useEffect(() => {
-    if (!warnBeforeLeaving) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!leavingRef.current) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [warnBeforeLeaving]);
-
-  // An in-app link unmounts the page, unless the dashboard assistant keeps it: Next offers no hook on every client
-  // navigation (only `onNavigate` per link), so a link of the page or of the shell is caught before Next's own click
-  // handler, which leaves a click whose default is prevented alone. Back and forward, and navigations started from
-  // code, are not caught.
-  const guardLinks = visible && !dock && holdsOwnWork;
-  useEffect(() => {
-    if (!guardLinks) return;
-    function ask(event: MouseEvent) {
-      if (leavingRef.current || event.defaultPrevented || event.button !== 0
-        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      const target = new URL(link.href, window.location.href);
-      if (target.origin !== window.location.origin) return;
-      if (target.pathname === window.location.pathname && target.search === window.location.search) return;
-      event.preventDefault();
-      setLeaving(link);
-    }
-    document.addEventListener("click", ask, true);
-    return () => document.removeEventListener("click", ask, true);
-  }, [guardLinks]);
-
-  function leave() {
-    const link = leaving;
-    setLeaving(null);
-    if (!link) return;
-    leavingRef.current = true;
-    if (!link.isConnected) {
-      // A menu that closed took its link along: the page is left by the address the link gave.
-      window.location.assign(link.href);
-      return;
-    }
-    try {
-      link.click();
-    } finally {
-      leavingRef.current = false;
-    }
-  }
 
   // The recap belongs to the page shown: hidden with it, it does not come back on return.
   useEffect(() => { if (!visible) setRecapOpen(false); }, [visible]);
@@ -1014,15 +884,6 @@ export function CostingWorkbookImport({
   // The reader cannot start without its required columns: the office points them to their headers here.
   const columnsToMap = inspection && !preview && !result && phase === "idle" && inspection.missingRequired.length > 0 ? inspection : null;
 
-  // The rows left out, as the office reads them: the reference and the designation the import would have read.
-  const idColumn = inspection?.found.find(({ column }) => column === "ID")?.index;
-  const designationColumn = inspection?.found.find(({ column }) => column === "Caractéristique")?.index;
-  const excludedEntries = mappedRows ? [...excludedRows].sort((left, right) => left - right).map((row) => ({
-    row,
-    reference: idColumn === undefined ? "" : workbookCellText(mappedRows, row, idColumn),
-    designation: designationColumn === undefined ? "" : workbookCellText(mappedRows, row, designationColumn),
-    hidden: fileHidden.has(row) && !ownExcluded.has(row),
-  })) : [];
   // One line under the tabs while the page works or waits: the rest is said under the pinned block.
   const statusLine = phase !== "idle" && phase !== "choosing-columns"
     ? (supplierMode && phase === "importing" ? "Enregistrement des références…" : PHASE_LABELS[phase])
@@ -1204,7 +1065,7 @@ export function CostingWorkbookImport({
           ) : null}
 
           {rows ? (
-            <ExcludedRows entries={excludedEntries} hidden={hiddenExcluded} journal={journal.length > 0}
+            <ExcludedRows entries={excludedRowEntries(excludedRows, mappedRows, inspection, ownExcluded, fileHidden)} hidden={hiddenExcluded} journal={journal.length > 0}
               busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)}>
               {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
               {dock && inspection?.missingRequired.length === 0 ? (
@@ -1348,18 +1209,8 @@ export function CostingWorkbookImport({
       ) : null}
       <ImportRecapDialog recap={recap} open={visible && recapOpen} disabled={isBusy || editorDirty || toImport === 0}
         onOpenChange={setRecapOpen} onConfirm={() => void runImport()} />
-      <AlertDialog open={leaving !== null} onOpenChange={(open) => { if (!open) setLeaving(null); }}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Quitter l’import ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Rester</AlertDialogCancel>
-            <Button variant="danger" onClick={leave}>Quitter</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Leaving loses a running import's answer, and the office's work; with the assistant the shell keeps the page. */}
+      <LeaveImportGuard warn={phase === "importing" || holdsOwnWork} guardLinks={visible && !dock && holdsOwnWork} />
       <AlertDialog open={visible && replacement !== null} onOpenChange={(open) => {
         if (!open && replacement) {
           setReplacement(null);
