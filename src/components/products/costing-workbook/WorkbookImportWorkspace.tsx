@@ -34,15 +34,13 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
   };
 
   return (
-    <>
-      <CostingWorkbookImport
-        catalogueHref={catalogueQuery.size ? `${CATALOGUE_PATH}?${catalogueQuery}` : CATALOGUE_PATH}
-        draftsHref={draftsHref}
-        visible={visible}
-        onImported={clearCataloguePages}
-        onImportRecorded={() => setImports((count) => count + 1)}
-      />
-      <ImportBatchesPanel refreshKey={imports} draftsHref={draftsHref} onChanged={clearCataloguePages} />
-    </>
+    <CostingWorkbookImport
+      catalogueHref={catalogueQuery.size ? `${CATALOGUE_PATH}?${catalogueQuery}` : CATALOGUE_PATH}
+      draftsHref={draftsHref}
+      visible={visible}
+      onImported={clearCataloguePages}
+      onImportRecorded={() => setImports((count) => count + 1)}
+      recentImports={<ImportBatchesPanel refreshKey={imports} draftsHref={draftsHref} onChanged={clearCataloguePages} />}
+    />
   );
 }

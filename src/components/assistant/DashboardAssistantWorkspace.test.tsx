@@ -23,9 +23,11 @@ const rows = [
 const inspection = inspectCostingWorkbookColumns(rows);
 
 function WorkbookPage({ loaded }: { loaded: boolean }) {
-  const setHeaderTarget = useDashboardAssistant()?.setHeaderTarget;
+  const dock = useDashboardAssistant();
   return <>
-    <div ref={setHeaderTarget} />
+    <div ref={dock?.setHeaderTarget} />
+    {/* The page's own way into the analysis (lot 4b). */}
+    <button type="button" onClick={() => dock?.openWorkbook()}>Écarter des lignes avec l’IA</button>
     {loaded ? <RowExclusions rows={rows} originalRows={rows} inspection={inspection} disabled={false} onApply={vi.fn()} /> : null}
   </>;
 }
@@ -47,4 +49,15 @@ it("offers analysis for a freshly loaded workbook from the conversation settings
   expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Conversation" }));
   expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
+});
+
+it("opens the analysis of the workbook from the page's own button, the assistant closed (lot 4b)", async () => {
+  const user = userEvent.setup();
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><WorkbookPage loaded /></DashboardAssistantWorkspace>);
+  expect(screen.queryByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l’IA" }));
+
+  expect(await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Conversation" })).toBeVisible();
 });

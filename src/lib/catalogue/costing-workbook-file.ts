@@ -87,20 +87,44 @@ function shownIn(kind: DisplayCell["kind"], field: string): boolean {
   return LABEL_COLUMNS.has(field);
 }
 
+/**
+ * The rows below the header row that hold the same cells as it in the file: the header row repeated at a page break.
+ * A header the office renames is renamed on them too, so that the reader knows them for headers (lot 4b).
+ */
+function repeatedHeaderRows(rows: CostingWorkbookRows, headerRow: number): number[] {
+  const cellText = (value: CostingWorkbookRows[number][number] | undefined) => (value === null || value === undefined ? "" : String(value).trim());
+  const header = rows[headerRow - 1] ?? [];
+  if (header.filter((value) => cellText(value) !== "").length < 2) return [];
+  return rows.flatMap((cells, index) => {
+    if (index < headerRow) return [];
+    const length = Math.max(cells.length, header.length);
+    for (let position = 0; position < length; position += 1) {
+      if (cellText(cells[position]) !== cellText(header[position])) return [];
+    }
+    return [index + 1];
+  });
+}
+
 /** Keep Excel display values until the office has mapped the columns. Explicit cell edits take precedence. */
 export function applyWorkbookFileEdits(base: CostingWorkbookRows, edits: readonly WorkbookEdit[]): CostingWorkbookRows {
   const file = fileCells.get(base);
-  const rows = applyWorkbookEdits(file?.raw ?? base, edits);
-  if (!file) return rows;
+  const raw = file?.raw ?? base;
+  const rows = applyWorkbookEdits(raw, edits);
+  if (!file && edits.length === 0) return rows;
   const { headerRow, found } = inspectCostingWorkbookColumns(rows);
   if (headerRow === null) return rows;
   const fields = new Map(found.map(({ column, index }) => [index, column]));
   const edited = new Set(edits.map(({ row, column }) => workbookEditKey(row, column)));
-  return applyWorkbookEdits(rows, file.display.flatMap(({ row, column, text, kind }) => {
-    const field = fields.get(column);
-    if (row <= headerRow || !field || edited.has(workbookEditKey(row, column))) return [];
-    return shownIn(kind, field) ? [{ row, column, value: text }] : [];
-  }));
+  const renames = edits.filter(({ row }) => row === headerRow);
+  const repeated = renames.length > 0 ? repeatedHeaderRows(raw, headerRow) : [];
+  return applyWorkbookEdits(rows, [
+    ...(file?.display ?? []).flatMap(({ row, column, text, kind }) => {
+      const field = fields.get(column);
+      if (row <= headerRow || !field || edited.has(workbookEditKey(row, column))) return [];
+      return shownIn(kind, field) ? [{ row, column, value: text }] : [];
+    }),
+    ...repeated.flatMap((row) => renames.flatMap(({ column, value }) => (edited.has(workbookEditKey(row, column)) ? [] : [{ row, column, value }]))),
+  ]);
 }
 
 /** Original data cells as shown under the current mapping, with the original header cells intact. */
@@ -109,7 +133,9 @@ export function workbookFileOriginalRows(base: CostingWorkbookRows, edits: reado
   const headerEdits = edits.filter((edit) => edit.row === headerRow);
   if (headerEdits.length === 0) return base;
   const mapped = applyWorkbookFileEdits(base, headerEdits);
-  const original = mapped.map((row, index) => index === headerRow - 1 ? base[index] : row);
+  // The header row and its repeats keep the file's own headers.
+  const repeated = new Set(repeatedHeaderRows(fileCells.get(base)?.raw ?? base, headerRow));
+  const original = mapped.map((row, index) => index === headerRow - 1 || repeated.has(index + 1) ? base[index] : row);
   const sheet = fileSheets.get(base);
   if (sheet) fileSheets.set(original, sheet);
   return original;

@@ -98,7 +98,7 @@ function renderImport() {
   return props;
 }
 
-const importPage = () => screen.getByRole("region", { name: "Importer le classeur de chiffrage" });
+const importPage = () => screen.getByRole("region", { name: "Importer des articles depuis Excel" });
 
 async function previewWorkbook(user: ReturnType<typeof userEvent.setup>) {
   await user.upload(screen.getByLabelText("Fichier Excel") as HTMLInputElement, workbook());

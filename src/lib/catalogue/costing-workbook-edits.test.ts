@@ -8,6 +8,7 @@ import {
   supplierCodeEdits,
   workbookCellAddress,
   workbookEditEntries,
+  workbookExcludedRows,
 } from "./costing-workbook-edits";
 
 /**
@@ -95,5 +96,18 @@ describe("supplier corrections", () => {
     const cells = supplierReferenceOccurrences.filter((occurrence) => occurrence.supplier_name.trim().toLowerCase() === "pt.p");
     expect(cells.map((cell) => cell.supplier_sku)).toEqual(["A-1", "4205", "A-2"]);
     expect(supplierCodeEdits(cells, "A-1")).toEqual([{ row: 3, column: 4, value: "A-1" }, { row: 3, column: 6, value: "A-1" }]);
+  });
+});
+
+describe("workbookExcludedRows (lot 4b)", () => {
+  it("counts the rows the file hid against the header row as the sheet is read now", () => {
+    const own = new Set([9]);
+    const hidden = new Set([2, 4, 6]);
+    // Header on row 1: every hidden row is a data row the file left out.
+    expect(workbookExcludedRows(own, hidden, 1)).toEqual({ rows: new Set([9, 2, 4, 6]), hidden: 3 });
+    // A correction moves the header to row 5: rows 2 and 4 are above it, no longer rows of the import.
+    expect(workbookExcludedRows(own, hidden, 5)).toEqual({ rows: new Set([9, 6]), hidden: 1 });
+    // Without a header row nothing is read, so nothing is left out.
+    expect(workbookExcludedRows(own, hidden, null)).toEqual({ rows: new Set(), hidden: 0 });
   });
 });

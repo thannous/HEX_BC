@@ -112,7 +112,7 @@ async function showWorkbookPreview(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
-const importPage = () => screen.getByRole("region", { name: "Importer le classeur de chiffrage" });
+const importPage = () => screen.getByRole("region", { name: "Importer des articles depuis Excel" });
 
 
 /** The main import opens its recap: it is sent from the recap's button, which bears the same words. */

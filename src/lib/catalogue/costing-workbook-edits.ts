@@ -86,6 +86,26 @@ export function excludeWorkbookRows(rows: Rows, excluded: ReadonlySet<number>, h
 }
 
 /**
+ * The rows the import leaves out (lot 4b): those the office set aside, and those the file hid or filtered out in Excel
+ * that the office has not reinstated (`hidden`, how many of them). Both are counted below the header row as the
+ * sheet is read now: a correction that moves the header takes the rows above it out of the count.
+ */
+export function workbookExcludedRows(
+  own: ReadonlySet<number>, fileHidden: ReadonlySet<number>, headerRow: number | null,
+): { rows: ReadonlySet<number>; hidden: number } {
+  const rows = new Set<number>();
+  if (headerRow === null) return { rows, hidden: 0 };
+  for (const row of own) if (row > headerRow) rows.add(row);
+  let hidden = 0;
+  for (const row of fileHidden) {
+    if (row <= headerRow || rows.has(row)) continue;
+    rows.add(row);
+    hidden += 1;
+  }
+  return { rows, hidden };
+}
+
+/**
  * The journal after new corrections: one entry per cell, the latest value. A correction that gives a cell back
  * the value the sheet holds leaves the journal.
  */

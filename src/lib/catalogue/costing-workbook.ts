@@ -576,14 +576,16 @@ const PRICE_QUALIFIERS = ["net", "total", "totale", "vente"];
 /**
  * Headers that read like another price than the one recognised, word by word: a purchase, sale or net price, a cost,
  * a discount, an amount, a total. Beside them a usual price header is not taken: the wrong one would become the
- * reference price. « Pupitre », « Puissance », « Tarification », « Point de vente » are no price.
+ * reference price. « Pupitre », « Puissance », « Tarification », « Point de vente » are no price; « Vente » alone is one.
  */
 function priceLike(label: string): boolean {
   const words = foldWords(label).split(" ").filter(Boolean);
   // « P.A. », « P.U. » are written letter by letter.
   const lead = words[0] === "p" && words[1]?.length === 1 ? `p${words[1]}` : words[0] ?? "";
   const priced = PRICE_LEADS.has(lead) || words.some((word) => ["montant", "ht", "ttc"].includes(word));
-  return PRICE_LEADS.has(lead) || words.some((word) => PRICE_WORDS.includes(word))
+  // « Vente » or « Achat » alone heads the price of a sale or of a purchase.
+  const alone = words.length === 1 && (words[0] === "vente" || words[0] === "achat");
+  return alone || PRICE_LEADS.has(lead) || words.some((word) => PRICE_WORDS.includes(word))
     || (priced && words.some((word) => PRICE_QUALIFIERS.includes(word)));
 }
 
@@ -914,6 +916,15 @@ function namesColumn(value: string, column: Column): boolean {
   return Boolean(name && known && (known.own === name || known.recognised.has(name) || known.proposed.has(name)));
 }
 
+/** Two rows that say the same in every cell: a header row repeated lower down, its headers pointed by hand or not. */
+function sameCells(left: readonly Cell[], right: readonly Cell[]): boolean {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    if (text(left[index] ?? null) !== text(right[index] ?? null)) return false;
+  }
+  return true;
+}
+
 export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkbookReadResult {
   const { index: headerIndex, columns } = findHeader(rows);
   const layout = layoutOf(columns);
@@ -952,7 +963,7 @@ export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkboo
       // No row type on a list: a row with a reference or a designation is an article, any other says nothing of
       // one (a sum under a column, a note). A header row repeated lower down (a page break) is not an article.
       if (!reference && !wording) continue;
-      if (namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) {
+      if ((namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) || sameCells(values, rows[headerIndex] ?? [])) {
         issues.push({ row: sheetRow, reference: null, message: "Ligne d’en-têtes répétée : ignorée." });
         continue;
       }

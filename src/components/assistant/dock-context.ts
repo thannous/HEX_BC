@@ -25,6 +25,8 @@ type DockContext = {
   contextOptions: readonly AssistantContextOption[];
   setHeaderTarget(value: HTMLDivElement | null): void;
   setWorkbookStatus(value: WorkbookStatus | null): void;
+  /** Opens the assistant on the analysis of the workbook the import page holds. */
+  openWorkbook(): void;
 };
 export const AssistantDockContext = createContext<DockContext | null>(null);
 

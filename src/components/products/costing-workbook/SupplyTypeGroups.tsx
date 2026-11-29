@@ -127,8 +127,8 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
       <div className="overflow-x-auto rounded-md border border-border">
-        <table aria-label="Brouillons à classer par type" className="w-full min-w-160 text-left text-sm">
-          <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
+        <table aria-label="Brouillons à classer par type" className="sheet-table w-full min-w-160 text-left text-sm">
+          <thead className="border-b border-border text-xs">
             <tr className="[&>th]:px-3 [&>th]:py-2.5">
               <th scope="col">Type</th>
               <th scope="col" className="text-right">Brouillons</th>

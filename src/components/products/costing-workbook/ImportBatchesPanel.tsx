@@ -147,7 +147,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
   if (!page?.items.length && !loadError) return null;
 
   return (
-    <section aria-labelledby="costing-workbook-batches-title" className="mt-6 space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
+    <section aria-labelledby="costing-workbook-batches-title" className="space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
       <h2 id="costing-workbook-batches-title" className="typo-h3">Imports récents</h2>
       {loadError ? (
         <Alert variant="danger">

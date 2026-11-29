@@ -246,7 +246,22 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
       previewReliabilityZero: previewAllReliabilityZero });
   }, [publish, loading, resultAvailable, statusLabel, snapshot, changeCriterion, previewAllReliabilityZero]);
   useEffect(() => () => publish?.(null), [publish]);
-  useEffect(() => { if (!visible) setOpen(false); }, [visible]);
+  // Hidden with the page, the results and the question of a long analysis do not come back on their own.
+  useEffect(() => {
+    if (visible) return;
+    setOpen(false);
+    setConfirmLong(false);
+  }, [visible]);
+  // A launched analysis hides the send button that had the focus: the focus follows to its result, or back to the
+  // field once the field takes input again.
+  const followLaunch = useRef(false);
+  useEffect(() => {
+    if (!followLaunch.current) return;
+    const target = resultTrigger.current ?? (loading ? null : criterionInput.current);
+    if (!target || (target instanceof HTMLTextAreaElement && target.disabled)) return;
+    followLaunch.current = false;
+    target.focus({ preventScroll: true });
+  }, [answer, loading]);
   const workbookActive = dock?.workbookActive;
   useEffect(() => {
     if (visible && workbookActive) {
@@ -262,7 +277,10 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
     if (longAnalysis) {
       launching.current = false;
       setConfirmLong(true);
-    } else void analyse();
+    } else {
+      followLaunch.current = true;
+      void analyse();
+    }
   }
 
   let scopeHelp = "L’IA applique la consigne à chaque ligne à partir d’un extrait de ses cellules.";
@@ -382,8 +400,8 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
   return (
     <>
     <AlertDialog open={visible && confirmLong} onOpenChange={setConfirmLong}>
-      {/* « Réduire l'analyse » returns to the scope; a launched analysis keeps the focus where the office sent it. */}
-      <AlertDialogContent finalFocus={() => (launching.current ? true : scopeSelect.current ?? true)}>
+      {/* « Réduire l'analyse » returns to the scope; a launched analysis sends the focus to its result (above). */}
+      <AlertDialogContent finalFocus={() => (launching.current ? false : scopeSelect.current ?? true)}>
         <AlertDialogHeader>
           <AlertDialogTitle>Analyser tout l’onglet ?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -394,6 +412,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
           <AlertDialogCancel>Réduire l’analyse</AlertDialogCancel>
           <Button disabled={!canAnalyse} onClick={() => {
             launching.current = true;
+            followLaunch.current = true;
             setConfirmLong(false);
             void analyse();
           }}>Lancer l’analyse</Button>
