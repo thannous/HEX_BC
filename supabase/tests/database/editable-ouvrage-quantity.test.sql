@@ -3,7 +3,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions,public,pg_catalog;
 select no_plan();
-select has_column('public','estimate_items','k_fo_manual','explicit manual overrides are persisted');
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,

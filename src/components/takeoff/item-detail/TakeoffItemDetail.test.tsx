@@ -92,7 +92,7 @@ function Page({ initial, reader, onBack, onGesture, onRefused, setter }: {
 }
 
 async function settle() {
-  for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
 function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItemDetailReader>[0] = {},

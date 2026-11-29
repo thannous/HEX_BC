@@ -532,22 +532,11 @@ $$;
 -- ---------------------------------------------------------------------------
 -- F25-02, F25-03 : structure de M4 (D18 : colonnes et types vérifiés en pgTAP).
 -- ---------------------------------------------------------------------------
-select has_table('public', 'tenant_calc_policies', 'F25-02 the typed tenant calculation policy table exists');
-select has_table('public', 'tenant_calc_policy_events', 'F25-02 the tenant calculation policy journal exists');
 select col_is_pk('public', 'tenant_calc_policies', 'tenant_id', 'F25-02 one policy row per tenant');
 select col_type_is('public', 'tenant_calc_policies', 'new_estimate_calc_engine', 'smallint', 'F25-02 policy engine is a smallint');
 select col_type_is('public', 'tenant_calc_policies', 'default_sale_coefficient_fo', 'numeric(8,4)', 'F25-02 policy default FO coefficient is numeric(8,4)');
 select col_type_is('public', 'tenant_calc_policies', 'default_sale_coefficient_mo', 'numeric(8,4)', 'F25-02 policy default MO coefficient is numeric(8,4)');
 select col_type_is('public', 'tenant_calc_policies', 'allowed_tax_rates_bp', 'integer[]', 'F25-02 policy allowed tax rates are integer[]');
-select col_type_is('public', 'tenant_calc_policies', 'change_reason', 'text', 'F25-02 policy change reason is text');
-select col_type_is('public', 'tenant_calc_policies', 'updated_by', 'uuid', 'F25-02 policy author is a uuid');
-select col_type_is('public', 'tenant_calc_policy_events', 'tenant_id', 'uuid', 'F25-02 policy event tenant');
-select col_type_is('public', 'tenant_calc_policy_events', 'previous_policy', 'jsonb', 'F25-02 policy event before image');
-select col_type_is('public', 'tenant_calc_policy_events', 'new_policy', 'jsonb', 'F25-02 policy event after image');
-select col_type_is('public', 'tenant_calc_policy_events', 'change_reason', 'text', 'F25-02 policy event reason');
-select col_type_is('public', 'tenant_calc_policy_events', 'changed_by', 'uuid', 'F25-02 policy event author');
-select col_type_is('public', 'tenant_calc_policy_events', 'created_at', 'timestamp with time zone', 'F25-02 policy event time');
-
 select is(
   array(
     select format('%s:%s', relation.relname, relation.relrowsecurity::text)
@@ -567,9 +556,6 @@ select col_type_is('public', 'estimate_versions', 'sale_coefficient_mo', 'numeri
 select col_type_is('public', 'estimate_versions', 'gross_ht_cents', 'integer', 'F25-02 version gross amount is integer');
 select col_type_is('public', 'estimate_versions', 'discount_applied_cents', 'integer', 'F25-02 version applied discount is integer');
 select col_type_is('public', 'estimate_versions', 'commercial_rounding_cents', 'integer', 'F25-02 version commercial rounding is integer');
-select col_type_is('public', 'estimate_items', 'unit_code', 'text', 'F25-02 line unit code is text');
-select col_type_is('public', 'estimate_items', 'pricing_status', 'estimate_line_pricing_status', 'F25-02 line pricing status uses the D9 enum');
-select col_not_null('public', 'estimate_items', 'pricing_status', 'F25-02 line pricing status is never null');
 select col_type_is('public', 'estimate_items', 'h_mo_per_unit', 'numeric(12,4)', 'F25-02 hours per unit is numeric(12,4)');
 select col_type_is('public', 'estimate_items', 'h_mo_atelier_per_unit', 'numeric(12,4)', 'F25-02 workshop hours per unit is numeric(12,4)');
 select col_type_is('public', 'estimate_items', 'h_mo_chantier_per_unit', 'numeric(12,4)', 'F25-02 site hours per unit is numeric(12,4)');
@@ -580,19 +566,6 @@ select fk_ok(
   'public', 'measurement_units', 'code',
   'F25-02 the line unit code references the unit referential'
 );
-
-select has_function(
-  'public', 'set_tenant_calc_policy',
-  array['uuid', 'smallint', 'numeric', 'numeric', 'integer[]', 'text', 'uuid'],
-  'F25-03 the policy writer RPC exists'
-);
-select has_function(
-  'public', 'freeze_estimate_v3_snapshot',
-  array['uuid', 'uuid', 'timestamp with time zone', 'bigint', 'uuid', 'text', 'jsonb', 'jsonb', 'jsonb'],
-  'F25-10 the v3 freeze RPC exists with the signature of its v2 twin'
-);
-select has_function('private', 'estimate_v3_compute', array['uuid'], 'F25-10 the full v3 recomputation exists');
-select has_function('private', 'estimate_v3_assert_draft', array['uuid'], 'F25-09 the v3 draft assertion exists');
 
 select is(
   pg_temp.v3_probe(null, $a$

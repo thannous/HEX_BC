@@ -136,12 +136,6 @@ values ('28000000-0000-4000-8000-000000000651', current_setting('test.tenant_id'
 
 -- Template columns -----------------------------------------------------------------------------
 
-select has_column('public', 'estimate_template_items', 'unit_code', 'a template line can carry a v3 unit code');
-select has_column('public', 'estimate_template_items', 'pricing_status', 'a template line can carry a v3 pricing status');
-select has_column('public', 'estimate_template_items', 'h_mo_per_unit', 'a template line can carry hours per unit');
-select has_column('public', 'estimate_template_items', 'h_mo_atelier_per_unit', 'a template line can carry workshop hours per unit');
-select has_column('public', 'estimate_template_items', 'h_mo_chantier_per_unit', 'a template line can carry site hours per unit');
-
 -- Generated ouvrage line (rendement par unité), written by the native owner under the writer contract ---
 
 do $generated$

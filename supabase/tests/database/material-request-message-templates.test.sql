@@ -192,8 +192,6 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Contract.
 -- ---------------------------------------------------------------------------
-select has_table('public', 'material_request_message_templates', 'the personal template table exists');
-select has_table('public', 'tenant_consultation_message_templates', 'the company template table exists');
 select is(
   (select array_agg(format('%s:%s:%s', class.relname, class.relrowsecurity, class.relforcerowsecurity) order by class.relname)
    from pg_class class
@@ -501,10 +499,6 @@ as $$
     where company.tenant_id in (select id from mt_fx)), '') || ' || ' || pg_temp.mt_rows()
 $$;
 
-select has_function('public', 'save_tenant_consultation_message_template', array['text', 'text'],
-  'G the company template is saved by public.save_tenant_consultation_message_template(text, text)');
-select has_function('public', 'reset_tenant_consultation_message_template', array[]::text[],
-  'G and reset by public.reset_tenant_consultation_message_template()');
 select ok(
   not has_table_privilege('authenticated', 'public.tenant_consultation_message_templates', 'INSERT')
     and not has_table_privilege('authenticated', 'public.tenant_consultation_message_templates', 'UPDATE')

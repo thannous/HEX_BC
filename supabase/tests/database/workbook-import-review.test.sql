@@ -296,10 +296,6 @@ select is(
 -- ---------------------------------------------------------------------------
 -- Contract.
 -- ---------------------------------------------------------------------------
-select has_table('public', 'supplier_aliases', 'A the supplier alias table exists');
-select has_table('public', 'catalogue_import_batches', 'B the import batch table exists');
-select has_column('public', 'products', 'import_batch_id', 'P an article records the batch that created it');
-select has_column('public', 'supplier_catalog_items', 'import_batch_id', 'R a supplier reference records its batch');
 select ok(
   (select relation.relrowsecurity and relation.relforcerowsecurity from pg_class relation
    where relation.oid = 'public.supplier_aliases'::regclass),

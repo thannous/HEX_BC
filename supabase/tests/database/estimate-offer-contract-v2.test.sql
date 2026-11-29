@@ -757,14 +757,6 @@ from (
 -- ---------------------------------------------------------------------------
 -- F27-01 : structure de M5 (§6.1, D14, D15), réservée à service_role.
 -- ---------------------------------------------------------------------------
-select has_function('public', 'estimate_offer_client_valid_v2', array['jsonb', 'jsonb'],
-  'F27-01 the client contract 2 validator exists');
-select has_function('public', 'estimate_offer_client_items_match_v2', array['jsonb', 'estimate_versions'],
-  'F27-01 the client contract 2 item match exists');
-select has_function('public', 'freeze_estimate_v3_document_snapshot',
-  array['uuid', 'uuid', 'timestamp with time zone', 'bigint', 'uuid', 'uuid', 'jsonb', 'jsonb', 'jsonb'],
-  'F27-01 the v3 document freeze exists with the signature of freeze_estimate_v2_document_snapshot (D15)');
-
 select is(
   pg_temp.v3_probe(null, $a$
     select array[

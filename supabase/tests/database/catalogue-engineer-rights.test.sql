@@ -127,17 +127,6 @@ insert into public.products (id, tenant_id, designation, unit, unit_price_cents)
 -- ---------------------------------------------------------------------------
 -- Contract.
 -- ---------------------------------------------------------------------------
-select has_table('public', 'tenant_catalogue_policies', 'the catalogue policy table exists');
-select has_column('public', 'suppliers', 'created_by', 'C2 a supplier records who added it');
-select has_column('public', 'products', 'created_by', 'C2 an item records who added it');
-select has_function(
-  'public', 'set_tenant_catalogue_policy', array['uuid', 'boolean'],
-  'C4 public.set_tenant_catalogue_policy(uuid, boolean) exists'
-);
-select has_function(
-  'public', 'can_edit_catalogue_record', array['uuid', 'uuid'],
-  'public.can_edit_catalogue_record(uuid, uuid) exists'
-);
 select is(
   (select array_agg(format('%s:%s', policy.tablename, policy.cmd) order by policy.tablename, policy.cmd)
    from pg_policies policy

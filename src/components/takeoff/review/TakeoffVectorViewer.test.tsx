@@ -86,7 +86,7 @@ function stubFetch(data: { pages: unknown[]; source_download_url: string | null 
 }
 
 async function settle() {
-  for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
 const warning = () => screen.queryByText(/n’a pas pu être affiché|n’est pas disponible/)?.textContent ?? null;

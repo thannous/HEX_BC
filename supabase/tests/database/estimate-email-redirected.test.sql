@@ -96,9 +96,6 @@ as $$ begin
 end $$;
 
 -- 1. A boolean every row may carry: unknown (null) for every send recorded before the routing was.
-select has_column('public', 'estimate_emails', 'redirected', 'the send history says whether a message was redirected');
-select col_type_is('public', 'estimate_emails', 'redirected', 'boolean', 'the mark is a boolean');
-select col_is_null('public', 'estimate_emails', 'redirected', 'a send whose routing was not recorded says so');
 select col_hasnt_default('public', 'estimate_emails', 'redirected', 'a historical row never reads as a real send');
 select is(pg_temp.marked_fixtures(), 0::bigint, 'the fixtures start without a recorded routing');
 

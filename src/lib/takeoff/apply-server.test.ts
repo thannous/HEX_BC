@@ -326,13 +326,15 @@ describe("takeoff apply with a duplicate the mapping plan skips", () => {
   const previewItem = (id: string, action: string, order: number) => ({ item_id: id, source_order: order, rule_id: null, action,
     original: { is_excluded: false }, transformed: { designation: "EF cuivre 20/22", unit_price_cents: null, category_id: null, assembly_id: null } });
 
-  it("applies the retained line once the plan leaves its only partner out", async () => {
+  // TI-681: a duplicate is a quantity warning. It recommends a review and never refuses the application, even when
+  // the plan applies both lines of the pair (before 1d6acbd16 this very case answered 422).
+  it("applies both lines of a duplicate pair: a quantity warning never blocks", async () => {
     vi.mocked(repository.listTakeoffApplyGuardItems).mockResolvedValue([guardLine(RETAINED, [SKIPPED]), guardLine(SKIPPED, [RETAINED])] as never);
     vi.mocked(repository.listTakeoffRulePartnerExclusions).mockResolvedValue(new Map());
     vi.mocked(buildTakeoffMappingPreviewForJob).mockResolvedValue({ job_id: JOB_ID, strategy: "merge", target_section_id: SECTION_ID,
-      summary: { included_count: 1 }, items: [previewItem(RETAINED, "none", 0), previewItem(SKIPPED, "skip", 1)] } as never);
+      summary: { included_count: 2 }, items: [previewItem(RETAINED, "none", 0), previewItem(SKIPPED, "none", 1)] } as never);
     await applyTakeoffJob(JOB_ID, request);
-    expect(repository.invokeApplyTakeoffRpc).toHaveBeenCalled();
+    expect(repository.invokeApplyTakeoffRpc).toHaveBeenCalledTimes(1);
   });
 
   // Review of PR B: a stored partner id that is no line id never reaches the query (PostgREST would fail the route).

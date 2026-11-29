@@ -208,6 +208,29 @@ function findClientXlsxViolations() {
   };
   const label = (filePath: string) =>
     normalizePath(path.relative(process.cwd(), filePath));
+  // A module is reached from many client roots: its own imports are read and resolved once.
+  const factsCache = new Map<string, { importsXlsx: boolean; edges: string[] }>();
+  const facts = (filePath: string) => {
+    let known = factsCache.get(filePath);
+    if (!known) {
+      const sourceFile = parse(filePath);
+      known = {
+        importsXlsx: collectStaticXlsxImports(sourceFile).length > 0,
+        edges: collectStaticSpecifiers(sourceFile).flatMap((specifier) => resolveLocalSpecifier(filePath, specifier) ?? []),
+      };
+      factsCache.set(filePath, known);
+    }
+    return known;
+  };
+  const serverCache = new Map<string, boolean>();
+  const isServerModule = (filePath: string) => {
+    let known = serverCache.get(filePath);
+    if (known === undefined) {
+      known = hasUseServerDirective(readText(filePath));
+      serverCache.set(filePath, known);
+    }
+    return known;
+  };
 
   for (const filePath of files) {
     if (!hasUseClientDirective(readText(filePath))) continue;
@@ -220,21 +243,20 @@ function findClientXlsxViolations() {
 
     while (queue.length > 0) {
       const { file, chain } = queue.shift()!;
-      const sourceFile = parse(file);
-      if (collectStaticXlsxImports(sourceFile).length > 0) {
+      const { importsXlsx, edges } = facts(file);
+      if (importsXlsx) {
         violations.push(`${chain.join(" -> ")} statically imports xlsx`);
         break;
       }
-      for (const specifier of collectStaticSpecifiers(sourceFile)) {
-        const resolved = resolveLocalSpecifier(file, specifier);
+      for (const resolved of edges) {
         if (resolved === XLSX_SPECIFIER) {
           violations.push(`${chain.join(" -> ")} statically imports xlsx`);
           break;
         }
-        if (!resolved || seen.has(resolved)) continue;
+        if (seen.has(resolved)) continue;
         seen.add(resolved);
         // Server action modules are referenced, not bundled, by client code.
-        if (hasUseServerDirective(readText(resolved))) continue;
+        if (isServerModule(resolved)) continue;
         queue.push({ file: resolved, chain: [...chain, label(resolved)] });
       }
     }

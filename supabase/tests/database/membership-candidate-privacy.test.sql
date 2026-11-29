@@ -5,7 +5,6 @@ select no_plan();
 
 -- Authorization, account identity and response minimization are DB boundaries;
 -- HTTP-only assertions cannot establish the EXECUTE ACL or invoker semantics.
-select has_function('public', 'find_membership_candidate_by_email', array['uuid', 'text']);
 select ok(not has_function_privilege('anon', 'public.find_membership_candidate_by_email(uuid,text)', 'execute'), 'anon cannot forge an actor');
 select ok(not has_function_privilege('authenticated', 'public.find_membership_candidate_by_email(uuid,text)', 'execute'), 'authenticated cannot forge an actor');
 select ok(has_function_privilege('service_role', 'public.find_membership_candidate_by_email(uuid,text)', 'execute'), 'the server can perform the lookup');

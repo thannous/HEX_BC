@@ -78,7 +78,7 @@ function Reader({ source, page, scale }: { source: PdfPageSource | null; page: n
 }
 
 async function settle() {
-  for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
 const canvas = () => screen.getByTestId("page") as HTMLCanvasElement;
