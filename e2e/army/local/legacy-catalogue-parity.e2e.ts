@@ -8,6 +8,7 @@ import { expect } from "e2e";
 import {
   apiRequest, armyTest, createLineViaApi, readEstimate, recordEvidence,
   type ArmyEstimate, type ArmyItem,
+  expectEditorSavedByShortcut, saveEditorNowIfPending,
 } from "../critical/fixtures";
 import { connectedApi, connectedEstimate, retainFixture, type ConnectedUi, type Envelope } from "../extended/connected-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
@@ -242,15 +243,16 @@ armyTest("LEGCAT03 settings create a real labor role and suggestion rule; explic
     expect((await readEstimate(ui.browser, ids.versionId)).items.find((item) => item.id === line.id)).toMatchObject({ unit_code: null, category_id: null, k_fo: 1.02, k_fo_manual: false, k_mo: 1, labor_role_id: null });
     await suggestion.getByRole("button", "Appliquer", { exact: true }).click();
     const expected = { unit_code: "m2", category_id: category!.id, labor_role_id: role.id, k_fo: 1.2, k_mo: 0.5 };
+    // The applied rule is saved with Ctrl+S: the 60 s automatic save is LEP03's subject, not this journey's.
     await expect.poll(async () => {
+      await saveEditorNowIfPending(ui);
       const current = (await readEstimate(ui.browser, ids.versionId)).items.find((item) => item.id === line.id)!;
       return Object.fromEntries(Object.keys(expected).map((key) => [key, current[key]]));
     }, { timeout: 90_000 }).toEqual(expected);
     const syncStatus = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
     try {
-      // Persistence can precede the editor's acknowledgement, and settings use
-      // the existing 60-second cadence. Don't race the real leave protection.
-      await expect(syncStatus).toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 90_000 });
+      // Persistence can precede the editor's acknowledgement. Don't race the real leave protection.
+      await expectEditorSavedByShortcut(ui);
     } finally {
       await recordEvidence(ui.army, "legacy-rule-before-reload", { ids, badge: await syncStatus.textContent(), expected });
     }
@@ -396,8 +398,10 @@ armyTest("LEGCAT04 real stale catalogue alternatives and the nonoptimal supplier
     await expect(costlier).toContainText(/Total fourniture.*36,00/);
     await costlier.getByRole("button", "Retenir cette offre", { exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect.poll(async () => (await readEstimate(ui.browser, ids.versionId)).items.find((item) => item.id === line.id)?.selected_supplier_price_id,
-      { timeout: 90_000 }).toBe(seededOffers[1].id);
+    await expect.poll(async () => {
+      await saveEditorNowIfPending(ui);
+      return (await readEstimate(ui.browser, ids.versionId)).items.find((item) => item.id === line.id)?.selected_supplier_price_id;
+    }, { timeout: 90_000 }).toBe(seededOffers[1].id);
     await row.getByRole("button", `Details de la ligne ${designation}`, { exact: true }).click();
     await expect(ui.screen.getByText("Meilleur prix fournisseur disponible", { exact: true })).toBeVisible();
     await ui.browser.keyboard.press("Escape");

@@ -539,8 +539,11 @@ invocation TesterArmy ; une phase rouge n'arrête pas les suivantes du groupe.
 phases de la plus longue à la plus courte sur le groupe le moins chargé,
 d'après les secondes de parcours mesurées par phase (`calcV3.seconds`, hors
 préparation de la pile) ; une phase n'est pas coupée et aucun groupe n'est
-vide. Les 22 phases totalisent 1 892 s de parcours au barème et remplissent
-six groupes. Sur les PR mesurées, le groupe le plus lent est passé de 9 min 33 s
+vide. Depuis le 29/11/2026, les 22 phases totalisent 1 511 s de parcours au
+barème et remplissent cinq groupes : les deux phases d'offres fournisseur
+enregistrent leurs lignes par Ctrl+S au lieu d'attendre la sauvegarde
+automatique de 60 s, que LEP03 et `estimate-integrity` prouvent. Avant, 1 892 s
+remplissaient six groupes. Sur les PR mesurées alors, le groupe le plus lent est passé de 9 min 33 s
 à 7 min 07 s. Du démarrage du plan à la fin du dernier groupe, le délai est passé
 de 14 min 51 s à 11 min 08 s, pour 4 min de temps runner cumulé supplémentaire.
 [Quatre groupes](https://github.com/thannous/HEX_BC/actions/runs/45606531705) ·

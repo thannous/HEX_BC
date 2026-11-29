@@ -24,7 +24,7 @@ armyTest("COL01 personal column order and width survive reload and another estim
   await ui.browser.reload();
   await setLineCoreValues(ui, lineTitle, { quantity: "3", unitPriceHt: "15,00" });
   const before = await waitForAutoSave(ui, first.versionId, (snapshot) => snapshot.items.some((item) =>
-    item.id === line.id && item.quantity === 3 && item.unit_price_ht_cents === 1500 && item.line_total_ht_cents === 4500), ui.army);
+    item.id === line.id && item.quantity === 3 && item.unit_price_ht_cents === 1500 && item.line_total_ht_cents === 4500), ui.army, { flush: true });
   expect(before.version.total_ht_cents).toBe(4500);
   const owner = (before.version.estimate_projects as { user_id?: string }).user_id;
   expect(owner).toMatch(/^[0-9a-f-]{36}$/i);

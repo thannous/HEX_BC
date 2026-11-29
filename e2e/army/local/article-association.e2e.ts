@@ -94,7 +94,7 @@ armyTest(
           item.unit_price_ht_cents === product.unit_price_cents) &&
         snapshot.version.total_ht_cents === expectedTotals[0] &&
         snapshot.version.total_tax_cents === expectedTotals[1] &&
-        snapshot.version.total_ttc_cents === expectedTotals[2], army);
+        snapshot.version.total_ttc_cents === expectedTotals[2], army, { flush: true });
       await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toContainText("À jour", { timeout: 30_000 });
       const item = saved.items.find((candidate) => candidate.id === line.id)!;
       expect(item.description).toBe(product.unit);
