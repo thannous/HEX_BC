@@ -22,7 +22,7 @@ import {
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { confidenceLabel, SuggestButton, SuggestionStatus, useWorkbookAssistant } from "./assistant";
-import { useWorkbookEditor } from "./shared";
+import { PreviewWaitNote, useWorkbookEditor } from "./shared";
 
 type ColumnSuggestion = NonNullable<CostingWorkbookSuggestionsResponseOf<"columns">["items"][number]["suggestion"]>;
 
@@ -51,7 +51,9 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
   nameOf: (column: CostingWorkbookColumn) => string;
 }>) {
   const selectId = useId();
-  const { rows, busy, applyEdits } = useWorkbookEditor();
+  const { rows, busy: editing, waiting, applyEdits } = useWorkbookEditor();
+  // A column pointed elsewhere reads the sheet anew: it waits for the preview of the latest change.
+  const busy = editing || waiting;
   const headerRow = inspection.headerRow;
   const effect = required ? "sans elle, le classeur ne peut pas être lu" : missingColumnEffect(column, inspection.layout);
   const name = nameOf(column);
@@ -121,7 +123,8 @@ function MissingColumn({ column, required, inspection, suggestion, headers, name
 
 export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkbookColumnInspection }>) {
   const { headerRow, found, missingRequired, missingOptional, unrecognised } = inspection;
-  const { rows, originalRows, busy, applyEdits } = useWorkbookEditor();
+  const { rows, originalRows, busy: editing, waiting, applyEdits } = useWorkbookEditor();
+  const busy = editing || waiting;
   const { requestOptions } = useWorkbookAssistant();
   const nameOf = (column: CostingWorkbookColumn) => (inspection.layout === "costing" ? column : COSTING_WORKBOOK_COLUMN_LABELS[column]);
   // Every header of the row that says something: those no column reads first, then those read as a column,
@@ -170,6 +173,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
     <section aria-labelledby="costing-workbook-columns-title" className="space-y-4">
       <div className="space-y-1">
         <h3 id="costing-workbook-columns-title" className="typo-h3">Colonnes du classeur</h3>
+        <PreviewWaitNote waiting={waiting} />
         <p className="text-sm text-muted-foreground">
           {headerRow === null
             ? "Aucune ligne d’en-têtes n’a été trouvée dans les dix premières lignes."

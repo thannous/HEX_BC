@@ -9,18 +9,20 @@ import { exportWorkbookEdits } from "@/lib/catalogue/costing-workbook-correction
 import type { CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import type { WorkbookEditEntry } from "@/lib/catalogue/costing-workbook-edits";
 
-import { formatCount, PAGE_ONLY_WORK, plural } from "./shared";
+import { formatCount, PAGE_ONLY_WORK, plural, PreviewWaitNote } from "./shared";
 
 /**
  * The corrections made in the screen (TI-711), as a journal the office reads, undoes and exports. The preview
  * and the import read the sheet with these corrections; the Excel file keeps its values, so the export is what
  * to copy back into it, or to read back here at the next import of the same workbook.
  */
-export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndoAll }: Readonly<{
+export function CorrectionsJournal({ entries, rows, mapped, busy, waiting = false, onUndo, onUndoAll }: Readonly<{
   entries: readonly WorkbookEditEntry[];
   rows: CostingWorkbookRows;
   mapped: CostingWorkbookRows;
   busy: boolean;
+  /** The export waits for the preview of the latest change; an undo is a correction, and does not. */
+  waiting?: boolean;
   onUndo: (entry: WorkbookEditEntry) => void;
   onUndoAll: () => void;
 }>) {
@@ -40,12 +42,14 @@ export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndo
           </span>
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
+          <PreviewWaitNote waiting={waiting} />
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
             {open ? "Masquer" : "Voir"}
           </Button>
           <Button
             variant="outline"
             size="sm"
+            disabled={busy || waiting}
             leftIcon={<DownloadIcon aria-hidden="true" />}
             onClick={() => {
               setExportFailed(false);

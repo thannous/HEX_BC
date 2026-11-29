@@ -713,15 +713,37 @@ armyTest(
     await expect(draftTable.getByText(tubeRef, { exact: true })).toBeVisible();
     expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
 
+    // (lot 5) Two designations corrected one after the other, without waiting for the preview: Enter sends the
+    // first and moves to the next row's cell, which is corrected at once. The import waits for the preview of both.
+    const designationOf = (row: number) => XLSX.utils.encode_cell({ r: row - 1, c: 1 });
+    const fittingDesignation = `${prefix} raccord laiton 15/21 corrigé`;
+    const tubeDesignation = `${prefix} tube cuivre écroui 20x22 corrigé`;
+    await draftTable.getByRole("button", `Corriger la cellule ${designationOf(2)}`, { exact: true }).tap();
+    const firstCell = screen.getByRole("textbox", `Nouvelle valeur de la cellule ${designationOf(2)}`, { exact: true });
+    await firstCell.fill(fittingDesignation);
+    await firstCell.press("Enter");
+    const nextCell = draftTable.getByRole("button", `Corriger la cellule ${designationOf(3)}`, { exact: true });
+    await expect(nextCell).toBeFocused();
+    await nextCell.press("Enter");
+    const secondCell = screen.getByRole("textbox", `Nouvelle valeur de la cellule ${designationOf(3)}`, { exact: true });
+    await secondCell.fill(tubeDesignation);
+    await secondCell.press("Enter");
+    await expect(draftTable.getByText(tubeDesignation, { exact: true })).toBeVisible();
+    await expect(screen.getByText("2 corrections appliquées à l’aperçu.", { exact: true })).toBeVisible();
+
     // The recap says what the import does: the three drafts, each to examine (no family, no material before
-    // validation), and no correction of the office: the headers read at load are not counted as corrections.
+    // validation), and the two corrections of the office: the headers read at load are not counted as corrections.
     const importLabel = "Importer 3 articles en brouillon";
+    await expect(screen.getByRole("button", importLabel, { exact: true })).toBeEnabled({ timeout: 30_000 });
     await screen.getByRole("button", importLabel, { exact: true }).tap();
     const recap = screen.getByRole("alertdialog", `${importLabel} ?`, { exact: true });
     expect(await recap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents())
-      .toEqual(["3 à examiner", "3 sans famille", "Doublons possibles : non cherchés"]);
+      .toEqual(["3 à examiner", "3 sans famille", "2 corrections appliquées", "Doublons possibles : non cherchés"]);
     await expect(recap.getByText("Les articles déjà au catalogue ne sont pas modifiés. Vous pourrez annuler cet import depuis « Imports récents ».", { exact: true })).toBeVisible();
-    expect(sent).toEqual([{ confirm: false, header: columns }]);
+    // The corrections were previewed (together, or the first aborted by the second), never confirmed.
+    const previewed = sent.length;
+    expect(previewed).toBeGreaterThanOrEqual(2);
+    expect(sent).toEqual(Array.from({ length: previewed }, () => ({ confirm: false, header: columns })));
     const [importResponse] = await Promise.all([
       browser.waitForResponse("**/api/catalogue/workbook-import"),
       recap.getByRole("button", importLabel, { exact: true }).tap(),
@@ -732,18 +754,19 @@ armyTest(
     expect(confirmed).toMatchObject({ confirmed: true, articles: 3, new_articles: 3, already_in_catalogue: 0, without_supply_type: 3 });
     expect(importBatchId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(screen.getByText("Import terminé : 3 brouillons créés.", { exact: true })).toBeVisible({ timeout: 30_000 });
-    expect(sent).toEqual([{ confirm: false, header: columns }, { confirm: true, header: columns }]);
+    expect(sent).toEqual([...Array.from({ length: previewed }, () => ({ confirm: false, header: columns })), { confirm: true, header: columns }]);
 
-    // The drafts: the file's references, designations and units, its prices in cents, and no family.
+    // The drafts: the file's references, the designations corrected in the screen, the file's units and prices in
+    // cents, and no family.
     const drafts = await cataloguePage(browser, prefix, "draft");
     expect(drafts.map((item) => item.reference).sort()).toEqual([fittingRef, tubeRef, valveRef].sort());
     const draftOf = (reference: string) => drafts.find((item) => item.reference === reference)!;
     expect(draftOf(fittingRef)).toMatchObject({
-      catalogue_status: "draft", designation: `${prefix} raccord laiton 15/21`, unit: "u", unit_price_cents: 420,
+      catalogue_status: "draft", designation: fittingDesignation, unit: "u", unit_price_cents: 420,
       supply_type_id: null, material: null, dimensions: null, reliability_score: null,
     });
     expect(draftOf(tubeRef)).toMatchObject({
-      catalogue_status: "draft", designation: `${prefix} tube cuivre écroui 20x22`, unit: "ml", unit_price_cents: 1250, supply_type_id: null,
+      catalogue_status: "draft", designation: tubeDesignation, unit: "ml", unit_price_cents: 1250, supply_type_id: null,
     });
     expect(draftOf(valveRef)).toMatchObject({
       catalogue_status: "draft", designation: `${prefix} vanne à sphère DN100`, unit: "u", unit_price_cents: 123450, supply_type_id: null,

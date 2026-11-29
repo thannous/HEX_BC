@@ -33,13 +33,15 @@ import {
 } from "@/lib/catalogue/costing-workbook-suggestions-contract";
 
 import { AssistantProviderSelect, SuggestionStatus, useWorkbookAssistant } from "./assistant";
-import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, ReviewPager } from "./shared";
+import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, PREVIEW_UPDATING, ReviewPager } from "./shared";
 
 type Props = Readonly<{
   rows: CostingWorkbookRows;
   originalRows: CostingWorkbookRows;
   inspection: CostingWorkbookColumnInspection;
   disabled: boolean;
+  /** The analysis reads the sheet of the preview: it waits for that of the latest change, and says so. */
+  waiting?: boolean;
   visible?: boolean;
   onApply: (rows: readonly number[]) => boolean;
 }>;
@@ -85,7 +87,8 @@ function describeRows(rows: CostingWorkbookRows, { found, unrecognised }: Costin
   };
 }
 
-export function RowExclusions({ rows, originalRows, inspection, disabled, visible = true, onApply }: Props) {
+export function RowExclusions({ rows, originalRows, inspection, disabled: locked, waiting = false, visible = true, onApply }: Props) {
+  const disabled = locked || waiting;
   const dock = useDashboardAssistant();
   const sharedAi = useAssistantAiSettings();
   const publish = dock?.setWorkbookStatus;
@@ -386,6 +389,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
                   {triggerLabel}
                 </DialogTrigger>
               ) : null}
+              {waiting && !loading ? <span className="text-xs text-(--workbook-composer-muted)">{PREVIEW_UPDATING}</span> : null}
               {!loading ? (
                 <Button type="submit" size="icon-lg" disabled={!canAnalyse}
                   aria-label={`Analyser ${formatCount(total)} ${plural(total, "ligne", "lignes")}`}
@@ -478,6 +482,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled, visibl
           ) : null}
           <DialogFooter>
             {loading ? <Button variant="ghost" onClick={stopAnalysis}>Arrêter l’analyse</Button> : null}
+            {waiting ? <span className="self-center text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null}
             <DialogClose render={<Button variant="outline" />}>Fermer les résultats</DialogClose>
             <Button disabled={!visible || disabled || loading || selection.length === 0} onClick={() => {
               if (onApply(selection)) setOpen(false);

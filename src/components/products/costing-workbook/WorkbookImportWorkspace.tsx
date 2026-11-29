@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useSWRConfig } from "swr";
 
 import { CostingWorkbookImport } from "@/components/products/CostingWorkbookImport";
-import { ImportBatchesPanel } from "@/components/products/costing-workbook/ImportBatchesPanel";
+import { ImportBatchesPanel, useImportBatches } from "@/components/products/costing-workbook/ImportBatchesPanel";
 
 const CATALOGUE_PATH = "/dashboard/products";
 
@@ -32,6 +32,8 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
   const clearCataloguePages = async () => {
     await mutate((key) => typeof key === "string" && key.startsWith("/api/catalogue?view=page&"), undefined, { revalidate: false });
   };
+  // Held here, not in the panel: the import screen moves the panel once a file is read.
+  const batches = useImportBatches({ refreshKey: imports, onChanged: clearCataloguePages });
 
   return (
     <CostingWorkbookImport
@@ -41,8 +43,7 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
       onImported={clearCataloguePages}
       onImportRecorded={() => setImports((count) => count + 1)}
       recentImports={(placement) => (
-        <ImportBatchesPanel refreshKey={imports} draftsHref={draftsHref} onChanged={clearCataloguePages}
-          shown={placement === "first" ? 3 : undefined} />
+        <ImportBatchesPanel batches={batches} draftsHref={draftsHref} shown={placement === "first" ? 3 : undefined} />
       )}
     />
   );

@@ -449,7 +449,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   onCatalogueChange: CatalogueChange;
 }>) {
   const selectId = useId();
-  const { busy } = useWorkbookEditor();
+  const { busy, waiting } = useWorkbookEditor();
   const [working, setWorking] = useState<"create" | "associate" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [first] = group.entries;
@@ -457,7 +457,8 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
   const archivedAlias = first.archived_supplier_alias;
   const notFound = !archivedAlias && reasons.includes("supplier_not_found");
   const candidates = notFound && Array.isArray(directory) ? rankSupplierCandidates(group.label, directory) : [];
-  const blocked = busy || working !== null;
+  // A change of the catalogue is followed by a new preview: it waits for that of the latest correction.
+  const blocked = busy || waiting || working !== null;
 
   async function change(kind: "create" | "associate" | "remove", action: () => Promise<unknown>, fallback: string) {
     setWorking(kind);
@@ -656,7 +657,7 @@ export function SupplierReferenceReview({
   onCatalogueChange: CatalogueChange;
   onSummaryChange?: (summary: SupplierReviewSummary | null) => void;
 }>) {
-  const { applyEdits, busy } = useWorkbookEditor();
+  const { applyEdits, busy, waiting } = useWorkbookEditor();
   const { requestOptions } = useWorkbookAssistant();
   const [supplierSuggestions, setSupplierSuggestions] = useState<ReadonlyMap<string, SupplierSuggestion>>(new Map());
   const [suggestionOutcome, setSuggestionOutcome] = useState<Outcome | null>(null);
@@ -957,7 +958,7 @@ export function SupplierReferenceReview({
                   <Button
                     variant="ghost"
                     size="xs"
-                    disabled={busy}
+                    disabled={busy || waiting}
                     aria-label={`Retirer l’association de ${alias.alias}`}
                     onClick={() => void forgetAlias(alias)}
                   >
@@ -1039,11 +1040,11 @@ export function SupplierReferenceReview({
                     label="Proposer des fournisseurs"
                     withAi
                     loading={suggesting === "ask"}
-                    disabled={busy || suggesting !== null}
+                    disabled={busy || waiting || suggesting !== null}
                     onClick={() => void suggestSuppliers()}
                   />
                   {retained.length > 0 ? (
-                    <Button variant="outline" size="sm" loading={suggesting === "retain"} disabled={busy || suggesting !== null} onClick={() => void retainSuggestions()}>
+                    <Button variant="outline" size="sm" loading={suggesting === "retain"} disabled={busy || waiting || suggesting !== null} onClick={() => void retainSuggestions()}>
                       {`Retenir ${formatCount(retained.length)} ${plural(retained.length, "proposition", "propositions")}`}
                     </Button>
                   ) : null}

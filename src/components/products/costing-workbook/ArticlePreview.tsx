@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import Link from "next/link";
-import { CircleMinusIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
 
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Alert } from "@/components/ui/alert";
@@ -37,16 +37,16 @@ import { ArticleDuplicates, type DuplicateSearch } from "./ArticleDuplicates";
 import { ColumnsPanel } from "./ColumnsPanel";
 import { SupplyTypeGroups } from "./SupplyTypeGroups";
 import {
-  useWorkbookPreviewColumns, WorkbookPreviewColumnPicker, WorkbookPreviewDropdownHeader, WorkbookPreviewSourceCell,
-  WorkbookPreviewSourceHeader, workbookFilterMatches, workbookFilterOptions, type WorkbookCategory, type WorkbookColumnPreferences,
-  type WorkbookStandardColumnId,
+  useWorkbookPreviewColumns, WorkbookPreviewColumnPicker, workbookFilterMatches, workbookFilterOptions, type WorkbookCategory,
+  type WorkbookColumnPreferences,
 } from "./WorkbookPreviewColumns";
+import { ProposedArticlesTable, type ProposedArticle } from "./ProposedArticlesTable";
 import {
   boundedPage,
   DECISIONS_PER_PAGE,
-  EditableValue,
   formatCount,
   plural,
+  PreviewWaitNote,
   ReviewPager,
   reviewPageLength,
   useWorkbookEditor,
@@ -73,8 +73,6 @@ export const SUPPLY_KIND_LABELS: Record<CostingWorkbookSupplyKind, string> = {
   calorifuge: "Calorifuge",
   divers: "Divers",
 };
-
-type ProposedArticle = { row: number; article: CostingWorkbookArticle; findings: ArticleFinding[] };
 
 /** A group of drafts by what the sheet says of their family: its family, else the kind the reader proposes, else nothing. */
 const familyLabel = (family: string | null, kind: CostingWorkbookSupplyKind | null | undefined) =>
@@ -115,8 +113,6 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
     </span>
   );
 }
-
-const ONE_LINE = "whitespace-nowrap";
 
 /** « les 3 articles affichés », or « 2 des 3 articles affichés » when some shown are not selected. */
 function shownArticles(selected: number, shown: number) {
@@ -166,7 +162,7 @@ export function ArticlePreview({
   canValidate?: boolean;
   onSummaryChange?: (summary: ArticlePreviewSummary | null) => void;
 }>) {
-  const { busy, applyEdits, revision, isCurrentRevision } = useWorkbookEditor();
+  const { busy, waiting, applyEdits, revision, isCurrentRevision } = useWorkbookEditor();
   const [family, setFamily] = useState("");
   const [sourceUnit, setSourceUnit] = useState("");
   const [newUnit, setNewUnit] = useState("");
@@ -288,6 +284,8 @@ export function ArticlePreview({
   const normalizedUnit = normalizeMeasurementUnit(newUnit).unitCode;
   const canCorrectUnits = unitColumn !== undefined && proposed.length > 0 && unitSourceActive && normalizedUnit && normalizedUnit !== sourceUnit.slice(1);
   const locked = busy || editorDirty;
+  // The import of the rows shown reads the counts of the preview: it waits for that of the latest change.
+  const validationLocked = locked || waiting;
   const pendingValid = pending && isCurrentRevision(pending.revision)
     && pending.rows.length === selectedRows.length && pending.rows.every((row, index) => row === selectedRows[index]);
 
@@ -509,110 +507,30 @@ export function ArticlePreview({
                   </div>
                 ) : null}
                 {onValidate && selectedRows.length > 0 ? (
-                  <Button size="sm" variant="secondary" disabled={locked} onClick={() => setPending({ rows: selectedRows, revision })}>
-                    {`Importer et valider ${shownArticles(selectedRows.length, proposed.length)}`}
-                  </Button>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="secondary" disabled={validationLocked} onClick={() => setPending({ rows: selectedRows, revision })}>
+                      {`Importer et valider ${shownArticles(selectedRows.length, proposed.length)}`}
+                    </Button>
+                    <PreviewWaitNote waiting={waiting} />
+                  </span>
                 ) : null}
                 {shownCount !== null ? (
                   <p role="status" className="text-sm text-foreground-secondary">
                     {filterNotice(shownCount, newArticles)}
                   </p>
                 ) : null}
-                <div className="overflow-x-auto rounded-md border border-border">
-                  <table aria-label="Articles proposés en brouillon" className="sheet-table w-full min-w-200 text-left text-sm">
-                    <colgroup>
-                      {onValidate ? <col className="w-10" /> : null}
-                      <col className="w-14" />
-                    </colgroup>
-                    <thead className="border-b border-border text-xs">
-                      <tr className="[&>th]:px-2 [&>th]:py-1.5">
-                        {onValidate ? <th scope="col" aria-label="Valider" className="text-center">✓</th> : null}
-                        <th scope="col" aria-label="Ligne Excel" className="text-center">N°</th>
-                        {workbookColumns.visibleColumns.map((visible) => {
-                          if (visible.kind === "source") return (
-                            <WorkbookPreviewSourceHeader key={visible.id} source={visible} view={workbookColumns}
-                              rows={rows} articles={proposedAll} disabled={editorDirty} onChange={resetPage} />
-                          );
-                          const { id, label } = visible;
-                          if (id === "material" || id === "unit" || id === "supplyType") return (
-                            <WorkbookPreviewDropdownHeader key={id} label={label} options={categoryOptions[id]}
-                              value={categoryFilters[id] ?? ""} disabled={editorDirty} onChange={(value) => changeCategory(id, value)} />
-                          );
-                          // The designation keeps room for a line of words; the table scrolls sideways instead.
-                          return <th key={id} scope="col" className={id === "price" ? "text-right" : id === "designation" ? "min-w-56" : undefined}>{label}</th>;
-                        })}
-                        {onExcludeRow ? <th scope="col" className="w-10"><span className="sr-only">Écarter</span></th> : null}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {proposed.slice(start, start + pageLength).map(({ row, article, findings }) => {
-                        const type = typeOfArticle(article);
-                        const cells: Record<WorkbookStandardColumnId, ReactNode> = {
-                          // The short cells keep one line, as in a sheet: ten rows fit under the pinned block.
-                          reference: <EditableValue cell row={row} column={column("ID")} mono className={ONE_LINE} display={article.reference} />,
-                          designation: <EditableValue cell row={row} column={column("Caractéristique")} display={article.designation} />,
-                          material: <EditableValue cell row={row} column={column("Matériau")} />,
-                          unit: <EditableValue cell row={row} column={column("Unité")} className={ONE_LINE} display={article.unit} />,
-                          price: <EditableValue cell row={row} column={column("PR. FO")} className={ONE_LINE}
-                            display={article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)} />,
-                          supplyType: <span className={`${ONE_LINE} ${type ? "" : "text-warning"}`}>{type ? type.name : "À choisir"}</span>,
-                          findings: findings.length > 0 ? (
-                            <span className="flex flex-nowrap gap-1 whitespace-nowrap">
-                              {findings.map((finding) => (
-                                <Badge key={finding} variant="warning" size="sm" title={ARTICLE_FINDINGS[finding].label}>
-                                  {ARTICLE_FINDINGS[finding].short}
-                                </Badge>
-                              ))}
-                            </span>
-                          ) : null,
-                        };
-                        return (
-                          <tr key={row} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1.5">
-                            {onValidate ? (
-                              <td className="text-center">
-                                {!findings.length ? (
-                                  <input
-                                    type="checkbox"
-                                    className="size-4 accent-primary"
-                                    checked={!excluded.has(row)}
-                                    aria-label={`Sélectionner ${article.reference} pour la validation`}
-                                    disabled={locked}
-                                    onChange={(event) => {
-                                      const checked = event.currentTarget.checked;
-                                      setExcluded((previous) => {
-                                        const next = new Set(previous);
-                                        if (checked) next.delete(row);
-                                        else next.add(row);
-                                        return next;
-                                      });
-                                    }}
-                                  />
-                                ) : null}
-                              </td>
-                            ) : null}
-                            <td className="text-center whitespace-nowrap tabular-nums">{row}</td>
-                            {workbookColumns.visibleColumns.map((visible) => visible.kind === "source" ? (
-                              <WorkbookPreviewSourceCell key={visible.id} source={visible} rows={rows} row={row} />
-                            ) : (
-                              <td key={visible.id} className={visible.id === "price" ? "text-right tabular-nums" : undefined}>{cells[visible.id]}</td>
-                            ))}
-                            {onExcludeRow ? (
-                              <td className="px-1! py-0.5! text-center">
-                                <Button variant="ghost" size="icon-xs" disabled={locked} aria-label="Écarter cette ligne"
-                                  title={`Écarter la ligne ${row} de l’import`} onClick={() => onExcludeRow(row)}>
-                                  <CircleMinusIcon aria-hidden="true" />
-                                </Button>
-                              </td>
-                            ) : null}
-                          </tr>
-                        );
-                      })}
-                      {proposed.length === 0 ? (
-                        <tr><td colSpan={(onValidate ? 2 : 1) + (onExcludeRow ? 1 : 0) + workbookColumns.visibleColumns.length} className="px-3 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
-                      ) : null}
-                    </tbody>
-                  </table>
-                </div>
+                <ProposedArticlesTable
+                  shown={pageSize === "all" ? proposed : proposed.slice(start, start + pageLength)}
+                  total={proposed.length} start={pageSize === "all" ? 0 : start} rows={rows} columns={workbookColumns} column={column}
+                  typeOfArticle={typeOfArticle} proposedAll={proposedAll} categoryOptions={categoryOptions} categoryFilters={categoryFilters}
+                  onCategory={changeCategory} onColumnsChange={resetPage} editorDirty={editorDirty} locked={busy || editorDirty}
+                  excluded={excluded} selectable={Boolean(onValidate)} onExcludeRow={onExcludeRow}
+                  onExcludedChange={(row, selected) => setExcluded((previous) => {
+                    const next = new Set(previous);
+                    if (selected) next.delete(row);
+                    else next.add(row);
+                    return next;
+                  })} />
               </>
             ) : null}
           </>
@@ -795,7 +713,7 @@ export function ArticlePreview({
           ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <Button disabled={locked || !pendingValid} onClick={() => {
+            <Button disabled={validationLocked || !pendingValid} onClick={() => {
               if (!pending || !pendingValid) return;
               setPending(null);
               onValidate?.(pending.rows);
