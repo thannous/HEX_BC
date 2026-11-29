@@ -64,13 +64,55 @@ const COMMA_AND_SPACE_GROUPING = /[,\s\u00a0\u202f]/gu;
 const PLACEHOLDER = /[0#?]/u;
 const SPACE = /[ \u00a0\u202f]/u;
 
-/** The separators of thousands a format writes between its digits (null when none), and whether it scales. */
-function digitLayout(pattern: string): { grouping: RegExp | null; scales: boolean } {
+type Layout = { grouping: RegExp | null; scales: boolean };
+const NO_SHORTCUT: Layout = { grouping: null, scales: false };
+
+/** The sections of a format (« ; » outside quoted text and brackets). */
+function formatSections(pattern: string): string[] {
+  const sections: string[] = [];
+  let begin = 0;
+  for (let at = 0; at < pattern.length; at += 1) {
+    const character = pattern[at];
+    if (character === "\\") at += 1;
+    else if (character === "\"" || character === "[") {
+      const closing = pattern.indexOf(character === "[" ? "]" : "\"", at + 1);
+      at = closing < 0 ? pattern.length : closing;
+    } else if (character === ";") {
+      sections.push(pattern.slice(begin, at));
+      begin = at + 1;
+    }
+  }
+  sections.push(pattern.slice(begin));
+  return sections;
+}
+
+/**
+ * The thousands separators and the scaling of a format. Each section that shows a number (digit placeholders, a date
+ * or time, « General ») is read on its own; a section of text alone (« "-" », « @ ») shows none, and without conditions
+ * the third section shows only zero, which has neither (« "-"?? » in an accounting format). When the other sections
+ * disagree, the one Excel uses for a value is not known here: no separator is removed and no scaling assumed, so the
+ * shown text is kept.
+ */
+function digitLayout(pattern: string): Layout {
+  const sections = formatSections(pattern);
+  const conditional = sections.some((section) => /^\s*(?:\[[^\]]*\])*\[[<>=]/u.test(section));
+  const layouts = sections
+    .filter((_, index) => conditional || index !== 2)
+    .map(sectionLayout)
+    .filter((layout): layout is Layout => layout !== null);
+  const [first] = layouts;
+  if (!first) return NO_SHORTCUT;
+  return layouts.every((layout) => layout.grouping === first.grouping && layout.scales === first.scales) ? first : NO_SHORTCUT;
+}
+
+/** The layout of one section; null when it shows no number. */
+function sectionLayout(section: string): Layout | null {
   let comma = false;
   let scales = false;
   let spaces = false;
   let otherGroups = false;
-  // The integer digits of a section: placeholders, possibly split by commas and spaces. `groups` are the lengths
+  let shows = false;
+  // The integer digits of the section: placeholders, possibly split by commas and spaces. `groups` are the lengths
   // between spaces, commas not counted.
   let groups: number[] = [];
   let decimals = false;
@@ -81,37 +123,45 @@ function digitLayout(pattern: string): { grouping: RegExp | null; scales: boolea
     }
     groups = [];
   };
-  for (let at = 0; at < pattern.length; at += 1) {
-    const character = pattern[at];
-    const next = pattern[at + 1] ?? "";
+  for (let at = 0; at < section.length; at += 1) {
+    const character = section[at];
+    const next = section[at + 1] ?? "";
     if (character === "\"" || character === "[") {
       close();
-      const closing = pattern.indexOf(character === "[" ? "]" : "\"", at + 1);
-      at = closing < 0 ? pattern.length : closing;
+      const closing = section.indexOf(character === "[" ? "]" : "\"", at + 1);
+      // An elapsed time (« [h] ») shows the number.
+      if (character === "[" && /^\[[hms]+\]$/iu.test(section.slice(at, closing + 1))) shows = true;
+      at = closing < 0 ? section.length : closing;
       decimals = false;
     } else if (PLACEHOLDER.test(character)) {
+      shows = true;
       if (decimals) continue;
       if (groups.length === 0) groups.push(0);
       groups[groups.length - 1] += 1;
     } else if (groups.length > 0 && !decimals && character === "," && PLACEHOLDER.test(next)) {
       comma = true;
     } else if (groups.length > 0 && !decimals && (SPACE.test(character) || (character === "\\" && SPACE.test(next)))) {
-      const after = character === "\\" ? pattern[at + 2] ?? "" : next;
+      const after = character === "\\" ? section[at + 2] ?? "" : next;
       if (character === "\\") at += 1;
       if (PLACEHOLDER.test(after)) groups.push(0);
       else close();
-    } else if (character === "," && /[0#?,]/u.test(pattern[at - 1] ?? "") && !PLACEHOLDER.test(next)) {
+    } else if (character === "," && /[0#?,]/u.test(section[at - 1] ?? "") && !PLACEHOLDER.test(next)) {
       // A comma after the last digit placeholder (« 0, », « #,##0,, ») divides the number by a thousand.
       scales = true;
       close();
+    } else if (character === "\\") {
+      close();
+      at += 1;
     } else {
       close();
+      // A date or time code, or « General », shows the number too.
+      if (/[ymdhsg]/iu.test(character)) shows = true;
       decimals = character === ".";
     }
   }
   close();
-  const grouping = spaces && !otherGroups ? COMMA_AND_SPACE_GROUPING : comma ? COMMA_GROUPING : null;
-  return { grouping, scales };
+  if (!shows) return null;
+  return { grouping: spaces && !otherGroups ? COMMA_AND_SPACE_GROUPING : comma ? COMMA_GROUPING : null, scales };
 }
 
 function referenceFormat(format: string | undefined): ReferenceFormat {

@@ -75,6 +75,11 @@ describe("workbookNumericReferenceText", () => {
     // A date shown in digits only is no scaled number: what it shows is kept (round 3).
     ["yyyy", 46000, "2025"],
     ["ddmm", 46000, "0912"],
+    // Sections that disagree on separators or scaling: the shown text is kept (round 4).
+    ["[>=100000]#,##0;00\",\"00", 1234, "12,34"],
+    ["[>=100000]0,;yyyy", 46000, "2025"],
+    // An accounting format: both number sections group with a comma, « "-" » and « @ » show no number.
+    ["_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-", 8199, "8199"],
   ])("under %s, %d reads %s", (format, value, expected) => {
     expect(read(value, format)).toBe(expected);
   });
