@@ -46,36 +46,91 @@ export function numberFormatWithout(format: string, parts: FormatParts = {}): st
   return kept;
 }
 
-/** The format a reference is rendered with, and whether it is the file's own (SheetJS's shown text is then its text). */
-type ReferenceFormat = { pattern: string; own: boolean };
+/**
+ * The format a reference is rendered with, whether it is the file's own (SheetJS's shown text is then its text), and
+ * the separators it groups thousands with: a comma between digit placeholders (« #,##0 »), or spaces it places every
+ * three digits from the right (« # ##0 », « 0 000 »). Other spaces between digits (« 00 00 00 00 00 »,
+ * « 0000 0000 ») are groups the code is written with.
+ */
+type ReferenceFormat = { pattern: string; own: boolean; grouping: RegExp | null };
 const referenceFormats = new Map<string, ReferenceFormat>();
 /** A workbook has a few dozen formats; the bound only keeps a long-lived server from growing the cache forever. */
 const REFERENCE_FORMATS_KEPT = 512;
 
+const COMMA_GROUPING = /,/gu;
+/** Comma, space, no-break space, narrow no-break space. */
+const COMMA_AND_SPACE_GROUPING = /[,\s\u00a0\u202f]/gu;
+const PLACEHOLDER = /[0#?]/u;
+const SPACE = /[ \u00a0\u202f]/u;
+
+/** The separators of thousands a format writes between its digits; null when it writes none. */
+function thousandsGrouping(pattern: string): RegExp | null {
+  let comma = false;
+  let spaces = false;
+  let otherGroups = false;
+  // The integer digits of a section: placeholders, possibly split by commas and spaces. `groups` are the lengths
+  // between spaces, commas not counted.
+  let groups: number[] = [];
+  let decimals = false;
+  const close = () => {
+    if (groups.length > 1) {
+      spaces = true;
+      if (groups.slice(1).some((length) => length !== 3)) otherGroups = true;
+    }
+    groups = [];
+  };
+  for (let at = 0; at < pattern.length; at += 1) {
+    const character = pattern[at];
+    const next = pattern[at + 1] ?? "";
+    if (character === "\"" || character === "[") {
+      close();
+      const closing = pattern.indexOf(character === "[" ? "]" : "\"", at + 1);
+      at = closing < 0 ? pattern.length : closing;
+      decimals = false;
+    } else if (PLACEHOLDER.test(character)) {
+      if (decimals) continue;
+      if (groups.length === 0) groups.push(0);
+      groups[groups.length - 1] += 1;
+    } else if (groups.length > 0 && !decimals && character === "," && PLACEHOLDER.test(next)) {
+      comma = true;
+    } else if (groups.length > 0 && !decimals && (SPACE.test(character) || (character === "\\" && SPACE.test(next)))) {
+      const after = character === "\\" ? pattern[at + 2] ?? "" : next;
+      if (character === "\\") at += 1;
+      if (PLACEHOLDER.test(after)) groups.push(0);
+      else close();
+    } else {
+      close();
+      decimals = character === ".";
+    }
+  }
+  close();
+  if (spaces && !otherGroups) return COMMA_AND_SPACE_GROUPING;
+  return comma ? COMMA_GROUPING : null;
+}
+
 function referenceFormat(format: string | undefined): ReferenceFormat {
-  if (format === undefined) return { pattern: "General", own: true };
+  if (format === undefined) return { pattern: "General", own: true, grouping: null };
   let known = referenceFormats.get(format);
   if (!known) {
     const pattern = numberFormatWithout(format, { decoration: true });
-    known = { pattern: pattern.trim() ? pattern : "General", own: pattern === format };
+    known = { pattern: pattern.trim() ? pattern : "General", own: pattern === format, grouping: thousandsGrouping(pattern) };
     if (referenceFormats.size >= REFERENCE_FORMATS_KEPT) referenceFormats.clear();
     referenceFormats.set(format, known);
   }
   return known;
 }
 
-/** The separators a format groups digits with: comma, space, no-break space, narrow no-break space. */
-const GROUPING = /[,\s  ]/gu;
-
 /**
  * The text of a numeric reference cell, as all the Excel readers read it. The number is shown under its own format,
  * every section and condition kept so that the one Excel would use is used, without what never shows a character
  * of it (locale and colour tags, padding, fillers). Then:
- * - shown as the number itself once its grouping separators are out (« 3,250,614,312,345 », « 8 199 », « 8199.00 »,
- *   or « 3.25061E+12 », whose digits are lost): its digits;
- * - shown as fewer digits than it has (a scaling comma, « 0, »): its digits, never a truncated code;
- * - anything else, as shown: the zeros of a padded format (« 001234 »), phone groups (« 06 12 34 56 78 »), hyphens
- *   (« 00123-4567 »), the text a format adds (« 40 mm », « €1005 »).
+ * - shown as the number itself once the format's thousands separators are out (« 3,250,614,312,345 », « 8 199 »),
+ *   with decimals that show no digit (« 8199.00 », « 1234. »), or in scientific notation, whose digits are lost
+ *   (« 3.25061E+12 »): its digits;
+ * - shown as a smaller whole number than it is (a scaling comma, « 0, »): its digits, never a truncated code;
+ * - anything else, as shown: the zeros of a padded format (« 001234 »), groups the format writes the code with
+ *   (« 12 34 56 78 90 », « 06 12 34 56 78 »), hyphens (« 00123-4567 »), the text a format adds (« 40 mm »,
+ *   « €1005 »).
  * `render` shows the number under a format (SheetJS's `SSF.format`); `shown`, what the file shows (SheetJS's `w`),
  * is read as is when the format had nothing to drop, and when `render` fails or gives nothing.
  */
@@ -87,9 +142,9 @@ export function workbookNumericReferenceText(
 ): string {
   const digits = String(value);
   const file = shown?.trim() ?? "";
+  const { pattern, own, grouping } = referenceFormat(format);
   // What the file shows is the number itself once its separators are out: nothing to render (most cells).
-  if (file && showsDigits(file, value, digits)) return digits;
-  const { pattern, own } = referenceFormat(format);
+  if (file && showsDigits(file, value, digits, grouping)) return digits;
   let text = own ? file : "";
   if (!text) {
     try {
@@ -99,17 +154,18 @@ export function workbookNumericReferenceText(
     }
   }
   if (!text) text = file || digits;
-  return showsDigits(text, value, digits) ? digits : text;
+  return showsDigits(text, value, digits, grouping) ? digits : text;
 }
 
-/** Whether a shown text stands for the number's digits: they are all it shows, or it shows too few of them. */
-function showsDigits(text: string, value: number, digits: string): boolean {
+/** Whether a shown text stands for the number's digits: they are all it shows, or it shows a truncated number. */
+function showsDigits(text: string, value: number, digits: string, grouping: RegExp | null): boolean {
   if (text === digits || SCIENTIFIC_NUMBER.test(text)) return true;
-  const ungrouped = text.replace(GROUPING, "");
+  const ungrouped = grouping ? text.replace(grouping, "") : text;
   if (ungrouped === digits) return true;
-  if (!Number.isSafeInteger(value) || value < 0) return false;
-  // Fixed decimals of a whole number (« 8,199.00 ») show no digit of a code.
-  if (ungrouped.startsWith(digits) && /^\.0+$/u.test(ungrouped.slice(digits.length))) return true;
-  // A scaling comma shows fewer digits than the number has: the code would be truncated.
-  return /^\d+$/u.test(ungrouped) && ungrouped.length < digits.length;
+  if (!Number.isSafeInteger(value)) return false;
+  // Decimals of a whole number (« 8,199.00 », « 1234. » under « 0.### ») show no digit of a code.
+  if (ungrouped.startsWith(digits) && /^\.0*$/u.test(ungrouped.slice(digits.length))) return true;
+  // A scaling comma shows a smaller number than the cell holds (« 1 » for 1234, « 0 » for -5): the code would be
+  // truncated. Zero padding shows the same number (« 001234 ») and is kept.
+  return /^-?\d+$/u.test(ungrouped) && Math.abs(Number(ungrouped)) < Math.abs(value);
 }

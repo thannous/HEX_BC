@@ -29,10 +29,13 @@ describe("readSupplierBaseWorkbook", () => {
       // The section and condition Excel uses for the value, a scaling comma, phone groups, a colour tag, a format
       // that shows nothing of the number (review of lot 6).
       "[<=99999]00000;00000-0000", "0,", "0# ## ## ## ##", "[Blue]#,##0", "dd/mm/yyyy",
+      // Groups the format writes the code with, thousands grouped by spaces, a point with no decimals (round 2).
+      "00 00 00 00 00", "0 000", "0.###",
     ];
     const references = [
       3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234, 1235, 8199, 3250614312350, 8200, 40,
       1234567, 3250614312351, 612345678, 1234, 123456789,
+      1234567890, 1234, 1234,
     ];
     const read = await readSupplierBaseWorkbook(workbook(formats.map((format, index) => ({ reference: references[index], format }))));
     expect(read.rows.map((row, index) => [formats[index], row.supplier_reference, row.price?.unit_decimal, row.packaging_quantity]))
@@ -57,8 +60,11 @@ describe("readSupplierBaseWorkbook", () => {
         ["[Blue]#,##0", "1234", "1234.50", 1200],
         // A date out of range shows nothing: the digits, not a missing reference.
         ["dd/mm/yyyy", "123456789", "1234.50", 1200],
+        ["00 00 00 00 00", "12 34 56 78 90", "1234.50", 1200],
+        ["0 000", "1234", "1234.50", 1200],
+        ["0.###", "1234", "1234.50", 1200],
       ]);
-    expect(read.rows.at(-1)?.issues).not.toContain("missing_reference");
+    expect(read.rows[15]?.issues).not.toContain("missing_reference");
   });
 
   it("sends each number format once per sheet, so that one long format on every cell stays within the text budget", async () => {
