@@ -1480,12 +1480,15 @@ armyTest(
     await app.open("/dashboard/products/import-workbook");
     const page = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
     await expect(page.getByRole("heading", "Importer des articles depuis Excel", { exact: true })).toBeVisible({ timeout: 15_000 });
-    // Before any file, the recent imports come first, above the file picker.
-    expect(await browser.evaluate(() => {
+    // Before any file, the recent imports come first, above the file picker. The tenant may have none yet when this
+    // journey runs alone (the panel then says nothing); the order itself is pinned by the screen's unit test.
+    await expect(page.getByRole("button", "Choisir un fichier Excel", { exact: true })).toBeVisible();
+    const recentFirst = await browser.evaluate(() => {
       const recent = document.querySelector("#costing-workbook-batches-title");
       const picker = [...document.querySelectorAll("button")].find((button) => button.textContent === "Choisir un fichier Excel");
-      return Boolean(recent && picker && recent.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING);
-    })).toBe(true);
+      return recent ? Boolean(picker && recent.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING) : null;
+    });
+    expect(recentFirst).not.toBe(false);
     const shots = [await app.screenshot("cat08-no-file-1280")];
 
     await page.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(filename);
@@ -1556,6 +1559,6 @@ armyTest(
     expect(confirmed.length).toBeGreaterThan(0);
     expect(confirmed.every((confirm) => !confirm)).toBe(true);
     expect(await cataloguePage(browser, token, "draft")).toEqual([]);
-    await recordEvidence(army, "workbook-import-layout", { measures, shots, previews: confirmed.length });
+    await recordEvidence(army, "workbook-import-layout", { measures, shots, recentFirst, previews: confirmed.length });
   },
 );
