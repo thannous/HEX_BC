@@ -476,6 +476,8 @@ armyTest(
       ],
       // The catalogue holds this tube at 9,99 €, the workbook says 30 €: a gap to read, never written.
       catalogue_differences: [{ row: 6, product_id: existingId, unit_price_cents: 999, unit: "ml", is_active: true }],
+      // That row is recognised by its reference: counted, not listed with the rows found by an imported code.
+      catalogue_matches: [],
     };
     // The company's supply types come with the preview; other journeys of the run may add theirs meanwhile.
     const readReport = async (response: { json<T>(): Promise<T> }) => {
@@ -549,6 +551,7 @@ armyTest(
     const expectedConfirmed = { ...expectedPreview, confirmed: true };
     delete expectedConfirmed.proposed_articles;
     delete expectedConfirmed.catalogue_differences;
+    delete expectedConfirmed.catalogue_matches;
     // The drafts belong to one import: what the office validates together or undoes.
     const { import_batch_id: importBatchId, ...confirmed } = (await importResponse.json<Envelope<CostingWorkbookImportReport>>()).data;
     expect(confirmed).toEqual(expectedConfirmed);
@@ -614,6 +617,21 @@ armyTest(
     );
     expect(afterRename.status).toBe(200);
     expect(afterRename.body.data).toMatchObject({ new_articles: 0, already_in_catalogue: 4, proposed_articles: [] });
+    // Only the renamed tube is listed, recognised by the code it was imported under.
+    expect(afterRename.body.data.catalogue_matches).toEqual([{
+      row: 3, product_id: draftOf(tubeRef).id, matched_by: "imported_code", reference: renamedRef, designation: draftOf(tubeRef).designation,
+    }]);
+    // The preview says which row was recognised by that code, and on which article, with a link to it (lot 9).
+    const [refreshed] = await Promise.all([
+      browser.waitForResponse("**/api/catalogue/workbook-import"),
+      again.getByRole("button", "Actualiser l’aperçu", { exact: true }).tap(),
+    ]);
+    expect(refreshed.status).toBe(200);
+    const recognised = again.getByRole("region", "Articles reconnus par leur code d’import", { exact: true });
+    await expect(recognised.getByText(`Reconnu par son code d’import « ${tubeRef} » : article`, { exact: false })).toBeVisible();
+    await expect(recognised.getByRole("link", `« ${renamedRef} — Tube — Inox 304L soudé DN20 (21,3x1,6) » (nouvel onglet)`, { exact: true }))
+      .toHaveAttribute("href", `/dashboard/products?product_id=${draftOf(tubeRef).id}`);
+    await expect(again.getByText("4 déjà au catalogue (inchangés)", { exact: true })).toBeVisible();
     expect((await rename(tubeRef)).body.data.item.reference).toBe(tubeRef);
 
     // The complete drafts of the import are validated together; one without a supply type stays a draft.

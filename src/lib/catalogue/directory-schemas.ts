@@ -66,6 +66,8 @@ const productUpdateFieldsSchema = z
     is_active: z.boolean().optional(),
     supply_type_id: supplyTypeIdSchema,
     catalogue_status: catalogueStatusSchema,
+    // Only cleared, by an administrator (updateProduct): the next import of that workbook code proposes a new article.
+    workbook_source_reference: z.null().optional(),
   })
   .partial()
   .superRefine(rejectEmptyUpdatePayload);

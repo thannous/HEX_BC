@@ -35,6 +35,7 @@ import { foldText } from "@/lib/text/fold";
 
 import { ArticleDuplicates, type DuplicateSearch } from "./ArticleDuplicates";
 import { ColumnsPanel } from "./ColumnsPanel";
+import { ImportedCodeMatch } from "./ImportedCodeMatch";
 import { SupplyTypeGroups } from "./SupplyTypeGroups";
 import {
   useWorkbookPreviewColumns, WorkbookPreviewColumnPicker, workbookFilterMatches, workbookFilterOptions, type WorkbookCategory,
@@ -55,6 +56,9 @@ import {
   type ReviewPageSize,
   type WorkbookReview,
 } from "./shared";
+
+/** Rows recognised by an imported code listed above the drafts; the rest is counted. */
+const CODE_MATCHES_SHOWN = 20;
 
 /**
  * The preview of the draft import (TI-690, TI-711): the articles to create with what the office checks on each
@@ -235,6 +239,13 @@ export function ArticlePreview({
     const article = articleByRow.get(difference.row);
     return article ? [{ ...difference, article }] : [];
   });
+  // Rows the catalogue recognised by the code an article was imported under, not by its reference: said, with the
+  // article they fall on, since every import of that code goes to it until an administrator forgets the code.
+  const codeMatches = (report.catalogue_matches ?? []).flatMap((match) => {
+    const article = articleByRow.get(match.row);
+    return article ? [{ ...match, code: article.reference }] : [];
+  });
+  const codeMatchOf = new Map(codeMatches.map((match) => [match.row, match]));
   // The sheet is read here as the server reads it: the screen lists every remark, the report only the first ones.
   const issues = read.issues.length === report.issue_count ? read.issues : report.issues;
 
@@ -412,6 +423,23 @@ export function ArticlePreview({
                 </li>
               ) : null}
             </ul>
+            {codeMatches.length > 0 ? (
+              <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-md border border-border px-3 py-2">
+                <p className="text-sm">
+                  {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l’est", "lignes déjà au catalogue le sont")} par le code d’import d’un article renommé depuis. Un administrateur peut oublier ce code depuis la fiche de l’article.`}
+                </p>
+                <ul className="space-y-0.5">
+                  {codeMatches.slice(0, CODE_MATCHES_SHOWN).map(({ row, code, product_id, reference, designation }) => (
+                    <li key={row}>
+                      <ImportedCodeMatch code={code} productId={product_id} reference={reference} designation={designation} />
+                    </li>
+                  ))}
+                </ul>
+                {codeMatches.length > CODE_MATCHES_SHOWN ? (
+                  <p className="text-xs text-muted-foreground">{`… et ${formatCount(codeMatches.length - CODE_MATCHES_SHOWN)} autres.`}</p>
+                ) : null}
+              </section>
+            ) : null}
             {notImported > 0 ? (
               <p className="text-xs text-muted-foreground">
                 Les références fournisseur se reprennent après les brouillons, dans l’onglet{" "}
@@ -661,6 +689,14 @@ export function ArticlePreview({
                           <p className="font-mono text-xs">{article.reference}</p>
                           <p>{article.designation}</p>
                           {is_active ? null : <Badge variant="neutral" size="sm">archivé</Badge>}
+                          {codeMatchOf.has(row) ? (
+                            <ImportedCodeMatch
+                              code={article.reference}
+                              productId={product_id}
+                              reference={codeMatchOf.get(row)?.reference ?? null}
+                              designation={codeMatchOf.get(row)?.designation ?? ""}
+                            />
+                          ) : null}
                         </td>
                         <td className={`text-right tabular-nums ${priceDiffers ? "font-semibold" : "text-muted-foreground"}`}>
                           {article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)}

@@ -158,8 +158,8 @@ describe("CostingWorkbookImport, confirmation", () => {
 
     expect(await within(importPage()).findByText("Import terminé : 2 brouillons créés.")).toBeInTheDocument();
     expect(imports()).toEqual([
-      { rows: SHEET_ROWS, confirm: false },
-      { rows: SHEET_ROWS, confirm: true, expected_tenant_id: TENANT, source_name: "tarif-tubes.xlsx" },
+      { rows: SHEET_ROWS, confirm: false, layout: "costing" },
+      { rows: SHEET_ROWS, confirm: true, layout: "costing", expected_tenant_id: TENANT, source_name: "tarif-tubes.xlsx" },
     ]);
   });
 

@@ -128,7 +128,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // The server is sent the columns under their own names, with their cells: the price is the cell's.
     expect(sent).toEqual([{
       rows: [["ID", "Caractéristique", "Unité", "PR. FO"], ...TARIF.slice(1)],
-      confirm: false,
+      confirm: false, layout: "list",
     }]);
     expect(within(table).getByText("TUB-020")).toBeVisible();
     // No family in the file, and none invented. No material either: each draft says it is needed before validation.
@@ -151,7 +151,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(sent).toHaveLength(1);
     await user.click(within(recap).getByRole("button", { name: "Importer 3 articles en brouillon" }));
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toEqual({ rows: sent[0].rows, confirm: true, source_name: "tarif-fictif.xlsx" });
+    expect(sent[1]).toEqual({ rows: sent[0].rows, confirm: true, layout: "list", source_name: "tarif-fictif.xlsx" });
   });
 
   it("reads the sheet it recognises best, offers the other visible sheets, and asks before a change loses corrections (2, 5)", async () => {
@@ -180,7 +180,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
     await waitFor(() => expect(sent).toHaveLength(3));
-    expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false });
+    expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false, layout: "list" });
     expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();
     expect(screen.getByLabelText("Onglet lu")).toHaveValue("CVC");
 

@@ -531,11 +531,12 @@ export function costingWorkbookShapeMessage(sheet?: string): string {
     : `L’onglet « ${sheet} » a la forme du classeur de chiffrage, mais sa colonne « Type_ligne » n’a pas été reconnue. Indiquez-la dans « Colonnes du classeur ».`;
 }
 
-function findHeader(rows: readonly Cell[][]): { index: number; columns: Map<Column, number> } {
+function findHeader(rows: readonly Cell[][], costingShape: boolean): { index: number; columns: Map<Column, number> } {
   const header = scanHeader(rows);
-  // Read as a list, the costing workbook would import its notes and its earlier import's twins.
-  if (header?.shaped && !header.columns.has("Type_ligne")) {
-    throw new CostingWorkbookFormatError([costingWorkbookShapeMessage(), header.missing.length > 0 ? missingColumnsRefusal(header) : ""].filter(Boolean).join(" "));
+  // Read as a list, the costing workbook would import its notes and its earlier import's twins. The rows carry
+  // that shape (`shaped`), or the caller says the sheet has it (`costingShape`, from `hasCostingWorkbookShape`).
+  if ((header?.shaped || costingShape) && !header?.columns.has("Type_ligne")) {
+    throw new CostingWorkbookFormatError([costingWorkbookShapeMessage(), header && header.missing.length > 0 ? missingColumnsRefusal(header) : ""].filter(Boolean).join(" "));
   }
   if (header && header.missing.length === 0) return header;
   throw new CostingWorkbookFormatError(missingColumnsRefusal(header));
@@ -941,8 +942,9 @@ type RowReading = {
 const NOTHING: RowReading = { occurrences: [], issues: [] };
 const SECTION: RowReading = { section: true, occurrences: [], issues: [] };
 
-function readContext(rows: readonly Cell[][]): { headerIndex: number; context: ReadContext } {
-  const { index, columns } = findHeader(rows);
+/** `costingShape`: as `readCostingWorkbookRows` takes it; the screen's readings never pass it. */
+function readContext(rows: readonly Cell[][], costingShape = false): { headerIndex: number; context: ReadContext } {
+  const { index, columns } = findHeader(rows, costingShape);
   const layout = layoutOf(columns);
   return { headerIndex: index, context: { columns, layout, signature: `${layout}|${[...columns].map(([column, position]) => `${column}:${position}`).join("|")}` } };
 }
@@ -1129,8 +1131,13 @@ function readSheet(
   return { articles, issues, sections, supplierReferenceOccurrences, repeatedRows, layout: context.layout };
 }
 
-export function readCostingWorkbookRows(rows: readonly Cell[][]): CostingWorkbookReadResult {
-  const { headerIndex, context } = readContext(rows);
+/**
+ * `costingShape`: the sheet has the costing workbook's shape, as the screen reads it from the file
+ * (`hasCostingWorkbookShape`). Without « Type_ligne », it is then refused instead of read as a list. Absent, the rows
+ * alone decide; it never makes a sheet read as the costing workbook.
+ */
+export function readCostingWorkbookRows(rows: readonly Cell[][], { costingShape = false } = {}): CostingWorkbookReadResult {
+  const { headerIndex, context } = readContext(rows, costingShape);
   return readSheet(rows, headerIndex, context, (values, sheetRow) => readRow(values, sheetRow, context));
 }
 

@@ -59,6 +59,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     for the article the catalogue holds under the rest of it.
  * 20. (review) The costing workbook sent with its « Type_ligne » header renamed is read as a list: its notes and the
  *     twins of an earlier import become drafts.
+ * 21. (lot 9) The preview does not say which article a row recognised by the code it was imported under (rather
+ *     than by its reference) stands for; or it names another company's; or it lists every row found by its
+ *     reference, thousands on a re-run of the workbook.
+ * 22. (lot 9) A body that says the sheet has the costing workbook's layout is read as a list when its « Type_ligne »
+ *     is missing; a body without that field, or that says « list », is read otherwise than before.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -283,8 +288,16 @@ describe("POST /api/catalogue/workbook-import", () => {
       { row: 7, product_id: RENAMED_ARCHIVED, unit_price_cents: 700, unit: "u", is_active: false },
     ]);
 
+    // The rows found by their imported code name the article they fall on, and say so (21).
+    // Only they are listed: the three found by their reference are counted (already_in_catalogue).
+    expect(preview.data?.catalogue_matches).toEqual([
+      { row: 6, product_id: RENAMED, matched_by: "imported_code", reference: "TUB-I4L-DN25", designation: "Tube inox 304L DN25" },
+      { row: 7, product_id: RENAMED_ARCHIVED, matched_by: "imported_code", reference: "VAN-DN50", designation: "Article fictif" },
+    ]);
+
     const answer = await importSheet(SHEET, true);
     expect(answer.data).toMatchObject({ new_articles: 2, already_in_catalogue: 5 });
+    expect(answer.data?.catalogue_matches).toBeUndefined();
     expect([...draftsOf(fake).keys()].filter((reference) => reference !== "TUB-I4L-DN25" && reference !== "VAN-DN50"))
       .toEqual(["Coq.K.25", "Div.1"]);
     expect(fake.writes.every((write) => write.operation === "insert")).toBe(true);
@@ -307,6 +320,8 @@ describe("POST /api/catalogue/workbook-import", () => {
       expect(preview.data?.catalogue_differences).toEqual([
         { row: 6, product_id: OWN, unit_price_cents: 900, unit: "ml", is_active: true },
       ]);
+      // The row is the article whose reference it is: nothing to say of an imported code.
+      expect(preview.data?.catalogue_matches).toEqual([]);
     },
   );
 
@@ -356,6 +371,8 @@ describe("POST /api/catalogue/workbook-import", () => {
       supply_types: [...SUPPLY_KINDS].sort().map((code) => ({ id: supplyTypeId(TENANT, code), code, name: code })),
       // The three articles already held give no price, and the catalogue's unit: no gap (14).
       catalogue_differences: [],
+      // The three articles already held are recognised by their reference: counted, not listed (21).
+      catalogue_matches: [],
     });
     expect(fake.writes).toEqual([]);
   });
@@ -570,6 +587,66 @@ describe("POST /api/catalogue/workbook-import", () => {
       message: "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
     });
     expect(fake.writes).toEqual([]);
+  });
+
+  describe("the sheet's layout the screen read (22)", () => {
+    // A cut-down costing workbook: two of its own headers (« PR. FO », « Type FO »), below the rows' own signature
+    // of three, and no « Type_ligne ». Read as a list, its section row would become an article.
+    const CUT_DOWN: Cell[][] = [
+      ["ID", "Caractéristique", "Unité", "PR. FO", "Type FO"],
+      ["R.1", "Tuyauterie inox", null, null, null],
+      ["Tub.N.40", "Tube inox DN40", "ml", 21, "I4L"],
+    ];
+
+    it("reads the rows as before when the body does not say it, or says « list »", async () => {
+      for (const layout of [undefined, "list"] as const) {
+        const fake = seed(ADMIN, "admin");
+        const answer = await send({ rows: CUT_DOWN, confirm: true, ...(layout ? { layout } : {}) });
+        expect(answer.status).toBe(200);
+        expect(answer.data).toMatchObject({ articles: 2, new_articles: 2, sections: 0 });
+        // The section title is a draft, as before the field: only « costing » refuses such a sheet.
+        expect([...draftsOf(fake).keys()]).toEqual(["R.1", "Tub.N.40"]);
+      }
+    });
+
+    it("refuses, as the screen does, a sheet said to have the costing layout without « Type_ligne », and writes nothing", async () => {
+      const fake = seed(ADMIN, "admin");
+
+      for (const confirm of [false, true]) {
+        const answer = await send({ rows: CUT_DOWN, confirm, layout: "costing" });
+        expect(answer.status).toBe(422);
+        expect(answer.error).toMatchObject({
+          code: COSTING_WORKBOOK_FORMAT,
+          message: "Ces lignes ont la forme du classeur de chiffrage, mais leur colonne « Type_ligne » n’a pas été reconnue : nommez-la « Type_ligne ».",
+        });
+      }
+      expect(fake.writes).toEqual([]);
+      expect(fake.rpcCalls).toEqual([]);
+    });
+
+    it("reads the costing workbook with its « Type_ligne » the same with or without the field", async () => {
+      seed(ADMIN, "admin");
+      const without = await importSheet(SHEET, false);
+      seed(ADMIN, "admin");
+      const withLayout = await send({ rows: SHEET, confirm: false, layout: "costing" });
+      expect(withLayout.status).toBe(200);
+      expect(withLayout.data).toEqual(without.data);
+    });
+
+    it("never reads as a list, for « list », a sheet the rows themselves show to be the costing workbook (20)", async () => {
+      const fake = seed(ADMIN, "admin");
+      const renamed = SHEET.map((cells, index) => (index === 0 ? cells.map((cell) => (cell === "Type_ligne" ? "Type ligne" : cell)) : cells));
+      const answer = await send({ rows: renamed, confirm: true, layout: "list" });
+      expect(answer.status).toBe(422);
+      expect(answer.error?.code).toBe(COSTING_WORKBOOK_FORMAT);
+      expect(fake.writes).toEqual([]);
+    });
+
+    it("refuses any other layout before reading anything", async () => {
+      const fake = seed(ADMIN, "admin");
+      expect((await send({ rows: SHEET, confirm: false, layout: "workbook" })).status).toBe(400);
+      expect(fake.writes).toEqual([]);
+    });
   });
 
   it("compares a list's references as they are written, without the earlier import's prefix (19)", async () => {

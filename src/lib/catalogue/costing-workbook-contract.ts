@@ -40,6 +40,8 @@ export const costingWorkbookImportSchema = z.object({
   confirm: z.boolean(),
   /** The file's name, kept with the import so that the office recognises it later. */
   source_name: z.string().max(255).optional(),
+  layout: z.enum(["costing", "list"]).optional()
+    .describe("Forme de l’onglet lue par l’écran. « costing » : l’onglet a la forme du classeur de chiffrage (onglet All_data, ou deux en-têtes propres au classeur) ; sans colonne « Type_ligne », il est refusé (422, COSTING_WORKBOOK_FORMAT) au lieu d’être lu comme une liste. « list » ou absent : les lignes seules décident, comme avant ce champ ; « list » n’assouplit aucun refus."),
 }).strict();
 
 export type CostingWorkbookImportInput = z.infer<typeof costingWorkbookImportSchema>;
@@ -90,6 +92,20 @@ export type CostingWorkbookImportReport = {
     unit_price_cents: number;
     unit: string | null;
     is_active: boolean;
+  }>;
+  /**
+   * The rows of articles the catalogue already holds that were recognised by the code the article was imported
+   * under, not by its reference: the office gave it another reference since (preview only). Each names the article
+   * it stands for; every import of that code falls on it until an administrator forgets the code. Rows recognised
+   * by their reference are only counted (already_in_catalogue). The import never changes them.
+   */
+  catalogue_matches?: Array<{
+    row: number;
+    product_id: string;
+    matched_by: "imported_code";
+    /** The article's current reference and designation. */
+    reference: string | null;
+    designation: string;
   }>;
   /** Articles whose reference the catalogue already holds: skipped, unchanged. */
   already_in_catalogue: number;
@@ -154,6 +170,13 @@ export const costingWorkbookSupplierReferenceReportSchema = z.object({
     article_reference: z.string(),
     supplier_name: z.string(),
     product_id: z.string().optional(),
+    /**
+     * How the workbook's article code found the article: its reference, or the code it was imported under
+     * (`imported_code`: the office gave it another reference since). `article_reference` is the current one.
+     */
+    matched_by: z.enum(["reference", "imported_code"]).optional(),
+    /** The article's designation in the catalogue. */
+    designation: z.string().optional(),
     /** Several different non-empty product URLs were given for this reference. */
     product_url_omitted: z.boolean().optional(),
   })).optional(),

@@ -52,6 +52,7 @@ import { exportToExcelWithSheets } from "@/lib/export";
 import { foldText } from "@/lib/text/fold";
 
 import { confidenceLabel, RETAINED_CONFIDENCE, SuggestButton, SuggestionStatus, useWorkbookAssistant } from "./assistant";
+import { ImportedCodeMatch } from "./ImportedCodeMatch";
 import {
   boundedPage,
   DECISIONS_PER_PAGE,
@@ -418,6 +419,14 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
                   <td><WorkbookCell row={entry.row} slot={entry.slot} column={source?.column} /></td>
                   <td>
                     <p>{entry.article_reference}</p>
+                    {entry.matched_by === "imported_code" && entry.product_id && source?.article_reference ? (
+                      <ImportedCodeMatch
+                        code={source.article_reference}
+                        productId={entry.product_id}
+                        reference={entry.article_reference}
+                        designation={entry.designation ?? ""}
+                      />
+                    ) : null}
                     {confirmed && entry.product_id ? <ProductLink productId={entry.product_id} label="Vérifier sur la fiche" /> : null}
                   </td>
                   <td>{entry.supplier_name}</td>
