@@ -204,6 +204,37 @@ describe("readCostingWorkbookFile", () => {
     ]);
   });
 
+  it("reads a numeric code as its digits under an accounting format, with or without a locale tag, and a price as before (9)", async () => {
+    const tube = (id: number, sku: number) => row({
+      "Type_ligne": "Art", "ID": id, "Caractéristique": "Tube", "Matériau": "Inox", "Unité": "ml",
+      "F1_nom": "Fournisseur Atlas", "F1_ref": sku, "F1_prix": 1234.5, "PR. FO": 1234.5,
+    });
+    const formats = [
+      "_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-",
+      "_-* # ##0 _€_-;-* # ##0 _€_-;_-* \"-\" _€_-;_-@_-",
+      "_-* #,##0\\ _€_-;\\-* #,##0\\ _€_-;_-* \"-\"??\\ _€_-;_-@_-",
+      "[$-40C]_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-",
+      "[$-fr-FR]0",
+      "[$-40C]000000",
+    ];
+    const ids = [3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234];
+    const source = sheet([HEADERS, ...ids.map((id, index) => tube(id, 8199 + index))]);
+    for (const [index, z] of formats.entries()) {
+      for (const label of ["ID", "F1_ref", "F1_prix", "PR. FO"]) source[XLSX.utils.encode_cell({ r: index + 1, c: HEADERS.indexOf(label) })].z = z;
+    }
+    const read = readCostingWorkbookRows(await readCostingWorkbookFile(workbook({ All_data: source })));
+    const skus = read.supplierReferenceOccurrences.map((entry) => entry.supplier_sku);
+    expect(read.articles.map((article, index) => [formats[index], article.reference, skus[index], article.unit_price_cents])).toEqual([
+      [formats[0], "3250614312345", "8199", 123450],
+      [formats[1], "3250614312346", "8200", 123450],
+      [formats[2], "3250614312347", "8201", 123450],
+      [formats[3], "3250614312348", "8202", 123450],
+      [formats[4], "3250614312349", "8203", 123450],
+      // The zeros a padded format shows are part of the code.
+      [formats[5], "001234", "008204", 123450],
+    ]);
+  });
+
   it("says which rows Excel hides, and still reads them (11)", async () => {
     const tube = (id: string) => row({ "Type_ligne": "Art", "ID": id, "Caractéristique": "Tube", "Matériau": "Inox", "Unité": "ml" });
     const source = sheet([HEADERS, tube("T.1"), tube("T.2"), [], tube("T.4"), tube("T.5")]);

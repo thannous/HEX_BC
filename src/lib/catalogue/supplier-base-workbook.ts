@@ -8,6 +8,7 @@ import { readXlsxArchiveWithinBudget } from "@/lib/affaires/intake-office-archiv
 import { workbookSupplierNameKey } from "@/lib/catalogue/costing-workbook";
 import { ApiError, badRequest, payloadTooLarge } from "@/lib/http/api-error";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
+import { workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
 import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
 import { foldWords } from "@/lib/text/fold";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
@@ -31,7 +32,7 @@ const WORKER_LIMITS = {
   memory: "Le classeur dépasse le budget mémoire de lecture.",
 } as const;
 
-type Cell = { value: string | number | null; display?: string };
+type Cell = { value: string | number | null; display?: string; format?: string };
 type RawSheet = { name: string; rows: Array<[number, Array<[number, Cell]>]> };
 type WorkbookRead = { sheets: RawSheet[]; skipped: SupplierBaseWorkbook["skipped_sheets"]; date1904: boolean };
 type WorkerResult = WorkbookRead | { limit: keyof typeof WORKER_LIMITS };
@@ -77,6 +78,10 @@ try {
       if (typeof value === "string") {
         if (value.length > limits.text) throw "cell_text";
         if ((textCount += value.length) > limits.textTotal) throw "total_text";
+      }
+      // The format of a number, as long as Excel lets one be, so that a reference is read as the other readers read it.
+      if (typeof value === "number" && typeof cell.z === "string" && cell.z !== "General" && cell.z.length <= 255) {
+        projected.format = cell.z;
       }
       if (typeof value === "number" && cell.z && cell.z !== "General" && typeof cell.w === "string") {
         const display = cell.w.trim();
@@ -169,6 +174,13 @@ function cellText(cell: Cell | undefined): string | null {
   return null;
 }
 
+/** The reference column: a number is read as all the Excel readers read a numeric reference. */
+function referenceText(cell: Cell | undefined): string | null {
+  if (typeof cell?.value !== "number") return cellText(cell);
+  const value = cell.value;
+  return workbookNumericReferenceText(value, cell.format, (format) => SSF.format(format, value), cell.display) || null;
+}
+
 function findHeader(sheet: RawSheet) {
   const candidates = sheet.rows.filter(([row]) => row <= HEADER_SCAN_ROWS)
     .sort(([a], [b]) => Math.abs(a - HEADER_ROW) - Math.abs(b - HEADER_ROW));
@@ -234,7 +246,7 @@ function readSheet(sheet: RawSheet, date1904: boolean, today: string) {
     const value = (field: Field) => cellText(cell(field));
     const supplier = grouped ? value("supplier") : sheet.name.trim();
     const designation = value("designation");
-    const reference = value("reference");
+    const reference = referenceText(cell("reference"));
     const priceCell = cell("price");
     const date = excelDate(cell("date"), date1904);
     const priceUnit = value("unit");

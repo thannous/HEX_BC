@@ -66,6 +66,35 @@ describe("material request workbook preview", () => {
     });
   });
 
+  it("reads a numeric reference as its digits under a locale tag or an accounting format, and its quantity as before", async () => {
+    // Invented codes; the formats are those Excel writes for a French sheet. SheetJS shows the tag as « $ ».
+    const formats = [
+      "[$-40C]0", "[$-fr-FR]0", "_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-",
+      "_-* # ##0 _€_-;-* # ##0 _€_-;_-* \"-\" _€_-;_-@_-", "_-* #,##0\\ _€_-;\\-* #,##0\\ _€_-;_-* \"-\"??\\ _€_-;_-@_-",
+      "[$-40C]000000", "#,##0", "0.00E+00",
+    ];
+    const values = [3250614312345, 3250614312346, 3250614312347, 3250614312348, 3250614312349, 1234, 8199, 3250614312350];
+    const book = utils.book_new();
+    const sheet = utils.aoa_to_sheet([["Référence", "Désignation", "Quantité"], ...values.map((value, index) => [value, `Tube ${index}`, 1200])]);
+    for (const [index, format] of formats.entries()) {
+      sheet[utils.encode_cell({ r: index + 1, c: 0 })].z = format;
+      sheet[utils.encode_cell({ r: index + 1, c: 2 })].z = format;
+    }
+    utils.book_append_sheet(book, sheet, "Matériel");
+    const preview = await previewMaterialRequestWorkbook(Buffer.from(write(book, { type: "buffer", bookType: "xlsx" })));
+    expect(preview.rows.map(({ line }, index) => [formats[index], line.reference, line.quantity])).toEqual([
+      ["[$-40C]0", "3250614312345", 1200],
+      ["[$-fr-FR]0", "3250614312346", 1200],
+      [formats[2], "3250614312347", 1200],
+      [formats[3], "3250614312348", 1200],
+      [formats[4], "3250614312349", 1200],
+      // The zeros a padded format shows are part of the code.
+      ["[$-40C]000000", "001234", 1200],
+      ["#,##0", "8199", 1200],
+      ["0.00E+00", "3250614312350", 1200],
+    ]);
+  });
+
   it("limits concurrent readers and releases the slot after the work completes", async () => {
     const input = workbook({ Matériel: [["Article", "Quantité"], ["Tube", 1]] });
     const pending = [previewMaterialRequestWorkbook(input), previewMaterialRequestWorkbook(input)];
