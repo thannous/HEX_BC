@@ -1441,7 +1441,8 @@ armyTest(
       while (pinned && getComputedStyle(pinned).position !== "sticky") pinned = pinned.parentElement;
       const composer = document.querySelector("form[aria-label='Assistant du classeur']");
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
-      const top = pinned ? pinned.getBoundingClientRect().bottom : 60;
+      // Where the pinned block ends once stuck under the top bar (before scrolling it still sits in the flow).
+      const top = pinned ? parseFloat(getComputedStyle(pinned).top) + pinned.getBoundingClientRect().height : 60;
       // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
       const before = rows[0]?.getBoundingClientRect().top ?? 0;
       if (rows[0] instanceof HTMLElement) {
