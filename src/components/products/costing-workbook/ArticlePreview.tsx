@@ -14,7 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
   inspectCostingWorkbookColumns,
-  readCostingWorkbookRows,
+  readCostingWorkbookRowsIncrementally,
   type CostingWorkbookArticle,
   type CostingWorkbookColumn,
   type CostingWorkbookSupplyKind,
@@ -175,7 +175,7 @@ export function ArticlePreview({
   const supplyTypeSelectId = useId();
   const { new_articles: newArticles, already_in_catalogue: already, supplier_references_not_imported: notImported } = report;
   const { read, inspection } = useMemo(
-    () => ({ read: readCostingWorkbookRows(rows), inspection: inspectCostingWorkbookColumns(rows) }),
+    () => ({ read: readCostingWorkbookRowsIncrementally(rows), inspection: inspectCostingWorkbookColumns(rows) }),
     [rows],
   );
   const articleByRow = useMemo(() => new Map(read.articles.map((article) => [article.row, article])), [read]);

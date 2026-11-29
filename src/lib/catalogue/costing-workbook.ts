@@ -918,16 +918,185 @@ function namesColumn(value: string, column: Column): boolean {
 }
 
 /**
- * `costingShape`: the sheet has the costing workbook's shape, as the screen reads it from the file
- * (`hasCostingWorkbookShape`). Without « Type_ligne », it is then refused instead of read as a list. Absent, the rows
- * alone decide; it never makes a sheet read as the costing workbook.
+ * What the header row gives every row below it: the columns' positions and the sheet's layout. `signature` says them
+ * in one string: a row read under one header reads the same under any header of the same signature.
  */
-export function readCostingWorkbookRows(rows: readonly Cell[][], { costingShape = false } = {}): CostingWorkbookReadResult {
-  const { index: headerIndex, columns } = findHeader(rows, costingShape);
+type ReadContext = {
+  columns: ReadonlyMap<Column, number>;
+  layout: CostingWorkbookLayout;
+  signature: string;
+};
+
+/**
+ * What one row says on its own, before the rows above it are known: whether it is a section title, its supplier
+ * references, the issues that set it aside or, for an article, its draft and the issues it brings once it is the first
+ * row of its reference (`key`). The rows above decide only whether its reference was already read.
+ */
+type RowReading = {
+  section?: true;
+  occurrences: readonly CostingWorkbookSupplierOccurrence[];
+  issues: readonly CostingWorkbookIssue[];
+  article?: { key: string; reference: string; draft: CostingWorkbookArticle };
+};
+
+const NOTHING: RowReading = { occurrences: [], issues: [] };
+const SECTION: RowReading = { section: true, occurrences: [], issues: [] };
+
+/** `costingShape`: as `readCostingWorkbookRows` takes it; the screen's readings never pass it. */
+function readContext(rows: readonly Cell[][], costingShape = false): { headerIndex: number; context: ReadContext } {
+  const { index, columns } = findHeader(rows, costingShape);
   const layout = layoutOf(columns);
+  return { headerIndex: index, context: { columns, layout, signature: `${layout}|${[...columns].map(([column, position]) => `${column}:${position}`).join("|")}` } };
+}
+
+/** One row of the sheet, `sheetRow` as the spreadsheet counts it, under the header row's `context`. Pure. */
+function readRow(values: readonly Cell[], sheetRow: number, { columns, layout }: ReadContext): RowReading {
   const costing = layout === "costing";
   // A list is read by people who never saw the costing workbook: its remarks name the columns in plain words.
   const named = (column: Column) => (costing ? column : COSTING_WORKBOOK_COLUMN_LABELS[column]);
+  const cell = (column: Column): Cell => {
+    const position = columns.get(column);
+    return position === undefined ? null : values[position];
+  };
+  if (values.every((value) => text(value) === "")) return NOTHING;
+
+  const reference = text(cell("ID"));
+  const wording = text(cell("Caractéristique"));
+  const ignored = (occurrences: readonly CostingWorkbookSupplierOccurrence[], issue: CostingWorkbookIssue): RowReading => ({ occurrences, issues: [issue] });
+  if (costing) {
+    const kind = foldText(text(cell("Type_ligne")));
+    if (kind === "rub") return SECTION;
+    if (kind !== "art") {
+      return ignored([], { row: sheetRow, reference: reference || null, message: `Ligne de type « ${text(cell("Type_ligne")) || "vide"} » : ignorée.` });
+    }
+  } else {
+    // No row type on a list: a row with a reference or a designation is an article, any other says nothing of
+    // one (a sum under a column, a note). A header row repeated lower down (a page break) is not an article.
+    if (!reference && !wording) return NOTHING;
+    if (namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) {
+      return ignored([], { row: sheetRow, reference: null, message: "Ligne d’en-têtes répétée : ignorée." });
+    }
+  }
+  const materialWording = text(cell("Matériau"));
+  const dimensionWording = sizeText(cell("Dimension"));
+  // Supplier identity depends on the article ID, even when the draft reader skips a repeated ID
+  // or cannot use its designation. Keep every source cell for the decision report.
+  const occurrences: CostingWorkbookSupplierOccurrence[] = [];
+  for (const slot of [1, 2, 3] as const) {
+    const name = text(cell(`F${slot}_nom`));
+    const column = columns.get(`F${slot}_ref`);
+    if (column === undefined) continue;
+    const sku = text(values[column]);
+    const shape = sku ? supplierCodeShape(sku) : "placeholder";
+    if (shape === "placeholder") continue;
+    occurrences.push({
+      row: sheetRow,
+      slot,
+      column,
+      article_column: columns.get("ID"),
+      supplier_name_column: columns.get(`F${slot}_nom`),
+      url_column: columns.get(`F${slot}_URL`),
+      article_reference: reference,
+      article_wording: isErrorToken(wording) ? "" : wording,
+      article_material: isErrorToken(materialWording) ? "" : materialWording,
+      article_dimension: isErrorToken(dimensionWording) ? "" : dimensionWording,
+      supplier_name: name,
+      supplier_sku: sku,
+      product_url: webAddress(text(cell(`F${slot}_URL`))),
+      article_reference_valid: reference.length > 0 && reference.length <= MAX_REFERENCE_LENGTH && !isErrorToken(reference),
+      supplier_name_valid: Boolean(name) && !/^\d+$/.test(name) && !isErrorToken(name),
+      supplier_sku_valid: sku.length <= 255 && !isErrorToken(sku) && shape === "code",
+      price_source_kind: workbookPriceSource(sku),
+    });
+  }
+  if (!reference) {
+    return ignored(occurrences, { row: sheetRow, reference: null, message: costing ? "Ligne sans référence (colonne ID) : ignorée." : "Ligne sans référence : ignorée." });
+  }
+  if (isErrorToken(reference)) {
+    return ignored(occurrences, { row: sheetRow, reference: null, message: `Référence en erreur dans le classeur (${reference}) : ignorée.` });
+  }
+  if (reference.length > MAX_REFERENCE_LENGTH) {
+    return ignored(occurrences, { row: sheetRow, reference, message: `Référence de plus de ${MAX_REFERENCE_LENGTH} caractères : ignorée.` });
+  }
+  if (!wording) {
+    return ignored(occurrences, { row: sheetRow, reference, message: costing ? "Ligne sans caractéristique : ignorée." : "Ligne sans désignation : ignorée." });
+  }
+  if (isErrorToken(wording)) {
+    return ignored(occurrences, { row: sheetRow, reference, message: `${named("Caractéristique")} en erreur dans le classeur (${wording}) : ignorée.` });
+  }
+
+  const issues: CostingWorkbookIssue[] = [];
+  // An error in a secondary column is read as empty; the row says so once, naming every such cell.
+  const secondary = new Map<(typeof SECONDARY_TEXT_COLUMNS)[number], string>();
+  const errorCells: string[] = [];
+  for (const column of SECONDARY_TEXT_COLUMNS) {
+    const raw = text(cell(column));
+    if (isErrorToken(raw)) errorCells.push(`${named(column)} : ${raw}`);
+    secondary.set(column, isErrorToken(raw) ? "" : raw);
+  }
+  if (errorCells.length > 0) {
+    issues.push({ row: sheetRow, reference, message: `Cellule en erreur dans le classeur (${errorCells.join(", ")}) : ignorée.` });
+  }
+  const material = secondary.get("Matériau") ?? "";
+  const dimension = sizeText(secondary.get("Dimension"));
+  const precision = sizeText(secondary.get("Précision"));
+  const family = secondary.get("Type FO") ?? "";
+  const productType = productTypeOf(wording);
+  // The costing workbook's family codes and wording say a supply kind; a list's family is the office's to match.
+  const { kind: supplyKind, defaulted: supplyTypeDefaulted } = costing
+    ? supplyKindOf(family, productType, material) : { kind: null, defaulted: false };
+
+  const price = priceOf(cell("PR. FO"));
+  if (price.unreadable) {
+    issues.push({ row: sheetRow, reference, message: `Prix « ${text(cell("PR. FO"))} » illisible : article importé sans prix.` });
+  }
+  const reliability = reliabilityOf(cell("Fiabilité (/10)"));
+  if (reliability.invalid) {
+    issues.push({ row: sheetRow, reference, message: `Fiabilité « ${text(cell("Fiabilité (/10)"))} » hors de 0 à 10 : ignorée.` });
+  }
+  const rawUnit = secondary.get("Unité") ?? "";
+  if (!rawUnit) issues.push({ row: sheetRow, reference, message: "Unité absente : « u » retenue." });
+  const unit = rawUnit ? (normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit).slice(0, 50) : "u";
+  const dimensions = [dimension, precision].filter(Boolean).join(" — ").slice(0, 255) || null;
+
+  return {
+    occurrences,
+    issues,
+    article: {
+      key: workbookReferenceKey(reference, layout),
+      reference,
+      draft: {
+        row: sheetRow,
+        reference,
+        designation: designationOf(wording, material, dimension, precision),
+        product_type: productType || null,
+        material: material.slice(0, 255) || null,
+        grade: gradeOf(material),
+        dimensions,
+        standard: (secondary.get("norme") ?? "").slice(0, 255) || null,
+        unit,
+        unit_price_cents: price.cents,
+        reliability_score: reliability.score,
+        supply_type_code: supplyKind,
+        family_code: family || null,
+        supplier_references: supplierReferencesOf(cell),
+        unit_defaulted: !rawUnit,
+        supply_type_defaulted: supplyTypeDefaulted,
+      },
+    },
+  };
+}
+
+/**
+ * The sheet from what each row says on its own (`readRow`): what crosses rows is decided here, in one cheap pass. A
+ * reference already read on a row above sets the row aside and marks that first row; section titles are counted.
+ */
+function readSheet(
+  rows: readonly Cell[][],
+  headerIndex: number,
+  context: ReadContext,
+  rowReading: (values: readonly Cell[], sheetRow: number) => RowReading,
+): CostingWorkbookReadResult {
   const articles: CostingWorkbookArticle[] = [];
   const issues: CostingWorkbookIssue[] = [];
   const supplierReferenceOccurrences: CostingWorkbookSupplierOccurrence[] = [];
@@ -936,147 +1105,68 @@ export function readCostingWorkbookRows(rows: readonly Cell[][], { costingShape 
   let sections = 0;
 
   for (let index = headerIndex + 1; index < rows.length; index += 1) {
-    const values = rows[index] ?? [];
-    const cell = (column: Column): Cell => {
-      const position = columns.get(column);
-      return position === undefined ? null : values[position];
-    };
     const sheetRow = index + 1;
-    if (values.every((value) => text(value) === "")) continue;
-
-    const reference = text(cell("ID"));
-    const wording = text(cell("Caractéristique"));
-    if (costing) {
-      const kind = foldText(text(cell("Type_ligne")));
-      if (kind === "rub") {
-        sections += 1;
-        continue;
-      }
-      if (kind !== "art") {
-        issues.push({ row: sheetRow, reference: reference || null, message: `Ligne de type « ${text(cell("Type_ligne")) || "vide"} » : ignorée.` });
-        continue;
-      }
-    } else {
-      // No row type on a list: a row with a reference or a designation is an article, any other says nothing of
-      // one (a sum under a column, a note). A header row repeated lower down (a page break) is not an article.
-      if (!reference && !wording) continue;
-      if (namesColumn(reference, "ID") && namesColumn(wording, "Caractéristique")) {
-        issues.push({ row: sheetRow, reference: null, message: "Ligne d’en-têtes répétée : ignorée." });
-        continue;
-      }
-    }
-    const materialWording = text(cell("Matériau"));
-    const dimensionWording = sizeText(cell("Dimension"));
-    // Supplier identity depends on the article ID, even when the draft reader skips a repeated ID
-    // or cannot use its designation. Keep every source cell for the decision report.
-    for (const slot of [1, 2, 3] as const) {
-      const name = text(cell(`F${slot}_nom`));
-      const column = columns.get(`F${slot}_ref`);
-      if (column === undefined) continue;
-      const sku = text(values[column]);
-      const shape = sku ? supplierCodeShape(sku) : "placeholder";
-      if (shape === "placeholder") continue;
-      supplierReferenceOccurrences.push({
-        row: sheetRow,
-        slot,
-        column,
-        article_column: columns.get("ID"),
-        supplier_name_column: columns.get(`F${slot}_nom`),
-        url_column: columns.get(`F${slot}_URL`),
-        article_reference: reference,
-        article_wording: isErrorToken(wording) ? "" : wording,
-        article_material: isErrorToken(materialWording) ? "" : materialWording,
-        article_dimension: isErrorToken(dimensionWording) ? "" : dimensionWording,
-        supplier_name: name,
-        supplier_sku: sku,
-        product_url: webAddress(text(cell(`F${slot}_URL`))),
-        article_reference_valid: reference.length > 0 && reference.length <= MAX_REFERENCE_LENGTH && !isErrorToken(reference),
-        supplier_name_valid: Boolean(name) && !/^\d+$/.test(name) && !isErrorToken(name),
-        supplier_sku_valid: sku.length <= 255 && !isErrorToken(sku) && shape === "code",
-        price_source_kind: workbookPriceSource(sku),
-      });
-    }
-    if (!reference) {
-      issues.push({ row: sheetRow, reference: null, message: costing ? "Ligne sans référence (colonne ID) : ignorée." : "Ligne sans référence : ignorée." });
+    const reading = rowReading(rows[index] ?? [], sheetRow);
+    if (reading.section) {
+      sections += 1;
       continue;
     }
-    if (isErrorToken(reference)) {
-      issues.push({ row: sheetRow, reference: null, message: `Référence en erreur dans le classeur (${reference}) : ignorée.` });
+    for (const occurrence of reading.occurrences) supplierReferenceOccurrences.push(occurrence);
+    const { article } = reading;
+    if (!article) {
+      for (const issue of reading.issues) issues.push(issue);
       continue;
     }
-    if (reference.length > MAX_REFERENCE_LENGTH) {
-      issues.push({ row: sheetRow, reference, message: `Référence de plus de ${MAX_REFERENCE_LENGTH} caractères : ignorée.` });
-      continue;
-    }
-    if (!wording) {
-      issues.push({ row: sheetRow, reference, message: costing ? "Ligne sans caractéristique : ignorée." : "Ligne sans désignation : ignorée." });
-      continue;
-    }
-    if (isErrorToken(wording)) {
-      issues.push({ row: sheetRow, reference, message: `${named("Caractéristique")} en erreur dans le classeur (${wording}) : ignorée.` });
-      continue;
-    }
-    const key = workbookReferenceKey(reference, layout);
-    const first = firstRowOf.get(key);
+    const first = firstRowOf.get(article.key);
     if (first !== undefined) {
       repeatedRows.add(first);
-      issues.push({ row: sheetRow, reference, message: `Référence déjà lue ligne ${first} : ignorée.` });
+      issues.push({ row: sheetRow, reference: article.reference, message: `Référence déjà lue ligne ${first} : ignorée.` });
       continue;
     }
-    firstRowOf.set(key, sheetRow);
-
-    // An error in a secondary column is read as empty; the row says so once, naming every such cell.
-    const secondary = new Map<(typeof SECONDARY_TEXT_COLUMNS)[number], string>();
-    const errorCells: string[] = [];
-    for (const column of SECONDARY_TEXT_COLUMNS) {
-      const raw = text(cell(column));
-      if (isErrorToken(raw)) errorCells.push(`${named(column)} : ${raw}`);
-      secondary.set(column, isErrorToken(raw) ? "" : raw);
-    }
-    if (errorCells.length > 0) {
-      issues.push({ row: sheetRow, reference, message: `Cellule en erreur dans le classeur (${errorCells.join(", ")}) : ignorée.` });
-    }
-    const material = secondary.get("Matériau") ?? "";
-    const dimension = sizeText(secondary.get("Dimension"));
-    const precision = sizeText(secondary.get("Précision"));
-    const family = secondary.get("Type FO") ?? "";
-    const productType = productTypeOf(wording);
-    // The costing workbook's family codes and wording say a supply kind; a list's family is the office's to match.
-    const { kind: supplyKind, defaulted: supplyTypeDefaulted } = costing
-      ? supplyKindOf(family, productType, material) : { kind: null, defaulted: false };
-
-    const price = priceOf(cell("PR. FO"));
-    if (price.unreadable) {
-      issues.push({ row: sheetRow, reference, message: `Prix « ${text(cell("PR. FO"))} » illisible : article importé sans prix.` });
-    }
-    const reliability = reliabilityOf(cell("Fiabilité (/10)"));
-    if (reliability.invalid) {
-      issues.push({ row: sheetRow, reference, message: `Fiabilité « ${text(cell("Fiabilité (/10)"))} » hors de 0 à 10 : ignorée.` });
-    }
-    const rawUnit = secondary.get("Unité") ?? "";
-    if (!rawUnit) issues.push({ row: sheetRow, reference, message: "Unité absente : « u » retenue." });
-    const unit = rawUnit ? (normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit).slice(0, 50) : "u";
-    const dimensions = [dimension, precision].filter(Boolean).join(" — ").slice(0, 255) || null;
-
-    articles.push({
-      row: sheetRow,
-      reference,
-      designation: designationOf(wording, material, dimension, precision),
-      product_type: productType || null,
-      material: material.slice(0, 255) || null,
-      grade: gradeOf(material),
-      dimensions,
-      standard: (secondary.get("norme") ?? "").slice(0, 255) || null,
-      unit,
-      unit_price_cents: price.cents,
-      reliability_score: reliability.score,
-      supply_type_code: supplyKind,
-      family_code: family || null,
-      supplier_references: supplierReferencesOf(cell),
-      unit_defaulted: !rawUnit,
-      supply_type_defaulted: supplyTypeDefaulted,
-    });
+    firstRowOf.set(article.key, sheetRow);
+    for (const issue of reading.issues) issues.push(issue);
+    articles.push(article.draft);
   }
 
-  return { articles, issues, sections, supplierReferenceOccurrences, repeatedRows, layout };
+  return { articles, issues, sections, supplierReferenceOccurrences, repeatedRows, layout: context.layout };
+}
+
+/**
+ * `costingShape`: the sheet has the costing workbook's shape, as the screen reads it from the file
+ * (`hasCostingWorkbookShape`). Without « Type_ligne », it is then refused instead of read as a list. Absent, the rows
+ * alone decide; it never makes a sheet read as the costing workbook.
+ */
+export function readCostingWorkbookRows(rows: readonly Cell[][], { costingShape = false } = {}): CostingWorkbookReadResult {
+  const { headerIndex, context } = readContext(rows, costingShape);
+  return readSheet(rows, headerIndex, context, (values, sheetRow) => readRow(values, sheetRow, context));
+}
+
+/**
+ * What each row read as, by the row's own array: the rows the screen holds are never changed in place (a corrected
+ * row is a copy, `applyWorkbookEdits`), so an array read before under the same header context, at the same place,
+ * reads the same.
+ */
+const rowReadings = new WeakMap<readonly Cell[], { signature: string; sheetRow: number; reading: RowReading }>();
+const sheetReadings = new WeakMap<readonly Cell[][], CostingWorkbookReadResult>();
+
+/**
+ * `readCostingWorkbookRows`, for the screen that reads the sheet again after each correction: only the rows whose
+ * array changed since the last reading are read again, every row when the header row's context changed (a column
+ * pointed elsewhere, the layout). What crosses rows is then decided again over the rows' readings, so the result is
+ * the full reading's, value for value. The same rows give the same result object. The server reads each request in
+ * full with `readCostingWorkbookRows`.
+ */
+export function readCostingWorkbookRowsIncrementally(rows: readonly Cell[][]): CostingWorkbookReadResult {
+  const known = sheetReadings.get(rows);
+  if (known) return known;
+  const { headerIndex, context } = readContext(rows);
+  const result = readSheet(rows, headerIndex, context, (values, sheetRow) => {
+    const cached = rowReadings.get(values);
+    if (cached && cached.sheetRow === sheetRow && cached.signature === context.signature) return cached.reading;
+    const reading = readRow(values, sheetRow, context);
+    rowReadings.set(values, { signature: context.signature, sheetRow, reading });
+    return reading;
+  });
+  sheetReadings.set(rows, result);
+  return result;
 }

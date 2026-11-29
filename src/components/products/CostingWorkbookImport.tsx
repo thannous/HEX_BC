@@ -38,10 +38,8 @@ import {
   WorkbookCorrectionsFileError,
 } from "@/lib/catalogue/costing-workbook-corrections";
 import {
-  excludeWorkbookRows,
   mergeWorkbookEdits,
   workbookEditEntries,
-  workbookExcludedRows,
   type WorkbookEdit,
 } from "@/lib/catalogue/costing-workbook-edits";
 import {
@@ -74,6 +72,7 @@ import { articleImportRecap, ImportRecapDialog, supplierImportRecap } from "./co
 import { LeaveImportGuard } from "./costing-workbook/LeaveImportGuard";
 import { RejectedWorkbookEdits } from "./costing-workbook/RejectedWorkbookEdits";
 import { usePreviewQueue } from "./costing-workbook/preview-queue";
+import { createWorkbookView } from "./costing-workbook/workbook-view";
 import { RowExclusions } from "./costing-workbook/RowExclusions";
 import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/SkippedCorrections";
 import { formatCount, plural, usePreviewWait, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
@@ -235,17 +234,19 @@ export function CostingWorkbookImport({
   });
 
   const assistant = useWorkbookAssistantState();
-  const mappedRows = useMemo(() => (baseRows ? applyWorkbookFileEdits(baseRows, edits) : null), [baseRows, edits]);
-  const inspection = useMemo(() => (mappedRows ? inspectCostingWorkbookColumns(mappedRows, { costingShape }) : null), [mappedRows, costingShape]);
+  // The sheet read once per change: the change computed it before setting its state (`previewWorkbookChanges`).
+  const [workbookView] = useState(createWorkbookView);
+  const view = useMemo(
+    () => (baseRows ? workbookView(baseRows, edits, costingShape, ownExcluded, fileHidden) : null),
+    [workbookView, baseRows, edits, costingShape, ownExcluded, fileHidden],
+  );
+  const mappedRows = view?.mapped ?? null;
+  const inspection = view?.inspection ?? null;
   const headerRow = inspection?.headerRow ?? null;
   // Counted below the header row as the sheet is read now: a correction can move it.
-  const { rows: excludedRows, hidden: hiddenExcluded } = useMemo(
-    () => workbookExcludedRows(ownExcluded, fileHidden, headerRow), [ownExcluded, fileHidden, headerRow],
-  );
-  const rows = useMemo(
-    () => (mappedRows ? excludeWorkbookRows(mappedRows, excludedRows, headerRow) : null),
-    [mappedRows, excludedRows, headerRow],
-  );
+  const excludedRows = view?.excluded ?? NO_ROWS;
+  const hiddenExcluded = view?.hiddenExcluded ?? 0;
+  const rows = view?.rows ?? null;
   const originalRows = useMemo(
     () => (baseRows ? workbookFileOriginalRows(baseRows, edits, headerRow) : null), [baseRows, edits, headerRow],
   );
@@ -305,6 +306,7 @@ export function CostingWorkbookImport({
 
   // Rows hidden or filtered out in Excel start excluded: they are the file's doing, the other exclusions the office's.
   const ownExclusions = ownExcluded.size;
+  const fileHiddenCount = useMemo(() => (baseRows ? workbookFileHiddenRows(baseRows).length : 0), [baseRows]);
   // Against the sheet as it is mapped now: a far column the office has pointed to another header is no longer missed.
   const unreadColumns = useMemo(
     () => (baseRows && inspection ? workbookFileUnreadColumns(baseRows, inspection) : null), [baseRows, inspection],
@@ -314,7 +316,7 @@ export function CostingWorkbookImport({
   // rows set aside, rows hidden in Excel taken back (left out again on return), families chosen, references ignored.
   // Headers read at load and rows hidden in Excel are the file's.
   const holdsOwnWork = ownEdits.length > 0 || ownExclusions > 0 || rejectedWorkbookEdits.length > 0
-    || (baseRows !== null && fileHidden.size < workbookFileHiddenRows(baseRows).length)
+    || fileHidden.size < fileHiddenCount
     || supplyTypeChoices.size > 0 || Object.keys(supplyTypeRows).length > 0 || dismissed.size > 0;
 
   // The recap belongs to the page shown: hidden with it, it does not come back on return.
@@ -508,11 +510,10 @@ export function CostingWorkbookImport({
       exclusions?: { own: ReadonlySet<number>; hidden: ReadonlySet<number> }; onApply?: () => void;
     } = {},
   ) {
-    const mapped = applyWorkbookFileEdits(base, nextEdits);
-    const nextInspection = inspectCostingWorkbookColumns(mapped, { costingShape });
-    // The rows left out, against the header row of the corrected sheet.
-    const left = workbookExcludedRows(exclusions?.own ?? ownExcluded, exclusions?.hidden ?? fileHidden, nextInspection.headerRow);
-    const nextRows = excludeWorkbookRows(mapped, left.rows, nextInspection.headerRow);
+    // The rows left out, against the header row of the corrected sheet: the render of this change is given the same.
+    const { inspection: nextInspection, rows: nextRows } = workbookView(
+      base, nextEdits, costingShape, exclusions?.own ?? ownExcluded, exclusions?.hidden ?? fileHidden,
+    );
     const readable = nextInspection.missingRequired.length === 0;
     // A preview is drawn from the rows: once they lose a required column (a header mapping undone), the one on
     // screen can no longer be read against them, and the next answer is the format refusal. Otherwise it stays until
@@ -690,11 +691,10 @@ export function CostingWorkbookImport({
     undecidedRef.current = nextUndecided;
     setUndecided(nextUndecided);
     setEdits(nextEdits);
-    const mapped = applyWorkbookFileEdits(next.rows, nextEdits);
-    const nextHeaderRow = inspectCostingWorkbookColumns(mapped, { costingShape: costingShapeRef.current }).headerRow;
     // Every row the file hides is kept: whether it is a row of the import depends on the header row, which a
     // correction may move.
     const hidden: ReadonlySet<number> = new Set(workbookFileHiddenRows(next.rows));
+    const { rows: firstRows } = workbookView(next.rows, nextEdits, costingShapeRef.current, NO_ROWS, hidden);
     setOwnExcluded(NO_ROWS);
     setFileHidden(hidden);
     forgetSupplyTypes();
@@ -710,7 +710,7 @@ export function CostingWorkbookImport({
     setUnfinishedValidations([]);
     if (reapplied?.skipped.length) setRejectedWorkbookEdits((previous) => [...previous, ...reapplied.skipped]);
     setNotice(reapplied ? `${formatCount(kept.length)} ${plural(kept.length, "correction reprise", "corrections reprises")}, ${formatCount(reapplied.skipped.length)} écartées.` : null);
-    runPreview(mode, excludeWorkbookRows(mapped, workbookExcludedRows(NO_ROWS, hidden, nextHeaderRow).rows, nextHeaderRow), new Map(), {});
+    runPreview(mode, firstRows, new Map(), {});
   }
 
   /** A corrections file exported from this screen and filled by the office: each filled line corrects its cell. */

@@ -12,7 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   compareCostingWorkbookSupplierValues,
   type CostingWorkbookLayout,
-  readCostingWorkbookRows,
+  readCostingWorkbookRowsIncrementally,
   workbookReferenceKey,
   workbookSupplierNameKey,
   type CostingWorkbookPriceSourceKind,
@@ -691,7 +691,7 @@ export function SupplierReferenceReview({
   const [directory, setDirectory] = useState<Directory>(null);
   // The sheet's layout says how two article references are the same one, here as in the reader.
   const { sourceByCell, comparisons, layout } = useMemo(() => {
-    const { supplierReferenceOccurrences, layout } = readCostingWorkbookRows(rows);
+    const { supplierReferenceOccurrences, layout } = readCostingWorkbookRowsIncrementally(rows);
     return {
       sourceByCell: new Map(supplierReferenceOccurrences.map((source) => [decisionCellKey(source), source])),
       comparisons: compareCostingWorkbookSupplierValues(supplierReferenceOccurrences, layout),
