@@ -213,13 +213,15 @@ export async function prepareEstimate(c: Case) {
     const status = screen.getByTestId("estimate-page-toolbar-autosave-status");
     await expect(status).toHaveText(/^(Sauvegardé|À jour)$/);
     synchronization.observationStartedAt = new Date().toISOString();
-    const deadline = Date.now() + 3000;
+    // Three seconds without a bulk write are observed once per campaign, on the nominal scenario; every other
+    // scenario takes one sample of the same state.
+    const deadline = Date.now() + (c.scenario === c.fixture.scenarios.nominal ? 3000 : 0);
     do {
       const statusText = await browser.evaluate(() => document.querySelector('[data-testid="estimate-page-toolbar-autosave-status"]')?.textContent ?? "");
       const { version } = await readEstimate(browser, s.versionId);
       synchronization.samples.push({ observedAt: new Date().toISOString(), status: statusText, totals: [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents], updatedAt: version.updated_at });
       await recordEvidence(c.army, "s0-already-synchronized", synchronization);
-      await delay(1000);
+      if (Date.now() < deadline) await delay(1000);
     } while (Date.now() < deadline);
     synchronization.observationEndedAt = new Date().toISOString();
     await recordEvidence(c.army, "s0-already-synchronized", synchronization);

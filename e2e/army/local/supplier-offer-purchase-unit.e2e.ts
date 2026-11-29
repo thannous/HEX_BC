@@ -112,7 +112,7 @@ armyTest("PU02 a line of 282 ml is priced 87,48 €/ml from the bar and ordered 
       .toBeVisible({ timeout: 30_000 });
     await browser.keyboard.press("Enter");
     const priced = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.puPopover.id).selected_supplier_price_id === offers.p4Bar.id, army);
+      lineOf(snapshot, lines.puPopover.id).selected_supplier_price_id === offers.p4Bar.id, army, { flush: true });
     const line = lineOf(priced, lines.puPopover.id);
     expect({ unit: line.description, price: line.unit_price_ht_cents, product: line.product_id })
       .toEqual({ unit: "ml", price: 8748, product: products.p4.id });
@@ -148,7 +148,7 @@ armyTest("PU04 a converted offer serves both units, the comparison and purchase 
     await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(products.p4.designation);
     await screen.getByRole("dialog").getByText(products.p4.designation, { exact: true }).first().tap();
     const associated = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.puBarSheet.id).product_id === products.p4.id, army);
+      lineOf(snapshot, lines.puBarSheet.id).product_id === products.p4.id, army, { flush: true });
     const barLine = lineOf(associated, lines.puBarSheet.id);
     expect({ unit: barLine.description, quantity: barLine.quantity, price: barLine.unit_price_ht_cents, offer: barLine.selected_supplier_price_id })
       .toEqual({ unit: "barre", quantity: 94, price: 26245, offer: offers.p4Bar.id });

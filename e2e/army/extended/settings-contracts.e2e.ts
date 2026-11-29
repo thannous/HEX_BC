@@ -50,7 +50,7 @@ armyTest("SET02 a frozen read uses its captured coefficient without changing the
   await ui.browser.reload();
   await setLineCoreValues(ui, title, { quantity: "3", unitPriceHt: "10,00" });
   const baseline = await waitForAutoSave(ui, ids.versionId, (snapshot) => snapshot.items.some((item) =>
-    item.id === line.id && item.line_total_ht_cents === 3000), ui.army);
+    item.id === line.id && item.line_total_ht_cents === 3000), ui.army, { flush: true });
   const response = await apiRequest<{ ok: boolean; data: { version: Record<string, unknown>; items: Array<Record<string, unknown>> } }>(ui.browser, "GET", `/api/estimates/${ids.versionId}`);
   expect(response.status).toBe(200); expect(response.body.ok).toBe(true);
   const variant = structuredClone(response.body);

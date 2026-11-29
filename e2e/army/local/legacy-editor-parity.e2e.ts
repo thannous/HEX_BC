@@ -1,7 +1,8 @@
 import { expect, type Locator } from "e2e";
 
 import {
-  apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, saveLineEditsWithShortcut, waitForAutoSave,
+  apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, expectEditorSavedByShortcut, readEstimate, recordEvidence,
+  saveLineEditsWithShortcut, waitForAutoSave,
   type ArmyEstimate, type ArmyItem, type ArmyState, type OwnedEstimate,
 } from "../critical/fixtures";
 import { createBlankEstimateFixture } from "./blank-estimate-fixture";
@@ -73,16 +74,15 @@ async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstim
   const startedAt = Date.now();
   // A v2 structural response without totals deliberately leaves the footer
   // pending (useEstimateEditorSyncController: structural mutation observer).
-  // Its automatic save uses the same 60_000 ms debounce/max-wait as LEP03.
-  // Wait for that actual cadence without Ctrl+S, then require a consistent API
-  // snapshot and no remaining native leave warning. The test timeout is unchanged.
+  // Its automatic save has the 60_000 ms debounce that LEP03 waits for and proves; here the pending state is
+  // saved with Ctrl+S, then a consistent API snapshot and no remaining native leave warning are required.
   try {
-    await expect(status).toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 90_000 });
+    await expectEditorSavedByShortcut(ui);
     afterAck = await readEstimate(ui.browser, ids.versionId);
   } finally {
     await recordEvidence(army, `${label}-reload-ack`, {
       ...ids, badge: await status.textContent(), elapsedMs: Date.now() - startedAt,
-      trigger: "automatic save only; no ControlOrMeta+S", beforeAck, afterAck,
+      trigger: "ControlOrMeta+S while pending", beforeAck, afterAck,
     });
   }
   let nativeDialogs = 0;

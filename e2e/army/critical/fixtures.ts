@@ -383,11 +383,32 @@ export async function saveLineEditsWithShortcut(
   });
 }
 
+/**
+ * Saves the editor's pending edits as a member's Ctrl+S does, when the badge says some are waiting. For a journey
+ * whose subject is what gets saved: the 60 s automatic save itself is the subject of LEP03 and of
+ * estimate-integrity, which never call this.
+ */
+export async function saveEditorNowIfPending({ screen, browser }: Pick<Ui, "screen" | "browser">) {
+  const pending = await screen.getByTestId("estimate-page-toolbar-autosave-status").textContent() === "En attente";
+  if (pending) await browser.keyboard.press("ControlOrMeta+s");
+  return pending;
+}
+
+/** Waits for the editor's badge to acknowledge a save, saving with Ctrl+S while edits are waiting. */
+export async function expectEditorSavedByShortcut(ui: Pick<Ui, "screen" | "browser">, timeout = 90_000) {
+  await expect.poll(async () => {
+    await saveEditorNowIfPending(ui);
+    return ui.screen.getByTestId("estimate-page-toolbar-autosave-status").textContent();
+  }, { timeout, intervals: [500] }).toMatch(/^(À jour|Sauvegardé)$/);
+}
+
 export async function waitForAutoSave(
   { screen, browser }: Pick<Ui, "screen" | "browser">,
   versionId: string,
   predicate: (snapshot: ArmyEstimate) => boolean,
-  army?: ArmyState
+  army?: ArmyState,
+  // flush: save with Ctrl+S instead of sitting through the debounce, when the automatic save is not the subject.
+  { flush = false }: { flush?: boolean } = {}
 ): Promise<ArmyEstimate> {
   // The current editor deliberately debounces automatic saves for 60 seconds.
   const deadline = Date.now() + 90_000;
@@ -409,7 +430,8 @@ export async function waitForAutoSave(
   };
   let snapshot = await readDuringSave();
   while ((!snapshot || !predicate(snapshot)) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (flush) await saveEditorNowIfPending({ screen, browser });
+    await new Promise((resolve) => setTimeout(resolve, flush ? 500 : 1500));
     const current = await readDuringSave();
     if (current) snapshot = current;
   }

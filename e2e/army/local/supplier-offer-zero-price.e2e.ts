@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect } from "e2e";
 
 import {
-  apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, waitForAutoSave,
+  apiRequest, armyTest, expectEditorSavedByShortcut, ownEstimate, readEstimate, recordEvidence, saveEditorNowIfPending, waitForAutoSave,
   type ArmyEstimate, type ArmyItem, type ArmyState,
 } from "../critical/fixtures";
 
@@ -74,11 +74,13 @@ const priced = (item: ArmyItem) => ({
 // (fixed in 0bc35c46); OZ04 and V1PT01 (V1) and the critical P1 journey (V2) assert those totals
 // right after the write: docs/testing/version-totals-after-preselection.md.
 async function waitForPersisted(browser: Parameters<typeof apiRequest>[0], army: ArmyState, versionId: string,
-  label: string, predicate: (snapshot: ArmyEstimate) => boolean) {
+  label: string, predicate: (snapshot: ArmyEstimate) => boolean, flush?: Parameters<typeof saveEditorNowIfPending>[0]) {
   const deadline = Date.now() + 90_000;
   let snapshot = await readEstimate(browser, versionId);
   while (!predicate(snapshot) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    // With `flush`, an edit the editor holds is saved as Ctrl+S does, not after its 60 s debounce.
+    if (flush) await saveEditorNowIfPending(flush);
+    await new Promise((resolve) => setTimeout(resolve, flush ? 500 : 1500));
     snapshot = await readEstimate(browser, versionId);
   }
   await recordEvidence(army, `${label}-persisted`, { matched: predicate(snapshot), lines: snapshot.items.map(priced),
@@ -161,7 +163,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
       .toBeVisible({ timeout: 30_000 });
     await browser.keyboard.press("Enter");
     const suggested = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.popover.id).product_id === products.p1.id, army);
+      lineOf(snapshot, lines.popover.id).product_id === products.p1.id, army, { flush: true });
     expect(priced(lineOf(suggested, lines.popover.id))).toEqual({ title: products.p1.designation, unit: "ML", price: 1240,
       selected: offers.p1Priced.id, product: products.p1.id });
 
@@ -175,7 +177,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await expect(retain).toBeEnabled({ timeout: 30_000 });
     await retain.tap();
     const retained = await waitForPersisted(browser, army, estimate.versionId, "oz01-retained", (snapshot) =>
-      lineOf(snapshot, lines.linkedZero.id).selected_supplier_price_id === offers.p1Priced.id);
+      lineOf(snapshot, lines.linkedZero.id).selected_supplier_price_id === offers.p1Priced.id, { screen, browser });
     expect(priced(lineOf(retained, lines.linkedZero.id))).toMatchObject({ price: 1240, selected: offers.p1Priced.id });
 
     // Suggestion popover on a line in m2: an offer in ml is refused, with its reason, and nothing is written.
@@ -188,7 +190,9 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await browser.keyboard.press("Enter");
     await expect(screen.getByRole("listbox").first().getByText("Unité différente du devis", { exact: false }).first())
       .toBeVisible({ timeout: 10_000 });
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    // Whatever the refusal left in the editor is saved now: a wrong write would be in the line read below, where a
+    // fixed pause could not see an edit that the editor only saves a minute later.
+    await expectEditorSavedByShortcut({ screen, browser });
     const refused = await readEstimate(browser, estimate.versionId);
     expect(priced(lineOf(refused, lines.popoverSquare.id))).toMatchObject({ unit: "m2", price: 0, selected: null, product: null });
     await browser.keyboard.press("Escape");
@@ -204,7 +208,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await search.fill(products.p1.designation);
     await screen.getByRole("dialog").getByText(products.p1.designation, { exact: true }).first().tap();
     const associated = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.sheet.id).product_id === products.p1.id, army);
+      lineOf(snapshot, lines.sheet.id).product_id === products.p1.id, army, { flush: true });
     expect(priced(lineOf(associated, lines.sheet.id))).toEqual({ title: products.p1.designation, unit: "ml", price: 1240,
       selected: offers.p1Priced.id, product: products.p1.id });
     await recordEvidence(army, "oz01-lines", {
@@ -282,7 +286,7 @@ armyTest("OZ02 an offer at 0 € marked Inclus from the offer form is usable and
     await expect(sheet.getByText("Inclus", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     await sheet.getByText(products.p3.designation, { exact: true }).first().tap();
     const associated = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.sheetIncluded.id).product_id === products.p3.id, army);
+      lineOf(snapshot, lines.sheetIncluded.id).product_id === products.p3.id, army, { flush: true });
     expect(priced(lineOf(associated, lines.sheetIncluded.id))).toEqual({ title: products.p3.designation, unit: "ml", price: 0,
       selected: offers.p3Zero.id, product: products.p3.id });
 
