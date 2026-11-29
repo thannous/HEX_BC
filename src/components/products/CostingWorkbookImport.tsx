@@ -104,8 +104,11 @@ export type CostingWorkbookImportProps = {
   onImported: () => void | Promise<void>;
   /** An import of either kind was confirmed: the list of imports has a new entry. */
   onImportRecorded?: () => void;
-  /** The list of recent imports: above the file picker until a file is read, under the preview after. */
-  recentImports?: ReactNode;
+  /**
+   * The list of recent imports: short and above the file picker until a file is read (`first`), whole and under the
+   * page after (`last`).
+   */
+  recentImports?: (placement: "first" | "last") => ReactNode;
 };
 
 const ENDPOINT = "/api/catalogue/workbook-import";
@@ -1024,7 +1027,6 @@ export function CostingWorkbookImport({
   const statusLine = phase !== "idle" && phase !== "choosing-columns"
     ? (supplierMode && phase === "importing" ? "Enregistrement des références…" : PHASE_LABELS[phase])
     : null;
-  const recentImportsBlock = recentImports ? <div className="mt-6">{recentImports}</div> : null;
 
   return (
     <WorkbookAssistantProvider value={assistant}>
@@ -1042,7 +1044,7 @@ export function CostingWorkbookImport({
         ]}
       />
       {/* Before any file, the imports already made come first: the office may come back to one of them. */}
-      {!baseRows && recentImports ? <div className="mb-6">{recentImports}</div> : null}
+      {!baseRows && recentImports ? <div className="mb-6">{recentImports("first")}</div> : null}
       {canImport ? (
       <>
       <input
@@ -1329,7 +1331,6 @@ export function CostingWorkbookImport({
       ) : (
         <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.</Alert>
       )}
-      {baseRows ? recentImportsBlock : null}
       {canImport && rows && originalRows && inspection ? (
         <RowExclusions key={fileGeneration} rows={rows} originalRows={originalRows} inspection={inspection} visible={visible} disabled={isBusy || editorDirty}
           onApply={excludeRows} />
@@ -1392,6 +1393,8 @@ export function CostingWorkbookImport({
         </AlertDialogContent>
       </AlertDialog>
     </section>
+    {/* Out of the import's region once a file is read, as a page of its own below it. */}
+    {baseRows && recentImports ? <div className="mt-6">{recentImports("last")}</div> : null}
     </WorkbookAssistantProvider>
   );
 }

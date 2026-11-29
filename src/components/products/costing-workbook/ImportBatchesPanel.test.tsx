@@ -195,6 +195,19 @@ describe("ImportBatchesPanel", () => {
     expect(list.getAllByRole("listitem")[3]).toHaveTextContent("classeur-ancien.xlsx");
   });
 
+  it("shows the first imports only above the file picker, and the others on request (lot 4b)", async () => {
+    const user = userEvent.setup();
+    olderPage = { items: [batch({ id: OLDER, source_name: "classeur-ancien.xlsx" })], next_cursor: null };
+    render(<ImportBatchesPanel refreshKey={0} draftsHref="/dashboard/products?catalogue_status=draft" onChanged={vi.fn()} shown={2} />);
+    const list = within(await screen.findByRole("list", { name: "Imports récents" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Afficher les imports plus anciens" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Afficher 1 autre import" }));
+    expect(list.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Afficher les imports plus anciens" })).toBeVisible();
+  });
+
   it("reads the list again after an import, and shows nothing without imports (4)", async () => {
     batches = [];
     const { rerender, container } = renderPanel(0);

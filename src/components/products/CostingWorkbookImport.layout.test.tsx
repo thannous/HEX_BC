@@ -81,7 +81,7 @@ function renderImport(dock?: Partial<React.ContextType<typeof AssistantDockConte
       {/* A plain link stands for any link of the shell: the guard reads the click itself, before Next's Link. */}
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <nav><a href="/dashboard/suppliers">Fournisseurs</a></nav>
-      <CostingWorkbookImport {...props} recentImports={<section aria-label="Imports récents">Liste des imports</section>} />
+      <CostingWorkbookImport {...props} recentImports={(placement) => <section aria-label="Imports récents">{`Liste des imports (${placement})`}</section>} />
     </>
   );
   return render(dock ? <AssistantDockContext.Provider value={{
@@ -155,8 +155,12 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     const before = (first: HTMLElement, second: HTMLElement) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(before(screen.getByRole("region", { name: "Imports récents" }), screen.getByRole("button", { name: "Choisir un fichier Excel" }))).toBe(true);
+    expect(screen.getByRole("region", { name: "Imports récents" })).toHaveTextContent("Liste des imports (first)");
     const table = await preview(user);
     expect(before(table.getByRole("table", { name: "Articles proposés en brouillon" }), screen.getByRole("region", { name: "Imports récents" }))).toBe(true);
+    // Short above the picker, whole and outside the import's region once a file is read.
+    expect(screen.getByRole("region", { name: "Imports récents" })).toHaveTextContent("Liste des imports (last)");
+    expect(within(importPage()).queryByRole("region", { name: "Imports récents" })).not.toBeInTheDocument();
   });
 
   it("lists each excluded row, takes one back at a time, leaves one out by hand, and keeps every count true (1, 2)", async () => {

@@ -40,7 +40,10 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
       visible={visible}
       onImported={clearCataloguePages}
       onImportRecorded={() => setImports((count) => count + 1)}
-      recentImports={<ImportBatchesPanel refreshKey={imports} draftsHref={draftsHref} onChanged={clearCataloguePages} />}
+      recentImports={(placement) => (
+        <ImportBatchesPanel refreshKey={imports} draftsHref={draftsHref} onChanged={clearCataloguePages}
+          shown={placement === "first" ? 3 : undefined} />
+      )}
     />
   );
 }

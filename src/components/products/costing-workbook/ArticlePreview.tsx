@@ -116,6 +116,8 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
   );
 }
 
+const ONE_LINE = "whitespace-nowrap";
+
 /** « les 3 articles affichés », or « 2 des 3 articles affichés » when some shown are not selected. */
 function shownArticles(selected: number, shown: number) {
   if (selected < shown) return `${formatCount(selected)} des ${formatCount(shown)} articles affichés`;
@@ -545,15 +547,16 @@ export function ArticlePreview({
                       {proposed.slice(start, start + pageLength).map(({ row, article, findings }) => {
                         const type = typeOfArticle(article);
                         const cells: Record<WorkbookStandardColumnId, ReactNode> = {
-                          reference: <EditableValue cell row={row} column={column("ID")} mono display={article.reference} />,
+                          // The short cells keep one line, as in a sheet: ten rows fit under the pinned block.
+                          reference: <EditableValue cell row={row} column={column("ID")} mono className={ONE_LINE} display={article.reference} />,
                           designation: <EditableValue cell row={row} column={column("Caractéristique")} display={article.designation} />,
                           material: <EditableValue cell row={row} column={column("Matériau")} />,
-                          unit: <EditableValue cell row={row} column={column("Unité")} display={article.unit} />,
-                          price: <EditableValue cell row={row} column={column("PR. FO")}
+                          unit: <EditableValue cell row={row} column={column("Unité")} className={ONE_LINE} display={article.unit} />,
+                          price: <EditableValue cell row={row} column={column("PR. FO")} className={ONE_LINE}
                             display={article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)} />,
-                          supplyType: type ? type.name : <span className="text-warning">À choisir</span>,
+                          supplyType: <span className={`${ONE_LINE} ${type ? "" : "text-warning"}`}>{type ? type.name : "À choisir"}</span>,
                           findings: findings.length > 0 ? (
-                            <span className="flex flex-wrap gap-1">
+                            <span className="flex flex-nowrap gap-1 whitespace-nowrap">
                               {findings.map((finding) => (
                                 <Badge key={finding} variant="warning" size="sm" title={ARTICLE_FINDINGS[finding].label}>
                                   {ARTICLE_FINDINGS[finding].short}
