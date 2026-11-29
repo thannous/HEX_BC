@@ -167,8 +167,8 @@ jobs:
   # each shard downloads it and serves it only when the runner proves it is the
   # build of its checkout for its stack; the development job runs next dev and
   # builds nothing. When this job fails, the shards build as before; it never
-  # fails a shard. Restore only: e2e-army-critical.yml saves the Next build
-  # cache on a push to main.
+  # fails a shard. On a push to main it also saves the Next build cache that
+  # every Army workflow restores.
   army-full-build:
     name: army-full-build
     runs-on: ubuntu-24.04
@@ -280,6 +280,13 @@ jobs:
         id: published
         if: steps.build.outcome == 'success'
         run: echo "built=true" >> "$GITHUB_OUTPUT"
+      # Only a push to main saves the cache, from the one job that builds on every such push.
+      - name: Save the Army Next build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/tester-army/next/cache
+          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
       - name: Warn that the shards build the application themselves
         if: failure()
         run: echo "::warning title=Army build failed::No production build was published for this run; each shard builds its application itself (slower, not red)."
@@ -293,9 +300,11 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      # The account runs 20 jobs at once: a push campaign takes two of them,
-      # besides its development job.
-      max-parallel: ${{ github.event_name == 'push' && 2 || 20 }}
+      # The account runs 20 jobs at once. A push campaign runs its six shards
+      # together, with its development job: the critical suite no longer follows
+      # a push, so the campaigns of a push take fewer jobs than before
+      # (docs/testing/tester-army-ci.md, "Campagnes de main après un push").
+      max-parallel: ${{ github.event_name == 'push' && 6 || 20 }}
       matrix:
         include: ${{ fromJSON(needs.army-full-plan.outputs.shards) }}
     env:

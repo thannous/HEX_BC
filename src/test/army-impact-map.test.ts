@@ -904,14 +904,19 @@ describe("TesterArmy critical workflow wiring", () => {
       expect(count, file).toBe(file === "e2e-army-critical.yml" ? 1 : 0);
     }
 
-    // Only a push to main saves the Next build cache, from army-build, which builds once for every shard.
-    const saves = steps(workflow).filter((step) => /uses: actions\/cache\/save@/u.test(step));
-    expect(saves.map((save) => save.trimStart().split("\n")[0])).toEqual(["Save the Army Next build cache"]);
-    expect(saves[0]).toMatch(/if: .*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.need\.outputs\.build == 'true'/u);
-    // army-build's last step: its text runs on into the next job's header.
-    expect(steps(jobs["army-build"]).filter((step) => step.trimStart().startsWith("Save the Army Next build cache"))).toHaveLength(1);
-    expect(shard).not.toContain("Save the Army Next build cache");
+    // The critical workflow no longer follows a push to main: it restores the Next build cache and never saves it.
+    // The one save is the full campaign's build job, on a push to main, once the build succeeded.
+    expect(workflow).not.toMatch(/uses: actions\/cache\/save@/u);
     expect(workflow).not.toMatch(/uses: actions\/cache@/u);
+    const full = read(".github/workflows/e2e-army-full.yml");
+    const saves = steps(full).filter((step) => /uses: actions\/cache\/save@/u.test(step));
+    expect(saves.map((save) => save.trimStart().split("\n")[0])).toEqual(["Save the Army Next build cache"]);
+    expect(saves[0]).toMatch(/if: .*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.build\.outcome == 'success'/u);
+    expect(steps(jobBlocks(full)["army-full-build"]).filter((step) => step.trimStart().startsWith("Save the Army Next build cache"))).toHaveLength(1);
+    expect(full).not.toMatch(/uses: actions\/cache@/u);
+    for (const file of fs.readdirSync(path.join(root, ".github/workflows"))) {
+      if (file !== "e2e-army-full.yml") expect(read(`.github/workflows/${file}`), file).not.toContain("Save the Army Next build cache");
+    }
   });
 
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {

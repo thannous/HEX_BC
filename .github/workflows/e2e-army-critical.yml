@@ -9,10 +9,9 @@ name: TesterArmy Critical
 # Impact selection (docs/testing/tester-army-ci.md, "Sélection par impact"):
 # a pull request runs only the critical journeys its files reach, recorded as
 # scope "filtered-critical"; shared or unknown paths run the full suite, a
-# docs-only change runs none. A push to main runs the full suite, one at a
-# time (see the push trigger), unless it is docs-only, which starts no run;
-# workflow_dispatch and the "army-full" label always run it. The nightly full
-# suite (critical journeys included) is e2e-army-full.yml.
+# docs-only change runs none. workflow_dispatch and the "army-full" label
+# always run the full suite. After a push to main, and every night, the
+# critical journeys run in the full campaign (e2e-army-full.yml).
 #
 # Parallel jobs (docs/testing/tester-army-ci.md, "Jobs parallèles"): the
 # army-select job decides once. The selected critical journeys (the whole
@@ -41,17 +40,9 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-  # Every push to main that is not documentation only, in one concurrency group
-  # that cancels nothing, as the full and calc-v3 campaigns
-  # (docs/testing/tester-army-ci.md, "Campagnes de main après un push"): one
-  # suite runs, the newest waits and replaces an older waiting one, whose
-  # commits its own full suite contains. A documentation push, which selected
-  # no journey, starts none, so it never replaces a waiting suite.
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+  # No push trigger: the full campaign that follows every push to main
+  # (e2e-army-full.yml) runs every critical journey on the same commit
+  # (docs/testing/tester-army-ci.md, "Campagnes de main après un push").
 
 permissions:
   contents: read
@@ -374,13 +365,6 @@ jobs:
         id: published
         if: steps.build.outcome == 'success'
         run: echo "built=true" >> "$GITHUB_OUTPUT"
-      # Only a push to main saves the cache, from the one job that builds.
-      - name: Save the Army Next build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.need.outputs.build == 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
       - name: Warn that the shards build the application themselves
         if: failure()
         run: echo "::warning title=Army build failed::No production build was published for this run; each shard builds its application itself (slower, not red)."
@@ -498,7 +482,7 @@ jobs:
       # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
       # the build fingerprint of build-local.mjs): the latest one main saved,
       # restored even beside a downloaded build, so that a shard whose runner
-      # refuses it builds warm. army-build saves it on a push to main.
+      # refuses it builds warm. the full campaign saves it on a push to main.
       - name: Restore the Army Next build cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -697,7 +681,7 @@ jobs:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
       # Restore only, even beside a downloaded build (a refused one builds warm):
-      # army-build saves it on a push to main.
+      # the full campaign saves it on a push to main.
       - name: Restore the Army Next build cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

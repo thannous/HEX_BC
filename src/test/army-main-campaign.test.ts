@@ -5,7 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ALERT_WORKFLOWS } from "../../scripts/tester-army/nightly-alert";
-import { loadImpactMap, matchesAny } from "../../scripts/tester-army/select-journeys";
+import { criticalSelection, FULL_SELECTION } from "../../scripts/tester-army/journey-selections.mjs";
+import { listRepositoryFiles, loadImpactMap, matchesAny } from "../../scripts/tester-army/select-journeys";
 
 const root = process.cwd();
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
@@ -43,12 +44,11 @@ function pushPathsIgnored(workflow: string): string[] {
 
 const event = (event_name: string, ref = "refs/heads/main", run_id = 1): Github => ({ event_name, ref, run_id });
 
-// The Critical run of a push to main leaves out the takeoff, extended and development journeys
-// and the calc-v3 phases. The full and calc-v3 campaigns follow the push on main, but the account
-// runs 20 jobs at once and a busy day brings more than twenty pushes: they must stay one at a
-// time, few jobs wide, and never be started or superseded by a push of documentation only.
-// The Critical run of a push shares the queue rule: a merge train otherwise leaves one whole
-// critical suite waiting per merged pull request, ahead of the checks of the pull requests.
+// The full and calc-v3 campaigns follow each push on main. The account runs 20 jobs at once and a busy
+// day brings more than twenty pushes: they must stay one at a time and never be started or superseded
+// by a push of documentation only. The critical suite does not follow a push: the full campaign of the
+// same commit runs every critical journey (398 of 398 on run 46258570870, 29/11/2026), so a second
+// run of them only took seven jobs from the pull requests.
 describe("full and calc-v3 campaigns of main after a push", () => {
   const shards = JSON.parse(read("scripts/tester-army/army-shards.json")) as { suites: { full: { maxShards: number } }; calcV3: { maxGroups: number } };
   const campaigns = [
@@ -63,7 +63,19 @@ describe("full and calc-v3 campaigns of main after a push", () => {
   });
 
   // rls-matrix follows the same pushes as the Army workflows whose database checks it runs (each push run on its own).
-  for (const file of [...campaigns.map((campaign) => campaign.file), ".github/workflows/e2e-army-critical.yml", ".github/workflows/e2e-rls-matrix.yml"]) {
+  it("runs the critical suite on pull requests and on demand only, its journeys being in the full campaign of a push", () => {
+    const critical = read(".github/workflows/e2e-army-critical.yml");
+    const triggers = /^on:\n((?: {2,}.*\n|\n)+)/mu.exec(critical)?.[1] ?? "";
+    expect(triggers.split("\n").filter((line) => /^ {2}\w+:/u.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:", "pull_request:"]);
+    // What the full campaign selects contains what the critical suite selects on its owned stack.
+    const journeys = listRepositoryFiles(root).filter((file) => file.endsWith(".e2e.ts"));
+    const selected = (globs: readonly string[]) => journeys.filter((file) => matchesAny(file, globs));
+    const criticalFiles = selected(criticalSelection(undefined, true));
+    expect(criticalFiles.length).toBeGreaterThan(40);
+    expect(criticalFiles.filter((file) => !selected(FULL_SELECTION).includes(file))).toEqual([]);
+  });
+
+  for (const file of [...campaigns.map((campaign) => campaign.file), ".github/workflows/e2e-rls-matrix.yml"]) {
     const workflow = read(file);
 
     it(`${file} follows a push to main unless it changes documentation only`, () => {
@@ -83,8 +95,7 @@ describe("full and calc-v3 campaigns of main after a push", () => {
     });
   }
 
-  // The Critical run of a push plays the whole critical suite: it queues as the campaigns do, at its own width.
-  for (const file of [...campaigns.map((campaign) => campaign.file), ".github/workflows/e2e-army-critical.yml"]) {
+  for (const file of campaigns.map((campaign) => campaign.file)) {
     const workflow = read(file);
 
     it(`${file} runs one push campaign at a time and never cancels a running one`, () => {
@@ -110,9 +121,11 @@ describe("full and calc-v3 campaigns of main after a push", () => {
   for (const { file, job, widest } of campaigns) {
     const workflow = read(file);
 
-    it(`${file} runs a push campaign two journey jobs wide and the others at full width`, () => {
+    // The full campaign of a push runs its shards together: it carries the critical journeys of that push, whose
+    // verdict must not wait for three waves. calc-v3 stays two groups wide.
+    it(`${file} bounds the width of a push campaign and runs the others at full width`, () => {
       const width = (github: Github) => Number(evaluate(valueOf(workflow, job, "max-parallel"), github));
-      expect(width(event("push"))).toBe(2);
+      expect(width(event("push"))).toBe(file.endsWith("e2e-army-full.yml") ? widest : 2);
       // Elsewhere every planned job may run at once, as before the limit existed.
       for (const name of ["schedule", "workflow_dispatch", "pull_request"]) expect(width(event(name)), name).toBeGreaterThanOrEqual(widest);
       // A red job never cancels the others of the campaign.
