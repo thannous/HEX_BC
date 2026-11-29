@@ -277,44 +277,44 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
 
   it("lets the office point a renamed required column to its header (3)", async () => {
     const user = userEvent.setup();
-    const renamed = [["Réf", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)];
+    const renamed = [["N° pièce", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)];
     answers.articles = () => (previews().length === 1
       ? respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : ID manquantes." } })
       : respond(200, { ok: true, data: articleReport() }));
     renderImport();
     await user.upload(fileInput(), costingWorkbook(renamed));
 
-    expect(await screen.findByText(/ID manquantes\./)).toBeVisible();
+    expect(await screen.findByText(/Aucune colonne de référence n’a été reconnue dans l’onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
     const missing = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
     expect(missing.getByText("obligatoire")).toBeVisible();
-    await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme ID"), "A · Réf");
+    await user.selectOptions(missing.getByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
     await showWorkbookPreview(user);
 
     await waitFor(() => expect(previews()).toHaveLength(2));
     expect(previews()[1].body?.rows?.[0]?.[0]).toBe("ID");
     expect(await screen.findByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
     await user.click(within(screen.getByRole("region", { name: "Corrections appliquées à l’aperçu" })).getByRole("button", { name: "Voir" }));
-    expect(screen.getByRole("list", { name: "Corrections" })).toHaveTextContent("A1 : Réf → ID");
+    expect(screen.getByRole("list", { name: "Corrections" })).toHaveTextContent("A1 : N° pièce → ID");
   });
 
   it("drops the preview it can no longer read when the mapping of a required column is undone", async () => {
     const user = userEvent.setup();
-    const renamed = [["Réf", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)];
+    const renamed = [["N° pièce", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)];
     const refusal = "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : ID manquantes.";
     answers.articles = () => (previews().length === 2
       ? respond(200, { ok: true, data: articleReport() })
       : respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: refusal } }));
     renderImport();
     await user.upload(fileInput(), costingWorkbook(renamed));
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · Réf");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
     await showWorkbookPreview(user);
     expect(await screen.findByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
 
     const journal = screen.getByRole("region", { name: "Corrections appliquées à l’aperçu" });
     await user.click(within(journal).getByRole("button", { name: "Tout annuler" }));
     await waitFor(() => expect(previews()).toHaveLength(3));
-    expect(previews()[2].body?.rows?.[0]?.[0]).toBe("Réf");
-    expect(await screen.findByText(/ID manquantes\./)).toBeVisible();
+    expect(previews()[2].body?.rows?.[0]?.[0]).toBe("N° pièce");
+    expect(await screen.findByText(/Aucune colonne de référence n’a été reconnue dans l’onglet « All_data »\. Indiquez-la dans « Colonnes du classeur »\./)).toBeVisible();
     expect(screen.queryByRole("table", { name: "Articles proposés en brouillon" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("En-tête du classeur à lire comme ID")).toBeVisible();
   });
@@ -324,10 +324,10 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     answers.articles = () => previews().length === 1
       ? respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "ID manquant" } })
       : respond(200, { ok: true, data: articleReport() });
-    const rows = SHEET_ROWS.map((row, index) => index === 0 ? ["Réf", ...row.slice(1)] : index === 1 ? [42, ...row.slice(1)] : row);
+    const rows = SHEET_ROWS.map((row, index) => index === 0 ? ["N° pièce", ...row.slice(1)] : index === 1 ? [42, ...row.slice(1)] : row);
     renderImport();
     await user.upload(fileInput(), xlsxFile("classeur.xlsx", { All_data: rows }, { A2: "000000" }));
-    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · Réf");
+    await user.selectOptions(await screen.findByLabelText("En-tête du classeur à lire comme ID"), "A · N° pièce");
     await showWorkbookPreview(user);
     await confirmImport(user, "Importer 2 articles en brouillon");
     await waitFor(() => expect(previews()).toHaveLength(3));
@@ -340,11 +340,11 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
       ? respond(422, { ok: false, error: { code: "COSTING_WORKBOOK_FORMAT", message: "ID manquant" } })
       : respond(200, { ok: true, data: articleReport() });
     renderImport();
-    await user.upload(fileInput(), costingWorkbook([["Réf", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)]));
+    await user.upload(fileInput(), costingWorkbook([["N° pièce", ...HEADERS.slice(1)], ...SHEET_ROWS.slice(1)]));
     await screen.findByLabelText("En-tête du classeur à lire comme ID");
     await user.upload(screen.getByLabelText("Fichier de corrections"), xlsxFile("en-tete.xlsx", { Corrections: [
       ["Cellule à vérifier", "Valeur d’origine", "Correction à renseigner", "Colonne", "Article", "Ligne d’en-tête"],
-      ["A1", "Réf", "ID", "Réf", "", "Oui"],
+      ["A1", "N° pièce", "ID", "N° pièce", "", "Oui"],
     ] }));
     expect(await screen.findByRole("dialog", { name: "Colonnes à afficher" })).toBeVisible();
     expect(previews()).toHaveLength(1);
@@ -526,7 +526,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await showWorkbookPreview(user);
     await screen.findByRole("table", { name: "Articles proposés en brouillon" });
     await user.upload(fileInput(), xlsxFile("corrections.xlsx", { Corrections: [["Cellule à vérifier"]] }));
-    await screen.findByText(/Ce classeur n’a pas d’onglet/);
+    await screen.findByText("Ce fichier est un fichier de corrections, pas un classeur d’articles.");
     expect(screen.getByRole("table", { name: "Articles proposés en brouillon" })).toBeVisible();
   });
 

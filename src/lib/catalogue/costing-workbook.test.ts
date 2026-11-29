@@ -118,7 +118,7 @@ describe("readCostingWorkbookRows", () => {
   it("refuses in words a sheet that is not the costing workbook's, and finds moved columns (2)", () => {
     expect(() => readCostingWorkbookRows([["Référence", "Désignation", "Prix"], ["A", "B", 1]])).toThrow(CostingWorkbookFormatError);
     expect(() => readCostingWorkbookRows([["Référence", "Désignation", "Prix"]])).toThrow(
-      "Ce fichier n’a pas les colonnes du classeur de chiffrage (onglet « All_data ») : ID, Caractéristique, Matériau, Type_ligne manquantes.",
+      "Aucune colonne de référence (« ID ») ni de désignation (« Caractéristique ») n’a été reconnue dans les lignes envoyées.",
     );
     const moved = [...HEADERS].reverse();
     const values = article({ "ID": "Tub.X4so.20", "Matériau": "Inox 304L soudé", "Dimension": "DN20", "Caractéristique": "Tube" });
@@ -282,7 +282,7 @@ describe("readCostingWorkbookRows", () => {
 
     // A sheet of another shape: nothing is refused here, the row with the most labels is the header row.
     const other = inspectCostingWorkbookColumns([["Tarif 2025"], ["Réf", "Désignation", "Matériau", "Prix"], ["A", "B", "C", 1]]);
-    expect(other).toMatchObject({ headerRow: 2, missingRequired: ["ID", "Caractéristique", "Type_ligne"] });
+    expect(other).toMatchObject({ headerRow: 2, missingRequired: ["ID", "Caractéristique"] });
     expect(other.unrecognised).toEqual([{ index: 0, text: "Réf" }, { index: 1, text: "Désignation" }, { index: 3, text: "Prix" }]);
     expect(inspectCostingWorkbookColumns([])).toMatchObject({ headerRow: null, found: [], unrecognised: [] });
   });

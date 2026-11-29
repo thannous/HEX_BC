@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
+  COSTING_WORKBOOK_COLUMN_LABELS,
   inspectCostingWorkbookColumns,
   readCostingWorkbookRows,
   type CostingWorkbookArticle,
@@ -74,6 +75,10 @@ export const SUPPLY_KIND_LABELS: Record<CostingWorkbookSupplyKind, string> = {
 };
 
 type ProposedArticle = { row: number; article: CostingWorkbookArticle; findings: ArticleFinding[] };
+
+/** A group of drafts by what the sheet says of their family: its family, else the kind the reader proposes, else nothing. */
+const familyLabel = (family: string | null, kind: CostingWorkbookSupplyKind | null | undefined) =>
+  family ?? (kind ? SUPPLY_KIND_LABELS[kind] : "Sans famille dans le fichier");
 
 /**
  * What the preview knows beyond the server's counts, for the recap shown before the import: the proposed drafts
@@ -186,7 +191,7 @@ export function ArticlePreview({
   const typeByCode = new Map(companyTypes.map((type) => [type.code, type]));
   const typeOfArticle = ({ row, family_code: family, supply_type_code: kind }: CostingWorkbookArticle) => {
     const chosen = supplyTypeRows[row] ?? supplyTypeChoices.get(family ?? "");
-    return (chosen ? typeById.get(chosen) : undefined) ?? typeByCode.get(kind);
+    return (chosen ? typeById.get(chosen) : undefined) ?? (kind ? typeByCode.get(kind) : undefined);
   };
 
   const proposedAll: ProposedArticle[] = (report.proposed_articles ?? []).flatMap((proposal) => {
@@ -196,11 +201,12 @@ export function ArticlePreview({
       typeChosen: Boolean(supplyTypeRows[article.row] ?? supplyTypeChoices.get(article.family_code ?? "")),
       referenceRepeated: read.repeatedRows.has(article.row),
       possibleDuplicate: knownDuplicateRows.has(article.row),
+      materialExpected: columnOf.has("Matériau"),
     });
     return [{ row: proposal.row, article, findings }];
   });
 
-  const familyGroups = new Map<string, { family: string | null; kinds: Set<CostingWorkbookSupplyKind>; rows: number[]; ready: number }>();
+  const familyGroups = new Map<string, { family: string | null; kinds: Set<CostingWorkbookSupplyKind | null>; rows: number[]; ready: number }>();
   for (const { row, findings, article: { family_code: family, supply_type_code: kind } } of proposedAll) {
     const key = family ? `family:${family}` : `kind:${kind}`;
     const group = familyGroups.get(key) ?? { family, kinds: new Set(), rows: [], ready: 0 };
@@ -219,6 +225,8 @@ export function ArticlePreview({
     ? { ...duplicateSearch, found: duplicateSearch.found.filter(({ row, article }) => proposedRows.get(row) === article) } : null;
 
   const columnWarnings = missingColumnWarnings(inspection);
+  // A list's columns in plain words, the costing workbook's by their headers, as in « Colonnes du classeur ».
+  const columnName = (name: CostingWorkbookColumn) => (inspection.layout === "costing" ? name : COSTING_WORKBOOK_COLUMN_LABELS[name]);
   const differences = (report.catalogue_differences ?? []).flatMap((difference) => {
     const article = articleByRow.get(difference.row);
     return article ? [{ ...difference, article }] : [];
@@ -354,8 +362,8 @@ export function ArticlePreview({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
               {columnWarnings.length === 1
-                ? `Colonne « ${columnWarnings[0].column} » introuvable : ${columnWarnings[0].effect}.`
-                : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => name).join(", ")}) : l’import en tiendrait compte.`}
+                ? `Colonne « ${columnName(columnWarnings[0].column)} » introuvable : ${columnWarnings[0].effect}.`
+                : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l’import en tiendrait compte.`}
             </span>
             <Button variant="outline" size="sm" onClick={() => onReviewChange({ ...review, page: 0, view: "columns" })}>
               Voir les colonnes
@@ -402,16 +410,16 @@ export function ArticlePreview({
               <>
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="grid max-w-full gap-1 text-xs font-medium">
-                    Code famille du classeur
+                    {inspection.layout === "costing" ? "Code famille du classeur" : "Famille du fichier"}
                     <NativeSelect size="sm" value={family} onChange={(event) => {
                       setFamily(event.currentTarget.value);
                       filterBy(undefined);
                     }}>
-                      <option value="">Tous les codes</option>
+                      <option value="">{inspection.layout === "costing" ? "Tous les codes" : "Toutes les familles"}</option>
                       {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
                       {families.map(([key, group]) => (
                         <option key={key} value={key}>
-                          {`${group.family ?? SUPPLY_KIND_LABELS[[...group.kinds][0]]} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
+                          {`${familyLabel(group.family, [...group.kinds][0])} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
                         </option>
                       ))}
                     </NativeSelect>
@@ -608,7 +616,7 @@ export function ArticlePreview({
               <table aria-label="Familles proposées" className="w-full min-w-120 text-left text-sm">
                 <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
                   <tr className="[&>th]:px-3 [&>th]:py-2.5">
-                    <th scope="col">Code famille lu dans le classeur</th>
+                    <th scope="col">{inspection.layout === "costing" ? "Code famille lu dans le classeur" : "Famille lue dans le fichier"}</th>
                     <th scope="col" className="text-right">Brouillons</th>
                     <th scope="col">Famille de l’entreprise</th>
                   </tr>
@@ -616,7 +624,7 @@ export function ArticlePreview({
                 <tbody className="divide-y divide-border">
                   {families.map(([key, { family, kinds, rows: familyRows }], index) => {
                     const [kind] = kinds;
-                    const own = kinds.size === 1 ? typeByCode.get(kind) : undefined;
+                    const own = kinds.size === 1 && kind ? typeByCode.get(kind) : undefined;
                     const selectId = `${supplyTypeSelectId}-${index}`;
                     const assigned = supplyTypeRows[familyRows[0]];
                     const groupChoice = familyRows.every((row) => supplyTypeRows[row] === assigned) ? assigned : undefined;
@@ -627,7 +635,7 @@ export function ArticlePreview({
                     }
                     return (
                       <tr key={key} className="align-middle [&>td]:px-3 [&>td]:py-2">
-                        <td><label htmlFor={selectId}>{family ?? SUPPLY_KIND_LABELS[kind]}</label></td>
+                        <td><label htmlFor={selectId}>{familyLabel(family, kind)}</label></td>
                         <td className="text-right tabular-nums">{formatCount(familyRows.length)}</td>
                         <td>
                           <NativeSelect

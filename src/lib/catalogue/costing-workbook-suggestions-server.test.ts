@@ -510,7 +510,8 @@ describe("columns", () => {
     // Two headers that are both a synonym of « Dimension ».
     header(3, "DN", ["20", "25"]),
     header(4, "Diamètre", ["26,9"]),
-    header(9, "Catégorie", ["I4L", "ROB", "CAL"]),
+    // Not a usual name of the family column (« Catégorie » is one): left to the arbiter.
+    header(9, "Classe", ["I4L", "ROB", "CAL"]),
     header(27, "Note prix", ["8", "6"]),
     header(30, "   "),
   ];
@@ -535,6 +536,25 @@ describe("columns", () => {
     expect(askChoiceQuestions).not.toHaveBeenCalled();
     // The member's rights, and nothing of the catalogue.
     expect(fake.reads).toEqual(["tenant_memberships"]);
+  });
+
+  it("proposes the headers the reader takes at load, from the same list of names", async () => {
+    seed();
+
+    const result = await suggest({
+      task: "columns", missing: ["PR. FO", "Type FO", "F1_ref", "Caractéristique"],
+      headers: [header(3, "P.U. H.T."), header(4, "Catégorie"), header(5, "Réf. fournisseur"), header(6, "Intitulé")],
+    });
+    expect(result.items).toEqual([
+      { column: "PR. FO", suggestion: { index: 3, confidence: 0.9, source: "match" } },
+      { column: "Type FO", suggestion: { index: 4, confidence: 0.9, source: "match" } },
+      { column: "F1_ref", suggestion: { index: 5, confidence: 0.9, source: "match" } },
+      { column: "Caractéristique", suggestion: { index: 6, confidence: 0.9, source: "match" } },
+    ]);
+
+    // « Type » could be the row type or the family: with both missing it goes to neither.
+    const ambiguous = await suggest({ task: "columns", missing: ["Type FO", "Type_ligne"], headers: [header(7, "Type")] });
+    expect(ambiguous.items).toEqual([{ column: "Type FO", suggestion: null }, { column: "Type_ligne", suggestion: null }]);
   });
 
   it("prefers the column's own name to a synonym", async () => {
@@ -568,7 +588,7 @@ describe("columns", () => {
     expect(call.questions[0].choices.map((choice) => choice.description)).toEqual([
       "colonne D : « DN » ; premières valeurs : « 20 », « 25 »",
       "colonne E : « Diamètre » ; premières valeurs : « 26,9 »",
-      "colonne J : « Catégorie » ; premières valeurs : « I4L », « ROB », « CAL »",
+      "colonne J : « Classe » ; premières valeurs : « I4L », « ROB », « CAL »",
       "colonne AB : « Note prix » ; premières valeurs : « 8 », « 6 »",
       "Aucun de ces en-têtes ne porte cette information.",
     ]);

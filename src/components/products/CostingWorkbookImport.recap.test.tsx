@@ -295,7 +295,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     role.current = tenantRole;
     renderImport();
 
-    expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer le classeur de chiffrage.")).toBeVisible();
+    expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.")).toBeVisible();
     // The invitation to choose a file is not said to whom the import is refused.
     expect(within(importPage()).queryByText(/^Choisissez votre classeur d’articles/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();

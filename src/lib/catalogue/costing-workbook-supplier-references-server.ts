@@ -59,7 +59,7 @@ function groupBy<T>(entries: readonly T[], keyOf: (entry: T) => string): Map<str
 /** Records named to the office when several share an identifier or a name: enough to tell them apart. */
 const MAX_CANDIDATES = 20;
 
-async function planReferences(context: AuthenticatedTenantContext, { articles: readArticles, supplierReferenceOccurrences: occurrences }: CostingWorkbookReadResult) {
+async function planReferences(context: AuthenticatedTenantContext, { articles: readArticles, supplierReferenceOccurrences: occurrences, layout }: CostingWorkbookReadResult) {
   const { supabase, tenantId, tenantRole, userId } = context;
   const [products, suppliers, aliases, engineersCanEditShared] = await Promise.all([
     // Archived articles too: the draft import skips their reference, so it is not one « to create ».
@@ -78,7 +78,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
   const access = buildCatalogueAccess({ userId, role: tenantRole, engineersCanEditShared });
   // An article answers to its reference and to the code it was imported under: the same lookup as the draft
   // import's, so an article renamed since is neither « to create » nor lost.
-  const coded = (products.data ?? []).flatMap((product) => workbookCodesOfProduct(product).map((code) => ({ code, product })));
+  const coded = (products.data ?? []).flatMap((product) => workbookCodesOfProduct(product, layout).map((code) => ({ code, product })));
   const heldReferences = new Set(coded.map(({ code }) => code));
   const articlesByReference = new Map([...groupBy(coded.filter(({ product }) => product.is_active), ({ code }) => code)]
     .map(([code, entries]) => [code, entries.map(({ product }) => product)]));
@@ -88,7 +88,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
   const supplierLabels = supplierPickerLabels(activeSuppliers);
   const aliasesByName = new Map((aliases.data ?? []).map((alias) => [alias.alias_key, alias]));
   // What the draft import of the same sheet creates: the references of these articles wait for it.
-  const toCreate = new Set(readArticles.map((article) => workbookReferenceKey(article.reference))
+  const toCreate = new Set(readArticles.map((article) => workbookReferenceKey(article.reference, layout))
     .filter((key) => !heldReferences.has(key)));
 
   const decisions: Decision[] = [];
@@ -119,7 +119,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
       refuse(occurrence, "price_source_reference");
       continue;
     }
-    const articles = articlesByReference.get(workbookReferenceKey(occurrence.article_reference)) ?? [];
+    const articles = articlesByReference.get(workbookReferenceKey(occurrence.article_reference, layout)) ?? [];
     const supplierKey = workbookSupplierNameKey(occurrence.supplier_name);
     const alias = aliasesByName.get(supplierKey);
     const aliasTarget = alias && supplierById.get(alias.supplier_id);
@@ -133,7 +133,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
           candidates: articles.slice(0, MAX_CANDIDATES).map(({ id, reference, designation }) => ({ id, label: `${reference} · ${designation}` })),
         });
       } else {
-        refuse(occurrence, toCreate.has(workbookReferenceKey(occurrence.article_reference)) ? "article_to_create" : "article_not_found");
+        refuse(occurrence, toCreate.has(workbookReferenceKey(occurrence.article_reference, layout)) ? "article_to_create" : "article_not_found");
       }
     } else if (!supplier || supplierMatches.length !== 1) {
       if (supplierMatches.length > 1) {

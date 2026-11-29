@@ -1,8 +1,12 @@
 import {
   COSTING_WORKBOOK_SHEET,
   HEADER_SEARCH_ROWS,
+  hasCostingWorkbookShape,
   inspectCostingWorkbookColumns,
+  recogniseCostingWorkbookColumns,
   type CostingWorkbookColumnInspection,
+  type CostingWorkbookCompetingHeaders,
+  type CostingWorkbookRecognisedColumn,
 } from "@/lib/catalogue/costing-workbook";
 import { applyWorkbookEdits, workbookCellAddress, workbookEditKey, type WorkbookEdit } from "@/lib/catalogue/costing-workbook-edits";
 import {
@@ -13,9 +17,13 @@ import {
 import { workbookNumericReferenceText } from "@/lib/material-requests/workbook-mapping";
 
 /**
- * Reads the sheet « All_data » of the office's costing workbook in the browser (TI-690, lot 1), into the rows
+ * Reads one sheet of a workbook of articles in the browser (TI-690, lot 1), into the rows
  * POST /api/catalogue/workbook-import expects: SheetJS `sheet_to_json(ws, { header: 1, raw: true, defval:
  * null })`, within the contract's limits. SheetJS is loaded only when a file is chosen.
+ *
+ * The sheet read is « All_data » when the workbook has it (the costing workbook, read as it always was), else the
+ * only visible sheet, else the visible sheet whose headers are recognised best; the office can then read another
+ * visible sheet (`workbookFileSheet`). Hidden sheets are neither read nor offered.
  *
  * The rows are counted from A1, blank rows included, so that a row's index plus one is the row the spreadsheet
  * shows: the reader's issues name it. Only the cells that hold a value set the extent read, never the sheet's
@@ -56,6 +64,8 @@ export const COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT = "Supprimez les colonnes inutil
 type DisplayCell = { row: number; column: number; text: string; kind: "reference" | "label" | "url" };
 /** A column past the last one read; `expected` when its header names a column the reader misses among the first 60. */
 export type WorkbookUnreadColumn = { column: number; header: string; expected: boolean };
+/** The sheet the rows come from, and the sheets of the file the office can read instead (the one read included). */
+export type WorkbookFileSheet = { name: string; names: readonly string[] };
 type FileCells = {
   raw: CostingWorkbookRows;
   display: DisplayCell[];
@@ -65,6 +75,8 @@ type FileCells = {
   farHeaders: ReadonlyMap<string, string>;
 };
 const fileCells = new WeakMap<CostingWorkbookRows, FileCells>();
+/** Where rows come from: the rows read from a file, and those rows with their original header cells. */
+const fileSheets = new WeakMap<CostingWorkbookRows, WorkbookFileSheet>();
 
 /** Free text of the designation, where a number is read with the unit its cell shows. */
 const LABEL_COLUMNS: ReadonlySet<string> = new Set(["Dimension", "Précision", "norme"]);
@@ -97,7 +109,39 @@ export function workbookFileOriginalRows(base: CostingWorkbookRows, edits: reado
   const headerEdits = edits.filter((edit) => edit.row === headerRow);
   if (headerEdits.length === 0) return base;
   const mapped = applyWorkbookFileEdits(base, headerEdits);
-  return mapped.map((row, index) => index === headerRow - 1 ? base[index] : row);
+  const original = mapped.map((row, index) => index === headerRow - 1 ? base[index] : row);
+  const sheet = fileSheets.get(base);
+  if (sheet) fileSheets.set(original, sheet);
+  return original;
+}
+
+/** The sheet read and those offered; null for rows that do not come from a file. */
+export function workbookFileSheet(rows: CostingWorkbookRows): WorkbookFileSheet | null {
+  return fileSheets.get(rows) ?? null;
+}
+
+/** Whether rows read from a file have the costing workbook's shape (`hasCostingWorkbookShape`); false for other rows. */
+export function workbookFileCostingShape(rows: CostingWorkbookRows): boolean {
+  const sheet = fileSheets.get(rows);
+  return sheet !== undefined && hasCostingWorkbookShape(rows, sheet.name);
+}
+
+/**
+ * The usual headers of a list read as their column when the file is loaded (`recogniseCostingWorkbookColumns`),
+ * and the corrections that do it: each renames one header cell in the rows the screen holds, as the columns panel
+ * does, so the office undoes or changes them there and the server is sent the columns' own names. Nothing is read
+ * this way on a sheet of the costing workbook's shape: its office points a renamed header itself, as before.
+ */
+export function workbookFileRecognisedColumns(rows: CostingWorkbookRows): {
+  columns: CostingWorkbookRecognisedColumn[];
+  edits: WorkbookEdit[];
+  undecided: CostingWorkbookCompetingHeaders[];
+} {
+  const none = { columns: [], edits: [], undecided: [] };
+  if (workbookFileCostingShape(rows)) return none;
+  const { headerRow, columns, undecided } = recogniseCostingWorkbookColumns(rows);
+  if (headerRow === null) return none;
+  return { columns, edits: columns.map(({ column, index }) => ({ row: headerRow, column: index, value: column })), undecided };
 }
 
 /**
@@ -232,27 +276,83 @@ function sheetName(names: readonly string[]): string | null {
   return names.find((name) => name.trim().toLocaleLowerCase("fr-FR") === wanted) ?? null;
 }
 
-export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<CostingWorkbookRows> {
+type Xlsx = typeof import("xlsx");
+
+/** The signature of a compound file (CFB): an encrypted workbook, or the old binary .xls. */
+const COMPOUND_FILE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+/**
+ * The sheet to read in a workbook that is not the costing workbook, and those the office can read instead: its
+ * visible sheets, in the workbook's order. Without a wanted sheet: the only one, else the one whose first rows
+ * give the most of a list's columns (a reference and a designation first), else the first that holds something.
+ */
+function chooseSheet(xlsx: Xlsx, bytes: Uint8Array, wanted: string | undefined): WorkbookFileSheet {
+  // Every sheet's first rows, which is where headers are searched, and whether Excel shows the sheet.
+  const book = xlsx.read(bytes, { type: "array", sheetRows: HEADER_SEARCH_ROWS });
+  const names = book.SheetNames.filter((_, index) => !book.Workbook?.Sheets?.[index]?.Hidden);
+  if (wanted !== undefined) {
+    if (!names.includes(wanted)) throw new CostingWorkbookFileError(`Ce classeur n’a pas d’onglet visible « ${wanted} ».`);
+    return { name: wanted, names };
+  }
+  if (names.length === 0) throw new CostingWorkbookFileError("Ce classeur n’a aucun onglet visible.");
+  let best: { name: string; missing: number; named: number; filled: boolean } | null = null;
+  for (const name of names) {
+    const sheet = book.Sheets[name];
+    const reference = typeof sheet?.["!ref"] === "string" ? sheet["!ref"] : null;
+    const first = sheet && reference
+      ? xlsx.utils.sheet_to_json<unknown[]>(sheet, {
+        header: 1, raw: true, defval: null, range: { s: { r: 0, c: 0 }, e: xlsx.utils.decode_range(reference).e },
+      }).map(contractRow)
+      : [];
+    // The sheet as it would be read once its usual headers are taken for their columns.
+    const { found, missingRequired } = inspectCostingWorkbookColumns(
+      applyWorkbookEdits(first, workbookFileRecognisedColumns(first).edits),
+    );
+    const candidate = { name, missing: missingRequired.length, named: found.length, filled: first.some((cells) => cells.length > 0) };
+    if (!best
+      || candidate.missing < best.missing
+      || (candidate.missing === best.missing && candidate.named > best.named)
+      || (candidate.missing === best.missing && candidate.named === best.named && candidate.filled && !best.filled)) {
+      best = candidate;
+    }
+  }
+  return { name: best?.name ?? names[0], names };
+}
+
+/**
+ * `wanted` is a sheet the office chose among those offered (`workbookFileSheet`); without it the sheet is chosen
+ * as said above.
+ */
+export async function readCostingWorkbookFile(input: ArrayBuffer, wanted?: string): Promise<CostingWorkbookRows> {
   const xlsx = await import("xlsx");
   const bytes = new Uint8Array(input);
-  let name: string | null;
-  let sheet: import("xlsx").WorkSheet | undefined;
-  try {
-    // The workbook holds other heavy sheets: list the names first, then parse « All_data » alone.
-    name = sheetName(xlsx.read(bytes, { type: "array", bookSheets: true }).SheetNames);
-    // Stubs keep the formulas saved without their value, which SheetJS drops otherwise. The styles carry the rows
-    // Excel hides, the number formats tell a zero-padded code from a number shown with separators.
-    sheet = name
-      ? xlsx.read(bytes, { type: "array", sheets: name, sheetStubs: true, cellStyles: true, cellNF: true }).Sheets[name]
-      : undefined;
-  } catch {
-    throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");
-  }
-  if (!name || !sheet) {
+  // A workbook protected by a password, or saved as an old .xls, is a compound file: say what to do with it.
+  if (COMPOUND_FILE.every((byte, index) => bytes[index] === byte)) {
     throw new CostingWorkbookFileError(
-      `Ce classeur n’a pas d’onglet « ${COSTING_WORKBOOK_SHEET} ». Choisissez le classeur de chiffrage.`,
+      "Ce classeur est protégé par un mot de passe ou enregistré dans l’ancien format Excel (.xls). "
+        + "Enregistrez-le sans mot de passe au format .xlsx, puis choisissez-le de nouveau.",
     );
   }
+  // An .xlsx or .xlsm file is a ZIP archive. SheetJS reads any other text as a sheet of its own (a PDF, a CSV):
+  // without a sheet's name to look for, such a file would be read as a list of articles.
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");
+  let chosen: WorkbookFileSheet;
+  let sheet: import("xlsx").WorkSheet | undefined;
+  try {
+    // The costing workbook holds other heavy sheets: list the names first, then parse « All_data » alone. Its
+    // other sheets are neither parsed nor offered.
+    const costing = sheetName(xlsx.read(bytes, { type: "array", bookSheets: true }).SheetNames);
+    chosen = costing !== null && (wanted === undefined || wanted === costing)
+      ? { name: costing, names: [costing] } : chooseSheet(xlsx, bytes, wanted);
+    // Stubs keep the formulas saved without their value, which SheetJS drops otherwise. The styles carry the rows
+    // Excel hides, the number formats tell a zero-padded code from a number shown with separators.
+    sheet = xlsx.read(bytes, { type: "array", sheets: chosen.name, sheetStubs: true, cellStyles: true, cellNF: true }).Sheets[chosen.name];
+  } catch (failure) {
+    if (failure instanceof CostingWorkbookFileError) throw failure;
+    throw new CostingWorkbookFileError("Ce fichier n’a pas pu être lu comme un classeur Excel.");
+  }
+  const { name } = chosen;
+  if (!sheet) throw new CostingWorkbookFileError(`L’onglet « ${name} » de ce classeur n’a pas pu être lu.`);
 
   let lastRow = -1;
   let lastColumn = -1;
@@ -308,11 +408,11 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
     lastColumn = Math.max(lastColumn, c);
   }
   if (lastRow < 0) {
-    throw new CostingWorkbookFileError(`L’onglet « ${COSTING_WORKBOOK_SHEET} » de ce classeur est vide.`);
+    throw new CostingWorkbookFileError(`L’onglet « ${name} » de ce classeur est vide.`);
   }
   if (lastRow + 1 > COSTING_WORKBOOK_MAX_ROWS) {
     throw new CostingWorkbookFileError(
-      `L’onglet « ${COSTING_WORKBOOK_SHEET} » compte ${formatCount(lastRow + 1)} lignes : l’import en accepte ${formatCount(COSTING_WORKBOOK_MAX_ROWS)} au plus.`,
+      `L’onglet « ${name} » compte ${formatCount(lastRow + 1)} lignes : l’import en accepte ${formatCount(COSTING_WORKBOOK_MAX_ROWS)} au plus.`,
     );
   }
 
@@ -336,6 +436,8 @@ export async function readCostingWorkbookFile(input: ArrayBuffer): Promise<Costi
   fileCells.set(contractRows, file);
   const projected = applyWorkbookFileEdits(contractRows, []);
   fileCells.set(projected, file);
+  fileSheets.set(contractRows, chosen);
+  fileSheets.set(projected, chosen);
 
   return projected;
 }
@@ -371,7 +473,7 @@ function readColumnsOnly(rows: CostingWorkbookRows): CostingWorkbookRows {
  * The JSON body of a preview (`confirm: false`) or of the import, refused before any request when too heavy.
  * `extra` carries what one of the two imports adds to the rows: the preview's fingerprint for the supplier
  * references, the supply types chosen in the screen for the drafts, the file's name. A key left undefined is
- * not sent.
+ * not sent. `sheet` names the sheet the rows were read from, for the refusal.
  */
 export function costingWorkbookImportBody(
   rows: CostingWorkbookRows,
@@ -385,12 +487,13 @@ export function costingWorkbookImportBody(
     supply_type_rows?: Array<{ row: number; supply_type_id: string }>;
     source_name?: string;
   } = {},
+  sheet: string = COSTING_WORKBOOK_SHEET,
 ): string {
   const body = JSON.stringify({ rows: readColumnsOnly(rows), confirm, ...extra });
   const size = new TextEncoder().encode(body).length;
   if (size > COSTING_WORKBOOK_MAX_BODY_BYTES) {
     throw new CostingWorkbookFileError(
-      `L’onglet « ${COSTING_WORKBOOK_SHEET} » est trop lourd pour être envoyé (${formatMegabytes(size)} Mo, ${formatMegabytes(COSTING_WORKBOOK_MAX_BODY_BYTES)} Mo au plus). ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`,
+      `L’onglet « ${sheet} » est trop lourd pour être envoyé (${formatMegabytes(size)} Mo, ${formatMegabytes(COSTING_WORKBOOK_MAX_BODY_BYTES)} Mo au plus). ${COSTING_WORKBOOK_TOO_HEAVY_WAY_OUT}`,
     );
   }
   return body;

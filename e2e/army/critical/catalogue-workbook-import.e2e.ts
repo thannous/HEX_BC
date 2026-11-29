@@ -25,7 +25,9 @@ type CatalogueItem = Product & {
 // - something is written before the office has seen the preview, or confirming writes twice;
 // - the preview's counts are wrong or not said in words: new drafts, articles already in the catalogue,
 //   drafts without a supply type, the supplier references left for purchasing (lot 2), the rows to check;
-// - a workbook without the « All_data » sheet is sent to the server instead of refused on the import page;
+// - (CAT07) an ordinary list of articles, with neither the « All_data » sheet nor the costing workbook's columns, is
+//   refused; its usual headers need a click; its drafts lose their unit or their price (« 12,50 € », a thousands
+//   separator), or get a family the file does not give;
 // - an imported article is validated (it must stay a draft), loses its reliability mark, its unit or its price,
 //   or gets another supply type than the company's own with the proposed code;
 // - an article already in the catalogue is modified;
@@ -428,14 +430,10 @@ armyTest(
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Bible de chiffrage (fictive)"]]), "Sommaire");
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(sheetRows), COSTING_WORKBOOK_SHEET);
     const bytes = Buffer.from(XLSX.write(book, { bookType: "xlsm", type: "buffer" }) as Buffer);
-    const otherBook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(otherBook, XLSX.utils.aoa_to_sheet(sheetRows), "Feuil1");
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
     await mkdir(directory, { recursive: true });
     const workbookPath = path.join(directory, "bible-chiffrage.xlsm");
-    const otherPath = path.join(directory, "autre-classeur.xlsx");
     await writeFile(workbookPath, bytes);
-    await writeFile(otherPath, Buffer.from(XLSX.write(otherBook, { bookType: "xlsx", type: "buffer" }) as Buffer));
 
     // Every request the import page sends, by its confirm flag.
     const sent: boolean[] = [];
@@ -455,13 +453,6 @@ armyTest(
     await expect(browser).toHaveURL(/\/dashboard\/products\/import-workbook(?:\?|$)/);
     await expect(screen.getByRole("dialog", "Importer le classeur de chiffrage", { exact: true })).toBeHidden();
     const fileInput = importPage.getByRole("button", /^(Choisir un|Changer de) fichier Excel$/);
-
-    // A workbook without the sheet is refused on the import page, before any request.
-    await fileInput.setInputFiles(otherPath);
-    await expect(importPage.getByText(
-      `Ce classeur n’a pas d’onglet « ${COSTING_WORKBOOK_SHEET} ». Choisissez le classeur de chiffrage.`, { exact: true },
-    )).toBeVisible({ timeout: 30_000 });
-    expect(sent).toEqual([]);
 
     // The preview: nothing written, the counts in words.
     const [previewResponse] = await Promise.all([
@@ -660,6 +651,116 @@ armyTest(
   },
 );
 
+
+armyTest(
+  "CAT07 an ordinary list of articles becomes catalogue drafts with its units and prices, without pointing a column",
+  { session: "army", tags: ["critical", "catalogue"], timeout: 180_000 },
+  async ({ app, screen, browser, army }) => {
+    const prefix = army.runPrefix;
+    const fittingRef = `${prefix}-RAC-001`;
+    const tubeRef = `${prefix}-TUB-020`;
+    const valveRef = `${prefix}-VAN-100`;
+    // An invented price list as any company keeps one: a single sheet « Tarif », the usual four headers, no
+    // family, a price as a number, one written « 12,50 € » and one with its thousands separator.
+    const sheetRows: Cell[][] = [
+      ["Référence", "Désignation", "Unité", "Prix HT"],
+      [fittingRef, `${prefix} raccord laiton 15/21`, "u", 4.2],
+      [tubeRef, `${prefix} tube cuivre écroui 20x22`, "ml", "12,50 €"],
+      [valveRef, `${prefix} vanne à sphère DN100`, "U", "1 234,50 €"],
+    ];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(sheetRows), "Tarif");
+    const bytes = Buffer.from(XLSX.write(book, { bookType: "xlsx", type: "buffer" }) as Buffer);
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
+    await mkdir(directory, { recursive: true });
+    const filename = path.join(directory, "tarif-fictif.xlsx");
+    await writeFile(filename, bytes);
+
+    // Every request the import page sends: its confirm flag and the header row the server reads.
+    const sent: Array<{ confirm: boolean; header: Cell[] }> = [];
+    await browser.route("**/api/catalogue/workbook-import", async (route) => {
+      const body = JSON.parse(route.request.postData ?? "{}") as { confirm?: unknown; rows?: Cell[][] };
+      sent.push({ confirm: body.confirm === true, header: body.rows?.[0] ?? [] });
+      await route.fallback();
+    });
+
+    await app.open("/dashboard/products/import-workbook");
+    const [previewResponse] = await Promise.all([
+      browser.waitForResponse("**/api/catalogue/workbook-import"),
+      screen.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(filename).then(() => showWorkbookPreview(screen)),
+    ]);
+    expect(previewResponse.status).toBe(200);
+    // Every row is an article to create; none has a family, by default or by its first word (« tube »).
+    expect((await previewResponse.json<Envelope<CostingWorkbookImportReport>>()).data).toMatchObject({
+      confirmed: false, articles: 3, new_articles: 3, already_in_catalogue: 0, without_supply_type: 3,
+      supplier_references_not_imported: 0, issues: [], issue_count: 0, sections: 0,
+      proposed_articles: [2, 3, 4].map((row) => ({ row, without_supply_type: true })),
+      catalogue_differences: [],
+    });
+    const columns = ["ID", "Caractéristique", "Unité", "PR. FO"];
+    expect(sent).toEqual([{ confirm: false, header: columns }]);
+    await expect(screen.getByText("tarif-fictif.xlsx · 4 lignes lues dans l’onglet « Tarif »", { exact: true })).toBeVisible();
+    await expect(screen.getByText(
+      "Colonnes reconnues : « Référence » → Référence, « Désignation » → Désignation, « Prix HT » → Prix. Modifiez-les dans « Colonnes du classeur ».",
+      { exact: true },
+    )).toBeVisible();
+    // The headers read at load are not corrections of the office.
+    await expect(screen.getByRole("region", "Corrections appliquées à l’aperçu", { exact: true })).toBeHidden();
+    const draftTable = screen.getByRole("table", "Articles proposés en brouillon", { exact: true });
+    await expect(draftTable.getByRole("row")).toHaveCount(4);
+    await expect(draftTable.getByText(tubeRef, { exact: true })).toBeVisible();
+    expect(await cataloguePage(browser, prefix, "draft")).toEqual([]);
+
+    // The recap says what the import does: the three drafts, each to examine (no family, no material before
+    // validation), and no correction of the office: the headers read at load are not counted as corrections.
+    const importLabel = "Importer 3 articles en brouillon";
+    await screen.getByRole("button", importLabel, { exact: true }).tap();
+    const recap = screen.getByRole("alertdialog", `${importLabel} ?`, { exact: true });
+    expect(await recap.getByRole("list", "Avant l’import", { exact: true }).getByRole("listitem").allTextContents())
+      .toEqual(["3 à examiner", "3 sans famille", "Doublons possibles : non cherchés"]);
+    await expect(recap.getByText("Les articles déjà au catalogue ne sont pas modifiés. Vous pourrez annuler cet import depuis « Imports récents ».", { exact: true })).toBeVisible();
+    expect(sent).toEqual([{ confirm: false, header: columns }]);
+    const [importResponse] = await Promise.all([
+      browser.waitForResponse("**/api/catalogue/workbook-import"),
+      recap.getByRole("button", importLabel, { exact: true }).tap(),
+    ]);
+    await expect(recap).toBeHidden();
+    expect(importResponse.status).toBe(200);
+    const { import_batch_id: importBatchId, ...confirmed } = (await importResponse.json<Envelope<CostingWorkbookImportReport>>()).data;
+    expect(confirmed).toMatchObject({ confirmed: true, articles: 3, new_articles: 3, already_in_catalogue: 0, without_supply_type: 3 });
+    expect(importBatchId).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(screen.getByText("Import terminé : 3 brouillons créés.", { exact: true })).toBeVisible({ timeout: 30_000 });
+    expect(sent).toEqual([{ confirm: false, header: columns }, { confirm: true, header: columns }]);
+
+    // The drafts: the file's references, designations and units, its prices in cents, and no family.
+    const drafts = await cataloguePage(browser, prefix, "draft");
+    expect(drafts.map((item) => item.reference).sort()).toEqual([fittingRef, tubeRef, valveRef].sort());
+    const draftOf = (reference: string) => drafts.find((item) => item.reference === reference)!;
+    expect(draftOf(fittingRef)).toMatchObject({
+      catalogue_status: "draft", designation: `${prefix} raccord laiton 15/21`, unit: "u", unit_price_cents: 420,
+      supply_type_id: null, material: null, dimensions: null, reliability_score: null,
+    });
+    expect(draftOf(tubeRef)).toMatchObject({
+      catalogue_status: "draft", designation: `${prefix} tube cuivre écroui 20x22`, unit: "ml", unit_price_cents: 1250, supply_type_id: null,
+    });
+    expect(draftOf(valveRef)).toMatchObject({
+      catalogue_status: "draft", designation: `${prefix} vanne à sphère DN100`, unit: "u", unit_price_cents: 123450, supply_type_id: null,
+    });
+
+    // The same list again creates nothing: its articles are recognised by their references.
+    const again = await apiRequest<Envelope<CostingWorkbookImportReport>>(browser, "POST", "/api/catalogue/workbook-import", {
+      rows: [columns, ...sheetRows.slice(1)], confirm: false,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body.data).toMatchObject({ articles: 3, new_articles: 0, already_in_catalogue: 3, proposed_articles: [] });
+
+    await recordEvidence(army, "catalogue-article-list-import", {
+      workbook: { file: path.basename(filename), sha256: createHash("sha256").update(bytes).digest("hex"), sheet: "Tarif", rows: sheetRows.length },
+      recognisedColumns: { "Référence": "ID", "Désignation": "Caractéristique", "Prix HT": "PR. FO" }, requests: sent, importBatchId,
+      drafts: Object.fromEntries(drafts.map((item) => [item.reference, { id: item.id, unit: item.unit, unit_price_cents: item.unit_price_cents, supply_type_id: item.supply_type_id }])),
+    });
+  },
+);
 
 armyTest(
   "CAT05 validates a reviewed workbook family in bulk after correcting a series of units",

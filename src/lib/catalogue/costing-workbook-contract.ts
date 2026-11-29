@@ -4,12 +4,13 @@ import { COSTING_WORKBOOK_SUPPLY_KINDS, type CostingWorkbookIssue } from "./cost
 
 /**
  * Contract of POST /api/catalogue/workbook-import (TI-690, lot 1), shared by the catalogue screen and the route.
- * The browser reads the sheet « All_data » of the office's costing workbook with SheetJS
- * (`sheet_to_json(ws, { header: 1, raw: true, defval: null })`) and sends its rows as they are; the server reads
- * them again (costing-workbook.ts) and answers a report. `confirm: false` is the preview: nothing is written.
+ * The browser reads one sheet of a workbook of articles with SheetJS (`sheet_to_json(ws, { header: 1, raw: true,
+ * defval: null })`): « All_data » of the office's costing workbook, or any list of articles, its usual headers
+ * renamed to the reader's columns. It sends the rows; the server reads them again (costing-workbook.ts) and answers
+ * a report. `confirm: false` is the preview: nothing is written.
  */
 
-/** The workbook lists about 2,600 articles: a sheet longer than this is not the costing workbook. */
+/** The costing workbook lists about 2,600 articles: no sheet longer than this is read. */
 export const COSTING_WORKBOOK_MAX_ROWS = 6000;
 
 /**
@@ -21,7 +22,7 @@ export const COSTING_WORKBOOK_MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** Issues the report lists, in sheet order; `issue_count` counts them all. */
 export const COSTING_WORKBOOK_REPORTED_ISSUES = 100;
 
-/** 422: the sheet is not the costing workbook's; the message is the reader's sentence. */
+/** 422: no column of reference or of designation, or several headers that could be one; the message is the reader's sentence. */
 export const COSTING_WORKBOOK_FORMAT = "COSTING_WORKBOOK_FORMAT";
 
 /**
