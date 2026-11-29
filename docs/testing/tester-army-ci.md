@@ -10,7 +10,7 @@ Pour exécuter un parcours, commencer par [le guide des tests](../../e2e/README.
 | --- | --- |
 | [Quality Gate](../../.github/workflows/quality-gate.yml) | PR vers `main`, push `main`, manuel ; contrôles statiques, tests retenus et build de production, puis agrégation `quality-gate` |
 | [Smoke anonyme](../../.github/workflows/e2e-army-smoke.yml) | PR, push `main`, manuel ; configuration publique synthétique, aucun backend partagé ni modèle |
-| [Critical](../../.github/workflows/e2e-army-critical.yml) | PR vers `main`, push `main`, manuel ; sélection métier et métré, piles natives indépendantes, checks `army-critical` et `army-takeoff` |
+| [Critical](../../.github/workflows/e2e-army-critical.yml) | PR vers `main`, manuel ; sélection métier et métré, piles natives indépendantes, checks `army-critical` et `army-takeoff` |
 | [E2E RLS Matrix](../../.github/workflows/e2e-rls-matrix.yml) | Chaque PR vers `main`, chaque push `main` qui ne touche pas que la documentation, quotidien à 05:15 UTC et manuel ; toujours complet ; sur une PR et sur un push `main` il porte seul pgTAP et la matrice RLS, que les jobs Army lui délèguent |
 | [Full](../../.github/workflows/e2e-army-full.yml) | Manuel, quotidien à 03:15 UTC et [après un push `main`](#campagnes-de-main-après-un-push) ; parcours de production et phase développement |
 | [Calc-v3](../../.github/workflows/e2e-army-calc-v3.yml) | Manuel, quotidien à 04:45 UTC, PR vers `main` (phases atteintes) et [après un push `main`](#campagnes-de-main-après-un-push) ; phases du [guide calc-v3](tester-army-calc-v3.md), réparties en [groupes](#jobs-parallèles), check `army-calc-v3` |
@@ -128,13 +128,11 @@ parcours atteints. Un changement partagé, inconnu ou une erreur de sélection
 élargit à la suite entière. Une modification limitée aux chemins documentaires
 reconnus n'exécute aucun parcours.
 
-Un push `main` lance la suite critical entière sauf documentation seule, une
-suite à la fois : [la plus récente attend et remplace une plus ancienne en
-attente](#campagnes-de-main-après-un-push).
+Un push `main` ne lance pas la suite critical : la campagne Full
+[qui suit le push](#campagnes-de-main-après-un-push) en rejoue tous les parcours.
 Le déclenchement manuel ou le label `army-full` force la sélection complète.
-Les parcours `fullOnly` de métré sont sélectionnés sur PR ; ils ne se rajoutent
-pas au run Critical d'un push `main`, et restent couverts par la campagne Full
-[qui suit le push](#campagnes-de-main-après-un-push) et par la campagne nocturne.
+Les parcours `fullOnly` de métré sont sélectionnés sur PR, et restent couverts
+par la campagne Full qui suit le push et par la campagne nocturne.
 
 ```sh
 node scripts/tester-army/select-journeys.ts --event pull_request --base origin/main --head HEAD
@@ -249,7 +247,7 @@ reprend que les jobs en échec. Chercher la cause avant de réagir :
 | --- | --- | --- |
 | Le changement de la pull request | Le parcours échoue avec le diff et passe sans lui | Corriger, puis pousser une fois |
 | Panne d'infrastructure ou parcours instable | Échec d'installation, de téléversement d'artefact ou de démarrage ; parcours vert sur le même commit ailleurs | Le noter dans la pull request avec la preuve, puis `gh run rerun <run-id> --failed`, sans nouveau commit |
-| Rouge hérité de `main` | Le même parcours est rouge sur `main` ([ticket d'alerte](#alerte-des-campagnes-de-main) ou dernier run Critical de `main`) | Le noter dans la pull request et attendre le correctif. Sur une PR autonome, fusionner `origin/main` une fois. Pour une pile, faire `gh stack rebase` puis `gh stack push` |
+| Rouge hérité de `main` | Le même parcours est rouge sur `main` ([ticket d'alerte](#alerte-des-campagnes-de-main) ou dernière campagne Full de `main`) | Le noter dans la pull request et attendre le correctif. Sur une PR autonome, fusionner `origin/main` une fois. Pour une pile, faire `gh stack rebase` puis `gh stack push` |
 
 Une relance rejoue le commit de fusion calculé au moment du push : elle ne
 voit pas un correctif arrivé ensuite sur `main`. C'est le seul cas où une
@@ -261,45 +259,41 @@ GitHub après un changement de la base.
 
 ## Campagnes de main après un push
 
-Le run Critical d'un push `main` ne lance ni les parcours du métré, ni les
-parcours `extended`, ni la phase développement, ni les phases calc-v3. Les
-workflows Full et Calc-v3 suivent donc chaque push `main` qui ne touche pas
-que la documentation, en entier mais bornés : le compte exécute 20 jobs à la
-fois et une journée chargée compte plus de vingt push.
+Les workflows Full et Calc-v3 suivent chaque push `main` qui ne touche pas que
+la documentation, en entier mais bornés : le compte exécute 20 jobs à la fois
+et une journée chargée compte plus de vingt push.
+
+Le workflow Critical ne suit plus les push depuis le 29/11/2026 : la campagne
+Full du même commit rejoue tous ses parcours (398 sur 398 au run 46258570870),
+si bien qu'un second passage ne faisait que prendre sept jobs aux pull requests,
+pour 70 minutes de jobs par fusion. Il reste lancé par chaque pull request et à
+la demande. Le cache de build Next que tous les workflows Army restaurent est
+désormais enregistré par le job de build de Full, sur push de `main`.
 
 - Une campagne à la fois par workflow : tous les push partagent un groupe de
   concurrence qui n'annule rien. Une campagne tourne, la plus récente attend et
   remplace une plus ancienne en attente, dont elle contient les commits. Le run
   remplacé apparaît « cancelled » ; ce n'est pas un échec.
-- Deux jobs de parcours à la fois par campagne (`max-parallel`), plus le job
-  développement de Full : au plus cinq des 20 jobs, quel que soit le nombre de
-  push.
+- Full lance ses six shards ensemble, plus son job développement ; Calc-v3 en
+  lance deux à la fois (`max-parallel`) : au plus dix des 20 jobs avec les
+  builds, quel que soit le nombre de push, contre douze quand Critical suivait
+  aussi les push.
 - Un push de documentation seule (`docs/**`, `**/*.md`, les chemins `docs` de la
   carte d'impact) ne démarre aucune campagne et n'en remplace aucune.
 - pgTAP et la matrice RLS d'un push tournent une seule fois, dans le run
-  `rls-matrix` de ce push, comme sur une pull request : les jobs Critical,
-  Full et Calc-v3 du push les lui délèguent
+  `rls-matrix` de ce push, comme sur une pull request : les jobs Full et
+  Calc-v3 du push les lui délèguent
   ([détail](#pile-confidentialité-et-diagnostic)). `rls-matrix` suit les mêmes
   push (même `paths-ignore`) ; chaque run de push a son propre groupe de
   concurrence, si bien qu'aucun push plus récent ne l'annule ni ne le remplace.
 
-Le run Critical d'un push suit la même file depuis le 11/11/2026, à sa largeur
-habituelle (ses shards tournent ensemble) : un run tourne, le plus récent attend
-et remplace un plus ancien en attente, et un push de documentation seule n'en
-démarre aucun. Chaque run joue la suite critical entière, donc celui qui reste
-couvre les commits de ceux qu'il remplace. Avant, chaque push gardait le sien :
-le soir du 11/11/2026, après quinze fusions en deux heures, dix runs Critical
-de `main` étaient ouverts en même temps à 23 h 25 UTC, celui du push de 22 h 04
-n'avait pas fini 81 minutes plus tard, et les contrôles des pull requests
-attendaient derrière eux.
-
 Le résultat d'un commit se lit donc sur la première campagne terminée qui le
-contient : environ 45 minutes après le push (première campagne mesurée, le
-10/11/2026 : Full 40 minutes, Calc-v3 46 minutes avec un job par phase),
-davantage derrière une campagne déjà en cours. Depuis, les phases calc-v3
-tournent en six groupes au plus. Sur un push de `main`, deux groupes peuvent
-s’exécuter en même temps. Une campagne rouge, ou un run `rls-matrix` rouge,
-ouvre le [ticket d'alerte](#alerte-des-campagnes-de-main).
+contient : environ 25 minutes après le push pour Full (un build puis six shards
+d'une vingtaine de minutes, lancés ensemble ; 76 minutes en médiane quand ils
+passaient deux par deux), davantage derrière une campagne déjà en cours. Les
+phases calc-v3 tournent en six groupes au plus, deux à la fois sur un push.
+Une campagne rouge, ou un run `rls-matrix` rouge, ouvre le
+[ticket d'alerte](#alerte-des-campagnes-de-main).
 
 ## Avant un push direct sur main
 
@@ -484,7 +478,8 @@ s'allonge. La liste d'exceptions dans
 
 Chaque lundi à 08:35 UTC, [le workflow de mise à jour](../../.github/workflows/army-duration-refresh.yml)
 cherche pour Critical et Full leur dernière campagne verte de main (push ou
-planification) avec agrégat encore disponible. Le script vérifie le SHA du
+planification) avec agrégat encore disponible ; Critical ne suivant plus les
+push, la mesure vient de Full. Le script vérifie le SHA du
 run et des rapports, somme les tests sélectionnés réussis en une tentative
 et arrondit chaque fichier à la seconde supérieure. Il ignore le login répété,
 les fichiers incomplets, ceux dont un test est en quarantaine et ceux modifiés

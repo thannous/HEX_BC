@@ -116,9 +116,11 @@ describe("the check the Army jobs of a pull request delegate to", () => {
   it("runs on every push to main the Army workflows run for, and never cancels a push run", () => {
     const push = (file: string) => /\n {2}push:\n((?: {4}.*\n)+)/u.exec(read(file))?.[1];
     expect(push(".github/workflows/e2e-rls-matrix.yml")).toBe('    branches: [main]\n    paths-ignore:\n      - "docs/**"\n      - "**/*.md"\n');
-    for (const army of [".github/workflows/e2e-army-critical.yml", ".github/workflows/e2e-army-calc-v3.yml", ".github/workflows/e2e-army-full.yml"]) {
+    for (const army of [".github/workflows/e2e-army-calc-v3.yml", ".github/workflows/e2e-army-full.yml"]) {
       expect(push(army), army).toBe(push(".github/workflows/e2e-rls-matrix.yml"));
     }
+    // The critical suite does not follow a push: the full campaign of the same push runs its journeys.
+    expect(push(".github/workflows/e2e-army-critical.yml")).toBeUndefined();
     const concurrency = /\nconcurrency:\n {2}group: (.+)\n {2}cancel-in-progress: (.+)\n/u.exec(workflow);
     expect(concurrency).not.toBeNull();
     const push42 = { event_name: "push", ref: "refs/heads/main", run_id: 42 };
