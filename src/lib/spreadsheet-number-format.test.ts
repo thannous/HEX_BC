@@ -72,6 +72,9 @@ describe("workbookNumericReferenceText", () => {
     // A format that shows nothing of the number (a date out of range, « ? » for zero): its digits.
     ["dd/mm/yyyy", 123456789, "123456789"],
     ["?", 0, "0"],
+    // A date shown in digits only is no scaled number: what it shows is kept (round 3).
+    ["yyyy", 46000, "2025"],
+    ["ddmm", 46000, "0912"],
   ])("under %s, %d reads %s", (format, value, expected) => {
     expect(read(value, format)).toBe(expected);
   });

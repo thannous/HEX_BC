@@ -50,9 +50,10 @@ export function numberFormatWithout(format: string, parts: FormatParts = {}): st
  * The format a reference is rendered with, whether it is the file's own (SheetJS's shown text is then its text), and
  * the separators it groups thousands with: a comma between digit placeholders (« #,##0 »), or spaces it places every
  * three digits from the right (« # ##0 », « 0 000 »). Other spaces between digits (« 00 00 00 00 00 »,
- * « 0000 0000 ») are groups the code is written with.
+ * « 0000 0000 ») are groups the code is written with. `scales`: a comma follows the last digit placeholder of a number
+ * (« 0, », « #,##0, »), so the number is shown divided by a thousand.
  */
-type ReferenceFormat = { pattern: string; own: boolean; grouping: RegExp | null };
+type ReferenceFormat = { pattern: string; own: boolean; grouping: RegExp | null; scales: boolean };
 const referenceFormats = new Map<string, ReferenceFormat>();
 /** A workbook has a few dozen formats; the bound only keeps a long-lived server from growing the cache forever. */
 const REFERENCE_FORMATS_KEPT = 512;
@@ -63,9 +64,10 @@ const COMMA_AND_SPACE_GROUPING = /[,\s\u00a0\u202f]/gu;
 const PLACEHOLDER = /[0#?]/u;
 const SPACE = /[ \u00a0\u202f]/u;
 
-/** The separators of thousands a format writes between its digits; null when it writes none. */
-function thousandsGrouping(pattern: string): RegExp | null {
+/** The separators of thousands a format writes between its digits (null when none), and whether it scales. */
+function digitLayout(pattern: string): { grouping: RegExp | null; scales: boolean } {
   let comma = false;
+  let scales = false;
   let spaces = false;
   let otherGroups = false;
   // The integer digits of a section: placeholders, possibly split by commas and spaces. `groups` are the lengths
@@ -98,22 +100,26 @@ function thousandsGrouping(pattern: string): RegExp | null {
       if (character === "\\") at += 1;
       if (PLACEHOLDER.test(after)) groups.push(0);
       else close();
+    } else if (character === "," && /[0#?,]/u.test(pattern[at - 1] ?? "") && !PLACEHOLDER.test(next)) {
+      // A comma after the last digit placeholder (« 0, », « #,##0,, ») divides the number by a thousand.
+      scales = true;
+      close();
     } else {
       close();
       decimals = character === ".";
     }
   }
   close();
-  if (spaces && !otherGroups) return COMMA_AND_SPACE_GROUPING;
-  return comma ? COMMA_GROUPING : null;
+  const grouping = spaces && !otherGroups ? COMMA_AND_SPACE_GROUPING : comma ? COMMA_GROUPING : null;
+  return { grouping, scales };
 }
 
 function referenceFormat(format: string | undefined): ReferenceFormat {
-  if (format === undefined) return { pattern: "General", own: true, grouping: null };
+  if (format === undefined) return { pattern: "General", own: true, grouping: null, scales: false };
   let known = referenceFormats.get(format);
   if (!known) {
     const pattern = numberFormatWithout(format, { decoration: true });
-    known = { pattern: pattern.trim() ? pattern : "General", own: pattern === format, grouping: thousandsGrouping(pattern) };
+    known = { pattern: pattern.trim() ? pattern : "General", own: pattern === format, ...digitLayout(pattern) };
     if (referenceFormats.size >= REFERENCE_FORMATS_KEPT) referenceFormats.clear();
     referenceFormats.set(format, known);
   }
@@ -127,7 +133,8 @@ function referenceFormat(format: string | undefined): ReferenceFormat {
  * - shown as the number itself once the format's thousands separators are out (« 3,250,614,312,345 », « 8 199 »),
  *   with decimals that show no digit (« 8199.00 », « 1234. »), or in scientific notation, whose digits are lost
  *   (« 3.25061E+12 »): its digits;
- * - shown as a smaller whole number than it is (a scaling comma, « 0, »): its digits, never a truncated code;
+ * - shown as a smaller whole number than it is under a format that scales (« 0, », « #,##0, »): its digits, never a
+ *   truncated code. A date shown in digits only (« 2025 » under « yyyy ») is not a scaled number and is kept;
  * - anything else, as shown: the zeros of a padded format (« 001234 »), groups the format writes the code with
  *   (« 12 34 56 78 90 », « 06 12 34 56 78 »), hyphens (« 00123-4567 »), the text a format adds (« 40 mm »,
  *   « €1005 »).
@@ -142,9 +149,10 @@ export function workbookNumericReferenceText(
 ): string {
   const digits = String(value);
   const file = shown?.trim() ?? "";
-  const { pattern, own, grouping } = referenceFormat(format);
+  const shape = referenceFormat(format);
+  const { pattern, own } = shape;
   // What the file shows is the number itself once its separators are out: nothing to render (most cells).
-  if (file && showsDigits(file, value, digits, grouping)) return digits;
+  if (file && showsDigits(file, value, digits, shape)) return digits;
   let text = own ? file : "";
   if (!text) {
     try {
@@ -154,11 +162,11 @@ export function workbookNumericReferenceText(
     }
   }
   if (!text) text = file || digits;
-  return showsDigits(text, value, digits, grouping) ? digits : text;
+  return showsDigits(text, value, digits, shape) ? digits : text;
 }
 
 /** Whether a shown text stands for the number's digits: they are all it shows, or it shows a truncated number. */
-function showsDigits(text: string, value: number, digits: string, grouping: RegExp | null): boolean {
+function showsDigits(text: string, value: number, digits: string, { grouping, scales }: ReferenceFormat): boolean {
   if (text === digits || SCIENTIFIC_NUMBER.test(text)) return true;
   const ungrouped = grouping ? text.replace(grouping, "") : text;
   if (ungrouped === digits) return true;
@@ -167,5 +175,5 @@ function showsDigits(text: string, value: number, digits: string, grouping: RegE
   if (ungrouped.startsWith(digits) && /^\.0*$/u.test(ungrouped.slice(digits.length))) return true;
   // A scaling comma shows a smaller number than the cell holds (« 1 » for 1234, « 0 » for -5): the code would be
   // truncated. Zero padding shows the same number (« 001234 ») and is kept.
-  return /^-?\d+$/u.test(ungrouped) && Math.abs(Number(ungrouped)) < Math.abs(value);
+  return scales && /^-?\d+$/u.test(ungrouped) && Math.abs(Number(ungrouped)) < Math.abs(value);
 }
