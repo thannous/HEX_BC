@@ -106,7 +106,43 @@ function repeatedHeaderRows(rows: CostingWorkbookRows, headerRow: number, found:
   });
 }
 
-/** Keep Excel display values until the office has mapped the columns. Explicit cell edits take precedence. */
+/**
+ * The rows of a file under one mapping before the office's corrections: the cells shown as Excel displays them in the
+ * columns the reader reads (`shownIn`), and a renamed header renamed on its repeats lower down. Kept for the last
+ * mapping of each file: a correction that leaves the header row as it was copies only the rows it corrects.
+ */
+const projections = new WeakMap<CostingWorkbookRows, { key: string; rows: CostingWorkbookRows }>();
+
+function projectedRows(
+  raw: CostingWorkbookRows,
+  display: readonly DisplayCell[],
+  headerRow: number,
+  found: CostingWorkbookColumnInspection["found"],
+  renames: readonly WorkbookEdit[],
+): CostingWorkbookRows {
+  if (display.length === 0 && renames.length === 0) return raw;
+  const key = JSON.stringify([headerRow, found, renames]);
+  const known = projections.get(raw);
+  if (known?.key === key) return known.rows;
+  const fields = new Map(found.map(({ column, index }) => [index, column]));
+  const repeated = renames.length > 0 ? repeatedHeaderRows(raw, headerRow, found) : [];
+  const rows = applyWorkbookEdits(raw, [
+    ...display.flatMap(({ row, column, text, kind }) => {
+      const field = fields.get(column);
+      if (row <= headerRow || !field) return [];
+      return shownIn(kind, field) ? [{ row, column, value: text }] : [];
+    }),
+    ...repeated.flatMap((row) => renames.map(({ column, value }) => ({ row, column, value }))),
+  ]);
+  projections.set(raw, { key, rows });
+  return rows;
+}
+
+/**
+ * Keep Excel display values until the office has mapped the columns. Explicit cell edits take precedence: they are
+ * applied last, over the file's rows as shown under the mapping they give (`projectedRows`). A row no edit touches is
+ * the same array from one correction to the next.
+ */
 export function applyWorkbookFileEdits(base: CostingWorkbookRows, edits: readonly WorkbookEdit[]): CostingWorkbookRows {
   const file = fileCells.get(base);
   const raw = file?.raw ?? base;
@@ -114,25 +150,21 @@ export function applyWorkbookFileEdits(base: CostingWorkbookRows, edits: readonl
   if (!file && edits.length === 0) return rows;
   const { headerRow, found } = inspectCostingWorkbookColumns(rows);
   if (headerRow === null) return rows;
-  const fields = new Map(found.map(({ column, index }) => [index, column]));
-  const edited = new Set(edits.map(({ row, column }) => workbookEditKey(row, column)));
-  const renames = edits.filter(({ row }) => row === headerRow);
-  const repeated = renames.length > 0 ? repeatedHeaderRows(raw, headerRow, found) : [];
-  return applyWorkbookEdits(rows, [
-    ...(file?.display ?? []).flatMap(({ row, column, text, kind }) => {
-      const field = fields.get(column);
-      if (row <= headerRow || !field || edited.has(workbookEditKey(row, column))) return [];
-      return shownIn(kind, field) ? [{ row, column, value: text }] : [];
-    }),
-    ...repeated.flatMap((row) => renames.flatMap(({ column, value }) => (edited.has(workbookEditKey(row, column)) ? [] : [{ row, column, value }]))),
-  ]);
+  const projected = projectedRows(raw, file?.display ?? [], headerRow, found, edits.filter(({ row }) => row === headerRow));
+  return projected === raw ? rows : applyWorkbookEdits(projected, edits);
 }
+
+/** The last original rows of each file, by the header row and its corrections they were drawn for. */
+const originals = new WeakMap<CostingWorkbookRows, { key: string; rows: CostingWorkbookRows }>();
 
 /** Original data cells as shown under the current mapping, with the original header cells intact. */
 export function workbookFileOriginalRows(base: CostingWorkbookRows, edits: readonly WorkbookEdit[], headerRow: number | null) {
   if (headerRow === null) return base;
   const headerEdits = edits.filter((edit) => edit.row === headerRow);
   if (headerEdits.length === 0) return base;
+  const key = JSON.stringify([headerRow, headerEdits]);
+  const known = originals.get(base);
+  if (known?.key === key) return known.rows;
   const mapped = applyWorkbookFileEdits(base, headerEdits);
   // The header row and its repeats keep the file's own headers.
   const raw = fileCells.get(base)?.raw ?? base;
@@ -141,6 +173,7 @@ export function workbookFileOriginalRows(base: CostingWorkbookRows, edits: reado
   const original = mapped.map((row, index) => index === headerRow - 1 || repeated.has(index + 1) ? base[index] : row);
   const sheet = fileSheets.get(base);
   if (sheet) fileSheets.set(original, sheet);
+  originals.set(base, { key, rows: original });
   return original;
 }
 
