@@ -199,7 +199,9 @@ export async function updateProduct(input: UpdateProductInput) {
       // The reference the article holds after this update: a blank one keeps the reference held.
       const reference = typeof payload.reference === "string" && payload.reference.trim() ? payload.reference : origin.reference;
       const code = origin.workbook_source_reference;
-      if (code && reference && workbookReferenceKey(code) === workbookReferenceKey(reference)) {
+      // Case and spaces aside only: a list's importer reads « DB_<sheet>__A-12 » as another code than « A-12 », so
+      // only that comparison never refuses a forget that would change something.
+      if (code && reference && workbookReferenceKey(code, "list") === workbookReferenceKey(reference, "list")) {
         throw conflict(WORKBOOK_SOURCE_REFERENCE_IS_REFERENCE);
       }
     }

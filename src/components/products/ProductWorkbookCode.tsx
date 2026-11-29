@@ -62,7 +62,8 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
   const current = codes?.productId === productId ? codes : null;
   const code = current?.code?.trim() || null;
   const held = current?.reference?.trim() || null;
-  const shown = Boolean(code && !(held && workbookReferenceKey(code) === workbookReferenceKey(held)));
+  // Compared as the server compares them before a forget: case and spaces aside, never the costing prefix.
+  const shown = Boolean(code && !(held && workbookReferenceKey(code, "list") === workbookReferenceKey(held, "list")));
 
   const forget = async () => {
     if (!code) return;

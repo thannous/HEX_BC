@@ -126,12 +126,19 @@ describe("ProductFormModal, code d’import", () => {
   it.each([
     ["the reference itself", "PLB-0012", "PLB-0012"],
     ["in another case and spacing", " plb-0012 ", "PLB-0012"],
-    ["under an earlier import's prefix", "DB_Plomberie__PLB-0012", "PLB-0012"],
+    ["with a trailing space and in another case", "a-12 ", "A-12"],
   ])("shows nothing while the code is the article's reference, %s (6)", (_case, code, reference) => {
     renderForm({ ...PRODUCT, reference, workbook_source_reference: code }, true);
 
     expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Oublier ce code" })).not.toBeInTheDocument();
+  });
+
+  it("offers to forget a code that is the reference only under an earlier import's prefix: a list reads them as two (6)", () => {
+    renderForm({ ...PRODUCT, reference: "A-12", workbook_source_reference: "DB_Tarif__A-12" }, true);
+
+    expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("Code d’import : DB_Tarif__A-12");
+    expect(screen.getByRole("button", { name: "Oublier ce code" })).toBeVisible();
   });
 
   it("reads the reference with the code of an article listed without it, and shows nothing when they are one (6)", async () => {

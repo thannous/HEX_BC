@@ -652,7 +652,7 @@ describe("POST /api/products", () => {
     it.each([
       ["the reference itself", { reference: "A-12", workbook_source_reference: "A-12" }, {}],
       ["the reference in another case and spacing", { reference: "a-12", workbook_source_reference: " A-12 " }, {}],
-      ["the reference under an earlier import's prefix", { reference: "A-12", workbook_source_reference: "DB_Raccords__A-12" }, {}],
+      ["the reference with a trailing space and in another case", { reference: "A-12", workbook_source_reference: "a-12 " }, {}],
       ["the reference the same request gives", RENAMED_ORIGIN, { reference: "a-12" }],
       ["the reference held, the request's being blank", { reference: "A-12", workbook_source_reference: "A-12" }, { reference: "  " }],
     ])("refuses to forget a code that is %s: it would change nothing", async (_case, origin, extra) => {
@@ -666,6 +666,17 @@ describe("POST /api/products", () => {
         error: { message: "Ce code est aussi la référence de l’article : l’oublier ne changerait rien." },
       });
       expect(updated).toEqual([]);
+    });
+
+    it("forgets a code that is the reference only under an earlier import's prefix: a list reads them as two codes", async () => {
+      // Imported from a list as « DB_Tarif__A-12 », renamed « A-12 »: the list's importer still matches the code.
+      const { supabase, updated } = createProductsSupabase({
+        origin: { ...RENAMED_ORIGIN, reference: "A-12", workbook_source_reference: "DB_Tarif__A-12" },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget()).status).toBe(200);
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { workbook_source_reference: null } }]);
     });
 
     it("writes nothing and answers not found when the article to forget is not the active company's", async () => {
