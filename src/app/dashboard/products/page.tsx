@@ -31,6 +31,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { assignProductsSupplyType, validateDraftProducts } from "@/lib/catalogue/import-review-client";
@@ -563,6 +564,8 @@ export default function ProductsPage() {
               onTemplateImport={openTemplateImport}
               onCsvImport={openCsvImport}
               workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
+              // The same rule as the preview page: who may add to the catalogue.
+              supplierBasePreviewHref={tenantRole && canAddToCatalogue(tenantRole) ? "/dashboard/products/import-supplier-base" : undefined}
               onSupplyTypes={() => setIsSupplyTypesOpen(true)}
             />
           </div>

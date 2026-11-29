@@ -63,7 +63,7 @@ const IMPORT = "/api/catalogue/workbook-import";
 const sent: Array<Record<string, unknown>> = [];
 let answers: Array<() => Promise<Response>> = [];
 
-const importPage = () => screen.getByRole("region", { name: "Importer le classeur de chiffrage" });
+const importPage = () => screen.getByRole("region", { name: "Importer des articles depuis Excel" });
 const fileInput = () => screen.getByLabelText("Fichier Excel") as HTMLInputElement;
 
 function renderImport() {

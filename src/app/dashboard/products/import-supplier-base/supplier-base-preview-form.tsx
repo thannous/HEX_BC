@@ -201,8 +201,8 @@ function PreviewGroup({ label, rows, lookup }: { label: string; rows: SupplierBa
       </h2>
       {rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table aria-label={label} className="w-full min-w-[42rem] table-fixed border-collapse text-sm">
-            <thead className="bg-surface-subtle text-left text-muted-foreground">
+          <table aria-label={label} className="sheet-table w-full min-w-[42rem] table-fixed border-collapse text-sm">
+            <thead className="text-left">
               <tr className="[&>th]:px-3 [&>th]:py-2">
                 <th scope="col">Ligne du classeur</th>
                 <th scope="col">Prix et conditionnement</th>

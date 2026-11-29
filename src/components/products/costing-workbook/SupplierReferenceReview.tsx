@@ -398,9 +398,9 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
       <div className="overflow-x-auto rounded-md border border-border">
         <table
           aria-label={confirmed ? "Références importées" : "Références proposées à l’import"}
-          className="w-full min-w-120 table-fixed text-left text-sm"
+          className="sheet-table w-full min-w-120 table-fixed text-left text-sm"
         >
-          <thead className="border-y border-border text-xs text-foreground-secondary">
+          <thead className="border-b border-border text-xs">
             <tr className="[&>th]:px-2 [&>th]:py-2">
               <th scope="col">Cellule</th>
               <th scope="col">Article</th>
@@ -1063,8 +1063,8 @@ export function SupplierReferenceReview({
             {activeReason === "supplier_not_found" && suggestionError ? <p role="alert" className="text-xs font-medium text-danger">{suggestionError}</p> : null}
             {activeReason === "supplier_not_found" && suggestionOutcome ? <SuggestionStatus {...suggestionOutcome} /> : null}
             <div className="overflow-x-auto rounded-md border border-border bg-surface">
-              <table aria-labelledby="costing-workbook-decisions-title" className="w-full min-w-150 table-fixed text-left text-sm">
-                <thead className="border-b border-border bg-surface-subtle text-xs text-foreground-secondary">
+              <table aria-labelledby="costing-workbook-decisions-title" className="sheet-table w-full min-w-150 table-fixed text-left text-sm">
+                <thead className="border-b border-border text-xs">
                   <tr className="[&>th]:px-3 [&>th]:py-2.5">
                     <th scope="col" className="w-36">Cellule à vérifier</th>
                     <th scope="col">Article</th>

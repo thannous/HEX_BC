@@ -56,6 +56,11 @@ describe("articleImportRecap", () => {
       .toEqual(["4 à examiner", "Doublons possibles : 4 signalés, recherche à relancer"]);
   });
 
+  it("says the search is to run again once a correction dropped it, with no draft left flagged (lot 4b)", () => {
+    expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, duplicatesDropped: true, shown: null } }).lines)
+      .toEqual(["Doublons possibles : recherche à relancer"]);
+  });
+
   it("says that the filters do not change the import while one is active", () => {
     expect(articleImportRecap({ ...base, summary: { toExamine: 0, duplicates: null, flaggedDuplicates: 0, shown: 120 } }).filters)
       .toBe(`Les filtres de l’aperçu ne changent pas l’import : les ${NARROW(3000)} articles proposés sont importés.`);

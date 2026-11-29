@@ -444,14 +444,14 @@ armyTest(
 
     const openImport = async () => {
       await screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true }).tap();
-      await screen.getByRole("menuitem", "Importer le classeur de chiffrage", { exact: true }).tap();
-      const importPage = screen.getByRole("region", "Importer le classeur de chiffrage", { exact: true });
+      await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
+      const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
       await expect(importPage).toBeVisible({ timeout: 15_000 });
       return importPage;
     };
     const importPage = await openImport();
     await expect(browser).toHaveURL(/\/dashboard\/products\/import-workbook(?:\?|$)/);
-    await expect(screen.getByRole("dialog", "Importer le classeur de chiffrage", { exact: true })).toBeHidden();
+    await expect(screen.getByRole("dialog", "Importer des articles depuis Excel", { exact: true })).toBeHidden();
     const fileInput = importPage.getByRole("button", /^(Choisir un|Changer de) fichier Excel$/);
 
     // The preview: nothing written, the counts in words.
@@ -578,7 +578,9 @@ armyTest(
     // The article already in the catalogue is untouched.
     expect(await catalogueItem(browser, existingId)).toEqual(existingBefore);
 
+    // The price corrected in the screen is still the office's work (the references step reads it): leaving asks.
     await importPage.getByRole("link", "Voir les brouillons", { exact: true }).tap();
+    await screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true }).getByRole("button", "Quitter", { exact: true }).tap();
     await expect(importPage).toBeHidden();
     await expect(browser).toHaveURL(/[?&]catalogue_status=draft(?:&|$)/);
 
@@ -791,7 +793,7 @@ armyTest(
     const workbookPath = path.join(directory, "familles.xlsx");
     await writeFile(workbookPath, XLSX.write(workbook, { bookType: "xlsx", type: "buffer" }));
 
-    const page = screen.getByRole("region", "Importer le classeur de chiffrage", { exact: true });
+    const page = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
     await page.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
     await showWorkbookPreview(screen);
     const family = page.getByRole("combobox", "Code famille du classeur", { exact: true });
@@ -911,8 +913,8 @@ armyTest(
     await writeFile(uniqueWorkbookPath, XLSX.write(uniqueBook, { bookType: "xlsx", type: "buffer" }) as Buffer);
     const open = async () => {
       await screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true }).tap();
-      await screen.getByRole("menuitem", "Importer le classeur de chiffrage", { exact: true }).tap();
-      const importPage = screen.getByRole("region", "Importer le classeur de chiffrage", { exact: true });
+      await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
+      const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
       await importPage.getByRole("tab", "Références fournisseur", { exact: true }).tap();
       await importPage.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
       return importPage;
@@ -1252,8 +1254,8 @@ armyTest(
     await writeFile(workbookPath, bytes);
 
     await screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true }).tap();
-    await screen.getByRole("menuitem", "Importer le classeur de chiffrage", { exact: true }).tap();
-    const importPage = screen.getByRole("region", "Importer le classeur de chiffrage", { exact: true });
+    await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
+    const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
     await importPage.getByRole("tab", "Références fournisseur", { exact: true }).tap();
     await importPage.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
 
@@ -1343,7 +1345,7 @@ armyTest(
 
     // The new article, then its reference; the remembered name still holds for a new preview of the same workbook.
     await browser.goto("/dashboard/products/import-workbook", { waitUntil: "domcontentloaded" });
-    const again = screen.getByRole("region", "Importer le classeur de chiffrage", { exact: true });
+    const again = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
     await again.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
     await showWorkbookPreview(screen);
     await confirmImport(screen, again, "Importer 1 article en brouillon", 30_000);
@@ -1392,5 +1394,177 @@ armyTest(
       olderDraft: { firstPageSize: batchRequest.body.data.items.length, reachedWithPagination: true },
       sameCountReplacement: { removedId: removed.id, newId: replacement.id, staleStatus: 409 },
     });
+  },
+);
+
+// Lot 4b. Failure modes, written before the screen changed:
+// - on a 1280 × 800 laptop or a 1024 × 768 tablet the pinned block and the composer leave no room for the table, or
+//   the main import button scrolls away;
+// - the rows the file hid in Excel are left out with no way to see them or to take one back alone; a row cannot be
+//   left out by hand; the counts of the recap stop matching the rows sent once one is taken back or left out;
+// - an in-app link drops the office's exclusions without a question, or the question does not let it stay.
+// Nothing is confirmed: every request is a preview.
+armyTest(
+  "CAT08 the import screen keeps its main action and ten rows in view, lists the rows left out and asks before leaving",
+  { session: "army", tags: ["critical", "catalogue"], timeout: 180_000 },
+  async ({ app, screen, browser, army }) => {
+    const prefix = army.runPrefix;
+    // References of an office's length; nothing is imported, the token only keeps them apart from other runs.
+    const token = `L${createHash("sha256").update(prefix).digest("hex").slice(0, 4).toUpperCase()}`;
+    const reference = (index: number) => `${token}-${String(index).padStart(2, "0")}`;
+    // A list of 24 invented articles: sheet rows 3 and 5 are hidden in Excel.
+    const sheetRows: Cell[][] = [
+      ["Référence", "Désignation", "Unité", "Prix HT"],
+      ...Array.from({ length: 24 }, (_, index): Cell[] => [reference(index + 1), `Tube acier galvanisé fictif DN${20 + index}`, "ml", 10 + index]),
+    ];
+    const sheet = XLSX.utils.aoa_to_sheet(sheetRows);
+    sheet["!rows"] = sheetRows.map((_, index) => (index === 2 || index === 4 ? { hidden: true } : {}));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Tarif");
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
+    await mkdir(directory, { recursive: true });
+    const filename = path.join(directory, "liste-fictive.xlsx");
+    await writeFile(filename, XLSX.write(book, { bookType: "xlsx", type: "buffer" }) as Buffer);
+
+    const confirmed: boolean[] = [];
+    await browser.route("**/api/catalogue/workbook-import", async (route) => {
+      confirmed.push((JSON.parse(route.request.postData ?? "{}") as { confirm?: unknown }).confirm === true);
+      await route.fallback();
+    });
+
+    /**
+     * The block pinned under the top bar and the composer at the bottom, and how many rows of the proposed articles
+     * fit whole between them once the table is scrolled under the pinned block.
+     */
+    const layout = () => browser.evaluate(() => {
+      let pinned = document.querySelector("[aria-label='Type d’import']")?.parentElement ?? null;
+      while (pinned && getComputedStyle(pinned).position !== "sticky") pinned = pinned.parentElement;
+      const composer = document.querySelector("form[aria-label='Assistant du classeur']");
+      const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
+      // Where the pinned block ends once stuck under the top bar (before scrolling it still sits in the flow).
+      const top = pinned ? parseFloat(getComputedStyle(pinned).top) + pinned.getBoundingClientRect().height : 60;
+      // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
+      const before = rows[0]?.getBoundingClientRect().top ?? 0;
+      if (rows[0] instanceof HTMLElement) {
+        rows[0].style.scrollMarginTop = `${Math.ceil(top)}px`;
+        rows[0].scrollIntoView({ block: "start", behavior: "instant" });
+        const left = rows[0].getBoundingClientRect().top - top;
+        if (Math.abs(left) > 2) window.scrollBy({ top: left, behavior: "instant" });
+      }
+      const after = rows[0]?.getBoundingClientRect().top ?? 0;
+      const main = document.getElementById("dashboard-main-content");
+      const pinnedBox = pinned?.getBoundingClientRect();
+      const bottom = composer ? composer.getBoundingClientRect().top : window.innerHeight;
+      const visible = rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        return box.top >= (pinnedBox?.bottom ?? 60) - 1 && box.bottom <= bottom + 1;
+      }).length;
+      const importButton = [...(pinned?.querySelectorAll("button") ?? [])].find((button) => /^Importer \d+ articles? en brouillon$/.test(button.textContent ?? ""));
+      const importBox = importButton?.getBoundingClientRect();
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        pinned: pinnedBox ? { top: Math.round(pinnedBox.top), height: Math.round(pinnedBox.height) } : null,
+        composerTop: Math.round(bottom),
+        importButtonInView: Boolean(importBox && importBox.top >= 0 && importBox.bottom <= window.innerHeight),
+        rowsInView: visible,
+        // Why the table may not come under the pinned block: what scrolls, and by how much.
+        scroll: {
+          rowTopBefore: Math.round(before), rowTopAfter: Math.round(after), windowY: Math.round(window.scrollY),
+          documentHeight: document.documentElement.scrollHeight,
+          main: main ? { overflowY: getComputedStyle(main).overflowY, scrollTop: main.scrollTop, scrollHeight: main.scrollHeight, clientHeight: main.clientHeight } : null,
+          htmlOverflow: getComputedStyle(document.documentElement).overflowY, bodyOverflow: getComputedStyle(document.body).overflowY,
+        },
+      };
+    });
+
+    /** A dialog is captured once its opening animation is over, not on its first, transparent frame. */
+    const dialogShown = () => expect.poll(() => browser.evaluate(() => document.querySelector("[data-starting-style]") === null)).toBe(true);
+
+    await browser.setViewport({ width: 1280, height: 800 });
+    await app.open("/dashboard/products/import-workbook");
+    const page = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
+    await expect(page.getByRole("heading", "Importer des articles depuis Excel", { exact: true })).toBeVisible({ timeout: 15_000 });
+    // Before any file, the recent imports come first, above the file picker. The tenant may have none yet when this
+    // journey runs alone (the panel then says nothing); the order itself is pinned by the screen's unit test.
+    await expect(page.getByRole("button", "Choisir un fichier Excel", { exact: true })).toBeVisible();
+    const recentFirst = await browser.evaluate(() => {
+      const recent = document.querySelector("#costing-workbook-batches-title");
+      const picker = [...document.querySelectorAll("button")].find((button) => button.textContent === "Choisir un fichier Excel");
+      return recent ? Boolean(picker && recent.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING) : null;
+    });
+    expect(recentFirst).not.toBe(false);
+    const shots = [await app.screenshot("cat08-no-file-1280")];
+
+    await page.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(filename);
+    await showWorkbookPreview(screen);
+    const importLabel = (count: number) => `Importer ${count} articles en brouillon`;
+    await expect(page.getByRole("button", importLabel(22), { exact: true })).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByText("2 lignes écartées de l’import", { exact: true })).toBeVisible();
+
+    const measures: Record<string, Awaited<ReturnType<typeof layout>>> = {};
+    for (const [width, height] of [[1280, 800], [1024, 768], [390, 844]] as const) {
+      await browser.setViewport({ width, height });
+      const measure = await layout();
+      measures[`${width}x${height}`] = measure;
+      if (width >= 1024) {
+        // Pinned from a laptop's width: the main action stays in view, and ten rows at least fit under it.
+        expect(measure.pinned).not.toBeNull();
+        expect(measure.importButtonInView).toBe(true);
+        expect(measure.rowsInView, JSON.stringify(measure)).toBeGreaterThanOrEqual(10);
+      } else {
+        expect(measure.pinned).toBeNull();
+      }
+      shots.push(await app.screenshot(`cat08-table-${width}`));
+    }
+
+    // The rows left out, one by one.
+    await browser.setViewport({ width: 1280, height: 800 });
+    await page.getByRole("button", "Voir les lignes écartées", { exact: true }).tap();
+    const excluded = page.getByRole("table", "Lignes écartées de l’import", { exact: true });
+    await expect(excluded.getByRole("row").filter({ hasText: reference(2) }).getByText("masquée dans Excel", { exact: true })).toBeVisible();
+    shots.push(await app.screenshot("cat08-excluded-1280"));
+    await excluded.getByRole("button", "Réintégrer la ligne 3", { exact: true }).tap();
+    await expect(page.getByText("1 ligne écartée de l’import", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", importLabel(23), { exact: true })).toBeEnabled({ timeout: 30_000 });
+    await expect(excluded.getByRole("row").filter({ hasText: reference(2) })).toBeHidden();
+    await expect(excluded.getByRole("row").filter({ hasText: reference(4) })).toBeVisible();
+
+    // One row left out by hand, from its own line: the recap counts it with the row Excel still hides.
+    const proposed = page.getByRole("table", "Articles proposés en brouillon", { exact: true });
+    await proposed.getByRole("row").filter({ hasText: reference(10) }).getByRole("button", "Écarter cette ligne", { exact: true }).tap();
+    await expect(page.getByText("2 lignes écartées de l’import", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", importLabel(22), { exact: true })).toBeEnabled({ timeout: 30_000 });
+    for (const [width, height] of [[1280, 800], [1024, 768], [390, 844]] as const) {
+      await browser.setViewport({ width, height });
+      await page.getByRole("button", importLabel(22), { exact: true }).tap();
+      const recap = screen.getByRole("alertdialog", `${importLabel(22)} ?`, { exact: true });
+      await expect(recap.getByText("2 lignes écartées, dont 1 masquée ou filtrée dans Excel", { exact: true })).toBeVisible();
+      await dialogShown();
+      shots.push(await app.screenshot(`cat08-recap-${width}`));
+      await recap.getByRole("button", "Revenir à l’aperçu", { exact: true }).tap();
+      await expect(recap).toBeHidden();
+    }
+
+    // An in-app link asks first: the office stays, then leaves.
+    await browser.setViewport({ width: 1280, height: 800 });
+    const products = page.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Produits", { exact: true });
+    const leave = screen.getByRole("alertdialog", "Quitter l’import ?", { exact: true });
+    await products.tap();
+    await expect(leave.getByText("Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.", { exact: true }))
+      .toBeVisible();
+    await dialogShown();
+    shots.push(await app.screenshot("cat08-leave-1280"));
+    await leave.getByRole("button", "Rester", { exact: true }).tap();
+    await expect(leave).toBeHidden();
+    await expect(browser).toHaveURL(/\/dashboard\/products\/import-workbook(?:\?|$)/);
+    await expect(page.getByText("2 lignes écartées de l’import", { exact: true })).toBeVisible();
+    await products.tap();
+    await leave.getByRole("button", "Quitter", { exact: true }).tap();
+    await expect(browser).toHaveURL(/\/dashboard\/products(?:\?|$)/, { timeout: 30_000 });
+
+    expect(confirmed.length).toBeGreaterThan(0);
+    expect(confirmed.every((confirm) => !confirm)).toBe(true);
+    expect(await cataloguePage(browser, token, "draft")).toEqual([]);
+    await recordEvidence(army, "workbook-import-layout", { measures, shots, recentFirst, previews: confirmed.length });
   },
 );

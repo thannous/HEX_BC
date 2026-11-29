@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   BookOpenIcon,
+  DatabaseIcon,
   ListChecksIcon,
   DownloadIcon,
   EllipsisIcon,
@@ -36,12 +37,15 @@ export function ProductCatalogueMenu({
   onTemplateImport,
   onCsvImport,
   workbookImportHref,
+  supplierBasePreviewHref,
   onSupplyTypes,
 }: {
   stats: ProductCatalogueCounters;
   onTemplateImport: () => void;
   onCsvImport: () => void;
   workbookImportHref: string;
+  /** The preview of a supplier's price base; absent for a member who may not prepare that import. */
+  supplierBasePreviewHref?: string;
   /** Opens the preferred supplier of each supply type (TI-691). */
   onSupplyTypes?: () => void;
 }) {
@@ -108,8 +112,14 @@ export function ProductCatalogueMenu({
           </DropdownMenuItem>
           <DropdownMenuItem className="min-h-10 px-2" render={<Link href={workbookImportHref} />}>
             <BookOpenIcon aria-hidden="true" />
-            Importer le classeur de chiffrage
+            Importer des articles depuis Excel
           </DropdownMenuItem>
+          {supplierBasePreviewHref ? (
+            <DropdownMenuItem className="min-h-10 px-2" render={<Link href={supplierBasePreviewHref} />}>
+              <DatabaseIcon aria-hidden="true" />
+              Prévisualiser une base fournisseur
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem className="min-h-10 px-2" render={<Link href="/dashboard/products/supplier-references" />}>
             <ListChecksIcon aria-hidden="true" />
             Références fournisseur à vérifier

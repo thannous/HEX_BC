@@ -55,7 +55,7 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, hidd
     // A correction made after the search (« C'est cet article » is one) drops it; the drafts it flagged stay so.
     lines.push(`Doublons possibles : ${count(flagged, "signalé", "signalés")}, recherche à relancer`);
   } else if (!duplicates) {
-    lines.push("Doublons possibles : non cherchés");
+    lines.push(summary?.duplicatesDropped ? "Doublons possibles : recherche à relancer" : "Doublons possibles : non cherchés");
   } else {
     const found = duplicates.found === 0 ? "aucun trouvé" : formatCount(duplicates.found);
     const partial = duplicates.searched < articles

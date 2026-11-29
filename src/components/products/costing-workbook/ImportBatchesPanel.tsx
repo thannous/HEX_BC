@@ -30,13 +30,16 @@ const MOMENT = new Intl.DateTimeFormat("fr-FR", {
 
 type Message = { tone: "success" | "danger"; text: string };
 
-export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readonly<{
+export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged, shown }: Readonly<{
   /** Changes after each confirmed import: the list is read again. */
   refreshKey: number;
   draftsHref: string;
   /** Drafts were validated or removed: the catalogue's cached pages no longer hold. */
   onChanged: () => void | Promise<void>;
+  /** How many imports to show before the office asks for the others: above the file picker, the list stays short. */
+  shown?: number;
 }>) {
+  const [expanded, setExpanded] = useState(false);
   const confirm = useConfirm();
   const isAdmin = useOptionalUserContext()?.profile?.tenant_role === "admin";
   const [page, setPage] = useState<CatalogueImportBatchPage | null>(null);
@@ -80,6 +83,8 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
 
   async function loadOlder() {
     if (!page?.next_cursor || listRequest.current) return;
+    // Older imports asked for: the whole list is shown.
+    setExpanded(true);
     const abort = new AbortController();
     listRequest.current = abort;
     setLoadingOlder(true);
@@ -147,7 +152,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
   if (!page?.items.length && !loadError) return null;
 
   return (
-    <section aria-labelledby="costing-workbook-batches-title" className="mt-6 space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
+    <section aria-labelledby="costing-workbook-batches-title" className="space-y-3 rounded-lg border border-border bg-surface p-4 sm:p-5">
       <h2 id="costing-workbook-batches-title" className="typo-h3">Imports récents</h2>
       {loadError ? (
         <Alert variant="danger">
@@ -162,7 +167,7 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
       {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
       {page?.items.length ? (
       <ul aria-label="Imports récents" className="divide-y divide-border">
-        {page.items.map((batch) => {
+        {(shown === undefined || expanded ? page.items : page.items.slice(0, shown)).map((batch) => {
           const articles = batch.kind === "workbook_articles";
           const busy = working !== null || loadingOlder;
           const undoInProgress = Boolean(batch.undo_started_at && !batch.undone_at);
@@ -215,6 +220,11 @@ export function ImportBatchesPanel({ refreshKey, draftsHref, onChanged }: Readon
           );
         })}
       </ul>
+      ) : null}
+      {shown !== undefined && !expanded && page && page.items.length > shown ? (
+        <Button variant="outline" size="sm" onClick={() => setExpanded(true)}>
+          {`Afficher ${formatCount(page.items.length - shown)} ${plural(page.items.length - shown, "autre import", "autres imports")}`}
+        </Button>
       ) : null}
       {olderError ? <Alert variant="danger">{olderError}</Alert> : null}
       {page?.next_cursor ? (

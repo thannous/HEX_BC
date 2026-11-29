@@ -420,6 +420,24 @@ describe("a column a list names by its own header and by a usual one (9)", () =>
     const original = inspectCostingWorkbookColumns([["ID", "Réf", "Caractéristique", "Type_ligne"], ["A", "B", "Tube", "Art"]]);
     expect(original).toMatchObject({ layout: "costing", missingRequired: [], contested: [] });
   });
+
+  it("skips a header row repeated lower down whose headers the office pointed by hand (lot 4b, 8.7)", () => {
+    const header = ["Code interne", "Libellé", "Prix"];
+    const rows = [header, ["A-1", "Tube acier", 10], [...header], ["A-2", "Coude acier", 5]];
+    // « Code interne » is no usual name of the reference: the office points it, the others are read at load.
+    const edits: WorkbookEdit[] = [
+      { row: 1, column: 0, value: "ID" }, { row: 1, column: 1, value: "Caractéristique" }, { row: 1, column: 2, value: "PR. FO" },
+    ];
+    const mapped = applyWorkbookFileEdits(rows, edits);
+    const result = readCostingWorkbookRows(mapped);
+    expect(result.articles.map(({ row, reference }) => [row, reference])).toEqual([[2, "A-1"], [4, "A-2"]]);
+    expect(result.issues.filter(({ row }) => row === 3)).toEqual([{ row: 3, reference: null, message: "Ligne d’en-têtes répétée : ignorée." }]);
+    // The journal and the original values still read the file's own headers on that row.
+    expect(workbookFileOriginalRows(rows, edits, 1)[2]).toEqual(header);
+    // A row that only looks like the header (one cell in common) is an article.
+    const lookalike = applyWorkbookFileEdits([header, ["Code interne", "Tube acier", 10]], edits);
+    expect(readCostingWorkbookRows(lookalike).articles.map(({ reference }) => reference)).toEqual(["Code interne"]);
+  });
 });
 
 describe("a price among other price-like headers (10)", () => {
@@ -534,6 +552,8 @@ describe("review round 2: the original's shape and price rivals", () => {
     ["Prix HT", "PA HT"], ["Prix HT", "P.A."], ["Prix HT", "Px achat"], ["Prix HT", "Coût d’achat"], ["PU HT", "PV HT"],
     ["Prix", "Coût unitaire"], ["Prix HT", "Px net"], ["Prix HT", "Prix de revient"],
     ["Prix HT", "Prix net HT"], ["Prix HT", "Remise"], ["Prix HT", "Montant"], ["Prix HT", "Prix de vente"], ["Prix HT", "Prix TTC"], ["Prix HT", "Total HT"],
+    // A header of one word that names a sale or a purchase is the price of it (lot 4b, 8.5).
+    ["Prix HT", "Vente"], ["Prix HT", "Achat"],
   ])("reads no price from « %s » beside « %s »", (price, rival) => {
     const result = recogniseCostingWorkbookColumns([["Référence", "Désignation", price, rival], ["A", "x", 100, 70]]);
     expect(result.columns.map(({ column }) => column)).toEqual(["ID", "Caractéristique"]);

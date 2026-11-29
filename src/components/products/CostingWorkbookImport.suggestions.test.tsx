@@ -566,4 +566,58 @@ describe("CostingWorkbookImport, proposals", () => {
       .toContain("Doublons possibles : 1 signalé, recherche à relancer");
     expect(recap.queryByText("Doublons possibles : non cherchés")).not.toBeInTheDocument();
   });
+
+  it("says the search is to run again once a correction drops it, even with no draft left flagged (lot 4b, 8.1)", async () => {
+    const user = userEvent.setup();
+    // Only TUBE-20 has a candidate in the catalogue.
+    answers.suggest = (body) => ({
+      task: "articles", provider: null, model: null, status: "deterministic", message: "",
+      items: (body.lines as Array<{ key: string }>).map(({ key }) => ({
+        key,
+        candidates: key === "2" ? [{
+          product_id: CATALOGUE_TUBE, reference: "CAT-2", designation: "Article fictif du catalogue", score: 82,
+          reasons: ["même type d’article"], warnings: [],
+        }] : [],
+        suggestion: null,
+      })),
+    });
+    await openImport(user);
+    await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
+    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    const duplicates = within(await screen.findByRole("list", { name: "Doublons possibles" }));
+
+    answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
+    await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-2" }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possiblesrecherche à relancer"));
+
+    await user.click(screen.getByRole("button", { name: "Importer 1 article en brouillon" }));
+    const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));
+    expect(within(recap.getByRole("list", { name: "Avant l’import" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toContain("Doublons possibles : recherche à relancer");
+  });
+
+  it("still says the search is to run again after a row is set aside or taken back (lot 4b review)", async () => {
+    const user = userEvent.setup();
+    answers.suggest = (body) => ({
+      task: "articles", provider: null, model: null, status: "deterministic", message: "",
+      items: (body.lines as Array<{ key: string }>).map(({ key }) => ({ key, candidates: [], suggestion: null })),
+    });
+    await openImport(user);
+    await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
+    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).not.toHaveTextContent("non cherchés"));
+
+    // A row set aside drops the search: it ran on this sheet, so it is to run again.
+    await user.click(screen.getByRole("button", { name: "Articles proposés" }));
+    const coquille = within(screen.getByRole("table", { name: "Articles proposés en brouillon" })).getByRole("row", { name: /COQ-25/ });
+    await user.click(within(coquille).getByRole("button", { name: "Écarter cette ligne" }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possiblesrecherche à relancer"));
+
+    await user.click(screen.getByRole("button", { name: "Voir les lignes écartées" }));
+    await user.click(screen.getByRole("button", { name: "Réintégrer la ligne 3" }));
+    await waitFor(() => expect(previews()).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possiblesrecherche à relancer"));
+  });
 });

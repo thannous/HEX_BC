@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import Link from "next/link";
-import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
+import { CircleMinusIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
 
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Alert } from "@/components/ui/alert";
@@ -90,6 +90,8 @@ export type ArticlePreviewSummary = {
   duplicates: { found: number; searched: number } | null;
   /** Proposed drafts a search flagged as possible duplicates and still flagged, the search being dropped since. */
   flaggedDuplicates: number;
+  /** A search ran on this sheet and a correction dropped it: it is to run again. */
+  duplicatesDropped?: boolean;
   shown: number | null;
 };
 
@@ -114,6 +116,8 @@ function ExportButton({ label, onExport }: Readonly<{ label: string; onExport: (
   );
 }
 
+const ONE_LINE = "whitespace-nowrap";
+
 /** « les 3 articles affichés », or « 2 des 3 articles affichés » when some shown are not selected. */
 function shownArticles(selected: number, shown: number) {
   if (selected < shown) return `${formatCount(selected)} des ${formatCount(shown)} articles affichés`;
@@ -134,8 +138,8 @@ export function importArticlesLabel(count: number) {
 
 export function ArticlePreview({
   report, rows, review, onReviewChange, supplyTypeChoices, onSupplyTypeChoice, supplyTypeRows, onSupplyTypeRows,
-  duplicateSearch, knownDuplicateRows, onDuplicateSearch, onShowSupplierReferences, onValidate, editorDirty,
-  columnPreferences, onColumnPreferencesChange, canValidate = false, onSummaryChange,
+  duplicateSearch, knownDuplicateRows, onDuplicateSearch, duplicateSearchDropped = false, onShowSupplierReferences, onValidate,
+  onExcludeRow, editorDirty, columnPreferences, onColumnPreferencesChange, canValidate = false, onSummaryChange,
 }: Readonly<{
   report: CostingWorkbookImportReport;
   rows: CostingWorkbookRows;
@@ -149,7 +153,11 @@ export function ArticlePreview({
   duplicateSearch: DuplicateSearch | null;
   knownDuplicateRows: ReadonlySet<number>;
   onDuplicateSearch: (search: DuplicateSearch | null) => void;
+  /** A search ran and a correction dropped it since. */
+  duplicateSearchDropped?: boolean;
   onShowSupplierReferences: () => void;
+  /** Leaves one row of the sheet out of the import. */
+  onExcludeRow?: (row: number) => void;
   onValidate?: (rows: readonly number[]) => void;
   editorDirty: boolean;
   columnPreferences: WorkbookColumnPreferences;
@@ -306,9 +314,10 @@ export function ArticlePreview({
       toExamine: toExamineAll,
       duplicates: duplicatesFound === null || duplicatesSearched === null ? null : { found: duplicatesFound, searched: duplicatesSearched },
       flaggedDuplicates,
+      duplicatesDropped: duplicateSearchDropped,
       shown: shownCount,
     });
-  }, [onSummaryChange, toExamineAll, duplicatesFound, duplicatesSearched, flaggedDuplicates, shownCount]);
+  }, [onSummaryChange, toExamineAll, duplicatesFound, duplicatesSearched, flaggedDuplicates, duplicateSearchDropped, shownCount]);
   useEffect(() => () => onSummaryChange?.(null), [onSummaryChange]);
 
   const mainViews: ReviewChoice[] = [{ id: "proposed", label: "Articles proposés", count: newArticles }];
@@ -317,7 +326,8 @@ export function ArticlePreview({
   const checkViews: ReviewChoice[] = [];
   if (proposedAll.length > 0) checkViews.push({
     id: "duplicates", label: "Doublons possibles", count: duplicates?.found.length, tone: "warning",
-    pending: flaggedDuplicates > 0 ? `${formatCount(flaggedDuplicates)} ${plural(flaggedDuplicates, "signalé", "signalés")}` : "non cherchés",
+    pending: flaggedDuplicates > 0 ? `${formatCount(flaggedDuplicates)} ${plural(flaggedDuplicates, "signalé", "signalés")}`
+      : duplicateSearchDropped ? "recherche à relancer" : "non cherchés",
   });
   if (differences.length > 0) checkViews.push({ id: "differences", label: "Écarts avec le catalogue", count: differences.length });
   if (report.issue_count > 0) checkViews.push({ id: "issues", label: "Remarques sur le classeur", count: report.issue_count });
@@ -509,13 +519,13 @@ export function ArticlePreview({
                   </p>
                 ) : null}
                 <div className="overflow-x-auto rounded-md border border-border">
-                  <table aria-label="Articles proposés en brouillon" className="w-full min-w-200 text-left text-sm">
+                  <table aria-label="Articles proposés en brouillon" className="sheet-table w-full min-w-200 text-left text-sm">
                     <colgroup>
                       {onValidate ? <col className="w-10" /> : null}
                       <col className="w-14" />
                     </colgroup>
-                    <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
-                      <tr className="[&>th]:px-2 [&>th]:py-2.5">
+                    <thead className="border-b border-border text-xs">
+                      <tr className="[&>th]:px-2 [&>th]:py-1.5">
                         {onValidate ? <th scope="col" aria-label="Valider" className="text-center">✓</th> : null}
                         <th scope="col" aria-label="Ligne Excel" className="text-center">N°</th>
                         {workbookColumns.visibleColumns.map((visible) => {
@@ -528,23 +538,26 @@ export function ArticlePreview({
                             <WorkbookPreviewDropdownHeader key={id} label={label} options={categoryOptions[id]}
                               value={categoryFilters[id] ?? ""} disabled={editorDirty} onChange={(value) => changeCategory(id, value)} />
                           );
-                          return <th key={id} scope="col" className={id === "price" ? "text-right" : undefined}>{label}</th>;
+                          // The designation keeps room for a line of words; the table scrolls sideways instead.
+                          return <th key={id} scope="col" className={id === "price" ? "text-right" : id === "designation" ? "min-w-56" : undefined}>{label}</th>;
                         })}
+                        {onExcludeRow ? <th scope="col" className="w-10"><span className="sr-only">Écarter</span></th> : null}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {proposed.slice(start, start + pageLength).map(({ row, article, findings }) => {
                         const type = typeOfArticle(article);
                         const cells: Record<WorkbookStandardColumnId, ReactNode> = {
-                          reference: <EditableValue cell row={row} column={column("ID")} mono display={article.reference} />,
+                          // The short cells keep one line, as in a sheet: ten rows fit under the pinned block.
+                          reference: <EditableValue cell row={row} column={column("ID")} mono className={ONE_LINE} display={article.reference} />,
                           designation: <EditableValue cell row={row} column={column("Caractéristique")} display={article.designation} />,
                           material: <EditableValue cell row={row} column={column("Matériau")} />,
-                          unit: <EditableValue cell row={row} column={column("Unité")} display={article.unit} />,
-                          price: <EditableValue cell row={row} column={column("PR. FO")}
+                          unit: <EditableValue cell row={row} column={column("Unité")} className={ONE_LINE} display={article.unit} />,
+                          price: <EditableValue cell row={row} column={column("PR. FO")} className={ONE_LINE}
                             display={article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)} />,
-                          supplyType: type ? type.name : <span className="text-warning">À choisir</span>,
+                          supplyType: <span className={`${ONE_LINE} ${type ? "" : "text-warning"}`}>{type ? type.name : "À choisir"}</span>,
                           findings: findings.length > 0 ? (
-                            <span className="flex flex-wrap gap-1">
+                            <span className="flex flex-nowrap gap-1 whitespace-nowrap">
                               {findings.map((finding) => (
                                 <Badge key={finding} variant="warning" size="sm" title={ARTICLE_FINDINGS[finding].label}>
                                   {ARTICLE_FINDINGS[finding].short}
@@ -554,7 +567,7 @@ export function ArticlePreview({
                           ) : null,
                         };
                         return (
-                          <tr key={row} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-2.5">
+                          <tr key={row} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1.5">
                             {onValidate ? (
                               <td className="text-center">
                                 {!findings.length ? (
@@ -577,17 +590,25 @@ export function ArticlePreview({
                                 ) : null}
                               </td>
                             ) : null}
-                            <td className="text-center tabular-nums">{row}</td>
+                            <td className="text-center whitespace-nowrap tabular-nums">{row}</td>
                             {workbookColumns.visibleColumns.map((visible) => visible.kind === "source" ? (
                               <WorkbookPreviewSourceCell key={visible.id} source={visible} rows={rows} row={row} />
                             ) : (
                               <td key={visible.id} className={visible.id === "price" ? "text-right tabular-nums" : undefined}>{cells[visible.id]}</td>
                             ))}
+                            {onExcludeRow ? (
+                              <td className="px-1! py-0.5! text-center">
+                                <Button variant="ghost" size="icon-xs" disabled={locked} aria-label="Écarter cette ligne"
+                                  title={`Écarter la ligne ${row} de l’import`} onClick={() => onExcludeRow(row)}>
+                                  <CircleMinusIcon aria-hidden="true" />
+                                </Button>
+                              </td>
+                            ) : null}
                           </tr>
                         );
                       })}
                       {proposed.length === 0 ? (
-                        <tr><td colSpan={(onValidate ? 2 : 1) + workbookColumns.visibleColumns.length} className="px-3 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
+                        <tr><td colSpan={(onValidate ? 2 : 1) + (onExcludeRow ? 1 : 0) + workbookColumns.visibleColumns.length} className="px-3 py-4 text-muted-foreground">Aucun article ne correspond à la recherche.</td></tr>
                       ) : null}
                     </tbody>
                   </table>
@@ -613,8 +634,8 @@ export function ArticlePreview({
               </Alert>
             ) : null}
             <div className="overflow-x-auto rounded-md border border-border">
-              <table aria-label="Familles proposées" className="w-full min-w-120 text-left text-sm">
-                <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
+              <table aria-label="Familles proposées" className="sheet-table w-full min-w-120 text-left text-sm">
+                <thead className="border-b border-border text-xs">
                   <tr className="[&>th]:px-3 [&>th]:py-2.5">
                     <th scope="col">{inspection.layout === "costing" ? "Code famille lu dans le classeur" : "Famille lue dans le fichier"}</th>
                     <th scope="col" className="text-right">Brouillons</th>
@@ -687,8 +708,8 @@ export function ArticlePreview({
             </p>
             <ExportButton label="Exporter les écarts" onExport={exportDifferences} />
             <div className="overflow-x-auto rounded-md border border-border">
-              <table aria-labelledby="costing-workbook-differences-title" className="w-full min-w-160 text-left text-sm">
-                <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
+              <table aria-labelledby="costing-workbook-differences-title" className="sheet-table w-full min-w-160 text-left text-sm">
+                <thead className="border-b border-border text-xs">
                   <tr className="[&>th]:px-3 [&>th]:py-2.5">
                     <th scope="col">Ligne Excel</th>
                     <th scope="col">Article</th>

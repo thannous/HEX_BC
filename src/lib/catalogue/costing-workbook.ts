@@ -576,14 +576,16 @@ const PRICE_QUALIFIERS = ["net", "total", "totale", "vente"];
 /**
  * Headers that read like another price than the one recognised, word by word: a purchase, sale or net price, a cost,
  * a discount, an amount, a total. Beside them a usual price header is not taken: the wrong one would become the
- * reference price. « Pupitre », « Puissance », « Tarification », « Point de vente » are no price.
+ * reference price. « Pupitre », « Puissance », « Tarification », « Point de vente » are no price; « Vente » alone is one.
  */
 function priceLike(label: string): boolean {
   const words = foldWords(label).split(" ").filter(Boolean);
   // « P.A. », « P.U. » are written letter by letter.
   const lead = words[0] === "p" && words[1]?.length === 1 ? `p${words[1]}` : words[0] ?? "";
   const priced = PRICE_LEADS.has(lead) || words.some((word) => ["montant", "ht", "ttc"].includes(word));
-  return PRICE_LEADS.has(lead) || words.some((word) => PRICE_WORDS.includes(word))
+  // « Vente » or « Achat » alone heads the price of a sale or of a purchase.
+  const alone = words.length === 1 && (words[0] === "vente" || words[0] === "achat");
+  return alone || PRICE_LEADS.has(lead) || words.some((word) => PRICE_WORDS.includes(word))
     || (priced && words.some((word) => PRICE_QUALIFIERS.includes(word)));
 }
 

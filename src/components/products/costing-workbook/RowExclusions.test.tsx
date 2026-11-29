@@ -19,7 +19,7 @@ it("clears the selected proposal when the assistant prepares a different criteri
   const setWorkbookStatus = vi.fn<(status: WorkbookStatus | null) => void>();
   const workbookControls = document.createElement("div");
   render(<AssistantDockContext.Provider value={{
-    register: vi.fn(), setHeaderTarget: vi.fn(), setWorkbookStatus, workbookControls, workbookActive: true, contextOptions: [],
+    register: vi.fn(), setHeaderTarget: vi.fn(), setWorkbookStatus, workbookControls, workbookActive: true, contextOptions: [], openWorkbook: vi.fn(),
   }}>
     <div ref={(node) => { if (node) node.appendChild(workbookControls); }} />
     <RowExclusions rows={rows} originalRows={rows} inspection={inspectCostingWorkbookColumns(rows)} disabled={false} onApply={vi.fn()} />
@@ -105,14 +105,17 @@ function stubSuggestions(answer: () => Promise<Response> | null = () => null) {
   }));
 }
 function renderAnalysis(rows: unknown[][], provider: "chatgpt_plan" | "personal_api_key" = "chatgpt_plan") {
-  const element = (current: unknown[][]) => (
+  const element = (current: unknown[][], visible = true) => (
     <WorkbookAssistantProvider value={assistant(provider)}>
       <RowExclusions rows={current as never} originalRows={current as never} inspection={inspectCostingWorkbookColumns(current as never)}
-        disabled={false} onApply={vi.fn()} />
+        disabled={false} visible={visible} onApply={vi.fn()} />
     </WorkbookAssistantProvider>
   );
   const view = render(element(rows));
-  return { rerender: (next: unknown[][]) => view.rerender(element(next)) };
+  return {
+    rerender: (next: unknown[][]) => view.rerender(element(next)),
+    show: (visible: boolean) => view.rerender(element(rows, visible)),
+  };
 }
 
 afterEach(() => {
@@ -172,4 +175,39 @@ it("says that a change of the workbook interrupted the analysis (lot 4a)", async
   rerender(sheet(4));
 
   expect(await screen.findByText("L’analyse a été interrompue parce que le classeur a changé. Relancez-la.")).toBeVisible();
+});
+
+it("does not ask again about a long analysis when the page comes back (lot 4b, 8.2)", async () => {
+  const user = userEvent.setup();
+  stubSuggestions();
+  const { show } = renderAnalysis(sheet(600));
+  await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
+  expect(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" })).toBeVisible();
+
+  show(false);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  show(true);
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(requests).toEqual([]);
+});
+
+it("gives the focus to the result once the long analysis is launched, and to the field when it ends (lot 4b, 8.3)", async () => {
+  const user = userEvent.setup();
+  const answer = Promise.withResolvers<Response>();
+  let calls = 0;
+  // The first request waits; the others answer at once.
+  stubSuggestions(() => (calls++ === 0 ? answer.promise : null));
+  renderAnalysis(sheet(600));
+  const criterion = screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" });
+  await user.type(criterion, "Les tubes{Enter}");
+  const confirm = within(await screen.findByRole("alertdialog", { name: "Analyser tout l’onglet ?" }));
+  await user.click(confirm.getByRole("button", { name: "Lancer l’analyse" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Analyse IA en cours/ })).toHaveFocus());
+  expect(document.body).not.toHaveFocus();
+
+  answer.resolve(new Response(JSON.stringify({ ok: true, data: {
+    task: "row_exclusions", provider: "chatgpt_plan", model: "m", status: "available", message: "", analysed: 50, items: [],
+  } }), { status: 200, headers: { "content-type": "application/json" } }));
+  await waitFor(() => expect(requests).toHaveLength(12));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Consulter les résultats de l’analyse IA" })).toHaveFocus());
 });

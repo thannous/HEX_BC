@@ -131,8 +131,12 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     return availableModes.map(({ id, label }) => ({ id, label, active: id === visibleMode, select: () => chooseMode(id) }));
   }, [routeContext.kind, currentProject, workbookAvailable, visibleMode, chooseMode]);
   const workbookActive = open && showWorkbook;
-  const dock = useMemo(() => ({ register, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, contextOptions }),
-    [register, workbookControls, workbookActive, contextOptions]);
+  // The page asks for the analysis from its own button: the latest panel state opens it.
+  const openWorkbookPanel = useRef(() => undefined as void);
+  openWorkbookPanel.current = () => openPanel("workbook");
+  const openWorkbook = useCallback(() => openWorkbookPanel.current(), []);
+  const dock = useMemo(() => ({ register, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, contextOptions, openWorkbook }),
+    [register, workbookControls, workbookActive, contextOptions, openWorkbook]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
 
   return (
