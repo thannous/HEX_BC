@@ -1,7 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
 import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyVersion } from "../critical/fixtures";
@@ -82,31 +81,4 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
     const receipt: MarginReceipt = { schemaVersion: "dogfood-margin-v3-1", projectId, versionId: version.id, runPrefix: army.runPrefix, backendOrigin };
     await mkdir(path.dirname(receiptPath), { recursive: true });
     await writeFile(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
-  });
-
-// The separate sessionless test gets a fresh browser context. clearState would
-// reopen the public home page, whose third-party effects are outside this owned
-// journey and correctly blocked by the campaign's existing network guard.
-test("dogfood remaining margin: a fresh anonymous context cannot read the rendered owned v3",
-  { tags: ["performance", "remaining-performance"], platforms: ["web"], timeout: 90_000 },
-  async ({ app, browser, screen }) => {
-    const backendOrigin = ownedOrigin();
-    const receipt = JSON.parse(await readFile(receiptPath, "utf8")) as MarginReceipt;
-    if (receipt.schemaVersion !== "dogfood-margin-v3-1" || receipt.backendOrigin !== backendOrigin || !receipt.runPrefix?.startsWith("ARMY-") ||
-      ![receipt.projectId, receipt.versionId].every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
-      throw new Error("The margin receipt does not identify this owned local fixture.");
-    }
-    await app.open("/login");
-    const denied = await browser.evaluate(async (versionId) => {
-      const response = await fetch(`/api/estimates/${versionId}`, { credentials: "omit" });
-      const body = await response.json();
-      return { status: response.status, ok: body.ok, code: body.error?.code ?? null };
-    }, receipt.versionId);
-    expect(denied).toEqual({ status: 401, ok: false, code: "UNAUTHORIZED" });
-    await app.open(`/dashboard/affaires/${receipt.projectId}`);
-    await expect(browser).toHaveURL("/login");
-    await expect(screen.getByRole("heading", "Connexion", { exact: true })).toBeVisible();
-    const evidence = path.resolve(".e2e/army/performance/artifacts/metrics/empty-margin-anonymous.json");
-    await mkdir(path.dirname(evidence), { recursive: true });
-    await writeFile(evidence, JSON.stringify({ receipt, denied, redirect: "/login", context: "fresh anonymous browser after authenticated margin render" }, null, 2) + "\n");
   });

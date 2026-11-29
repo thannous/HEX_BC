@@ -57,8 +57,10 @@ describe("header-row detection", () => {
   });
 
   it("resolves a manual header row when provided", () => {
+    // Row 3 is a data row the detection would never choose: only the manual number explains the answer.
     const matrix = [["Titre"], ["Description", "PU HT"], ["Tube DN15", "10"]];
-    expect(resolveHeaderRowIndex(matrix, { headerRowNumber: 2 })).toBe(1);
+    expect(detectHeaderRowIndex(matrix)).toBe(1);
+    expect(resolveHeaderRowIndex(matrix, { headerRowNumber: 3 })).toBe(2);
   });
 
   it("rejects an out-of-range manual header row", () => {
@@ -93,9 +95,10 @@ describe("parseImportFile with header-row options", () => {
       ["Tube DN20", "Tube", 12],
     ]);
 
-    const parsed = await parseImportFile(file, { headerRowNumber: 3 });
-    expect(parsed.headers).toEqual(["Description", "Famille_Achat", "PU_FO"]);
-    expect(parsed.rows).toHaveLength(2);
+    // Row 4 is a data row: the detection alone picks row 3, so these headers prove the override was honoured.
+    const parsed = await parseImportFile(file, { headerRowNumber: 4 });
+    expect(parsed.headers).toEqual(["Tube_DN15", "Tube", "10"]);
+    expect(parsed.rows).toHaveLength(1);
   }, 15_000);
 
   it("times out when workbook parsing does not complete in time", async () => {

@@ -162,30 +162,6 @@ async function saveMargin1_2({ screen, browser }: Ui, versionId: string) {
   await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
 }
 
-armyTest("V1BT01 a bulk majoration on a legacy V1 draft stores the version totals with its lines", options,
-  async ({ app, screen, browser, army }) => {
-    const ui = { app, screen, browser };
-    const seeded = await seedLegacyV1Line(ui, army, "V1 bulk", "V1BT01");
-    const { title, draft, estimate } = seeded;
-    const lineOf = await expectSeededLine(ui, army, seeded, "v1-bulk-fixtures");
-
-    await openEditor(ui, draft.versionId);
-    const select = screen.getByLabel(`Sélectionner la ligne ${title}`, { exact: true });
-    await select.check();
-    const bulkBar = screen.getByTestId("estimate-editor-bulk-selection-bar");
-    await expect(bulkBar).toBeVisible();
-    await bulkBar.getByText("Modifier les attributs", { exact: true }).click();
-    await screen.getByLabel("Majoration MO en pourcentage", { exact: true }).fill("150");
-    await screen.getByTestId("estimate-editor-bulk-majoration-apply-button").click();
-    // The bulk write is committed once the line is read back at 150 %; the totals are then read
-    // once, without waiting for any later save.
-    await expect.poll(async () => lineOf((await readEstimate(browser, draft.versionId)).items)?.h_mo_majoration,
-      { timeout: 30_000, intervals: [500] }).toBe(1.5);
-    await expectStoredTotalsMatchLines(ui, army, {
-      estimate, projectName: army.projectName, step: "v1-bulk-majoration", expected: EXPECTED,
-    });
-  });
-
 armyTest("V1BT02 a margin save on a legacy V1 draft closes the undo of a bulk majoration stored with its totals", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };

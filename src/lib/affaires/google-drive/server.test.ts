@@ -645,11 +645,13 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
       google.tokens.filter((body) => body.grant_type === "refresh_token"),
     ).toHaveLength(2);
   });
-  it("stays closed while OAuth, the token key or the service role is missing", async () => {
-    vi.stubEnv(
-      "MERGEONE_GOOGLE_DRIVE_TOKEN_KEY",
-      Buffer.alloc(16).toString("base64"),
-    );
+  it.each([
+    ["the OAuth client id", "MERGEONE_GOOGLE_DRIVE_CLIENT_ID", ""],
+    ["the OAuth client secret", "MERGEONE_GOOGLE_DRIVE_CLIENT_SECRET", ""],
+    ["a token key of the right length", "MERGEONE_GOOGLE_DRIVE_TOKEN_KEY", Buffer.alloc(16).toString("base64")],
+    ["the service role", "SUPABASE_SERVICE_ROLE_KEY", ""],
+  ])("stays closed without %s", async (_missing, variable, value) => {
+    vi.stubEnv(variable, value);
     await expect(
       execute({
         action: "list",

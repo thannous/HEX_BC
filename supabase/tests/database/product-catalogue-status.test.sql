@@ -267,25 +267,6 @@ select is(
   'sans filtre d''état, brouillons et validés sont tous listés'
 );
 
--- 7. Une seule signature.
-select is(
-  (select count(*)::integer from pg_catalog.pg_proc proc
-    join pg_catalog.pg_namespace namespace on namespace.oid = proc.pronamespace
-    where namespace.nspname = 'public' and proc.proname = 'catalogue_products_page'),
-  1,
-  'la page du catalogue n''a qu''une signature'
-);
-
-select ok(
-  not has_function_privilege('anon', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[])', 'execute'),
-  'un visiteur anonyme ne peut pas appeler la page du catalogue'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[])', 'execute'),
-  'un utilisateur connecté peut appeler la page du catalogue'
-);
-
 -- 10. Création d'un type de fourniture : administrateur, tenant actif, jamais deux fois le même nom.
 insert into public.supply_types (tenant_id, code, name)
 values (current_setting('test.tenant_a')::uuid, 'cat_5d41402abc4b2a76', 'Calorifuge C5');

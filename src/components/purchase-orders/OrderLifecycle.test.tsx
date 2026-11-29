@@ -319,8 +319,14 @@ describe("OrderLifecycle — status and reception", () => {
     await user.click(screen.getByRole("button", { name: "Annuler le bon…" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Annuler le bon" }));
-    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
-    statusWrites.error = null;
+    try {
+      // The member reads a sentence, never the database's own message; the dialog stays open on the refusal.
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Le statut n’a pas pu être enregistré. Réessayez.");
+      expect(within(dialog).queryByText(/row-level security/)).toBeNull();
+      expect(statusWrites.calls).toEqual([{ table: "purchase_orders", values: { status: "canceled" }, column: "id", value: ORDER }]);
+    } finally {
+      statusWrites.error = null;
+    }
   });
 
   it("returns a sent order to draft, and reopens a canceled one", async () => {

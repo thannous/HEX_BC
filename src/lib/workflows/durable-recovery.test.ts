@@ -180,13 +180,15 @@ describe("durable workflow recovery", () => {
       status: "pending",
       next_retry_at: null,
     };
+    const filters: Array<[string, unknown]> = [];
     const tableClient = {
       from(table: string) {
         expect(table).toBe("affaire_intake_uploads");
         return {
           select() {
             return {
-              eq() {
+              eq(column: string, value: unknown) {
+                filters.push([column, value]);
                 return {
                   async maybeSingle() {
                     return { data: intakeRow, error: null };
@@ -197,7 +199,8 @@ describe("durable workflow recovery", () => {
           },
           update(payload: Record<string, unknown>) {
             return {
-              eq() {
+              eq(column: string, value: unknown) {
+                filters.push([column, value]);
                 Object.assign(intakeRow, payload);
                 return Promise.resolve({ error: null });
               },
@@ -226,6 +229,10 @@ describe("durable workflow recovery", () => {
     expect(intakeRow.status).toBe("failed");
     expect(intakeRow.next_retry_at).toBeNull();
     expect(intakeRow.last_error).toBe("La reprise durable a epuise son budget de tentatives.");
+    expect(intakeRow.completed_at).toBe("2026-08-19T01:00:00.000Z");
+    // Every read and write of the store names the upload of the workflow, by its id.
+    expect(filters.length).toBeGreaterThan(0);
+    expect(new Set(filters.map((filter) => JSON.stringify(filter)))).toEqual(new Set([JSON.stringify(["id", INTAKE_ID])]));
 
     const capped = await recoverDurableWorkflows(deps);
     expect(capped.deadCount).toBe(1);

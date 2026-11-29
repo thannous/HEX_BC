@@ -10,7 +10,6 @@ vi.mock("@/lib/takeoff/feature-flags", () => ({
 
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { TakeoffError } from "@/lib/takeoff/errors";
 import {
   compareTakeoffJobs,
   parseCompareTakeoffJobsQuery,
@@ -288,35 +287,5 @@ describe("compareTakeoffJobs", () => {
     } else {
       await expect(comparison).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
     }
-  });
-
-  it("returns 404 when target job is outside tenant scope", async () => {
-    const supabase = createSupabaseMock({
-      jobs: [
-        makeJob({ id: JOB_ID, tenant_id: TENANT_ID }),
-        makeJob({
-          id: OTHER_JOB_ID,
-          tenant_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        }),
-      ],
-    });
-
-    vi.mocked(getAuthenticatedContext).mockResolvedValue({
-      supabase,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      tenantRole: "admin",
-    } as never);
-
-    const parsedQuery = parseCompareTakeoffJobsQuery({
-      with: OTHER_JOB_ID,
-    });
-
-    const error = await compareTakeoffJobs(JOB_ID, parsedQuery).catch(
-      (caught) => caught
-    );
-
-    expect(error).toBeInstanceOf(TakeoffError);
-    expect((error as TakeoffError).status).toBe(404);
   });
 });

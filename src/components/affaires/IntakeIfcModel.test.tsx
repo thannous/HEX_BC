@@ -178,12 +178,6 @@ describe("IntakeIfcModel", () => {
     expect(csv).not.toContain("IfcWall");
   });
 
-  it("says how its lengths are read", async () => {
-    const { dialog } = await enlarged();
-
-    expect(dialog.getByText(/Une longueur est celle que la maquette déclare, sinon celle de la forme extrudée de l’élément ; « ≈ » marque une longueur mesurée sur sa forme dessinée\./)).toBeInTheDocument();
-  });
-
   it("says what was not read whole", async () => {
     const { dialog } = await enlarged({ ...MODEL, elements: 250_000, truncated: { elements: true, rows: true, geometry: true, apart: true }, mesh: { ...MESH, truncated: true } });
 

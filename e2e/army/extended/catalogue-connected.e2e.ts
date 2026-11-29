@@ -122,6 +122,7 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   phase = "saved";
   await dialog.getByRole("button", "Enregistrer l’offre", { exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(ui.screen.getByRole("button", "Fiche fournisseur", { exact: true })).toHaveCount(0);
   const after = await readOffers(ui, product.id);
   const changed = after.find(item => item.id === offers[0].id)!;
   expect(changed).toMatchObject({ unit_price_cents: 1150, supplier_sku: "Alpha-ARMY-MODIF", product_url: "https://example.invalid/alpha-modifie", transport_mode: "included" });

@@ -291,6 +291,10 @@ describe("useEstimateEditorPasteController anchors and payloads", () => {
       expect.objectContaining({ quantity: 20, h_mo: 39.82 }),
       expect.anything()
     );
+    // The line written, not only the one priced, carries the line hours.
+    const written = mocks.batchEstimateOperations.mock.calls[0]?.[2] as Array<{ data: Record<string, unknown> }>;
+    expect(written).toHaveLength(1);
+    expect(written[0].data).toMatchObject({ quantity: 20, h_mo: 39.82 });
   });
 
   it("keeps the nominal line rate but computes pasted line tax at zero under reverse charge", async () => {
@@ -313,6 +317,10 @@ describe("useEstimateEditorPasteController anchors and payloads", () => {
       expect.objectContaining({ tax_rate_bp: 2000 }),
       expect.objectContaining({ taxRateBp: 0 })
     );
+    // The line is written at its nominal rate: only the computation runs at zero.
+    const written = mocks.batchEstimateOperations.mock.calls[0]?.[2] as Array<{ data: Record<string, unknown> }>;
+    expect(written).toHaveLength(1);
+    expect(written[0].data).toMatchObject({ tax_rate_bp: 2000 });
   });
 
   it("reloads and rejects when post-anchor reorder fails", async () => {

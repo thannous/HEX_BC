@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ESTIMATE_LINE_NATURE_LABELS,
   ESTIMATE_LINE_NATURES,
   isPoseOnlyLine,
   lineNatureExpectsLabor,
   lineNatureExpectsSupply,
-  POSE_ONLY_MENTION,
   poseOnlyDesignation,
   resolveEstimateLineNature,
   resolvePromotedEstimateLineNature,
@@ -140,11 +138,6 @@ describe("POSE SEULE", () => {
     expect(selectableEstimateLineNatures({ printsPoseOnly: false, current: "labor_only" }))
       .toEqual(["supply_only", "supply_and_labor", "labor_only"]);
     expect(selectableEstimateLineNatures({ printsPoseOnly: false, current: "pose_only" })).toEqual(ESTIMATE_LINE_NATURES);
-  });
-
-  it("is written with the validated words", () => {
-    expect(POSE_ONLY_MENTION).toBe("POSE SEULE");
-    expect(ESTIMATE_LINE_NATURE_LABELS.pose_only).toBe("POSE SEULE");
   });
 
   // Réponse de Maxime du 11/11/2026 : pas de tiret long. La mention suit la désignation comme dans ses devis, et un

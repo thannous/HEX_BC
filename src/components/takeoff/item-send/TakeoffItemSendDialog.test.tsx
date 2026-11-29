@@ -401,10 +401,10 @@ it("never confirms on two reads that describe different holders of a decided pag
   await screen.findByTestId("item-send-read-disagree");
   expect(screen.getByTestId("item-send-page-2")).toHaveTextContent("Ancien apport");
   expect(sendButton()).toBeDisabled();
-  // Read again a bounded number of times, never in a loop.
-  const reads = network.preview.mock.calls.length;
-  await new Promise((done) => setTimeout(done, 50));
-  expect(network.preview.mock.calls.length).toBe(reads);
+  // Read again twice, never in a loop: one read of the points, then three attempts of two reads each.
+  expect(network.preview).toHaveBeenCalledTimes(7);
+  await act(async () => {});
+  expect(network.preview).toHaveBeenCalledTimes(7);
 });
 
 it("never lets an unfinished « garder les deux » note overwrite a switch to « Remplacer »", async () => {

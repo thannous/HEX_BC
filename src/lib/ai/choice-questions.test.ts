@@ -353,11 +353,18 @@ describe("askChoiceQuestions, bounds", () => {
     expect(result.answers.map((answer) => answer.choice)).toEqual(["alpha", "alpha", "alpha", null, "alpha"]);
   });
 
-  it("holds less in a request billed to the personal key than in the others", () => {
-    expect(CHOICE_REQUEST_LIMITS.chatgpt_plan).toEqual({ questions: 100, bytes: 200 * 1024 });
-    expect(CHOICE_REQUEST_LIMITS.decisions).toEqual({ questions: 100, bytes: 200 * 1024 });
-    expect(CHOICE_REQUEST_LIMITS.personal_api_key.questions).toBeLessThanOrEqual(100);
-    expect(CHOICE_REQUEST_LIMITS.personal_api_key.bytes).toBeLessThan(200 * 1024);
+  it.each([
+    ["chatgpt_plan", [["q1", "q2", "q3"]]],
+    ["personal_api_key", [["q1"], ["q2"], ["q3"]]],
+  ] as const)("holds less in a request billed to the personal key than in the others: %s", async (provider, requests) => {
+    provide(provider);
+    // Three questions of 20 KiB: one request of the plan, one request each under the 32 KiB of the personal key.
+    const heavy = (id: string) => question(id, ["alpha", "beta"], { texte: "x".repeat(20 * 1024) });
+
+    const result = await ask(provider, [heavy("a"), heavy("b"), heavy("c")]);
+
+    expect(sent.requests.map((chunk) => chunk.map((entry) => entry.question))).toEqual(requests);
+    expect(result.answers.map((answer) => answer.choice)).toEqual(["alpha", "alpha", "alpha"]);
   });
 
   it("starts no request once its time is spent, and says the rest was not sent", async () => {

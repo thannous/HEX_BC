@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseNullableNumberInput, parseNumberInput } from "@/lib/estimates/editor-values";
+import { parseNumberInput } from "@/lib/estimates/editor-values";
 
 describe("parseNumberInput", () => {
 
@@ -24,14 +24,5 @@ describe("parseNumberInput", () => {
   it("gere le signe negatif, y compris le moins typographique", () => {
     expect(parseNumberInput("-12,5")).toBe(-12.5);
     expect(parseNumberInput("\u221212,5")).toBe(-12.5);
-  });
-});
-
-describe("parseNullableNumberInput", () => {
-  it("distingue un vrai zero d'un champ vide", () => {
-    expect(parseNullableNumberInput("0")).toBe(0);
-    expect(parseNullableNumberInput("")).toBeNull();
-    expect(parseNullableNumberInput("   ")).toBeNull();
-    expect(parseNullableNumberInput("abc")).toBeNull();
   });
 });

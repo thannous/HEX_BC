@@ -659,8 +659,9 @@ describe("local Supabase CI", () => {
       "utf8"
     );
 
-    expect(workflow).toContain("run: npm run db:ci:local");
-    expect(workflow).toContain("run: npm run supabase:migrations:git-guard");
+    // Whole lines: an argument added to either command (`-- --skip-rls`) is a different check.
+    expect(workflow.match(/^ +run: npm run db:ci:local$/gmu)).toHaveLength(1);
+    expect(workflow.match(/^ +run: npm run supabase:migrations:git-guard$/gmu)).toHaveLength(1);
     expect(workflow).toContain("fetch-depth: 0");
     expect(workflow).toContain("persist-credentials: false");
     expect(workflow).toContain("github.event.pull_request.base.sha");
