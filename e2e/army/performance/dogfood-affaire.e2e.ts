@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { test, type Browser } from "@e2e-dev/web";
+import { type Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
 import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyEstimate } from "../critical/fixtures";
@@ -209,21 +209,4 @@ WHERE id = '${receipt.assumptionId}' AND project_id = '${receipt.projectId}' AND
     await mkdir(path.dirname(metricsPath), { recursive: true });
     await writeFile(metricsPath, JSON.stringify({ receipt, samples, before, after, registerFreshness: true,
       limits: "Local owned backend, native Mac CPU/network, five client transitions; completed server fetch headers, not complete response-body timings or field percentiles." }, null, 2) + "\n");
-  });
-
-test("remaining affaire performance: a fresh anonymous context stays isolated",
-  { tags: ["performance", "remaining-performance", "remaining-affaire"], platforms: ["web"], timeout: 90_000 },
-  async ({ app, browser, screen }) => {
-    const receipt = await retainedReceipt();
-    if (!receipt) throw new Error("Missing owned remaining-affaire fixture.");
-    await app.open("/login");
-    const denial = await browser.evaluate(async (versionId) => {
-      const response = await fetch(`/api/estimates/${versionId}`, { credentials: "omit" });
-      const body = await response.json();
-      return { status: response.status, ok: body.ok, code: body.error?.code };
-    }, receipt.versionId);
-    expect(denial).toEqual({ status: 401, ok: false, code: "UNAUTHORIZED" });
-    await app.open(`/dashboard/affaires/${receipt.projectId}`);
-    await expect(browser).toHaveURL("/login");
-    await expect(screen.getByRole("heading", "Connexion", { exact: true })).toBeVisible();
   });

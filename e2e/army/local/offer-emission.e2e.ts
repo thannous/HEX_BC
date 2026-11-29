@@ -428,12 +428,6 @@ async function openAnonymous(ui: OfferUi, army: ArmyState, caseId: string, resul
   return observed;
 }
 
-offerTest("OF00 actual confirmation emits the same frozen PDF", options, async ({ app, screen, browser, army }) => {
-  const ui = { app, screen, browser, army };
-  const p = await prepare(ui, "OF00");
-  await send(ui, "OF00", p.ids.versionId);
-});
-
 // TI-691, owner's walkthrough of 14/11/2026: while the outgoing e-mails are redirected to the test mailbox (calc-v3 phase
 // `emission-redirect`, docs/testing/email-redirection.md), an estimate send was recorded as sent to the client with
 // nothing telling it from a real one. Failure modes, written before the change:

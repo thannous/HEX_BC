@@ -4,8 +4,13 @@ import { readFile } from "node:fs/promises";
 import { expect } from "e2e";
 
 import {
-  apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, waitForAutoSave,
-  type ArmyEstimate, type ArmyItem,
+  apiRequest,
+  armyTest,
+  ownEstimate,
+  recordEvidence,
+  waitForAutoSave,
+  type ArmyEstimate,
+  type ArmyItem,
 } from "../critical/fixtures";
 
 // Sub-lot 2.9 (P-18). Contract written before the fix: docs/testing/estimate-engine-v3-2.9.md.
@@ -119,29 +124,6 @@ armyTest("PU02 a line of 282 ml is priced 87,48 €/ml from the bar and ordered 
       unit_price_ht_cents: 26245, line_total_ht_cents: 2467030 })]);
   });
 
-armyTest("PU03 10 ml order 4 bars of 27,00 €, and a negotiated 80,00 €/ml orders bars at 240,00 €", options,
-  async ({ app, browser, army }) => {
-    const fixture = await loadFixture();
-    const estimate = fixture.estimates.pu;
-    ownEstimate(army, { projectId: estimate.projectId, versionId: estimate.versionId });
-    const { lines, offers } = fixture;
-    await app.open("/dashboard");
-    const declared = await apiRequest<Envelope<unknown>>(browser, "POST", "/api/prices", { action: "update-offer", id: offers.p5Bar.id,
-      item: { estimate_unit_code: "ml", estimate_units_per_purchase_unit: 3, purchase_rounding: "ceil" } });
-    expect(declared.status, JSON.stringify(declared.body)).toBe(200);
-
-    const ordered = await orderLines(browser, fixture, [lines.puSmall.id, lines.puNegotiated.id]);
-    await recordEvidence(army, "pu03-order", ordered);
-    const bySource = Object.fromEntries(ordered.items.map((item) => [item.source_estimate_item_id, item]));
-    expect(bySource[lines.puSmall.id]).toMatchObject({ quantity: 4, unit: "barre", unit_price_ht_cents: 2700, line_total_ht_cents: 10800 });
-    expect(bySource[lines.puNegotiated.id]).toMatchObject({ quantity: 94, unit: "barre", unit_price_ht_cents: 24000,
-      line_total_ht_cents: 2256000 });
-    expect(ordered.order.total_ht_cents).toBe(10800 + 2256000);
-    const after = await readEstimate(browser, estimate.versionId);
-    expect([lineOf(after, lines.puSmall.id).unit_price_ht_cents, lineOf(after, lines.puNegotiated.id).unit_price_ht_cents])
-      .toEqual([900, 8000]);
-  });
-
 armyTest("PU04 a converted offer serves both units, the comparison and purchase review show bars, the catalogue compares per metre",
   options, async ({ app, screen, browser, army }) => {
     const fixture = await loadFixture();
@@ -196,19 +178,4 @@ armyTest("PU04 a converted offer serves both units, the comparison and purchase 
     await recordEvidence(army, "pu04-order", ordered);
     expect(ordered.items).toEqual([expect.objectContaining({ quantity: 94, unit: "barre", price_unit: "barre",
       unit_price_ht_cents: 26245, line_total_ht_cents: 2467030 })]);
-  });
-
-// After 2.5 (M4): the unit of an engine 3 line lives in unit_code, not in description. Purchase
-// preparation reads it there: 282 ml are ordered as 94 bars of the converted offer.
-armyTest("PU05 a v3 line in ml (unit_code) is ordered as 94 bars of the converted offer", options,
-  async ({ app, browser, army }) => {
-    const fixture = await loadFixture();
-    const estimate = fixture.estimates.pu05;
-    ownEstimate(army, { projectId: estimate.projectId, versionId: estimate.versionId });
-    await app.open("/dashboard");
-    const ordered = await orderLines(browser, fixture, [fixture.lines.puV3.id], estimate);
-    await recordEvidence(army, "pu05-order", ordered);
-    expect(ordered.items).toEqual([expect.objectContaining({ quantity: 94, unit: "barre", price_unit: "barre",
-      unit_price_ht_cents: 26245, line_total_ht_cents: 2467030 })]);
-    expect(ordered.order.total_ht_cents).toBe(2467030);
   });

@@ -174,7 +174,7 @@ describe("useEstimateEditorAiDialogsController scope resets", () => {
     }
   );
 
-  it("ignores an old generated-dialog callback after navigation", () => {
+  it("ignores an old generated-dialog callback after navigation", async () => {
     const harness = renderController();
     act(() => {
       harness.result.current.actions.openGeneratedOuvrageDialog();
@@ -184,6 +184,14 @@ describe("useEstimateEditorAiDialogsController scope resets", () => {
     if (!oldOnClose) {
       throw new Error("Expected generated ouvrage dialog props.");
     }
+    // Positive control: while its version is the current one, the same callback refreshes the estimate.
+    await act(async () => {
+      await oldOnClose({ insertedCount: 2 });
+    });
+    expect(harness.dependencies.invalidateAfterMutation.mock.calls).toEqual([[{ versionId: "version-1", source: "generated-ouvrage" }]]);
+    act(() => {
+      harness.result.current.actions.openGeneratedOuvrageDialog();
+    });
 
     harness.rerender(
       defaultProps({
@@ -195,9 +203,7 @@ describe("useEstimateEditorAiDialogsController scope resets", () => {
       oldOnClose({ insertedCount: 2 });
     });
 
-    expect(
-      harness.dependencies.invalidateAfterMutation
-    ).not.toHaveBeenCalled();
+    expect(harness.dependencies.invalidateAfterMutation).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the highlighted ids of a new scope across renders", () => {

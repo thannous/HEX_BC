@@ -60,6 +60,7 @@ describe("explicit Google writes", () => {
       )
       .mockResolvedValueOnce(Response.json({ id: "comment_demo" }));
     vi.stubGlobal("fetch", fetcher);
+    vi.mocked(driveWriteToken).mockResolvedValueOnce("first-token").mockResolvedValueOnce("second-token");
     expect(
       await writeDriveFile(
         member,
@@ -69,6 +70,11 @@ describe("explicit Google writes", () => {
       ),
     ).toEqual({ done: true });
     expect(driveWriteToken).toHaveBeenCalledTimes(2);
+    // The comment travels as a POST under the token of the second check, not the one read before the metadata.
+    expect(fetcher.mock.calls[1][1]).toMatchObject({
+      method: "POST",
+      headers: { Authorization: "Bearer second-token" },
+    });
     expect(String(fetcher.mock.calls[1][0])).toContain(
       "/files/file_demo/comments",
     );

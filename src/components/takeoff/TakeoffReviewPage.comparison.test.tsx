@@ -77,6 +77,11 @@ describe("the comparison of two readings", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Tout sélectionner (visible)" }));
     fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(1));
+    // The line the other reading does not keep is left out, on this job, at the version that was read.
+    expect(vi.mocked(patchTakeoffItems).mock.calls).toEqual([[JOB, { items: [{
+      item_id: base.id, updated_at: base.updated_at,
+      fields: { is_excluded: true, exclusion_reason: "Non retenue à la comparaison des extractions" },
+    }] }]]);
   });
 
   it("is read only for a reading of the affaire's list, and says where to act", async () => {

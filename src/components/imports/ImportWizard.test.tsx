@@ -45,6 +45,8 @@ vi.mock("xlsx", () => ({
   },
 }));
 
+import XLSX from "xlsx";
+
 import { ImportWizard } from "@/components/imports/ImportWizard";
 import { ImportWizardFileStageSection } from "@/components/imports/ImportWizardFileStageSection";
 
@@ -132,6 +134,29 @@ describe("ImportWizard", () => {
     });
 
     expect(importFileMock).toHaveBeenCalledWith(file, { headerRowNumber: null });
+  });
+
+  it("sends the header row the member typed as written, and never a row below 1", async () => {
+    // A sheet with no recognisable header: the wizard asks for the row.
+    vi.mocked(XLSX.utils.sheet_to_json).mockReturnValueOnce([["Titre du document"], ["x"]] as never);
+    const user = userEvent.setup();
+    const { container } = render(<ImportWizard />);
+    const fileInput = container.querySelector("#import-file-input") as HTMLInputElement;
+    const file = new File(["xlsx-data"], "devis.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    await user.upload(fileInput, file);
+    const headerRow = await screen.findByLabelText("Ligne d’en-tête (ligne du tableau)", undefined, { timeout: 3000 });
+
+    await user.type(headerRow, "0");
+    await user.click(screen.getByRole("button", { name: /lancer l'import/i }));
+    expect(importFileMock).not.toHaveBeenCalled();
+
+    await user.clear(headerRow);
+    await user.type(headerRow, "3");
+    await user.click(screen.getByRole("button", { name: /lancer l'import/i }));
+    await waitFor(() => expect(importFileMock).toHaveBeenCalledTimes(1));
+    expect(importFileMock).toHaveBeenCalledWith(file, { headerRowNumber: 3 });
   });
 
   it("re-shows the success CTA after importing another file", async () => {

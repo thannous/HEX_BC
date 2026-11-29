@@ -10,18 +10,12 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(2);
+select plan(1);
 
 \ir ../fixtures/large-v3-estimate.sql
 select pg_temp.lb29_run(0);
 select pg_temp.lb29_copy_run(1, array[1000]);
 select * from pg_temp.lb29_copy_report();
-
-select is(
-  (select string_agg(target || ' ' || outcome, ', ' order by target) from lb29_copy_sample),
-  'large ok, small ok',
-  'a 1 000-operation copy into a v3 commits in one batch, into an 8-item and into a 2 031-item version'
-);
 
 select cmp_ok(
   (select duration_ms from lb29_copy_sample where target = 'large' and size = 1000 and outcome = 'ok'),

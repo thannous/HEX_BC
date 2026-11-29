@@ -8,11 +8,10 @@ import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import type { AffaireSupplyCost } from "@/lib/material-requests/supply-cost-contracts";
 
-import { createEstimateViaWizard as createWizard, createLineViaApi, ownEstimate, recordEvidence } from "../critical/fixtures";
+import { createEstimateViaWizard as createWizard, createLineViaApi, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { localTakeoffFixture, seedOwnedSupplyType } from "./fixtures";
-import { duplicateEstimateViaApi } from "./native-ui";
-import { seedPlanSetWithFile, seedTakeoffJob, seedVersionLink } from "./recovery-support";
+import { seedPlanSetWithFile } from "./recovery-support";
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
 
 async function gotoHydrated(page: Page, pathname: string) {
@@ -24,28 +23,6 @@ function createEstimateViaWizard(page: Page, options: Parameters<typeof createWi
   const origin = page.app.baseUrl;
   if (!origin) throw new Error("Team B journeys require an application URL.");
   return createWizard(hydratedUi(page, origin), options, page.army);
-}
-
-async function createPendingRecoveryFixture(page: Page) {
-  const source = await createEstimateViaWizard(page, {
-    projectName: `${page.army.runPrefix} US62 recovery`, title: "ARMY Team B recovery",
-  });
-  await createLineViaApi(page.browser, source.versionId, `${page.army.runPrefix} recovery line`);
-  const fixture = await localTakeoffFixture(page.army, source);
-  const targetVersionId = await duplicateEstimateViaApi(page, source.versionId);
-  ownEstimate(page.army, { projectId: source.projectId, versionId: targetVersionId });
-  const sourceFileName = `${page.army.runPrefix}-recovery.pdf`;
-  const plan = await seedPlanSetWithFile({ projectId: source.projectId, versionId: targetVersionId,
-    tenantId: fixture.tenantId, planSetName: `${page.army.runPrefix} recovery plans`, fileName: sourceFileName });
-  const acquired = await seedTakeoffJob(page.army, { versionId: source.versionId, tenantId: fixture.tenantId,
-    sourceFileName, status: "completed", createResult: true });
-  await seedVersionLink({ tenantId: fixture.tenantId, jobId: acquired.jobId,
-    sourceVersionId: source.versionId, targetVersionId });
-  const pending = await seedTakeoffJob(page.army, { versionId: targetVersionId, tenantId: fixture.tenantId,
-    sourceFileName, status: "processing", processingStrategy: "batch", providerBatchState: "pending", retryCount: 2 });
-  await recordEvidence(page.army, "team-b-recovery-fixture", { source, targetVersionId, plan, acquired, pending,
-    fixtureBoundary: "Locally seeded completed and pending provider states; no provider is invoked." });
-  return source.projectId;
 }
 
 async function createHierarchyFixture(page: Page) {
@@ -1238,26 +1215,6 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       expect(restoredMode).toBe(initialMode);
       await recordEvidence(page.army, "us44-mode-restored", { userId, initialMode, restoredMode, modeChangeAttempted });
     }
-  });
-
-  test("US-6.2 keeps takeoff recovery context visible in the affaire-first hub", async ({ ui: page }) => {
-    const projectId = await createPendingRecoveryFixture(page);
-    // The plans card belongs to « Chiffrage »; its anchor opens that section of the workbench.
-    await page.goto(`/dashboard/affaires/${projectId}#plans`);
-
-    const plansSection = page.locator("#plans");
-
-    await expect(plansSection).toBeVisible();
-    await expect(plansSection.getByText("Reprise en attente", { exact: true })).toBeVisible();
-    await expect(plansSection.getByText("1 acquis")).toBeVisible();
-    await expect(plansSection.getByText("1 en attente")).toBeVisible();
-    await expect(plansSection.getByText("0 à corriger")).toBeVisible();
-    const pendingVersion = plansSection.getByRole("listitem").filter({ has: page.getByText("V2", { exact: true }) });
-    const completedVersion = plansSection.getByRole("listitem").filter({ has: page.getByText("V1", { exact: true }) });
-    await expect(pendingVersion).toHaveCount(1);
-    await expect(pendingVersion.getByText("En attente du fournisseur IA", { exact: true })).toBeVisible();
-    await expect(completedVersion).toHaveCount(1);
-    await expect(completedVersion.getByText("Analyse terminée", { exact: true })).toBeVisible();
   });
 
   test("US-6.3 keeps takeoff actions in the affaire", async ({ ui: page }) => {

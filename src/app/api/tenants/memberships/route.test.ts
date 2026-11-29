@@ -41,6 +41,7 @@ describe("tenants memberships set-default regressions", () => {
     ];
 
     let selectCallCount = 0;
+    const targetFilters: unknown[][] = [];
     const tenantMembershipsTable = {
       select: vi.fn(() => {
         selectCallCount += 1;
@@ -73,7 +74,10 @@ describe("tenants memberships set-default regressions", () => {
           }),
         };
 
-        targetMembershipBuilder.eq.mockReturnValue(targetMembershipBuilder);
+        targetMembershipBuilder.eq.mockImplementation((...filter: unknown[]) => {
+          targetFilters.push(filter);
+          return targetMembershipBuilder;
+        });
         return targetMembershipBuilder;
       }),
     };
@@ -150,6 +154,8 @@ describe("tenants memberships set-default regressions", () => {
     expect(body.ok).toBe(true);
     expect(body.data.membership?.id).toBe(TARGET_MEMBERSHIP_ID);
     expect(body.data.membership?.is_default).toBe(true);
+    // The answer is read back from the caller's own membership, never from another user's row.
+    expect(targetFilters).toEqual([["id", TARGET_MEMBERSHIP_ID], ["user_id", USER_ID]]);
 
     expect(supabase.rpc).toHaveBeenCalledWith(
       "set_active_tenant_membership_default",

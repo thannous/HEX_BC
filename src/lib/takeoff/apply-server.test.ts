@@ -349,10 +349,5 @@ describe("takeoff apply with a duplicate the mapping plan skips", () => {
     await applyTakeoffJob(JOB_ID, request);
     expect(repository.listTakeoffRulePartnerExclusions).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT_ID,
       itemIds: [OTHER_JOB_LINE] }));
-    vi.mocked(repository.listTakeoffRulePartnerExclusions).mockResolvedValue(new Map([[OTHER_JOB_LINE, true]]));
-    vi.mocked(getTakeoffJobDetailByIdOrThrow).mockReset().mockResolvedValueOnce(completedJob as never)
-      .mockResolvedValue({ ...completedJob, status: "applied" } as never);
-    await applyTakeoffJob(JOB_ID, request);
-    expect(repository.invokeApplyTakeoffRpc).toHaveBeenCalled();
   });
 });

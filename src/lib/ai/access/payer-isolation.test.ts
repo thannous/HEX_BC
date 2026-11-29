@@ -1,5 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { E2E_SECRET_STORE } from "@/lib/ai/access/secret-store";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
+import { saveChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 
 // No silent change of payer, from the subscription's side: every journey that
@@ -49,18 +50,18 @@ const options = { prompt: "Classe la pièce.", schema: z.object({ kind: z.string
 describe("the subscription never spends on the key", () => {
   it("refuses with a never-connected subscription", async () => {
     expect(await openAiApiKeyAccess().state(OWNER)).toMatchObject({ status: "saved" });
-    await expect(callStructuredAi(options, OWNER)).rejects.toMatchObject({ code: "AI_NOT_CONFIGURED" });
+    await expect(callStructuredAi(options, OWNER)).rejects
+      .toMatchObject({ code: "AI_NOT_CONFIGURED", message: expect.stringContaining("Connectez votre forfait") });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("refuses with an expired subscription", async () => {
-    const directory = path.join(root, ".private", "chatgpt-local");
-    await mkdir(directory, { recursive: true });
-    const owner = createHash("sha256").update(JSON.stringify([OWNER.userId, OWNER.tenantId])).digest("hex");
-    await writeFile(path.join(directory, `${owner}.json`), JSON.stringify({ selectedId: "p", profiles: [{ id: "p", clientId: "c", issuer: "https://auth.openai.com",
+    // Saved through the store itself: the refusal below is the one of a profile that was read and found expired.
+    await saveChatGptStore(OWNER, { selectedId: "p", profiles: [{ id: "p", clientId: "c", issuer: "https://auth.openai.com",
       subject: "s", email: "fixture@example.test", model: "gpt-6.1-terra", reasoningEffort: null, accessToken: "expired-plan-token",
-      expiresAt: Date.now() - 60_000, scopes: ["chatgpt.tokens.use.direct"] }] }));
-    await expect(callStructuredAi(options, OWNER)).rejects.toMatchObject({ code: "AI_NOT_CONFIGURED" });
+      expiresAt: Date.now() - 60_000, scopes: ["chatgpt.tokens.use.direct"] }] });
+    await expect(callStructuredAi(options, OWNER)).rejects
+      .toMatchObject({ code: "AI_NOT_CONFIGURED", message: expect.stringContaining("Reconnectez votre forfait") });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

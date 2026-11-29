@@ -117,14 +117,14 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
     serverMode: "production",
     tests: [LOGIN_SETUP, "e2e/army/local/supplier-offer-zero-price.e2e.ts"],
     setupTitle: CRITICAL_SETUP_TITLE,
-    expected: { [LOGIN_SETUP]: 1, "e2e/army/local/supplier-offer-zero-price.e2e.ts": 4 },
+    expected: { [LOGIN_SETUP]: 1, "e2e/army/local/supplier-offer-zero-price.e2e.ts": 3 },
     maxDuration: 1_200_000,
   },
   "offers-purchase-unit": {
     serverMode: "production",
     tests: [LOGIN_SETUP, "e2e/army/local/supplier-offer-purchase-unit.e2e.ts"],
     setupTitle: CRITICAL_SETUP_TITLE,
-    expected: { [LOGIN_SETUP]: 1, "e2e/army/local/supplier-offer-purchase-unit.e2e.ts": 5 },
+    expected: { [LOGIN_SETUP]: 1, "e2e/army/local/supplier-offer-purchase-unit.e2e.ts": 3 },
     maxDuration: 1_200_000,
   },
   emission: {
@@ -132,11 +132,11 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
     sentinelCollector: true,
     tests: OFFER_EMISSION_SELECTION,
     setupTitle: "ordinary native ARMY login for local offer profile",
-    expected: { [OFFER_LOGIN_SETUP]: 1, [OFFER_EMISSION_JOURNEY]: 6 },
-    defaultGrep: "^OF0[0-4L]\\s",
+    expected: { [OFFER_LOGIN_SETUP]: 1, [OFFER_EMISSION_JOURNEY]: 5 },
+    defaultGrep: "^OF0[1-4L]\\s",
     // OF03 checks the current "PU HT" client header and its exact sale amount.
     // PDFL, EF and NF stay opt-in through --grep.
-    // OF00 to OF02 each send one ARMY-OFFER line of 1 u at 20,00 € HT with 20 % VAT.
+    // OF01 and OF02 each send one ARMY-OFFER line of 1 u at 20,00 € HT with 20 % VAT.
     collectedPdfMustContain: [
       /ARMY-OFFER-/u,
       /Désignation\s+Qté\s+Unité\s+PU\s+HT\s+Total\s+HT/u,
@@ -206,7 +206,7 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
     setupTitle: "ordinary native ARMY login for local offer profile",
     expected: { [OFFER_LOGIN_SETUP]: 1, [OFFER_EMISSION_JOURNEY]: 1 },
     defaultGrep: "^RD01\\s",
-    // RD01 sends one ARMY-OFFER line of 1 u at 20,00 € HT with 20 % VAT, as OF00 does.
+    // RD01 sends one ARMY-OFFER line of 1 u at 20,00 € HT with 20 % VAT, as OF01 does.
     collectedPdfMustContain: [
       /ARMY-OFFER-/u,
       /Désignation\s+Qté\s+Unité\s+PU\s+HT\s+Total\s+HT/u,

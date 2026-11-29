@@ -14,7 +14,15 @@ describe("reference price server boundaries", () => {
   it("scopes transport updates to tenant, product and the observed version", async () => {
     const query = { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: product }, error: null }) };
     from.mockReturnValue(query);
-    await actOnReferencePrice({ action: "set-transport", product_id: product, offer_id: product, transport_mode: "included", expected_updated_at: "2026-09-06T12:00:00Z" });
+    const answer = await actOnReferencePrice({ action: "set-transport", product_id: product, offer_id: product, transport_mode: "included", expected_updated_at: "2026-09-06T12:00:00Z" });
+    expect(from.mock.calls).toEqual([["supplier_pricebook"]]);
+    expect(query.update.mock.calls).toEqual([[{ transport_mode: "included" }]]);
+    expect(answer).toEqual({ offer_id: product });
     expect(query.eq.mock.calls).toEqual([["id", product], ["tenant_id", tenant], ["product_id", product], ["updated_at", "2026-09-06T12:00:00Z"]]);
+  });
+  it("answers a conflict when the offer changed since it was read", async () => {
+    from.mockReturnValue({ update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }) });
+    await expect(actOnReferencePrice({ action: "set-transport", product_id: product, offer_id: product, transport_mode: "included", expected_updated_at: "2026-09-06T12:00:00Z" }))
+      .rejects.toMatchObject({ status: 409 });
   });
 });

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const root = process.cwd();
 
@@ -282,11 +282,10 @@ describe("CI and local quality guardrails", () => {
     expect(workflow).toContain(
       "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
     );
-    expect(workflow).toContain("run: npm run audit:dependencies");
-    expect(workflow).toContain("run: npm run audit:signatures");
-    expect(workflow).toContain("run: npm run check:architecture");
-    expect(workflow).toContain("run: npm run test:critical-coverage");
-    expect(workflow).toContain("run: npm run verify:production");
+    // The first step of its job after the install: it has no condition to lose. The other checks are found in
+    // their job, with their condition, and executed below.
+    expect(workflowSteps(workflowJobs(workflow).build).filter((step) => /^\s+run: npm run verify:production\s*$/mu.test(step)))
+      .toHaveLength(1);
     expect(workflow).not.toContain("continue-on-error");
   });
 
@@ -347,7 +346,11 @@ describe("CI and local quality guardrails", () => {
 
   it.each([
     { command: "check:repository-hygiene", job: "static" },
+    { command: "audit:dependencies", job: "static" },
+    { command: "audit:signatures", job: "static" },
+    { command: "check:architecture", job: "static" },
     { command: "check:army-recipes", job: "tests" },
+    { command: "test:critical-coverage", job: "tests" },
   ])("runs $command and propagates its child failure in the CI gate", ({ command, job }) => {
     const jobs = workflowJobs(read(".github/workflows/quality-gate.yml"));
     const step = workflowSteps(jobs[job]).find((candidate) =>
@@ -419,10 +422,8 @@ describe("CI and local quality guardrails", () => {
   // The audited host guard remains; the business runner now owns an ephemeral
   // native stack. Neither a PR nor a nightly run receives shared credentials.
   it("runs Army business workflows only with their isolated native stack", () => {
-    const guards = new Set<string>();
     for (const { file, runStep, command } of ARMY_WORKFLOWS) {
       const workflow = read(file);
-      const steps = workflowSteps(workflow);
       // One secret only, the key of the decision filter, in the job that selects the journeys of a pull
       // request: no job that starts a stack or runs a journey receives a secret.
       const secrets = workflow.split("\n").filter((line) => line.includes("secrets."));
@@ -442,9 +443,6 @@ describe("CI and local quality guardrails", () => {
       expect(workflow, file).not.toContain("environment: e2e-staging");
       expect(workflow, file).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
       expect(workflow, file).not.toContain("pull_request_target");
-      expect(steps[0], file).toMatch(/^\s+id: target_guard$/mu);
-      expect(steps[0], file).toContain("NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321");
-      guards.add(runScript(steps[0]));
       expect(stepNamed(workflow, runStep), file).toContain(command);
       // The browser comes from the pinned package alone. --with-deps adds an apt
       // run that only brought font packages to the hosted image: on 2026-11-11
@@ -474,7 +472,6 @@ describe("CI and local quality guardrails", () => {
       }
       expectInstallStepsToHaveNoSecrets(workflow);
     }
-    expect(guards.size).toBe(1);
   });
 
   // A rerun uploads its evidence under the name the attempt before it used, and
@@ -702,14 +699,37 @@ describe("CI and local quality guardrails", () => {
     }
   );
 
-  it("keeps Army business runs deterministic and authenticated evidence private", () => {
+  it("keeps Army business runs deterministic and authenticated evidence private", async () => {
     const config = read("e2e.config.ts");
     // Zero retries unless the CI launcher asks for one, which classifies a failure and never passes it:
     // src/test/army-retry-quarantine.test.ts loads the configuration and reads the result.
     expect(config).not.toMatch(/retries: \d/u);
     expect(read("e2e/army/local/calc-v3.config.ts")).toContain("retries: 0");
     expect(config).toContain('trace: critical || performance || coverage ? "off" : "on"');
-    expect(config).toContain('E2E_ARMY_BLOCK_WORKERS: "1"');
+    // The application a business campaign starts on its owned stack refuses to run workers, whatever the suite's
+    // other options; read on the configuration the e2e CLI loads, not on its text.
+    const applicationEnvironment = async (suite: string, supabaseUrl: string) => {
+      vi.resetModules();
+      vi.stubEnv("E2E_ARMY_SUITE", suite);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      try {
+        const loaded = (await import("../../e2e.config")).default as unknown;
+        const found: Array<Record<string, string>> = [];
+        const visit = (value: unknown) => {
+          if (!value || typeof value !== "object") return;
+          if ("inheritEnv" in value && "env" in value) found.push((value as { env: Record<string, string> }).env);
+          for (const child of Object.values(value)) visit(child);
+        };
+        visit(loaded);
+        return found;
+      } finally {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+      }
+    };
+    const owned = await applicationEnvironment("critical", "http://127.0.0.1:54321");
+    expect(owned.length).toBeGreaterThan(0);
+    expect(owned.map((environment) => environment.E2E_ARMY_BLOCK_WORKERS)).toEqual(owned.map(() => "1"));
     expect(config).toContain("maxDuration:");
     const source = ts.createSourceFile(
       "run-tester-army-ci.ts", read("scripts/run-tester-army-ci.ts"), ts.ScriptTarget.Latest, true

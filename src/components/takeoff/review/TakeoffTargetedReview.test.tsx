@@ -473,7 +473,12 @@ describe("TakeoffTargetedReview", () => {
     act(() => exclude.focus());
     fireEvent.keyDown(exclude, { key: "Enter" });
 
+    // A quantity to enter is never patched straight away: an entry committed by this Enter would open its
+    // justification step. Neither happens.
+    expect(screen.queryByRole("dialog", { name: "Justifier la quantité saisie" })).not.toBeInTheDocument();
     expect(patchTakeoffItems).not.toHaveBeenCalled();
+    // The field passed through left no entry behind: nothing is offered to save.
+    expect(screen.queryByRole("button", { name: /^Enregistrer/ })).not.toBeInTheDocument();
   });
 
   it("opens the folded decision panel to show an entry started with F2", async () => {

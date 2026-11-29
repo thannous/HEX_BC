@@ -75,6 +75,12 @@ describe("readAttestedTakeoffPlan", () => {
     await expect(readAttestedTakeoffPlan(JOB_ID, FILE_ID)).rejects.toMatchObject({ status: 404 });
   });
 
+  it("refuses an object of the attested size whose content is another", async () => {
+    const fake = storage({ size: BYTES.byteLength }, BYTES.map((byte, index) => index === 9 ? byte ^ 1 : byte));
+    await expect(readAttestedTakeoffPlan(JOB_ID, FILE_ID)).rejects.toMatchObject({ status: 404 });
+    expect(fake.storageCalls.map((call) => call.method)).toEqual(["info", "download"]);
+  });
+
   it("refuses an object the storage cannot describe", async () => {
     const fake = storage(null, BYTES);
     await expect(readAttestedTakeoffPlan(JOB_ID, FILE_ID)).rejects.toMatchObject({ status: 404 });

@@ -77,9 +77,9 @@ if (mode === "--validate-production-build") {
   console.log(JSON.stringify({ status: "validated-offline", serverMode: "production", productionBuild, appStarted: false, collectorStarted: false }));
   return;
 }
-const selection = process.argv[3] ?? "OF00";
-if (!["--list", "--execute"].includes(mode) || !["OF00", "OF01", "OF02", "OF03", "OF04", "OF0L", "OF0[012]", "OF0[012L]", "OF0[01234L]", "PDFL1", "PDFL2", "PDFL3", "PDFL4", "PDFL5", "PDFL6", "PDFL7", "PDFL8", "PDFL[1-6]", "PDFL[1-7]", "PDFL[1-8]", "EF01", "EF02", "EF03", "EF04", "EF05", "NF02", "NF03", "NF04"].includes(selection)) {
-  throw new Error("Use --list|--execute OF00|OF01|OF02|OF03|OF04|OF0L|OF0[01234L]|PDFL1…PDFL8|PDFL[1-8]|EF01|EF02|EF03|EF04|EF05|NF02|NF03|NF04.");
+const selection = process.argv[3] ?? "OF01";
+if (!["--list", "--execute"].includes(mode) || !["OF01", "OF02", "OF03", "OF04", "OF0L", "OF0[012]", "OF0[012L]", "OF0[01234L]", "PDFL1", "PDFL2", "PDFL3", "PDFL4", "PDFL5", "PDFL6", "PDFL7", "PDFL8", "PDFL[1-6]", "PDFL[1-7]", "PDFL[1-8]", "EF01", "EF02", "EF03", "EF04", "EF05", "NF02", "NF03", "NF04"].includes(selection)) {
+  throw new Error("Use --list|--execute OF01|OF02|OF03|OF04|OF0L|OF0[01234L]|PDFL1…PDFL8|PDFL[1-8]|EF01|EF02|EF03|EF04|EF05|NF02|NF03|NF04.");
 }
 const toolchain = assertInstalledDependencies(root);
 const selectedGrep = selection.startsWith("PDFL") || selection.startsWith("EF") || selection.startsWith("NF") ? `^${selection}(?:\\s|$)` : selection;

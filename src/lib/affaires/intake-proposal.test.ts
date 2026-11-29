@@ -9,7 +9,8 @@ describe("server-owned AI proposal", () => {
       ...createEmptyAffaireIntakeExtractedMetadata(), documentNature: "Vue isométrique", clientName: "Client fictif",
     } }, "2026-11-09T12:00:00.000Z");
     expect(normalizeAffaireIntakeExtractedMetadata(result.extractedMetadata)).toEqual(result.extractedMetadata);
-    expect(result.extractedMetadata.aiCategoryProposal).toMatchObject({ category: "plans", nature: "Vue isométrique", confidence: 0.93 });
+    expect(result.extractedMetadata.aiCategoryProposal)
+      .toEqual({ category: "plans", nature: "Vue isométrique", confidence: 0.93, analyzedAt: "2026-11-09T12:00:00.000Z" });
   });
   it("does not let a provider invent the server proposal date or discard facts when a stored proposal is invalid", () => {
     const facts = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client conservé" };

@@ -38,17 +38,6 @@ describe("RuleForcingTable", () => {
       .toBeTruthy();
   });
 
-  // N counts the applied lines the rule fails, those whose failure a verification accepted included; only n leaves them
-  // out. The reading guide says so, and why some rules have no rate.
-  it("says what n and N count", () => {
-    render(<RuleForcingTable data={{ forcedLines: 0, rows: [row("dn_network", "DN et réseau", 2, 0, 0, 0)] }} />);
-
-    expect(screen.getByText("Faux positifs déclarés par un administrateur en forçant une ligne bloquée (n), sur les lignes "
-      + "appliquées de la période où la règle échoue (N), y compris celles dont une vérification a accepté l’échec : une "
-      + "vérification ne compte jamais comme faux positif. Une règle qui ne fait qu’avertir sur la quantité ne bloque "
-      + "jamais l’application : son taux est sans objet.")).toBeTruthy();
-  });
-
   it("says so when no line was forced on the period", () => {
     render(<RuleForcingTable data={{ forcedLines: 0, rows: [row("dn_network", "DN et réseau", 2, 0, 0, 0)] }} />);
 

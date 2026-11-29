@@ -380,7 +380,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await expectOfferGuardInstalled(record);
       const witnessSent = await sendOffer(ui, record, "v2-witness", witness.versionId);
       // Sending a draft renders its email PDF again (preparePdfForDispatch, force) : the attachment
-      // must be the document stored after the send, as in OF00.
+      // must be the document stored after the send, as in OF01.
       const witnessStored = await storedPdfState(browser, witness.versionId);
       const witnessText = await pdfText(witnessSent.pdf);
       const witnessState = await readEstimate(browser, witness.versionId);

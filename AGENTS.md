@@ -40,6 +40,19 @@ the color token source (`shadcn-bridge.css` is alias-only) and keep
 
 Use the project verification skill for application, journey or release work.
 
+## Tests
+
+A test must turn red when the behavior it names breaks: before committing a new
+test, break the production line it protects and watch it fail.
+Assert the outcome (returned value, persisted row, request sent with its arguments),
+not a constant, a static sentence, or what a mock was told to return. A fake
+database must check the table and the filters it receives.
+Add no snapshot, no structural pgTAP assertion (`has_table`, `has_column`) and no
+second test of a branch another test already covers with the same input.
+Wait on a condition, never on a fixed delay; flush the editor with Ctrl+S instead
+of waiting for its 60 s automatic save unless that save is the subject.
+A test that no command or workflow runs is deleted or wired in the same PR.
+
 ## Review and delivery
 
 Require independent read-only review for money, authorization, migrations,

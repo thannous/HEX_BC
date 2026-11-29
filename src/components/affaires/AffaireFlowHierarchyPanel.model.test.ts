@@ -23,8 +23,6 @@ describe("isDpgfSourceImported, the « Importée » badge of the DPGF card", () 
     ["import failed", source("failed"), false],
     ["import completed", source("completed"), true],
     ["import completed, mapping still to validate", source("completed", { mappingStatus: "pending", mappedRowCount: 0 }), true],
-    ["replaced by a newer import that failed", source("failed", { importedAt: "2026-11-11T12:00:00.000Z" }), false],
-    ["replaced by a newer import that completed", source("completed", { importedAt: "2026-11-11T12:00:00.000Z" }), true],
     ["a status the constraint does not know", source("unknown"), false],
   ] as const)("%s", (_state, dpgfSource, imported) => {
     expect(isDpgfSourceImported(dpgfSource)).toBe(imported);

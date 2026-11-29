@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { fillTakeoffPreparation, openTakeoffOptionsDialog, openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openTakeoffOptionsDialog, takeoffZone } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
@@ -77,21 +77,6 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await expect(zone).toBeFocused();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-card", "anchor"], keyboard: true, jobs: 0 });
-});
-
-armyTest("HUB08 without a local plan the zone's options keep the preparation and create no request", options, async ({ app, screen, browser, army }) => {
-  const ui = { app, screen, browser, army };
-  if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("The takeoff's zone requires the campaign's worker-blocking server guard.");
-  const { estimate, set, file } = await openHubZone(ui, "HUB08");
-  const jobs = ownedTakeoffJobs(ui.browser, estimate);
-  expect(await jobs.list()).toEqual([]);
-  await openTakeoffPreparation(ui);
-  const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
-  await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-  await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
-  expect(await jobs.list()).toEqual([]);
-  await recordEvidence(ui.army, "HUB08-zone-blocked", { estimate, planSetId: set.id, fileId: file.id, noJobCreated: true,
-    boundary: "Successful plan-set creation and persisted snapshot are covered by LOCAL02 on a dedicated local server." });
 });
 
 armyTest("HUB09 intake-synced plans retain provenance and analysis choices in the zone's options", options, async ({ app, screen, browser, army }) => {

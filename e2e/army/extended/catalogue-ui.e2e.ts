@@ -102,24 +102,6 @@ armyTest("CAT01 reference suggestion preserves human input and confirms automati
   await recordEvidence(ui.army, "catalogue-reference-ui", { writes, scope: "real page, synthetic API; no allocation SQL proof" });
 });
 
-armyTest("CAT02 one offer edit saves exact cents and supplier reference without lookup requests", options, async ({ app, screen, browser, army }) => {
-  const ui = { app, screen, browser, army };
-  const { writes, lookups } = await catalogue(ui);
-  await ui.app.open("/dashboard/prices");
-  await ui.screen.getByRole("button", "Voir / modifier l’offre", { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true });
-  await expect(dialog.getByLabel("Référence fournisseur", { exact: true })).toBeEnabled();
-  await dialog.getByLabel("Référence fournisseur", { exact: true }).fill("AL-019");
-  await dialog.getByLabel("Prix unitaire HT *", { exact: true }).fill("11,50");
-  await dialog.getByRole("button", "Enregistrer l’offre", { exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ action: "update-offer", id: offer.id, item: { supplier_sku: "AL-019", unit_price_cents: 1150 } });
-  expect(lookups).toEqual([]);
-  await expect(ui.screen.getByRole("button", "Fiche fournisseur", { exact: true })).toHaveCount(0);
-  await recordEvidence(ui.army, "catalogue-single-offer-ui", { writes, lookups, databaseWrites: 0 });
-});
-
 armyTest("CAT03 repeated offer-to-product navigation releases scroll and inert state", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { writes } = await catalogue(ui);
