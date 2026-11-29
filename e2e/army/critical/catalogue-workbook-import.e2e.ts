@@ -1443,10 +1443,15 @@ armyTest(
       const rows = [...document.querySelectorAll("table[aria-label='Articles proposés en brouillon'] tbody tr")];
       const top = pinned ? pinned.getBoundingClientRect().bottom : 60;
       // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
+      const before = rows[0]?.getBoundingClientRect().top ?? 0;
       if (rows[0] instanceof HTMLElement) {
         rows[0].style.scrollMarginTop = `${Math.ceil(top)}px`;
         rows[0].scrollIntoView({ block: "start", behavior: "instant" });
+        const left = rows[0].getBoundingClientRect().top - top;
+        if (Math.abs(left) > 2) window.scrollBy({ top: left, behavior: "instant" });
       }
+      const after = rows[0]?.getBoundingClientRect().top ?? 0;
+      const main = document.getElementById("dashboard-main-content");
       const pinnedBox = pinned?.getBoundingClientRect();
       const bottom = composer ? composer.getBoundingClientRect().top : window.innerHeight;
       const visible = rows.filter((row) => {
@@ -1461,6 +1466,13 @@ armyTest(
         composerTop: Math.round(bottom),
         importButtonInView: Boolean(importBox && importBox.top >= 0 && importBox.bottom <= window.innerHeight),
         rowsInView: visible,
+        // Why the table may not come under the pinned block: what scrolls, and by how much.
+        scroll: {
+          rowTopBefore: Math.round(before), rowTopAfter: Math.round(after), windowY: Math.round(window.scrollY),
+          documentHeight: document.documentElement.scrollHeight,
+          main: main ? { overflowY: getComputedStyle(main).overflowY, scrollTop: main.scrollTop, scrollHeight: main.scrollHeight, clientHeight: main.clientHeight } : null,
+          htmlOverflow: getComputedStyle(document.documentElement).overflowY, bodyOverflow: getComputedStyle(document.body).overflowY,
+        },
       };
     });
 
@@ -1491,7 +1503,7 @@ armyTest(
         // Pinned from a laptop's width: the main action stays in view, and ten rows at least fit under it.
         expect(measure.pinned).not.toBeNull();
         expect(measure.importButtonInView).toBe(true);
-        expect(measure.rowsInView).toBeGreaterThanOrEqual(10);
+        expect(measure.rowsInView, JSON.stringify(measure)).toBeGreaterThanOrEqual(10);
       } else {
         expect(measure.pinned).toBeNull();
       }
