@@ -43,7 +43,7 @@ import {
 import { assertLocalAppPortAvailable, describeArmyRunFailure, outputTail, reserveAppPort } from "./tester-army/app-port";
 import { runLocalDevelopmentSession } from "./tester-army/local-development";
 import { EvidenceRetentionError, failedPhase, keepRunError } from "./tester-army/phase-failure";
-import { createLineLog } from "./tester-army/hang-diagnostic";
+import { createKnownSecretsFile, createLineLog, startProcessWatch } from "./tester-army/hang-diagnostic";
 import { neverTogetherGroups } from "./tester-army/select-journeys";
 import { assertInstalledDependencies } from "./tester-army/installed-dependencies.mjs";
 
@@ -163,7 +163,23 @@ const evidence = path.join(root, ".e2e/army/ci", `${new Date().toISOString().rep
 fs.mkdirSync(evidence, { recursive: true });
 // Exercise internal recovery on the owned stack with a per-run secret.
 const localCronSecret = randomUUID();
-const knownSecrets: string[] = [localCronSecret];
+const knownSecrets: string[] = [];
+// CI only (e2e-army-critical.yml, issue #715): a folder no artifact uploads, where the runner records its
+// secrets (mode 0600) and its process list shortly before the step's limit, for the diagnostic step that runs
+// after a step that left no evidence (scripts/tester-army/hang-diagnostic.ts).
+const hangWatchDirectory = process.env.ARMY_HANG_WATCH_DIR?.trim() || undefined;
+const recordSecrets = hangWatchDirectory ? createKnownSecretsFile(hangWatchDirectory) : undefined;
+/** Every secret of the run: redacted from its output, refused in its evidence, recorded for the diagnostic. */
+function rememberSecret(...secrets: Array<string | undefined>) {
+  for (const secret of secrets) if (secret) knownSecrets.push(secret);
+  recordSecrets?.(...secrets);
+}
+rememberSecret(localCronSecret);
+const hangWatchMinutes = process.env.ARMY_HANG_WATCH_AFTER_MINUTES?.trim();
+if (hangWatchDirectory && hangWatchMinutes) {
+  if (!/^[1-9][0-9]{0,2}$/.test(hangWatchMinutes)) throw new Error("ARMY_HANG_WATCH_AFTER_MINUTES must be a whole number of minutes from 1 to 999.");
+  startProcessWatch(hangWatchDirectory, Number(hangWatchMinutes) * 60_000);
+}
 // dev and dev-loop keep the owned stack until Ctrl+C, SIGTERM or (dev-loop) their idle TTL.
 const interactive = suite === "dev" || suite === "dev-loop";
 const developmentStop = new AbortController();
@@ -346,7 +362,7 @@ let earlyBuild: { origin: string; anonKey: string; done: Promise<void> } | undef
 function startEarlyBuild(status: Readonly<LocalSupabaseStatus>) {
   const backend = new URL(status.url);
   assertLoopbackSupabaseUrl(backend.href);
-  knownSecrets.push(status.anonKey, status.serviceRoleKey);
+  rememberSecret(status.anonKey, status.serviceRoleKey);
   const done = productionBuild(applicationEnvironment(backend, status.anonKey, status.serviceRoleKey), backend, status.anonKey);
   // Awaited by runApplication, or in main's finally when the database checks fail first.
   done.catch(() => {});
@@ -382,9 +398,9 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
   if (backend.protocol !== "http:" || backend.username || backend.password || backend.pathname !== "/" || backend.search || backend.hash) {
     throw new Error("Only a bare loopback HTTP backend is allowed.");
   }
-  knownSecrets.push(local.NEXT_PUBLIC_SUPABASE_ANON_KEY!, local.SUPABASE_SERVICE_ROLE_KEY!);
+  rememberSecret(local.NEXT_PUBLIC_SUPABASE_ANON_KEY!, local.SUPABASE_SERVICE_ROLE_KEY!);
   if (!local.E2E_ARMY_LOCAL_DB_URL || !local.E2E_ARMY_LOCAL_PSQL) throw new Error("The owned local SQL fixture transport is required.");
-  knownSecrets.push(local.E2E_ARMY_LOCAL_DB_URL, decodeURIComponent(new URL(local.E2E_ARMY_LOCAL_DB_URL).password));
+  rememberSecret(local.E2E_ARMY_LOCAL_DB_URL, decodeURIComponent(new URL(local.E2E_ARMY_LOCAL_DB_URL).password));
   // Which statement ran for more than a second, and which backend blocked it
   // (blocked-statements.jsonl). An interactive session has no journeys to explain.
   if (!interactive) {
@@ -422,7 +438,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
   };
   const email = `army-ci-${randomUUID()}@example.test`;
   const password = `Army-${randomUUID()}-A1!`;
-  knownSecrets.push(email, password);
+  rememberSecret(email, password);
   const { data: user, error: userError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (userError || !user.user) throw provisioningFailure("create account", "Could not create the local ARMY account.", userError);
   provisioning.completed.push("create account");
@@ -546,7 +562,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
       root, evidence, appPort, environment, backend: backend.origin, anonKey: local.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       databaseUrl: local.E2E_ARMY_LOCAL_DB_URL, psql: local.E2E_ARMY_LOCAL_PSQL, admin,
       owner: { userId: user.user.id, tenantId, laborRoleId: laborRole.id },
-      phases: calcV3Phases, grep, retries, remember: (secret) => { knownSecrets.push(secret); }, redact,
+      phases: calcV3Phases, grep, retries, remember: (secret) => { rememberSecret(secret); }, redact,
       onQuarantined: (phase, journeys) => recordQuarantined(manifest, phase, journeys),
       build: () => earlyBuild ? awaitEarlyBuild(earlyBuild, backend, local.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
         : productionBuild(environment, backend, local.NEXT_PUBLIC_SUPABASE_ANON_KEY!),
@@ -567,7 +583,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
       anonKey: local.NEXT_PUBLIC_SUPABASE_ANON_KEY!, admin,
       databaseUrl: local.E2E_ARMY_LOCAL_DB_URL, psql: local.E2E_ARMY_LOCAL_PSQL,
       owner: { userId: user.user.id, tenantId, laborRoleId: laborRole.id },
-      remember: (secret) => { knownSecrets.push(secret); },
+      remember: (secret) => { rememberSecret(secret); },
     }, { files: selectedFixtureFiles ?? (files.length ? files : undefined) })
     : { env: {}, secretEnv: {}, identities: {} };
   manifest.businessFixtures = business.identities;

@@ -527,20 +527,28 @@ jobs:
           ARMY_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
           ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
+          # Outside every uploaded folder: the run's secrets (mode 0600), for the
+          # diagnostic's exact check, and its process list 36 minutes in, two
+          # minutes before this step's limit kills its process tree.
+          ARMY_HANG_WATCH_DIR: ${{ runner.temp }}/army-hang-watch
+          ARMY_HANG_WATCH_AFTER_MINUTES: "36"
         run: node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
       # A journeys step that failed without publishing evidence (stopped at its
       # limit, or evidence withheld by the privacy check) leaves no artifact
       # above. This step, in a fresh process, records what the machine shows
-      # then: processes, ports, memory, disk, kernel out-of-memory lines and the
-      # last lines of the logs written so far, scrubbed and bounded
-      # (scripts/tester-army/hang-diagnostic.ts). !cancelled(): a step stopped at
-      # its own limit fails without cancelling the job; a cancelled run (a newer
-      # push) records nothing.
+      # then: processes (and the runner's snapshot before the limit), ports,
+      # memory, disk, kernel out-of-memory lines, the last lines of the runner's
+      # logs and, for the native stack's logs, names, sizes and error counts
+      # only; scrubbed of the run's exact secrets and of credential-shaped
+      # values, then bounded (scripts/tester-army/hang-diagnostic.ts). Without
+      # the runner's list of secrets it publishes nothing but that reason.
+      # !cancelled(): a step stopped at its own limit fails without cancelling
+      # the job; a cancelled run (a newer push) records nothing.
       - name: Capture a diagnostic of a journeys step that left no evidence
         id: hang_diagnostic
         if: ${{ !cancelled() && steps.journeys.outcome == 'failure' && steps.journeys.outputs.evidence == '' }}
         timeout-minutes: 2
-        run: node --import tsx scripts/tester-army/hang-diagnostic.ts --out "$RUNNER_TEMP/army-hang-diagnostic"
+        run: node --import tsx scripts/tester-army/hang-diagnostic.ts --out "$RUNNER_TEMP/army-hang-diagnostic" --watch "$RUNNER_TEMP/army-hang-watch"
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
