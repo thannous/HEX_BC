@@ -1,8 +1,10 @@
 import type { BulkValidateResult } from "@/lib/catalogue/import-review-contract";
 
 export const CATALOGUE_BULK_INCOMPLETE = "CATALOGUE_BULK_INCOMPLETE";
-/** 409: the drafts of an import are not validated together while that import is being undone. */
+/** 409: the drafts of an import are not validated while that import is being undone (refused by the database). */
 export const CATALOGUE_IMPORT_UNDO_IN_PROGRESS = "CATALOGUE_IMPORT_UNDO_IN_PROGRESS";
+export const CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE =
+  "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.";
 
 export function bulkValidationSummary({ validated, incomplete, skipped }: BulkValidateResult) {
   return `${validated.toLocaleString("fr-FR")} ${validated === 1 ? "brouillon validé" : "brouillons validés"}. `

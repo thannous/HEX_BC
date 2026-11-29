@@ -10,6 +10,7 @@ import type { Database } from "@/types/database";
 
 import { getCatalogueWriterClient } from "./access-server";
 import { workbookReferenceKey } from "./costing-workbook";
+import { CATALOGUE_IMPORT_UNDO_IN_PROGRESS, CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE } from "./import-review-feedback";
 import type { CreateProductInput, UpdateProductInput } from "./directory-schemas";
 import {
   productReferenceTaken, proposeStoredProductReference, readProductReferenceNaming,
@@ -78,6 +79,10 @@ export function catalogueStatusError(error: { message: string; details?: string 
   }
   if (error.message.includes(PRODUCT_SUPPLY_TYPE_INVALID)) {
     return badRequest("Cette famille n’existe pas dans votre référentiel.");
+  }
+  // The database refuses a draft of an import whose undo has started and not ended, whatever the path (TI-711).
+  if (error.message.includes(CATALOGUE_IMPORT_UNDO_IN_PROGRESS)) {
+    return conflict(CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE, undefined, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
   }
   return null;
 }

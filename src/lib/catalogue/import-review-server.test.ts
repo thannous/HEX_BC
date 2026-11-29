@@ -290,28 +290,42 @@ describe("bulkUpdateProducts", () => {
     expect(await bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).toMatchObject({ validated: 2 });
   });
 
+  // Lot 8: the database refuses the statement that follows the start of the undo (one read of the import only).
   it("stops between two statements when the undo of the import starts meanwhile, and says what it validated", async () => {
     const fake = seed("admin");
     fake.tables.products = Array.from({ length: 1001 }, (_, index) => product(index + 1));
-    const row = {
+    fake.tables.catalogue_import_batches = [{
       id: BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: null, created_at: "2026-11-25T10:00:00.000Z",
-      created_by: ADMIN, undo_started_at: null as string | null, undone_at: null,
-    };
-    fake.tables.catalogue_import_batches = [row];
+      created_by: ADMIN, undo_started_at: null, undone_at: null,
+    }];
     const supabase = fake.supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<unknown> };
     const rpc = supabase.rpc.bind(supabase);
     const calls: number[] = [];
     supabase.rpc = async (name, args) => {
+      if (name !== "validate_draft_products") return rpc(name, args);
       calls.push((args.p_product_ids as string[]).length);
-      row.undo_started_at = "2026-11-25T11:00:00.000Z";
-      return name === "validate_draft_products" ? { data: { validated: 1000, incomplete: 0, skipped: 0 }, error: null } : rpc(name, args);
+      return calls.length === 1
+        ? { data: { validated: 1000, incomplete: 0, skipped: 0 }, error: null }
+        : { data: null, error: { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" } };
     };
 
     await expect(bulkUpdateProducts({ action: "validate", import_batch_id: BATCH })).rejects.toMatchObject({
       status: 409, code: "CATALOGUE_BULK_INCOMPLETE",
       details: { committed: { action: "validate", validated: 1000, incomplete: 0, skipped: 0 }, cause: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" },
     });
-    expect(calls).toEqual([1000]);
+    expect(calls).toEqual([1000, 1]);
+    expect(fake.reads.filter((table) => table === "catalogue_import_batches")).toHaveLength(1);
+  });
+
+  // Lot 8. Failure mode: drafts named by id, whose import is being undone, are validated, or refused as a 500.
+  it("refuses drafts named by id when the database says their import is being undone", async () => {
+    seed("admin", { rpc: {
+      validate_draft_products: () => ({ data: null, error: { code: "55000", message: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS" } }),
+    } });
+    await expect(bulkUpdateProducts({ action: "validate", ids: [uuid("9", 1)] })).rejects.toMatchObject({
+      status: 409, code: "CATALOGUE_IMPORT_UNDO_IN_PROGRESS",
+      message: "Cet import est en cours d’annulation : ses brouillons ne peuvent pas être validés tant qu’elle n’est pas terminée.",
+    });
   });
 
   it("rejects an engineer before reading even an empty batch", async () => {
