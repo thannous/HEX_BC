@@ -155,12 +155,15 @@ function mapGlobs(): Array<{ where: string; glob: string }> {
 // The former chatgpt-local.e2e.ts, split so that no single file sets the duration of the Critical check.
 const CHATGPT_TAKEOFF = "e2e/army/local/chatgpt-local-takeoff.e2e.ts";
 const CHATGPT_DECISIONS = "e2e/army/local/chatgpt-local-decisions.e2e.ts";
+// 30/11/2026: the two longest (decisions, intake-documents) are split again: assistant and intake-transcription.
+const CHATGPT_ASSISTANT = "e2e/army/local/chatgpt-local-assistant.e2e.ts";
 const CHATGPT_INTAKE = [
   "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+  "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
 ];
-const CHATGPT_JOURNEYS = [CHATGPT_DECISIONS, ...CHATGPT_INTAKE, CHATGPT_TAKEOFF];
+const CHATGPT_JOURNEYS = [CHATGPT_ASSISTANT, CHATGPT_DECISIONS, ...CHATGPT_INTAKE, CHATGPT_TAKEOFF];
 
 // Owner request of 18/10/2026: the takeoff (métré) journeys join the map.
 const TAKEOFF_GLOB = "e2e/army/takeoff/**/*.e2e.ts";

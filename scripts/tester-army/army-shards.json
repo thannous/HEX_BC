@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "note": "Partition des parcours TesterArmy en jobs parallèles (docs/testing/tester-army-ci.md, « Jobs parallèles »), lue par select-journeys.ts. seconds : durée mesurée de chaque fichier (somme de ses tests), voir measured pour les campagnes et la méthode de mesure les plus récentes ; elle ne sert qu'à équilibrer les shards, jamais à choisir les parcours. Un fichier absent compte defaultSeconds. Un fichier n'est jamais coupé entre deux shards. workers : celui de chaque shard, contrôlé par l'agrégation. takeoff : les parcours du métré qu'une PR atteint (job army-takeoff de e2e-army-critical.yml), exécutés par la suite full à 1 worker, où ils sont qualifiés. secondsPerShard : charge de parcours mesurée qu'un job porte avant qu'un autre vaille sa pile et son build ; ce seuil reste le même pour une sélection partielle.",
   "measured": [
+    "Découpe du 30/11/2026 : chatgpt-local-decisions (405 s) devient decisions 190 + assistant 220, chatgpt-local-intake-documents (411 s) devient documents 215 + transcription 200, au prorata des tests du run 46258570870 plus un démarrage de serveur ; estimation à remplacer par la mesure hebdomadaire. Sept fichiers à serveur froid : sept shards au plus pour critical et full.",
     "Estimation du 29/11/2026, à remplacer par la mesure hebdomadaire : ces cinq fichiers enregistrent désormais par Ctrl+S au lieu d'attendre la sauvegarde automatique de 60 s (run local sur pile possédée, durées multipliées par 1,25 pour le runner) : personal-columns 15, settings-contracts 25, article-association 25, legacy-catalogue-parity 25, legacy-editor-parity 160 (LEP03 garde ses 64 s).",
     "Lot 11, suite de relecture, 26/11/2026 (campagnes full locales 2026-11-26T21-21-37-611Z-full et 2026-11-26T21-45-09-891Z-full, 1 worker, pile native jetable) : PAIDMETRE01–04 et 06 passent en 73,62 s cumulées et PAIDMETRE05 en 25,96 s hors démarrage, soit 99,58 s arrondies à 100 s pour le fichier.",
     "Lot 11, 26/11/2026 (campagne full locale 2026-11-26T19-24-28-435Z-full, 1 worker, 769fec08e) : PAIDMETRE01–04 passent en 45,92 s cumulées hors démarrage, arrondies à 46 s.",
@@ -24,10 +25,12 @@
     "39107160165 army-full (déclenchement, afee61bb, 1 worker)"
   ],
   "coldServers": [
+    "e2e/army/local/chatgpt-local-assistant.e2e.ts",
     "e2e/army/local/chatgpt-local-decisions.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+    "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
     "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
     "e2e/army/local/profile-polish.e2e.ts",
     "e2e/army/local/takeoff-lab.e2e.ts",
@@ -35,22 +38,24 @@
   ],
   "neverTogether": [
     [
+      "e2e/army/local/chatgpt-local-assistant.e2e.ts",
       "e2e/army/local/chatgpt-local-decisions.e2e.ts",
       "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
       "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
       "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
+      "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
       "e2e/army/local/chatgpt-local-takeoff.e2e.ts"
     ]
   ],
   "defaultSeconds": 20,
   "suites": {
     "critical": {
-      "maxShards": 5,
+      "maxShards": 7,
       "secondsPerShard": 715,
       "workers": 2
     },
     "full": {
-      "maxShards": 6,
+      "maxShards": 7,
       "secondsPerShard": 320,
       "workers": 1
     },
@@ -156,10 +161,12 @@
     "e2e/army/local/bulk-actions-v1-totals.e2e.ts": 21,
     "e2e/army/local/business-lifecycle.e2e.ts": 20,
     "e2e/army/local/catalogue-provenance.e2e.ts": 3,
-    "e2e/army/local/chatgpt-local-decisions.e2e.ts": 405,
+    "e2e/army/local/chatgpt-local-assistant.e2e.ts": 220,
+    "e2e/army/local/chatgpt-local-decisions.e2e.ts": 190,
     "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts": 387,
-    "e2e/army/local/chatgpt-local-intake-documents.e2e.ts": 411,
+    "e2e/army/local/chatgpt-local-intake-documents.e2e.ts": 215,
     "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts": 397,
+    "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts": 200,
     "e2e/army/local/chatgpt-local-takeoff.e2e.ts": 432,
     "e2e/army/local/engine-v3-creators.e2e.ts": 94,
     "e2e/army/local/engine-v3-default.e2e.ts": 12,
