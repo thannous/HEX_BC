@@ -75,6 +75,12 @@ describe("workbookNumericReferenceText", () => {
     // A date shown in digits only is no scaled number: what it shows is kept (round 3).
     ["yyyy", 46000, "2025"],
     ["ddmm", 46000, "0912"],
+    // A dot, comma or space written as text licenses nothing: the shown text is kept (round 5).
+    ["0\".00\"", 1234, "1234.00"],
+    ["0\\.00", 1234, "12.34"], // an escaped dot is text between placeholders: Excel shows « 12.34 »
+    ["0\" 000\"", 1234, "1234 000"],
+    ["0\",\"000", 1234, "1,234"],
+    ["\"1E+\"0", 5, "1E+5"],
     // Sections that disagree on separators or scaling: the shown text is kept (round 4).
     ["[>=100000]#,##0;00\",\"00", 1234, "12,34"],
     ["[>=100000]0,;yyyy", 46000, "2025"],

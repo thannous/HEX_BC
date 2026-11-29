@@ -47,13 +47,19 @@ export function numberFormatWithout(format: string, parts: FormatParts = {}): st
 }
 
 /**
- * The format a reference is rendered with, whether it is the file's own (SheetJS's shown text is then its text), and
- * the separators it groups thousands with: a comma between digit placeholders (« #,##0 »), or spaces it places every
- * three digits from the right (« # ##0 », « 0 000 »). Other spaces between digits (« 00 00 00 00 00 »,
- * « 0000 0000 ») are groups the code is written with. `scales`: a comma follows the last digit placeholder of a number
- * (« 0, », « #,##0, »), so the number is shown divided by a thousand.
+ * What the number part of a format licenses the reader to undo in its shown text, read outside quoted and escaped
+ * text (a « . », « , » or space written as text licenses nothing):
+ * - `grouping`: the separators it groups thousands with: a comma between digit placeholders (« #,##0 »), or spaces it
+ *   places every three digits from the right (« # ##0 », « 0 000 »). Other spaces between digits
+ *   (« 00 00 00 00 00 », « 0000 0000 ») are groups the code is written with;
+ * - `decimals`: a decimal point followed by a digit placeholder (« 0.00 », « 0.### »);
+ * - `scales`: a comma follows the last digit placeholder of a number (« 0, », « #,##0, »), so the number is shown
+ *   divided by a thousand;
+ * - `exponent`: « General » or an exponent (« 0.00E+00 »), which may show the number in scientific notation.
  */
-type ReferenceFormat = { pattern: string; own: boolean; grouping: RegExp | null; scales: boolean };
+type Layout = { grouping: RegExp | null; decimals: boolean; scales: boolean; exponent: boolean };
+/** The format a reference is rendered with, whether it is the file's own (SheetJS's shown text is then its text). */
+type ReferenceFormat = Layout & { pattern: string; own: boolean };
 const referenceFormats = new Map<string, ReferenceFormat>();
 /** A workbook has a few dozen formats; the bound only keeps a long-lived server from growing the cache forever. */
 const REFERENCE_FORMATS_KEPT = 512;
@@ -64,8 +70,8 @@ const COMMA_AND_SPACE_GROUPING = /[,\s\u00a0\u202f]/gu;
 const PLACEHOLDER = /[0#?]/u;
 const SPACE = /[ \u00a0\u202f]/u;
 
-type Layout = { grouping: RegExp | null; scales: boolean };
-const NO_SHORTCUT: Layout = { grouping: null, scales: false };
+const NO_SHORTCUT: Layout = { grouping: null, decimals: false, scales: false, exponent: false };
+const GENERAL: Layout = { grouping: null, decimals: false, scales: false, exponent: true };
 
 /** The sections of a format (« ; » outside quoted text and brackets). */
 function formatSections(pattern: string): string[] {
@@ -87,11 +93,10 @@ function formatSections(pattern: string): string[] {
 }
 
 /**
- * The thousands separators and the scaling of a format. Each section that shows a number (digit placeholders, a date
+ * What the number part of a format licenses (`Layout`). Each section that shows a number (digit placeholders, a date
  * or time, « General ») is read on its own; a section of text alone (« "-" », « @ ») shows none, and without conditions
  * the third section shows only zero, which has neither (« "-"?? » in an accounting format). When the other sections
- * disagree, the one Excel uses for a value is not known here: no separator is removed and no scaling assumed, so the
- * shown text is kept.
+ * disagree, the one Excel uses for a value is not known here: nothing is licensed, so the shown text is kept.
  */
 function digitLayout(pattern: string): Layout {
   const sections = formatSections(pattern);
@@ -102,13 +107,17 @@ function digitLayout(pattern: string): Layout {
     .filter((layout): layout is Layout => layout !== null);
   const [first] = layouts;
   if (!first) return NO_SHORTCUT;
-  return layouts.every((layout) => layout.grouping === first.grouping && layout.scales === first.scales) ? first : NO_SHORTCUT;
+  const agree = layouts.every((layout) => layout.grouping === first.grouping && layout.decimals === first.decimals
+    && layout.scales === first.scales && layout.exponent === first.exponent);
+  return agree ? first : NO_SHORTCUT;
 }
 
 /** The layout of one section; null when it shows no number. */
 function sectionLayout(section: string): Layout | null {
   let comma = false;
   let scales = false;
+  let point = false;
+  let exponent = false;
   let spaces = false;
   let otherGroups = false;
   let shows = false;
@@ -152,20 +161,28 @@ function sectionLayout(section: string): Layout | null {
     } else if (character === "\\") {
       close();
       at += 1;
+    } else if (/^general/iu.test(section.slice(at, at + 7))) {
+      close();
+      shows = true;
+      exponent = true;
+      at += 6;
     } else {
       close();
-      // A date or time code, or « General », shows the number too.
-      if (/[ymdhsg]/iu.test(character)) shows = true;
+      if ((character === "E" || character === "e") && (next === "+" || next === "-")) exponent = true;
+      // A date or time code shows the number too.
+      else if (/[ymdhs]/iu.test(character)) shows = true;
       decimals = character === ".";
+      if (decimals && PLACEHOLDER.test(next)) point = true;
     }
   }
   close();
   if (!shows) return null;
-  return { grouping: spaces && !otherGroups ? COMMA_AND_SPACE_GROUPING : comma ? COMMA_GROUPING : null, scales };
+  const grouping = spaces && !otherGroups ? COMMA_AND_SPACE_GROUPING : comma ? COMMA_GROUPING : null;
+  return { grouping, decimals: point, scales, exponent };
 }
 
 function referenceFormat(format: string | undefined): ReferenceFormat {
-  if (format === undefined) return { pattern: "General", own: true, grouping: null, scales: false };
+  if (format === undefined) return { pattern: "General", own: true, ...GENERAL };
   let known = referenceFormats.get(format);
   if (!known) {
     const pattern = numberFormatWithout(format, { decoration: true });
@@ -215,14 +232,17 @@ export function workbookNumericReferenceText(
   return showsDigits(text, value, digits, shape) ? digits : text;
 }
 
-/** Whether a shown text stands for the number's digits: they are all it shows, or it shows a truncated number. */
-function showsDigits(text: string, value: number, digits: string, { grouping, scales }: ReferenceFormat): boolean {
-  if (text === digits || SCIENTIFIC_NUMBER.test(text)) return true;
+/**
+ * Whether a shown text stands for the number's digits: they are all it shows, or it shows them in a way its format
+ * licenses (`Layout`): grouped, with decimals that show no digit, in scientific notation, or truncated by scaling.
+ */
+function showsDigits(text: string, value: number, digits: string, { grouping, decimals, scales, exponent }: ReferenceFormat): boolean {
+  if (text === digits || (exponent && SCIENTIFIC_NUMBER.test(text))) return true;
   const ungrouped = grouping ? text.replace(grouping, "") : text;
   if (ungrouped === digits) return true;
   if (!Number.isSafeInteger(value)) return false;
   // Decimals of a whole number (« 8,199.00 », « 1234. » under « 0.### ») show no digit of a code.
-  if (ungrouped.startsWith(digits) && /^\.0*$/u.test(ungrouped.slice(digits.length))) return true;
+  if (decimals && ungrouped.startsWith(digits) && /^\.0*$/u.test(ungrouped.slice(digits.length))) return true;
   // A scaling comma shows a smaller number than the cell holds (« 1 » for 1234, « 0 » for -5): the code would be
   // truncated. Zero padding shows the same number (« 001234 ») and is kept.
   return scales && /^-?\d+$/u.test(ungrouped) && Math.abs(Number(ungrouped)) < Math.abs(value);
