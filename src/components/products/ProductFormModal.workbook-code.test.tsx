@@ -12,6 +12,9 @@ import { ProductFormModal, type ProductRecord } from "@/components/products/Prod
  *  3. The code is forgotten without a confirmation that says what follows, or anything else is sent with it.
  *  4. A refusal is shown as success; the code stays shown once forgotten.
  *  5. The catalogue's page, which lists articles without the code, hides it: the sheet does not read it.
+ *  6. A code that is the article's reference (every draft is created so) is offered to be forgotten: forgetting it
+ *     would change nothing.
+ *  7. Once forgotten, the focus is lost with the button, or the status sentence is not announced.
  */
 
 const PRODUCT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -74,6 +77,8 @@ describe("ProductFormModal, code d’import", () => {
     const user = userEvent.setup();
     routes["POST /api/products"] = { status: 200, body: { ok: true, data: { item: { id: PRODUCT_ID } } } };
     renderForm(PRODUCT, true);
+    // The status region is there, empty, before its sentence (7).
+    const statusesBefore = screen.getAllByRole("status");
 
     expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("Code d’import : A-12");
     await user.click(screen.getByRole("button", { name: "Oublier ce code" }));
@@ -85,6 +90,10 @@ describe("ProductFormModal, code d’import", () => {
     await user.click(screen.getByRole("button", { name: "Oublier ce code" }));
 
     expect(await screen.findByText("Code d’import oublié.")).toBeVisible();
+    const status = screen.getAllByRole("status").find((element) => element.textContent === "Code d’import oublié.");
+    expect(status && statusesBefore.includes(status)).toBe(true);
+    // The focus goes to the sentence that replaced the button (7).
+    await waitFor(() => expect(status).toHaveFocus());
     expect(sent).toEqual([{
       url: "/api/products",
       body: { action: "update", id: PRODUCT_ID, item: { workbook_source_reference: null } },
@@ -112,6 +121,30 @@ describe("ProductFormModal, code d’import", () => {
 
     expect(screen.getByText("Code d’import :", { exact: false })).toHaveTextContent("A-12");
     expect(screen.queryByRole("button", { name: "Oublier ce code" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the reference itself", "PLB-0012", "PLB-0012"],
+    ["in another case and spacing", " plb-0012 ", "PLB-0012"],
+    ["under an earlier import's prefix", "DB_Plomberie__PLB-0012", "PLB-0012"],
+  ])("shows nothing while the code is the article's reference, %s (6)", (_case, code, reference) => {
+    renderForm({ ...PRODUCT, reference, workbook_source_reference: code }, true);
+
+    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Oublier ce code" })).not.toBeInTheDocument();
+  });
+
+  it("reads the reference with the code of an article listed without it, and shows nothing when they are one (6)", async () => {
+    routes[`GET ${CATALOGUE_READ}`] = {
+      status: 200,
+      body: { ok: true, data: { items: [{ ...PRODUCT, reference: "A-12", workbook_source_reference: "A-12" }] } },
+    };
+    const listed: ProductRecord = { ...PRODUCT, reference: "A-12" };
+    delete listed.workbook_source_reference;
+    renderForm(listed, true);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(CATALOGUE_READ, expect.anything()));
+    expect(screen.queryByText("Code d’import :", { exact: false })).not.toBeInTheDocument();
   });
 
   it("shows nothing for an article without a code (1)", () => {

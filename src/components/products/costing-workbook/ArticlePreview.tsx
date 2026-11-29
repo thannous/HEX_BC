@@ -242,7 +242,7 @@ export function ArticlePreview({
   // Rows the catalogue recognised by the code an article was imported under, not by its reference: said, with the
   // article they fall on, since every import of that code goes to it until an administrator forgets the code.
   const codeMatches = (report.catalogue_matches ?? []).flatMap((match) => {
-    const article = match.matched_by === "imported_code" ? articleByRow.get(match.row) : undefined;
+    const article = articleByRow.get(match.row);
     return article ? [{ ...match, code: article.reference }] : [];
   });
   const codeMatchOf = new Map(codeMatches.map((match) => [match.row, match]));

@@ -23,9 +23,11 @@ export function ImportedCodeMatch({ code, productId, reference, designation }: R
         prefetch={false}
         target="_blank"
         rel="noopener noreferrer"
+        aria-label={`« ${article} » (nouvel onglet)`}
         className="inline-flex items-center gap-1 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       >
-        {`« ${article} »`} <ExternalLinkIcon className="size-3" aria-hidden="true" />
+        {`« ${article} »`}
+        <ExternalLinkIcon className="size-3" aria-hidden="true" />
       </Link>
     </p>
   );

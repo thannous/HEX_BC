@@ -94,14 +94,15 @@ export type CostingWorkbookImportReport = {
     is_active: boolean;
   }>;
   /**
-   * Every row of an article the catalogue already holds (preview only): the article it stands for, and how it was
-   * recognised, by its reference or by the code it was imported under (`imported_code`: the office gave it
-   * another reference since). The import never changes them.
+   * The rows of articles the catalogue already holds that were recognised by the code the article was imported
+   * under, not by its reference: the office gave it another reference since (preview only). Each names the article
+   * it stands for; every import of that code falls on it until an administrator forgets the code. Rows recognised
+   * by their reference are only counted (already_in_catalogue). The import never changes them.
    */
   catalogue_matches?: Array<{
     row: number;
     product_id: string;
-    matched_by: "reference" | "imported_code";
+    matched_by: "imported_code";
     /** The article's current reference and designation. */
     reference: string | null;
     designation: string;

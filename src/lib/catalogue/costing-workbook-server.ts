@@ -74,7 +74,7 @@ type RankedArticle = CatalogueArticle & { rank: number; matchedBy: MatchedBy };
 type SupplyType = { id: string; code: string; name: string };
 type Difference = NonNullable<Report["catalogue_differences"]>[number];
 type Match = NonNullable<Report["catalogue_matches"]>[number];
-type MatchedBy = Match["matched_by"];
+type MatchedBy = "reference" | "imported_code";
 
 type Plan = {
   read: CostingWorkbookReadResult; drafts: PlannedDraft[]; supplyTypes: SupplyType[]; differences: Difference[]; matches: Match[];
@@ -183,12 +183,15 @@ function planImport(
       });
       continue;
     }
-    // Which article the row stands for, and how it was recognised: by its reference, or by the code it was
-    // imported under once the office gave it another reference.
-    matches.push({
-      row: article.row, product_id: existing.id, matched_by: existing.matchedBy,
-      reference: existing.reference, designation: existing.designation,
-    });
+    // A row recognised by the code an article was imported under, not by its reference: the office gave that
+    // article another reference since. Only these are listed (a re-run of the whole workbook matches thousands of
+    // rows by their reference, which the counts already say).
+    if (existing.matchedBy === "imported_code") {
+      matches.push({
+        row: article.row, product_id: existing.id, matched_by: "imported_code",
+        reference: existing.reference, designation: existing.designation,
+      });
+    }
     // An empty workbook price says nothing about the catalogue's; a defaulted unit neither.
     const priceDiffers = article.unit_price_cents > 0 && article.unit_price_cents !== existing.unit_price_cents;
     const unitDiffers = !article.unit_defaulted && unitKey(article.unit) !== unitKey(existing.unit);

@@ -78,6 +78,8 @@ function createProductsSupabase(options: {
   const policyReads = { count: 0 };
   const holderFilters: Array<[string, unknown]> = [];
   const updateFilters: Array<[string, string, unknown]> = [];
+  /** Every filter of every read of products, by the columns it selects. */
+  const readFilters: Array<[string, string, unknown]> = [];
   const insertSingle = vi.fn(async () => options.insertResult ?? {
     data: { id: PRODUCT_ID, ...VALID_PRODUCT },
     error: null,
@@ -131,6 +133,7 @@ function createProductsSupabase(options: {
             maybeSingle: vi.fn(async () => (failed ? { data: null, error: failed } : { data: row ?? null, error: null })),
           };
           read.eq = vi.fn((column: string, value: unknown) => {
+            readFilters.push([columns, column, value]);
             if (columns === "id, reference, designation") holderFilters.push([column, value]);
             return read;
           });
@@ -158,8 +161,11 @@ function createProductsSupabase(options: {
     }),
   };
 
-  return { supabase, inserted, updated, policyReads, holderFilters, updateFilters };
+  return { supabase, inserted, updated, policyReads, holderFilters, updateFilters, readFilters };
 }
+
+/** The write names the active company: a member of several does not write another company's article (RLS lets them). */
+const TENANT_FILTER = ["eq", "tenant_id", TENANT_ID] as const;
 
 function membershipBuilderFor(table: string) {
   if (table !== "tenant_memberships") throw new Error(`Unexpected table: ${table}`);
@@ -466,7 +472,7 @@ describe("POST /api/products", () => {
 
       expect(response.status).toBe(200);
       expect(updated).toEqual([{ id: PRODUCT_ID, payload: { designation: "Tube DN16" } }]);
-      expect(updateFilters).toEqual([]);
+      expect(updateFilters).toEqual([TENANT_FILTER]);
     });
 
     it("has nothing to write when a save names only the unchanged reference", async () => {
@@ -505,7 +511,7 @@ describe("POST /api/products", () => {
         expect(response.status).toBe(200);
         expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "TUB-16", designation: "Tube DN16" } }]);
         // The write holds only while the article still has no reference.
-        expect(updateFilters).toEqual([filter]);
+        expect(updateFilters).toEqual([TENANT_FILTER, filter]);
       }
     });
 
@@ -619,24 +625,89 @@ describe("POST /api/products", () => {
     const forget = (extra: Record<string, unknown> = {}) =>
       POST(postRequest({ action: "update", id: PRODUCT_ID, item: { workbook_source_reference: null, ...extra } }));
 
-    it("lets an administrator forget the code an article was imported under, through the product update", async () => {
-      const { supabase, updated } = createProductsSupabase();
+    // Imported as « A-12 », renamed since: every import of « A-12 » falls on it until the code is forgotten.
+    const RENAMED_ORIGIN = { id: PRODUCT_ID, reference: "PLB-0012", import_batch_id: IMPORT, workbook_source_reference: "A-12" };
+    const ORIGIN_READ = "id, reference, import_batch_id, workbook_source_reference";
+
+    it("lets an administrator forget the code of an article renamed since, in the active company only", async () => {
+      const { supabase, updated, updateFilters, readFilters } = createProductsSupabase({ origin: RENAMED_ORIGIN });
       vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
 
       expect((await forget()).status).toBe(200);
 
       expect(updated).toEqual([{ id: PRODUCT_ID, payload: { workbook_source_reference: null } }]);
+      expect(readFilters).toEqual([[ORIGIN_READ, "id", PRODUCT_ID], [ORIGIN_READ, "tenant_id", TENANT_ID]]);
+      expect(updateFilters).toEqual([TENANT_FILTER]);
     });
 
-    it("does not write the old reference back as the workbook code when the administrator forgets it while renaming", async () => {
-      const { supabase, updated } = createProductsSupabase({
-        origin: { id: PRODUCT_ID, reference: "Tub.X4so.20", import_batch_id: IMPORT, workbook_source_reference: null },
+    it("forgets the code and takes the new reference together, without writing the old reference back as the code", async () => {
+      const { supabase, updated } = createProductsSupabase({ origin: RENAMED_ORIGIN });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget({ reference: "PLB-0013" })).status).toBe(200);
+
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "PLB-0013", workbook_source_reference: null } }]);
+    });
+
+    it.each([
+      ["the reference itself", { reference: "A-12", workbook_source_reference: "A-12" }, {}],
+      ["the reference in another case and spacing", { reference: "a-12", workbook_source_reference: " A-12 " }, {}],
+      ["the reference under an earlier import's prefix", { reference: "A-12", workbook_source_reference: "DB_Raccords__A-12" }, {}],
+      ["the reference the same request gives", RENAMED_ORIGIN, { reference: "a-12" }],
+      ["the reference held, the request's being blank", { reference: "A-12", workbook_source_reference: "A-12" }, { reference: "  " }],
+    ])("refuses to forget a code that is %s: it would change nothing", async (_case, origin, extra) => {
+      const { supabase, updated } = createProductsSupabase({ origin: { ...RENAMED_ORIGIN, ...origin } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const response = await forget(extra);
+
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { message: "Ce code est aussi la référence de l’article : l’oublier ne changerait rien." },
+      });
+      expect(updated).toEqual([]);
+    });
+
+    it("writes nothing and answers not found when the article to forget is not the active company's", async () => {
+      // An administrator of the active company who is also a writer of another one: the read names the active
+      // company, so the other company's article is not found, and nothing is written.
+      const { supabase, updated } = createProductsSupabase({ origin: null });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget()).status).toBe(404);
+      expect(updated).toEqual([]);
+    });
+
+    it("names the active company on a plain update too, and answers not found for another company's article", async () => {
+      const { supabase, updated, updateFilters } = createProductsSupabase({ updateResult: { data: null, error: null } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const response = await POST(postRequest({ action: "update", id: PRODUCT_ID, item: { designation: "Tube DN15" } }));
+
+      expect(response.status).toBe(404);
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { designation: "Tube DN15" } }]);
+      expect(updateFilters).toEqual([TENANT_FILTER]);
+    });
+
+    it("names the active company when an administrator corrects a reference", async () => {
+      const { supabase, updateFilters, readFilters } = createProductsSupabase({
+        origin: { id: PRODUCT_ID, reference: "TUB-15", import_batch_id: null, workbook_source_reference: null },
       });
       vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
 
-      expect((await forget({ reference: "TUB-I4L-DN20" })).status).toBe(200);
+      expect((await rename("TUB-16")).status).toBe(200);
 
-      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "TUB-I4L-DN20", workbook_source_reference: null } }]);
+      expect(readFilters).toContainEqual([ORIGIN_READ, "tenant_id", TENANT_ID]);
+      expect(updateFilters).toEqual([TENANT_FILTER]);
+    });
+
+    it("names the active company when it reads the reference an engineer's sheet holds", async () => {
+      const { supabase, readFilters } = createProductsSupabase({ role: "engineer", currentRow: { id: PRODUCT_ID, reference: null } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await POST(postRequest({ action: "update", id: PRODUCT_ID, item: { reference: "TUB-16" } }))).status).toBe(200);
+
+      expect(readFilters).toContainEqual(["id, reference", "tenant_id", TENANT_ID]);
     });
 
     it.each(["engineer", "viewer", "director"] as const)("refuses the forgetting to a %s, before any read or write", async (role) => {
@@ -669,14 +740,6 @@ describe("POST /api/products", () => {
 
       expect(response.status).toBe(400);
       expect(updated).toEqual([]);
-    });
-
-    it("writes nothing and answers not found when the article is not the active company's", async () => {
-      // RLS hides another company's article: the update affects no row.
-      const { supabase } = createProductsSupabase({ updateResult: { data: null, error: null } });
-      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-
-      expect((await forget()).status).toBe(404);
     });
   });
 

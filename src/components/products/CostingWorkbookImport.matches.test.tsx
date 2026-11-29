@@ -20,7 +20,6 @@ import { CostingWorkbookImport } from "./CostingWorkbookImport";
  */
 
 const RENAMED = "90000000-0000-4000-8000-000000000012";
-const OWN = "90000000-0000-4000-8000-000000000099";
 const SHEET_ROWS = [
   ["ID", "Caractéristique", "Matériau", "Unité", "PR. FO", "Type FO", "F1_nom", "F1_ref", "Type_ligne"],
   ["A-12", "Tube cuivre 12", "Cuivre", "ml", 4.2, "CUI", "Comptoir Fictif", "CF-12", "Art"],
@@ -37,7 +36,6 @@ const ARTICLES: CostingWorkbookImportReport = {
   catalogue_differences: [{ row: 2, product_id: RENAMED, unit_price_cents: 390, unit: "ml", is_active: true }],
   catalogue_matches: [
     { row: 2, product_id: RENAMED, matched_by: "imported_code", reference: "PLB-0012", designation: "Tube cuivre 12" },
-    { row: 3, product_id: OWN, matched_by: "reference", reference: "PLB-0099", designation: "Raccord cuivre 12" },
   ],
   already_in_catalogue: 2,
   without_supply_type: 1,
@@ -62,7 +60,8 @@ const SUPPLIERS: CostingWorkbookSupplierReferenceReport = {
 };
 
 const LINE = "Reconnu par son code d’import « A-12 » : article";
-const ARTICLE_LINK = "« PLB-0012 — Tube cuivre 12 »";
+// The link opens the article in a new tab, and says so.
+const ARTICLE_LINK = "« PLB-0012 — Tube cuivre 12 » (nouvel onglet)";
 const articleHref = `/dashboard/products?product_id=${RENAMED}`;
 
 function costingWorkbook() {
@@ -106,7 +105,7 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
     expect(within(matches).getByText(
       "1 ligne déjà au catalogue l’est par le code d’import d’un article renommé depuis. Un administrateur peut oublier ce code depuis la fiche de l’article.",
     )).toBeVisible();
-    // Only the row found by its imported code: the one found by its reference says nothing more.
+    // Only the row found by its imported code: the one found by its reference is only counted.
     expect(within(matches).getAllByRole("listitem")).toHaveLength(1);
     expect(within(matches).getByText(LINE, { exact: false })).toBeVisible();
     expect(within(matches).getByRole("link", { name: ARTICLE_LINK })).toHaveAttribute("href", articleHref);

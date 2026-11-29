@@ -9,6 +9,10 @@
 --   W2 an engineer clears the code of an article of the shared base while their administrator kept it closed;
 --   W3 an administrator of another company clears it;
 --   W4 the administrator of the company cannot clear it, or clearing it changes anything else.
+--   W5 (documented, closed by the API) a member of two companies, administrator of the active one and engineer of
+--      another whose shared base is open: the policy checks the role in the article's company, not the active one,
+--      so the database alone lets them clear that company's code. updateProduct names the active company on every
+--      read and write (route tests), so the API answers 404 there.
 -- Every statement runs through pg_temp.wf_run (role and JWT subject switched in a sub-block). Fixtures rolled back.
 
 begin;
@@ -143,6 +147,36 @@ select results_eq(
   $$values ('PLB-0012'::text, 'Lot 9 Tube cuivre 12 fictif'::text, 'ml'::text, 420)$$,
   'W4 nothing else of the article changes'
 );
+
+-- W5: admin_a also becomes an engineer of tenant B (not their default company), and B opens its shared base.
+insert into public.tenant_memberships (id, tenant_id, user_id, role, is_default) values
+  ('cf909000-0000-4000-8000-000000000012', pg_temp.fx('tenant_b'), pg_temp.fx('admin_a'), 'engineer', false);
+insert into public.tenant_catalogue_policies (tenant_id, engineers_can_edit_shared) values (pg_temp.fx('tenant_b'), true)
+  on conflict (tenant_id) do update set engineers_can_edit_shared = true;
+insert into wf_fx (key, id) values ('article_b', 'cf909000-0000-4000-8000-0000000000b1');
+insert into public.products (id, tenant_id, reference, workbook_source_reference, designation, unit, unit_price_cents)
+values (pg_temp.fx('article_b'), pg_temp.fx('tenant_b'), 'PLB-0044', 'B-44', 'Lot 9 Tube cuivre 14 fictif', 'ml', 510);
+
+select is(
+  pg_temp.wf_run('admin_a', format('select 1 where public.current_tenant_id() = %L', pg_temp.fx('tenant_a'))),
+  'ok 1',
+  'W5 fixture: tenant A stays the active company of admin_a'
+);
+select is(
+  pg_temp.wf_run('admin_a', format(
+    'update public.products set workbook_source_reference = null where id = %L and tenant_id = %L',
+    pg_temp.fx('article_b'), pg_temp.fx('tenant_a'))),
+  'ok 0',
+  'W5 the active company filter updateProduct adds writes nothing there'
+);
+select is(
+  pg_temp.wf_run('admin_a', format('update public.products set workbook_source_reference = null where id = %L', pg_temp.fx('article_b'))),
+  'ok 1',
+  'W5 the policy alone lets a writer of company B clear its code from company A: the API must name the active company'
+);
+
+select is((select workbook_source_reference from public.products where id = pg_temp.fx('article_b')), null,
+  'W5 (documented) the code of company B is cleared by the unfiltered statement');
 
 select * from finish();
 rollback;

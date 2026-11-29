@@ -389,6 +389,7 @@ export function ProductFormModal({
                     <ProductWorkbookCode
                       productId={product.id}
                       code={product.workbook_source_reference}
+                      reference={product.reference}
                       canForget={canChangeReference}
                     />
                   ) : null}

@@ -61,6 +61,8 @@ export const PRODUCT_REFERENCE_TAKEN =
 
 export const WORKBOOK_SOURCE_REFERENCE_ADMIN_ONLY =
   "Seul un administrateur peut faire oublier le code d’import d’un article.";
+export const WORKBOOK_SOURCE_REFERENCE_IS_REFERENCE =
+  "Ce code est aussi la référence de l’article : l’oublier ne changerait rien.";
 
 export const PRODUCT_REFERENCE_LOCKED = "PRODUCT_REFERENCE_LOCKED";
 const PRODUCT_REFERENCE_LOCKED_MESSAGE =
@@ -140,7 +142,9 @@ export async function suggestProductReference() {
 
 export async function updateProduct(input: UpdateProductInput) {
   const writer = await getWriterClient();
-  const { supabase } = writer;
+  const { supabase, tenantId } = writer;
+  // Every read and write names the active company: the policies let a member of several companies write an
+  // article of another one where they hold a write role, while the role checked here is the active company's.
   const payload = compactRecord<ProductUpdate>({ ...input.item });
 
   if (Object.keys(payload).length === 0) {
@@ -159,7 +163,7 @@ export async function updateProduct(input: UpdateProductInput) {
   let withoutReference: { held: string | null } | null = null;
   if (typeof payload.reference === "string" && !writer.isTenantAdmin) {
     const { data: current, error: readError } = await supabase
-      .from("products").select("id, reference").eq("id", input.id).maybeSingle();
+      .from("products").select("id, reference").eq("id", input.id).eq("tenant_id", tenantId).maybeSingle();
     if (readError) throw mapSupabaseError(readError, "Impossible de lire la référence de l’article.");
     // An article the caller does not read is not written either.
     if (!current) throw notFound("Produit introuvable.");
@@ -180,20 +184,36 @@ export async function updateProduct(input: UpdateProductInput) {
   // this code shipped: the workbook's code, unless the reference had already been changed before. Only an
   // administrator changes a reference an article holds, and a blank one changes nothing (the database keeps
   // the reference held).
-  if (typeof payload.reference === "string" && writer.isTenantAdmin) {
+  //
+  // Forgetting the code changes something only when it is not the article's reference: every draft is created
+  // with code = reference, and an article is matched by its reference anyway. Such a forget is refused, so that
+  // the first-change rule above cannot write it back at the next rename either.
+  const forgetting = "workbook_source_reference" in payload;
+  if ((typeof payload.reference === "string" || forgetting) && writer.isTenantAdmin) {
     const { data: origin, error: originError } = await supabase.from("products")
-      .select("id, reference, import_batch_id, workbook_source_reference").eq("id", input.id).maybeSingle();
+      .select("id, reference, import_batch_id, workbook_source_reference").eq("id", input.id).eq("tenant_id", tenantId)
+      .maybeSingle();
     if (originError) throw mapSupabaseError(originError, "Impossible de lire la référence de l’article.");
+    if (forgetting) {
+      if (!origin) throw notFound("Produit introuvable.");
+      // The reference the article holds after this update: a blank one keeps the reference held.
+      const reference = typeof payload.reference === "string" && payload.reference.trim() ? payload.reference : origin.reference;
+      const code = origin.workbook_source_reference;
+      if (code && reference && workbookReferenceKey(code) === workbookReferenceKey(reference)) {
+        throw conflict(WORKBOOK_SOURCE_REFERENCE_IS_REFERENCE);
+      }
+    }
     const held = origin?.reference?.trim();
     if (
-      held && origin?.import_batch_id && !origin.workbook_source_reference && !("workbook_source_reference" in payload)
+      typeof payload.reference === "string"
+      && held && origin?.import_batch_id && !origin.workbook_source_reference && !forgetting
       && workbookReferenceKey(held) !== workbookReferenceKey(payload.reference)
     ) {
       payload.workbook_source_reference = held;
     }
   }
 
-  const update = supabase.from("products").update(payload).eq("id", input.id);
+  const update = supabase.from("products").update(payload).eq("id", input.id).eq("tenant_id", tenantId);
   const guarded = !withoutReference ? update
     : withoutReference.held === null ? update.is("reference", null) : update.eq("reference", withoutReference.held);
   const { data, error } = await guarded.select("*").maybeSingle();
@@ -215,7 +235,8 @@ export async function updateProduct(input: UpdateProductInput) {
 
   if (!data && withoutReference) {
     // The article received a reference between the read and the write: the one typed here is not applied.
-    const { data: now } = await supabase.from("products").select("id, reference").eq("id", input.id).maybeSingle();
+    const { data: now } = await supabase.from("products").select("id, reference").eq("id", input.id).eq("tenant_id", tenantId)
+      .maybeSingle();
     if (now?.reference?.trim()) {
       throw conflict(
         "Cet article vient de recevoir une référence. Rechargez sa fiche avant de l’enregistrer.", undefined, PRODUCT_REFERENCE_LOCKED,
@@ -227,7 +248,8 @@ export async function updateProduct(input: UpdateProductInput) {
     // A write filtered by RLS affects zero rows without raising: an item that still reads is one the engineer
     // may not change.
     if (!writer.isTenantAdmin) {
-      const { data: readable } = await supabase.from("products").select("id").eq("id", input.id).maybeSingle();
+      const { data: readable } = await supabase.from("products").select("id").eq("id", input.id).eq("tenant_id", tenantId)
+      .maybeSingle();
       if (readable) throw forbidden(SHARED_PRODUCT_REFUSAL);
     }
     throw notFound("Produit introuvable.");
