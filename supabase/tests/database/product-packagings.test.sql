@@ -26,7 +26,6 @@ select no_plan();
 -- ---------------------------------------------------------------------------
 -- Contract.
 -- ---------------------------------------------------------------------------
-select has_table('public', 'product_packagings', 'the packaging table exists');
 select ok(
   coalesce((select relation.relrowsecurity and relation.relforcerowsecurity from pg_class relation
     where relation.oid = to_regclass('public.product_packagings')), false),

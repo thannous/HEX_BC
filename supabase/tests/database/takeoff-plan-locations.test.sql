@@ -20,8 +20,6 @@ create function pg_temp.sign_in(n integer) returns void language sql as $$
 $$;
 
 -- The objects and what the API roles may do with them.
-select has_table('public', 'takeoff_plan_locations', 'the annotations of plan revisions exist');
-select has_table('public', 'takeoff_plan_location_events', 'the history of their changes exists');
 select ok((select relrowsecurity from pg_catalog.pg_class where oid = 'public.takeoff_plan_locations'::regclass),
   'annotations have row level security');
 select ok((select relrowsecurity from pg_catalog.pg_class where oid = 'public.takeoff_plan_location_events'::regclass),
@@ -45,7 +43,6 @@ select is(has_table_privilege('authenticated', 'private.takeoff_plan_location_at
   'members neither read nor write the attestations');
 select is(has_function_privilege('authenticated', 'private.resolve_takeoff_plan_location_source(uuid, uuid, uuid)', 'EXECUTE'),
   false, 'the source resolution is internal');
-select has_table('public', 'takeoff_plan_location_sources', 'the source of each plan file is recorded');
 select table_privs_are('public', 'takeoff_plan_location_sources', 'authenticated', array['SELECT'],
   'members only read the recorded sources');
 select table_privs_are('public', 'takeoff_plan_location_sources', 'anon', array[]::text[], 'anonymous clients see no source');

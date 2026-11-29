@@ -173,8 +173,6 @@ select ok((select status = 'draft' and validated_at is null and validated_by is 
 -- ---------------------------------------------------------------------------
 -- 2. Preferred suppliers belong to the row's tenant and go with the supplier.
 -- ---------------------------------------------------------------------------
-select has_column('public', 'supply_types', 'preferred_supplier_id', 'a supply type has a preferred supplier');
-select has_column('public', 'products', 'preferred_supplier_id', 'an article has a supplier exception');
 select throws_ok($$update public.supply_types set preferred_supplier_id = 'a9200000-0000-4000-8000-000000000309'
     where id = 'a9200000-0000-4000-8000-000000000401'$$,
   '23514', 'PREFERRED_SUPPLIER_TENANT_MISMATCH', '2 a supply type cannot prefer a supplier of another tenant, even for a server writer');

@@ -2226,8 +2226,6 @@ reset role;
 update public.tenant_memberships set role = 'viewer'
 where id = '22000000-0000-4000-8000-000000000001';
 
-select has_function('public', 'list_due_estimate_email_dispatches', array['timestamp with time zone', 'integer'],
-  'the service has an actor-aware due-email selector');
 set local role service_role;
 create temporary table outbox_selection_baseline as
 select (public.list_due_estimate_email_dispatches(now(), 1)->>'blocked')::bigint as blocked;

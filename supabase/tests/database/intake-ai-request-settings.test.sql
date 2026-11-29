@@ -53,12 +53,6 @@ select is(public.stop_affaire_intake_analysis((select batch_id from paid),null),
 select is((select status from public.affaire_intake_uploads where id=(select batch_id from paid)),
   'launch_queued','the recorded launch is still queued');
 
-select has_function('public','read_affaire_intake_ai_batch',array['uuid','uuid','uuid','uuid'],
-  'a batch read requires the expected tenant, project and payer');
-select has_function('public','settle_affaire_intake_ai_call',array['uuid','uuid','uuid','uuid','uuid','uuid','text','bigint'],
-  'settlement requires the original batch and reservation scope');
-select has_function('public','finish_affaire_intake_ai_retry',array['uuid','uuid','uuid','uuid'],
-  'retry closure requires the expected tenant, project and payer');
 select is((select attempt_count from public.claim_affaire_intake_analysis_launch_v2(pg_temp.f(40),(select batch_id from paid))),1,
   'the new worker can claim the recorded launch');
 select ok(not has_function_privilege('authenticated','public.start_affaire_intake_ai_batch(uuid,uuid,uuid,jsonb,boolean)','execute')

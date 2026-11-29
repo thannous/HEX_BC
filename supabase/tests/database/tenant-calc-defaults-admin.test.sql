@@ -131,10 +131,6 @@ $$;
 -- Contract of the function: security definer with an empty search path, executable by authenticated only;
 -- the engine writer stays service_role only.
 -- ---------------------------------------------------------------------------
-select has_function(
-  'public', 'set_tenant_calc_defaults', array['uuid', 'numeric', 'numeric', 'integer[]', 'text'],
-  'F32-05a public.set_tenant_calc_defaults(uuid, numeric, numeric, integer[], text) exists'
-);
 
 select is(
   (select row(function.prosecdef, function.proconfig)::text

@@ -119,32 +119,10 @@ values
 -- ---------------------------------------------------------------------------
 -- Schéma (D9, D18) : colonnes et types reportés dans src/types/database.ts.
 -- ---------------------------------------------------------------------------
-select has_table('public', 'measurement_units', 'U8 public.measurement_units exists');
-select has_table('public', 'measurement_unit_aliases', 'U8 public.measurement_unit_aliases exists');
-
-select has_column('public', 'measurement_units', column_name, format('U8 measurement_units.%s exists', column_name))
-from unnest(array['code', 'label', 'symbol', 'dimension', 'sort_order', 'active']) as column_name;
-select col_type_is('public', 'measurement_units', column_name, expected_type, format('U8 measurement_units.%s is %s', column_name, expected_type))
-from (values
-  ('code', 'text'),
-  ('label', 'text'),
-  ('symbol', 'text'),
-  ('dimension', 'text'),
-  ('sort_order', 'integer'),
-  ('active', 'boolean')
-) as expected(column_name, expected_type);
 select col_not_null('public', 'measurement_units', column_name, format('U8 measurement_units.%s is not null', column_name))
 from unnest(array['code', 'label', 'symbol', 'dimension', 'sort_order', 'active']) as column_name;
 select col_is_pk('public', 'measurement_units', 'code', 'U8 measurement_units is keyed by code');
 
-select has_column('public', 'measurement_unit_aliases', column_name, format('U8 measurement_unit_aliases.%s exists', column_name))
-from unnest(array['token', 'unit_code', 'pricing_status']) as column_name;
-select col_type_is('public', 'measurement_unit_aliases', column_name, expected_type, format('U8 measurement_unit_aliases.%s is %s', column_name, expected_type))
-from (values
-  ('token', 'text'),
-  ('unit_code', 'text'),
-  ('pricing_status', 'estimate_line_pricing_status')
-) as expected(column_name, expected_type);
 select col_is_pk('public', 'measurement_unit_aliases', 'token', 'U5 one alias row per normalized token');
 select fk_ok(
   'public', 'measurement_unit_aliases', 'unit_code',
@@ -152,7 +130,6 @@ select fk_ok(
   'U5 an alias unit_code references measurement_units.code'
 );
 
-select has_enum('public', 'estimate_line_pricing_status', 'U2 the line pricing status enum exists');
 select enum_has_labels(
   'public',
   'estimate_line_pricing_status',

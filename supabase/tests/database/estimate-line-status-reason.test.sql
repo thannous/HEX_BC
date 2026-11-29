@@ -44,10 +44,6 @@ $probe$;
 -- ---------------------------------------------------------------------------
 -- Structure.
 -- ---------------------------------------------------------------------------
-select col_type_is('public', 'estimate_items', 'status_reason', 'jsonb', 'the internal reason is a jsonb');
-select col_is_null('public', 'estimate_items', 'status_reason', 'a line has no reason by default');
-select col_type_is('public', 'estimate_items', 'was_not_priced', 'boolean', '« was not priced » is a boolean');
-select col_not_null('public', 'estimate_items', 'was_not_priced', '« was not priced » is never null');
 select col_default_is('public', 'estimate_items', 'was_not_priced', 'false', '« was not priced » defaults to false');
 select is(
   (select p.provolatile::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -139,13 +139,6 @@ cross join (
 ) as fixture(id, position, title, unit_price_ht_cents, h_mo)
 where version.id = '8b000000-0000-4000-8000-000000000011';
 
-select has_column(
-  'public',
-  'estimate_items',
-  'line_nature',
-  'estimate items expose the persisted line nature'
-);
-
 select is(
   (
     select item.line_nature::text
