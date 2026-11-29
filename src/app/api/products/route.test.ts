@@ -27,7 +27,7 @@ type QueryResult = { data: unknown; error: { message: string; details?: string; 
 
 const TENANT_ID = "33333333-3333-4333-8333-333333333333";
 
-function membershipBuilder(role: "admin" | "engineer" | "viewer") {
+function membershipBuilder(role: "admin" | "engineer" | "viewer" | "director") {
   const result = {
     data: [
       {
@@ -56,7 +56,7 @@ function membershipBuilder(role: "admin" | "engineer" | "viewer") {
 
 function createProductsSupabase(options: {
   authenticated?: boolean;
-  role?: "admin" | "engineer" | "viewer";
+  role?: "admin" | "engineer" | "viewer" | "director";
   insertResult?: QueryResult;
   updateResult?: QueryResult;
   /** Row read back after an update that affected nothing (TI-689); null = not readable. */
@@ -613,6 +613,70 @@ describe("POST /api/products", () => {
 
       expect((await rename("TUB-16")).status).toBeGreaterThanOrEqual(400);
       expect(updated).toEqual([]);
+    });
+
+    // Once forgotten, the next import of that workbook code proposes a new article instead of falling on this one.
+    const forget = (extra: Record<string, unknown> = {}) =>
+      POST(postRequest({ action: "update", id: PRODUCT_ID, item: { workbook_source_reference: null, ...extra } }));
+
+    it("lets an administrator forget the code an article was imported under, through the product update", async () => {
+      const { supabase, updated } = createProductsSupabase();
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget()).status).toBe(200);
+
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { workbook_source_reference: null } }]);
+    });
+
+    it("does not write the old reference back as the workbook code when the administrator forgets it while renaming", async () => {
+      const { supabase, updated } = createProductsSupabase({
+        origin: { id: PRODUCT_ID, reference: "Tub.X4so.20", import_batch_id: IMPORT, workbook_source_reference: null },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget({ reference: "TUB-I4L-DN20" })).status).toBe(200);
+
+      expect(updated).toEqual([{ id: PRODUCT_ID, payload: { reference: "TUB-I4L-DN20", workbook_source_reference: null } }]);
+    });
+
+    it.each(["engineer", "viewer", "director"] as const)("refuses the forgetting to a %s, before any read or write", async (role) => {
+      const { supabase, updated } = createProductsSupabase({ role, currentRow: { id: PRODUCT_ID, reference: "TUB-15" } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const alone = await forget();
+      // Carried with an allowed change, it refuses the whole update.
+      const withOthers = await forget({ designation: "Tube DN15 renommé" });
+
+      for (const response of [alone, withOthers]) {
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({
+          error: {
+            message: role === "engineer"
+              ? "Seul un administrateur peut faire oublier le code d’import d’un article."
+              : "L'ajout et la modification d'articles sont réservés aux administrateurs et aux ingénieurs.",
+          },
+        });
+      }
+      expect(updated).toEqual([]);
+      expect(supabase.from).not.toHaveBeenCalledWith("products");
+    });
+
+    it.each([["a code", "Tub.X4so.20"], ["an empty code", ""]])("refuses to write %s, even for an administrator", async (_case, value) => {
+      const { supabase, updated } = createProductsSupabase();
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const response = await POST(postRequest({ action: "update", id: PRODUCT_ID, item: { workbook_source_reference: value } }));
+
+      expect(response.status).toBe(400);
+      expect(updated).toEqual([]);
+    });
+
+    it("writes nothing and answers not found when the article is not the active company's", async () => {
+      // RLS hides another company's article: the update affects no row.
+      const { supabase } = createProductsSupabase({ updateResult: { data: null, error: null } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      expect((await forget()).status).toBe(404);
     });
   });
 

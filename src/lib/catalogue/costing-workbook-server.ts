@@ -66,17 +66,23 @@ const IMPORT_NOT_STARTED = "L’import n’a pas pu être ouvert. Réessayez dan
 const IMPORT_TENANT_REFUSAL = "Vérifiez l’entreprise sélectionnée et vos droits, puis relancez l’import du classeur.";
 const IMPORT_UNDO_STARTED = "L’import s’est arrêté car son annulation est en cours ou terminée. Terminez toute annulation en cours avant de relancer l’import du classeur.";
 
-type CatalogueArticle = { id: string; unit_price_cents: number; unit: string | null; is_active: boolean };
+type CatalogueArticle = {
+  id: string; reference: string | null; designation: string; unit_price_cents: number; unit: string | null; is_active: boolean;
+};
 /** Which article speaks for a workbook code several hold: an active one first, then the one whose reference it is. */
-type RankedArticle = CatalogueArticle & { rank: number };
+type RankedArticle = CatalogueArticle & { rank: number; matchedBy: MatchedBy };
 type SupplyType = { id: string; code: string; name: string };
 type Difference = NonNullable<Report["catalogue_differences"]>[number];
+type Match = NonNullable<Report["catalogue_matches"]>[number];
+type MatchedBy = Match["matched_by"];
 
-type Plan = { read: CostingWorkbookReadResult; drafts: PlannedDraft[]; supplyTypes: SupplyType[]; differences: Difference[] };
+type Plan = {
+  read: CostingWorkbookReadResult; drafts: PlannedDraft[]; supplyTypes: SupplyType[]; differences: Difference[]; matches: Match[];
+};
 
 type Company = {
   /** By compared workbook code (workbookCodesOfProduct); the first article read when several rank the same. */
-  articles: ReadonlyMap<string, CatalogueArticle>;
+  articles: ReadonlyMap<string, CatalogueArticle & { matchedBy: MatchedBy }>;
   supplyTypes: SupplyType[];
 };
 
@@ -114,7 +120,7 @@ export function workbookCodesOfProduct(
 async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext, layout: CostingWorkbookLayout): Promise<Company> {
   const [products, supplyTypes] = await Promise.all([
     readAllRows(() => supabase.from("products")
-      .select("id, reference, workbook_source_reference, unit_price_cents, unit, is_active", { count: "exact" })
+      .select("id, reference, workbook_source_reference, designation, unit_price_cents, unit, is_active", { count: "exact" })
       .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
     readAllRows(() => supabase.from("supply_types").select("id, code, name", { count: "exact" }).eq("tenant_id", tenantId)),
   ]);
@@ -129,7 +135,11 @@ async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext, l
       const rank = (product.is_active ? 2 : 0) + (key === own ? 1 : 0);
       const known = articles.get(key);
       if (!known || known.rank < rank) {
-        articles.set(key, { id: product.id, unit_price_cents: product.unit_price_cents, unit: product.unit, is_active: product.is_active, rank });
+        articles.set(key, {
+          id: product.id, reference: product.reference, designation: product.designation,
+          unit_price_cents: product.unit_price_cents, unit: product.unit, is_active: product.is_active, rank,
+          matchedBy: key === own ? "reference" : "imported_code",
+        });
       }
     }
   }
@@ -155,6 +165,7 @@ function planImport(
   const ownByCode = new Map(company.supplyTypes.map((supplyType) => [supplyType.code, supplyType.id]));
   const drafts: PlannedDraft[] = [];
   const differences: Difference[] = [];
+  const matches: Match[] = [];
   for (const article of read.articles) {
     const existing = company.articles.get(workbookReferenceKey(article.reference, read.layout));
     if (!existing) {
@@ -168,6 +179,12 @@ function planImport(
       });
       continue;
     }
+    // Which article the row stands for, and how it was recognised: by its reference, or by the code it was
+    // imported under once the office gave it another reference.
+    matches.push({
+      row: article.row, product_id: existing.id, matched_by: existing.matchedBy,
+      reference: existing.reference, designation: existing.designation,
+    });
     // An empty workbook price says nothing about the catalogue's; a defaulted unit neither.
     const priceDiffers = article.unit_price_cents > 0 && article.unit_price_cents !== existing.unit_price_cents;
     const unitDiffers = !article.unit_defaulted && unitKey(article.unit) !== unitKey(existing.unit);
@@ -178,7 +195,7 @@ function planImport(
       });
     }
   }
-  return { read, drafts, supplyTypes: company.supplyTypes, differences };
+  return { read, drafts, supplyTypes: company.supplyTypes, differences, matches };
 }
 
 function reportOf(plan: Plan, confirmed: boolean, drafts: readonly PlannedDraft[], batchId: string | null = null): Report {
@@ -194,6 +211,7 @@ function reportOf(plan: Plan, confirmed: boolean, drafts: readonly PlannedDraft[
       })),
       supply_types: plan.supplyTypes,
       catalogue_differences: plan.differences,
+      catalogue_matches: plan.matches,
     } : {}),
     already_in_catalogue: plan.read.articles.length - plan.drafts.length,
     without_supply_type: drafts.filter((draft) => draft.supplyTypeId === null).length,

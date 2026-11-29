@@ -91,6 +91,19 @@ export type CostingWorkbookImportReport = {
     unit: string | null;
     is_active: boolean;
   }>;
+  /**
+   * Every row of an article the catalogue already holds (preview only): the article it stands for, and how it was
+   * recognised, by its reference or by the code it was imported under (`imported_code`: the office gave it
+   * another reference since). The import never changes them.
+   */
+  catalogue_matches?: Array<{
+    row: number;
+    product_id: string;
+    matched_by: "reference" | "imported_code";
+    /** The article's current reference and designation. */
+    reference: string | null;
+    designation: string;
+  }>;
   /** Articles whose reference the catalogue already holds: skipped, unchanged. */
   already_in_catalogue: number;
   /** Among new_articles: the company has no supply type with the code the workbook proposes. */
@@ -154,6 +167,13 @@ export const costingWorkbookSupplierReferenceReportSchema = z.object({
     article_reference: z.string(),
     supplier_name: z.string(),
     product_id: z.string().optional(),
+    /**
+     * How the workbook's article code found the article: its reference, or the code it was imported under
+     * (`imported_code`: the office gave it another reference since). `article_reference` is the current one.
+     */
+    matched_by: z.enum(["reference", "imported_code"]).optional(),
+    /** The article's designation in the catalogue. */
+    designation: z.string().optional(),
     /** Several different non-empty product URLs were given for this reference. */
     product_url_omitted: z.boolean().optional(),
   })).optional(),

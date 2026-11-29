@@ -10736,7 +10736,7 @@
           "Catalogue"
         ],
         "summary": "Importer un classeur d’articles en articles brouillons",
-        "description": "Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, 6000 au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise et les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code COSTING_WORKBOOK_IMPORT_INCOMPLETE et details.report (ce qui a été créé). Relancer le même classeur crée le reste.",
+        "description": "Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, 6000 au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise, les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), et pour chaque ligne d’un article déjà présent l’article de l’entreprise active qu’elle désigne et comment il a été reconnu (catalogue_matches : par sa référence, ou par le code sous lequel il a été importé quand sa référence a changé depuis), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code COSTING_WORKBOOK_IMPORT_INCOMPLETE et details.report (ce qui a été créé). Relancer le même classeur crée le reste.",
         "requestBody": {
           "description": "Lignes de l’onglet lu, confirmation et types de fourniture choisis à l’écran.",
           "required": true,
@@ -11029,7 +11029,7 @@
           "Catalogue"
         ],
         "summary": "Reprendre les références fournisseur d’un classeur d’articles",
-        "description": "Aperçu en lecture seule avec confirm=false. La confirmation exige l’empreinte de cet aperçu. La reprise rattache les références aux articles actifs modifiables et aux fournisseurs actifs identifiés sans ambiguïté dans l’entreprise sélectionnée. Le lot crée des liaisons inactives, à vérifier. L’aperçu donne une cellule source par référence proposée ; après confirmation, la même liste est celle des références importées. Le rapport donne les lignes à examiner et leur motif, avec ce que le catalogue détient (code déjà enregistré, fiches homonymes), dont les sources de prix écartées des références à reprendre et les références d’articles que l’import des brouillons du même onglet crée (article_to_create). Si plusieurs adresses produit accompagnent le même code, la référence est importée sans lien et le rapport signale product_url_omitted. Si un nom est associé à un fournisseur archivé, le rapport indique le fournisseur et le droit de retirer cette association dans archived_supplier_alias. Les liaisons existantes et les prix sont conservés.",
+        "description": "Aperçu en lecture seule avec confirm=false. La confirmation exige l’empreinte de cet aperçu. La reprise rattache les références aux articles actifs modifiables et aux fournisseurs actifs identifiés sans ambiguïté dans l’entreprise sélectionnée. Le lot crée des liaisons inactives, à vérifier. L’aperçu donne une cellule source par référence proposée ; après confirmation, la même liste est celle des références importées. Le rapport donne les lignes à examiner et leur motif, avec ce que le catalogue détient (code déjà enregistré, fiches homonymes), dont les sources de prix écartées des références à reprendre et les références d’articles que l’import des brouillons du même onglet crée (article_to_create). Chaque référence proposée dit comment son article a été reconnu (matched_by : par sa référence, ou par le code sous lequel il a été importé) et donne sa désignation. Si plusieurs adresses produit accompagnent le même code, la référence est importée sans lien et le rapport signale product_url_omitted. Si un nom est associé à un fournisseur archivé, le rapport indique le fournisseur et le droit de retirer cette association dans archived_supplier_alias. Les liaisons existantes et les prix sont conservés.",
         "requestBody": {
           "description": "Lignes de l’onglet lu (les mêmes que pour l’import des brouillons) et empreinte de l’aperçu à la confirmation.",
           "required": true,
@@ -26859,7 +26859,7 @@
           "Catalogue"
         ],
         "summary": "Creer ou mettre a jour un produit",
-        "description": "Cree un article du referentiel ou met a jour ses champs, y compris l'archivage. L'unite d'un article qui a des conditionnements de vente ne change pas : 409 PRODUCT_UNIT_HAS_PACKAGINGS, retirer d'abord ses conditionnements. A la creation, une reference laissee vide prend le format de la nomenclature de l'entreprise quand un administrateur l'a enregistree et activee et que l'article indique ce que ce format demande, sinon le numero automatique ; une reference ainsi formee ne contient que des majuscules, des chiffres, des tirets et le point decimal d'une mesure. Une reference deja prise repond 409, avec l'article qui la porte (PRODUCT_REFERENCE_TAKEN) quand il est lisible. La reference d'un article existant est figee : seul un administrateur la corrige, et un autre membre qui la change recoit 403 PRODUCT_REFERENCE_LOCKED, et sa reference inchangee n'est pas reecrite ; tout membre qui modifie la fiche en donne une a un article qui n'en a pas, et recoit 409 PRODUCT_REFERENCE_LOCKED si l'article en a recu une entre-temps.",
+        "description": "Cree un article du referentiel ou met a jour ses champs, y compris l'archivage. L'unite d'un article qui a des conditionnements de vente ne change pas : 409 PRODUCT_UNIT_HAS_PACKAGINGS, retirer d'abord ses conditionnements. A la creation, une reference laissee vide prend le format de la nomenclature de l'entreprise quand un administrateur l'a enregistree et activee et que l'article indique ce que ce format demande, sinon le numero automatique ; une reference ainsi formee ne contient que des majuscules, des chiffres, des tirets et le point decimal d'une mesure. Une reference deja prise repond 409, avec l'article qui la porte (PRODUCT_REFERENCE_TAKEN) quand il est lisible. La reference d'un article existant est figee : seul un administrateur la corrige, et un autre membre qui la change recoit 403 PRODUCT_REFERENCE_LOCKED, et sa reference inchangee n'est pas reecrite ; tout membre qui modifie la fiche en donne une a un article qui n'en a pas, et recoit 409 PRODUCT_REFERENCE_LOCKED si l'article en a recu une entre-temps. workbook_source_reference, le code du classeur sous lequel l'article a ete importe, ne s'ecrit qu'a null, par un administrateur (403 pour tout autre role, meme avec d'autres champs) : le prochain import de ce code propose alors un nouvel article.",
         "requestBody": {
           "description": "Action produit discriminee.",
           "required": true,
@@ -62798,6 +62798,46 @@
                   "additionalProperties": false
                 }
               },
+              "catalogue_matches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "product_id": {
+                      "type": "string"
+                    },
+                    "matched_by": {
+                      "type": "string",
+                      "enum": [
+                        "reference",
+                        "imported_code"
+                      ]
+                    },
+                    "reference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "designation": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "row",
+                    "product_id",
+                    "matched_by",
+                    "reference",
+                    "designation"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "already_in_catalogue": {
                 "type": "integer",
                 "minimum": 0,
@@ -64469,6 +64509,16 @@
                       "type": "string"
                     },
                     "product_id": {
+                      "type": "string"
+                    },
+                    "matched_by": {
+                      "type": "string",
+                      "enum": [
+                        "reference",
+                        "imported_code"
+                      ]
+                    },
+                    "designation": {
                       "type": "string"
                     },
                     "product_url_omitted": {
@@ -106825,6 +106875,9 @@
                       "draft",
                       "validated"
                     ]
+                  },
+                  "workbook_source_reference": {
+                    "type": "null"
                   }
                 }
               }

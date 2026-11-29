@@ -29,7 +29,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     company or for an archived supplier.
  *  7. The link the workbook gives with a reference is lost, or the references are not written under an import.
  *  8. The references of an imported article whose reference the office changed since wait for a draft the draft
- *     import no longer creates (« article à créer »), or are not attached to that article.
+ *     import no longer creates (« article à créer »), or are not attached to that article; or the preview does not
+ *     say that the article was found by that code.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -138,8 +139,13 @@ describe("POST /api/catalogue/workbook-import/supplier-references", () => {
     const preview = await send({ rows: sheet, confirm: false });
 
     expect(preview.data?.proposed).toEqual([
-      { row: 2, slot: 1, article_reference: "TUBE-32", supplier_name: "Comptoir Atlas", product_id: TUBE },
-      { row: 3, slot: 1, article_reference: "COU-I4L-DN32", supplier_name: "Comptoir Atlas", product_id: RENAMED },
+      { row: 2, slot: 1, article_reference: "TUBE-32", supplier_name: "Comptoir Atlas", product_id: TUBE,
+        matched_by: "reference", designation: "Fiche TUBE-32" },
+      // Found by the code it was imported under: the screen says so, with the article it falls on.
+      {
+        row: 3, slot: 1, article_reference: "COU-I4L-DN32", supplier_name: "Comptoir Atlas", product_id: RENAMED,
+        matched_by: "imported_code", designation: "Fiche COU-I4L-DN32",
+      },
     ]);
     expect(preview.data?.for_decision.filter(({ row }) => row === 3 || row === 7)).toEqual([
       { row: 3, slot: 2, reason: "supplier_not_found", product_id: RENAMED },
@@ -175,7 +181,8 @@ describe("POST /api/catalogue/workbook-import/supplier-references", () => {
     expect(answer.data).toMatchObject({ confirmed: false, to_import: 1, imported: 0, already_registered: 0, duplicates: 0 });
     expect(answer.data?.preview_token).toMatch(/^[a-f0-9]{64}$/);
     expect(answer.data?.proposed).toEqual([
-      { row: 2, slot: 1, article_reference: "TUBE-32", supplier_name: "Comptoir Atlas", product_id: TUBE },
+      { row: 2, slot: 1, article_reference: "TUBE-32", supplier_name: "Comptoir Atlas", product_id: TUBE,
+        matched_by: "reference", designation: "Fiche TUBE-32" },
     ]);
     expect(answer.data?.for_decision).toEqual([
       { row: 2, slot: 2, reason: "different_existing_reference", product_id: TUBE, supplier_id: BOREAL, existing_supplier_sku: "BO-OLD" },
@@ -305,7 +312,8 @@ describe("POST /api/catalogue/workbook-import/supplier-references", () => {
     ]);
     // « négoce jumeau » is the supplier the office named, among the two that bear the name.
     expect(answer.data?.proposed).toEqual([
-      { row: 6, slot: 1, article_reference: "TUBE-32", supplier_name: "Négoce jumeau", product_id: TUBE },
+      { row: 6, slot: 1, article_reference: "TUBE-32", supplier_name: "Négoce jumeau", product_id: TUBE,
+        matched_by: "reference", designation: "Fiche TUBE-32" },
     ]);
   });
 });

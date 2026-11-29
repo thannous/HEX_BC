@@ -59,6 +59,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     for the article the catalogue holds under the rest of it.
  * 20. (review) The costing workbook sent with its « Type_ligne » header renamed is read as a list: its notes and the
  *     twins of an earlier import become drafts.
+ * 21. (lot 9) The preview does not say which article a row already in the catalogue stands for, nor that it was
+ *     recognised by the code it was imported under rather than by its reference; or it names another company's.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -283,8 +285,16 @@ describe("POST /api/catalogue/workbook-import", () => {
       { row: 7, product_id: RENAMED_ARCHIVED, unit_price_cents: 700, unit: "u", is_active: false },
     ]);
 
+    // The rows found by their imported code name the article they fall on, and say so (21).
+    expect(preview.data?.catalogue_matches?.filter(({ matched_by }) => matched_by === "imported_code")).toEqual([
+      { row: 6, product_id: RENAMED, matched_by: "imported_code", reference: "TUB-I4L-DN25", designation: "Tube inox 304L DN25" },
+      { row: 7, product_id: RENAMED_ARCHIVED, matched_by: "imported_code", reference: "VAN-DN50", designation: "Article fictif" },
+    ]);
+    expect(preview.data?.catalogue_matches).toHaveLength(5);
+
     const answer = await importSheet(SHEET, true);
     expect(answer.data).toMatchObject({ new_articles: 2, already_in_catalogue: 5 });
+    expect(answer.data?.catalogue_matches).toBeUndefined();
     expect([...draftsOf(fake).keys()].filter((reference) => reference !== "TUB-I4L-DN25" && reference !== "VAN-DN50"))
       .toEqual(["Coq.K.25", "Div.1"]);
     expect(fake.writes.every((write) => write.operation === "insert")).toBe(true);
@@ -307,6 +317,7 @@ describe("POST /api/catalogue/workbook-import", () => {
       expect(preview.data?.catalogue_differences).toEqual([
         { row: 6, product_id: OWN, unit_price_cents: 900, unit: "ml", is_active: true },
       ]);
+      expect(preview.data?.catalogue_matches?.find(({ row }) => row === 6)).toMatchObject({ product_id: OWN, matched_by: "reference" });
     },
   );
 
@@ -356,6 +367,12 @@ describe("POST /api/catalogue/workbook-import", () => {
       supply_types: [...SUPPLY_KINDS].sort().map((code) => ({ id: supplyTypeId(TENANT, code), code, name: code })),
       // The three articles already held give no price, and the catalogue's unit: no gap (14).
       catalogue_differences: [],
+      // Each row of an article already held names it, recognised by its reference (21).
+      catalogue_matches: [
+        { row: 3, product_id: PLAIN, matched_by: "reference", reference: "Tub.X4so.20", designation: "Tube inox 304L DN20" },
+        { row: 4, product_id: PREFIXED, matched_by: "reference", reference: "DB_I4Lsoude__Cou.X4so.20", designation: "Coude inox DN20" },
+        { row: 5, product_id: ARCHIVED, matched_by: "reference", reference: "Bri.X.50", designation: "Bride plate DN50" },
+      ],
     });
     expect(fake.writes).toEqual([]);
   });

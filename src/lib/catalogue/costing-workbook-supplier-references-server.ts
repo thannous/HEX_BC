@@ -101,7 +101,9 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
     });
   };
 
-  const matches: Array<{ occurrence: Occurrence; candidate: Candidate }> = [];
+  // How the article was found, shown with its proposed references; kept out of the candidates the batch writes.
+  type Found = { matched_by: "reference" | "imported_code"; designation: string };
+  const matches: Array<{ occurrence: Occurrence; candidate: Candidate; found: Found }> = [];
   for (const occurrence of occurrences) {
     if (!occurrence.article_reference_valid) {
       refuse(occurrence, "invalid_article_reference");
@@ -119,7 +121,8 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
       refuse(occurrence, "price_source_reference");
       continue;
     }
-    const articles = articlesByReference.get(workbookReferenceKey(occurrence.article_reference, layout)) ?? [];
+    const articleKey = workbookReferenceKey(occurrence.article_reference, layout);
+    const articles = articlesByReference.get(articleKey) ?? [];
     const supplierKey = workbookSupplierNameKey(occurrence.supplier_name);
     const alias = aliasesByName.get(supplierKey);
     const aliasTarget = alias && supplierById.get(alias.supplier_id);
@@ -133,7 +136,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
           candidates: articles.slice(0, MAX_CANDIDATES).map(({ id, reference, designation }) => ({ id, label: `${reference} · ${designation}` })),
         });
       } else {
-        refuse(occurrence, toCreate.has(workbookReferenceKey(occurrence.article_reference, layout)) ? "article_to_create" : "article_not_found");
+        refuse(occurrence, toCreate.has(articleKey) ? "article_to_create" : "article_not_found");
       }
     } else if (!supplier || supplierMatches.length !== 1) {
       if (supplierMatches.length > 1) {
@@ -158,6 +161,9 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
         product_id: article.id, product_reference: article.reference,
         supplier_id: supplier.id, supplier_name: supplier.name, supplier_sku: occurrence.supplier_sku,
         product_url: occurrence.product_url,
+      }, found: {
+        matched_by: workbookReferenceKey(article.reference, layout) === articleKey ? "reference" : "imported_code",
+        designation: article.designation,
       } });
     }
   }
@@ -174,7 +180,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
   let alreadyRegistered = 0;
   let duplicates = 0;
   for (const [pair, entries] of groupBy(matches, ({ candidate }) => pairKey(candidate.product_id, candidate.supplier_id))) {
-    const { candidate, occurrence } = entries[0];
+    const { candidate, occurrence, found } = entries[0];
     const item = existingByPair.get(pair);
 
     // The catalogue holds a single reference per pair. Never choose between competing SKUs or reactivate a withdrawn item.
@@ -201,6 +207,7 @@ async function planReferences(context: AuthenticatedTenantContext, { articles: r
           article_reference: candidate.product_reference,
           supplier_name: candidate.supplier_name,
           product_id: candidate.product_id,
+          ...found,
           ...(urls.size > 1 ? { product_url_omitted: true } : {}),
         });
       }

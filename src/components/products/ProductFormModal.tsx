@@ -12,6 +12,7 @@ import { ProductAliases } from "@/components/products/ProductAliases";
 import { PRODUCT_PACKAGINGS_UNIT_NOTICE_ID, ProductPackagings } from "@/components/products/ProductPackagings";
 import { ProductReferenceSuggestion } from "@/components/products/ProductReferenceSuggestion";
 import { ProductSuppliers } from "@/components/products/ProductSuppliers";
+import { ProductWorkbookCode } from "@/components/products/ProductWorkbookCode";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,6 +60,8 @@ export type ProductRecord = {
   catalogue_status?: ProductCatalogueStatus;
   supply_type_id?: string | null;
   reliability_score?: number | null;
+  /** The costing workbook's code it was imported under; absent when the list was read without it. */
+  workbook_source_reference?: string | null;
   _supplyTypeName?: string | null;
   _referencePriceSourceOrderId?: string | null;
   _referencePriceSourceOrderReference?: string | null;
@@ -381,6 +384,13 @@ export function ProductFormModal({
                         Corriger la référence
                       </Button>
                     </div>
+                  ) : null}
+                  {product ? (
+                    <ProductWorkbookCode
+                      productId={product.id}
+                      code={product.workbook_source_reference}
+                      canForget={canChangeReference}
+                    />
                   ) : null}
                   <ProductReferenceSuggestion
                     enabled={open && !isEditing}

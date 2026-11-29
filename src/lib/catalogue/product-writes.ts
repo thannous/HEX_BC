@@ -59,6 +59,9 @@ const PRODUCT_VALIDATION_ADMIN_ONLY = "PRODUCT_VALIDATION_ADMIN_ONLY";
 export const PRODUCT_REFERENCE_TAKEN =
   "Cette référence interne existe déjà. Choisissez une autre référence ou laissez le champ vide.";
 
+export const WORKBOOK_SOURCE_REFERENCE_ADMIN_ONLY =
+  "Seul un administrateur peut faire oublier le code d’import d’un article.";
+
 export const PRODUCT_REFERENCE_LOCKED = "PRODUCT_REFERENCE_LOCKED";
 const PRODUCT_REFERENCE_LOCKED_MESSAGE =
   "La référence d’un article est figée après sa création : devis, demandes et commandes s’y rattachent. Un administrateur peut la corriger.";
@@ -144,6 +147,12 @@ export async function updateProduct(input: UpdateProductInput) {
     throw badRequest("Aucun champ de mise à jour fourni.");
   }
 
+  // The workbook code an article was imported under makes every later import of that code fall on it. Only an
+  // administrator forgets it, and only forgets it: the schema accepts nothing but null.
+  if ("workbook_source_reference" in payload && !writer.isTenantAdmin) {
+    throw forbidden(WORKBOOK_SOURCE_REFERENCE_ADMIN_ONLY);
+  }
+
   // A reference identifies the article wherever it was used: once given it does not change with the rest of
   // the sheet. An administrator corrects a mistake. For anyone else an unchanged reference is not written again,
   // so a sheet saved late cannot undo a correction; a reference is given only to an article that still has none.
@@ -177,7 +186,7 @@ export async function updateProduct(input: UpdateProductInput) {
     if (originError) throw mapSupabaseError(originError, "Impossible de lire la référence de l’article.");
     const held = origin?.reference?.trim();
     if (
-      held && origin?.import_batch_id && !origin.workbook_source_reference
+      held && origin?.import_batch_id && !origin.workbook_source_reference && !("workbook_source_reference" in payload)
       && workbookReferenceKey(held) !== workbookReferenceKey(payload.reference)
     ) {
       payload.workbook_source_reference = held;
