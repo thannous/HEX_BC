@@ -379,8 +379,8 @@ describe("the approval reads in one server request", () => {
 
     const before = harness.approvalVersionReads().length;
     await runInRequestScope(() => withSupabaseReadClient(harness.client as never, async () => {
-      await listEstimateApprovalDecisionJournal({ versionId: VERSION_ID });
-      await listEstimateApprovalDecisionJournal({ versionId: VERSION_ID });
+      await getEstimateApprovalSummary(VERSION_ID);
+      await getEstimateApprovalSummary(VERSION_ID);
     }));
     expect(harness.approvalVersionReads().length - before).toBe(2);
   });
