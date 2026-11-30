@@ -99,8 +99,9 @@ describe("supplier deletion", () => {
     await deleteSupplier();
 
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    // The answer is awaited before anything else would be sent.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The page resumes on the same answer before this test does: a deletion would be requested (synchronously, at the
+    // fetch call) by the time this await returns.
+    await confirm.mock.results[0]!.value;
     expect(deletions).toEqual([]);
     expect(screen.queryByText(/a été (supprimé|archivé)/)).not.toBeInTheDocument();
   });
