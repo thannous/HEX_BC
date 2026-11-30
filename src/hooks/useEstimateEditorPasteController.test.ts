@@ -581,6 +581,28 @@ describe("useEstimateEditorPasteController v3 (2.8)", () => {
     expect(harness.applyVersionToken).toHaveBeenLastCalledWith("token-delete-2");
     expect(harness.getItems()).toEqual([]);
   });
+
+  it("retries only the unfinished chunk after a partial paste undo", async () => {
+    const v3Writer = createV3Writer();
+    const harness = createHarness({ v3Writer });
+    const rows = Array.from({ length: 101 }, (_, index) => createRow(`Ligne ${index + 1}`, { unit: "u" }));
+    await act(async () => {
+      await harness.result.current.actions.pasteRows({ anchorRowId: null, rows });
+    });
+    const undo = readHistoryCommand(harness.pushHistoryCommand).undo;
+    v3Writer.deleteItems
+      .mockResolvedValueOnce({ id: "version-1", updated_at: "token-delete-1" })
+      .mockRejectedValueOnce(new Error("Dernière ligne modifiée"));
+    await act(async () => {
+      await expect(undo()).rejects.toThrow("Dernière ligne modifiée");
+    });
+    await act(async () => { await undo(); });
+
+    const [, firstAttempt, retry] = v3Writer.deleteItems.mock.calls;
+    expect(firstAttempt[2]).toHaveLength(1);
+    expect(retry[2]).toEqual(firstAttempt[2]);
+    expect(v3Writer.deleteItems).toHaveBeenCalledTimes(3);
+  });
 });
 
 
