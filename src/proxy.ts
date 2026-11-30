@@ -78,7 +78,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Next clones a matched POST body before invoking proxy. These handlers own authentication,
   // cookie refresh and bounded reads of the original upload stream. Outside this proxy a
-  // client can send the read-only mark itself, so their writes ask Auth ("route" cookie mode).
+  // client can send the read-only mark itself, so their writes ask Auth ("route" cookie mode);
+  // src/lib/auth/session-check.test.ts fails when a route is skipped without that guarantee.
   // Files at the root of public/ and public/templates/ need no session.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|templates/|[^/]+\\.(?:svg|png|jpe?g|gif|webp|ico|xlsx)$|api/imports(?:/tabular-pdf/review(?:-file)?)?/?$).*)"],
 };

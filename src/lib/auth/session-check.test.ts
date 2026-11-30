@@ -1,4 +1,8 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+
 import { createServerClient } from "@supabase/ssr";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The request being served: its headers object (what the proxy marked) and its cookies.
@@ -18,6 +22,9 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 
+import { POST as postImport } from "@/app/api/imports/route";
+import { POST as postTabularPdfReviewFile } from "@/app/api/imports/tabular-pdf/review-file/route";
+import { config as proxyConfig } from "@/proxy";
 import { GET as getDriveIntake } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
 import { GET as getApproval } from "@/app/api/estimates/[versionId]/approval/route";
 import { GET as getVersionZeroReview } from "@/app/api/estimates/[versionId]/version-zero-drafts/[draftId]/route";
@@ -388,6 +395,47 @@ describe("session check with Auth", () => {
     ["version-zero review", () => getVersionZeroReview(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID, draftId: VERSION_ID }))],
     ["affaire Google Drive", () => getDriveIntake(new Request("https://app.example.invalid"), params({ projectId: VERSION_ID }))],
   ])("asks Auth on the %s GET, which writes, even with a remembered answer", async (_route, call) => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    auth.rejecting = "revoked";
+    at(1);
+    visit(accessToken);
+    expect((await call()).status).toBe(401);
+    expect(auth.userCalls).toBe(2);
+  });
+});
+
+/** URL of every page and route handler under src/app, dynamic segments filled in. */
+function appUrls(directory = path.join(process.cwd(), "src/app"), url = ""): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) {
+      const segment = entry.name.startsWith("(") ? "" : `/${entry.name.replace(/^\[+\.{0,3}|\]+$/g, "")}`;
+      return appUrls(path.join(directory, entry.name), url + segment);
+    }
+    return /^(route\.ts|page\.tsx)$/.test(entry.name) ? [url || "/"] : [];
+  });
+}
+
+// The proxy marks read-only requests and deletes a mark a client sent. On a path it
+// skips, the client's own mark reaches the handler: no evidence that only the proxy can
+// produce exists without a shared secret, so these handlers must ask Auth themselves.
+describe("routes outside the proxy", () => {
+  it("are only the import routes below", () => {
+    const skipped = appUrls().filter((url) => !unstable_doesMiddlewareMatch({ config: proxyConfig, url }));
+    // tabular-pdf/review is a public calculation: it reads no user.
+    expect(skipped.sort()).toEqual(["/api/imports", "/api/imports/tabular-pdf/review", "/api/imports/tabular-pdf/review-file"]);
+  });
+
+  const forged = (contentType: string) => new Request("https://app.example.invalid", {
+    method: "POST", headers: { "content-type": contentType, "x-mergeone-read-only": "1" }, body: "{}",
+  });
+  it.each([
+    ["POST /api/imports (JSON)", () => postImport(forged("application/json"))],
+    ["POST /api/imports (multipart)", () => postImport(forged("multipart/form-data; boundary=fictional"))],
+    ["POST /api/imports/tabular-pdf/review-file", () => postTabularPdfReviewFile(forged("multipart/form-data; boundary=fictional"))],
+  ])("%s asks Auth despite a forged read-only mark", async (_route, call) => {
     const accessToken = await token(USER_A, crypto.randomUUID());
     visit(accessToken);
     expect(await userId()).toBe(USER_A);
