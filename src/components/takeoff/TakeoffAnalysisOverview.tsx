@@ -9,7 +9,6 @@ import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/activity-center-contracts";
 import { takeoffAnalysisSettingsSchema, type TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
@@ -18,6 +17,7 @@ import { TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
 import { describeTakeoffRequestActivityCoverage, describeTakeoffRequestPages } from "@/lib/takeoff/request-activity";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
