@@ -136,7 +136,7 @@ const portalAndProcurementContracts: RouteContract[] = [
     path: "/api/prices",
     summary: "Lister les prix fournisseurs",
     description:
-      "Retourne une liste, une page ou une fiche fournisseur-produit selon le parametre `view`.",
+      "Retourne les prix et fiches article-fournisseur de l’entreprise active selon la vue demandée. Sans entreprise active, répond 403.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "view", schema: z.enum(["page", "supplier-item"]), description: "Vue de lecture." },
@@ -157,7 +157,7 @@ const portalAndProcurementContracts: RouteContract[] = [
     method: "get",
     path: "/api/prices/lookups",
     summary: "Rechercher fournisseurs et produits",
-    description: "Retourne les suggestions de lookup pour l'import de prix.",
+    description: "Recherche parmi les fournisseurs et articles de l’entreprise active pour l’import de prix. Sans entreprise active, répond 403.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "kind", schema: z.enum(["supplier", "product", "all"]), description: "Type de recherche." },

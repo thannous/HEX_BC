@@ -714,7 +714,7 @@ function normalizeMaterialIndexRecord(row: JsonRecord): MaterialIndexRecord {
 }
 
 export async function listCatalogueItems(input: CatalogueListQueryInput) {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
 
   const search = input.search?.trim();
   const safeSearch = search ? search.replace(/[%_,]/g, "") : "";
@@ -723,6 +723,7 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
     let query = supabase
       .from(CATALOGUE_TABLE)
       .select("*")
+      .eq("tenant_id", tenantId)
       .order("updated_at", { ascending: false })
       .limit(input.limit);
 
@@ -774,7 +775,7 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
 }
 
 export async function listCataloguePage(input: CataloguePageQueryInput) {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_materials: input.material,
@@ -1342,12 +1343,13 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
 }
 
 export async function listSupplierPrices(input: PricesListQueryInput) {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const productId = resolveProductId(input);
 
   let query = supabase
     .from(SUPPLIER_PRICES_TABLE)
     .select("*")
+    .eq("tenant_id", tenantId)
     .order("valid_from", { ascending: false })
     .order("updated_at", { ascending: false })
     .limit(input.limit);
@@ -1377,7 +1379,7 @@ export async function listSupplierPrices(input: PricesListQueryInput) {
 }
 
 export async function listSupplierPricesPage(input: PricesPageQueryInput) {
-  const { supabase, tenantId } = await getAuthenticatedTenantContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_freshness: input.freshness,
@@ -1496,7 +1498,7 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
 }
 
 export async function listPriceLookups(input: PriceLookupsQueryInput) {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase } = await asCatalogueError(getAuthenticatedTenantContext);
   const kinds =
     input.kind === "all" ? (["supplier", "product"] as const) : [input.kind];
 
@@ -1620,10 +1622,11 @@ export async function createSupplierPrice(input: CreateSupplierPriceInput) {
 export async function getSupplierCatalogItem(
   input: SupplierCatalogItemLookupQueryInput,
 ) {
-  const { supabase } = await getAuthenticatedContext();
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const { data, error } = await supabase
     .from(SUPPLIER_CATALOG_ITEMS_TABLE)
     .select("*")
+    .eq("tenant_id", tenantId)
     .eq("supplier_id", input.supplier_id)
     .eq("product_id", input.product_id)
     .maybeSingle();
