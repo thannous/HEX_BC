@@ -13,6 +13,9 @@ export type AnalysisReviewEvidence = {
 export type AnalysisReviewPage = ItemDetailQueuePage & {
   evidence: Record<string, AnalysisReviewEvidence>;
   withdrawnCount: number;
+  notFoundCount: number;
+  firstNotFoundItemId: string | null;
+  firstFoundItemId: string | null;
 };
 
 export type AnalysisReview = {

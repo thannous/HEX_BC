@@ -1,13 +1,14 @@
 "use client";
 
 import { loadAnalysisReviewPageAction } from "@/app/dashboard/affaires/_actions/takeoff-analysis-review";
+import { AnalysisReviewFindings } from "./AnalysisReviewFindings";
 import { AnalysisReviewSendButton } from "./AnalysisReviewSendButton";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemDetailHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { TAKEOFF_ITEM_DETAIL_PARAMS, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
@@ -126,15 +127,31 @@ function EntryValueDialog({ line, initial, onClose, onConfirm }: {
   );
 }
 
-export function TakeoffItemDetailScreen({ projectId, viewerKey, analysis }: {
+type Props = {
   projectId: string;
   /** The member and their tenant: the detail's reads belong to them alone; another member starts from nothing. */
   viewerKey: string;
   analysis?: AnalysisReview;
-}) {
+};
+
+export function TakeoffItemDetailScreen(props: Props) {
+  const { analysis, projectId, viewerKey } = props;
+  if (!analysis) return <TakeoffItemDetailContent {...props} />;
+  return (
+    <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis.jobId} planKey={analysis.planKey}>
+      {(findings) => <TakeoffItemDetailContent {...props} reviewFindings={findings} />}
+    </AnalysisReviewFindings>
+  );
+}
+
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindings }: Props & { reviewFindings?: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
+  const requestedItem = searchParams.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId)?.toLowerCase();
+  const initialPosition = analysis?.initial.page.lines.findIndex((line) => line.itemId === requestedItem) ?? -1;
+  const openNonFound = Boolean(analysis && initialPosition >= 0
+    && analysis.initial.page.offset + initialPosition >= analysis.initial.page.total - analysis.initial.notFoundCount);
   const query = useMemo(() => {
     if (!analysis) return searchParams.toString();
     const params = withItemTableParams(searchParams.toString(), itemTableAddressParams({
@@ -277,6 +294,7 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey, analysis }: {
     return (
       <div className="space-y-3">
         <h1 className="text-xl font-semibold">Revue du métré</h1>
+        {reviewFindings}
         <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l’affaire.</p>
         <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>
       </div>
@@ -313,7 +331,8 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey, analysis }: {
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
-        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined}
+        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
+        openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
