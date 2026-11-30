@@ -30,7 +30,9 @@ create or replace function private.initialize_kfo_company_default()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare preset private.kfo_supply_type_defaults%rowtype;
 begin
-  select * into preset from private.kfo_supply_type_defaults where code = lower(btrim(new.code));
+  select * into preset from private.kfo_supply_type_defaults
+  where code in (lower(btrim(new.code)), 'divers')
+  order by (code = lower(btrim(new.code))) desc limit 1;
   new.default_fo_provision := coalesce(new.default_fo_provision, preset.company_base, 1.02);
   if new.transport_fo_coefficient is null and new.default_fo_provision = preset.company_base then
     new.transport_fo_coefficient := preset.transport_included;

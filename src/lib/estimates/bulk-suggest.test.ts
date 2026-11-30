@@ -241,6 +241,18 @@ it("offers a rule for an automatic K FO and preserves a manual neutral coefficie
 });
 
 
+it("chooses an applicable v3 rule without changing the existing unit or an unknown K FO", () => {
+  const item = createLine({ id: "legacy", title: "Tube cuivre", unit_code: "ml", k_fo_manual: null, k_fo: 1.13 });
+  const unitOnly = Array.from({ length: 6 }, (_, index) => createRule({
+    id: `unit-${index}`, name: `Unité ${index}`, match_value: "tube cuivre", unit: "u", k_fo: 1.04, position: index,
+  }));
+  const category = createRule({ id: "category", match_value: "tube", category_id: "supply", position: 99 });
+  const preview = buildBulkSuggestPreview({ items: [item], suggestionRules: [...unitOnly, category], categories: [], unitTarget: "unit_code" });
+  expect(preview.map(({ itemId, patch }) => ({ itemId, patch }))).toEqual([
+    { itemId: "legacy", patch: { category_id: "supply" } },
+  ]);
+});
+
 it("preserves old K FO values until a rule explicitly overrides an automatic v3 line", () => {
   const items = [
     createLine({ id: "auto", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 }),

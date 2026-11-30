@@ -54,10 +54,13 @@ select is((select k_fo from public.estimate_items where id='53500000-0000-4000-8
 -- REST writers cannot bypass company-setting authorization with a direct table update.
 select set_config('request.jwt.claims',jsonb_build_object('sub','53500000-0000-4000-8000-000000000001','role','authenticated')::text,true);
 set local role authenticated;
-select throws_ok($$update public.supply_types set default_fo_provision=1.0735, transport_fo_coefficient=null where id='53500000-0000-4000-8000-000000000041'$$,'42501','KFO_COMPANY_ADMIN_REQUIRED','a non-admin cannot alter the company K FO through PostgREST');
+select throws_ok($$update public.supply_types set transport_fo_coefficient=1.123456 where id='53500000-0000-4000-8000-000000000041'$$,'42501','KFO_COMPANY_ADMIN_REQUIRED','a non-admin cannot alter only the transport K FO through PostgREST');
 select throws_ok($$insert into public.supply_types(tenant_id,code,name,default_fo_provision) values(current_setting('test.tenant_id')::uuid,'unauthorized-custom','Custom',1.5)$$,'42501','KFO_COMPANY_ADMIN_REQUIRED','non-admin creation cannot set a custom company base');
 select lives_ok($$insert into public.supply_types(tenant_id,code,name) values(current_setting('test.tenant_id')::uuid,'new-family','New family')$$,'ordinary family creation still receives the derived company base');
 reset role;
+select is((select transport_fo_coefficient from public.supply_types
+  where tenant_id=current_setting('test.tenant_id')::uuid and code='new-family'),
+  1.00::numeric, 'a newly created custom family includes the same transport setting as an existing standard family');
 update public.tenant_memberships set role='admin' where user_id='53500000-0000-4000-8000-000000000001';
 set local role authenticated;
 select lives_ok($$update public.supply_types set default_fo_provision=1.0735, transport_fo_coefficient=null where id='53500000-0000-4000-8000-000000000041'$$,'an admin can save a four-decimal company K FO');

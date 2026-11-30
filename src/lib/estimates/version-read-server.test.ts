@@ -24,9 +24,10 @@ vi.mock("@/lib/estimates/version-zero-drafts", () => ({
 }));
 
 import { isFeatureEnabled } from "@/lib/feature-flags";
-import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
+import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
+import { conflict, internalError } from "@/lib/http/api-response";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ENGINE_1_VERSION,
@@ -54,6 +55,7 @@ function createSupabase(version: object, status: string) {
     margin_tiers: [TODAY_MARGIN_TIER],
   };
   const read: string[] = [];
+  const filters: [table: string, column: string, value: unknown][] = [];
   const supabase = {
     from(table: string) {
       if (!(table in tables)) throw new Error(`Unexpected table: ${table}`);
@@ -61,7 +63,7 @@ function createSupabase(version: object, status: string) {
       const result = { data: tables[table], error: null };
       const builder = {
         select: () => builder,
-        eq: () => builder,
+        eq: (column: string, value: unknown) => { filters.push([table, column, value]); return builder; },
         in: () => builder,
         order: () => builder,
         single: async () => ({ data: tables[table][0], error: null }),
@@ -70,7 +72,7 @@ function createSupabase(version: object, status: string) {
       return builder;
     },
   };
-  return { supabase, read };
+  return { supabase, read, filters };
 }
 
 // The export context feeds the costing sheets (BDC, DPGF): today's roles, tiers and labour flag are
@@ -126,5 +128,40 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "sent");
     expect(details.labor_roles).toEqual([TODAY_LABOR_ROLE]);
     expect(details.is_labor_split_enabled).toBe(true);
+  });
+});
+
+// A version of more than one page of items (500): a write that adds or removes a line between two pages fails the
+// item read itself, before the check that ends the whole read.
+describe("getEstimateVersionDetails when a write crosses the pages of its items", () => {
+  const incoherent = internalError("Impossible de vérifier la lecture complète des lignes.");
+  let versionFilters: [table: string, column: string, value: unknown][] = [];
+  const readCrossed = async () => {
+    const { supabase, filters } = createSupabase(SENT_ENGINE_2_VERSION, "draft");
+    versionFilters = filters;
+    vi.mocked(isFeatureEnabled).mockResolvedValue(true);
+    vi.mocked(readAllEstimateItems).mockRejectedValue(incoherent);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase: supabase as never, userId: SENT_ESTIMATE_IDS.user,
+      tenantId: SENT_ESTIMATE_IDS.tenant, tenantRole: "engineer" });
+    return getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeEditorTaxRates: true });
+  };
+  // The fake database answers its one version to any read: the read must have asked for this one, in the reader's tenant.
+  const expectVersionAskedFor = () => expect(versionFilters.filter(([table]) => table === "estimate_versions")
+    .map(([, column, value]) => [column, value])).toEqual([["id", SENT_ESTIMATE_IDS.version], ["tenant_id", SENT_ESTIMATE_IDS.tenant]]);
+  beforeEach(() => vi.clearAllMocks());
+
+  it("answers that the version changed, which its reader meets by reading again", async () => {
+    vi.mocked(assertEstimateVersionUnchanged).mockRejectedValue(conflict("Version modifiée ailleurs.", undefined, "VERSION_CONFLICT"));
+    await expect(readCrossed()).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expectVersionAskedFor();
+  });
+
+  it("keeps the failure of a read that no write explains", async () => {
+    vi.mocked(assertEstimateVersionUnchanged).mockResolvedValue(undefined);
+    await expect(readCrossed()).rejects.toBe(incoherent);
+    expectVersionAskedFor();
+    // One check, of the version this read took before its items.
+    expect(vi.mocked(assertEstimateVersionUnchanged).mock.calls.map(([input]) => [input.version.id, input.version.updated_at]))
+      .toEqual([[SENT_ENGINE_2_VERSION.id, SENT_ENGINE_2_VERSION.updated_at]]);
   });
 });

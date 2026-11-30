@@ -261,7 +261,7 @@ function hasDefaultSupplyCoefficient(line: EstimateItemRow, unifiedKfo?: boolean
 function isLineNeutralForSuggestion(line: EstimateItemRow, unifiedKfo?: boolean) {
   return (
     line.item_type === "line" &&
-    hasDefaultSupplyCoefficient(line, unifiedKfo) &&
+    (unifiedKfo || hasDefaultSupplyCoefficient(line)) &&
     isNeutralCoefficient(line.k_mo) &&
     isNeutralDescription(line.description) &&
     isNeutralCategoryId(line.category_id)
@@ -317,15 +317,16 @@ function toTargetValues(line: EstimateItemRow): SuggestionTargetValues {
 
 function buildApplicablePatchForLine(
   line: EstimateItemRow,
-  suggestedPatch: SuggestionUpdatePayload
+  suggestedPatch: SuggestionUpdatePayload,
+  unifiedKfo?: boolean,
 ) {
   const patch: SuggestionUpdatePayload = {};
 
-  if ("description" in suggestedPatch && isNeutralDescription(line.description)) {
+  if ("description" in suggestedPatch && isNeutralDescription(line.description) && !(unifiedKfo && line.unit_code)) {
     patch.description = toNonEmptyString(suggestedPatch.description ?? null);
   }
 
-  if ("k_fo" in suggestedPatch && hasDefaultSupplyCoefficient(line)) {
+  if ("k_fo" in suggestedPatch && hasDefaultSupplyCoefficient(line, unifiedKfo)) {
     const value = suggestedPatch.k_fo;
     if (typeof value === "number" && Number.isFinite(value)) {
       patch.k_fo = value;
@@ -398,10 +399,11 @@ export function findSuggestibleLines(input: FindSuggestibleLinesInput): Suggesti
       return acc;
     }
 
-    const rankedSuggestions = rank(item.title, suggestionLimit).filter((entry) => {
-      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo));
-      return hasPatchValue(patch);
-    });
+    const current = toTargetValues(item);
+    const rankedSuggestions = rank(item.title, input.rules.length).filter((entry) => {
+      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo), input.unifiedKfo);
+      return hasPatchValue(patch) && buildDiff(current, applyPatchToValues(current, patch)).length > 0;
+    }).slice(0, suggestionLimit);
 
     if (rankedSuggestions.length === 0) {
       return acc;
@@ -432,7 +434,7 @@ export function computeBulkSuggestions(
       return acc;
     }
 
-    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule, input.unifiedKfo));
+    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule, input.unifiedKfo), input.unifiedKfo);
     if (!hasPatchValue(updates)) {
       return acc;
     }

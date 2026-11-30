@@ -220,7 +220,7 @@ export function useEstimateEditorSuggestions({
       if (!visibleLineIds.has(item.id)) return;
 
       const dismissedRuleIds = dismissedSuggestionsByItemId[item.id] ?? {};
-      const rankedSuggestions = rankSuggestions(item.title, SUGGESTION_SCORE_MAX);
+      const rankedSuggestions = rankSuggestions(item.title, scoringRules.length);
 
       const visibleSuggestions = rankedSuggestions
         .filter((suggestion) => !dismissedRuleIds[suggestion.rule.id])
@@ -239,7 +239,8 @@ export function useEstimateEditorSuggestions({
             parts,
           } satisfies SuggestionPreview;
         })
-        .filter((suggestion) => suggestion.parts.length > 0);
+        .filter((suggestion) => suggestion.parts.length > 0)
+        .slice(0, SUGGESTION_SCORE_MAX);
 
       if (visibleSuggestions.length > 0) {
         map.set(item.id, visibleSuggestions);
@@ -253,6 +254,7 @@ export function useEstimateEditorSuggestions({
     isReadOnly,
     items,
     rankSuggestions,
+    scoringRules.length,
     visibleLineIds,
   ]);
 

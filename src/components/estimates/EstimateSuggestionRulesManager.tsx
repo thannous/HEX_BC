@@ -143,9 +143,14 @@ export function EstimateSuggestionRulesManager({
     setNewPosition("");
   }
 
-  async function handleBlur(rule: SuggestionRule) {
+  async function handleBlur(rule: SuggestionRule, applyKfoManually?: boolean) {
     const draft = mergedDrafts[rule.id];
-    if (!draft) return;
+    if (!draft) {
+      if (applyKfoManually !== undefined && applyKfoManually !== rule.apply_kfo_manually) {
+        await onUpdate(rule.id, { apply_kfo_manually: applyKfoManually });
+      }
+      return;
+    }
 
     const trimmedName = draft.name.trim();
     const normalizedKeywords = normalizeKeywords(draft.match_value);
@@ -189,6 +194,9 @@ export function EstimateSuggestionRulesManager({
     if (unitValue !== rule.unit) updates.unit = unitValue;
     if (categoryValue !== rule.category_id) updates.category_id = categoryValue;
     if (kFoValue !== rule.k_fo) updates.k_fo = kFoValue;
+    if (applyKfoManually !== undefined && applyKfoManually !== rule.apply_kfo_manually) {
+      updates.apply_kfo_manually = applyKfoManually;
+    }
     if (kMoValue !== rule.k_mo) updates.k_mo = kMoValue;
     if (roleValue !== rule.labor_role_id) {
       updates.labor_role_id = roleValue;
@@ -390,6 +398,7 @@ export function EstimateSuggestionRulesManager({
                   is_active: rule.is_active,
                 };
                 const ruleLabel = `de la règle ${rule.name}`;
+                const manualKfoId = `suggestion-kfo-manual-${rule.id}`;
                 return (
                   <tr key={rule.id}>
                     <td>
@@ -476,13 +485,18 @@ export function EstimateSuggestionRulesManager({
                             [rule.id]: { ...draft, k_fo: event.target.value },
                           }))
                         }
-                        onBlur={() => handleBlur(rule)}
+                        onBlur={(event) => {
+                          if (event.relatedTarget?.id !== manualKfoId) void handleBlur(rule);
+                        }}
                         placeholder="1.00"
                       />
                       <label className="mt-1 flex items-center gap-1 text-xs">
-                        <input type="checkbox" checked={rule.apply_kfo_manually} disabled={isSaving}
+                        <input id={manualKfoId} type="checkbox" checked={rule.apply_kfo_manually} disabled={isSaving}
                           aria-label={`Dérogation K FO ${ruleLabel}`}
-                          onChange={(event) => void onUpdate(rule.id, { apply_kfo_manually: event.target.checked })} />
+                          onBlur={(event) => {
+                            if (event.relatedTarget?.getAttribute("aria-label") !== `K FO ${ruleLabel}`) void handleBlur(rule);
+                          }}
+                          onChange={(event) => void handleBlur(rule, event.target.checked)} />
                         Dérogation
                       </label>
                     </td>
