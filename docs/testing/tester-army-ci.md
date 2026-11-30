@@ -468,19 +468,22 @@ par charge cumulée reste celui des campagnes vertes de main.
 [Campagne expérimentale](https://github.com/thannous/HEX_BC/actions/runs/45619096033) ·
 [Campagne de main](https://github.com/thannous/HEX_BC/actions/runs/45617465771).
 
-À plusieurs workers, l'outil ne démarre les fichiers les plus longs en premier
-que s'il dispose d'un historique `timings.json`, absent d'un checkout neuf :
-ses workers prenaient alors les fichiers dans l'ordre des chemins. Dans la
-[campagne Critical 46326023829](https://github.com/thannous/HEX_BC/actions/runs/46326023829),
-le fichier ChatGPT de chaque shard, exécuté en série derrière son serveur,
-lançait son premier test entre 142 et 287 s après le début et terminait seul
-le shard. Avant les parcours, le lanceur CI écrit donc cet historique à partir
-des durées de `army-shards.json` quand aucun n'existe (`startOrderTimings`
-dans [file-durations.ts](../../scripts/tester-army/file-durations.ts)). Les
-fichiers de `coldServers` partent avant tous les autres : leurs serveurs
-compilent avant qu'un parcours tourne, et non sous un parcours. Les autres
-suivent par durée décroissante. L'historique ordonne les fichiers et ne
-change aucun résultat ; à 1 worker, l'outil ne le lit pas.
+Dans un shard, les deux workers prennent les fichiers dans l'ordre des
+chemins : un checkout neuf n'a pas l'historique `timings.json` dont l'outil se
+sert pour démarrer les plus longs en premier. Le fichier ChatGPT d'un shard,
+exécuté en série derrière son serveur, lance donc son premier test 142 à 287 s
+après le début et termine seul le shard
+([campagne 46326023829](https://github.com/thannous/HEX_BC/actions/runs/46326023829)).
+Cet ordre protège des parcours. Les fichiers d'intake ChatGPT activent le
+temps d'un parcours des réglages globaux de la base du shard (démarrage
+automatique du métré, répartition des plans), et les fichiers `critical/`,
+qui passent avant eux, supposent ces réglages éteints. Un historique écrit
+depuis `army-shards.json` pour démarrer d'abord les fichiers à serveur a
+ramené ce premier test vers 110 s, mais HUB09 a tourné pendant AUTO02 et
+AUTO03 et a échoué deux fois
+([campagne 46378624739](https://github.com/thannous/HEX_BC/actions/runs/46378624739)).
+Réordonner les fichiers d'un shard demande d'abord de séparer ceux qui
+activent ces réglages de ceux qui les lisent.
 
 Au-delà de **400 s** par fichier, la sélection signale la mesure enregistrée,
 même pour un changement documentaire. L'agrégation signale aussi les mesures

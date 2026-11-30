@@ -14,28 +14,6 @@ export function durationWarnings(seconds: Record<string, number>): string[] {
     .map(([file, value]) => `⚠ ${file} — ${value} s de tests (seuil d’alerte ${WARNING_SECONDS} s).`);
 }
 
-/** The targets of e2e.config.ts: the runner keys its timings history by target and file. */
-export const ARMY_TARGETS = ["chromium-desktop", "chromium-mobile"];
-
-/**
- * A timings history (e2e « Cache the timings history ») made of the measured seconds. With several workers the
- * runner starts the longest files first, but only from such a history; a fresh checkout has none, its workers take
- * the files in path order, and a serial file with its own development server then starts minutes into the shard
- * and ends it alone. The files that compile a server start before every other one, whatever their duration: they
- * compile before a journey runs rather than under one. A file without a time would start before the timed ones,
- * so every listed file gets one. Advisory: it orders the files and never changes a result.
- */
-export function startOrderTimings(
-  durations: { seconds: Record<string, number>; defaultSeconds: number; coldServers?: readonly string[] }, files: readonly string[],
-) {
-  const listed = files.length ? files : Object.keys(durations.seconds);
-  const seconds = (file: string) => durations.seconds[file] ?? durations.defaultSeconds;
-  const ahead = Math.max(0, ...listed.map(seconds));
-  const cold = new Set(durations.coldServers);
-  return { schemaVersion: "timings-1", files: Object.fromEntries(ARMY_TARGETS.flatMap((target) => listed.map((file) =>
-    [`${target}::${file}`, Math.round((seconds(file) + (cold.has(file) ? ahead : 0)) * 1000)]))) };
-}
-
 /** A complete measurement requires a single passing attempt for every selected test of the file. */
 export function measuredSeconds(results: Record<string, unknown>[]): Record<string, number> {
   const milliseconds = new Map<string, number>();

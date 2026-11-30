@@ -44,8 +44,7 @@ import { assertLocalAppPortAvailable, describeArmyRunFailure, outputTail, reserv
 import { runLocalDevelopmentSession } from "./tester-army/local-development";
 import { EvidenceRetentionError, failedPhase, keepRunError } from "./tester-army/phase-failure";
 import { createKnownSecretsFile, createLineLog, startProcessWatch } from "./tester-army/hang-diagnostic";
-import { startOrderTimings } from "./tester-army/file-durations";
-import { loadShardDurations, neverTogetherGroups } from "./tester-army/select-journeys";
+import { neverTogetherGroups } from "./tester-army/select-journeys";
 import { assertInstalledDependencies } from "./tester-army/installed-dependencies.mjs";
 
 const suite = process.argv[2];
@@ -668,23 +667,9 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
 // waits for it before the journeys; a failed install fails the run with its log.
 const browserInstallDirectory = process.env.ARMY_BROWSER_INSTALL_DIR?.trim() || undefined;
 
-// A fresh checkout has no timings history, the runner's only source for starting the longest files first
-// (startOrderTimings). A history left by an earlier run of this checkout is the runner's own measure and stays.
-function seedStartOrder(files: readonly string[]) {
-  const history = path.join(root, ".e2e/army/critical/timings.json");
-  if (Number(workers || "1") < 2 || fs.existsSync(history)) return;
-  try {
-    fs.mkdirSync(path.dirname(history), { recursive: true });
-    fs.writeFileSync(history, `${JSON.stringify(startOrderTimings(loadShardDurations(root).durations, files), null, 2)}\n`);
-  } catch (error) {
-    console.warn(`Start order not seeded, files run in path order: ${(error as Error).message}`);
-  }
-}
-
 async function runJourneys(phase: string, environment: NodeJS.ProcessEnv, context = mainContext) {
   const { manifest, grep, files } = context;
   await assertLocalAppPortAvailable(appPort);
-  seedStartOrder(files);
   manifest.phase = phase;
   manifest.campaignStartedAt = new Date().toISOString();
   await runNode(["scripts/run-tester-army.mjs", phase, ...(grep ? ["--grep", grep] : []), ...files], environment, `journeys-${phase}`, context,
