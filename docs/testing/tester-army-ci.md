@@ -485,6 +485,17 @@ AUTO03 et a échoué deux fois
 Réordonner les fichiers d'un shard demande d'abord de séparer ceux qui
 activent ces réglages de ceux qui les lisent.
 
+Changer les durées redistribue aussi les fichiers entre les shards, donc
+entre les bases. Le relevé du 30/11/2026 a placé
+`chatgpt-local-intake-documents` derrière `analysis-progress` et
+`dossier-polling-saves` dans un shard de Full. Ces deux fichiers laissent des
+dépôts fictifs « processing » ; le worker de reprise traite deux dépôts par
+appel et les trouvait avant celui d'INTFRESH01 et INTFRESH02, qui ont échoué
+deux fois
+([campagne 46383535794](https://github.com/thannous/HEX_BC/actions/runs/46383535794)).
+Les durées précédentes ont été rétablies. Avant de fusionner un nouveau
+relevé, y compris la PR hebdomadaire, lancer Full à la demande sur sa branche.
+
 Au-delà de **400 s** par fichier, la sélection signale la mesure enregistrée,
 même pour un changement documentaire. L'agrégation signale aussi les mesures
 du run qui franchissent ce seuil. Le test de la configuration bloque au-delà
