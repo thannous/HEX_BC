@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, FileTextIcon, FolderIcon, FolderOpenIcon, HardDriveIcon, Link2Icon, RefreshCwIcon, SearchIcon, ShieldCheckIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
@@ -229,6 +230,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     setResults(fresh);
     setSelected(files.filter(({ file }) => fresh.some((result) => result.fileId === file.id && result.status === "failed")));
     setFolderSelections({}); setManualIds([]);
+    wakeAnalysisProgress();
     onRefresh?.();
     await refreshState();
   }
