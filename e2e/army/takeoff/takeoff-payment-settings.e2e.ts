@@ -211,7 +211,7 @@ describe("Paid takeoff request settings", () => {
       await writeDecisionsControl(local.decisionsControl, {});
       const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
       const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
@@ -263,7 +263,7 @@ describe("Paid takeoff request settings", () => {
       await writeDecisionsControl(local.decisionsControl, {});
       const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
       await ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`).getByRole("button", "Relancer ce plan", { exact: true }).click();
       const relaunch = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
       await expect(relaunch.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
@@ -286,7 +286,7 @@ describe("Paid takeoff request settings", () => {
       }, `/api/affaires/${ids.projectId}/takeoff/items/remeasure/preview`);
       expect(previewStatus).toBe(204);
 
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
       await waitForHydration(ui.browser);
       await expect(ui.screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
       const row = ui.browser.locator('table[aria-label="Postes du métré"] tr').filter({ hasText: WC });

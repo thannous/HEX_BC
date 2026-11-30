@@ -234,7 +234,7 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     const href = `/dashboard/affaires/${dossier.projectId}/takeoff`;
     const row = (label: string) => ui.screen.getByTestId(`poste-${ids[label]}`);
     await ui.browser.setViewport({ width: 1440, height: 900 });
-    await ui.app.open(href);
+    await ui.app.open(`${href}?postes=mesures`);
     await waitForHydration(ui.browser);
     await row(WC).getByText("2 plans incertains", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
@@ -326,7 +326,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       // The member selects the WC (not found on both plans) and opens its new measure.
       const { screen } = ui;
       const row = (label: string) => screen.getByTestId(`poste-${ids[label]}`);
-      await ui.app.open(`/dashboard/affaires/${dossier.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${dossier.projectId}/takeoff?postes=mesures`);
       await waitForHydration(ui.browser);
       await expect(screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible();
       await expect(row(WC)).toContainText("Non trouvé");

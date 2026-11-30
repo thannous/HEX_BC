@@ -182,8 +182,7 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false }
     const summary = await loadAffaireItemListSummary(projectId).catch(() => null);
     return (
       <p className="text-sm">
-        {summary?.originLine && <span>{summary.originLine} </span>}
-        Liste des postes · {summary?.revision ? `révision ${summary.revision} · ${summary.itemCount} postes` : "non enregistrée"}{" "}
+        {summary?.originLine ? <span className="block text-muted-foreground">{summary.originLine}</span> : null}
         <Link href={{ pathname: href, query: { ...query, postes: "liste" }, hash: "postes-a-mesurer" }} className="underline">
           Voir la liste des postes
         </Link>

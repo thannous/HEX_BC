@@ -90,7 +90,7 @@ function renderCenter(input?: {
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
     data: input?.requestActivity, error: undefined, isLoading: false, mutate: vi.fn(),
-  } : ({
+  } : key?.[0] === "item-table" ? { data: undefined } : ({
     // The summary is the unfiltered first page; the list is the request of the current view.
     data: key && JSON.stringify(key) !== JSON.stringify(SUMMARY_KEY) && input?.listResponse
       ? input.listResponse
@@ -152,7 +152,7 @@ function renderCenter(input?: {
 describe("TakeoffActivityCenter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchParams = new URLSearchParams();
+    searchParams = new URLSearchParams("tab=jobs");
   });
 
   afterEach(() => {
@@ -186,7 +186,7 @@ describe("TakeoffActivityCenter", () => {
     expect(selected).toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
     expect(screen.queryByRole("list", { name: "Fins d’analyse de l’affaire" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voir toutes les analyses" }));
-    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff", { scroll: false });
+    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?tab=jobs", { scroll: false });
   });
 
   it("says so when the job a link names is not visible", () => {
@@ -206,15 +206,15 @@ describe("TakeoffActivityCenter", () => {
     expect(shared).toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
     expect(screen.queryByRole("button", { name: "Plus récentes" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Plus anciennes" }));
-    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?ends=20", { scroll: false });
+    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?tab=jobs&ends=20", { scroll: false });
     cleanup();
 
-    searchParams = new URLSearchParams("ends=20");
+    searchParams = new URLSearchParams("tab=jobs&ends=20");
     renderCenter({ response: page(["event-1"], true), listResponse: page(["event-21"], false) });
     expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" })).toHaveTextContent("Analyse échouée");
     expect(screen.queryByRole("button", { name: "Plus anciennes" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Plus récentes" }));
-    expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/affaires/project-1/takeoff", { scroll: false });
+    expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/affaires/project-1/takeoff?tab=jobs", { scroll: false });
   });
 
   it("shows every end the reader may see beside the one job they can read", () => {

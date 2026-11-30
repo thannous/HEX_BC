@@ -24,7 +24,7 @@ describe("Preuve d’un écart DPGF", () => {
           measures: { [label]: { quantity: 3, page: 2 }, [near]: { quantity: 100.5, page: 2 }, [other]: { quantity: 3, page: 7 } } }],
       });
       const address = `/dashboard/affaires/${seeded.projectId}/takeoff`;
-      await app.open(address);
+      await app.open(`${address}?postes=mesures`);
       await waitForHydration(browser);
       const filters = screen.getByRole("group", "Filtres des postes", { exact: true });
       const section = filters.getByRole("combobox", "Section", { exact: true });

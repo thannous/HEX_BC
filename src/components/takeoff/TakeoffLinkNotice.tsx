@@ -1,4 +1,5 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { isDetailedTakeoffView } from "@/lib/takeoff/entry-view";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { readLinkedListAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
@@ -35,7 +36,9 @@ export async function TakeoffLinkNotice({ projectId, query }: { projectId: strin
           ? `La ligne que nommait ce lien vers ${named} vient d’un poste que cette analyse n’a pas lu : le tableau le montre parmi les postes de l’affaire.`
           : `La ligne que nommait ce lien vers ${named} n’est rattachée à aucun poste : le tableau des postes est `
             + (onPlan ? "filtré sur le plan de cette analyse." : "celui de l’affaire.");
-  const hidden = withoutTakeoffLinkNotice(query).toString();
+  const hiddenParams = withoutTakeoffLinkNotice(query);
+  if (!isDetailedTakeoffView(hiddenParams)) hiddenParams.set("postes", "mesures");
+  const hidden = hiddenParams.toString();
   const count = analysis.warnings.length + analysis.unreadableWarnings;
   return (
     <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">

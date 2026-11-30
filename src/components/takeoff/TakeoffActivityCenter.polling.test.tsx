@@ -8,6 +8,7 @@ import { fixtureActivityResponse, fixtureThreePlans } from "@/lib/takeoff/reques
 import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 // The real SWR hook: only the transports and the page's neighbours are replaced.
+let query = "tab=jobs";
 const fetchTakeoffActivityCenter = vi.hoisted(() => vi.fn());
 const fetchTakeoffRequestActivity = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/takeoff/client", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunc
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/affaires/project-1/takeoff",
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(query),
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({ LaunchMetreDialog: () => null }));
 vi.mock("./TakeoffExceptionsTab", () => ({ default: () => null }));
@@ -75,6 +76,7 @@ const currentReads = () => fetchTakeoffRequestActivity.mock.calls.filter(([, que
 describe("TakeoffActivityCenter polling", () => {
   afterEach(() => {
     cleanup();
+    query = "tab=jobs";
     vi.useRealTimers();
     vi.clearAllMocks();
   });
@@ -84,6 +86,7 @@ describe("TakeoffActivityCenter polling", () => {
   it("polls the light read alone, reads the list again on a transition only, and stops when nothing can change", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    query = "";
     let answer = light(true, "waiting");
     fetchTakeoffRequestActivity.mockImplementation(async () => answer);
     fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);

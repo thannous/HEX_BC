@@ -42,7 +42,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
         const { status } = await apiRequest(ui.browser, "GET", pathname);
         expect(status).toBe(200);
       }
-      const address = `/dashboard/affaires/${project}/takeoff?postes=liste`;
+      const address = `/dashboard/affaires/${project}/takeoff?postes=liste&tab=jobs`;
       const open = async () => { await ui.app.open(address); await waitForHydration(ui.browser); };
       await open();
       const block = ui.browser.locator("#ouvrages-hors-liste");

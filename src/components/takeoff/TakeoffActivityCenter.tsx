@@ -12,11 +12,13 @@ import {
   type TakeoffActivityCenterResponse,
 } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
+import { isDetailedTakeoffView, TAKEOFF_JOB_FILTERS as FILTER_KEYS } from "@/lib/takeoff/entry-view";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import {
-  JourneyFacts,
+  JourneyHelp,
   JourneyNext,
+  JourneyPageHeader,
   JourneyPanel,
   JourneyTextLink,
 } from "@/components/journey/JourneyPage";
@@ -29,7 +31,6 @@ import {
   PAGE_SIZE_OPTIONS,
   PERIOD_FILTER_OPTIONS,
   formatActivityPlan,
-  formatCount,
   resolveErrorTitle,
 } from "@/components/takeoff/takeoff-job-list-shared";
 
@@ -46,7 +47,10 @@ import {
   type TakeoffLatestJobContext,
   type TakeoffNextStepAction,
 } from "./TakeoffActivityNextStep";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { formatItemCount } from "@/lib/takeoff/item-table-labels";
+import { TakeoffPriorityItems, takeoffPriorityHref, useTakeoffPriorityItems } from "./TakeoffPriorityItems";
 import { NativeSelect } from "@/components/ui/native-select";
 
 type Props = {
@@ -66,10 +70,11 @@ type Props = {
   latestJobContext?: TakeoffLatestJobContext | null;
   /** The affaire already has an analysis: the tracking panel is laid out before the list loads. */
   initialHasAnalyses?: boolean;
-  /** The page heading, above the next step. */
-  header?: ReactNode;
-  /** Folded explanations, at the foot of the « Repères ». */
-  help?: ReactNode;
+  projectName?: string;
+  notices?: ReactNode;
+  listSource?: ReactNode;
+  listEditor?: ReactNode;
+  launchOptionsHref?: string;
   /** Beside the table of items: the affaire's analyses not read against its list (« Analyse antérieure »). */
   earlier?: ReactNode;
 };
@@ -82,7 +87,6 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
-const FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type AnalysisCompletion = TakeoffActivityCenterResponse["analysisCompletions"][number];
@@ -160,8 +164,11 @@ function TakeoffActivityCenterView({
   planDispatch = false,
   latestJobContext = null,
   initialHasAnalyses = false,
-  header,
-  help,
+  projectName,
+  notices,
+  listSource,
+  listEditor,
+  launchOptionsHref,
   earlier,
 }: Props) {
   const searchParams = useSearchParams();
@@ -169,8 +176,10 @@ function TakeoffActivityCenterView({
   const pathname = usePathname();
 
   const VALID_TABS = new Set<TabKey>(TABS.map((t) => t.key));
-  const rawTab = searchParams.get("tab") ?? "jobs";
-  const activeTab: TabKey = VALID_TABS.has(rawTab as TabKey)
+  const rawTab = searchParams.get("tab");
+  const detailed = isDetailedTakeoffView(searchParams);
+  const historyHref = `${pathname}?tab=jobs`;
+  const activeTab: TabKey = rawTab && VALID_TABS.has(rawTab as TabKey)
     ? (rawTab as TabKey)
     : "jobs";
   const selectedVersion = searchParams.get("version") ?? "all";
@@ -219,12 +228,13 @@ function TakeoffActivityCenterView({
           params.set(key, value);
         }
       }
+      if (detailed && !isDetailedTakeoffView(params)) params.set("tab", "jobs");
       const nextSearch = params.toString();
       router.push(nextSearch ? `${pathname}?${nextSearch}` : pathname, {
         scroll: false,
       });
     },
-    [searchParams, router, pathname]
+    [detailed, searchParams, router, pathname]
   );
 
   // The page's one poll: the affaire's latest launch request and its plans (or the request a link names), read again only
@@ -235,7 +245,8 @@ function TakeoffActivityCenterView({
     viewerKey, projectId, view: linked?.view ?? "current", target: linked?.target ?? null, poll: true,
   });
   const refreshEverything = useCallback(() => {
-    void mutateAll((key: unknown) => (Array.isArray(key) && key[0] === "activity-center") || isTakeoffRequestActivityKey(key));
+    void mutateAll((key: unknown) => (Array.isArray(key) && (key[0] === "activity-center" || key[0] === "item-table"))
+      || isTakeoffRequestActivityKey(key));
   }, [mutateAll]);
   const activitySignature = requestActivity.data?.signature;
   const seenSignature = useRef(activitySignature);
@@ -260,7 +271,7 @@ function TakeoffActivityCenterView({
     shouldRetryOnError: false,
   });
   const { data: listAnswer, error: listError, mutate: mutateList } = useSWR(
-    activeTab === "jobs"
+    detailed && activeTab === "jobs"
       ? ([
           "activity-center",
           viewerKey,
@@ -287,7 +298,8 @@ function TakeoffActivityCenterView({
   );
   // A refusal of any of the centre's reads (no right on the affaire any more) withdraws the three views together and shows
   // the refusal, never an earlier state.
-  const refusal = [requestActivity.error, summaryError, listError].find(isTakeoffReadRefusal);
+  const priorities = useTakeoffPriorityItems(projectId, viewerKey, !detailed, activitySignature);
+  const refusal = [requestActivity.error, summaryError, listError, priorities.error].find(isTakeoffReadRefusal);
   const refused = refusal !== undefined;
   const summaryData = refused ? undefined : summaryAnswer;
   const listData = refused ? undefined : listAnswer;
@@ -357,12 +369,13 @@ function TakeoffActivityCenterView({
   // Every end the reader may see, a page at a time, whatever the job list shows: a director who reads one job of the
   // affaire still sees the ends of the jobs hidden from them.
   const sharedCompletions = (listData ?? summaryData)?.analysisCompletions ?? [];
-  const showTracking = !pageError && (hasAnalyses || hasActiveJobFilters || selectedJob !== null
+  const showTracking = detailed && !pageError && (rawTab !== null || hasAnalyses || hasActiveJobFilters || selectedJob !== null
     || (summaryData?.analysisCompletions.length ?? 0) > 0);
 
   const resetJobFilters = useCallback(() => {
     setFiltersExpanded(false);
     updateParams({
+      tab: "jobs",
       version: null,
       lot: null,
       planSet: null,
@@ -434,7 +447,7 @@ function TakeoffActivityCenterView({
   const requestLeads = currentRequest !== null && (!latestJob || latestJob.launchRequestId != null
     || Date.parse(latestJob.createdAt) <= Date.parse(currentRequest.createdAt));
   const requestStep = requestLeads ? resolveTakeoffRequestStep({ projectId, request: currentRequest, canLaunch: launchContext !== null }) : null;
-  const nextStep = requestStep ?? (summaryData
+  const executionStep = requestStep ?? (summaryData
     ? resolveTakeoffNextStep({
         projectId,
         latestJob: summaryData.jobs[0] ?? null,
@@ -444,6 +457,58 @@ function TakeoffActivityCenterView({
         planSetCount: planSets.length,
       })
     : null);
+  const pendingTotal = priorities.error ? 0 : priorities.data?.page.total ?? 0;
+  const itemListReading = requestLeads && currentRequest.order === "item_list";
+  const canStartItemReview = pendingTotal > 0 && itemListReading && priorities.data?.canReview
+    && requestStep?.action?.kind === "href";
+  const canPrepareSend = !priorities.error && priorities.data?.list && pendingTotal === 0 && itemListReading
+    && currentRequest.state === "closed" && !currentRequest.dossierChanged
+    && currentRequest.jobs.some(({ canSendItems }) => canSendItems);
+  const nextStep = canStartItemReview
+    ? {
+        title: `Vérifier ${formatItemCount(pendingTotal, "poste", "postes")} avant le devis`,
+        description: "Contrôlez les quantités et complétez les postes que la lecture n’a pas résolus.",
+        action: { kind: "href", label: "Commencer la revue", href: takeoffPriorityHref(pathname) } as const,
+      }
+    : canPrepareSend ? {
+        title: "Préparer l’envoi au devis",
+        description: "Ouvrez le plan concerné pour contrôler les quantités retenues et la version de destination.",
+        action: { kind: "href", label: "Voir les plans à envoyer", href: historyHref } as const,
+      }
+      : executionStep;
+  const needsOptions = launchOptionsHref && !detailed && !latestJob && !currentRequest && firstUsablePlanSet
+    && nextStep && !nextStep.action;
+  const needsFollowUp = !detailed && !nextStep?.action && (
+    currentRequest?.action?.label != null || currentRequest?.outcome === "failure" || currentRequest?.outcome === "canceled"
+    || latestJob?.resume?.action === "retry_now" || latestJob?.canCancel
+  );
+  const nextAction = nextStep?.action ?? (needsOptions
+    ? { kind: "href", href: launchOptionsHref, label: "Options du métré" } as const
+    : needsFollowUp ? { kind: "href", href: historyHref, label: "Ouvrir le suivi du métré" } as const : null);
+  const scopeJob = requestLeads && latestJob?.launchRequestId !== currentRequest.id ? null : latestJob;
+  const scopedPlans = requestLeads
+    ? currentRequest.units?.format === "per_plan" ? currentRequest.units.units : currentRequest.groupedPlans
+    : [];
+  const planCount = requestLeads ? scopedPlans.length : scopeJob?.plans?.length ?? 0;
+  const scopePlanKeys = new Set(scopedPlans.flatMap((plan) => [
+    plan.planFileId, ...("logicalId" in plan ? [plan.logicalId] : []),
+  ]));
+  const locations = [...new Set((priorities.error ? [] : priorities.data?.plans ?? [])
+    .filter(({ key }) => scopePlanKeys.has(key))
+    .flatMap(({ location }) => location ? [location.label] : []))];
+  const scope = [scopeJob?.lotLabel, scopeJob?.planSetLabel, ...locations,
+    planCount > 0 ? formatItemCount(planCount, "plan", "plans") : null].filter(Boolean).join(" · ");
+  const analysisStatus = requestLeads
+    ? currentRequest.state === "closed" && currentRequest.outcome === "success" ? "Analyse terminée"
+      : currentRequest.state === "admitted" ? "Analyse en cours"
+      : currentRequest.state === "evaluating" ? "Métré en préparation"
+      : requestStep?.title
+    : latestJob?.statusLabel;
+  const analysisInProgress = requestLeads
+    ? currentRequest.state === "admitted" || currentRequest.state === "evaluating"
+    : latestJob?.statusRaw === "queued" || latestJob?.statusRaw === "processing" || latestJob?.statusRaw === "provider_pending";
+  const method = requestLeads ? currentRequest.order === "item_list" ? "Lecture par poste" : "Lecture libre" : null;
+
   // Always mounted, so a step that changes by itself (an analysis that ends) is announced.
   const announcement = pageError
     ? resolveErrorTitle(errorStatus)
@@ -461,79 +526,102 @@ function TakeoffActivityCenterView({
     );
   }
 
-  const counters = summaryData?.counters;
-  const countFact = (value: number | undefined) =>
-    pageError ? "Indisponible" : value === undefined ? "…" : formatCount(value);
-
   return (
     <div className="journey-page">
-      {header}
-
-      <div className="journey-grid">
-        <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
-          <p className="sr-only" role="status">{announcement}</p>
-          {pageError ? (
-            <JourneyNext
-              title={resolveErrorTitle(errorStatus)}
-              description={errorMessage}
-              action={
-                <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
-                  Réessayer
-                </Button>
-              }
-            />
-          ) : nextStep ? (
-            <JourneyNext
-              title={nextStep.title}
-              description={nextStep.description}
-              action={renderNextAction(nextStep.action)}
-            />
-          ) : (
-            <div className="journey-panel-body">
-              <p className="text-sm text-muted-foreground">
-                {isSlowLoading
-                  ? "Le chargement prend plus de temps que prévu…"
-                  : "Chargement des analyses…"}
-              </p>
-            </div>
-          )}
-        </JourneyPanel>
-
-        <JourneyFacts
-          label="Repères des métrés"
-          facts={[
-            { label: "Analyses en cours", value: countFact(counters?.technicalJobs) },
-            { label: "Analyses exploitables", value: countFact(counters?.usableJobs) },
-            { label: "Jeux de plans", value: formatCount(planSets.length) },
+      {projectName ? (
+        <JourneyPageHeader
+          breadcrumbs={[
+            { label: "Affaires", href: "/dashboard/affaires" },
+            { label: projectName, href: `/dashboard/affaires/${projectId}` },
+            { label: "Métrés", href: detailed ? pathname : undefined },
           ]}
-        >
-          <div className="journey-facts-actions">
-            <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>
-              Gérer les plans
-            </JourneyTextLink>
+          title="Métrés"
+          context={scope || undefined}
+          actions={analysisStatus ? <Badge variant={analysisInProgress ? "info" : "outline"} dot>{analysisStatus}</Badge> : undefined}
+        />
+      ) : null}
+      {!refused ? notices : null}
+      {detailed ? <JourneyTextLink href={pathname}>Retour à la vue d’ensemble du métré</JourneyTextLink> : null}
+
+      <JourneyPanel headingId="takeoff-next-heading" title="Prochaine action">
+        <p className="sr-only" role="status">{announcement}</p>
+        {pageError ? (
+          <JourneyNext
+            title={resolveErrorTitle(errorStatus)}
+            description={errorMessage}
+            action={
+              <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
+                Réessayer
+              </Button>
+            }
+          />
+        ) : nextStep ? (
+          <JourneyNext
+            title={nextStep.title}
+            description={nextStep.description}
+            action={renderNextAction(nextAction)}
+          />
+        ) : (
+          <p className="journey-panel-body text-sm text-muted-foreground">
+            {isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "Chargement des analyses…"}
+          </p>
+        )}
+      </JourneyPanel>
+
+      {detailed || refused ? (
+        <TakeoffRequestActivity
+          projectId={projectId}
+          viewerKey={viewerKey}
+          live={{
+            data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
+            refused, refreshMs: requestActivity.refreshMs, refresh: refreshEverything,
+          }}
+          linked={linked}
+          onShowLatest={() => updateParams({ request: null, job: null, offset: null, tab: "jobs" })}
+          onChanged={refreshEverything}
+        />
+      ) : null}
+
+      {!detailed && !refused && currentRequest?.dossierChanged ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-light px-4 py-3 text-sm">
+          <p>Dossier modifié depuis cette analyse.</p>
+          <JourneyTextLink href={historyHref}>Voir les plans concernés</JourneyTextLink>
+        </div>
+      ) : null}
+      {!detailed && !refused && requestActivity.error ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-warning">
+          <p role="status">{lightData ? "Dernier état connu. La mise à jour du suivi a échoué." : "Le suivi de l’analyse est momentanément indisponible."}</p>
+          <Button size="sm" variant="outline" onClick={refreshEverything}>Actualiser le suivi</Button>
+        </div>
+      ) : null}
+      {!refused && !detailed ? <TakeoffPriorityItems path={pathname} projectId={projectId} reading={priorities} /> : null}
+      {!refused ? listEditor : null}
+      {!refused && detailed ? (
+        <>
+          <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={activitySignature} />
+          <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />
+          {earlier}
+        </>
+      ) : null}
+
+      {!refused ? (
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-border pt-3">
+          <div className="min-w-0 flex-1">
+            {method ? <p className="mb-1 text-sm font-medium">{method}</p> : null}
+            {listSource}
+            <JourneyHelp summary="Cadre du métré">
+              <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>Gérer les plans</JourneyTextLink>
+              {launchOptionsHref ? <JourneyTextLink href={launchOptionsHref}>Options du métré</JourneyTextLink> : null}
+            </JourneyHelp>
           </div>
-          {help}
-        </JourneyFacts>
-      </div>
-
-      <TakeoffRequestActivity
-        projectId={projectId}
-        viewerKey={viewerKey}
-        live={{
-          data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
-          refused, refreshMs: requestActivity.refreshMs, refresh: refreshEverything,
-        }}
-        linked={linked}
-        onShowLatest={() => updateParams({ request: null, job: null, offset: null })}
-        onChanged={refreshEverything}
-      />
-
-      {/* The affaire's items, read again when a plan's reading moves (the signature of the poll above); withdrawn with
-          the rest of the centre when its read is refused (an access removed). */}
-      {refused ? null : <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={activitySignature} />}
-      {/* Back from an item's detail by the browser: the keyboard on the « Détail » it was opened from. */}
-      {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
-      {refused ? null : earlier}
+          <div className="flex min-h-9 flex-wrap items-center gap-4">
+            {!detailed ? (
+              <JourneyTextLink href={`${pathname}?postes=mesures#postes-du-metre`}>Tous les postes</JourneyTextLink>
+            ) : null}
+            {!rawTab ? <JourneyTextLink href={historyHref}>Historique des analyses</JourneyTextLink> : null}
+          </div>
+        </div>
+      ) : null}
 
       {showTracking ? (
         <section className="journey-panel" aria-labelledby="takeoff-tracking-heading">
@@ -883,7 +971,7 @@ function TakeoffActivityCenterView({
         </section>
       ) : null}
 
-      {launchContext || (relaunchJobId && !refused) ? (
+      {!refused && (launchContext || relaunchJobId) ? (
         <LaunchMetreDialog
           open={relaunchJobId !== null || isLaunchDialogOpen}
           onOpenChange={relaunchJobId ? (open) => { if (!open) setRelaunchJobId(null); } : handleLaunchDialogOpenChange}

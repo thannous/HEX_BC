@@ -177,8 +177,8 @@ export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "lo
     source_file_type: "text/csv", source_file_size_bytes: bytes.length,
     ...provider === "historical" ? { execution_provider: "gemini" } : await ownedWorkerJobOwner() }).select("id").single();
   expect(inserted.error).toBeNull();
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-  await expect(ui.browser).toHaveURL(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
+  await expect(ui.browser).toHaveURL(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   await recordEvidence(ui.army, "worker-ui-created", { ids, jobId, fileName, engine: before.version.calc_engine_version, provider,
     boundary: provider === "historical" ? "A pending job of the former provider and its stored CSV are seeded on the owned stack."
       : "A pending local job and its stored CSV are seeded on the owned stack. The worker claims it as its host, with the real DB/Storage/processors and a controlled local provider." });

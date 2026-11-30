@@ -44,6 +44,13 @@ describe("Détail du poste", () => {
       const search = async () => new URL(await ui.browser.url()).searchParams;
       const shots: Record<string, string> = {};
 
+      await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+      const priorities = screen.getByRole("region", "Postes à traiter", { exact: true });
+      const firstPriority = priorities.getByRole("link", /^Lavabo/);
+      await expect(firstPriority).toHaveAttribute("href", new RegExp(`[?&]poste=${item(0)}(?:&|$)`));
+      await expect(firstPriority).toContainText("1 u");
+      await expect(table).toHaveCount(0);
+
       const tableAddress = `/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`;
       await app.open(tableAddress);
       await waitForHydration(ui.browser);
@@ -122,7 +129,7 @@ describe("Détail du poste", () => {
         answers: ["measured"], planPdf });
       await querySql(`begin; set local session_replication_role = replica;
 update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; commit;`);
-      await app.open(`/dashboard/affaires/${sent.projectId}/takeoff`);
+      await app.open(`/dashboard/affaires/${sent.projectId}/takeoff?postes=mesures`);
       await waitForHydration(ui.browser);
       await detailLink("Lavabo envoyé").click();
       await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Ce plan est envoyé au devis");

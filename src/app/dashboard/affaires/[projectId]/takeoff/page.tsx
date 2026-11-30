@@ -1,13 +1,9 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { buttonVariants } from "@/components/ui/button";
 import { TakeoffItemListPanel } from "@/components/takeoff/TakeoffItemListPanel";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
-import { TakeoffFlowHierarchyPanel } from "@/components/takeoff/TakeoffFlowHierarchyPanel";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { TakeoffEarlierAnalysesPanel, TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { TakeoffLinkNotice } from "@/components/takeoff/TakeoffLinkNotice";
@@ -20,6 +16,7 @@ import {
 } from "@/lib/affaires/server";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
+import { isDetailedTakeoffView } from "@/lib/takeoff/entry-view";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
 import { buildTakeoffLaunchContext } from "@/lib/takeoff/launch-context";
@@ -144,47 +141,29 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       projectId={projectId}
       planDispatch={planDispatch}
       viewerKey={`${tenantId}:${profile?.id ?? ""}`}
-      header={
-        <>
-          <JourneyPageHeader
-            breadcrumbs={[
-              { label: "Affaires", href: "/dashboard/affaires" },
-              {
-                label: project.name,
-                href: `/dashboard/affaires/${projectId}`,
-              },
-              { label: "Métrés" },
-            ]}
-            title="Métrés"
-            stage="Étude"
-            context="L’IA lit vos plans et propose les quantités. Vous les vérifiez avant de les reporter au devis."
-          />
-          <Suspense>
-            {/* Why the table opened as it did, after a link to the review of an analysis read against the list. */}
-            <TakeoffLinkNotice projectId={projectId} query={search} />
-          </Suspense>
-          {launchRequestsActive ? (
-            <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              Les options du métré sont disponibles sur la page de l’affaire.
-              <Link href={`${takeoffZoneHref}#metre`} className={buttonVariants({ variant: "outline", size: "sm" })}>État du métré</Link>
-            </p>
-          ) : null}
-          {versionsResult.status === "fulfilled" && (
-            <Suspense>
-              {/* The affaire's list of items, with or without an estimate: whole before the first estimate, one line
-                  with a link to it after. */}
-              <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} />
-            </Suspense>
-          )}
-        </>
-      }
-      help={<TakeoffFlowHierarchyPanel />}
-      earlier={(
+      projectName={project.name}
+      launchOptionsHref={launchRequestsActive ? `${takeoffZoneHref}&metreOptions=1#metre` : undefined}
+      notices={(
+        <Suspense>
+          <TakeoffLinkNotice projectId={projectId} query={search} />
+        </Suspense>
+      )}
+      listSource={query.postes !== "liste" ? (
+        <Suspense>
+          <TakeoffItemListPanel projectId={projectId} query={query} compact />
+        </Suspense>
+      ) : null}
+      listEditor={query.postes === "liste" ? (
+        <Suspense>
+          <TakeoffItemListPanel projectId={projectId} query={query} />
+        </Suspense>
+      ) : null}
+      earlier={isDetailedTakeoffView(search) ? (
         <Suspense>
           {/* Beside the table, once the affaire has a list: its analyses that were not read against it. */}
           <TakeoffEarlierAnalysesPanel projectId={projectId} query={search} />
         </Suspense>
-      )}
+      ) : null}
       versions={versions}
       launchContext={launchContext}
       latestJobContext={

@@ -148,6 +148,8 @@ describe("Aperçu des postes à mesurer", () => {
     await app.open(`/dashboard/affaires/${projectId}`);
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
       .getByRole("link", "Métrés", { exact: true }).click();
+    await expect(screen.getByRole("table", "Postes à mesurer", { exact: true })).toHaveCount(0);
+    await screen.getByRole("link", "Voir la liste des postes", { exact: true }).click();
     const table = screen.getByRole("table", "Postes à mesurer", { exact: true });
 
     await expect(screen.getByText("Gabarit indicatif de plomberie · 23 postes, non enregistrée", { exact: true })).toBeVisible();
@@ -270,7 +272,7 @@ describe("Aperçu des postes à mesurer", () => {
   test("POSTE demande de préparer la DPGF importée sans correspondances", options, async ({ ui }) => {
     const { app, screen, army } = ui;
     const { projectId } = await bareAffaire(`${army.runPrefix}-POSTE-a-preparer`);
-    const href = `/dashboard/affaires/${projectId}/takeoff`;
+    const href = `/dashboard/affaires/${projectId}/takeoff?postes=liste`;
     await app.open(href);
     const upload = await ui.request.post("/api/imports", { multipart: {
       project_id: projectId,
@@ -290,7 +292,7 @@ describe("Aperçu des postes à mesurer", () => {
       const filename = `postes-plomberie.${format}`;
       const bytes = await fixtureBytes(format);
       const file = fixtureFile(ui, filename, bytes);
-      const href = `/dashboard/affaires/${projectId}/takeoff`;
+      const href = `/dashboard/affaires/${projectId}/takeoff?postes=liste`;
       await openImportConfirmation(ui, projectId, format, file);
       await screen.getByRole("button", "Retour au hub", { exact: true }).click();
       await expect(screen.getByRole("heading", "Mapping enregistré", { exact: true })).toBeVisible();

@@ -96,7 +96,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   expect(released.status).toBe(200);
   expect(released.body.data.released).toBe(true);
   const before = await readEstimate(ui.browser, ids.versionId);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
   const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue", { exact: true });
@@ -149,7 +149,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   await row.getByTestId("estimate-line-more-trigger").click();
   await ui.screen.getByRole("button", "Afficher la provenance IA", { exact: true }).click();
   await expect(ui.screen.getByRole("link", "Ouvrir l'extraction", { exact: true })).toHaveAttribute("href", reviewHref);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   await ui.screen.getByRole("tab", "Historique", { exact: true }).click();
   for (const width of [1280, 390]) {
     await ui.browser.setViewport({ width, height: 844 });
@@ -172,7 +172,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   await querySql(`update public.tenant_memberships set is_default = false where user_id = '${colleague.userId}';
     insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
     select tenant_id, '${colleague.userId}', 'director', true from public.estimate_projects where id = '${ids.projectId}'`);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText("Analyse terminée");
   const shared = await apiRequest<typeof activity.body>(ui.browser, "GET", `/api/takeoff/activity-center?project_id=${ids.projectId}`);
   expect(shared.status).toBe(200);
@@ -254,7 +254,7 @@ armyTest("TKW03 cancel during the real provider boundary prevents late result pe
   const worker = startOwnedWorker(ui, ids, jobId, "hold");
   try {
     expect(await worker.provider).toMatchObject({ jobId, status: "processing" });
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
     const [canceled] = await Promise.all([
       ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/cancel`),
       ui.screen.getByRole("button", "Annuler", { exact: true }).click(),
@@ -496,7 +496,7 @@ armyTest("TKW07 a historical batch keeps its reference and cannot be requeued", 
   expect(detail.body.data.job).toMatchObject({ id: jobId, status: "failed", can_resubmit: false });
   // The failed row of a former provider's job says so and offers no recovery action (a later analysis lists it, as in TKW05).
   await (await localTakeoffFixture(ui.army, ids)).seed("A", [{ designation: "ARMY nouvelle analyse", quantity: 1, unit: "u", confidence: 1 }]);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   const failedRow = ui.screen.getByRole("row").filter({ hasText: "Échec :" });
   await failedRow.getByText("Détails", { exact: true }).click();
   await expect(failedRow).toContainText("Ce fournisseur IA ne permet plus de relancer cette analyse.");
@@ -555,7 +555,7 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
     await route.fallback();
   });
   try {
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
     await expect(rows).toHaveCount(3);
     for (const row of [legacyRow, scheduledRow, localRow]) await row.getByText("Détails", { exact: true }).click();
     await expect(localRow).toContainText("Le service d’analyse n’a pas pu terminer le métré.");
@@ -618,7 +618,7 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
   const colleague = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "OTHER" });
   await querySql(`update public.tenant_memberships set is_default = false where user_id = '${colleague.userId}';
     insert into public.tenant_memberships (tenant_id, user_id, role, is_default) values ('${tenantId}', '${colleague.userId}', 'admin', true)`);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs`);
   await expect(rows).toHaveCount(3);
   await localRow.getByText("Détails", { exact: true }).click();
   await expect(localRow).toContainText(

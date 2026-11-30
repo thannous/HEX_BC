@@ -23,7 +23,7 @@ async function rows(sql: string) {
 }
 
 async function openList(ui: NativeUi, projectId: string) {
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
   await waitForHydration(ui.browser);
   return ui.screen.getByRole("table", "Postes à mesurer", { exact: true });
 }

@@ -184,7 +184,7 @@ commit;`);
     .filter({ hasText: NAMES[plan] });
 
   // 1. A is ready while B is read and C waits: the step and the plan both open A's review, nothing else is offered.
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?tab=jobs`);
   await waitForHydration(ui.browser);
   await expect(coverage).toHaveText("1 plan lu sur 3 · 1 en lecture · 1 en attente");
   await expect(unitOf("a")).toContainText("Prêt à revoir");
@@ -282,7 +282,7 @@ commit;`);
   const reader = await signUpWorkerOwner(ui, "APR");
   await querySql(`update public.tenant_memberships set is_default = false where user_id = '${reader.userId}';
     insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values ('${tenantId}','${reader.userId}','director',true);`);
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?tab=jobs`);
   await waitForHydration(ui.browser);
   await expect(coverage).toHaveText("2 plans lus sur 3 · 1 en attente");
   await expect(unitOf("c")).toContainText("En attente");

@@ -52,7 +52,7 @@ describe("Repères comptés d’un poste", () => {
         apiRequest<Envelope<MarksView>>(ui.browser, "GET", `${base}?reponse=${answerId}&page=${page}${more}`);
       const edit = (body: unknown) => apiRequest<Envelope<EditResult>>(ui.browser, "POST", base, body);
 
-      await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+      await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
       await waitForHydration(ui.browser);
 
       // The machine marks alone: proposed, to check, no quantity; the server's total apart from the number loaded.

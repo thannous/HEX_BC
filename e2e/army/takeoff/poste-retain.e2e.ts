@@ -28,7 +28,7 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
       '[{"rule":"dn_network","status":"fail","code":"DN_NETWORK_NETWORK_MISSING","version":2,"reason":"Réseau non indiqué","acceptable":true}]'
       where job_id='${plan.jobId}';`);
   }
-  const address = `/dashboard/affaires/${seeded.projectId}/takeoff`;
+  const address = `/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`;
   const dialog = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
   const sendDialog = screen.getByRole("dialog", "Envoyer le plan « sanitaires.pdf » au devis", { exact: true });
   const retain = screen.getByRole("button", "Retenir cette mesure", { exact: true });
@@ -138,7 +138,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
     'reason','Contrôle du réseau fictif','acceptable',designation='Réseau à justifier')) where job_id='${jobId}' and designation <> 'Compteur';
     update public.takeoff_items set confidence=0.1 where job_id='${jobId}' and designation='Compteur';`);
   async function openItem(label: string) {
-    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
     await waitForHydration(ui.browser);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
   }
@@ -171,7 +171,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await expect(screen.getByText("Référence DPGF · 1 u", { exact: true })).toBeVisible();
   await expect(screen.getByText("Écart à la DPGF · 3 u", { exact: true })).toBeVisible();
   await expect(retain).toBeEnabled();
-  await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
   await screen.getByRole("button","Envoyer ce plan au devis : « refus.pdf »", { exact: true }).click();
   await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toContainText(/accept/i);
   expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
@@ -184,7 +184,7 @@ test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer",
       measures: { Compteur: { quantity: 3, page: 2 } } }] });
   await querySql(`update public.takeoff_items set source_page=7,evidence='Repère bleu corrigé',confidence=0.17
     where job_id='${seeded.plans[0].jobId}';`);
-  await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
   await waitForHydration(ui.browser);
   await ui.screen.getByRole("link", "Détail de « Compteur » sur le plan").click();
   await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();

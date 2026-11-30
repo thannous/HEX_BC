@@ -100,6 +100,8 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await browser.reload();
   await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   await expect(screen.getByText(/^L’IA a proposé 1 élément pour /)).toBeVisible();
+  await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toHaveCount(0);
+  await screen.getByRole("link", "Historique des analyses", { exact: true }).click();
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toBeVisible();
 
   const analysis = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" });
@@ -117,7 +119,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
-  await expect(browser).toHaveURL(takeoffPath);
+  await expect(browser).toHaveURL(`${takeoffPath}?tab=jobs`);
   await expect(screen.getByRole("button", /^Filtres/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 

@@ -19,7 +19,7 @@ async function prepare(ui: NativeUi, names: string[]) {
   const seeded = await seedItemSendAffaire(owner, { name: ui.army.runPrefix + "-portée", labels: [label],
     plans: await Promise.all(names.map(async name => ({ name, pdf: await fictionalSendPlanPdf(name), measures: {} }))) });
   const url = `/dashboard/affaires/${seeded.projectId}/takeoff`;
-  const open = async (filter = "") => { await ui.app.open(url + filter); await waitForHydration(ui.browser); };
+  const open = async (filter = "") => { await ui.app.open(url + (filter || "?postes=mesures")); await waitForHydration(ui.browser); };
   const dialog = ui.screen.getByRole("dialog");
   const button = (name: string) => ui.screen.getByRole("button", name, { exact: true });
   const entry = async (value: string) => {
@@ -224,7 +224,7 @@ test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée
     plans: await Promise.all(["bas.pdf", "haut.pdf"].map(async (name, index) => ({
       name, pdf: await fictionalSendPlanPdf(name), measures: { [labels[index]]: { quantity: 1, page: 2 } },
     }))) });
-  await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
   await waitForHydration(ui.browser);
   for (const [index, item] of labels.entries()) {
     await ui.screen.getByRole("textbox", `Quantité saisie pour « ${item} »`).fill(String(index + 2));
@@ -255,7 +255,7 @@ for (const lost of [false, true]) {
     const seeded = await seedItemSendAffaire(owner, { name: ui.army.runPrefix + "-lot", labels,
       plans: await Promise.all(files.map(async name => ({ name, pdf: await fictionalSendPlanPdf(name), measures: {} }))) });
     const base = `/api/affaires/${seeded.projectId}/takeoff/items`;
-    await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postes=mesures`);
     await waitForHydration(ui.browser);
     for (const [i, name] of labels.entries()) await ui.screen.getByLabel(`Quantité saisie pour « ${name} »`).fill(String(i + 2));
     await ui.screen.getByRole("button", "Enregistrer les saisies (3)").click();

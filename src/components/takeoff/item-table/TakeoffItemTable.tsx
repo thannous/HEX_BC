@@ -15,6 +15,7 @@ import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
 import { ChevronDown } from "lucide-react";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { isDetailedTakeoffView } from "@/lib/takeoff/entry-view";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
@@ -349,6 +350,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
   const navigate = useCallback((partial: Partial<ItemTableAddress>) => {
     const next = withItemTableParams(searchParams.toString(), itemTableAddressParams(partial, PREFIX));
+    if (!isDetailedTakeoffView(next)) next.set("postes", "mesures");
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [searchParams, router, pathname]);
