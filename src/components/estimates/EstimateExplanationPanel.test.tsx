@@ -140,6 +140,61 @@ describe("EstimateExplanationPanel", () => {
     });
   });
 
+  it("shows a generation that finishes after the panel was closed and reopened, without a second request", async () => {
+    vi.mocked(fetchEstimateLineExplanation).mockResolvedValue({ status: "missing", explanation: null, revision: "initial", settings });
+    const generation = Promise.withResolvers<Awaited<ReturnType<typeof generateEstimateLineExplanation>>>();
+    vi.mocked(generateEstimateLineExplanation)
+      .mockReturnValueOnce(generation.promise)
+      .mockResolvedValueOnce({ explanation: { ...summaryFixture, summary_short: "Résumé régénéré." }, revision: "regenerated" });
+    const { rerender } = render(<EstimateExplanationPanel {...panel} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Générer l’explication" }));
+
+    rerender(<EstimateExplanationPanel {...panel} open={false} />);
+    rerender(<EstimateExplanationPanel {...panel} />);
+    expect(await screen.findByRole("button", { name: "Générer l’explication" })).toBeDisabled();
+    expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
+
+    generation.resolve({ explanation: { ...summaryFixture, summary_short: "Résumé généré." }, revision: "generated" });
+    expect(await screen.findByText("Résumé généré.")).toBeInTheDocument();
+    expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
+    expect(generateEstimateLineExplanation).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    expect(generateEstimateLineExplanation).toHaveBeenLastCalledWith(panel.versionId, panel.lineId, expect.objectContaining({ revision: "generated" }));
+    expect(await screen.findByText("Résumé régénéré.")).toBeInTheDocument();
+  });
+
+  it("keeps the settings read at reopening when a generation started before it finishes", async () => {
+    const reopened = {
+      ...settings, defaultSource: "chatgpt_plan" as const, sources: { ...settings.sources, chatgpt_plan: planOption },
+    };
+    vi.mocked(fetchEstimateLineExplanation)
+      .mockResolvedValueOnce({ status: "missing", explanation: null, revision: "initial", settings })
+      .mockResolvedValueOnce({ status: "missing", explanation: null, revision: "initial", settings: reopened });
+    const generation = Promise.withResolvers<Awaited<ReturnType<typeof generateEstimateLineExplanation>>>();
+    vi.mocked(generateEstimateLineExplanation)
+      .mockReturnValueOnce(generation.promise)
+      .mockResolvedValueOnce({ explanation: { ...summaryFixture, summary_short: "Résumé régénéré." }, revision: "regenerated" });
+    const { rerender } = render(<EstimateExplanationPanel {...panel} />);
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
+    await user.click(screen.getByRole("button", { name: "Générer l’explication" }));
+
+    rerender(<EstimateExplanationPanel {...panel} open={false} />);
+    rerender(<EstimateExplanationPanel {...panel} />);
+    expect(await screen.findByLabelText("Source d’IA")).toHaveValue("chatgpt_plan");
+
+    generation.resolve({ explanation: { ...summaryFixture, summary_short: "Résumé généré." }, revision: "generated" });
+    expect(await screen.findByText("Résumé généré.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Source d’IA")).toHaveValue("chatgpt_plan");
+
+    await user.click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    expect(generateEstimateLineExplanation).toHaveBeenLastCalledWith(panel.versionId, panel.lineId, {
+      source: "chatgpt_plan", revision: "generated", ...planOption.preferences,
+    });
+  });
+
   it("loads plan models on request while keeping the selected key and its effort", async () => {
     vi.mocked(fetchEstimateLineExplanation).mockResolvedValue({
       status: "missing", explanation: null, revision: "initial", settings: { ...settings, canRefreshPlanModels: true },

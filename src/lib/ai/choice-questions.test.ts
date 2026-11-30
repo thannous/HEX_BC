@@ -616,6 +616,41 @@ describe("askChoiceQuestions on the personal API key (6)", () => {
     }
   });
 
+  it("keeps the answers already received when a ceiling refusal leaves too little time to split the batch", async () => {
+    provide("personal_api_key");
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const prepare = api.prepare.getMockImplementation()!;
+    const execute = api.execute.getMockImplementation()!;
+    api.prepare.mockImplementation(async (owner, input) => {
+      if (dataOf(input.prompt).length < 50) {
+        // The second batch is counted above the allowance, 8 s before the deadline.
+        now = 97_000;
+        throw new ApiKeyError("AI_KEY_CEILING");
+      }
+      return prepare(owner, input);
+    });
+    api.execute.mockImplementation(async (...args) => {
+      now = 92_000;
+      return execute(...args);
+    });
+    try {
+      const result = await ask("personal_api_key", questions(60));
+
+      expect(api.prepare.mock.calls.map(([, input]) => dataOf(input.prompt).length)).toEqual([50, 10]);
+      expect(api.prepare.mock.calls[1][1].allotmentNanoUsd).toBeLessThan(CHOICE_API_KEY_CEILING_NANO_USD);
+      expect(api.execute).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        status: "partial",
+        message: "Le temps imparti est écoulé : les questions restantes n’ont pas été envoyées. Relancez la demande pour les suivantes.",
+      });
+      expect(result.answers.map((entry) => entry.choice)).toEqual([...Array(50).fill("alpha"), ...Array(10).fill(null)]);
+      expectOnly("personal_api_key");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("stops without generation when a single counted question costs more than the allowance", async () => {
     providePricedAstra(() => 3_000);
 

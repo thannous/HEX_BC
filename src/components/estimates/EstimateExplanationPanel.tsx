@@ -64,6 +64,14 @@ type LoadedExplanation = {
   price?: PriceExplanationRead;
 };
 
+// A generation outlives the panel content: closing and reopening the panel remounts it on the pre-generation
+// read, so the parent keeps the result and the content applies it while it still holds the revision it replaced.
+type GeneratedPrice = {
+  requestKey: string;
+  revision: string;
+  price: PriceExplanationRead;
+};
+
 type DetailState = {
   requestKey: string;
   status: "idle" | "loading" | "error" | "ready";
@@ -346,6 +354,7 @@ export function EstimateExplanationPanel(props: EstimateExplanationPanelProps) {
       : `${kind}:${versionId}:${compareVersionId ?? "missing"}:${cacheToken ?? "default"}`;
   const [opening, setOpening] = useState({ open, number: 0 });
   const [generatingKey, setGeneratingKey] = useState<string | null>(null);
+  const [generated, setGenerated] = useState<GeneratedPrice | null>(null);
   if (opening.open !== open) {
     setOpening({ open, number: opening.number + (open ? 1 : 0) });
   }
@@ -357,6 +366,8 @@ export function EstimateExplanationPanel(props: EstimateExplanationPanelProps) {
         {...props}
         requestKey={requestKey}
         generating={generatingKey === requestKey}
+        generated={generated?.requestKey === requestKey ? generated : null}
+        onGenerated={setGenerated}
         onBusyChange={(busy) => setGeneratingKey((key) => busy ? requestKey : key === requestKey ? null : key)}
       />
     </Sheet>
@@ -375,11 +386,15 @@ function EstimateExplanationPanelContent({
   surfaceLabel,
   requestKey,
   generating,
+  generated,
   onBusyChange,
+  onGenerated,
 }: EstimateExplanationPanelProps & {
   requestKey: string;
   generating: boolean;
+  generated: GeneratedPrice | null;
   onBusyChange: (busy: boolean) => void;
+  onGenerated: (generated: GeneratedPrice) => void;
 }) {
   const [state, setState] = useState<PanelState>(() => ({
     requestKey,
@@ -485,9 +500,13 @@ function EstimateExplanationPanelContent({
     };
   }, [open, requestExplanation, requestKey]);
 
+  const loadedPrice = currentState.kind === "ready" ? currentState.price : undefined;
+  // The read just loaded keeps its AI settings: a revision covers the explanation, not the sources and models offered.
+  const price = loadedPrice && generated?.revision === loadedPrice.revision
+    ? { ...generated.price, settings: loadedPrice.settings }
+    : loadedPrice;
   const explanation =
-    currentState.kind === "ready" ? currentState.explanation : null;
-  const price = currentState.kind === "ready" ? currentState.price : undefined;
+    currentState.kind === "ready" ? price?.explanation ?? currentState.explanation : null;
   const usedSettings = explanation?.ai_request;
   const title =
     kind === "price"
@@ -502,10 +521,14 @@ function EstimateExplanationPanelContent({
       lineId={lineId}
       disabled={generating || detailState.status === "loading"}
       onBusyChange={onBusyChange}
-      onGenerated={(generated, settings) => setState((state) => {
-        if (state.requestKey !== requestKey || state.kind !== "ready" || state.price?.revision !== price.revision) return state;
-        return { ...state, explanation: generated.explanation, price: { ...price, ...generated, settings, status: "ready" } };
-      })}
+      onGenerated={(result, settings) => {
+        const next: PriceExplanationRead = { ...price, ...result, settings, status: "ready" };
+        onGenerated({ requestKey, revision: price.revision, price: next });
+        setState((state) => {
+          if (state.requestKey !== requestKey || state.kind !== "ready" || state.price?.revision !== loadedPrice?.revision) return state;
+          return { ...state, explanation: next.explanation, price: next };
+        });
+      }}
     />
   ) : null;
 
