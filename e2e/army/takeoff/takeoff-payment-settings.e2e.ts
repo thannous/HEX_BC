@@ -279,6 +279,13 @@ describe("Paid takeoff request settings", () => {
       expect((await outcomes())[1]).toEqual(["closed", owner.userId, "success"]);
       expect((await providerReads()).at(-1)).toMatchObject({ model: "gpt-6.2-sol", reasoningEffort: "high", askedItems: ITEMS.length });
 
+      // Compile the preview route before selecting the item and triggering the real POST.
+      const previewStatus = await ui.browser.evaluate(async (pathname) => {
+        const response = await fetch(pathname, { method: "OPTIONS" });
+        return response.status;
+      }, `/api/affaires/${ids.projectId}/takeoff/items/remeasure/preview`);
+      expect(previewStatus).toBe(204);
+
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       await waitForHydration(ui.browser);
       await expect(ui.screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
