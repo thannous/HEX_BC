@@ -671,6 +671,7 @@ export const batchUpdateEstimateOperationSchema = z.object({
 export const batchDeleteEstimateOperationSchema = z.object({
   op: z.literal("delete"),
   id: uuidSchema,
+  undo_creation_operation_key: uuidSchema.optional(),
 });
 
 export const batchReorderEstimateOperationSchema = z.object({

@@ -542,7 +542,12 @@ begin
         order by 1 desc limit 1), item.pricing_status::text) as status
     from public.estimate_items item
     where item.version_id = '68400000-0000-4000-8000-000000000110' and item.item_type = 'line'
+      and not exists (select 1 from jsonb_array_elements(p_operations) op
+        where op->>'op' = 'delete' and op->>'id' = item.id::text)
   ) line;
+  select updates || coalesce(jsonb_agg(jsonb_build_object('id', entry->'id', 'pu_ht_cents', null,
+    'line_total_ht_cents', 0, 'line_tax_cents', 0, 'line_total_ttc_cents', 0)), '[]'::jsonb) into updates
+  from jsonb_array_elements(p_created_ids) entry;
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', '68400000-0000-4000-8000-000000000001', true);
   response := public.commit_estimate_batch('68400000-0000-4000-8000-000000000110', gen_random_uuid(),
@@ -684,6 +689,34 @@ select is(
   'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
 );
 alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
+
+create function pg_temp.oc_paste_and_undo(p_change boolean)
+returns text language plpgsql as $$
+declare
+  pasted_id uuid := '68400000-0000-4000-8001-000000000119';
+  create_result jsonb;
+  undo_result jsonb;
+  created_key text;
+begin
+  create_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','create','data',jsonb_build_object(
+    'item_type','line','parent_id',pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 0),
+    'title','Ligne NC collée','position',19,'pricing_status','not_priced','unit_code','u','quantity',1,'unit_price_ht_cents',0))),
+    jsonb_build_array(jsonb_build_object('index',0,'id',pasted_id)));
+  if create_result->>'committed' is distinct from 'true' then return create_result::text; end if;
+  created_key := create_result #>> '{receipt,operation_key}';
+  if p_change then
+    perform pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','update','id',pasted_id,'data',jsonb_build_object('title','Ligne retouchée'))));
+  end if;
+  undo_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',pasted_id,'undo_creation_operation_key',created_key)));
+  return case when exists(select 1 from public.estimate_items item where item.id=pasted_id)
+    then coalesce(undo_result #>> '{results,0,code}', undo_result::text) else 'removed' end;
+end;
+$$;
+
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(false)'), 'ok:removed',
+  'undo of an unchanged pasted line removes it using its creation receipt');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(true)'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'a creation receipt cannot delete a pasted line whose inputs changed');
 
 select is(
   pg_temp.oc_probe(array[

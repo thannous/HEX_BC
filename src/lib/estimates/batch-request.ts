@@ -89,7 +89,8 @@ export function canonicalizeEstimateBatchOperations(
           data: canonicalItemData(operation.data, UPDATE_FIELDS) as typeof operation.data,
         };
       case "delete":
-        return { op: "delete", id: operation.id.toLowerCase() };
+        return { op: "delete", id: operation.id.toLowerCase(),
+          ...(operation.undo_creation_operation_key ? { undo_creation_operation_key: operation.undo_creation_operation_key.toLowerCase() } : {}) };
       case "reorder":
         return {
           op: "reorder",

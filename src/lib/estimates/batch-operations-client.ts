@@ -22,6 +22,7 @@ export type EstimateBatchOperation =
   | {
       op: "delete";
       id: string;
+      undo_creation_operation_key?: string;
     }
   | {
       op: "reorder";

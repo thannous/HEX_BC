@@ -323,6 +323,12 @@ export function formatOfferProvisionalQuantity(line: OfferChoiceLine): string {
   return provisional ? `Quantité provisionnelle — ${describeOfferChoice(provisional)}` : "";
 }
 
+export function hasOfferLineLabourInput(item: { h_mo?: number | null; h_mo_atelier?: number | null;
+  h_mo_chantier?: number | null; h_mo_per_unit?: number | null; h_mo_atelier_per_unit?: number | null; h_mo_chantier_per_unit?: number | null }) {
+  return [item.h_mo, item.h_mo_atelier, item.h_mo_chantier, item.h_mo_per_unit, item.h_mo_atelier_per_unit,
+    item.h_mo_chantier_per_unit].some((value) => Number(value ?? 0) > 0);
+}
+
 export const OFFER_LINE_DELETE_BLOCKED_MESSAGE = "Classez la ligne non chiffrée avant de la supprimer. Un changement de statut peut demander un motif.";
 
 export const OFFER_DATABASE_ERRORS: Readonly<Record<string, string>> = {

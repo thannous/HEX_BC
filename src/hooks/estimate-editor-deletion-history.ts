@@ -23,6 +23,7 @@ export type RecreatedEstimateDeletionItems = {
 export type EstimateDeletionRecreationOptions = {
   isCurrentScope?: () => boolean;
   onProgress?: (progress: RecreatedEstimateDeletionItems) => void;
+  onCreationReceipt?: (itemId: string, operationKey: string) => void;
 };
 
 type DeletionRestorerOptions = {

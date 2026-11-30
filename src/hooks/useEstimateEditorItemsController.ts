@@ -18,6 +18,8 @@ import {
   type EstimateDeletionRecreationOptions,
 } from "@/hooks/estimate-editor-deletion-history";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
+import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
+import { isRecord } from "@/lib/value-guards";
 import {
   createEstimateItem,
   deleteEstimateItem,
@@ -271,13 +273,27 @@ export function useEstimateEditorItemsController({
           title: snapshotItem.title,
         });
         let createdVersionToken: EstimateVersionToken | undefined;
-        const created = await createEstimateItem(versionId, payload, {
-          documentOwnsReceipt: Boolean(document),
-          onVersionToken: (token) => {
-            createdVersionToken = token;
-            if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-          },
-        });
+        let created: EstimateItem;
+        if (options.onCreationReceipt) {
+          const batch = await batchEstimateOperations(versionId, getVersionSnapshot()?.updated_at ?? "", [{ op: "create", data: payload }]);
+          const result = batch.results[0];
+          const row = result?.status === "ok" ? result.data : null;
+          if (!batch.committed || !isRecord(row) || !isRecord(row.item) || !batch.receipt) {
+            throw new Error("Impossible de rétablir la ligne collée.");
+          }
+          created = row.item as EstimateItem;
+          createdVersionToken = batch.versionToken;
+          options.onCreationReceipt(created.id, batch.receipt.operationKey);
+          if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(batch.versionToken);
+        } else {
+          created = await createEstimateItem(versionId, payload, {
+            documentOwnsReceipt: Boolean(document),
+            onVersionToken: (token) => {
+              createdVersionToken = token;
+              if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
+            },
+          });
+        }
         if (!isDocumentCurrent() || !isCurrentVersion(versionId) || options.isCurrentScope?.() === false) break;
         if (document && !document.acceptCreatedItem(null, created, scope, undefined, createdVersionToken)) {
           throw new Error("Une version plus récente du devis a été chargée. Vérifiez les lignes restaurées avant de poursuivre.");
@@ -289,7 +305,7 @@ export function useEstimateEditorItemsController({
 
       return { idMap, createdItems };
     },
-    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, document, isCurrentVersion]
+    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, document, getVersionSnapshot, isCurrentVersion]
   );
 
   const applySiblingOrder = useCallback(

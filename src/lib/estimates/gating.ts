@@ -32,7 +32,7 @@ import {
 
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
-import { hasOfferLimitsText, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
+import { hasOfferLineLabourInput, hasOfferLimitsText, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
 import {
   composeProvisionalQuantityMention,
   countStaleProvisionalQuantityMentions,
@@ -221,14 +221,10 @@ function pushRegisterGatingFlag(input: {
   });
 }
 
-function hasLineLabourHours(item: GatingItem) {
-  return [item.h_mo, item.h_mo_atelier, item.h_mo_chantier, item.h_mo_per_unit,
-    item.h_mo_atelier_per_unit, item.h_mo_chantier_per_unit].some((value) => Number(value ?? 0) > 0);
-}
 
 /** Whether a priced line carries anything to price: a supply price, or hours in any of the stored forms. */
 function hasLineAmountInput(item: GatingItem) {
-  return Number(item.unit_price_ht_cents ?? 0) > 0 || hasLineLabourHours(item);
+  return Number(item.unit_price_ht_cents ?? 0) > 0 || hasOfferLineLabourInput(item);
 }
 
 function buildItemIdsByFlag(
@@ -479,7 +475,7 @@ function flagEngine3PricedLines(input: {
     if (item.item_type !== "line") continue;
     const pricingStatus = item.pricing_status ?? "priced";
     if (!isEngine3 || pricingStatus !== "priced") continue;
-    if (item.was_not_priced && Number(item.unit_price_ht_cents) === 1 && !hasLineLabourHours(item)) {
+    if (item.was_not_priced && Number(item.unit_price_ht_cents) === 1 && !hasOfferLineLabourInput(item)) {
       itemIdsByFlag.priced_line_placeholder_amount.add(item.id);
     }
     // TI-682, lot C, PR 5: a priced line whose quantity rests on a takeoff hypothesis leaves as an ordinary priced line.
