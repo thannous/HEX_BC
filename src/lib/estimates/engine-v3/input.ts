@@ -16,7 +16,8 @@ import {
   type DecimalReadMode,
   INTEGER_BOUNDS,
   JsonNumberLiteral,
-  parseDecimal,
+  parseDecimalLazy,
+  ZERO,
 } from "@/lib/estimates/engine-v3/decimal";
 import { invalidInput } from "@/lib/estimates/engine-v3/errors";
 import type { EstimateV3PricingStatus, EstimateV3RoundingMode } from "@/lib/estimates/engine-v3/types";
@@ -25,14 +26,28 @@ const QUANTITY_BOUNDS = columnBounds(12, 3);
 const COST_COEFFICIENT_BOUNDS = columnBounds(12, 3);
 /** TI-534 : provision FO, `numeric(4,3)` comme `estimate_items.fo_provision`. */
 const FO_PROVISION_BOUNDS = columnBounds(4, 3);
+const K_FO_BOUNDS = columnBounds(15, 6);
 const MAJORATION_BOUNDS = columnBounds(12, 4);
 const HOURS_PER_UNIT_BOUNDS = columnBounds(12, 4);
+const TEN_BI = BigInt(10);
+const BASIS_POINTS_MAX_BI = BigInt(10000);
 const SALE_COEFFICIENT_BOUNDS: DecimalBounds = {
   scale: 4,
-  max: decimalFromInteger(BigInt(10)),
+  max: decimalFromInteger(TEN_BI),
+  positive: true,
+  maxInteger: 10,
+  maxIntegerBi: TEN_BI,
+};
+const BASIS_POINTS_BOUNDS: DecimalBounds = {
+  scale: 0,
+  max: decimalFromInteger(BASIS_POINTS_MAX_BI),
+  maxInteger: 10000,
+  maxIntegerBi: BASIS_POINTS_MAX_BI,
+};
+const ROUNDING_STEP_BOUNDS: DecimalBounds = {
+  ...INTEGER_BOUNDS,
   positive: true,
 };
-const BASIS_POINTS_BOUNDS: DecimalBounds = { scale: 0, max: decimalFromInteger(BigInt(10000)) };
 
 const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingStatus>([
   "priced",
@@ -65,8 +80,8 @@ export type NormalizedV3Params = {
 export type NormalizedV3Line = {
   /** uuid en minuscules : clé de départage (ordre `uuid` PostgreSQL). */
   id: string;
-  /** Chemin de la ligne dans l'entrée d'origine (`items[i]`, sections comprises) pour les erreurs. */
-  path: string;
+  /** Index d'origine dans `items` (sections comprises) pour construire le chemin d'erreur paresseusement. */
+  itemIndex: number;
   pricingStatus: EstimateV3PricingStatus;
   taxRateBp: bigint;
   quantity: Decimal;
@@ -97,21 +112,49 @@ function isBag(value: unknown): value is Bag {
   );
 }
 
-function optionalDecimal(
+function optionalParamDecimal(
   bag: Bag,
   key: string,
-  path: string,
   bounds: DecimalBounds,
   mode: DecimalReadMode
 ): Decimal | null {
   const value = bag[key];
   if (value === null || value === undefined) return null;
-  return parseDecimal(value, `${path}.${key}`, bounds, mode);
+  return parseDecimalLazy(value, () => `params.${key}`, bounds, mode);
 }
 
-function requiredDecimal(bag: Bag, key: string, path: string, bounds: DecimalBounds, mode: DecimalReadMode): Decimal {
-  const value = optionalDecimal(bag, key, path, bounds, mode);
-  if (value === null) throw invalidInput(`${path}.${key}`, "valeur obligatoire");
+function requiredParamDecimal(
+  bag: Bag,
+  key: string,
+  bounds: DecimalBounds,
+  mode: DecimalReadMode
+): Decimal {
+  const value = optionalParamDecimal(bag, key, bounds, mode);
+  if (value === null) throw invalidInput(`params.${key}`, "valeur obligatoire");
+  return value;
+}
+
+function optionalItemDecimal(
+  bag: Bag,
+  key: string,
+  itemIndex: number,
+  bounds: DecimalBounds,
+  mode: DecimalReadMode
+): Decimal | null {
+  const value = bag[key];
+  if (value === null || value === undefined) return null;
+  return parseDecimalLazy(value, () => `items[${itemIndex}].${key}`, bounds, mode);
+}
+
+function requiredItemDecimal(
+  bag: Bag,
+  key: string,
+  itemIndex: number,
+  bounds: DecimalBounds,
+  mode: DecimalReadMode
+): Decimal {
+  const value = optionalItemDecimal(bag, key, itemIndex, bounds, mode);
+  if (value === null) throw invalidInput(`items[${itemIndex}].${key}`, "valeur obligatoire");
   return value;
 }
 
@@ -133,37 +176,40 @@ const PARAMS_KEYS = [
   "labor_split_enabled",
 ] as const;
 
-function normalizeParams(raw: unknown, mode: DecimalReadMode): NormalizedV3Params {
+export function normalizeV3Params(raw: unknown, mode: DecimalReadMode): NormalizedV3Params {
   if (!isBag(raw)) throw invalidInput("params", "objet attendu");
   const path = "params";
   // Une clé présente mais `undefined` n'existe pas en JSON : le jumeau SQL la voit absente.
-  const missing = PARAMS_KEYS.find((key) => !(key in raw) || raw[key] === undefined);
-  if (missing) throw invalidInput(`${path}.${missing}`, "clé de paramètre absente");
-  const discountAmount = optionalDecimal(raw, "discount_amount_cents", path, INTEGER_BOUNDS, mode);
-  const discountBp = requiredDecimal(raw, "discount_bp", path, BASIS_POINTS_BOUNDS, mode).units;
-  if (discountAmount !== null && discountBp !== BigInt(0)) {
+  for (let i = 0; i < PARAMS_KEYS.length; i += 1) {
+    const key = PARAMS_KEYS[i];
+    if (!(key in raw) || raw[key] === undefined) {
+      throw invalidInput(`${path}.${key}`, "clé de paramètre absente");
+    }
+  }
+  const discountAmount = optionalParamDecimal(raw, "discount_amount_cents", INTEGER_BOUNDS, mode);
+  const discountBp = requiredParamDecimal(raw, "discount_bp", BASIS_POINTS_BOUNDS, mode).units;
+  if (discountAmount !== null && discountBp !== ZERO) {
     throw invalidInput("params.discount_bp", "intention de remise double (montant et taux)");
   }
   const roundingMode = raw.rounding_mode;
   if (roundingMode !== "none" && roundingMode !== "down") {
     throw invalidInput("params.rounding_mode", "« none » ou « down » attendu");
   }
-  const roundingStep = requiredDecimal(
+  const roundingStep = requiredParamDecimal(
     raw,
     "rounding_step_cents",
-    path,
-    { ...INTEGER_BOUNDS, positive: true },
+    ROUNDING_STEP_BOUNDS,
     mode
   ).units;
   const discount: V3DiscountIntent =
     discountAmount !== null
       ? { kind: "amount", requestedCents: discountAmount.units }
-      : discountBp > BigInt(0)
+      : discountBp > ZERO
         ? { kind: "rate", rateBp: discountBp }
         : { kind: "none" };
   return {
-    saleCoefficientFo: requiredDecimal(raw, "sale_coefficient_fo", path, SALE_COEFFICIENT_BOUNDS, mode),
-    saleCoefficientMo: requiredDecimal(raw, "sale_coefficient_mo", path, SALE_COEFFICIENT_BOUNDS, mode),
+    saleCoefficientFo: requiredParamDecimal(raw, "sale_coefficient_fo", SALE_COEFFICIENT_BOUNDS, mode),
+    saleCoefficientMo: requiredParamDecimal(raw, "sale_coefficient_mo", SALE_COEFFICIENT_BOUNDS, mode),
     discount,
     discountAmountCents: discountAmount?.units ?? null,
     discountBp,
@@ -175,48 +221,61 @@ function normalizeParams(raw: unknown, mode: DecimalReadMode): NormalizedV3Param
 }
 
 /** Identifiant d'élément (section ou ligne) : uuid, mis en minuscules ; parent nul ou uuid (I-02). */
-function normalizeItemIdentity(raw: Bag, path: string): string {
+function normalizeItemIdentity(
+  raw: Bag,
+  itemIndex: number,
+  lastValidParent: { raw: string | null }
+): string {
   const id = typeof raw.id === "string" ? raw.id.toLowerCase() : "";
-  if (!UUID_PATTERN.test(id)) throw invalidInput(`${path}.id`, "uuid attendu");
+  if (!UUID_PATTERN.test(id)) throw invalidInput(`items[${itemIndex}].id`, "uuid attendu");
   const parent = raw.parent_id;
-  if (
-    parent !== null &&
-    parent !== undefined &&
-    (typeof parent !== "string" || !UUID_PATTERN.test(parent.toLowerCase()))
-  ) {
-    throw invalidInput(`${path}.parent_id`, "uuid ou null attendu");
+  if (parent !== null && parent !== undefined) {
+    if (typeof parent !== "string") {
+      throw invalidInput(`items[${itemIndex}].parent_id`, "uuid ou null attendu");
+    }
+    if (parent !== lastValidParent.raw) {
+      if (!UUID_PATTERN.test(parent.toLowerCase())) {
+        throw invalidInput(`items[${itemIndex}].parent_id`, "uuid ou null attendu");
+      }
+      lastValidParent.raw = parent;
+    }
   }
   return id;
 }
 
-function normalizeLine(raw: Bag, path: string, id: string, mode: DecimalReadMode): NormalizedV3Line {
+export function normalizeV3LineBag(
+  raw: Bag,
+  itemIndex: number,
+  id: string,
+  mode: DecimalReadMode
+): NormalizedV3Line {
   const status = raw.pricing_status;
   if (typeof status !== "string" || !PRICING_STATUSES.has(status)) {
-    throw invalidInput(`${path}.pricing_status`, "statut de chiffrage inconnu");
+    throw invalidInput(`items[${itemIndex}].pricing_status`, "statut de chiffrage inconnu");
   }
   const unitCode = raw.unit_code;
   if (unitCode !== null && unitCode !== undefined && typeof unitCode !== "string") {
-    throw invalidInput(`${path}.unit_code`, "code d'unité attendu");
+    throw invalidInput(`items[${itemIndex}].unit_code`, "code d'unité attendu");
   }
   return {
     id,
-    path,
+    itemIndex,
     pricingStatus: status as EstimateV3PricingStatus,
-    taxRateBp: requiredDecimal(raw, "tax_rate_bp", path, BASIS_POINTS_BOUNDS, mode).units,
-    quantity: optionalDecimal(raw, "quantity", path, QUANTITY_BOUNDS, mode) ?? DECIMAL_ZERO,
-    unitPriceCents: optionalDecimal(raw, "unit_price_ht_cents", path, INTEGER_BOUNDS, mode) ?? DECIMAL_ZERO,
-    foProvision: optionalDecimal(raw, "fo_provision", path, FO_PROVISION_BOUNDS, mode) ?? DECIMAL_ONE,
-    kFo: optionalDecimal(raw, "k_fo", path, columnBounds(15, 6), mode) ?? DECIMAL_ONE,
-    hoursPerUnit: optionalDecimal(raw, "h_mo_per_unit", path, HOURS_PER_UNIT_BOUNDS, mode),
-    hoursAtelierPerUnit: optionalDecimal(raw, "h_mo_atelier_per_unit", path, HOURS_PER_UNIT_BOUNDS, mode),
-    hoursChantierPerUnit: optionalDecimal(raw, "h_mo_chantier_per_unit", path, HOURS_PER_UNIT_BOUNDS, mode),
-    majoration: optionalDecimal(raw, "h_mo_majoration", path, MAJORATION_BOUNDS, mode) ?? DECIMAL_ONE,
-    kMo: optionalDecimal(raw, "k_mo", path, COST_COEFFICIENT_BOUNDS, mode) ?? DECIMAL_ONE,
-    kMoAtelier: optionalDecimal(raw, "k_mo_atelier", path, COST_COEFFICIENT_BOUNDS, mode),
-    kMoChantier: optionalDecimal(raw, "k_mo_chantier", path, COST_COEFFICIENT_BOUNDS, mode),
-    laborRateCents: optionalDecimal(raw, "labor_rate_cents", path, INTEGER_BOUNDS, mode),
-    laborRateAtelierCents: optionalDecimal(raw, "labor_rate_atelier_cents", path, INTEGER_BOUNDS, mode),
-    laborRateChantierCents: optionalDecimal(raw, "labor_rate_chantier_cents", path, INTEGER_BOUNDS, mode),
+    taxRateBp: requiredItemDecimal(raw, "tax_rate_bp", itemIndex, BASIS_POINTS_BOUNDS, mode).units,
+    quantity: optionalItemDecimal(raw, "quantity", itemIndex, QUANTITY_BOUNDS, mode) ?? DECIMAL_ZERO,
+    unitPriceCents: optionalItemDecimal(raw, "unit_price_ht_cents", itemIndex, INTEGER_BOUNDS, mode) ?? DECIMAL_ZERO,
+    foProvision: optionalItemDecimal(raw, "fo_provision", itemIndex, FO_PROVISION_BOUNDS, mode) ?? DECIMAL_ONE,
+    kFo: optionalItemDecimal(raw, "k_fo", itemIndex, K_FO_BOUNDS, mode) ?? DECIMAL_ONE,
+    hoursPerUnit: optionalItemDecimal(raw, "h_mo_per_unit", itemIndex, HOURS_PER_UNIT_BOUNDS, mode),
+    hoursAtelierPerUnit: optionalItemDecimal(raw, "h_mo_atelier_per_unit", itemIndex, HOURS_PER_UNIT_BOUNDS, mode),
+    hoursChantierPerUnit: optionalItemDecimal(raw, "h_mo_chantier_per_unit", itemIndex, HOURS_PER_UNIT_BOUNDS, mode),
+    majoration: optionalItemDecimal(raw, "h_mo_majoration", itemIndex, MAJORATION_BOUNDS, mode) ?? DECIMAL_ONE,
+    kMo: optionalItemDecimal(raw, "k_mo", itemIndex, COST_COEFFICIENT_BOUNDS, mode) ?? DECIMAL_ONE,
+    kMoAtelier: optionalItemDecimal(raw, "k_mo_atelier", itemIndex, COST_COEFFICIENT_BOUNDS, mode),
+    kMoChantier: optionalItemDecimal(raw, "k_mo_chantier", itemIndex, COST_COEFFICIENT_BOUNDS, mode),
+    laborRateCents: optionalItemDecimal(raw, "labor_rate_cents", itemIndex, INTEGER_BOUNDS, mode),
+    laborRateAtelierCents: optionalItemDecimal(raw, "labor_rate_atelier_cents", itemIndex, INTEGER_BOUNDS, mode),
+    laborRateChantierCents: optionalItemDecimal(raw, "labor_rate_chantier_cents", itemIndex, INTEGER_BOUNDS, mode),
   };
 }
 
@@ -228,20 +287,22 @@ function normalizeLine(raw: Bag, path: string, id: string, mode: DecimalReadMode
  */
 export function normalizeEstimateV3Input(raw: unknown, mode: DecimalReadMode = "editor"): NormalizedV3Input {
   if (!isBag(raw)) throw invalidInput("input", "objet { params, items } attendu");
-  const params = normalizeParams(raw.params, mode);
+  const params = normalizeV3Params(raw.params, mode);
   if (!Array.isArray(raw.items)) throw invalidInput("items", "tableau attendu");
+  const rawItems = raw.items;
   const lines: NormalizedV3Line[] = [];
   const seen = new Set<string>();
-  raw.items.forEach((item: unknown, index) => {
-    const path = `items[${index}]`;
-    if (!isBag(item)) throw invalidInput(path, "objet attendu");
+  const lastValidParent = { raw: null as string | null };
+  for (let index = 0; index < rawItems.length; index += 1) {
+    const item: unknown = rawItems[index];
+    if (!isBag(item)) throw invalidInput(`items[${index}]`, "objet attendu");
     if (item.item_type !== "section" && item.item_type !== "line") {
-      throw invalidInput(`${path}.item_type`, "« section » ou « line » attendu");
+      throw invalidInput(`items[${index}].item_type`, "« section » ou « line » attendu");
     }
-    const id = normalizeItemIdentity(item, path);
-    if (seen.has(id)) throw invalidInput(`${path}.id`, "identifiant d'élément en double");
+    const id = normalizeItemIdentity(item, index, lastValidParent);
+    if (seen.has(id)) throw invalidInput(`items[${index}].id`, "identifiant d'élément en double");
     seen.add(id);
-    if (item.item_type === "line") lines.push(normalizeLine(item, path, id, mode));
-  });
+    if (item.item_type === "line") lines.push(normalizeV3LineBag(item, index, id, mode));
+  }
   return { params, lines };
 }

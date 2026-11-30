@@ -11,6 +11,7 @@
  */
 import {
   computeEstimateV3Breakdown,
+  createEstimateV3IncrementalBreakdownRunner,
   type EstimateV3Breakdown,
   type EstimateV3Input,
   type EstimateV3ItemInput,
@@ -432,6 +433,16 @@ export type EstimateV3PreviewLaborRole = { id: string; hourly_rate_cents: number
 const PRICING_STATUSES: ReadonlySet<string> = new Set(ESTIMATE_LINE_PRICING_STATUSES);
 /** Identité serveur : une ligne en cours de création (identifiant provisoire) n'existe pas encore pour le serveur. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VALID_UUID_CACHE_MAX = 16_384;
+const validUuidCache = new Set<string>();
+
+function isValidUuid(value: string): boolean {
+  if (validUuidCache.has(value)) return true;
+  if (!UUID_PATTERN.test(value)) return false;
+  if (validUuidCache.size >= VALID_UUID_CACHE_MAX) validUuidCache.clear();
+  validUuidCache.add(value);
+  return true;
+}
 
 function toNumeric(value: Numeric): number | string | null {
   return value === null || value === undefined ? null : value;
@@ -441,6 +452,86 @@ function pricingStatusOf(value: string | null | undefined): EstimateV3PricingSta
   const status = value ?? "priced";
   if (!PRICING_STATUSES.has(status)) throw new Error(`Statut de chiffrage de ligne inconnu : ${status}.`);
   return status as EstimateV3PricingStatus;
+}
+
+function toPreviewV3ItemInput(
+  line: EstimateV3PreviewLine,
+  rates: ReadonlyMap<string, number>,
+  defaultTaxRateBp: number
+): EstimateV3ItemInput {
+  const rateOf = (roleId: string | null | undefined) => (roleId ? rates.get(roleId) ?? null : null);
+  return {
+    id: line.id,
+    item_type: "line",
+    parent_id: line.parent_id && isValidUuid(line.parent_id) ? line.parent_id : null,
+    quantity: toNumeric(line.quantity),
+    unit_price_ht_cents: toNumeric(line.unit_price_ht_cents),
+    k_fo: toNumeric(line.k_fo),
+    fo_provision: toNumeric(line.fo_provision),
+    h_mo_per_unit: toNumeric(line.h_mo_per_unit),
+    h_mo_atelier_per_unit: toNumeric(line.h_mo_atelier_per_unit),
+    h_mo_chantier_per_unit: toNumeric(line.h_mo_chantier_per_unit),
+    h_mo_majoration: toNumeric(line.h_mo_majoration),
+    k_mo: toNumeric(line.k_mo),
+    k_mo_atelier: toNumeric(line.k_mo_atelier),
+    k_mo_chantier: toNumeric(line.k_mo_chantier),
+    labor_rate_cents: rateOf(line.labor_role_id),
+    labor_rate_atelier_cents: rateOf(line.labor_role_atelier_id),
+    labor_rate_chantier_cents: rateOf(line.labor_role_chantier_id),
+    pricing_status: pricingStatusOf(line.pricing_status),
+    tax_rate_bp: line.tax_rate_bp ?? defaultTaxRateBp,
+    unit_code: line.unit_code ?? null,
+  };
+}
+
+function matchesCachedPreviewItem(
+  line: EstimateV3PreviewLine,
+  cached: EstimateV3ItemInput,
+  rates: ReadonlyMap<string, number>,
+  defaultTaxRateBp: number
+): boolean {
+  const expectedParent = line.parent_id && isValidUuid(line.parent_id) ? line.parent_id : null;
+  const expectedRate = line.labor_role_id ? rates.get(line.labor_role_id) ?? null : null;
+  const expectedAtelierRate = line.labor_role_atelier_id ? rates.get(line.labor_role_atelier_id) ?? null : null;
+  const expectedChantierRate = line.labor_role_chantier_id ? rates.get(line.labor_role_chantier_id) ?? null : null;
+  return (
+    cached.id === line.id &&
+    cached.parent_id === expectedParent &&
+    cached.quantity === toNumeric(line.quantity) &&
+    cached.unit_price_ht_cents === toNumeric(line.unit_price_ht_cents) &&
+    cached.k_fo === toNumeric(line.k_fo) &&
+    cached.fo_provision === toNumeric(line.fo_provision) &&
+    cached.h_mo_per_unit === toNumeric(line.h_mo_per_unit) &&
+    cached.h_mo_atelier_per_unit === toNumeric(line.h_mo_atelier_per_unit) &&
+    cached.h_mo_chantier_per_unit === toNumeric(line.h_mo_chantier_per_unit) &&
+    cached.h_mo_majoration === toNumeric(line.h_mo_majoration) &&
+    cached.k_mo === toNumeric(line.k_mo) &&
+    cached.k_mo_atelier === toNumeric(line.k_mo_atelier) &&
+    cached.k_mo_chantier === toNumeric(line.k_mo_chantier) &&
+    cached.labor_rate_cents === expectedRate &&
+    cached.labor_rate_atelier_cents === expectedAtelierRate &&
+    cached.labor_rate_chantier_cents === expectedChantierRate &&
+    cached.pricing_status === (line.pricing_status ?? "priced") &&
+    cached.tax_rate_bp === (line.tax_rate_bp ?? defaultTaxRateBp) &&
+    cached.unit_code === (line.unit_code ?? null)
+  );
+}
+
+function buildV3PreviewParams(
+  draft: EstimateV3SettingsDraft,
+  laborSplitEnabled: boolean
+): EstimateV3Input["params"] {
+  const discount = discountColumns(draft.discount);
+  return {
+    sale_coefficient_fo: draft.sale_coefficient_fo,
+    sale_coefficient_mo: draft.sale_coefficient_mo,
+    discount_amount_cents: discount.discount_amount_cents,
+    discount_bp: discount.discount_bp,
+    rounding_mode: draft.rounding_mode,
+    rounding_step_cents: draft.rounding_step_cents,
+    reverse_charge: draft.contractor_role === "subcontractor",
+    labor_split_enabled: laborSplitEnabled,
+  };
 }
 
 /**
@@ -457,45 +548,25 @@ export function buildEstimateV3PreviewInput(input: {
   laborSplitEnabled: boolean;
 }): EstimateV3Input {
   const { draft } = input;
-  const rates = new Map(input.laborRoles.map((role) => [role.id, role.hourly_rate_cents]));
-  const rateOf = (roleId: string | null | undefined) => (roleId ? rates.get(roleId) ?? null : null);
-  const items: EstimateV3ItemInput[] = input.lines
-    .filter((line) => line.item_type === "line" && UUID_PATTERN.test(line.id))
-    .sort((left, right) => (left.position ?? 0) - (right.position ?? 0) || left.id.localeCompare(right.id))
-    .map((line) => ({
-      id: line.id,
-      item_type: "line",
-      parent_id: line.parent_id && UUID_PATTERN.test(line.parent_id) ? line.parent_id : null,
-      quantity: toNumeric(line.quantity),
-      unit_price_ht_cents: toNumeric(line.unit_price_ht_cents),
-      k_fo: toNumeric(line.k_fo),
-      fo_provision: toNumeric(line.fo_provision),
-      h_mo_per_unit: toNumeric(line.h_mo_per_unit),
-      h_mo_atelier_per_unit: toNumeric(line.h_mo_atelier_per_unit),
-      h_mo_chantier_per_unit: toNumeric(line.h_mo_chantier_per_unit),
-      h_mo_majoration: toNumeric(line.h_mo_majoration),
-      k_mo: toNumeric(line.k_mo),
-      k_mo_atelier: toNumeric(line.k_mo_atelier),
-      k_mo_chantier: toNumeric(line.k_mo_chantier),
-      labor_rate_cents: rateOf(line.labor_role_id),
-      labor_rate_atelier_cents: rateOf(line.labor_role_atelier_id),
-      labor_rate_chantier_cents: rateOf(line.labor_role_chantier_id),
-      pricing_status: pricingStatusOf(line.pricing_status),
-      tax_rate_bp: line.tax_rate_bp ?? draft.tax_rate_bp,
-      unit_code: line.unit_code ?? null,
-    }));
-  const discount = discountColumns(draft.discount);
+  const rates = new Map<string, number>();
+  for (let i = 0; i < input.laborRoles.length; i += 1) {
+    const role = input.laborRoles[i];
+    rates.set(role.id, role.hourly_rate_cents);
+  }
+  const eligible: EstimateV3PreviewLine[] = [];
+  for (let i = 0; i < input.lines.length; i += 1) {
+    const line = input.lines[i];
+    if (line.item_type === "line" && isValidUuid(line.id)) {
+      eligible.push(line);
+    }
+  }
+  eligible.sort((left, right) => (left.position ?? 0) - (right.position ?? 0) || left.id.localeCompare(right.id));
+  const items = new Array<EstimateV3ItemInput>(eligible.length);
+  for (let i = 0; i < eligible.length; i += 1) {
+    items[i] = toPreviewV3ItemInput(eligible[i], rates, draft.tax_rate_bp);
+  }
   return {
-    params: {
-      sale_coefficient_fo: draft.sale_coefficient_fo,
-      sale_coefficient_mo: draft.sale_coefficient_mo,
-      discount_amount_cents: discount.discount_amount_cents,
-      discount_bp: discount.discount_bp,
-      rounding_mode: draft.rounding_mode,
-      rounding_step_cents: draft.rounding_step_cents,
-      reverse_charge: draft.contractor_role === "subcontractor",
-      labor_split_enabled: input.laborSplitEnabled,
-    },
+    params: buildV3PreviewParams(draft, input.laborSplitEnabled),
     items,
   };
 }
@@ -511,4 +582,105 @@ export function computeEstimateV3SettingsPreview(input: Parameters<typeof buildE
   } catch (error) {
     return { breakdown: null, error: error instanceof Error ? error.message : "Aperçu du moteur de calcul 3 indisponible." };
   }
+}
+
+/**
+ * Calculateur d'aperçu incrémental pour l'éditeur v3 : réutilise la carte des rôles, l'ordre trié
+ * des lignes (tant que positions et identifiants sont inchangés), les entrées par ligne inchangées
+ * et le cache de brut du moteur v3. Résultat strictement identique à `computeEstimateV3SettingsPreview`.
+ */
+export function createEstimateV3SettingsPreviewCalculator(): (
+  input: Parameters<typeof buildEstimateV3PreviewInput>[0]
+) => EstimateV3SettingsPreview {
+  const runBreakdown = createEstimateV3IncrementalBreakdownRunner();
+  let cachedRolesRef: readonly EstimateV3PreviewLaborRole[] | null = null;
+  let cachedRates = new Map<string, number>();
+  let prevRawLength = -1;
+  let prevRawIds: string[] = [];
+  let prevRawPositions: number[] = [];
+  let prevRawTypes: string[] = [];
+  let prevSortedRawIndexes: number[] = [];
+  let cachedItemById = new Map<string, EstimateV3ItemInput>();
+
+  return (input) => {
+    try {
+      if (input.laborRoles !== cachedRolesRef) {
+        cachedRolesRef = input.laborRoles;
+        const nextRates = new Map<string, number>();
+        for (let i = 0; i < input.laborRoles.length; i += 1) {
+          const role = input.laborRoles[i];
+          nextRates.set(role.id, role.hourly_rate_cents);
+        }
+        cachedRates = nextRates;
+      }
+
+      const rawLines = input.lines;
+      const rawLength = rawLines.length;
+      let orderUnchanged = rawLength === prevRawLength;
+      if (orderUnchanged) {
+        for (let i = 0; i < rawLength; i += 1) {
+          const line = rawLines[i];
+          if (
+            line.id !== prevRawIds[i] ||
+            (line.position ?? 0) !== prevRawPositions[i] ||
+            line.item_type !== prevRawTypes[i]
+          ) {
+            orderUnchanged = false;
+            break;
+          }
+        }
+      }
+
+      if (!orderUnchanged) {
+        prevRawLength = rawLength;
+        prevRawIds = new Array<string>(rawLength);
+        prevRawPositions = new Array<number>(rawLength);
+        prevRawTypes = new Array<string>(rawLength);
+        const eligibleIndexes: number[] = [];
+        for (let i = 0; i < rawLength; i += 1) {
+          const line = rawLines[i];
+          prevRawIds[i] = line.id;
+          prevRawPositions[i] = line.position ?? 0;
+          prevRawTypes[i] = line.item_type;
+          if (line.item_type === "line" && isValidUuid(line.id)) {
+            eligibleIndexes.push(i);
+          }
+        }
+        eligibleIndexes.sort((leftIndex, rightIndex) => {
+          const posDiff = prevRawPositions[leftIndex] - prevRawPositions[rightIndex];
+          if (posDiff !== 0) return posDiff;
+          return prevRawIds[leftIndex].localeCompare(prevRawIds[rightIndex]);
+        });
+        prevSortedRawIndexes = eligibleIndexes;
+      }
+
+      const defaultTaxRateBp = input.draft.tax_rate_bp;
+      const sortedCount = prevSortedRawIndexes.length;
+      const items = new Array<EstimateV3ItemInput>(sortedCount);
+      const nextItemById = new Map<string, EstimateV3ItemInput>();
+
+      for (let i = 0; i < sortedCount; i += 1) {
+        const line = rawLines[prevSortedRawIndexes[i]];
+        const prevItem = cachedItemById.get(line.id);
+        const item =
+          prevItem && matchesCachedPreviewItem(line, prevItem, cachedRates, defaultTaxRateBp)
+            ? prevItem
+            : toPreviewV3ItemInput(line, cachedRates, defaultTaxRateBp);
+        items[i] = item;
+        nextItemById.set(line.id, item);
+      }
+      cachedItemById = nextItemById;
+
+      const breakdown = runBreakdown({
+        params: buildV3PreviewParams(input.draft, input.laborSplitEnabled),
+        items,
+      });
+      return { breakdown, error: null };
+    } catch (error) {
+      return {
+        breakdown: null,
+        error: error instanceof Error ? error.message : "Aperçu du moteur de calcul 3 indisponible.",
+      };
+    }
+  };
 }

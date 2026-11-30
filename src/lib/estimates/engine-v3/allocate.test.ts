@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { allocateExact, type AllocationEntry } from "@/lib/estimates/engine-v3/allocate";
+import {
+  allocateExact,
+  allocateExactPair,
+  type AllocationEntry,
+} from "@/lib/estimates/engine-v3/allocate";
 
 // Lot 2, sous-lot 2.4 (docs/testing/estimate-engine-v3-2.4.md, F-V3-04). Isolation justifiée :
 // la répartition au plus grand reste fixe les nets, la TVA de ligne et les parts FO/MO de chaque
@@ -98,5 +102,43 @@ describe("allocateExact (largest remainder, exact integers)", () => {
     expect(() => allocateExact(BigInt(-1), [{ key: "a", weight: ONE }])).toThrow();
     expect(() => allocateExact(ONE, [{ key: "a", weight: BigInt(-1) }])).toThrow();
     expect(() => allocateExact(ONE, [{ key: "a", weight: ONE }, { key: "a", weight: ONE }])).toThrow();
+  });
+});
+
+describe("allocateExactPair (2-way exact split parity)", () => {
+  it("matches allocateExact bit-for-bit across 5 000 seeded draws including ties, zeros and >2^53 weights", () => {
+    const random = mulberry32(20261130);
+    const smallPool = [ZERO, ONE, BigInt(2), BigInt(7), BigInt(1000)];
+    const hugeShift = BigInt("9007199254740993");
+
+    for (let draw = 0; draw < 5_000; draw += 1) {
+      const amount =
+        draw % 17 === 0
+          ? ZERO
+          : draw % 13 === 0
+            ? BigInt(Math.floor(random() * 100)) + hugeShift
+            : BigInt(Math.floor(random() * 2_000_000));
+      const pickWeight = () => {
+        const roll = random();
+        if (roll < 0.35) return smallPool[Math.floor(random() * smallPool.length)];
+        if (roll < 0.5) return BigInt(Math.floor(random() * 1_000_000)) * hugeShift;
+        return BigInt(Math.floor(random() * 1_000_000_000));
+      };
+      const w0 = pickWeight();
+      const w1 = random() < 0.25 ? w0 : pickWeight();
+
+      const pair = allocateExactPair(amount, w0, w1);
+      const expected = allocateExact(amount, [
+        { key: "fo", weight: w0 },
+        { key: "mo", weight: w1 },
+      ]);
+      expect(pair).toEqual([expected[0], expected[1]]);
+    }
+  });
+
+  it("refuses negative amount or negative weights", () => {
+    expect(() => allocateExactPair(BigInt(-1), ONE, ONE)).toThrow();
+    expect(() => allocateExactPair(ONE, BigInt(-1), ONE)).toThrow();
+    expect(() => allocateExactPair(ONE, ONE, BigInt(-1))).toThrow();
   });
 });

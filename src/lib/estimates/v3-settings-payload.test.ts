@@ -179,4 +179,130 @@ describe("v3 settings save payload (lot 2, sous-lot 2.6)", () => {
       }
     }
   });
+
+  it("incremental settings preview calculator matches computeEstimateV3SettingsPreview across edits, reorders, role changes and errors", () => {
+    const calculator = v3SettingsPayload.createEstimateV3SettingsPreviewCalculator();
+    const draft = v3SettingsPayload.readEstimateV3SettingsDraft(S1_ROW);
+    const roleA = "30000000-0000-4000-8000-000000000001";
+    const sectionId = "40000000-0000-4000-8000-000000000001";
+    const line1Id = "50000000-0000-4000-8000-000000000001";
+    const line2Id = "50000000-0000-4000-8000-000000000002";
+
+    const roles1: v3SettingsPayload.EstimateV3PreviewLaborRole[] = [
+      { id: roleA, hourly_rate_cents: 5500 },
+    ];
+    const baseLines: v3SettingsPayload.EstimateV3PreviewLine[] = [
+      {
+        id: sectionId,
+        item_type: "section",
+        position: 0,
+        parent_id: null,
+        quantity: null,
+        unit_price_ht_cents: null,
+        tax_rate_bp: null,
+        k_fo: null,
+        k_mo: null,
+        labor_role_id: null,
+      },
+      {
+        id: line2Id,
+        item_type: "line",
+        position: 2,
+        parent_id: sectionId,
+        quantity: 4,
+        unit_price_ht_cents: 12000,
+        tax_rate_bp: null,
+        k_fo: 1.05,
+        fo_provision: 1.02,
+        h_mo_per_unit: 0.5,
+        h_mo_majoration: 1,
+        k_mo: 1,
+        labor_role_id: roleA,
+        pricing_status: "priced",
+      },
+      {
+        id: line1Id,
+        item_type: "line",
+        position: 1,
+        parent_id: sectionId,
+        quantity: 10,
+        unit_price_ht_cents: 2500,
+        tax_rate_bp: 1000,
+        k_fo: 1,
+        h_mo_per_unit: 0.2,
+        h_mo_majoration: 1.1,
+        k_mo: 1.05,
+        labor_role_id: roleA,
+        pricing_status: "priced",
+      },
+      {
+        id: "temp-provisional-line",
+        item_type: "line",
+        position: 3,
+        parent_id: sectionId,
+        quantity: 99,
+        unit_price_ht_cents: 99999,
+        tax_rate_bp: 2000,
+        k_fo: 1,
+        k_mo: 1,
+        labor_role_id: null,
+        pricing_status: "priced",
+      },
+    ];
+
+    const assertParity = (
+      input: Parameters<typeof v3SettingsPayload.computeEstimateV3SettingsPreview>[0]
+    ) => {
+      expect(calculator(input)).toEqual(v3SettingsPayload.computeEstimateV3SettingsPreview(input));
+    };
+
+    assertParity({ draft, lines: baseLines, laborRoles: roles1, laborSplitEnabled: false });
+
+    // Edit one line without changing order (skips sort, reuses untouched line inputs & gross)
+    const editedLines = baseLines.map((line) =>
+      line.id === line1Id ? { ...line, quantity: 15, unit_price_ht_cents: 3100 } : line
+    );
+    assertParity({ draft, lines: editedLines, laborRoles: roles1, laborSplitEnabled: false });
+
+    // Reorder positions (invalidates order cache)
+    const reorderedLines = editedLines.map((line) =>
+      line.id === line2Id ? { ...line, position: 0 } : line
+    );
+    assertParity({ draft, lines: reorderedLines, laborRoles: roles1, laborSplitEnabled: false });
+
+    // Update labor role hourly rate (invalidates cached rates)
+    const roles2: v3SettingsPayload.EstimateV3PreviewLaborRole[] = [
+      { id: roleA, hourly_rate_cents: 6200 },
+    ];
+    assertParity({ draft, lines: reorderedLines, laborRoles: roles2, laborSplitEnabled: false });
+
+    // Update draft tax rate, discount, and sale coefficients
+    const nextDraft: Draft = {
+      ...draft,
+      tax_rate_bp: 550,
+      sale_coefficient_fo: 1.4,
+      discount: { kind: "rate", rate_bp: 750 },
+    };
+    assertParity({ draft: nextDraft, lines: reorderedLines, laborRoles: roles2, laborSplitEnabled: false });
+
+    // Error state parity (unknown pricing status)
+    const invalidLines = reorderedLines.map((line) =>
+      line.id === line1Id ? { ...line, pricing_status: "unknown_status" } : line
+    );
+    const errorResult = calculator({
+      draft: nextDraft,
+      lines: invalidLines,
+      laborRoles: roles2,
+      laborSplitEnabled: false,
+    });
+    expect(errorResult.breakdown).toBeNull();
+    expect(errorResult).toEqual(
+      v3SettingsPayload.computeEstimateV3SettingsPreview({
+        draft: nextDraft,
+        lines: invalidLines,
+        laborRoles: roles2,
+        laborSplitEnabled: false,
+      })
+    );
+  });
 });

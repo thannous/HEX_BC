@@ -3,8 +3,11 @@
  * La version de moteur reste épinglée sur chaque devis ; les moteurs historiques
  * 1 et 2 sont conservés séparément. Contrat : docs/metier/regles-de-calcul.md.
  */
-export { allocateExact, type AllocationEntry } from "@/lib/estimates/engine-v3/allocate";
-export { computeEstimateV3Breakdown } from "@/lib/estimates/engine-v3/breakdown";
+export { allocateExact, allocateExactPair, type AllocationEntry } from "@/lib/estimates/engine-v3/allocate";
+export {
+  computeEstimateV3Breakdown,
+  createEstimateV3IncrementalBreakdownRunner,
+} from "@/lib/estimates/engine-v3/breakdown";
 export { computeEstimateV3Canonical } from "@/lib/estimates/engine-v3/canonical";
 export {
   ESTIMATE_AMOUNT_OVERFLOW,
