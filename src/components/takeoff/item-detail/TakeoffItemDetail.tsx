@@ -646,12 +646,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   <ul className="divide-y divide-border-subtle">
                     {nonFound.map((entry) => (
                       <li key={entry.itemId}>
-                        <button type="button" aria-current={entry.itemId === itemId ? "true" : undefined}
+                        <Button type="button" variant="ghost" size="sm" aria-current={entry.itemId === itemId ? "true" : undefined}
                           onClick={() => openItem(entry.itemId)}
-                          className={cn("w-full rounded-sm px-2 py-2 text-left text-sm hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring",
+                          className={cn("h-auto w-full justify-start whitespace-normal px-2 py-2 text-left font-normal",
                             entry.itemId === itemId && "bg-primary/10")}>
                           {entry.label}
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
