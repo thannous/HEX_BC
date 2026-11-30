@@ -123,7 +123,7 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
     clearTimeout(timer);
     const controller = new AbortController();
     active = controller;
-    let interval: number;
+    let interval = IDLE_INTERVAL_MS;
     try {
       const head = await read(null, controller.signal);
       // Only look behind the first page when it has nothing to show.
