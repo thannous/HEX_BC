@@ -3,7 +3,7 @@ import "server-only";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
-import { readTakeoffAnalysisReview } from "./analysis-review-server";
+import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
 import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings } from "./analysis-settings-contract";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
