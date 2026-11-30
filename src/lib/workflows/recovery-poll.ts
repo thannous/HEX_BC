@@ -26,6 +26,8 @@ export function startRecoveryPoll({
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let lastPassAt = Number.NEGATIVE_INFINITY;
+  // The end of the backoff of the last failed pass (#697): no pass starts before it, a wake included.
+  let backoffUntil = Number.NEGATIVE_INFINITY;
   // A pass that asked to come back sooner than the interval found work: its follow-up runs whatever the gate says.
   let followUp = false;
 
@@ -56,6 +58,7 @@ export function startRecoveryPoll({
     } catch {
       failureDelayMs = Math.min(failureDelayMs * 2, MAX_RECOVERY_DELAY_MS);
       nextDelayMs = failureDelayMs;
+      backoffUntil = Date.now() + failureDelayMs;
       followUp = false;
       onError();
     } finally {
@@ -64,13 +67,13 @@ export function startRecoveryPoll({
     schedule(nextDelayMs);
   }
 
-  // Work seen by the gate while the loop sleeps runs now, unless a pass is running. The gate has just heard from the
-  // database, so an earlier failure's backoff ends here; a database that fails also fails the gate, which then wakes no one.
+  // Work seen by the gate while the loop sleeps runs now, unless a pass is running; after a failed pass, as soon as its
+  // backoff ends, never sooner (a flag that keeps turning true must not beat #697's cap). A pass that fails again
+  // continues that backoff; one that succeeds ends it.
   gate?.onDue(() => {
     if (running || !timer) return;
-    failureDelayMs = intervalMs;
     clearTimeout(timer);
-    schedule(0);
+    schedule(Math.max(0, backoffUntil - Date.now()));
   });
   schedule(initialDelayMs);
 }
