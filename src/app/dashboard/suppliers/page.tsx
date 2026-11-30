@@ -27,6 +27,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { canEditCatalogueRecord, type CatalogueAccess } from "@/lib/catalogue/access";
 
+import { supplierDeletionOutcome, supplierDeletionPrompt, type SupplierDeletionMode } from "./supplier-deletion";
+
 type Supplier = {
   id: string;
   created_at: string;
@@ -96,6 +98,7 @@ export default function SuppliersPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const nameFieldRef = useRef<HTMLInputElement | null>(null);
 
@@ -222,36 +225,22 @@ export default function SuppliersPage() {
 
   async function onDelete(supplier: Supplier) {
     setPageError(null);
+    setPageNotice(null);
     try {
       const usage = await fetchApi<{ linked_orders_count: number }>(
         `/api/suppliers?view=usage&id=${encodeURIComponent(supplier.id)}`
       );
-      const linkedOrdersCount = usage.linked_orders_count;
-      const hasLinkedOrders = linkedOrdersCount > 0;
-      const isPlural = linkedOrdersCount > 1;
 
-      const confirmed = await confirm(
-        hasLinkedOrders
-          ? {
-              title: `Archiver « ${supplier.name} » ?`,
-              description: `Ce fournisseur est utilisé dans ${linkedOrdersCount} bon${isPlural ? "s" : ""} de commande. Il sera archivé et retiré de la liste active ; ses bons de commande sont conservés.`,
-              confirmLabel: "Archiver",
-              tone: "danger",
-            }
-          : {
-              title: `Supprimer « ${supplier.name} » ?`,
-              description: "Ce fournisseur n’est lié à aucun bon de commande : il sera supprimé du référentiel.",
-              confirmLabel: "Supprimer",
-              tone: "danger",
-            }
-      );
+      const asked = usage.linked_orders_count > 0 ? "archive" : "delete";
+      const confirmed = await confirm(supplierDeletionPrompt(supplier.name, usage.linked_orders_count));
       if (!confirmed) return;
 
-      await fetchApi("/api/suppliers", {
+      const result = await fetchApi<{ id: string; mode: SupplierDeletionMode }>("/api/suppliers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete", id: supplier.id }),
       });
+      setPageNotice(supplierDeletionOutcome(supplier.name, result.mode, asked));
       await mutate();
     } catch (error) {
       setPageError(
@@ -301,6 +290,11 @@ export default function SuppliersPage() {
       {pageError ? (
         <Alert variant="danger" className="mb-6">
           {pageError}
+        </Alert>
+      ) : null}
+      {pageNotice ? (
+        <Alert variant="success" className="mb-6">
+          {pageNotice}
         </Alert>
       ) : null}
 

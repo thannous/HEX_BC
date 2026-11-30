@@ -7,8 +7,8 @@ import { normalizedReference } from "@/lib/catalogue/product-price-template-clie
 import { PRODUCT_UNIT_HAS_PACKAGINGS, isProductUnitHeldByPackagings } from "@/lib/catalogue/packagings";
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
-import { CatalogueApiError } from "@/lib/catalogue/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { CatalogueApiError, asCatalogueError } from "@/lib/catalogue/server";
+import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RuntimeSupabase = SupabaseClient<any>;
@@ -133,23 +133,22 @@ function mapDatabaseError(error: PostgrestError, fallbackMessage: string) {
   });
 }
 
-async function getAuthenticatedSupabase(): Promise<RuntimeSupabase> {
-  const typedClient = await createSupabaseServerClient();
-  const supabase = typedClient as unknown as RuntimeSupabase;
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new CatalogueApiError({
-      status: 401,
-      code: "UNAUTHORIZED",
-      message: "Authentification requise.",
-    });
+/**
+ * The import is for the active company (the one public.current_tenant_id() names, as GET /api/suppliers since #634).
+ * Row policies show a member the articles and suppliers of every company they belong to: each read below is filtered
+ * on this company, so a homonym elsewhere neither makes a match ambiguous nor becomes the match.
+ */
+async function getImportContext(): Promise<{ supabase: RuntimeSupabase; tenantId: string }> {
+  try {
+    const { supabase, tenantId } = await asCatalogueError(() => getAuthenticatedTenantContext());
+    return { supabase: supabase as unknown as RuntimeSupabase, tenantId };
+  } catch (error) {
+    // The importer's own wording, as before #620: the shared context words a missing session in English.
+    if (error instanceof CatalogueApiError && error.status === 401) {
+      throw new CatalogueApiError({ status: 401, code: "UNAUTHORIZED", message: "Authentification requise." });
+    }
+    throw error;
   }
-
-  return supabase;
 }
 
 /**
@@ -196,12 +195,13 @@ export async function importProductPriceTemplate(
   rawInput: ProductPriceTemplateImportInput
 ): Promise<ProductPriceTemplateImportResult> {
   const input = productPriceTemplateImportSchema.parse(rawInput);
-  const supabase = await getAuthenticatedSupabase();
+  const { supabase, tenantId } = await getImportContext();
 
   const namesFamilies = input.products.some((product) => product.family);
   const [productsResult, suppliersResult, supplyTypes] = await Promise.all([
-    readAllRows(() => supabase.from("products").select("id, reference, unit", { count: "exact" })),
-    readAllRows(() => supabase.from("suppliers").select("id, name", { count: "exact" }).eq("is_active", true)),
+    readAllRows(() => supabase.from("products").select("id, reference, unit", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => supabase.from("suppliers").select("id, name", { count: "exact" })
+      .eq("tenant_id", tenantId).eq("is_active", true)),
     // Row policies show a member the supply types of every company they belong to: this read is the active one's.
     namesFamilies ? listSupplyTypes().then((answer) => answer.items) : [],
   ]);
@@ -332,8 +332,11 @@ export async function importProductPriceTemplate(
       if (existing) updatedProducts += 1;
       else createdProducts += 1;
 
+      // The company is written with every row: an update keeps it (its id was read in this company), a creation
+      // carries it instead of leaving it to the insert trigger.
       const payload = {
         ...(existing ? { id: existing.id } : {}),
+        tenant_id: tenantId,
         reference: existing?.reference ?? product.reference,
         designation: product.designation,
         product_type: product.product_type,
@@ -372,7 +375,8 @@ export async function importProductPriceTemplate(
     }
   }
 
-  const refreshedProductsResult = await readAllRows(() => supabase.from("products").select("id, reference", { count: "exact" }));
+  const refreshedProductsResult = await readAllRows(() => supabase.from("products").select("id, reference", { count: "exact" })
+    .eq("tenant_id", tenantId));
   if (refreshedProductsResult.error) {
     throw mapDatabaseError(
       refreshedProductsResult.error,
@@ -416,8 +420,10 @@ export async function importProductPriceTemplate(
 
   let createdPrices = 0;
   if (priceRows.length > 0) {
+    // The function checks every supplier and article against this company (its default is the same one).
     const { data, error } = await supabase.rpc("bulk_create_supplier_prices", {
       price_rows: priceRows,
+      target_tenant_id: tenantId,
     });
 
     if (error?.code === "23514" && error.message.includes("supplier_catalog_item_pending_reference_check")) {

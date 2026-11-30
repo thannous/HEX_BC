@@ -18,7 +18,8 @@ const euros = (cents: number) => formatEUR(cents).replace(/\s/g, " ");
  *     the total instead of subtracted;
  *  4. a save drops what the request line carries (its id is not sent back, its price changes), or sends a shipping
  *     line as an article, or without the unit every stored line has (one lump sum, « forfait »);
- *  5. an existing order (from an estimate, with a site) offers port and remise, or saves another payload than before.
+ *  5. an existing order (from an estimate, with a site) offers port and remise, or saves another payload than before;
+ *  6. (#620) a member of two companies is offered the other company's suppliers or sites for this order.
  */
 
 const ORDER_ID = "0b0b0b0b-0b0b-40b0-80b0-0b0b0b0b0b0b";
@@ -28,10 +29,16 @@ const SITE_ID = "5e5e5e5e-5e5e-45e5-85e5-5e5e5e5e5e5e";
 const LINE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const REQUEST_ID = "22222222-2222-4222-8222-222222222222";
+// The order's company, the member's active one, and a third company they also belong to.
+const ORDER_TENANT_ID = "33333333-3333-4333-8333-333333333333";
+const ACTIVE_TENANT_ID = "44444444-4444-4444-8444-444444444444";
+const OTHER_TENANT_ID = "55555555-5555-4555-8555-555555555555";
 
-const { push, rows } = vi.hoisted(() => ({
+const { push, rows, filters } = vi.hoisted(() => ({
   push: vi.fn(),
   rows: { order: null as unknown },
+  /** The filters each picker read sent, by table. */
+  filters: {} as Record<string, Array<[string, unknown]>>,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -39,21 +46,44 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/lib/auth/user-context", () => ({
-  useUserContext: () => ({ profile: { full_name: "Camille Martin", job_title: "Acheteuse", phone: null, work_email: null } }),
+  useUserContext: () => ({
+    tenantId: ACTIVE_TENANT_ID,
+    profile: { full_name: "Camille Martin", job_title: "Acheteuse", phone: null, work_email: null },
+  }),
 }));
 vi.mock("@/lib/purchase-orders/access", () => ({ assertCompletePurchaseOrderSnapshot: vi.fn(async () => undefined) }));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({
     from: (table: string) => {
+      // Row policies show a member of several companies the rows of each: only the page's filters narrow them.
+      const stored: Array<Record<string, unknown>> =
+        table === "suppliers"
+          ? [
+            { tenant_id: ORDER_TENANT_ID, id: SUPPLIER_ID, name: "Comptoir Bêta", address: null, postal_code: null, city: null, contact_name: null, phone: null, email: null },
+            { tenant_id: OTHER_TENANT_ID, id: "a0a0a0a0-a0a0-4a0a-8a0a-a0a0a0a0a0a0", name: "Négoce d'ailleurs", address: null, postal_code: null, city: null, contact_name: "Lou Autre", phone: "01 00 00 00 00", email: "lou@ailleurs.example" },
+            { tenant_id: ACTIVE_TENANT_ID, id: "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1", name: "Fournisseur actif ailleurs", address: null, postal_code: null, city: null, contact_name: null, phone: null, email: null },
+          ]
+          : [
+            { tenant_id: ORDER_TENANT_ID, id: SITE_ID, name: "Chantier Les Acacias", project_code: "AC-12", address: "8 rue des Acacias", postal_code: "38000", city: "Grenoble", contact_name: null, contact_phone: null },
+            { tenant_id: OTHER_TENANT_ID, id: "b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0", name: "Chantier d'ailleurs", project_code: "AI-01", address: null, postal_code: null, city: null, contact_name: null, contact_phone: null },
+          ];
+      const sent: Array<[string, unknown]> = [];
+      if (table !== "purchase_orders") filters[table] = sent;
       const answer = () =>
         table === "purchase_orders"
           ? { data: rows.order, error: null }
-          : table === "suppliers"
-            ? { data: [{ id: SUPPLIER_ID, name: "Comptoir Bêta", address: null, postal_code: null, city: null, contact_name: null, phone: null, email: null }], error: null }
-            : { data: [{ id: SITE_ID, name: "Chantier Les Acacias", project_code: "AC-12", address: "8 rue des Acacias", postal_code: "38000", city: "Grenoble", contact_name: null, contact_phone: null }], error: null };
+          : {
+            data: stored
+              .filter((row) => sent.every(([column, value]) => (row[column] ?? true) === value))
+              .map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column !== "tenant_id"))),
+            error: null,
+          };
       const query = {
         select: () => query,
-        eq: () => query,
+        eq: (column: string, value: unknown) => {
+          sent.push([column, value]);
+          return query;
+        },
         order: async () => answer(),
         single: async () => answer(),
       };
@@ -94,6 +124,7 @@ function estimateItem(partial: Item = {}): Item {
 function order(partial: Item = {}): Item {
   return {
     id: ORDER_ID,
+    tenant_id: ORDER_TENANT_ID,
     reference: "C-2026-0042",
     order_date: "2026-11-12",
     expected_delivery_date: null,
@@ -269,5 +300,24 @@ describe("purchase order editor", () => {
         ],
       },
     ]);
+  });
+
+  it("offers the suppliers and sites of the order's company only (6)", async () => {
+    // A manual draft: its supplier can change.
+    await openEditor(order({
+      source_estimate_version_id: null,
+      purchase_order_items: [estimateItem({ source_estimate_item_id: null, is_source_linked: false })],
+    }));
+
+    const suppliers = screen.getByRole("combobox", { name: "Fournisseur" });
+    await waitFor(() => expect(within(suppliers).getByRole("option", { name: "Comptoir Bêta" })).toBeInTheDocument());
+    expect(within(suppliers).queryByRole("option", { name: /Négoce d'ailleurs|Fournisseur actif ailleurs/ })).not.toBeInTheDocument();
+    const sites = screen.getByRole("combobox", { name: "Chantier de livraison" });
+    expect(within(sites).getByRole("option", { name: /Chantier Les Acacias/ })).toBeInTheDocument();
+    expect(within(sites).queryByRole("option", { name: /Chantier d'ailleurs/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lou Autre|lou@ailleurs\.example/)).not.toBeInTheDocument();
+    // The order's company, not the active one.
+    expect(filters.suppliers).toEqual([["tenant_id", ORDER_TENANT_ID], ["is_active", true]]);
+    expect(filters.delivery_sites).toEqual([["tenant_id", ORDER_TENANT_ID], ["is_active", true]]);
   });
 });

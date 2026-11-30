@@ -1544,7 +1544,7 @@ function validatePriceValidity(validFrom?: string | null, validTo?: string | nul
 }
 
 /** This module answers with its own error class: a refusal of the shared helpers is carried over, not lost as a 500. */
-async function asCatalogueError<T>(run: () => Promise<T>): Promise<T> {
+export async function asCatalogueError<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
