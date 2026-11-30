@@ -83,7 +83,7 @@ function client(scope: "member" | "service") {
       const failure = db.failures[`${scope}:rpc:${name}`];
       return Promise.resolve(failure ? { data: null, error: failure } : { data: db.rpc[name] ?? null, error: null });
     },
-    auth: { getUser: async () => db.authError
+    auth: { getSession: async () => ({ data: { session: null }, error: null }), getUser: async () => db.authError
       ? { data: { user: null }, error: db.authError }
       : { data: { user: { id: db.userId } }, error: null } },
   };

@@ -2,8 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The request being served: its headers object (what the proxy marked) and its cookies.
-const current = vi.hoisted(() => ({ headers: new Headers(), cookies: [] as { name: string; value: string }[] }));
-vi.mock("next/headers", () => ({ headers: async () => current.headers }));
+const current = vi.hoisted(() => ({ headers: new Headers() as Headers | null, cookies: [] as { name: string; value: string }[] }));
+vi.mock("next/headers", () => ({
+  headers: async () => {
+    if (!current.headers) throw new Error("`headers` was called outside a request scope");
+    return current.headers;
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => {
     const cookies = current.cookies;
@@ -260,5 +265,52 @@ describe("session check with Auth", () => {
     expect((await getAuthenticatedTenantContext()).tenantRole).toBe("viewer");
     expect(auth.userCalls).toBe(1);
     expect(memberships.reads).toEqual([USER_A, USER_A]);
+  });
+
+  it("asks Auth outside a request and for a token whose header does not parse", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    for (const second of [1, 2]) {
+      at(second);
+      visit(accessToken);
+      current.headers = null;
+      expect(await userId()).toBe(USER_A);
+    }
+    expect(auth.userCalls).toBe(3);
+
+    const garbled = `not-json.${accessToken.split(".").slice(1).join(".")}`;
+    auth.issued.add(garbled);
+    for (const second of [3, 4]) {
+      at(second);
+      visit(garbled);
+      expect(await userId()).toBe(USER_A);
+    }
+    expect(auth.userCalls).toBe(5);
+  });
+
+  it("remembers at most 1000 sessions, dropping the oldest answer first", async () => {
+    at(1000);
+    const oldest = await token(USER_A, crypto.randomUUID());
+    visit(oldest);
+    await userId();
+    for (let index = 1; index < 1000; index += 1) {
+      visit(await token(USER_B, crypto.randomUUID()));
+      await userId();
+    }
+    at(1001);
+    const newest = await token(USER_B, crypto.randomUUID());
+    visit(newest);
+    await userId();
+    const calls = auth.userCalls;
+
+    at(1002);
+    visit(newest);
+    expect(await userId()).toBe(USER_B);
+    expect(auth.userCalls).toBe(calls);
+    visit(oldest);
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(calls + 1);
   });
 });

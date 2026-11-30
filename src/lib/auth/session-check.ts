@@ -1,5 +1,6 @@
 import type { AuthError, SupabaseClient, User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 
 import { READ_ONLY_REQUEST_HEADER } from "@/lib/auth/read-only-request";
 
@@ -32,7 +33,12 @@ const requestAnswers = new WeakMap<object, Promise<RequestAnswer>>();
  * keys. Anything else, and every symmetric token, asks Auth.
  */
 export async function checkSessionWithAuth(supabase: AuthClient, check: SessionCheck): Promise<AuthAnswer> {
-  const request = await headers();
+  const request = await currentRequest();
+  if (!request) {
+    // Outside a request (a script, a test) nothing marks a read: ask Auth.
+    const { data: { user }, error } = await supabase.auth.getUser();
+    return { user, error };
+  }
   const mayReuse = check === "reuse-on-read" && request.get(READ_ONLY_REQUEST_HEADER) === "1";
   const earlier = requestAnswers.get(request);
   if (earlier) {
@@ -45,6 +51,15 @@ export async function checkSessionWithAuth(supabase: AuthClient, check: SessionC
   return { user, error };
 }
 
+async function currentRequest() {
+  try {
+    return await headers();
+  } catch (error) {
+    unstable_rethrow(error);
+    return null;
+  }
+}
+
 async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<RequestAnswer> {
   const session = await verifiedSession(supabase);
   const kept = session && remembered.get(session.key);
@@ -54,8 +69,7 @@ async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<Requ
   }
 
   const askedAt = Date.now();
-  const { data, error } = await supabase.auth.getUser();
-  const user = data?.user ?? null;
+  const { data: { user }, error } = await supabase.auth.getUser();
   if (session) {
     remembered.delete(session.key);
     if (user && !error && user.id === session.userId) remember(session.key, user, askedAt);
@@ -85,12 +99,7 @@ function signedWithPublishedKey(token: string) {
 }
 
 function remember(key: string, user: User, askedAt: number) {
-  if (remembered.size >= MAX_REMEMBERED_SESSIONS) {
-    for (const [oldKey, entry] of remembered) {
-      if (Date.now() - entry.askedAt >= SESSION_CHECK_TTL_MS) remembered.delete(oldKey);
-    }
-  }
-  // Still full of live entries: drop the oldest one (a Map iterates in insertion order).
+  // A Map iterates in insertion order, the order Auth was asked: the first entry is the oldest.
   if (remembered.size >= MAX_REMEMBERED_SESSIONS) remembered.delete(remembered.keys().next().value!);
   remembered.set(key, { user, askedAt });
 }

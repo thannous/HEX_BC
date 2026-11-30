@@ -361,6 +361,7 @@ function createApplySupabaseMock(options?: {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {
@@ -668,6 +669,7 @@ function createGenerateStructureSupabaseMock(options?: {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {

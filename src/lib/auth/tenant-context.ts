@@ -68,8 +68,8 @@ async function loadAuthenticatedUser(cookieMode?: "route", check: SessionCheck =
   const scoped = scopedSupabaseReadClient();
   if (scoped) {
     // A background read outside any request asks Auth on every read, as before.
-    const { data, error } = await scoped.auth.getUser();
-    return { supabase: scoped, user: data?.user ?? null, error };
+    const { data: { user }, error } = await scoped.auth.getUser();
+    return { supabase: scoped, user, error };
   }
   const supabase = cookieMode
     ? await createSupabaseServerClient(cookieMode)

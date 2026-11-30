@@ -18,6 +18,7 @@ export default defineConfig({
     maxWorkers: 2,
     include: [
       "src/lib/auth/tenant-context.test.ts",
+      "src/lib/auth/session-check.test.ts",
       "src/lib/supabase/service-role.test.ts",
       "src/test/required-environment.test.ts",
     ],
@@ -25,6 +26,7 @@ export default defineConfig({
       provider: "v8",
       include: [
         "src/lib/auth/tenant-context.ts",
+        "src/lib/auth/session-check.ts",
         "src/lib/supabase/service-role.ts",
         "src/test/required-environment.ts",
       ],
@@ -32,6 +34,12 @@ export default defineConfig({
       reportsDirectory: "coverage/critical",
       thresholds: {
         "src/lib/auth/tenant-context.ts": {
+          statements: 100,
+          branches: 100,
+          functions: 100,
+          lines: 100,
+        },
+        "src/lib/auth/session-check.ts": {
           statements: 100,
           branches: 100,
           functions: 100,
