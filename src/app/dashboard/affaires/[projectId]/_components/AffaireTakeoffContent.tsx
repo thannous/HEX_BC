@@ -20,6 +20,7 @@ import { buildTakeoffLaunchContext } from "@/lib/takeoff/launch-context";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
+import { withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
 import { notFoundOrRethrow } from "../_lib/not-found";
 
 type Props = {
@@ -86,9 +87,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffZoneHref = `${affairePath}?view=overview`;
-  const overviewAddress = new URLSearchParams(search);
-  overviewAddress.delete("metreDetails");
-  const detailsAddress = new URLSearchParams(overviewAddress);
+  const overviewAddress = withoutTakeoffLinkNotice(search);
+  for (const key of ["metreDetails", "request", "job", "offset"]) overviewAddress.delete(key);
+  const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
   const parameters = launchRequestsActive ? (
     <Link href={`${takeoffZoneHref}${viewerRole === "director" ? "" : "&metreOptions=1"}#metre`}

@@ -350,13 +350,16 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       ) : null}
     </nav>
   ) : null;
+  const overviewControls = overviewOnly && linked ? (
+    <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>
+      Voir toutes les lectures
+    </button>
+  ) : historyControls;
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
       history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
-      pageControls={historyControls} {...overview} />
+      pageControls={overviewControls} {...overview} />
   ) : null;
-  if (overviewOnly) return overviewPanel;
-
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
   if (!current && olders.length === 0) {
@@ -379,6 +382,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     ) : null;
     return <>{overviewPanel}{notice}{afterOverview}</>;
   }
+
+  if (overviewOnly) return overviewPanel;
 
   const coverage = current ? describeTakeoffRequestActivityCoverage(current) : null;
   // The send stays open only while the freshest read that concerns it still lets this member send that plan: the freshest
