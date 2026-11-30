@@ -90,6 +90,7 @@ type FindSuggestibleLinesInput = {
   items: EstimateItemRow[];
   rules: SuggestionRuleRow[];
   suggestionLimit?: number;
+  unifiedKfo?: boolean;
   ranker?: SuggestionRanker<SuggestionRuleRow>;
 };
 
@@ -155,7 +156,8 @@ function formatPreviewDisplayValue(
 
 function buildPreviewChanges(
   suggestion: BulkSuggestion,
-  categoryById: Map<string, EstimateCategoryRow>
+  categoryById: Map<string, EstimateCategoryRow>,
+  unifiedKfo: boolean,
 ): BulkSuggestPreviewChange[] {
   return PREVIEW_FIELD_ORDER
     .map((field) => {
@@ -174,7 +176,7 @@ function buildPreviewChanges(
           field,
           diffEntry.proposedValue,
           categoryById
-        ),
+        ) + (unifiedKfo && field === "k_fo" ? " (manuel)" : ""),
       } satisfies BulkSuggestPreviewChange;
     })
     .filter((entry): entry is BulkSuggestPreviewChange => entry !== null);
@@ -216,6 +218,7 @@ export function buildBulkSuggestPreview(input: {
     items: input.items,
     rules: input.suggestionRules,
     suggestionLimit: input.limit,
+    unifiedKfo: unitCodeTarget,
     ranker: input.ranker,
   });
 
@@ -231,7 +234,7 @@ export function buildBulkSuggestPreview(input: {
       ruleName: suggestion.rule.name,
       score: suggestion.score,
       patch: target.patch,
-      changes: buildPreviewChanges({ ...suggestion, diff: target.diff }, categoryById),
+      changes: buildPreviewChanges({ ...suggestion, diff: target.diff }, categoryById, unitCodeTarget),
     }];
   });
 }
@@ -250,22 +253,32 @@ function isNeutralCategoryId(value: string | null | undefined) {
   return toNonEmptyString(value) === null;
 }
 
-function hasDefaultSupplyCoefficient(line: EstimateItemRow) {
+function hasDefaultSupplyCoefficient(line: EstimateItemRow, unifiedKfo?: boolean) {
+  if (unifiedKfo) return line.k_fo_manual === false;
   return line.k_fo_manual === false ||
     (line.k_fo_manual !== true && isNeutralCoefficient(line.k_fo));
 }
 
-function isLineNeutralForSuggestion(line: EstimateItemRow) {
+function isLineNeutralForSuggestion(line: EstimateItemRow, unifiedKfo?: boolean) {
   return (
     line.item_type === "line" &&
-    hasDefaultSupplyCoefficient(line) &&
+    (unifiedKfo || hasDefaultSupplyCoefficient(line)) &&
     isNeutralCoefficient(line.k_mo) &&
     isNeutralDescription(line.description) &&
     isNeutralCategoryId(line.category_id)
   );
 }
 
-function toRulePatch(rule: SuggestionRuleRow): SuggestionUpdatePayload {
+export function resolveSuggestedKfo(
+  rule: Pick<SuggestionRuleRow, "k_fo" | "apply_kfo_manually">,
+  unifiedKfo: boolean,
+  automaticLine = true,
+): number | null {
+  if (unifiedKfo && (!rule.apply_kfo_manually || !automaticLine)) return null;
+  return typeof rule.k_fo === "number" && Number.isFinite(rule.k_fo) ? rule.k_fo : null;
+}
+
+function toRulePatch(rule: SuggestionRuleRow, unifiedKfo?: boolean): SuggestionUpdatePayload {
   const patch: SuggestionUpdatePayload = {};
 
   const unit = toNonEmptyString(rule.unit);
@@ -278,8 +291,9 @@ function toRulePatch(rule: SuggestionRuleRow): SuggestionUpdatePayload {
     patch.category_id = categoryId;
   }
 
-  if (typeof rule.k_fo === "number" && Number.isFinite(rule.k_fo)) {
-    patch.k_fo = rule.k_fo;
+  const kfo = resolveSuggestedKfo(rule, Boolean(unifiedKfo));
+  if (kfo !== null) {
+    patch.k_fo = kfo;
   }
 
   if (typeof rule.k_mo === "number" && Number.isFinite(rule.k_mo)) {
@@ -304,15 +318,16 @@ function toTargetValues(line: EstimateItemRow): SuggestionTargetValues {
 
 function buildApplicablePatchForLine(
   line: EstimateItemRow,
-  suggestedPatch: SuggestionUpdatePayload
+  suggestedPatch: SuggestionUpdatePayload,
+  unifiedKfo?: boolean,
 ) {
   const patch: SuggestionUpdatePayload = {};
 
-  if ("description" in suggestedPatch && isNeutralDescription(line.description)) {
+  if ("description" in suggestedPatch && isNeutralDescription(line.description) && !(unifiedKfo && line.unit_code)) {
     patch.description = toNonEmptyString(suggestedPatch.description ?? null);
   }
 
-  if ("k_fo" in suggestedPatch && hasDefaultSupplyCoefficient(line)) {
+  if ("k_fo" in suggestedPatch && hasDefaultSupplyCoefficient(line, unifiedKfo)) {
     const value = suggestedPatch.k_fo;
     if (typeof value === "number" && Number.isFinite(value)) {
       patch.k_fo = value;
@@ -353,10 +368,11 @@ function applyPatchToValues(
 
 function buildDiff(
   current: SuggestionTargetValues,
-  proposed: SuggestionTargetValues
+  proposed: SuggestionTargetValues,
+  applyManualKfo: boolean,
 ): BulkSuggestionDiffEntry[] {
   return SUGGESTION_FIELDS.reduce<BulkSuggestionDiffEntry[]>((acc, field) => {
-    if (current[field] === proposed[field]) {
+    if (current[field] === proposed[field] && !(applyManualKfo && field === "k_fo")) {
       return acc;
     }
 
@@ -371,24 +387,25 @@ function buildDiff(
 
 /** Keep the bulk eligibility filter before ranking: a rule with no patch
  * must never take one of the five slots away from an applicable rule. */
-export function createBulkSuggestionRanker(rules: SuggestionRuleRow[]) {
-  return createSuggestionRanker(rules.filter((rule) => hasPatchValue(toRulePatch(rule))));
+export function createBulkSuggestionRanker(rules: SuggestionRuleRow[], unifiedKfo?: boolean) {
+  return createSuggestionRanker(rules.filter((rule) => hasPatchValue(toRulePatch(rule, unifiedKfo))));
 }
 
 export function findSuggestibleLines(input: FindSuggestibleLinesInput): SuggestibleLine[] {
-  const rank = input.ranker ?? createBulkSuggestionRanker(input.rules);
+  const rank = input.ranker ?? createBulkSuggestionRanker(input.rules, input.unifiedKfo);
 
   const suggestionLimit = input.suggestionLimit ?? 5;
 
   return input.items.reduce<SuggestibleLine[]>((acc, item) => {
-    if (!isLineNeutralForSuggestion(item)) {
+    if (!isLineNeutralForSuggestion(item, input.unifiedKfo)) {
       return acc;
     }
 
-    const rankedSuggestions = rank(item.title, suggestionLimit).filter((entry) => {
-      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule));
-      return hasPatchValue(patch);
-    });
+    const current = toTargetValues(item);
+    const rankedSuggestions = rank(item.title, input.rules.length).filter((entry) => {
+      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo), input.unifiedKfo);
+      return hasPatchValue(patch) && buildDiff(current, applyPatchToValues(current, patch), Boolean(input.unifiedKfo && "k_fo" in patch)).length > 0;
+    }).slice(0, suggestionLimit);
 
     if (rankedSuggestions.length === 0) {
       return acc;
@@ -419,14 +436,14 @@ export function computeBulkSuggestions(
       return acc;
     }
 
-    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule));
+    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule, input.unifiedKfo), input.unifiedKfo);
     if (!hasPatchValue(updates)) {
       return acc;
     }
 
     const current = toTargetValues(entry.line);
     const proposed = applyPatchToValues(current, updates);
-    const diff = buildDiff(current, proposed);
+    const diff = buildDiff(current, proposed, Boolean(input.unifiedKfo && "k_fo" in updates));
 
     if (diff.length === 0) {
       return acc;

@@ -370,6 +370,7 @@ export async function createSuggestionRule(
       unit: toNonEmptyString(input.unit),
       category_id: categoryId,
       k_fo: input.k_fo ?? null,
+      apply_kfo_manually: input.apply_kfo_manually ?? false,
       k_mo: input.k_mo ?? null,
       labor_role_id: laborRoleId,
       position,
@@ -438,6 +439,7 @@ export async function updateSuggestionRule(
   if ("unit" in input) payload.unit = toNonEmptyString(input.unit);
   if ("category_id" in input) payload.category_id = input.category_id ?? null;
   if ("k_fo" in input) payload.k_fo = input.k_fo ?? null;
+  if ("apply_kfo_manually" in input) payload.apply_kfo_manually = input.apply_kfo_manually;
   if ("k_mo" in input) payload.k_mo = input.k_mo ?? null;
   if ("labor_role_id" in input) {
     payload.labor_role_id = input.labor_role_id ?? null;

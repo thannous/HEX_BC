@@ -117,6 +117,7 @@ export const estimateEditorCategorySchema = z.object({
 
 export const estimateEditorSupplyTypeSchema = z.object({
   ...rowIdentity, code: z.string(), name: z.string(), default_fo_provision: number,
+  transport_fo_coefficient: number.nullable().default(null),
   // TI-691: the purchasing preference, unread by the editor; absent from older payloads.
   preferred_supplier_id: uuid.nullable().default(null),
 }).passthrough() satisfies z.ZodType<Database["public"]["Tables"]["supply_types"]["Row"]>;
@@ -133,7 +134,7 @@ export const estimateEditorMarginTierSchema = z.object({
 export const estimateEditorSuggestionRuleSchema = z.object({
   ...rowIdentity, user_id: uuid, name: z.string(), match_type: z.literal("keyword"), match_value: z.string(),
   unit: z.string().nullable(), category_id: uuid.nullable(), labor_role_id: uuid.nullable(),
-  k_fo: number.nullable(), k_mo: number.nullable(), position: integer,
+  k_fo: number.nullable(), apply_kfo_manually: z.boolean().default(false), k_mo: number.nullable(), position: integer,
   is_active: z.boolean(), usage_count: integer, last_used_at: timestamp.nullable(),
 }).passthrough() satisfies z.ZodType<Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"]>;
 

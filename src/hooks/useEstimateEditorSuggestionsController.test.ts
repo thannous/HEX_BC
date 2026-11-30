@@ -153,6 +153,7 @@ function createRule(
     unit: "u",
     category_id: null,
     k_fo: 1.2,
+    apply_kfo_manually: false,
     k_mo: null,
     labor_role_id: null,
     usage_count: 0,

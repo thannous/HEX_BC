@@ -104,6 +104,7 @@ function createRule(
     unit: input.unit ?? null,
     category_id: input.category_id ?? null,
     k_fo: input.k_fo ?? null,
+    apply_kfo_manually: input.apply_kfo_manually ?? false,
     k_mo: input.k_mo ?? null,
     labor_role_id: input.labor_role_id ?? null,
     usage_count: input.usage_count ?? 0,
@@ -237,4 +238,39 @@ it("offers a rule for an automatic K FO and preserves a manual neutral coefficie
   const preview = buildBulkSuggestPreview({ items, suggestionRules: rules, categories: [] });
   expect(preview).toHaveLength(1);
   expect(preview[0].patch).toMatchObject({ k_fo: 1.2 });
+});
+
+
+it("chooses an applicable v3 rule without changing the existing unit or an unknown K FO", () => {
+  const item = createLine({ id: "legacy", title: "Tube cuivre", unit_code: "ml", k_fo_manual: null, k_fo: 1.13 });
+  const unitOnly = Array.from({ length: 6 }, (_, index) => createRule({
+    id: `unit-${index}`, name: `Unité ${index}`, match_value: "tube cuivre", unit: "u", k_fo: 1.04, position: index,
+  }));
+  const category = createRule({ id: "category", match_value: "tube", category_id: "supply", position: 99 });
+  const preview = buildBulkSuggestPreview({ items: [item], suggestionRules: [...unitOnly, category], categories: [], unitTarget: "unit_code" });
+  expect(preview.map(({ itemId, patch }) => ({ itemId, patch }))).toEqual([
+    { itemId: "legacy", patch: { category_id: "supply" } },
+  ]);
+});
+
+it("offers an explicit K FO override at the current automatic value", () => {
+  const item = createLine({ id: "automatic", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 });
+  const rule = createRule({ id: "tube", match_value: "tube", k_fo: 1.13, apply_kfo_manually: true });
+  const preview = buildBulkSuggestPreview({ items: [item], suggestionRules: [rule], categories: [], unitTarget: "unit_code" });
+  expect(preview[0]?.patch).toEqual({ k_fo: 1.13 });
+  expect(preview[0]?.changes).toEqual([{ field: "k_fo", label: "K FO", currentDisplay: "1.13", proposedDisplay: "1.13 (manuel)" }]);
+});
+
+it("preserves old K FO values until a rule explicitly overrides an automatic v3 line", () => {
+  const items = [
+    createLine({ id: "auto", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 }),
+    createLine({ id: "manual", title: "Tube cuivre", k_fo_manual: true, k_fo: 1 }),
+    createLine({ id: "unknown", title: "Tube cuivre", k_fo_manual: null, k_fo: 1 }),
+  ];
+  const legacy = createRule({ id: "tube", match_value: "tube", k_fo: 1.03 });
+  const preview = (rule: typeof legacy) => buildBulkSuggestPreview({ items, suggestionRules: [rule], categories: [], unitTarget: "unit_code" });
+  expect(preview(legacy)).toEqual([]);
+  expect(preview({ ...legacy, apply_kfo_manually: true })).toEqual([
+    expect.objectContaining({ itemId: "auto", patch: expect.objectContaining({ k_fo: 1.03 }) }),
+  ]);
 });

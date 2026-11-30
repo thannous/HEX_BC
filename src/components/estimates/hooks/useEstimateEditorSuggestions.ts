@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { type SuggestionPreview } from "@/components/estimates/components/EstimateSuggestionRow";
+import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { type SuggestionLearningState } from "@/lib/estimates/editor-table-types";
 import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
 import { sendEstimateSuggestionRuleFeedback } from "@/lib/estimates/reference-data-client";
@@ -121,6 +122,7 @@ export function useEstimateEditorSuggestions({
     Record<string, string>
   >({});
 
+  const isV3Grid = useEstimateV3Grid() !== null;
   const isSuggestionLearningEnabled = learningState?.enabled === true;
   const learningByRuleId = useMemo(
     () => (isSuggestionLearningEnabled ? learningState.by_rule_id : {}),
@@ -150,7 +152,7 @@ export function useEstimateEditorSuggestions({
         if (overrides.category_id !== undefined) {
           enrichedRule.category_id = overrides.category_id;
         }
-        if (overrides.k_fo !== undefined) {
+        if (!isV3Grid && overrides.k_fo !== undefined) {
           enrichedRule.k_fo = overrides.k_fo;
         }
         if (overrides.k_mo !== undefined) {
@@ -174,6 +176,7 @@ export function useEstimateEditorSuggestions({
       return enrichedRule;
     });
   }, [
+    isV3Grid,
     lastUsedAtOverrideByRuleId,
     learningByRuleId,
     orderedRules,
@@ -182,9 +185,8 @@ export function useEstimateEditorSuggestions({
 
   // Sous-lot 2.6b (A15, revue) : sur une v3, une règle ne remplace pas une unité choisie ; elle ne la propose donc pas,
   // et une suggestion réduite à rien n'est pas affichée (comme en lot, bulk-suggest.ts).
-  const v3Grid = useEstimateV3Grid();
   const buildSuggestionParts = useCallback(
-    (rule: SuggestionRule, keepsChosenUnit = false) => {
+    (rule: SuggestionRule, item: EstimateItem) => {
       const parts: string[] = [];
       if (rule.category_id) {
         const category = categoryById.get(rule.category_id);
@@ -195,8 +197,9 @@ export function useEstimateEditorSuggestions({
         const supplyType = supplyTypeById.get(supplyTypeId);
         parts.push(`Materiau: ${supplyType?.name ?? "Type inconnu"}`);
       }
-      if (rule.unit && !keepsChosenUnit) parts.push(`Unité: ${rule.unit}`);
-      if (rule.k_fo !== null) parts.push(`K FO: ${rule.k_fo}`);
+      if (rule.unit && !(isV3Grid && item.unit_code)) parts.push(`Unité: ${rule.unit}`);
+      const kfo = resolveSuggestedKfo(rule, isV3Grid, item.k_fo_manual === false);
+      if (kfo !== null) parts.push(`K FO: ${kfo}`);
       if (rule.k_mo !== null) parts.push(`K MO: ${rule.k_mo}`);
       if (rule.labor_role_id) {
         const role = roleById.get(rule.labor_role_id);
@@ -204,7 +207,7 @@ export function useEstimateEditorSuggestions({
       }
       return parts;
     },
-    [categoryById, roleById, supplyTypeById]
+    [categoryById, isV3Grid, roleById, supplyTypeById]
   );
 
   const rankSuggestions = useMemo(() => createSuggestionRanker(scoringRules), [scoringRules]);
@@ -217,14 +220,14 @@ export function useEstimateEditorSuggestions({
       if (!visibleLineIds.has(item.id)) return;
 
       const dismissedRuleIds = dismissedSuggestionsByItemId[item.id] ?? {};
-      const rankedSuggestions = rankSuggestions(item.title, SUGGESTION_SCORE_MAX);
+      const rankedSuggestions = rankSuggestions(item.title, scoringRules.length);
 
       const visibleSuggestions = rankedSuggestions
         .filter((suggestion) => !dismissedRuleIds[suggestion.rule.id])
         .map((suggestion) => {
           const rule = suggestion.rule as SuggestionRule & Record<string, unknown>;
           const learningBoost = toSuggestionLearningBoost(rule);
-          const parts = buildSuggestionParts(rule, Boolean(v3Grid && item.unit_code));
+          const parts = buildSuggestionParts(rule, item);
           return {
             rule,
             score: suggestion.score,
@@ -236,7 +239,8 @@ export function useEstimateEditorSuggestions({
             parts,
           } satisfies SuggestionPreview;
         })
-        .filter((suggestion) => suggestion.parts.length > 0);
+        .filter((suggestion) => suggestion.parts.length > 0)
+        .slice(0, SUGGESTION_SCORE_MAX);
 
       if (visibleSuggestions.length > 0) {
         map.set(item.id, visibleSuggestions);
@@ -250,7 +254,7 @@ export function useEstimateEditorSuggestions({
     isReadOnly,
     items,
     rankSuggestions,
-    v3Grid,
+    scoringRules.length,
     visibleLineIds,
   ]);
 

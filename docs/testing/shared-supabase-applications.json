@@ -1231,6 +1231,22 @@
         "All five keys are validated and retain their original names and delete actions. The three order child references cascade on delete. The two product provenance references set only the source field to null. The unique order-item index on (id, tenant_id) is valid and ready.",
         "The row counts matched before and after across products, orders, order items, attached quotes, sends and material allocations. Supabase reported ACTIVE_HEALTHY after application. The same 167 security advisor findings were present before and after, with matching details after excluding observation timestamps."
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Atomic catalogue workbook import (TI-737, TI-538) · 30 November 2026",
+      "migrations": [
+        "20261130174811_atomic_product_price_template"
+      ],
+      "checks": [
+        "The SQL on origin/main matched the reviewed file merged as d2f67d7e3dc3bae92a96f20576efc116f6d22dd3 in PR https://github.com/thannous/HEX_BC/pull/769.",
+        "The migration creates a security-invoker RPC guarded by active-company membership and catalogue write permissions. Applying the file does not write catalogue rows.",
+        "Before application the shared project was ACTIVE_HEALTHY. The 478-entry history ended at 20261130175729, whose stored SQL matched 20261130171723_purchase_order_related_company_foreign_keys. The new RPC was absent, its five function dependencies were present and all four catalogue tables had RLS enabled.",
+        "One apply_migration call used the exact file SQL. Supabase recorded remote version 20261130212038. Its single stored statement is 7334 bytes with SHA-256 2962518a6afa5792f189519255018998c97db5754d43fda25984702d103bc654, matching the file and manifest.",
+        "The history grew from 478 to 479 entries. The original 478 entries retain SHA-256 a2517d1321c923152b24f6c537225f104ec71b9940b369554d9aee9f02063277.",
+        "apply_product_price_template(jsonb,jsonb,uuid,integer,jsonb) returns JSONB. Its stored body matches the file, the owner is postgres, security is invoker and search_path is empty. EXECUTE is available to authenticated and service_role and absent for anon and PUBLIC. All four catalogue tables retain RLS.",
+        "The shared project reported ACTIVE_HEALTHY after application. Security advisors reported the same 167 findings, including 42 rls_enabled_no_policy, 124 authenticated_security_definer_function_executable and one auth_leaked_password_protection. Finding details matched after excluding observation timestamps."
+      ]
     }
   ]
 }

@@ -557,6 +557,15 @@ export async function loadItemLines(access: AffaireAccess, input: { scope: ItemT
   return { lines: buildItemLines(await tableRows(access, rows, input.scope), { plans, scope: input.scope }), plans, list };
 }
 
+/** A page of named postes on a proven plan, using the table's review rights and line facts. */
+export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: string, itemIds: readonly string[]) {
+  const [page, canReview] = await Promise.all([
+    loadItemLines(access, { scope: { kind: "plan", planKey }, itemIds, withPlans: true }),
+    reviewerRight(access),
+  ]);
+  return { ...page, canReview, names: await memberNames(access.context.supabase as unknown as Client, page.lines) };
+}
+
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
   sectionFacet = false, options?: { includeDpgfReference?: boolean }): Promise<ItemTableResponse> {

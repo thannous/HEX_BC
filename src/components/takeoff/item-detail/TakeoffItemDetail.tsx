@@ -6,7 +6,7 @@ import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeAct
 import { MeasureRetention } from "./MeasureRetention";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowLeft, ListTree } from "lucide-react";
 
 import { RevisionPanel } from "@/components/takeoff/contribution-revision/RevisionPanel";
@@ -47,8 +47,9 @@ import {
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyGesture } from "@/lib/takeoff/item-detail-keys";
-import { itemDetailGestureRefusalLabel, itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
-import { ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DETAIL_OUTCOME_LABELS, formatItemDetailDate, itemDetailGestureRefusalLabel, itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
+import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
 /**
  * The detail of an item on its plan (lot 5, second depth of the review): in the same review space as the table, the
@@ -86,6 +87,9 @@ type Props = {
   onGesture?: (request: ItemDetailGestureRequest) => void;
   /** Called once the address was replaced in place, for a parent that does not follow the router's search parameters. */
   onAddressChange?: (href: string) => void;
+  analysis?: AnalysisReview;
+  hrefForAddress?: (address: ItemDetailAddress) => string;
+  reviewAction?: ReactNode;
   /**
    * A read of the affaire refused (the table's, a plan's resolution, the journal): the page withdraws the detail, as the
    * table withdraws itself. Returns whether it was a refusal.
@@ -138,16 +142,20 @@ const neverRefused = () => false;
 const DETAIL_SCREEN = "detail";
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown }: Props) {
+  refresh = null, onShown, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction }: Props) {
   const version = refresh?.version ?? 0;
-  const queue = useMemo(() => new ItemDetailQueue(), []);
+  const queue = useMemo(() => {
+    const initial = new ItemDetailQueue();
+    if (analysis) initial.add(analysis.initial);
+    return initial;
+  }, [analysis]);
   const [revision, setRevision] = useState(0);
-  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [load, setLoad] = useState<Load>({ state: analysis ? "ready" : "loading" });
   const [outside, setOutside] = useState<Outside | null>(null);
   /** The table's page read with the item asked: the queue shown beside an item outside the filter. */
-  const [anchor, setAnchor] = useState<number | null>(null);
+  const [anchor, setAnchor] = useState<number | null>(analysis?.initial.page.offset ?? null);
   const [notice, setNotice] = useState("");
-  const [panels, setPanels] = useState({ queue: false, evidence: false });
+  const [panels, setPanels] = useState({ queue: Boolean(analysis), evidence: Boolean(analysis) });
   const [focusEvidence, setFocusEvidence] = useState(false);
   const [documentState, setDocumentState] = useState<ItemDetailDocumentState>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -155,7 +163,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   /** Changes with each navigation the member asks for: a move still waiting for a page does not act after another. */
   const navigation = useRef(0);
   /** The member's right to decide, as the latest read of the table answered it (a page, an item read alone or again). */
-  const [rights, setRights] = useState<boolean | null>(null);
+  const [rights, setRights] = useState<boolean | null>(analysis?.initial.canReview ?? null);
 
   // The queue: the table's page that holds the item, as the table filtered it; an item outside the filter (a link of the
   // radar) is read alone and shown beside it. Read once per item not yet in the queue.
@@ -211,6 +219,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const storedLine = unconfirmed[itemId] ? null : itemId in fresh ? fresh[itemId]?.line ?? null : read;
   const context = found?.page ?? (anchor !== null ? queue.page(anchor) : null);
   const canReview = rights ?? false;
+  const storedEvidence = fresh[itemId]?.evidence?.[itemId] ?? context?.evidence?.[itemId] ?? null;
   const plans = fresh[itemId]?.plans ?? (outside?.line.itemId === itemId ? outside.plans : context?.plans);
   const line = useMemo(() => storedLine && canReview && storedLine.coverage.answered === 0 && plans
     ? { ...storedLine, remeasurePlans: plans.map(({ key }) => key) } : storedLine, [storedLine, canReview, plans]);
@@ -330,22 +339,26 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const decisionMessage = decisionDisagrees ? "La décision sur cette mesure a changé. Relecture du poste…"
     : decisionPending ? "Vérification de la décision sur cette mesure…" : "Impossible de vérifier la décision sur cette mesure.";
   const canRetain = canReview && !!review && (!review.reason || review.reason === "justification_required");
-  const opening = itemDetailOpeningPage({ requested: address.page, answer, pagesRead: view?.plan.pagesRead ?? [],
+  const historical = choice.kind === "reading" && !choice.current && view?.reading?.jobId === analysis?.jobId
+    && view?.document.kind === "attested" ? storedEvidence : null;
+  const earlierPages = historical ? [...historical.observations.map(({ page }) => page), ...historical.pages] : [];
+  const pagesRead = earlierPages.length ? earlierPages : view?.plan.pagesRead ?? [];
+  const opening = itemDetailOpeningPage({ requested: address.page, answer, pagesRead,
     pageCount: view?.plan.pageCount ?? null, observationId: choice.kind === "reading" ? choice.observationId : null });
-  const pagesOfInterest = itemDetailPagesOfInterest(answer, view?.plan.pagesRead ?? []);
+  const pagesOfInterest = itemDetailPagesOfInterest(answer, pagesRead);
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
   // member's, the router's or the page's).
-  const shownAddress = itemDetailHref(projectId, address, tableQuery);
+  const shownAddress = hrefForAddress(address);
   const latestAddress = useRef(shownAddress);
   latestAddress.current = shownAddress;
   const replaceAddress = useCallback((next: ItemDetailAddress) => {
-    const href = itemDetailHref(projectId, next, tableQuery);
+    const href = hrefForAddress(next);
     // A state of its own (not the router's): Next then follows the address (`useSearchParams`) without a navigation. A
     // move still waiting for a page is dropped once the member went back (`navigation`), so it never meets one under way.
     window.history.replaceState(null, "", href);
     onAddressChange?.(href);
-  }, [onAddressChange, projectId, tableQuery]);
+  }, [hrefForAddress, onAddressChange]);
   /** A view of the item shown: what the centre shows is named, so that the address parses and reopens it. */
   const go = useCallback((next: Partial<ItemDetailAddress>) => {
     navigation.current += 1;
@@ -353,9 +366,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [address, choice, replaceAddress]);
   const openItem = useCallback((nextItemId: string) => {
     navigation.current += 1;
-    replaceAddress({ itemId: nextItemId, planKey: null, jobId: null, page: null, source: null, answerId: null, observationId: null,
-      versionId: address.versionId });
-  }, [address.versionId, replaceAddress]);
+    replaceAddress({ itemId: nextItemId, planKey: analysis?.planKey ?? null, jobId: analysis?.jobId ?? null,
+      page: null, source: null, answerId: null, observationId: null, versionId: address.versionId });
+  }, [address.versionId, analysis, replaceAddress]);
 
   const move = useCallback(async (step: -1 | 1) => {
     const asked = navigation.current;
@@ -465,6 +478,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (load.state === "ready") list.current?.focus({ preventScroll: true });
   }, [load.state]);
 
+  useEffect(() => {
+    if (!analysis || document.activeElement !== list.current) return;
+    document.getElementById(`poste-detail-${itemId}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [analysis, itemId]);
+
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outside && outside.line.itemId === itemId && !found ? [outside.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
@@ -484,7 +502,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       : null), [earlierAnswer, earlierJob, reading]);
   const sentJob = reading?.sent ? reading.answer?.jobId : null;
   const viewer = viewerKey ?? String(readerIdentity(reader));
-  const revisionRead = useContributionRevisions(viewer, projectId, sentJob ? [{ jobId:sentJob, itemId }] : []);
+  const revisionRead = useContributionRevisions(viewer, projectId, sentJob && !analysis ? [{ jobId:sentJob, itemId }] : []);
   useEffect(() => {
     if (isRightRefusal(revisionRead.error)) onRefused(revisionRead.error);
   }, [revisionRead.error, onRefused]);
@@ -525,14 +543,24 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", unconfirmed[itemId] ? null : toolView);
 
   return (
-    <div className="flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle" data-testid="poste-detail">
-      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
+    <div className={cn("flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle",
+      analysis && "lg:h-[max(36rem,calc(100dvh-14rem))]")} data-testid="poste-detail">
+      <header className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5",
+        analysis && "gap-x-4 px-4 py-3")}>
         <Button size="xs" variant="outline" onClick={back}><ArrowLeft className="mr-1 size-4" />Revenir aux postes</Button>
-        <h1 className="flex min-w-0 items-center gap-2 truncate text-sm font-semibold text-foreground">
-          <ListTree aria-hidden="true" className="size-4 text-primary" />Détail du poste
-        </h1>
-        {position ? <span className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null}
-        <div className="ml-auto flex gap-1 lg:hidden">
+        <div className="min-w-0">
+          <h1 className={cn("flex items-center gap-2 text-sm font-semibold text-foreground", analysis && "text-lg")}>
+            {!analysis ? <ListTree aria-hidden="true" className="size-4 text-primary" /> : null}
+            {analysis ? "Revue du métré" : "Détail du poste"}
+          </h1>
+          {analysis ? <p className="text-xs text-muted-foreground">
+            {[view?.plan.name ?? analysis.planName, choice.kind === "reading" && choice.current ? choice.reading.location : null,
+              formatItemDetailDate(analysis.at)].filter(Boolean).join(" · ")}
+          </p> : null}
+        </div>
+        {!analysis && position ? <span className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null}
+        {analysis ? <div className="ml-auto">{reviewAction}</div> : null}
+        <div className={cn("flex gap-1 lg:hidden", !analysis && "ml-auto")}>
           <Button size="xs" variant="ghost" aria-expanded={panels.queue} onClick={() => setPanels((value) => ({ ...value, queue: !value.queue }))}>Postes</Button>
           <Button size="xs" variant="ghost" aria-expanded={panels.evidence} onClick={() => setPanels((value) => ({ ...value, evidence: !value.evidence }))}>Preuve</Button>
         </div>
@@ -554,28 +582,46 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       ) : (
         <div className="flex min-h-0 flex-1 max-lg:flex-col">
           <aside aria-label="Postes de la sélection" className={cn("flex w-72 shrink-0 flex-col border-r border-border bg-surface max-lg:w-full max-lg:border-b max-lg:border-r-0",
-            !panels.queue && "max-lg:hidden")}>
+            !panels.queue && "max-lg:hidden", analysis && "lg:w-56")}>
+            {analysis ? <div className="border-b border-border px-3 py-2">
+              <h2 className="text-sm font-semibold">Postes du plan</h2>
+              {position ? <p className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</p> : null}
+              {analysis.initial.withdrawnCount > 0 ? <p className="text-xs text-muted-foreground">
+                {analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste" : `${analysis.initial.withdrawnCount} postes retirés de la liste`}
+              </p> : null}
+            </div> : null}
             {load.state === "loading" ? (
               <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
             ) : null}
             <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
               aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2" aria-activedescendant={line ? `poste-detail-${line.itemId}` : undefined}
               className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-lg:max-h-64">
-              {shownLines.map((entry) => (
-                <li key={entry.itemId} id={`poste-detail-${entry.itemId}`} role="option" aria-selected={entry.itemId === itemId}
-                  className={cn("cursor-pointer px-3 py-2 text-xs", entry.itemId === itemId ? "bg-primary/10" : "hover:bg-surface-subtle")}
-                  onClick={() => { if (entry.itemId !== itemId) openItem(entry.itemId); list.current?.focus(); }}>
-                  <span className="block truncate text-sm font-medium text-foreground" title={entry.label}>{entry.label}</span>
-                  <span className="flex items-center justify-between gap-2 text-muted-foreground">
-                    <span>{ITEM_STATE_LABELS[entry.state]}{!found && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}</span>
-                    <span className="font-mono tabular-nums">{entry.observed ? formatItemQuantity(entry.observed.quantity, entry.observed.unit) : "—"}</span>
-                  </span>
-                </li>
-              ))}
+              {shownLines.map((entry) => {
+                const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
+                const historicalEntry = fresh[entry.itemId]?.evidence?.[entry.itemId] ?? context?.evidence?.[entry.itemId];
+                const quantity = earlier ? historicalEntry?.quantity && { quantity: historicalEntry.quantity.value, unit: historicalEntry.quantity.unit }
+                  : entry.observed;
+                const state = earlier ? (historicalEntry ? ITEM_DETAIL_OUTCOME_LABELS[historicalEntry.outcome] : "Lecture antérieure")
+                  : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : ITEM_STATE_LABELS[entry.state];
+                return (
+                  <li key={entry.itemId} id={`poste-detail-${entry.itemId}`} role="option" aria-selected={entry.itemId === itemId}
+                    onClick={() => { if (entry.itemId !== itemId) openItem(entry.itemId); list.current?.focus(); }}
+                    className={cn("cursor-pointer px-3 py-2 text-xs", entry.itemId === itemId ? "bg-primary/10" : "hover:bg-surface-subtle")}>
+                    <span className="block truncate text-sm font-medium text-foreground" title={entry.label}>{entry.label}</span>
+                    <span className="flex justify-between gap-2 text-muted-foreground">
+                      <span>{state}{!found && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}</span>
+                      <span className="shrink-0 tabular-nums">{quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : "—"}</span>
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
-            <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+            {analysis ? <div className="flex flex-wrap gap-2 border-t border-border p-2">
+              <Button variant="ghost" size="xs" disabled={!position || position.index === 0} onClick={() => void move(-1)}>Précédent</Button>
+              <Button variant="ghost" size="xs" disabled={!position || position.index + 1 >= position.total} onClick={() => void move(1)}>Suivant</Button>
+            </div> : <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
               ↑ ↓ poste · Entrée preuve · Échap tableau{canReview ? " · V accepter · E écarter · I inclure · F2 saisir" : ""}
-            </p>
+            </p>}
           </aside>
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
@@ -584,7 +630,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
                 tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />
-              {canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
+              {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
                 <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
                   plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
                   onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
@@ -592,18 +638,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   onOpenCurrent={() => setCurrentCopy({ original: originalKey, plan: view.plan.key, revision: (current?.revision ?? 0) + 1 })}
                   onRefused={measureRefused} onRefresh={() => { rereadItem(itemId); go({ planKey: view.plan.key, jobId: null, answerId: null, observationId: null, source: null }); }} />
               ) : null}
-              {sentJob && versions && versions.length>1 && <label className="flex flex-wrap items-center gap-2 px-3 text-sm">Devis à consulter ou corriger
+              {!analysis && sentJob && versions && versions.length>1 && <label className="flex flex-wrap items-center gap-2 px-3 text-sm">Devis à consulter ou corriger
                 <NativeSelect size="sm" wrapperClassName="w-auto" value={destination?.version_id??""} onChange={e=>go({versionId:e.target.value || null})}>
                   <option value="">Choisir un devis</option>{versions.map(v=><option key={v.version_id} value={v.version_id}>V{v.version_number} · {v.status==="draft"?"brouillon":"lecture seule"}</option>)}
                 </NativeSelect></label>}
-              {sentJob && revisionRead.error && <p role="alert">Impossible de lire les apports du devis. <button onClick={()=>void refreshRevision()}>Réessayer</button></p>}
-              {sentJob && versions?.length===0 && <p>La lecture a déjà été envoyée. Son historique ne permet pas d’isoler un apport à corriger.</p>}
-              {sentJob && destination && revisionItem && <RevisionPanel key={`${viewer}/${sentJob}/${destination.version_id}/${itemId}`}
+              {!analysis && sentJob && revisionRead.error && <p role="alert">Impossible de lire les apports du devis. <button onClick={()=>void refreshRevision()}>Réessayer</button></p>}
+              {!analysis && sentJob && versions?.length===0 && <p>La lecture a déjà été envoyée. Son historique ne permet pas d’isoler un apport à corriger.</p>}
+              {!analysis && sentJob && destination && revisionItem && <RevisionPanel key={`${viewer}/${sentJob}/${destination.version_id}/${itemId}`}
                 version={destination} measuredAnswer={reading?.answer?.outcome==="measured"} item={revisionItem} viewer={viewer} editable={revisionEditable} planId={reading!.planKey}
                 onRefused={onRefused} onItem={id=>go({itemId:id,page:null,answerId:null,observationId:null})}
                 refresh={async()=>{rereadItem(itemId);return (await refreshRevision())?.[sentJob]?.find(v=>v.version_id===destination.version_id);}}/>}
               <CountMarksPanel sent={!!sentJob} />
-              {earlierReading ? (
+              {!analysis && earlierReading ? (
                 <p className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface px-3 py-2 text-xs text-foreground-secondary"
                   data-testid="reperes-lecture-ancienne">
                   {earlierAnswer && address.receipt?.jobId === earlierJob ? "Propositions de la comparaison sur sa propre copie du plan, en lecture seule. Vos corrections restent sur la lecture actuelle."
@@ -619,7 +665,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </CountMarksScope>
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
           <div data-testid="poste-detail-evidence-panel" data-narrow-collapsed={String(!panels.evidence)} onKeyDown={onEvidenceKey}
-            className={cn("w-[24rem] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t", !panels.evidence && "max-lg:hidden")}>
+            className={cn("w-[24rem] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t",
+              !panels.evidence && "max-lg:hidden", analysis && "lg:flex lg:min-h-0 lg:w-72")}>
             {line ? (
               <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                 entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
@@ -641,6 +688,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     ? <p role="status">{decisionMessage}</p>
                     : <><p role="alert">{decisionMessage}</p>
                       <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
+                analysisReview={analysis ? { evidence: historical, detailsHref: itemDetailHref(projectId, address, tableQuery) } : undefined}
                 documentState={documentState} names={names} planNames={planNames} outsideFilter={!found && outside !== null}
                 historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
                 proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
@@ -654,6 +702,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </div>
         </div>
       )}
+      {analysis ? <details className="shrink-0 border-t border-border bg-surface px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-medium">Cadre de cette analyse</summary>
+        <p className="mt-2 text-muted-foreground">
+          {["Lecture par poste", analysis.method, analysis.listSource,
+            analysis.listRevision === null ? null : `Liste des postes · révision ${analysis.listRevision}`].filter(Boolean).join(" · ")}
+        </p>
+      </details> : null}
     </div>
   );
 }

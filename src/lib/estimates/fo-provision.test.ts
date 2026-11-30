@@ -150,8 +150,8 @@ it("removes the transport share from the standard bases when the price includes 
   const included = { selection_id: "53400000-0000-4000-8000-000000000001", kind: "reference", source_id: TUBE, transport_mode: "included" };
   const excluded = { ...included, transport_mode: "excluded" };
   const map = new Map([
-    [TUBE, { value: 1.13, transportSensitive: true, unified: true, tube: true }],
-    [RACCORD, { value: 1.02, transportSensitive: false, unified: true, tube: false }],
+    [TUBE, { value: 1.13, transportSensitive: true, unified: true, transportIncluded: 1.10 }],
+    [RACCORD, { value: 1.02, transportSensitive: false, unified: true, transportIncluded: 1 }],
   ]);
   expect([unifiedKfoValue(TUBE, map, included), unifiedKfoValue(RACCORD, map, included)]).toEqual([1.1, 1]);
   expect([unifiedKfoValue(TUBE, map, excluded), unifiedKfoValue(RACCORD, map, excluded)]).toEqual([1.13, 1.02]);
@@ -161,12 +161,12 @@ it("removes the transport share from the standard bases when the price includes 
 
 it("keeps custom and personal unified coefficients authoritative for included transport", () => {
   const included = { selection_id: "53400000-0000-4000-8000-000000000001", kind: "reference", source_id: TUBE, transport_mode: "included" };
-  const map = new Map([[TUBE, { value: 1.0735, transportSensitive: true, unified: true, tube: true }]]);
+  const map = new Map([[TUBE, { value: 1.0735, transportSensitive: true, unified: true, transportIncluded: undefined }]]);
   expect(unifiedKfoValue(TUBE, map, included)).toBe(1.0735);
   expect(unifiedKfoValue(null, map, included)).toBe(1.02);
-  map.set(TUBE, { value: 0.95, transportSensitive: true, unified: true, tube: true });
+  map.set(TUBE, { value: 0.95, transportSensitive: true, unified: true, transportIncluded: undefined });
   expect(unifiedKfoValue(TUBE, map, included)).toBe(0.95);
-  expect(unifiedKfoValue(TUBE, new Map([[TUBE, { value: 1.13, transportSensitive: true, unified: true, tube: true, user: 0 }]]), included)).toBe(0);
+  expect(unifiedKfoValue(TUBE, new Map([[TUBE, { value: 1.13, transportSensitive: true, unified: true, transportIncluded: 1.10, user: 0 }]]), included)).toBe(0);
 });
 
 it("reconciles an automatic K FO from a compact neutral-provision receipt", () => {

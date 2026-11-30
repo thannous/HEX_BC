@@ -47,6 +47,7 @@ import { useConfirm } from "@/components/feedback/confirm-provider";
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
+import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { ESTIMATE_V3_LINE_TO_SECTION_NOTICE, ESTIMATE_V3_SECTION_TO_LINE_NOTICE, resolveEstimateArticleSheetUnit, resolveEstimateRuleUnitPatch, resolveEstimateV3ArticleAssociation, resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
 import { useEstimateV3Grid, useEstimateV3UnitDrafts } from "@/components/estimates/v3/V3LineCells";
 import { EstimateEditorProvider } from "@/components/estimates/context/EstimateEditorContext";
@@ -1735,8 +1736,9 @@ export function EstimateEditorTable({
           }
         }
       }
-      if (suggestion.rule.k_fo !== null) {
-        patch.k_fo = suggestion.rule.k_fo;
+      const kfo = resolveSuggestedKfo(suggestion.rule, Boolean(v3Grid), item.k_fo_manual === false);
+      if (kfo !== null) {
+        patch.k_fo = kfo;
         if (v3Grid) patch.k_fo_manual = true;
       }
       if (suggestion.rule.k_mo !== null) patch.k_mo = suggestion.rule.k_mo;
