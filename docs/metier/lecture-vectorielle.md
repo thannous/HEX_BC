@@ -877,7 +877,8 @@ exemplaires de légende sont exclus des quantités. Deux familles compatibles
 avec un même symbole sont signalées comme ambiguës pour validation. Le motif
 `interacting_fill_contours` indique que des contours d’une même opération de
 remplissage se recouvrent ou partagent un côté et que la silhouette d’origine
-ne peut pas être confirmée.
+ne peut pas être confirmée. Pour un contour qui se croise, la règle de
+remplissage fait partie de la forme comparée.
 
 La méthode s'essaie sur la vanne d'arrêt, le compteur, le circulateur, le
 siphon de sol, le tampon de visite et le regard de visite. Elle conserve

@@ -21,6 +21,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   const visible = page.groups.map(
     (g) => (g.fill || !isNearWhite(g.color)) && !page.layers.some((l) => l.id === g.layer && !l.visible),
   );
+  const paint = page.groups.map((group) => group.fill ? group.fillRule ?? "fill" : "stroke");
   const negative = page.groups.map((group) => Boolean(group.fill && (group.knockout || isNearWhite(group.color))));
   const bounds = new Float64Array(paths.length * 4);
   const centers = new Float64Array(paths.length * 2);
@@ -123,7 +124,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       y0 = points[2 * ref + 1];
     const shapes = [anchor, ...seed.filter((i) => i !== anchor)].map((id) => ({
       closed: paths[id].closed,
-      filled: page.groups[paths[id].group].fill === true,
+      paint: paint[paths[id].group],
       negative: negative[paths[id].group],
       n: vertices[id],
       cx: centers[2 * id] - x0,
@@ -167,7 +168,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     function fits(k: number, id: number, t: Pose) {
       const s = shapes[k];
       const { group, closed } = paths[id];
-      if (s.closed !== closed || s.filled !== (page.groups[group].fill === true) || s.negative !== negative[group]) return false;
+      if (s.closed !== closed || s.paint !== paint[group] || s.negative !== negative[group]) return false;
       for (let j = 0; j < (s.closed ? s.n : 1); j++) {
         if (aligned(k, id, t, j, 1) || aligned(k, id, t, s.n - 1 - j, -1)) return true;
       }
@@ -207,7 +208,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
     paths.forEach((p, id) => {
       if (vertices[id] !== first.n || p.closed !== first.closed
-        || first.filled !== (page.groups[p.group].fill === true) || first.negative !== negative[p.group]) return;
+        || first.paint !== paint[p.group] || first.negative !== negative[p.group]) return;
       for (let j = 0; j < (first.closed ? first.n : 1); j++)
         for (const step of [1, -1]) {
           const start = step === 1 ? j : first.n - 1 - j;

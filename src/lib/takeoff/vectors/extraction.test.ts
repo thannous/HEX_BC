@@ -918,6 +918,22 @@ it("keeps a single visible outline when a compound fill cancels but still stroke
   expect(strokes).toHaveLength(3);
 });
 
+it("distinguishes the fill rule at self-intersections and keeps ordinary outline matches", SPAWN, async () => {
+  const star = "0 6 m 3.5 -4.8 l -5.7 1.8 l 5.7 1.8 l -3.5 -4.8 l h";
+  const page = await extractVectorPage(rawPdf([
+    `q 1 0 0 1 20 168 cm ${star} f Q`,
+    "56 166 8 8 re f",
+    `q 1 0 0 1 80 110 cm ${star} f* Q`,
+    `q 1 0 0 1 120 110 cm ${star} B Q`,
+    "146 106 8 8 re f*",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: {
+    regard: [12, 24, 28, 40], "tampon-visite": [54, 25, 66, 36],
+  } });
+  expect(result.counts).toEqual({ regard: 1, "tampon-visite": 1 });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([120, 150]);
+});
+
 it("preserves the same clipped length with and without symbol extraction", SPAWN, async () => {
   const pdf = rawPdf("q 50 50 m 60 50 l W f 10 10 m 150 10 l S Q 15 100 m 90 100 l S");
   const measured = await extractVectorPage(pdf, 1);

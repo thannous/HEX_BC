@@ -374,17 +374,17 @@ async function main() {
             const strokeWidth = Math.round(state.width * scale * 100) / 100;
             const strokeColor = state.pattern ? "pattern" : state.color;
             // The stroke and either paint of a small compound fill use independent groups.
-            const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null) => {
+            const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null, fillRule = null) => {
               if (coords.length < 4) return;
               const width = isFill ? 0 : strokeWidth;
               const color = isFill ? state.fillColor : strokeColor;
               const dash = isFill ? null : state.dash;
-              const key = JSON.stringify([layer, color, width, dash, isFill ? "fill" : "stroke", knockout, ambiguousFill, compoundFill]);
+              const key = JSON.stringify([layer, color, width, dash, isFill ? "fill" : "stroke", knockout, ambiguousFill, compoundFill, fillRule]);
               let group = groupIndex.get(key);
               if (group === undefined) {
                 group = groups.length;
                 groupIndex.set(key, group);
-                groups.push({ layer, color, width, dash, ...(isFill ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }) });
+                groups.push({ layer, color, width, dash, ...(isFill ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }), ...(fillRule === null ? {} : { fillRule }) });
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
@@ -466,6 +466,33 @@ async function main() {
                 }
               }
               const cross = (x1, y1, x2, y2) => x1 * y2 - y1 * x2;
+              const selfIntersects = (coords) => {
+                for (let k = 2; k < coords.length; k += 2) {
+                  const dx = coords[k] - coords[k - 2], dy = coords[k + 1] - coords[k - 1];
+                  if (dx === 0 && dy === 0) continue;
+                  for (let j = k + 4; j < coords.length; j += 2) {
+                    if (k === 2 && j === coords.length - 2) continue;
+                    compare();
+                    const ex = coords[j] - coords[j - 2], ey = coords[j + 1] - coords[j - 1];
+                    const x = coords[j - 2] - coords[k - 2], y = coords[j - 1] - coords[k - 1];
+                    const determinant = cross(dx, dy, ex, ey);
+                    if (determinant !== 0) {
+                      const alongFirst = cross(x, y, ex, ey) / determinant;
+                      const alongSecond = cross(x, y, dx, dy) / determinant;
+                      const insideFirst = alongFirst > 0 && alongFirst < 1;
+                      const insideSecond = alongSecond > 0 && alongSecond < 1;
+                      if ((insideFirst && alongSecond >= 0 && alongSecond <= 1)
+                        || (insideSecond && alongFirst >= 0 && alongFirst <= 1)) return true;
+                    } else if (cross(dx, dy, x, y) === 0) {
+                      const useX = Math.abs(dx) >= Math.abs(dy);
+                      const start = useX ? x / dx : y / dy;
+                      const end = start + (useX ? ex / dx : ey / dy);
+                      if (Math.max(0, Math.min(start, end)) < Math.min(1, Math.max(start, end))) return true;
+                    }
+                  }
+                }
+                return false;
+              };
               const OUTSIDE = 1, ON_BOUNDARY = 2, INSIDE = 4;
               const pointPosition = (coords, x, y) => {
                 const edgeEpsilon = 1e-7;
@@ -555,7 +582,11 @@ async function main() {
                 visible.push({ sub, knockout: outsideFilled });
               }
               const compoundFill = visible.some(({ knockout }) => knockout) ? i : null;
-              for (const { sub, knockout } of visible) emit(sub.coords, true, true, knockout, ambiguous.has(sub), compoundFill);
+              for (const { sub, knockout } of visible) {
+                // Both rules paint the same interior of a simple ring. At crossings they can differ.
+                const fillRule = selfIntersects(sub.coords) ? (even ? "even_odd" : "nonzero") : null;
+                emit(sub.coords, true, true, knockout, ambiguous.has(sub), compoundFill, fillRule);
+              }
             }
             for (const sub of strokeSubpaths) {
               const box = state.clip;
@@ -648,6 +679,7 @@ const GroupKeySchema = z.object({
   knockout: z.literal(true).optional(),
   ambiguousFill: z.literal(true).optional(),
   compoundFill: z.number().int().nonnegative().optional(),
+  fillRule: z.enum(["even_odd", "nonzero"]).optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
