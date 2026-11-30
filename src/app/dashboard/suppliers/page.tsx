@@ -115,7 +115,6 @@ export default function SuppliersPage() {
     isValidating,
     mutate,
   } = useSWR<SuppliersResponse>("suppliers", fetchSuppliers, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });

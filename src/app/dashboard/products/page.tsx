@@ -279,7 +279,6 @@ export default function ProductsPage() {
     isValidating,
     mutate,
   } = useSWR<ProductPageResponse>(apiUrl, fetchApi, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
     keepPreviousData: true,
