@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
-import { forwardRef } from "react";
+import { forwardRef, useState } from "react";
 
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
@@ -60,6 +62,7 @@ type Props = {
   entryScopeActions?: React.ReactNode;
   measureRetention?: React.ReactNode;
   showPosteDecision: boolean;
+  analysisReview?: { evidence: AnalysisReviewEvidence | null; detailsHref: string };
   onRefused: (caught: unknown) => boolean;
   /** The member and scope reading the journal (the detail's reader): a new reader reads its own. */
   historyScope?: string;
@@ -153,18 +156,39 @@ function EntryText({ entry, names }: { entry: ItemDetailEntry; names: Record<str
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, folded = false }: { title: string; children: React.ReactNode; folded?: boolean }) {
+  const panel = "space-y-1.5 border-b border-border-subtle px-3 py-2.5 text-sm";
+  const [expanded, setExpanded] = useState(false);
+  if (folded) {
+    return <details className={panel} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium">{title}</summary>
+      {expanded ? <div className="space-y-1.5 pt-1">{children}</div> : null}
+    </details>;
+  }
   return (
-    <section className="space-y-1.5 border-b border-border-subtle px-3 py-2.5 text-sm">
+    <section className={panel}>
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
 }
 
+const observationMethods: Record<string, string> = {
+  vector_reading: "Lecture vectorielle",
+  symbol_count: "Comptage des symboles",
+  table_reading: "Lecture de tableau",
+  annotation: "Lecture d’annotation",
+  scaled_measure: "Mesure à l’échelle",
+};
+
+function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
+  return [...new Set(observations.flatMap(({ method }) => method && observationMethods[method] ? [observationMethods[method]] : []))]
+    .join(" · ");
+}
+
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, planNames, outsideFilter, historyVersion, onRefused, historyScope, onObservation, onPage, onPlan,
-    decide, entryScopeActions, measureRetention, showPosteDecision, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, showPosteDecision, analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -172,6 +196,17 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const unavailable = currentAnswer?.outcome === "uncertain" && (currentAnswer.uncertainty?.planUnavailable
     || (plan?.document.kind === "unavailable" && plan.document.reason === "not_available_to_you"));
   const answer = unavailable ? null : currentAnswer;
+  const historical = analysisReview?.evidence ?? null;
+  const showSummary = Boolean(analysisReview);
+  const ObservationDetails = showSummary ? "details" : "div";
+  const observed = earlier ? historical?.quantity ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—"
+    : line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—";
+  const reference = earlier ? historical?.reference ? formatItemQuantity(historical.reference.value, historical.reference.unit) : "—"
+    : line.reference ? formatItemQuantity(line.reference.quantity, line.expectedUnit) : "—";
+  const retained = !earlier && showPosteDecision && line.retained
+    ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—";
+  const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
+
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
   const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit,
@@ -187,9 +222,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <h2 ref={heading} tabIndex={-1} className="text-base font-semibold text-foreground focus:outline-none">{line.label}</h2>
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Badge size="sm" variant={line.state === "measured" ? "success" : line.state === "to_measure" ? "neutral" : "warning"}>
-            {ITEM_STATE_LABELS[line.state]}
+            {showSummary && earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure" : ITEM_STATE_LABELS[line.state]}
           </Badge>
-          {showPosteDecision && line.decision !== "none" && <span>{ITEM_DECISION_LABELS[line.decision]}</span>}
+          {(!showSummary || !earlier) && showPosteDecision && line.decision !== "none" && <span>{ITEM_DECISION_LABELS[line.decision]}</span>}
           {line.expectedUnit ? <span>· unité {line.expectedUnit}</span> : null}
           {line.family ? <span>· {line.family}</span> : null}
           {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
@@ -202,8 +237,35 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </p>
       ) : null}
 
+      {showSummary ? <Section title="Quantités">
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">Observé</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
+          <dt className="text-muted-foreground">Référence DPGF</dt><dd className="text-right tabular-nums">{reference}</dd>
+          <dt className="text-muted-foreground">Retenu pour le devis</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
+        </dl>
+        {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
+          Écart DPGF · {line.gap.quantity > 0 ? "+" : ""}{formatItemQuantity(line.gap.quantity, line.expectedUnit)}
+          {line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}
+        </p> : null}
+        {!earlier && wholeEntry ? <p className="text-xs text-muted-foreground">
+          Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
+        </p> : null}
+      </Section> : null}
+
       <Section title="Preuve">
-        {earlier && proof === "pending" ? (
+        {showSummary && methods ? <p className="text-xs text-muted-foreground">{methods}</p> : null}
+        {earlier && historical ? (
+          <div className="space-y-2">
+            {historical.reason ? <p>{historical.reason}</p> : null}
+            {historical.observations.slice(0, 3).map((observation) => (
+              <div key={observation.id}>
+                <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(observation.page)}>Page {observation.page}</Button>
+                <p className="text-xs">{observation.evidence}</p>
+              </div>
+            ))}
+            {historical.pages.length ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(historical.pages)}</p> : null}
+          </div>
+        ) : earlier && proof === "pending" ? (
           <p className="text-muted-foreground" role="status">Vérification de cette lecture pour ce poste…</p>
         ) : earlier && proof !== "proven" ? (
           <p className="text-muted-foreground">Cette lecture n’a pas pu être vérifiée pour ce poste.</p>
@@ -240,8 +302,23 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               <p>{ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
                 answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
             )}
+            {showSummary && answer.observations.length ? (
+              <ul className="space-y-2">
+                {answer.observations.slice(0, 2).map((observation) => (
+                  <li key={observation.observationId} className="text-xs">
+                    {observation.page !== null ? (
+                      <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={observation.observationId === selectedObservation}
+                        onClick={() => onObservation(observation)}>Voir la preuve · page {observation.page}</Button>
+                    ) : null}
+                    {observation.evidence ? <p>{observation.evidence}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {answer.observations.length ? (
-              <div className="-mx-3 overflow-x-auto">
+              <ObservationDetails className="space-y-2">
+                {showSummary ? <summary className="cursor-pointer text-xs">Toutes les observations ({answer.observations.length})</summary> : null}
+                <div className="overflow-x-auto">
                 <table aria-label="Observations" className="sheet-table w-full border-collapse border-y border-border text-left text-xs
                   [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-3 [&_td]:py-1 [&_th]:px-3 [&_th]:py-1">
                   <thead>
@@ -278,7 +355,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </ObservationDetails>
             ) : null}
           </>
         )}
@@ -287,7 +365,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p> : null}
       </Section>
 
-      <Section title="État">
+      {!showSummary ? <Section title="État">
         <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
           {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
         {line.reference && <p>Référence DPGF : {formatItemQuantity(line.reference.quantity, line.expectedUnit)}
@@ -302,9 +380,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           ? `${line.gap.quantity > 0 ? "+" : ""}${formatItemQuantity(line.gap.quantity, line.expectedUnit)}${line.gap.percent === null ? "" : ` (${formatItemPercent(line.gap.percent)})`}${line.gap.requiresReview ? " · à vérifier" : ""}`
           : "—"}</p>}
         {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map(itemReasonLabel))].join(" · ")}</p> : null}
-      </Section>
+      </Section> : null}
 
-      <Section title="Source">
+      <Section title="Source" folded={showSummary}>
         {plan ? (
           <>
             <p>{plan.plan.name}{plan.plan.generation ? ` · génération ${plan.plan.generation}` : ""}</p>
@@ -332,7 +410,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         )}
       </Section>
 
-      <Section title="Historique">
+      <Section title="Historique" folded={showSummary}>
         {earlier ? <p className="text-xs text-muted-foreground">L’historique porte sur la lecture actuelle du poste.</p> : (
           <ItemTableHistory key={`${line.itemId}:${historyVersion}`} projectId={projectId} itemId={line.itemId} version={historyVersion}
             onRefused={onRefused} scope={historyScope}
@@ -340,7 +418,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         )}
       </Section>
 
-      <Section title="Plans du poste">
+      {analysisReview ? (
+        <Link href={analysisReview.detailsHref} className="px-3 py-2 text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
+      ) : <Section title="Plans du poste">
         <ul aria-label="Plans du poste" className="space-y-1">
           {line.readings.map((entry) => {
             // The reading shown, not only its plan: from an earlier reading, its plan's current reading opens.
@@ -374,7 +454,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <p className="text-xs text-muted-foreground">
           Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
         </p>
-      </Section>
+      </Section>}
     </aside>
   );
 });

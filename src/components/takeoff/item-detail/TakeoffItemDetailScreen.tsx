@@ -1,5 +1,11 @@
 "use client";
 
+import { loadAnalysisReviewPageAction } from "@/app/dashboard/affaires/_actions/takeoff-analysis-review";
+import { AnalysisReviewSendButton } from "./AnalysisReviewSendButton";
+import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { itemDetailHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import { TAKEOFF_ITEM_DETAIL_PARAMS, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,9 +28,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { isTakeoffApiError, TakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
-import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource } from "@/lib/takeoff/item-detail-client";
+import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-table-client";
@@ -120,26 +126,61 @@ function EntryValueDialog({ line, initial, onClose, onConfirm }: {
   );
 }
 
-export function TakeoffItemDetailScreen({ projectId, viewerKey }: {
+export function TakeoffItemDetailScreen({ projectId, viewerKey, analysis }: {
   projectId: string;
   /** The member and their tenant: the detail's reads belong to them alone; another member starts from nothing. */
   viewerKey: string;
+  analysis?: AnalysisReview;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const query = searchParams.toString();
-  const detail = readItemDetailAddress(searchParams);
-  const tableAddress = useMemo(() => readItemTableAddress(searchParams, ITEM_TABLE_PARAM_PREFIX), [searchParams]);
-  // One reader per member, affaire and view of the table (scope, filter, page size): the queue is that view's pages.
+  const initialItemId = analysis?.initial.page.lines[0]?.itemId;
+  const query = useMemo(() => {
+    if (!analysis) return searchParams.toString();
+    const params = withItemTableParams(searchParams.toString(), itemTableAddressParams({
+      scope: { kind: "plan", planKey: analysis.planKey }, filter: {}, offset: 0, focusItemId: null,
+    }, ITEM_TABLE_PARAM_PREFIX));
+    const { itemId, planKey, jobId, versionId } = TAKEOFF_ITEM_DETAIL_PARAMS;
+    if (!params.has(itemId) && initialItemId) params.set(itemId, initialItemId);
+    params.set(planKey, analysis.planKey);
+    params.set(jobId, analysis.jobId);
+    if (!params.has(versionId) && analysis.versionId) params.set(versionId, analysis.versionId);
+    return params.toString();
+  }, [analysis, initialItemId, searchParams]);
+  const detail = readItemDetailAddress(new URLSearchParams(query));
+  const tableAddress = useMemo(() => readItemTableAddress(new URLSearchParams(query), ITEM_TABLE_PARAM_PREFIX), [query]);
+  // One reader per member, affaire and table view. Moving between postes doesn't remount the plan.
   const tableView = JSON.stringify([tableAddress.scope, tableAddress.filter, tableAddress.limit]);
-  const reader = useMemo(() => createItemDetailReader({ projectId, table: itemTableDetailSource(projectId, tableAddress) }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new reader for a new member or a new view, not per item
-    [projectId, viewerKey, tableView]);
+  const reader = useMemo(() => {
+    if (!analysis) return createItemDetailReader({ projectId, table: itemTableDetailSource(projectId, tableAddress) });
+    const readQueue = async (selection: ItemDetailQueueRequest) => {
+      const result = await loadAnalysisReviewPageAction(projectId, analysis.jobId, analysis.planKey,
+        selection, analysis.initial.listRevisionId ?? null);
+      if (!result.ok) throw new TakeoffApiError(result.message, result.status, null,
+        result.status === 409 ? "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" : null);
+      return result.data;
+    };
+    return createItemDetailReader({ projectId, table: {
+      readQueue,
+      async readLine(itemId) {
+        const page = await readQueue({ kind: "focus", itemId });
+        const line = page.page.lines.find((entry) => entry.itemId === itemId) ?? null;
+        return { listRevisionId: page.listRevisionId, line, canReview: page.canReview, names: page.names, plans: page.plans,
+          evidence: page.evidence };
+      },
+    } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the table view and viewer identify the reader
+  }, [analysis, projectId, viewerKey, tableView]);
+  function reviewHref(address: ItemDetailAddress) {
+    const href = itemDetailHref(projectId, address, query);
+    return analysis ? `${takeoffReviewHref({ projectId, jobId: analysis.jobId })}${href.slice(href.indexOf("?"))}` : href;
+  }
 
   const [refusal, setRefusal] = useState<unknown>(null);
   const withdrawOnRefusal = useCallback((caught: unknown) => {
     // The table's reads (its list, an item, its journal) and a plan's resolution refused for the affaire itself.
-    const refused = isTakeoffReadRefusal(caught) || (caught instanceof ItemDetailPlanError
+    const listChanged = isTakeoffApiError(caught) && caught.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED";
+    const refused = listChanged || isTakeoffReadRefusal(caught) || (caught instanceof ItemDetailPlanError
       && (caught.status === 401 || caught.status === 403 || (caught.status === 404 && caught.code === "NOT_FOUND")));
     if (refused) setRefusal(caught);
     return refused;
@@ -165,7 +206,7 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey }: {
 
   // The line whose « Détail » opened this detail: the browser's back gives it the keyboard again (ItemDetailOpenerFocus).
   // « Revenir aux postes » names the item last shown itself, and forgets it.
-  const opened = useRef(detail.kind === "detail" ? { query, itemId: detail.address.itemId } : null);
+  const opened = useRef(!analysis && detail.kind === "detail" ? { query, itemId: detail.address.itemId } : null);
   useEffect(() => {
     if (opened.current) rememberItemDetailOpener(projectId, viewerKey, opened.current.query, opened.current.itemId);
   }, [projectId, viewerKey]);
@@ -226,6 +267,17 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey }: {
         <Alert variant="danger">
           {isTakeoffApiError(refusal) ? refusal.message : "Accès refusé aux postes du métré."}
         </Alert>
+        {isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" ? (
+          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Recharger la revue</Button>
+        ) : <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>}
+      </div>
+    );
+  }
+  if (analysis && !initialItemId) {
+    return (
+      <div className="space-y-3">
+        <h1 className="text-xl font-semibold">Revue du métré</h1>
+        <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l’affaire.</p>
         <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>
       </div>
     );
@@ -260,7 +312,10 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey }: {
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown} />
+        onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
+        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined}
+        reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
+          projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
           <DialogContent><DialogHeader><DialogTitle>Quantité de ce poste sur le plan</DialogTitle></DialogHeader>

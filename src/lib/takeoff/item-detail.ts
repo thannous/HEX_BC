@@ -1,3 +1,4 @@
+import type { AnalysisReviewEvidence } from "./analysis-review";
 import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import type { ItemTableLineResponse, ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
@@ -15,12 +16,16 @@ export type ItemDetailEntry = NonNullable<ItemDetailLine["entry"]>;
 export type ItemDetailGesture = keyof ItemDetailLine["eligibility"];
 
 /** A page of the table's lines as the table reads it: its page, its plans, the authors' names and the member's right. */
-export type ItemDetailQueuePage = Pick<ItemTableResponse, "page" | "canReview" | "names" | "plans"> & { listRevisionId?: string | null };
+export type ItemDetailQueuePage = Pick<ItemTableResponse, "page" | "canReview" | "names" | "plans"> & { listRevisionId?: string | null; evidence?: Record<string, AnalysisReviewEvidence> };
 /**
  * One item read alone (outside the table's filter, or again after a command), with the member's right the reply carries:
  * `line` is null when the reply no longer holds the item (it left the list or the plan's scope), the right still read.
  */
-export type ItemDetailLineRead = Pick<ItemTableLineResponse, "canReview" | "names" | "plans"> & { line: ItemDetailLine | null; listRevisionId?: string | null };
+export type ItemDetailLineRead = Pick<ItemTableLineResponse, "canReview" | "names" | "plans"> & {
+  line: ItemDetailLine | null;
+  listRevisionId?: string | null;
+  evidence?: Record<string, AnalysisReviewEvidence>;
+};
 
 
 /**
