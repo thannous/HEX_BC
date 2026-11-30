@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,7 @@ import { describeTakeoffJobFailure } from "@/lib/takeoff/visible-status";
 import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
+import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
@@ -267,7 +268,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
  * executions below. Readers see the states and open the reviews; only the member a decision allows sees an action. The
  * latest execution is the page's one poll; the older ones are read again only when it moves.
  */
-export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onShowLatest, onChanged }: {
+export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onShowLatest, onChanged, overview, overviewOnly = false, afterOverview }: {
   projectId: string;
   viewerKey: string;
   /** The page's one poll of the latest execution (or of the request a link names). */
@@ -285,10 +286,15 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   onShowLatest: () => void;
   /** After a member's action: every list of the page is read again. */
   onChanged: () => void;
+  overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs">;
+  overviewOnly?: boolean;
+  afterOverview?: ReactNode;
 }) {
-  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyPages, setHistoryPages] = useState([{ offset: 0, standaloneOffset: 0 }]);
+  const { offset: historyOffset, standaloneOffset } = historyPages[historyPages.length - 1];
   const history = useTakeoffRequestActivity({
     viewerKey, projectId, view: "history", offset: historyOffset, poll: false, enabled: linked === null,
+    includeStandaloneHistory: Boolean(overview), standaloneOffset,
   });
   const [locating, setLocating] = useState<LocationTarget | null>(null);
   const [sending, setSending] = useState<SendTarget | null>(null);
@@ -334,10 +340,39 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   }
   const current = live.data?.current ?? null;
   const olders = linked || history.refused ? [] : history.data?.history ?? [];
+  const standaloneHistory = linked || history.refused ? undefined : history.data?.standaloneHistory;
+  const next = standaloneHistory ? standaloneHistory.next
+    : history.data?.historyHasOlder ? { offset: historyOffset + 5, standaloneOffset: 0 } : null;
+  const hasNewer = historyPages.length > 1;
+  const readingPage = standaloneHistory && (history.data?.historyOffset !== historyOffset || standaloneHistory.offset !== standaloneOffset);
+  const historyControls = !linked && (hasNewer || next) ? (
+    <nav aria-label="Pages des analyses précédentes" className="flex flex-wrap gap-4">
+      {hasNewer ? (
+        <Button type="button" variant="link" size="sm" className="min-h-11 sm:min-h-9"
+          onClick={() => setHistoryPages((pages) => pages.slice(0, -1))}>Plus récentes</Button>
+      ) : null}
+      {next ? (
+        <Button type="button" variant="link" size="sm" className="min-h-11 sm:min-h-9" disabled={Boolean(readingPage)}
+          onClick={() => setHistoryPages((pages) => [...pages, next])}>Plus anciennes</Button>
+      ) : null}
+    </nav>
+  ) : null;
+  const overviewControls = overviewOnly && linked ? (
+    <Button type="button" variant="link" size="sm" onClick={onShowLatest}>
+      Voir toutes les lectures
+    </Button>
+  ) : historyControls;
+  const knownJobs = new Map(overview?.standaloneJobs.map((job) => [job.jobId, job]));
+  const overviewJobs = standaloneHistory?.jobs.map((job) => ({ ...knownJobs.get(job.jobId), ...job })) ?? overview?.standaloneJobs ?? [];
+  const overviewPanel = overview ? (
+    <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
+      history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
+      pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} />
+  ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
   if (!current && olders.length === 0) {
-    return live.error && linkedRequestId ? (
+    const notice = live.error && linkedRequestId ? (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading">
         <header className="journey-panel-heading"><h2 id="takeoff-request-heading">Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
@@ -354,7 +389,10 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
         </div>
       </section>
     ) : null;
+    return <>{overviewPanel}{notice}{afterOverview}</>;
   }
+
+  if (overviewOnly) return overviewPanel;
 
   const coverage = current ? describeTakeoffRequestActivityCoverage(current) : null;
   // The send stays open only while the freshest read that concerns it still lets this member send that plan: the freshest
@@ -372,7 +410,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   const observedAt = live.data?.observedAt;
   const failedRead = Boolean(live.error) && Boolean(live.data);
 
-  return (
+  const requestPanel = (
     <section className="journey-panel" aria-labelledby="takeoff-request-heading" data-testid="takeoff-request-activity">
       <header className="journey-panel-heading">
         <h2 id="takeoff-request-heading">{linked ? "Analyse demandée" : "Analyse des plans"}</h2>
@@ -410,7 +448,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
           ) : null}
         </div>
       ) : null}
-      {olders.length > 0 || historyOffset > 0 ? (
+      {olders.length > 0 || hasNewer ? (
         <div className="journey-panel-body space-y-2 border-t border-border" data-testid="takeoff-request-history">
           <h3 className="text-sm font-semibold text-foreground">Analyses précédentes</h3>
           <ul className="divide-y divide-border">
@@ -433,18 +471,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
               </li>
             ))}
           </ul>
-          {historyOffset > 0 || history.data?.historyHasOlder ? (
-            <nav aria-label="Pages des analyses précédentes" className="flex flex-wrap gap-4">
-              {historyOffset > 0 ? (
-                <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
-                  onClick={() => setHistoryOffset((offset) => Math.max(0, offset - 5))}>Plus récentes</button>
-              ) : null}
-              {history.data?.historyHasOlder ? (
-                <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
-                  onClick={() => setHistoryOffset((offset) => offset + 5)}>Plus anciennes</button>
-              ) : null}
-            </nav>
-          ) : null}
+          {overview ? null : historyControls}
         </div>
       ) : null}
       {locating ? (
@@ -457,4 +484,6 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       ) : null}
     </section>
   );
+
+  return <>{overviewPanel}{afterOverview}{requestPanel}</>;
 }

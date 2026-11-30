@@ -891,11 +891,15 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await navigation.getByRole("button", { name: "Chiffrage", exact: true }).click();
     const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
-    await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
+    await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
 
-    // A project that already has an estimate still links to its takeoff page from the navigation.
-    await navigation.getByRole("link", { name: "Métrés", exact: true }).click();
-    await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}/takeoff`);
+    // The Métrés tab keeps the affaire's navigation visible after a version has been created.
+    const metres = navigation.getByRole("button", { name: "Métrés", exact: true });
+    await metres.click();
+    await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}?view=takeoff`);
+    await expect(page.getByRole("heading", { name: "Métrés", exact: true })).toBeVisible();
+    await expect(metres).toHaveAttribute("aria-current", "page");
+    await expect(navigation.getByRole("button", { name: "Chiffrage", exact: true })).toBeVisible();
     const copy = await page.request.post(`/api/estimates/${versionId}/duplicate`, { failOnStatusCode: false });
     expect(copy.status()).toBe(201);
     const bookmark = `/dashboard/estimates/${versionId}/takeoff/new?plan_set_id=${planSetId}`;

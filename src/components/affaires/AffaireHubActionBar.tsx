@@ -66,7 +66,7 @@ export function AffaireHubActionBar({
   // The takeoff's zone, whatever its state: the menu never launches an analysis itself.
   const showTakeoffZone = takeoffEnabled && plansSummary && plansSummary.planFileCount > 0;
   const hasPlans = (plansSummary?.planSetCount ?? 0) > 0;
-  const takeoffHref = `/dashboard/affaires/${summary.project.id}/takeoff`;
+  const takeoffHref = `/dashboard/affaires/${summary.project.id}?view=takeoff`;
   const exportHref = `/dashboard/estimates/${currentVersion.id}/print`;
   // The estimate page holds the status, the send and the acceptance, which the supply budget waits for (TI-691).
   const estimatePageHref = `/dashboard/estimates/${currentVersion.id}`;

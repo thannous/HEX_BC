@@ -50,12 +50,14 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]> }): Promise<SeededSend> {
+  sectionPaths?: Record<string, string[]>; shippedTemplateSource?: boolean }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
     intent: randomUUID(), listIntent: randomUUID() };
   const host = `urn:uuid:${randomUUID()}`;
   const items = Object.fromEntries(input.labels.map((label) => [label, randomUUID()]));
   const dpgfImport = randomUUID();
+  const listSource = input.shippedTemplateSource
+    ? { kind: "template", templateKey: "plomberie", title: "Plomberie", version: 1, publicationId: null } : {};
   const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
     ? { kind: "dpgf", importId: dpgfImport, mappingId: randomUUID(), rawRowId: randomUUID(), mappedRowId: randomUUID(), rowIndex: 1,
       sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null,
@@ -155,7 +157,7 @@ select (item ->> 'id')::uuid, '${owner.tenantId}', '${ids.project}', item ->> 'k
 from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], kind: originOf(label, "").kind })))}) as x(item);
 insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256, gesture_sha256,
   intent_key, created_by)
-values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added', '{}', ${input.labels.length}, repeat('1', 64), repeat('a', 64),
+values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added', ${literal(listSource)}, ${input.labels.length}, repeat('1', 64), repeat('a', 64),
   '${ids.listIntent}', '${owner.userId}');
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
   sections, origin_kind, origin, reference_quantity)

@@ -120,6 +120,8 @@ export type ReadTakeoffRequestActivityInput = {
   jobId?: string | null;
   offset?: number;
   limit?: number;
+  includeStandaloneHistory?: boolean;
+  standaloneOffset?: number;
   /** The dossier position of the shown request at the page's last read: its difference is computed again only when it moved. */
   dossierSeen?: string | null;
   /** The gesture's key and when it was read (the server's time): read again only for another key or after 30 s. */
@@ -160,6 +162,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   let current: TakeoffRequestRow | null = null;
   let history: TakeoffRequestRow[] = [];
   let historyHasOlder = false;
+  let standaloneHistory: TakeoffRequestActivityResponse["standaloneHistory"];
   if (view === "job") {
     const { data: job, error } = input.jobId
       ? await supabase.from("takeoff_jobs").select("launch_request_id")
@@ -171,13 +174,32 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
     if (input.requestId) current = rowsOf(await requests().eq("id", input.requestId).limit(1))[0] ?? null;
   } else if (view === "history") {
     // The current execution is not repeated in its history; one row beyond the page tells that an older page exists.
-    const latest = await readLatest();
+    const standaloneOffset = Math.min(input.standaloneOffset ?? 0, 100_000);
+    const [latest, standaloneJobs] = await Promise.all([
+      readLatest(),
+      input.includeStandaloneHistory ? readStandaloneHistory(supabase, tenantId, input.projectId, standaloneOffset, limit) : undefined,
+    ]);
     let older = requests();
     if (latest) older = older.neq("id", latest.id);
     const rows = rowsOf(await older.order("created_at", { ascending: false }).order("id", { ascending: false })
       .range(offset, offset + limit));
-    history = rows.slice(0, limit);
-    historyHasOlder = rows.length > limit;
+    if (standaloneJobs) {
+      // Merge the two bounded, ordered windows before choosing the page. A
+      // source only advances by the number of its entries actually displayed.
+      const candidates = [
+        ...rows.map((request) => ({ kind: "request" as const, id: request.id, at: request.created_at, request })),
+        ...standaloneJobs.map((job) => ({ kind: "job" as const, id: job.jobId, at: job.createdAt, job })),
+      ].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+      const page = candidates.slice(0, limit);
+      const jobs = page.flatMap((entry) => entry.kind === "job" ? [entry.job] : []);
+      history = page.flatMap((entry) => entry.kind === "request" ? [entry.request] : []);
+      historyHasOlder = candidates.length > limit;
+      standaloneHistory = { jobs, offset: standaloneOffset, next: historyHasOlder
+        ? { offset: offset + history.length, standaloneOffset: standaloneOffset + jobs.length } : null };
+    } else {
+      history = rows.slice(0, limit);
+      historyHasOlder = rows.length > limit;
+    }
   } else {
     current = await readLatest();
   }
@@ -253,6 +275,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
     history: historyViews,
     historyHasOlder,
     historyOffset: offset,
+    ...(standaloneHistory ? { standaloneHistory } : {}),
     standalone: summarizeStandalone(standalone, viewer, now),
     elsewhere: {
       running: elsewhereProgress === "running",
@@ -369,6 +392,22 @@ async function readMemberJobs(supabase: Supabase, service: Service, tenantId: st
     }
   }
   return jobs.map((job) => ({ ...job, item_count: counts.get(job.id) ?? 0 }));
+}
+
+/** The same bounded history window for analyses created before launch requests existed. */
+async function readStandaloneHistory(supabase: Supabase, tenantId: string, projectId: string, offset: number, limit: number) {
+  const { data, error } = await supabase.from("takeoff_jobs").select("id, created_at, estimate_version_id, status, model, source_file_name")
+    .eq("tenant_id", tenantId).eq("project_id", projectId).is("launch_request_id", null)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + limit);
+  if (error) readError(error, "Impossible de lire l’historique des analyses.");
+  const jobs = data ?? [];
+  const labels = { completed: "Terminée", applied: "Reportée au devis", failed: "Échouée",
+    canceled: "Arrêtée", processing: "En cours", pending: "En attente" } as const;
+  return jobs.map((job) => ({
+    jobId: job.id, createdAt: job.created_at, estimateVersionId: job.estimate_version_id,
+    technicalStatusRaw: job.status, model: job.model, sourceFileName: job.source_file_name,
+    statusLabel: labels[job.status],
+  }));
 }
 
 type StandaloneJob = TakeoffOperatorStateRow & { id: string; updated_at: string };

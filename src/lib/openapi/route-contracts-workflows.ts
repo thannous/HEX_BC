@@ -1,3 +1,4 @@
+import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
 import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from "@/lib/takeoff/measure-review-contracts";
 import { takeoffItemBatchPatchResponseSchema } from "@/lib/takeoff/item-response-contracts";
@@ -734,12 +735,30 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "jobId", schema: uuidSchema, description: "Analyse dont la demande est affichée (vue job), depuis sa revue." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page des demandes précédentes (vue history)." },
       { name: "limit", schema: z.number().int().min(1).max(20), description: "Nombre de demandes précédentes par page (5 par défaut)." },
+      { name: "standaloneHistory", schema: z.literal("1"), description: "Inclure les analyses sans demande dans la vue history." },
+      { name: "standaloneOffset", schema: z.number().int().min(0), description: "Position des analyses sans demande de la page history." },
       { name: "dossierSeen", schema: z.string().max(200), description: "Position du dossier lue la fois précédente : son écart n’est recalculé que s’il a bougé." },
       { name: "actionSeen", schema: z.string().max(200), description: "Clé du geste lu la fois précédente." },
       { name: "actionSeenAt", schema: z.string().max(200), description: "Heure du serveur de cette lecture : le geste est relu après 30 s." },
     ],
     success: [{ status: "200", description: "Demandes de l’affaire, leurs unités et ce que le membre peut faire de chaque analyse.", schema: {
       schemaName: "ApiTakeoffRequestActivityResponse", schema: z.object({ ok: z.literal(true), data: takeoffRequestActivityResponseSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "get-takeoff-analysis-settings",
+    method: "get",
+    path: "/api/takeoff/activity-center/analysis-settings",
+    summary: "Lire la méthode et le gabarit d’une analyse",
+    description: "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible.",
+    tags: ["Takeoff"],
+    queryParameters: [
+      { name: "project_id", schema: uuidSchema, description: "Affaire cible.", required: true },
+      { name: "kind", schema: z.enum(["request", "job"]), description: "Type d’analyse sélectionnée.", required: true },
+      { name: "id", schema: uuidSchema, description: "Demande ou travail de lecture sélectionné.", required: true },
+    ],
+    success: [{ status: "200", description: "Réglages et liste de postes de l’analyse.", schema: {
+      schemaName: "ApiTakeoffAnalysisSettingsResponse", schema: z.object({ ok: z.literal(true), data: takeoffAnalysisSettingsSchema }), io: "output",
     } }],
   },
   {

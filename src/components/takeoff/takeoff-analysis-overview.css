@@ -1,0 +1,103 @@
+.takeoff-analysis-overview {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.takeoff-overview-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  align-content: start;
+  justify-items: start;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.takeoff-overview-card > :is(header, ul, dl, div) {
+  min-width: 0;
+  width: 100%;
+}
+
+.takeoff-overview-card :is(h2, dt, dd, th, td) { overflow-wrap: anywhere; }
+
+.takeoff-overview-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.takeoff-overview-card-heading h2 {
+  font-size: clamp(16px, 1.65vw, 21px);
+  line-height: 1.3;
+  font-weight: 650;
+}
+
+.takeoff-history-entry {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 7px;
+}
+
+.takeoff-history-entry[aria-pressed="true"] {
+  border-color: var(--info);
+  background: var(--info-subtle);
+  color: var(--foreground);
+}
+
+.takeoff-reading-progress {
+  display: flex;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.takeoff-reading-facts {
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.takeoff-reading-facts > div {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(5.5rem, 0.9fr) minmax(0, 1.5fr);
+  align-items: baseline;
+  gap: 5px 12px;
+}
+
+.takeoff-reading-facts dt { font-size: 13px; font-weight: 400; }
+.takeoff-reading-facts dd { margin: 0; font-size: 14px; font-weight: 600; }
+
+.takeoff-review-points { grid-column: 1 / -1; }
+
+.takeoff-review-points-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+.takeoff-review-points-table :is(th, td) {
+  padding: 8px 7px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.takeoff-review-points-table th { font-weight: 500; }
+.takeoff-review-points-table thead th { color: var(--muted-foreground); }
+.takeoff-review-points-table td:nth-child(2) { white-space: nowrap; }
+
+@media (min-width: 900px) {
+  .takeoff-analysis-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}

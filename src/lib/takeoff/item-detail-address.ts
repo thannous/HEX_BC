@@ -121,7 +121,8 @@ export function itemTableReturnHref(projectId: string, query: string | URLSearch
   const next = focus ? withItemTableParams(kept, itemTableAddressParams({ focusItemId: focus.itemId, offset: focus.offset },
     ITEM_TABLE_PARAM_PREFIX)) : new URLSearchParams(kept);
   const search = next.toString();
-  return `/dashboard/affaires/${projectId}/takeoff${search ? `?${search}` : ""}`;
+  const pathname = `/dashboard/affaires/${projectId}${next.get("view") === "takeoff" ? "" : "/takeoff"}`;
+  return `${pathname}${search ? `?${search}` : ""}`;
 }
 
 /**

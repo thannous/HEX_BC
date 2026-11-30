@@ -32,7 +32,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
         values ('${owner.tenantId}', '${other.userId}', 'engineer', false);
         update public.profiles set full_name = 'Membre Fictif B' where id = '${other.userId}';`);
       // A: 3 washbasins on page 2; B: 2 more; C, a copy of A, a WC on the same page 2; D, another copy of A, its washbasins.
-      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-POSTE-ENVOI`, labels: ["Lavabo", "WC"], plans: [
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-POSTE-ENVOI`, labels: ["Lavabo", "WC"], shippedTemplateSource: true, plans: [
         { name: "plan-a.pdf", measures: { Lavabo: { quantity: 3, page: 2 } } },
         { name: "plan-b.pdf", measures: { Lavabo: { quantity: 2, page: 2 } } },
         { name: "plan-c.pdf", measures: { WC: { quantity: 1, page: 2 } }, copyOf: "plan-a.pdf" },
@@ -48,6 +48,12 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // 1. The preview of plan A, without an estimate: the first draft it would create, the line, the WC not found. Annuler.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
       await waitForHydration(ui.browser);
+      await screen.getByRole("button", "Voir le gabarit utilisé", { exact: true }).click();
+      const template = screen.getByRole("dialog", "Gabarit utilisé", { exact: true });
+      await expect(template).toContainText("Version 1");
+      await expect(template).toContainText("Révision 1");
+      await expect(template.getByRole("list", "Familles du gabarit utilisé")).toContainText("Réseaux");
+      await template.getByRole("button", "Fermer", { exact: true }).click();
       await entry("plan-a.pdf").click();
       await expect(dialog()).toContainText("Envoyer le plan « plan-a.pdf » au devis");
       await expect(dialog().getByTestId("item-send-destination")).toContainText("la confirmation crée son premier brouillon (V1)");

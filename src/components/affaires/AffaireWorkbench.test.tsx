@@ -82,24 +82,25 @@ describe("dossier selection validation", () => {
 });
 
 describe("affaire navigation", () => {
-  it("links to the takeoff page between Dossier and Chiffrage", () => {
-    const takeoffHref = "/dashboard/affaires/fictional-project/takeoff";
-    render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0} takeoffHref={takeoffHref}>{null}</AffaireWorkbench>);
+  it("selects Métrés between Dossier and Chiffrage", async () => {
+    const onSelect = vi.fn();
+    render(<AffaireWorkbench active="overview" onSelect={onSelect} criticalCount={0} showTakeoff>{null}</AffaireWorkbench>);
 
     const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
     const dossier = navigation.getByRole("button", { name: "Dossier" });
-    const takeoff = navigation.getByRole("link", { name: "Métrés" });
+    const takeoff = navigation.getByRole("button", { name: "Métrés" });
     const estimate = navigation.getByRole("button", { name: "Chiffrage" });
-    expect(takeoff).toHaveAttribute("href", takeoffHref);
+    await userEvent.click(takeoff);
+    expect(onSelect).toHaveBeenCalledWith("takeoff");
     expect(dossier.nextElementSibling).toBe(takeoff);
     expect(takeoff.nextElementSibling).toBe(estimate);
   });
 
-  it("omits the takeoff link when it is unavailable", () => {
+  it("omits the takeoff section when it is unavailable", () => {
     render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0}>{null}</AffaireWorkbench>);
 
     const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
-    expect(navigation.queryByRole("link", { name: "Métrés" })).not.toBeInTheDocument();
+    expect(navigation.queryByRole("button", { name: "Métrés" })).not.toBeInTheDocument();
   });
 });
 

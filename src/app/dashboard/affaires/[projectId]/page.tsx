@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { AffaireHub } from "@/components/affaires/AffaireHub";
@@ -47,6 +48,7 @@ import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { computeCockpitSuggestions } from "@/lib/cockpit/suggestions";
+import { AffaireTakeoffContent } from "./_components/AffaireTakeoffContent";
 import { notFoundOrRethrow } from "./_lib/not-found";
 
 // A document retry may download and parse a large PDF before proposing its category.
@@ -411,6 +413,13 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       liveDossier={devHubScenario === null}
       viewerProfileId={profile?.id ?? null}
       takeoffZone={takeoffZone}
+      takeoffDetails={search.metreDetails === "1"}
+      takeoffContent={search.view === "takeoff" && takeoffEnabled ? (
+        <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">Chargement des métrés…</p>}>
+          <AffaireTakeoffContent projectId={projectId} tenantId={tenantId} profileId={profile?.id ?? null}
+            viewerRole={viewerRole} query={search} embedded />
+        </Suspense>
+      ) : null}
       takeoffOptionsRequested={search.metreOptions === "1"}
       takeoffOptionsPlanSetId={takeoffOptionsPlanSetId}
     />
