@@ -213,9 +213,10 @@ function parseProducts(
     }
     if (options.legacyFamily && textValue(row[2]) !== "") legacyFamilies += 1;
     const designation = textValue(row[1]);
-    const unit = textValue(row[8]) || "u";
+    const unit = optionalText(row[8]);
     const priceCell = row[9];
-    const unitPrice = textValue(priceCell) === "" ? 0 : parseLocalizedNumber(priceCell);
+    const hasPrice = textValue(priceCell) !== "";
+    const unitPrice = hasPrice ? parseLocalizedNumber(priceCell) : null;
     const rowIssuesBefore = issues.length;
 
     if (!reference) {
@@ -226,20 +227,6 @@ function parseProducts(
         code: "PRODUCT_REFERENCE_REQUIRED",
         message: "La référence du produit est obligatoire.",
       });
-    } else {
-      const normalized = normalizedReference(reference);
-      const firstRow = referenceRows.get(normalized);
-      if (firstRow !== undefined) {
-        addBlockingIssue(issues, {
-          sheet: PRODUCTS_SHEET,
-          row: rowNumber,
-          column: "reference",
-          code: "PRODUCT_REFERENCE_COLLISION",
-          message: `La référence \"${reference}\" entre en collision, sans distinction de casse, avec la ligne ${firstRow}.`,
-        });
-      } else {
-        referenceRows.set(normalized, rowNumber);
-      }
     }
 
     if (!designation) {
@@ -252,7 +239,7 @@ function parseProducts(
       });
     }
 
-    if (unitPrice === null || unitPrice < 0) {
+    if (hasPrice && (unitPrice === null || unitPrice < 0)) {
       addBlockingIssue(issues, {
         sheet: PRODUCTS_SHEET,
         row: rowNumber,
@@ -262,7 +249,21 @@ function parseProducts(
       });
     }
 
-    if (issues.length !== rowIssuesBefore || unitPrice === null) return;
+    if (issues.length !== rowIssuesBefore) return;
+
+    const normalized = normalizedReference(reference);
+    const firstRow = referenceRows.get(normalized);
+    if (firstRow !== undefined) {
+      addBlockingIssue(issues, {
+        sheet: PRODUCTS_SHEET,
+        row: rowNumber,
+        column: "reference",
+        code: "PRODUCT_REFERENCE_COLLISION",
+        message: `La référence \"${reference}\" entre en collision, sans distinction de casse, avec la ligne ${firstRow}.`,
+      });
+      return;
+    }
+    referenceRows.set(normalized, rowNumber);
 
     products.push({
       reference,
@@ -274,7 +275,7 @@ function parseProducts(
       dimensions: optionalText(row[6]),
       standard: optionalText(row[7]),
       unit,
-      unit_price_cents: Math.round(unitPrice * 100),
+      unit_price_cents: unitPrice === null ? null : Math.round(unitPrice * 100),
       is_active: true,
     });
   });

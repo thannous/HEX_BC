@@ -1,15 +1,19 @@
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 import { idParamsSchema } from "@/lib/http/request";
-import { checkoutRevisionSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+import { checkoutOffsetSchema, checkoutRevisionSchema, checkoutSelectionSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
 import { detachPurchaseOrderCheckout, readPurchaseOrderCheckout, sharePurchaseOrderCheckoutCharges } from "@/lib/purchase-orders/checkout-server";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   try {
     const { id } = idParamsSchema.parse(await params);
-    return ok(await readPurchaseOrderCheckout(id));
+    const query = new URL(request.url).searchParams;
+    const selection = query.get("orders");
+    const orders = checkoutSelectionSchema.parse(selection ? selection.split(",") : []);
+    const offset = checkoutOffsetSchema.parse(query.get("offset") ?? 0);
+    return ok(await readPurchaseOrderCheckout(id, orders, offset));
   } catch (error) {
     return toErrorResponse(error);
   }

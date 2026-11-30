@@ -1,15 +1,7 @@
 name: Quality Gate
 
-# Garde-fou sans secret, decoupe en jobs paralleles : le retour arrive en ~3 min
-# et le nom du job en echec dit deja ou chercher.
-#
-# « Statique », « Tests » et « Build » tournent sur les PR, sur main et à la
-# demande. « Build » compile avec Webpack et vérifie le serveur de production.
-# La publication reste manuelle.
-#
-# Aucun job de plus pour gagner du temps : tsc et ESLint reprennent l'etat que
-# main a mis en cache (job « Statique »), et le projet Vitest jsdom tourne dans
-# le pool vmForks (vitest.config.ts).
+# Les contrôles statiques, les deux projets Vitest et le build de production
+# tournent en parallèle. Le build compile avec Webpack et vérifie le serveur.
 
 on:
   pull_request:
@@ -58,29 +50,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Etat incremental de tsc (tsconfig.tsbuildinfo, ecrit par `incremental`
-      # du tsconfig) et cache ESLint (--cache-location du script `lint`,
-      # strategie content). Les deux comparent le contenu des fichiers, pas leur
-      # date de checkout : seuls les fichiers modifies (et, pour tsc, ceux qui en
-      # dependent) sont recontroles, avec les memes diagnostics qu'un controle
-      # complet. Mesure du 17/10/2026 sur 2 CPU : tsc 28 s a froid, 4 a 19 s a
-      # chaud ; ESLint 37 s a froid, 1 a 2 s a chaud.
-      # Une PR vise l'etat que main a enregistre pour son commit de base, a
-      # defaut le dernier disponible (le sien, sinon celui de main) ; elle
-      # n'enregistre que dans ce second cas, dans sa propre portee, que main ne
-      # lit jamais. Un push sur main enregistre l'etat de son commit si le job
-      # reussit. Le hash du lockfile et des configs fait repartir de zero quand
-      # un outil, un plugin ou une option change. Le cache ESLint indexe des
-      # chemins absolus : il ne sert qu'au meme emplacement de checkout, celui,
-      # fixe, du runner.
-      - name: Cache TypeScript incremental state
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.event.pull_request.base.sha || github.sha }}
-          restore-keys: |
-            tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
-
+      # ESLint valide le contenu des fichiers au même emplacement de checkout.
+      # Le lockfile et les configs invalident le cache quand les règles changent.
       - name: Cache ESLint results
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -158,14 +129,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Les deux projets Vitest ont des environnements incompatibles. Les
-      # isoler empeche un test React/jsdom d'etre execute sous Node et rend le
-      # diagnostic CI explicite pour chaque perimetre.
-      - name: Unit tests (Node)
-        run: npm run test:ci:node
-
       - name: Unit tests (jsdom)
-        if: ${{ !cancelled() }}
         run: npm run test:ci:jsdom
 
       - name: Critical boundary coverage
@@ -175,6 +139,34 @@ jobs:
       - name: Army recipe safety checks
         if: ${{ !cancelled() }}
         run: npm run check:army-recipes
+
+  node-tests:
+    name: Tests Node (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests (Node)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:ci:node -- --shard="$SHARD/2"
 
   build:
     name: Build
@@ -195,14 +187,36 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Cache compiler state for the loopback smoke. The job still produces,
+      # checks and starts a fresh bundle from the current checkout.
+      - name: Restore production build cache
+        id: next-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/webpack
+          key: production-next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-${{ github.event.pull_request.base.sha || github.sha }}
+          restore-keys: |
+            production-next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
+
       - name: Production Webpack build and smoke
+        env:
+          # Public 32-byte fixture, Base64. Next salts the Webpack cache with
+          # this key. This step uses a loopback stub and publishes no bundle.
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: bWVyZ2VvbmUtY2ktbG9vcGJhY2stc21va2Uta2V5ISE=
         run: npm run verify:production
+
+      - name: Save production build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/webpack
+          key: ${{ steps.next-cache.outputs.cache-primary-key }}
 
   quality-gate:
     name: quality-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [static, tests, build]
+    needs: [static, tests, node-tests, build]
     if: ${{ always() }}
     steps:
       - name: Aggregate results
@@ -210,8 +224,9 @@ jobs:
           set -euo pipefail
           echo "statique : ${{ needs.static.result }}"
           echo "tests    : ${{ needs.tests.result }}"
+          echo "tests Node : ${{ needs.node-tests.result }}"
           echo "build    : ${{ needs.build.result }}"
-          for result in "${{ needs.static.result }}" "${{ needs.tests.result }}" "${{ needs.build.result }}"; do
+          for result in "${{ needs.static.result }}" "${{ needs.tests.result }}" "${{ needs.node-tests.result }}" "${{ needs.build.result }}"; do
             if [ "$result" != "success" ]; then
               echo "Quality Gate en echec : voir le job ci-dessus qui n'est pas 'success'."
               exit 1

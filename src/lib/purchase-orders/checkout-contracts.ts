@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 export const checkoutOrderLimit = 20;
+export const checkoutDiscoveryPageSize = 30;
+export const checkoutSelectionSchema = z.array(z.uuid()).max(checkoutOrderLimit);
+export const checkoutOffsetSchema = z.coerce.number().int().nonnegative();
 export const checkoutCents = z.number().int().min(0).max(2_147_483_647);
 
 export const checkoutRevisionSchema = z.strictObject({ edit_revision: z.number().int().nonnegative() });
@@ -13,7 +16,7 @@ export const shareCheckoutChargesSchema = z.strictObject({
 export const sharedCheckoutChargesSchema = z.object({
   orders: z.array(z.object({
     id: z.uuid(), edit_revision: z.number().int().nonnegative(), total_ht_cents: z.number().int().nonnegative(),
-    shipping_cents: checkoutCents, discount_cents: checkoutCents,
+    shipping_cents: checkoutCents, discount_cents: checkoutCents, pending_discount_cents: checkoutCents,
   })),
 });
 
@@ -24,11 +27,11 @@ const checkoutBasketArticle = z.object({
 });
 export const purchaseOrderCheckoutSchema = z.object({
   initial_id: z.uuid(), supplier: z.string(), currency: z.string().length(3), grouped: z.boolean(),
-  complete_group: z.boolean(),
+  complete_group: z.boolean(), next_offset: z.number().int().nonnegative().nullable(),
   shipping_cents: checkoutCents, discount_cents: checkoutCents,
   orders: z.array(z.object({
     id: z.uuid(), edit_revision: z.number().int().nonnegative(), reference: z.string(),
-    project_id: z.uuid(), project_name: z.string(), status: z.string(), article_total_cents: z.number().int().nonnegative(),
+    project_id: z.uuid(), project_name: z.string(), status: z.string(), article_total_cents: z.number().int().nonnegative().nullable(),
     checkout_article_total_cents: z.number().int().nonnegative().nullable(),
     articles: z.array(checkoutBasketArticle),
   })),

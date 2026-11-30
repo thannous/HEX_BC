@@ -2,30 +2,43 @@
 // Local quality gate: `npm run check:quality`, so `npm run verify:pr` and the
 // first half of `npm run check:release`.
 //
-// The checks run in three parallel lanes, in order inside a lane. Every check
+// The checks run in parallel lanes, in order inside a lane. Every check
 // always runs, whatever the others return: one pass shows every problem. The
 // gate exits with the code of the first red check, in lane order.
 //
 // A green check prints one line; a red one prints its whole output. Pass
 // --verbose to print every output.
 //
-// The lanes balance wall-clock time on a few cores: the Node Vitest project is
-// the longest check and runs alone, typecheck follows the short static checks,
-// lint shares its lane with the short suites.
+// On workstations with spare cores and memory, start both Vitest projects
+// immediately and give the larger Node project more workers.
 //
 // Guarded by src/test/ci-guardrails.test.ts: every check exactly once, a red
 // check never hidden by, nor hiding, another one.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { availableParallelism, loadavg, totalmem } from "node:os";
+
+const gib = 1024 ** 3;
+const cores = availableParallelism();
+// Reserve capacity for jsdom, ESLint and static checks. A Node worker can
+// hold native parser allocations in addition to its V8 heap.
+const nodeWorkers = Math.min(8, cores - 10, Math.floor((totalmem() - 12 * gib) / (1.5 * gib)));
+// Other worktrees and builds share this host. Keep the regular lanes under
+// sustained load, and on Windows where Node cannot report load averages.
+const workstation = !process.env.CI && process.platform !== "win32" && nodeWorkers > 4 && loadavg()[0] < cores / 2;
+const coldLint = workstation && !existsSync(".next/cache/eslint/.eslintcache");
+const jsdomChecks = ["test:ci:jsdom", "test:critical-coverage"];
 
 const LANES = [
   {
     name: "static",
     commands: [
       "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types",
-      "check:architecture", "validate-openapi", "typecheck",
+      "check:architecture", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
     ],
   },
-  { name: "lint", commands: ["lint", "check:army-recipes", "test:ci:jsdom", "test:critical-coverage"] },
+  { name: "lint", commands: ["lint", "check:army-recipes", ...(workstation ? [] : jsdomChecks)] },
+  ...(workstation ? [{ name: "types", commands: ["typecheck"] }, { name: "jsdom", commands: jsdomChecks }] : []),
   { name: "node", commands: ["test:ci:node"] },
 ];
 
@@ -50,7 +63,12 @@ function run(command) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const chunks = [];
-    const child = spawn("npm", ["run", command], { stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
+    const env = workstation && command === "test:ci:node" && !process.env.VITEST_MAX_WORKERS
+      ? { ...process.env, VITEST_MAX_WORKERS: String(nodeWorkers) }
+      : process.env;
+    // A populated content cache makes warmed lint runs quicker on one worker.
+    const flags = coldLint && command === "lint" ? ["--", "--concurrency", "4"] : [];
+    const child = spawn("npm", ["run", command, ...flags], { env, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
     running.add(child);
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.stderr.on("data", (chunk) => chunks.push(chunk));

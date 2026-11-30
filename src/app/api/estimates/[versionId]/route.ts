@@ -3,6 +3,7 @@ import { validateEstimateResponse } from "@/lib/estimates/response-validation-se
 
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import { patchEstimateVersionSchema } from "@/lib/estimates/schemas";
+import { readUnchangedEstimateVersion } from "@/lib/estimates/read-all-items-server";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { patchEstimateVersion } from "@/lib/estimates/version-settings-server";
 import { parseJsonBody, resolveConcurrencyToken, uuidRouteParam } from "@/lib/http/request";
@@ -13,7 +14,9 @@ export async function GET(
 ) {
   try {
     const versionId = await uuidRouteParam(params, "versionId");
-    const data = await getEstimateVersionDetails(versionId, { includeEditorTaxRates: true });
+    // The editor opens on this read. A write still in flight when the page reloads (the second write of an undo)
+    // crosses it: read again rather than refuse to open the version.
+    const data = await readUnchangedEstimateVersion(() => getEstimateVersionDetails(versionId, { includeEditorTaxRates: true }));
     return ok(data);
   } catch (error) {
     return toErrorResponse(error);

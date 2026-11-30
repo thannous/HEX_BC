@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const path = "/api/purchase-orders/order-1/checkout";
 const checkout: PurchaseOrderCheckout = {
-  initial_id: "order-1", grouped: false, complete_group: true, supplier: "Négoce Démo", currency: "EUR", shipping_cents: 0, discount_cents: 0,
+  initial_id: "order-1", grouped: false, complete_group: true, next_offset: null, supplier: "Négoce Démo", currency: "EUR", shipping_cents: 0, discount_cents: 0,
   orders: [
     { id: "order-1", edit_revision: 4, reference: "BC-001", project_id: "project-1", project_name: "Atelier",
       status: "draft", article_total_cents: 3200, checkout_article_total_cents: null, articles: [
@@ -32,11 +32,11 @@ afterEach(() => {
 it("copies the selected bills with their supplier reference, valid product link and rounded quantity", async () => {
   const user = userEvent.setup();
   const request = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url !== path) throw new Error(`Unexpected request: ${url}`);
+    if (url !== path && !url.startsWith(`${path}?orders=`)) throw new Error(`Unexpected request: ${url}`);
     if (init?.method !== "POST") return Response.json({ data: checkout });
     return Response.json({ data: { orders: [
-      { id: "order-1", edit_revision: 6, shipping_cents: 334, discount_cents: 167, total_ht_cents: 3367 },
-      { id: "order-2", edit_revision: 7, shipping_cents: 667, discount_cents: 334, total_ht_cents: 6733 },
+      { id: "order-1", edit_revision: 6, shipping_cents: 334, discount_cents: 167, pending_discount_cents: 0, total_ht_cents: 3367 },
+      { id: "order-2", edit_revision: 7, shipping_cents: 667, discount_cents: 334, pending_discount_cents: 0, total_ht_cents: 6733 },
     ] } });
   });
   vi.stubGlobal("fetch", request);
@@ -61,8 +61,9 @@ it("copies the selected bills with their supplier reference, valid product link 
   await user.type(dialog.getByLabelText("Remise HT"), "5,01");
   await user.click(dialog.getByRole("button", { name: "Répartir sur les bons" }));
   expect(await dialog.findByText("Répartition enregistrée.")).toBeInTheDocument();
-  expect(request.mock.calls[1][0]).toBe(path);
-  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+  expect(new URL(request.mock.calls[1][0], "http://localhost").searchParams.get("orders")).toBe("order-1,order-2");
+  expect(request.mock.calls[2][0]).toBe(path);
+  expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
     orders: [{ id: "order-1", edit_revision: 4 }, { id: "order-2", edit_revision: 5 }],
     shipping_cents: 1001, discount_cents: 501,
   });

@@ -195,11 +195,13 @@ export function grepAlternativeProblems(grep, tests) {
  * of each requested file. A run of several workers must not hold two files of
  * one `neverTogether` group (scripts/tester-army/army-shards.json): a file
  * runs on one worker, so two workers would start their two development
- * servers at once. The shard plans never put them in one shard.
- * @param {{ pairs: ReadonlyArray<{ file: string, titlePath: readonly string[], kind: string, tags: readonly string[], disposition: string }>, grep?: string, files?: readonly string[], workers?: number, neverTogether?: ReadonlyArray<readonly string[]> }} selection
+ * servers at once. Nor does it run a file of `aloneInShard` beside another
+ * one: its journeys switch a database-wide setting on, which the journeys of
+ * the other worker would read. The shard plans never put them in one shard.
+ * @param {{ pairs: ReadonlyArray<{ file: string, titlePath: readonly string[], kind: string, tags: readonly string[], disposition: string }>, grep?: string, files?: readonly string[], workers?: number, neverTogether?: ReadonlyArray<readonly string[]>, aloneInShard?: readonly string[] }} selection
  * @returns {string[]}
  */
-export function selectionPreflightProblems({ pairs, grep, files = [], workers = 1, neverTogether = [] }) {
+export function selectionPreflightProblems({ pairs, grep, files = [], workers = 1, neverTogether = [], aloneInShard = [] }) {
   const runnable = pairs.filter((entry) => entry.disposition === "run" && entry.kind === "test");
   const problems = [];
   if (!runnable.some((entry) => entry.tags.includes("critical") && !entry.tags.includes("anonymous"))) {
@@ -216,6 +218,13 @@ export function selectionPreflightProblems({ pairs, grep, files = [], workers = 
       if (together.length > 1) {
         problems.push(`E2E_ARMY_WORKERS=${workers} would run ${together.join(" and ")} at once, each with its own development server: ` +
           "run them with one worker or in separate runs.");
+      }
+    }
+    const selected = [...new Set(runnable.map((entry) => entry.file))];
+    for (const file of aloneInShard) {
+      if (selected.length > 1 && selected.includes(file)) {
+        problems.push(`E2E_ARMY_WORKERS=${workers} would run ${file}, which switches a database-wide setting on for its journeys, beside ` +
+          `${selected.length - 1} other file(s): run it with one worker or in a run of its own.`);
       }
     }
   }

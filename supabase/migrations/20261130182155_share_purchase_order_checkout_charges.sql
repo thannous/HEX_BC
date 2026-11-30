@@ -3,8 +3,9 @@ begin;
 
 alter table public.purchase_orders add column checkout_group_id uuid,
   add column checkout_article_total_cents bigint,
+  add column checkout_pending_discount_cents integer not null default 0 check (checkout_pending_discount_cents >= 0),
   add constraint purchase_order_checkout_basis_check check (
-    (checkout_group_id is null and checkout_article_total_cents is null)
+    (checkout_group_id is null and checkout_article_total_cents is null and checkout_pending_discount_cents = 0)
     or (checkout_group_id is not null and checkout_article_total_cents is not null and checkout_article_total_cents >= 0)
   );
 create index purchase_orders_checkout_group_idx on public.purchase_orders (tenant_id, checkout_group_id)
@@ -30,8 +31,8 @@ begin
     if new.checkout_group_id is not null then
       raise insufficient_privilege using message = 'PURCHASE_ORDER_CHECKOUT_WRITER_REQUIRED';
     end if;
-  elsif (new.checkout_group_id, new.checkout_article_total_cents)
-    is distinct from (old.checkout_group_id, old.checkout_article_total_cents) and
+  elsif (new.checkout_group_id, new.checkout_article_total_cents, new.checkout_pending_discount_cents)
+    is distinct from (old.checkout_group_id, old.checkout_article_total_cents, old.checkout_pending_discount_cents) and
     current_setting('app.purchase_order_checkout', true) is distinct from coalesce(new.checkout_group_id, old.checkout_group_id)::text
   then
     raise insufficient_privilege using message = 'PURCHASE_ORDER_CHECKOUT_WRITER_REQUIRED';
@@ -52,7 +53,7 @@ end;
 $$;
 revoke all on function private.guard_purchase_order_checkout_group() from public, anon, authenticated;
 create trigger guard_purchase_order_checkout_group before insert or update of checkout_group_id,
-    checkout_article_total_cents, status, project_id, supplier_id, currency or delete on public.purchase_orders
+    checkout_article_total_cents, checkout_pending_discount_cents, status, project_id, supplier_id, currency or delete on public.purchase_orders
   for each row execute function private.guard_purchase_order_checkout_group();
 
 create function private.guard_purchase_order_checkout_charge()
@@ -81,9 +82,10 @@ begin
     and exists (
       select 1 from public.purchase_orders parent
       join public.purchase_orders peer on peer.tenant_id = parent.tenant_id and peer.checkout_group_id = parent.checkout_group_id
-      join public.purchase_order_items share on share.tenant_id = peer.tenant_id and share.purchase_order_id = peer.id
+      left join public.purchase_order_items share on share.tenant_id = peer.tenant_id and share.purchase_order_id = peer.id
+        and share.checkout_group_id = peer.checkout_group_id and share.line_kind = new.line_kind
       where parent.id = new.purchase_order_id and parent.tenant_id = new.tenant_id
-        and share.checkout_group_id = parent.checkout_group_id and share.line_kind = new.line_kind
+        and (share.id is not null or (new.line_kind = 'discount' and peer.checkout_pending_discount_cents > 0))
     ) then
     raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_HAS_CHARGES';
   end if;
@@ -150,7 +152,7 @@ begin
   perform set_config('app.purchase_order_checkout', draft.checkout_group_id::text, true);
   delete from public.purchase_order_items where purchase_order_id = p_order_id and tenant_id = tenant_value
     and checkout_group_id = draft.checkout_group_id;
-  update public.purchase_orders set checkout_group_id = null, checkout_article_total_cents = null
+  update public.purchase_orders set checkout_group_id = null, checkout_article_total_cents = null, checkout_pending_discount_cents = 0
   where id = p_order_id and tenant_id = tenant_value;
   perform set_config('app.purchase_order_checkout', coalesce(previous, ''), true);
   return true;
@@ -174,6 +176,7 @@ declare
   order_currency text;
   draft record;
   allocations jsonb;
+  pending_discounts jsonb;
   response jsonb;
   previous_writer text := current_setting('app.purchase_order_checkout', true);
 begin
@@ -265,6 +268,34 @@ begin
   perform set_config('app.purchase_order_checkout', group_id::text, true);
   delete from public.purchase_order_items item
   where item.purchase_order_id = any(selected_ids) and item.tenant_id = active_tenant_id and item.checkout_group_id = group_id;
+  -- Future article amounts can make a discount valid even though the retained quote does not cover it yet.
+  -- Keep that share on the draft until its actual prices and proof are committed.
+  if exists (
+    select 1
+    from jsonb_to_recordset(allocations) discount(id uuid, kind text, amount integer)
+    join jsonb_to_recordset(allocations) freight(id uuid, kind text, amount integer)
+      on freight.id = discount.id and freight.kind = 'shipping'
+    join jsonb_to_recordset(p_orders) selected(id uuid, article_total_cents bigint) on selected.id = discount.id
+    join public.purchase_orders po on po.id = discount.id and po.tenant_id = active_tenant_id
+    cross join lateral (select coalesce(sum(item.line_total_ht_cents), 0) as cost
+      from public.purchase_order_items item where item.purchase_order_id = po.id
+        and item.tenant_id = active_tenant_id and item.line_kind = 'article') articles
+    where discount.kind = 'discount' and discount.amount > 0
+      and po.total_ht_cents - articles.cost + coalesce(selected.article_total_cents, articles.cost)
+        + freight.amount - discount.amount < 0
+  ) then
+    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_NEGATIVE';
+  end if;
+  select jsonb_object_agg(discount.id::text, discount.amount) into pending_discounts
+  from jsonb_to_recordset(allocations) discount(id uuid, kind text, amount integer)
+  join jsonb_to_recordset(allocations) freight(id uuid, kind text, amount integer)
+    on freight.id = discount.id and freight.kind = 'shipping'
+  join jsonb_to_recordset(p_orders) selected(id uuid, article_total_cents bigint) on selected.id = discount.id
+  join public.purchase_orders po on po.id = discount.id and po.tenant_id = active_tenant_id
+  where discount.kind = 'discount' and discount.amount > 0 and selected.article_total_cents is not null
+    and (po.total_ht_cents::bigint + freight.amount - discount.amount < 0
+      or po.total_tax_cents + round(freight.amount * 0.2) - round(discount.amount * 0.2) < 0);
+
   insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation, quantity, unit,
     unit_price_ht_cents, tax_rate_bp, line_kind, price_per, checkout_group_id)
   select active_tenant_id, share.id, positions.last + case share.kind when 'shipping' then 1 else 2 end,
@@ -273,10 +304,12 @@ begin
   from jsonb_to_recordset(coalesce(allocations, '[]'::jsonb)) share(id uuid, kind text, amount integer)
   cross join lateral (select coalesce(max(item.position), 0) as last from public.purchase_order_items item
     where item.purchase_order_id = share.id and item.tenant_id = active_tenant_id) positions
-  where share.amount > 0 order by share.id, share.kind desc;
+  where share.amount > 0 and not (share.kind = 'discount' and coalesce(pending_discounts ? share.id::text, false))
+  order by share.id, share.kind desc;
 
   update public.purchase_orders po set
     checkout_group_id = case when p_shipping_cents > 0 or p_discount_cents > 0 then group_id end,
+    checkout_pending_discount_cents = coalesce((pending_discounts->>po.id::text)::integer, 0),
     checkout_article_total_cents = case when p_shipping_cents > 0 or p_discount_cents > 0 then
       coalesce(selected.article_total_cents, (select sum(item.line_total_ht_cents) from public.purchase_order_items item
         where item.purchase_order_id = po.id and item.tenant_id = active_tenant_id and item.line_kind = 'article'), 0) end
@@ -292,7 +325,8 @@ begin
       'shipping_cents', coalesce((select item.unit_price_ht_cents from public.purchase_order_items item
         where item.purchase_order_id = po.id and item.tenant_id = active_tenant_id and item.checkout_group_id = group_id
           and item.line_kind = 'shipping'), 0),
-      'discount_cents', coalesce((select item.unit_price_ht_cents from public.purchase_order_items item
+      'pending_discount_cents', po.checkout_pending_discount_cents,
+      'discount_cents', po.checkout_pending_discount_cents + coalesce((select item.unit_price_ht_cents from public.purchase_order_items item
         where item.purchase_order_id = po.id and item.tenant_id = active_tenant_id and item.checkout_group_id = group_id
           and item.line_kind = 'discount'), 0))
     order by po.id) into response from public.purchase_orders po where po.id = any(selected_ids) and po.tenant_id = active_tenant_id;
@@ -301,5 +335,44 @@ end;
 $$;
 revoke all on function public.share_purchase_order_checkout_charges(jsonb, integer, integer) from public, anon;
 grant execute on function public.share_purchase_order_checkout_charges(jsonb, integer, integer) to authenticated;
+
+create function private.apply_pending_purchase_order_checkout_discount(p_order_id uuid, p_tenant_id uuid)
+returns void language plpgsql set search_path = '' as $$
+declare
+  draft public.purchase_orders%rowtype;
+  previous text := current_setting('app.purchase_order_checkout', true);
+begin
+  select * into draft from public.purchase_orders where id = p_order_id and tenant_id = p_tenant_id;
+  if draft.checkout_pending_discount_cents = 0 then return; end if;
+  if draft.checkout_article_total_cents is distinct from (
+    select coalesce(sum(item.line_total_ht_cents), 0) from public.purchase_order_items item
+    where item.purchase_order_id = p_order_id and item.tenant_id = p_tenant_id and item.line_kind = 'article'
+  ) then
+    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_BASIS_CHANGED';
+  end if;
+  perform set_config('app.purchase_order_checkout', draft.checkout_group_id::text, true);
+  insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation, quantity, unit,
+    unit_price_ht_cents, tax_rate_bp, line_kind, price_per, checkout_group_id)
+  select p_tenant_id, p_order_id, coalesce(max(item.position), 0) + 1, 'Remise commune du fournisseur', 1, 'u',
+    draft.checkout_pending_discount_cents, 2000, 'discount', 1, draft.checkout_group_id
+  from public.purchase_order_items item where item.purchase_order_id = p_order_id and item.tenant_id = p_tenant_id;
+  update public.purchase_orders set checkout_pending_discount_cents = 0 where id = p_order_id and tenant_id = p_tenant_id;
+  perform set_config('app.purchase_order_checkout', coalesce(previous, ''), true);
+end;
+$$;
+revoke all on function private.apply_pending_purchase_order_checkout_discount(uuid, uuid) from public, anon, authenticated, service_role;
+
+do $patch$
+declare
+  definition text := pg_get_functiondef('public.confirm_material_request_purchase_order(uuid,bigint,jsonb)'::regprocedure);
+  anchor constant text := 'set constraints public.purchase_orders_totals_not_negative immediate;';
+begin
+  if cardinality(string_to_array(definition, anchor)) <> 2 then
+    raise exception 'TI714_CONFIRMATION_ANCHOR_CHANGED';
+  end if;
+  execute replace(definition, anchor,
+    'perform private.apply_pending_purchase_order_checkout_discount(po.id, tenant_value);' || chr(10) || '  ' || anchor);
+end;
+$patch$;
 
 commit;

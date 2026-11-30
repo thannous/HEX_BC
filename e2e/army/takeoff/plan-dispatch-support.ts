@@ -17,7 +17,9 @@ import { ownedWorkerHostId, ownedWorkerSelection, type WorkerOwner, type WorkerU
 // activation for the duration of a journey, a fictional dossier of plans, a member's explicit command run by the server
 // (scripts/tester-army/takeoff-request-command.mjs) and a pass of the Mac's dispatcher with a controlled provider
 // (scripts/tester-army/takeoff-plan-dispatch.mjs). The takeoff journeys run one at a time (army-shards.json, suite
-// « takeoff »): the activation, a database singleton, is set aside again when the journey ends.
+// « takeoff »): the activation, a database singleton, is set aside again when the journey ends. A journey file of a
+// suite whose shards run several workers has a shard of its own when it activates it (army-shards.json, aloneInShard):
+// beside it, the journeys of another file would read the activation (HUB09 during AUTO02, campaign 46378624739).
 const run = promisify(execFile);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

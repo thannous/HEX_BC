@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { checkoutRevisionSchema, purchaseOrderCheckoutSchema, sharedCheckoutChargesSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+import { checkoutOffsetSchema, checkoutRevisionSchema, purchaseOrderCheckoutSchema, sharedCheckoutChargesSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
 
 import type { MaterialRequestLineAlertCode } from "@/lib/material-requests/alerts";
 import { affaireSupplyCostSchema } from "@/lib/material-requests/supply-cost-contracts";
@@ -942,8 +942,11 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
   },
   {
     tags: lifecycleTags, method: "get", path: "/api/purchase-orders/{id}/checkout", summary: "Préparer le panier fournisseur d’un bon d’affaire",
-    description: "Lit les articles, références, liens et conditionnements du brouillon et les autres bons accessibles du même fournisseur. Une répartition existante garde la même sélection.",
-    parameters: [purchaseOrderId],
+    description: "Lit les articles du brouillon, de la sélection visible ou d’une répartition existante. Les autres brouillons du même fournisseur sont proposés page par page.",
+    parameters: [purchaseOrderId,
+      queryParameter({ name: "orders", description: "Identifiants des bons sélectionnés séparés par des virgules, 20 au plus.", schemaName: "PurchaseOrderCheckoutSelection", schema: z.string() }),
+      queryParameter({ name: "offset", description: "Index du premier brouillon de la page, 0 par défaut.", schemaName: "PurchaseOrderCheckoutOffset", schema: checkoutOffsetSchema }),
+    ],
     responses: {
       "200": success("ApiPurchaseOrderCheckout", "Panier et bons disponibles.", purchaseOrderCheckoutSchema),
       "403": lifecycleRights,

@@ -66,6 +66,29 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
     }
   }
 
+  async function loadSelection(ids: string[], offset?: number) {
+    setError(null);
+    setPhase("loading");
+    try {
+      const query = new URLSearchParams({ orders: ids.join(",") });
+      if (offset !== undefined) query.set("offset", String(offset));
+      const current = await checkoutResponse<PurchaseOrderCheckout>(`${path}?${query}`, { cache: "no-store" });
+      setCheckout((previous) => {
+        if (!previous || current.grouped) return current;
+        const byId = new Map(previous.orders.map((order) => [order.id, order]));
+        current.orders.forEach((order) => {
+          if (order.article_total_cents !== null || !byId.has(order.id)) byId.set(order.id, order);
+        });
+        return { ...current, orders: [...byId.values()], next_offset: offset === undefined ? previous.next_offset : current.next_offset };
+      });
+      setSelection(ids.filter((id) => current.orders.some((order) => order.id === id && order.article_total_cents !== null)));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Impossible de charger la sélection.");
+    } finally {
+      setPhase(null);
+    }
+  }
+
   async function copyBasket() {
     if (!text) return;
     try {
@@ -164,14 +187,20 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
                     <input type="checkbox" checked={included} disabled={checkout.grouped || order.status !== "draft" || order.id === orderId || phase !== null ||
                       !included && (projectSelected || selected.length >= checkoutOrderLimit)}
                       onChange={() => {
-                        setSelection((ids) => included ? ids.filter((id) => id !== order.id) : [...ids, order.id]);
+                        if (included) setSelection((ids) => ids.filter((id) => id !== order.id));
+                        else void loadSelection([...selection, order.id]);
                         setAllocation(null);
                       }} />
-                    {order.project_name} · {order.reference} · {formattedAmount(order.article_total_cents)} HT
+                    {order.project_name} · {order.reference}
+                    {order.article_total_cents !== null ? ` · ${formattedAmount(order.article_total_cents)} HT` : ""}
                     {order.status !== "draft" ? <span className="text-muted-foreground"> · hors panier</span> : null}
                   </label>
                 );
               })}
+              {checkout.next_offset !== null ? (
+                <Button type="button" variant="outline" disabled={phase !== null}
+                  onClick={() => void loadSelection(selection, checkout.next_offset ?? undefined)}>Afficher d’autres bons</Button>
+              ) : null}
             </fieldset>
           ) : null}
           {text ? (
@@ -196,7 +225,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
                 {selected.map((order) => (
                   <label key={order.id} className="space-y-1 text-sm">
                     Articles HT · {order.reference}
-                    <Input inputMode="decimal" value={bases[order.id] ?? ""} placeholder={formatDecimalInput(order.article_total_cents / 100)}
+                    <Input inputMode="decimal" value={bases[order.id] ?? ""} placeholder={formatDecimalInput((order.article_total_cents ?? 0) / 100)}
                       disabled={phase !== null} onChange={(event) => {
                         const value = event.target.value;
                         setBases((current) => ({ ...current, [order.id]: value }));
@@ -231,7 +260,9 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
             <div className="space-y-2">
               <p role="status">Répartition enregistrée.</p>
               <ul className="text-sm">
-                {allocation.map((share) => <li key={share.id}>{selected.find((order) => order.id === share.id)?.reference} · port {formattedAmount(share.shipping_cents)} · remise {formattedAmount(share.discount_cents)} · total {formattedAmount(share.total_ht_cents)} HT</li>)}
+                {allocation.map((share) => <li key={share.id}>{selected.find((order) => order.id === share.id)?.reference} · port {formattedAmount(share.shipping_cents)} · remise {formattedAmount(share.discount_cents)} · total actuel {formattedAmount(share.total_ht_cents)} HT
+                  {share.pending_discount_cents > 0 ? <span> · remise imputée à la confirmation</span> : null}
+                </li>)}
               </ul>
             </div>
           ) : null}

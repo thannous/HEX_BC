@@ -591,23 +591,28 @@ select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.confir
 select is((select total_ht_cents from public.purchase_orders where id = 'a9340000-0000-4000-8000-000000009101'),
   10166, 'a stale basis leaves the draft article and allocated amounts intact');
 select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', format(
-  'select public.share_purchase_order_checkout_charges(%L, 1000, 500)',
+  'select public.share_purchase_order_checkout_charges(%L, 1000, 20000)',
   (select jsonb_agg(jsonb_build_object('id', id, 'edit_revision', edit_revision, 'article_total_cents',
     case when reference = 'SYN-CHECKOUT-1' then 30000 else 20000 end))
    from public.purchase_orders where checkout_group_id is not null))),
   'ok 1', 'confirmed supplier subtotals can be prepared on both drafts before recording the order');
 select is((select array_agg(item.line_total_ht_cents order by item.purchase_order_id, item.line_kind)
-  from public.purchase_order_items item where item.checkout_group_id is not null), array[-300,600,-200,400],
-  'shares follow the new actual totals at sixty and forty percent');
+  from public.purchase_order_items item where item.checkout_group_id is not null), array[600,-8000,400],
+  'shares follow the actual subtotal proportions and defer only the discount the draft cannot cover');
+select is((select checkout_pending_discount_cents from public.purchase_orders where id = 'a9340000-0000-4000-8000-000000009101'),
+  12000, 'the remaining share is staged for confirmation at the declared real prices');
 select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.confirm_checkout(30000)),
   'ok 1', 'confirmation succeeds when the actual article amount matches the new basis');
+select is((select line_total_ht_cents from public.purchase_order_items where
+  purchase_order_id = 'a9340000-0000-4000-8000-000000009101' and checkout_group_id is not null and line_kind = 'discount'),
+  -12000, 'confirmation posts the staged discount once with the actual price');
 select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', format(
   'select public.detach_purchase_order_checkout(%L, %s)', 'a9340000-0000-4000-8000-000000009102',
   (select edit_revision from public.purchase_orders where id = 'a9340000-0000-4000-8000-000000009102'))),
   'ok 1', 'the remaining draft can leave the group after its peer is confirmed');
 select is((select array_agg(total_ht_cents order by id) from public.purchase_orders
   where id in ('a9340000-0000-4000-8000-000000009101','a9340000-0000-4000-8000-000000009102')),
-  array[30300,20000], 'detaching takes the shares off the draft and keeps the amount of the confirmed order');
+  array[18600,20000], 'detaching takes the shares off the draft and keeps the amount of the confirmed order');
 
 select * from finish();
 rollback;

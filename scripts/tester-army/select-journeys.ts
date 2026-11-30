@@ -97,6 +97,12 @@ export type ShardDurations = {
   neverTogether?: string[][];
   /** Journey files that compile a private Next dev server; report any that share a shard. */
   coldServers?: string[];
+  /**
+   * Journey files that switch a database-wide setting on while their journeys run (activateOwnedPlanDispatch: the
+   * takeoff's automatic start and one analysis per plan). Where the shards of a suite run several workers, each of
+   * them has a shard of its own: a journey of another file running beside it would read a setting it did not set.
+   */
+  aloneInShard?: string[];
   suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; workers: number }>;
   seconds: Record<string, number>;
 };
@@ -587,6 +593,18 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
   } else if (known) {
     for (const file of cold) if (!known.has(file)) problems.push(`army-shards.json coldServers lists ${file}, which no suite runs.`);
   }
+  const alone = durations.aloneInShard ?? [];
+  if (!Array.isArray(alone) || alone.some((file) => typeof file !== "string" || !FULL_JOURNEY_FILE.test(file)) || new Set(alone).size !== alone.length) {
+    problems.push("army-shards.json aloneInShard must be a list of distinct journey paths.");
+  } else {
+    if (known) for (const file of alone) if (!known.has(file)) problems.push(`army-shards.json aloneInShard lists ${file}, which no suite runs.`);
+    for (const suite of ["critical", "full", "takeoff"] as const) {
+      const settings = durations.suites?.[suite];
+      if (settings?.workers > 1 && alone.length >= settings.maxShards) {
+        problems.push(`army-shards.json aloneInShard leaves no shard of suite ${suite} to the other journeys: ${alone.length} file(s), ${settings.maxShards} shard(s) at most.`);
+      }
+    }
+  }
   for (const [file, seconds] of Object.entries(durations.seconds ?? {})) {
     if (!positive(seconds)) problems.push(`army-shards.json times ${file} with ${seconds}, not a positive number of seconds.`);
     if (known && !known.has(file)) problems.push(`army-shards.json times ${file}, which no suite runs.`);
@@ -614,6 +632,11 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
 /** The neverTogether groups of a usable army-shards.json; none when it cannot be used, as for the shard plans. */
 export function neverTogetherGroups(root: string): string[][] {
   return usableShardDurations(root).durations?.neverTogether ?? [];
+}
+
+/** The aloneInShard files of a usable army-shards.json; none when it cannot be used, as for the shard plans. */
+export function aloneInShardFiles(root: string): string[] {
+  return usableShardDurations(root).durations?.aloneInShard ?? [];
 }
 
 /** The neverTogether group of each file that has one, by its index in the list. */
@@ -645,7 +668,8 @@ function usableShardDurations(root: string): { durations: ShardDurations | null;
  * A file is never cut, so an SDK serial group stays whole. The files of a neverTogether
  * group go to different shards: there are at least as many shards as the
  * selection holds files of one group, and a file skips the shards that hold
- * another file of its group. A one-shard plan for the whole suite or an unusable
+ * another file of its group. Where the suite runs several workers, a file of aloneInShard
+ * has a shard of its own, and the other files share the shards left. A one-shard plan for the whole suite or an unusable
  * file list delegates the selection to the runner. Unusable durations also give one shard.
  */
 export function planShards(input: {
@@ -683,19 +707,26 @@ export function planShards(input: {
   const weight = (file: string) => seconds[file] ?? defaultSeconds;
   const total = business.reduce((sum, file) => sum + weight(file), 0);
   const anonymous = new Set(input.anonymous);
-  const authenticated = business.filter((file) => !anonymous.has(file));
+  // One worker runs a file after another: only several workers put a journey beside a file that switches a setting.
+  const switching = new Set(settings.workers > 1 ? input.durations.aloneInShard : []);
+  const alone = business.filter((file) => switching.has(file));
+  const shared = business.filter((file) => !switching.has(file));
+  const authenticated = shared.filter((file) => !anonymous.has(file));
   const groups = shardGroups(input.durations);
   const groupSizes = new Map<number, number>();
-  for (const file of business) {
+  for (const file of shared) {
     const group = groups.get(file);
     if (group !== undefined) groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1);
   }
   const apart = Math.max(1, ...groupSizes.values());
-  const measuredCount = Math.max(1, Math.ceil(total / settings.secondsPerShard));
-  const count = Math.min(settings.maxShards, Math.max(1, authenticated.length), Math.max(measuredCount, apart));
+  const measuredCount = Math.max(1, Math.ceil(shared.reduce((sum, file) => sum + weight(file), 0) / settings.secondsPerShard));
+  const sharedCount = shared.length
+    ? Math.min(settings.maxShards - alone.length, Math.max(1, authenticated.length), Math.max(measuredCount, apart)) : 0;
+  if (shared.length && sharedCount < 1) throw new Error(`No shard is left beside the ${alone.length} file(s) alone in their shard.`);
+  const count = sharedCount + alone.length;
   const longestFirst = (list: string[]) => [...list].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0));
-  const bins = Array.from({ length: count }, () => ({ load: 0, files: [input.setup], groups: new Set<number>() }));
-  for (const file of [...longestFirst(authenticated), ...longestFirst(business.filter((entry) => anonymous.has(entry)))]) {
+  const bins = Array.from({ length: sharedCount }, () => ({ load: 0, files: [input.setup], groups: new Set<number>() }));
+  for (const file of [...longestFirst(authenticated), ...longestFirst(shared.filter((entry) => anonymous.has(entry)))]) {
     const group = groups.get(file);
     const free = bins.filter((bin) => group === undefined || !bin.groups.has(group));
     if (!free.length) throw new Error(`No shard can separate ${file} from its neverTogether group.`);
@@ -705,11 +736,13 @@ export function planShards(input: {
     target.files.push(file);
     if (group !== undefined) target.groups.add(group);
   }
+  for (const file of longestFirst(alone)) bins.push({ load: weight(file), files: [input.setup, file], groups: new Set<number>() });
 
   // Describe the finished layout. Worker count and private servers do not drive placement.
   const costs = bins.map((bin) => Math.max(bin.load / settings.workers, ...bin.files.filter((file) => file !== input.setup).map(weight)));
   const reason = `${count} shard(s), ${total} worker-seconds, ${settings.secondsPerShard} s per shard, at most ${settings.maxShards}` +
-    (count > measuredCount ? `, ${apart} journeys that never share a shard` : "") +
+    (sharedCount > measuredCount ? `, ${apart} journeys that never share a shard` : "") +
+    (alone.length ? `, ${alone.length} journey file(s) alone in their shard` : "") +
     `, peak cost ${Math.max(...costs)} s = max(largest file, total / workers) per shard`;
   const result = plan(reason, count === 1 && input.wholeSuite ? [[]] : bins.map((bin) => bin.files), bins.map((bin) => bin.load), costs);
   const coldServers = new Set(input.durations.coldServers);
