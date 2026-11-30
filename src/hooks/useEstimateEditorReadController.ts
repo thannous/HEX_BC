@@ -165,6 +165,10 @@ export function useEstimateEditorReadController(input: ReadScope & {
     if (!current || current.id !== last.scope.versionId || handlers.current.isRecoveryRequired) {
       return;
     }
+    if (isOlderEstimateVersionToken(last.data.version.updated_at, current.updated_at)) {
+      lastLoadedRead.current = null;
+      return;
+    }
     const prepared = prepareEstimateEditorRead(last.data, isLaborSplitEnabled);
     last.isLaborSplitEnabled = isLaborSplitEnabled;
     handlers.current.apply(prepared, last.learning, true);

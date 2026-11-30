@@ -308,6 +308,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     onConvertLineToSection,
     onToggleOutlierDismiss,
     onLineSelectionInteraction,
+    onFlushDraftSave,
   } = useEstimateEditorRowActions();
 
   const sortableData = useMemo(
@@ -395,6 +396,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     titleValue: displayedTitle,
     hasTitleDraft: titleDraft !== null,
     onClearTitleDraft: clearTitleDraft,
+    onFlushDraftSave,
     isReadOnly,
     titleEditorProps,
     onPatchItem,
@@ -429,16 +431,25 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
 
   const handleAidKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
         const raw = (event.currentTarget ?? event.target)?.value ?? "";
         const nextAid = normalizeAidInput(raw);
         setAidDraft(null);
         if (nextAid !== (item.aid ?? null) || aidDraft !== null) {
           onPatchItem(item.id, { aid: nextAid }, { persist: true });
+          if (onFlushDraftSave) {
+            event.preventDefault();
+            event.stopPropagation();
+            onFlushDraftSave();
+          }
         }
       }
     },
-    [aidDraft, item.aid, item.id, onPatchItem]
+    [aidDraft, item.aid, item.id, onFlushDraftSave, onPatchItem]
   );
 
   const aidInput = isAidEditorVisible ? (
@@ -472,6 +483,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
         hasTitleDraft={titleDraft !== null}
         onTitleDraftChange={setTitleDraft}
         onClearTitleDraft={clearTitleDraft}
+        onFlushDraftSave={onFlushDraftSave}
         itemNumber={itemNumber}
         depth={depth}
         estimateCurrency={estimateCurrency}

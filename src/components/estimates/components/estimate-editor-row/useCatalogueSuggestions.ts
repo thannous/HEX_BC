@@ -31,6 +31,7 @@ type UseCatalogueSuggestionsOptions = {
   titleValue?: string;
   hasTitleDraft?: boolean;
   onClearTitleDraft?: () => void;
+  onFlushDraftSave?: () => void;
   isReadOnly: boolean;
   titleEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
   onPatchItem: (
@@ -47,6 +48,7 @@ export function useCatalogueSuggestions({
   titleValue,
   hasTitleDraft = false,
   onClearTitleDraft,
+  onFlushDraftSave,
   isReadOnly,
   titleEditorProps,
   onPatchItem,
@@ -243,13 +245,22 @@ export function useCatalogueSuggestions({
 
   const handleLineTitleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
         const raw = event.currentTarget?.value;
         if (typeof raw === "string") {
           const nextTitle = raw.trim() || "Nouvelle ligne";
           onClearTitleDraft?.();
           if (nextTitle !== item.title || hasTitleDraft) {
             onPatchItem(item.id, { title: nextTitle }, { persist: true });
+            if (onFlushDraftSave) {
+              event.preventDefault();
+              event.stopPropagation();
+              onFlushDraftSave();
+            }
           }
         }
         return;
@@ -300,6 +311,7 @@ export function useCatalogueSuggestions({
       item.id,
       item.title,
       onClearTitleDraft,
+      onFlushDraftSave,
       onPatchItem,
       showCatalogueSuggestions,
       titleEditorProps,

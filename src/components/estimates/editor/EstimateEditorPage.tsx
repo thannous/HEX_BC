@@ -248,6 +248,13 @@ export function EstimateEditorPage({
     () => (checklistProps ? <EstimateChecklist {...checklistProps} /> : null),
     [checklistProps]
   );
+  const flushDraftSaveRef = useRef(model.actions.flushDraftSave);
+  useLayoutEffect(() => {
+    flushDraftSaveRef.current = model.actions.flushDraftSave;
+  }, [model.actions.flushDraftSave]);
+  const handleFlushDraftSave = useCallback(() => {
+    flushDraftSaveRef.current();
+  }, []);
   // Lot 2, sous-lot 2.6 : une v3 fournit à la grille les lignes de son moteur (cellules v3).
   const tableRegion = useMemo(
     () =>
@@ -259,6 +266,7 @@ export function EstimateEditorPage({
               headerRight={checklist}
               onUndo={undoHistory}
               onRedo={redoHistory}
+              onFlushDraftSave={handleFlushDraftSave}
               scrollToItemId={historyFocusItemId ?? editorTableProps.scrollToItemId}
               revealScrollTarget={Boolean(historyFocusItemId)}
               onScrollToItemHandled={historyFocusItemId ? handleHistoryItemLocated : editorTableProps.onScrollToItemHandled}
@@ -269,7 +277,7 @@ export function EstimateEditorPage({
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleHistoryItemLocated, historyFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleHistoryItemLocated, historyFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
   );
   const drawerRegion = useMemo(
     () =>

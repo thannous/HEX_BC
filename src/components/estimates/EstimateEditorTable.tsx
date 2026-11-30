@@ -750,7 +750,8 @@ export function EstimateEditorTable({
   isFinalizationPanelOpen = false,
   onToggleFinalizationPanel,
   onOpenSettings,
-}: EstimateEditorTableProps) {
+  onFlushDraftSave,
+}: EstimateEditorTableProps & { onFlushDraftSave?: () => void }) {
   const columnVisibility = useColumnVisibility();
   const columnOrder = useEstimateColumnOrder();
   const {
@@ -2062,6 +2063,16 @@ export function EstimateEditorTable({
     [handleOpenSectionContextMenu, isViewerMode]
   );
 
+  const onFlushDraftSaveRef = useRef(onFlushDraftSave);
+  useLayoutEffect(() => {
+    onFlushDraftSaveRef.current = onFlushDraftSave;
+  }, [onFlushDraftSave]);
+  const hasFlushDraftSave = Boolean(onFlushDraftSave);
+  const stableFlushDraftSave = useMemo(
+    () => (hasFlushDraftSave ? () => onFlushDraftSaveRef.current?.() : undefined),
+    [hasFlushDraftSave]
+  );
+
   const rowActionsContextValue = useMemo<EstimateEditorRowActionsContextValue>(
     () => ({
       onInsertOuvrage: openAssemblyPicker,
@@ -2080,6 +2091,7 @@ export function EstimateEditorTable({
       onConvertLineToSection: handleConvertLineToSection,
       onToggleOutlierDismiss,
       onLineSelectionInteraction: stableHandleLineSelectionInteraction,
+      onFlushDraftSave: stableFlushDraftSave,
     }),
     [
       openAssemblyPicker,
@@ -2097,6 +2109,7 @@ export function EstimateEditorTable({
       openSectionContextMenuForRow,
       openSupplierComparisonPanel,
       patchItemWithSuggestionTracking,
+      stableFlushDraftSave,
       stableHandleLineSelectionInteraction,
     ]
   );

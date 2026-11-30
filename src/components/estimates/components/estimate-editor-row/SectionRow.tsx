@@ -118,6 +118,7 @@ type SectionRowProps = {
   hasTitleDraft: boolean;
   onTitleDraftChange: (value: string) => void;
   onClearTitleDraft: () => void;
+  onFlushDraftSave?: () => void;
   itemNumber?: string | null;
   depth: number;
   estimateCurrency: SupportedEstimateCurrency;
@@ -210,6 +211,7 @@ export function SectionRow({
   hasTitleDraft,
   onTitleDraftChange,
   onClearTitleDraft,
+  onFlushDraftSave,
   itemNumber,
   depth,
   estimateCurrency,
@@ -378,6 +380,12 @@ export function SectionRow({
                     onClearTitleDraft();
                     if (hasTitleDraft || nextTitle !== item.title) {
                       onPatchItem(item.id, { title: nextTitle }, { persist: true });
+                      if (onFlushDraftSave) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onFlushDraftSave();
+                        return;
+                      }
                     }
                   }
                   titleEditorProps.onKeyDown(event);

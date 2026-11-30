@@ -164,6 +164,7 @@ export type EstimateEditorStateModel = {
   actions: {
     openSettingsDrawer: (section?: SettingsSection) => void;
     closeSettingsDrawer: () => void;
+    flushDraftSave: () => void;
   };
   meta:
     | {
@@ -2282,9 +2283,22 @@ export function useEstimateEditorState({
     isSendGatingDialogOpen,
   };
 
+  const flushDraftSave = useCallback(() => {
+    if (hasUnsavedSettings) {
+      void handleSaveSettings().then(() => {
+        if (hasPendingUpdatesNow()) {
+          void saveNow();
+        }
+      });
+      return;
+    }
+    void saveNow();
+  }, [handleSaveSettings, hasPendingUpdatesNow, hasUnsavedSettings, saveNow]);
+
   const actionsModel: EstimateEditorStateModel["actions"] = {
     openSettingsDrawer: handleOpenSettingsDrawer,
     closeSettingsDrawer,
+    flushDraftSave,
   };
 
   if (!versionId) {

@@ -77,6 +77,7 @@ export type EstimateEditorRowActionsContextValue = {
     dismissed: boolean
   ) => void;
   onLineSelectionInteraction: (interaction: MultiSelectItemInteraction) => void;
+  onFlushDraftSave?: () => void;
 };
 
 const EstimateEditorRowActionsContext =

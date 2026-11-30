@@ -168,4 +168,25 @@ describe("the editor read lifecycle", () => {
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(view.result.current.state.status).toBe("ready");
   });
+
+  it("does not re-apply stale initial read data when isLaborSplitEnabled flips after a newer save", async () => {
+    const { data, handlers, props } = setup();
+    let currentVersion = data.version;
+    handlers.getCurrentVersion.mockImplementation(() => currentVersion);
+    mocks.read.mockResolvedValue(data);
+
+    const view = renderHook((input) => useRead(input), { initialProps: props });
+    await waitFor(() => expect(handlers.apply).toHaveBeenCalledTimes(1));
+
+    // Simulate a newer save advancing version.updated_at past the initial read.
+    currentVersion = {
+      ...data.version,
+      updated_at: "2099-01-01T00:00:00.000000Z",
+    };
+
+    view.rerender({ ...props, isLaborSplitEnabled: true });
+
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(handlers.apply).toHaveBeenCalledTimes(1);
+  });
 });
