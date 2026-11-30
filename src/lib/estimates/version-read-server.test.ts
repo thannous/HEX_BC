@@ -152,6 +152,8 @@ describe("getEstimateVersionDetails when a write crosses the pages of its items"
   it("keeps the failure of a read that no write explains", async () => {
     vi.mocked(assertEstimateVersionUnchanged).mockResolvedValue(undefined);
     await expect(readCrossed()).rejects.toBe(incoherent);
-    expect(assertEstimateVersionUnchanged).toHaveBeenCalledTimes(1);
+    // One check, of the version this read took before its items.
+    expect(vi.mocked(assertEstimateVersionUnchanged).mock.calls.map(([input]) => [input.version.id, input.version.updated_at]))
+      .toEqual([[SENT_ENGINE_2_VERSION.id, SENT_ENGINE_2_VERSION.updated_at]]);
   });
 });

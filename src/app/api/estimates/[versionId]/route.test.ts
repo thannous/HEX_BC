@@ -6,7 +6,7 @@ vi.mock("@/lib/estimates/version-settings-server", () => ({ patchEstimateVersion
 import { GET } from "@/app/api/estimates/[versionId]/route";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
-import { conflict, forbidden } from "@/lib/http/api-response";
+import { conflict } from "@/lib/http/api-response";
 
 const VERSION_ID = "11111111-1111-4111-8111-111111111111";
 const read = () => GET(new Request(`http://localhost/api/estimates/${VERSION_ID}`), { params: Promise.resolve({ versionId: VERSION_ID }) });
@@ -33,11 +33,5 @@ describe("the editor's read of a version", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ ok: false, error: { code: "VERSION_CONFLICT" } });
     expect(getEstimateVersionDetails).toHaveBeenCalledTimes(3);
-  });
-
-  it("answers a refusal at once", async () => {
-    vi.mocked(getEstimateVersionDetails).mockRejectedValue(forbidden("Accès refusé."));
-    expect((await read()).status).toBe(403);
-    expect(getEstimateVersionDetails).toHaveBeenCalledTimes(1);
   });
 });

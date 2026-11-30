@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/types/database";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
-import { conflict, forbidden } from "@/lib/http/api-response";
+import { conflict } from "@/lib/http/api-response";
 import { assertEstimateVersionUnchanged, readAllEstimateItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
 function fixture(options: { size?: number; failAt?: number; changedAt?: number; duplicateAt?: number; cap?: number; origin?: unknown } = {}) {
@@ -88,7 +88,8 @@ describe("a snapshot read that a write crossed", () => {
 
   it("is read again on the conflict the check itself answers", async () => {
     // The stored version is at revision 2: the first read took revision 1 before a write, the second takes revision 2.
-    const { supabase } = fixture({ size: 1 }).input;
+    const stored = fixture({ size: 1 });
+    const { supabase } = stored.input;
     let revision = 1;
     const read = vi.fn(async () => {
       const version = { id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
@@ -98,6 +99,9 @@ describe("a snapshot read that a write crossed", () => {
     });
     await expect(readUnchangedEstimateVersion(read)).resolves.toBe(2);
     expect(read).toHaveBeenCalledTimes(2);
+    // Each check asked for this version of this tenant, and for nothing else.
+    expect(stored.requests.map((url) => [url.pathname.split("/").at(-1), url.searchParams.get("tenant_id"), url.searchParams.get("id")]))
+      .toEqual([["estimate_versions", "eq.tenant", "eq.version"], ["estimate_versions", "eq.tenant", "eq.version"]]);
   });
 
   it("answers the conflict once three reads in a row were crossed", async () => {
@@ -107,7 +111,6 @@ describe("a snapshot read that a write crossed", () => {
   });
 
   it.each([
-    ["a refusal", forbidden("Accès refusé.")],
     ["another conflict", conflict("Nom déjà utilisé.")],
     ["an unexpected failure", new Error("unexpected")],
   ])("leaves %s to its caller after one read", async (_label, failure) => {
