@@ -34,8 +34,7 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       });
       offers[transport_mode === "included" ? 0 : 1] = offer;
     }
-    await querySql(`insert into public.supply_types(tenant_id,code,name,default_fo_provision)
-      values ('${draft.owner.tenantId}', 'tube', 'Tube', 1.130);`);
+    // The dedicated owner's company received its seven families, the tube at 1,13, when it was created.
     const details = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>(ui, "GET", `/api/estimates/${draft.versionId}`);
     const tube = details.supply_types.find(type => type.code === "tube")?.id;
     expect(tube).toMatch(/^[0-9a-f-]{36}$/);
@@ -146,8 +145,8 @@ armyTest("FO53402 reference transport, exact insulation family, exports and sect
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const draft = await prepareV3Draft(ui, ui.army, "FO534REF");
+    // « Calorifuge » is one of the seven families the company received when it was created.
     await querySql(`insert into public.supply_types(tenant_id,code,name,default_fo_provision) values
-      ('${draft.owner.tenantId}','calorifuge','Calorifuge',1.020),
       ('${draft.owner.tenantId}','isolant','Isolant',1.020);`);
     const designation = `${ui.army.runPrefix} isolant FO534`;
     const product = (await connectedApi<{ item: { id: string } }>(ui, "POST", "/api/products", {

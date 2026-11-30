@@ -373,8 +373,9 @@ armyTest(
     await app.open("/dashboard/products");
 
     // Supply types are the company's, never created by the import: the drafts get the ones with the code the
-    // workbook proposes. A company created after the historical seed has none; the journey gives it « Tube »
-    // and « Raccord » (codes tube and raccord) and leaves « Vanne » as it finds it.
+    // workbook proposes. A company receives the seven families when it is created (20261130082628); one created
+    // between the historical seed and that migration has none, so the journey gives it « Tube » and « Raccord »
+    // (codes tube and raccord) and leaves « Vanne » as it finds it.
     for (const name of ["Tube", "Raccord"]) {
       if ((await supplyTypes(browser)).some((type) => type.code === name.toLowerCase())) continue;
       const createdType = await apiRequest<Envelope<{ item: SupplyType }>>(browser, "POST", "/api/catalogue/supply-types", { name });
