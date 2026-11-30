@@ -1,23 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { LogOutIcon } from "lucide-react";
 
 import { IconButton } from "@/components/ui/icon-button";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function SignOutButton() {
   const router = useRouter();
-  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [loading, setLoading] = useState(false);
 
   async function onClick() {
     setLoading(true);
-    await supabase.auth.signOut();
-    setLoading(false);
-    router.push("/login");
-    router.refresh();
+    try {
+      // Load the browser Supabase SDK only on explicit sign-out so the shell does not
+      // ship ~235 KB raw (~60 KB gzip) of @supabase/supabase-js on every dashboard route.
+      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

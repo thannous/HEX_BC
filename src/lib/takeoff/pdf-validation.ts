@@ -1,5 +1,3 @@
-import { PDFDocument } from "pdf-lib";
-
 type PdfUploadValidationResult =
   | {
       valid: true;
@@ -130,6 +128,9 @@ export async function inspectTakeoffPdfBytes(
   bytes: ArrayBuffer
 ): Promise<PdfInspectionResult> {
   try {
+    // Load pdf-lib on demand when a PDF is actually inspected so the Plans route
+    // does not ship ~423 KB raw (~176 KB gzip) in its initial client bundle.
+    const { PDFDocument } = await import("pdf-lib");
     const pdf = await PDFDocument.load(bytes);
     const pageCount = pdf.getPageCount();
 

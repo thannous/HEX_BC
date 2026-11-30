@@ -1,10 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { PriceBookCsvImport } from "@/components/catalogue/PriceBookCsvImport";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
   FilterConfig,
@@ -13,20 +13,40 @@ import type {
   SortDirection,
   SortOption,
 } from "@/components/TableFilterBar";
-import { BulkJsonPanel } from "@/components/catalogue/prices-manager/BulkJsonPanel";
-import { DeletePriceModal } from "@/components/catalogue/prices-manager/DeletePriceModal";
-import { SupplierOfferFormModal } from "@/components/catalogue/prices-manager/SupplierOfferFormModal";
 import { PricesTable } from "@/components/catalogue/prices-manager/PricesTable";
 import type { EnrichedPrice } from "@/components/catalogue/prices-manager/types";
 import { usePriceLookups } from "@/components/catalogue/prices-manager/usePriceLookups";
 import { useSupplierPricesList } from "@/components/catalogue/prices-manager/useSupplierPricesList";
-import { ProductPriceTemplateImport } from "@/components/products/ProductPriceTemplateImport";
-import { ProductReferencePricePanel } from "@/components/products/ProductReferencePricePanel";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
 import { ChevronDownIcon, DownloadIcon, FileSpreadsheetIcon, PlusIcon, UploadIcon } from "lucide-react";
+
+const PriceBookCsvImport = dynamic(
+  () => import("@/components/catalogue/PriceBookCsvImport").then((module) => module.PriceBookCsvImport),
+  { ssr: false }
+);
+const BulkJsonPanel = dynamic(
+  () => import("@/components/catalogue/prices-manager/BulkJsonPanel").then((module) => module.BulkJsonPanel),
+  { ssr: false }
+);
+const DeletePriceModal = dynamic(
+  () => import("@/components/catalogue/prices-manager/DeletePriceModal").then((module) => module.DeletePriceModal),
+  { ssr: false }
+);
+const SupplierOfferFormModal = dynamic(
+  () => import("@/components/catalogue/prices-manager/SupplierOfferFormModal").then((module) => module.SupplierOfferFormModal),
+  { ssr: false }
+);
+const ProductPriceTemplateImport = dynamic(
+  () => import("@/components/products/ProductPriceTemplateImport").then((module) => module.ProductPriceTemplateImport),
+  { ssr: false }
+);
+const ProductReferencePricePanel = dynamic(
+  () => import("@/components/products/ProductReferencePricePanel").then((module) => module.ProductReferencePricePanel),
+  { ssr: false }
+);
 
 const FRESHNESS_FILTER_OPTIONS = [
   { value: "fresh", label: "À jour (< 30 j)" },
@@ -380,34 +400,40 @@ export function PricesManager({
 
       <BulkJsonPanel onCompleted={refresh} />
 
-      <SupplierOfferFormModal
-        open={isFormOpen}
-        item={editingItem}
-        supplierOptions={editingItem ? [{ value: editingItem.supplier_id, label: editingItem._supplierName }] : supplierOptions}
-        productOptions={editingItem ? [{ value: editingItem.product_id, label: editingItem._productName }] : productOptions}
-        isSupplierLoading={isSupplierLoading}
-        isProductLoading={isProductLoading}
-        onSupplierQueryChange={searchSuppliers}
-        onProductQueryChange={searchProducts}
-        defaultProductId={productId}
-        onClose={closeForm}
-        onSaved={refresh}
-      />
+      {isFormOpen ? (
+        <SupplierOfferFormModal
+          open={isFormOpen}
+          item={editingItem}
+          supplierOptions={editingItem ? [{ value: editingItem.supplier_id, label: editingItem._supplierName }] : supplierOptions}
+          productOptions={editingItem ? [{ value: editingItem.product_id, label: editingItem._productName }] : productOptions}
+          isSupplierLoading={isSupplierLoading}
+          isProductLoading={isProductLoading}
+          onSupplierQueryChange={searchSuppliers}
+          onProductQueryChange={searchProducts}
+          defaultProductId={productId}
+          onClose={closeForm}
+          onSaved={refresh}
+        />
+      ) : null}
 
-      <DeletePriceModal
-        open={deleteTarget !== null}
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={refresh}
-      />
+      {deleteTarget !== null ? (
+        <DeletePriceModal
+          open
+          target={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={refresh}
+        />
+      ) : null}
 
-      <ProductPriceTemplateImport
-        open={isTemplateImportOpen}
-        onClose={() => setIsTemplateImportOpen(false)}
-        onImported={async () => {
-          await Promise.all([refresh(), reloadLookups()]);
-        }}
-      />
+      {isTemplateImportOpen ? (
+        <ProductPriceTemplateImport
+          open={isTemplateImportOpen}
+          onClose={() => setIsTemplateImportOpen(false)}
+          onImported={async () => {
+            await Promise.all([refresh(), reloadLookups()]);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

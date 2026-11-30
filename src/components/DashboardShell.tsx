@@ -17,9 +17,7 @@ import { TimaxMark, TimaxWordmark } from "@/components/brand/timax-logo";
 import { useUserContext } from "@/lib/auth/user-context";
 import { DashboardNavigationProvider } from "@/components/dashboard/DashboardNavigationContext";
 import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
-import { KeyboardShortcutsModal } from "@/components/navigation/KeyboardShortcutsModal";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { isTextEditingTarget } from "@/hooks/useCommandPalette";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
@@ -27,6 +25,40 @@ import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
 import { isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { KeyboardIcon, XIcon } from "lucide-react";
+
+const KeyboardShortcutsModal = dynamic(
+  () => import("@/components/navigation/KeyboardShortcutsModal").then((module) => module.KeyboardShortcutsModal),
+  { ssr: false },
+);
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+function isTextEditingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+    return true;
+  }
+  if (target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(
+    target.closest(
+      "[contenteditable=''],[contenteditable='true'],[contenteditable='plaintext-only']",
+    ),
+  );
+}
 
 const AnalysisProgressIndicator = dynamic(
   () => import("@/components/dashboard/AnalysisProgressIndicator").then((module) => module.AnalysisProgressIndicator),
@@ -241,7 +273,6 @@ export function DashboardShell({
       <header ref={topbarRef} className="no-print dashboard-global-topbar">
         <Link
           href="/dashboard"
-          prefetch={false}
           className="dashboard-global-topbar__brand"
         >
           <TimaxWordmark tenantName={tenantName} tenantClassName="hidden xl:inline" />
@@ -264,7 +295,6 @@ export function DashboardShell({
           </button>
           <Link
             href="/dashboard/profile"
-            prefetch={false}
             className="dashboard-global-topbar__profile"
             aria-label={`${userInitials} — Ouvrir le profil de ${displayName || "Compte"}`}
             title={displayName || "Compte"}
@@ -298,7 +328,6 @@ export function DashboardShell({
         <div className="flex h-20 items-center px-6 mt-2 sidebar-header">
           <Link
             href="/dashboard"
-            prefetch={false}
             className="sidebar-logo-link flex items-center gap-3 min-w-0"
             onClick={() => closeDrawer(false)}
           >
@@ -342,7 +371,6 @@ export function DashboardShell({
                     <Link
                       key={item.navId ?? item.href}
                       href={item.href}
-                      prefetch={false}
                       className={`sidebar-nav-item ${active ? "active" : ""}`}
                       aria-current={active ? "page" : undefined}
                       title={item.title}
@@ -382,7 +410,6 @@ export function DashboardShell({
           <div className="sidebar-footer-profile flex items-center gap-3 rounded-xl bg-white/5 p-3">
             <Link
               href="/dashboard/profile"
-              prefetch={false}
               className="flex flex-1 items-center gap-3 min-w-0 rounded-lg -m-1.5 p-1.5 transition-colors hover:bg-white/5"
               onClick={() => closeDrawer(false)}
             >
@@ -456,11 +483,13 @@ export function DashboardShell({
         ) : null}
       </main>
 
-      <KeyboardShortcutsModal
-        open={shortcutsOpen}
-        onOpenChange={setShortcutsOpen}
-        activeContext={shortcutContext}
-      />
+      {shortcutsOpen ? (
+        <KeyboardShortcutsModal
+          open={shortcutsOpen}
+          onOpenChange={setShortcutsOpen}
+          activeContext={shortcutContext}
+        />
+      ) : null}
     </div>
   );
 }
