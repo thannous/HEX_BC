@@ -93,7 +93,7 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   const confirmedAt = new Date().toISOString();
   const snapshotOf = (plans: Plan[], basis: "dimensioned" | "documented" = "dimensioned") => {
     const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
-    preparation.objective = "measure_length";
+    preparation.objective = basis === "documented" ? "extract_quantities" : "measure_length";
     preparation.objective_confirmed = true;
     preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], confirmed: true };
     preparation.sources = plans.map((plan) => sources[plan]);
