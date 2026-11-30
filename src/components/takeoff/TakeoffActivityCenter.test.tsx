@@ -90,7 +90,7 @@ function renderCenter(input?: {
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
     data: input?.requestActivity, error: undefined, isLoading: false, mutate: vi.fn(),
-  } : key?.[0] === "item-table" ? { data: undefined } : ({
+  } : !key || key[0] === "item-table" ? { data: undefined } : ({
     // The summary is the unfiltered first page; the list is the request of the current view.
     data: key && JSON.stringify(key) !== JSON.stringify(SUMMARY_KEY) && input?.listResponse
       ? input.listResponse
