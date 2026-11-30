@@ -466,11 +466,25 @@ if (!existsSync(liveProbePath)) test("ASSIST03 timeout is explained and retry ke
 // the same document asked from another affaire is refused. The provider is the fixture: it proves the reads, the rights,
 // the framing of the document as data and the citation check, not what a real model understands of a CCTP.
 
-if (!existsSync(liveProbePath)) test("ASSIST06 voice needs an API key, listens, captions and stops with a simulated peer", {
+if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP page with a simulated peer", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("ASSIST06 requires its own temporary ChatGPT fixture.");
   await browser.addInitScript(() => {
+    type Tool = { name: string; execute: (input: object, context: { signal: AbortSignal }) => Promise<{ page?: string }> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => tools.delete(tool.name), { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__readAssistantPage", { value: async () => {
+      const tool = tools.get("lire_page_assistant");
+      const result = await tool?.execute({}, { signal: new AbortController().signal });
+      return result?.page ?? null;
+    } });
+
     class FakeChannel extends EventTarget {
       send() { throw new Error("The voice data channel is receive-only"); }
     }
@@ -521,6 +535,8 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice needs an API key, listens, 
     }
     const request = JSON.parse(route.request.postData ?? "{}");
     expect(request.sdp).toBe("v=0 fake offer with candidates");
+    expect(request.page).toBe("home");
+    expect(request.scope).toEqual({ kind: "page", context: { kind: "home" } });
     expect(request.aiSettings?.connectionId).toMatch(/^[a-f0-9-]{36}$/i);
     sources.push(request.aiSettings?.source);
     await route.fulfill({ status: 201, json: { ok: true, data: {
@@ -540,12 +556,17 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice needs an API key, listens, 
     await expect(screen.getByRole("tooltip")).toHaveText("La voix est disponible uniquement avec une clé API OpenAI.");
     expect(sources).toEqual([]);
 
+    const readPage = () => browser.evaluate(async () => await (window as Window & {
+      __readAssistantPage?: () => Promise<string | null>;
+    }).__readAssistantPage?.() ?? null);
     await ui.app.open("/dashboard/profile");
+    await expect.poll(readPage, DEV_SERVER_WORK).toBe("Mon profil");
     const keyEntry = screen.getByRole("region", "Accès IA").getByRole("region", "Clé API");
     await keyEntry.getByLabel("Clé API OpenAI", { exact: true }).fill(secrets.get("lab-api-key"));
     await keyEntry.getByRole("button", "Vérifier et enregistrer", { exact: true }).click();
     await expect(keyEntry.getByText("Clé reconnue", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await ui.app.open("/dashboard/affaires");
+    await ui.app.open("/dashboard");
+    await expect.poll(readPage, DEV_SERVER_WORK).toBe("Accueil");
     await screen.getByTestId("assistant-toggle").click();
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(start).toBeEnabled(DEV_SERVER_WORK);

@@ -21,6 +21,7 @@ import { ordersListQuerySchema } from "@/lib/purchase-orders/schemas";
 
 import type { AssistantDocumentLedger } from "./document-citations";
 import { AssistantToolError, withUserFacingRefusals, type AssistantTool } from "./loop";
+import { assistantPageInfo } from "./page-context";
 import { buildAssistantInstructions } from "./prompt";
 import { ASSISTANT_CONTEXT_LABELS, type AssistantSessionContext, type AssistantSourceLink } from "./session-context";
 import { buildAssistantTools } from "./tools";
@@ -75,10 +76,10 @@ export async function prepareSessionTools(
   const help = tool("aide_mergeone", "Consultation de l’aide MergeOne", "Lis les parcours d'aide disponibles dans l'application.",
     searchInput, async ({ recherche }) => {
       const topics = helpTopics(member);
-      if (screenContext.kind === "home") topics.unshift({
-        href: "/dashboard", label: ASSISTANT_CONTEXT_LABELS.home,
-        description: "Retrouvez vos affaires récentes. Cliquez sur le nom d’une affaire pour l’ouvrir ou utilisez les accès rapides pour rejoindre un espace de travail.",
-      });
+      if (screenContext.kind === "home") {
+        const { page, description } = assistantPageInfo("home");
+        if (description) topics.unshift({ href: "/dashboard", label: page, description });
+      }
       const normalize = (value: string) => value.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{Diacritic}/gu, "");
       const filtered = recherche ? topics.filter((topic) => normalize(topic.label + " " + topic.description).includes(normalize(recherche))) : topics;
       filtered.slice(0, 12).forEach(({ href, label }) => addSource({ href, label }));

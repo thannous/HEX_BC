@@ -159,7 +159,7 @@ afterEach(async () => {
   await rm(mocks.directory, { recursive: true, force: true });
 });
 
-async function open(payload = start) {
+async function open(payload: unknown = start) {
   const response = await POST(request(payload));
   const body = await response.json();
   active = body.data?.id ?? active;
@@ -177,7 +177,7 @@ function question(text = "De combien la V4 dépasse-t-elle la V3 ?") {
   }, { timeout: 2_000 });
 }
 
-async function personalKey() {
+async function personalKey(payload: Record<string, unknown> = start) {
   const secret = ApiKeySecret.parseOpenAi(`sk-proj-${randomBytes(30).toString("base64url")}`);
   const now = new Date();
   await writeAiAccessFile(mocks.directory, owner, {
@@ -197,7 +197,7 @@ async function personalKey() {
   mocks.access.mockResolvedValue({
     source: "personal_api_key", connectionVersion: 1, connectionId, preferences: { model, reasoningEffort: "high" },
   });
-  return open({ ...start, aiSettings: { ...settings, source: "personal_api_key", connectionId } } as typeof start);
+  return open({ ...payload, aiSettings: { ...settings, source: "personal_api_key", connectionId } });
 }
 
 it("applies feature, host, origin and login checks before reaching OpenAI", async () => {
@@ -260,6 +260,37 @@ it("verifies live-owner rights, schema, tool scope and output before preparing t
   expect(activity).toContain('"type":"activity"');
   expect(activity).not.toContain(versionId);
   await reader.cancel();
+});
+
+it.each([
+  { page: "Accueil", route: { kind: "home" } },
+  { page: "Mon profil", route: { kind: "help" }, pageId: "profile" },
+])("passes the current page $page to both voice models", async ({ page, route, pageId }) => {
+  const opening = await personalKey({
+    ...start, scope: { kind: "page", context: route }, ...(pageId ? { page: pageId } : {}),
+  });
+  expect(opening.response.status).toBe(201);
+  expect(opening.body.data.source).toBe("personal_api_key");
+  expect(sent[0]?.body).toMatchObject({
+    session: { input: [{ role: "developer", content: [
+      { type: "input_text", text: expect.stringContaining(`Page actuelle dans MergeOne : « ${page} »`) },
+    ] }] },
+  });
+  const prompt = "Quel est le nom de cette page de MergeOne ?";
+  respond = (body) => {
+    const output = (body.input as Array<{ type?: string; output?: string }>).find(({ type }) => type === "function_call_output");
+    if (!output) return stream(tool("lire_page_assistant", {}));
+    const result = JSON.parse(output.output ?? "{}");
+    return stream(say(`Vous êtes sur la page ${result.page}.`));
+  };
+  expect(await question(prompt)).toMatchObject({ content: `Vous êtes sur la page ${page}.` });
+  expect(sent.find(({ path }) => path.endsWith("/responses"))?.body).toMatchObject({
+    tools: expect.arrayContaining([expect.objectContaining({ name: "lire_page_assistant" })]),
+    input: expect.arrayContaining([
+      { role: "developer", content: expect.stringContaining(`Page actuelle dans MergeOne : « ${page} »`) },
+      { role: "user", content: prompt },
+    ]),
+  });
 });
 
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {

@@ -24,6 +24,7 @@ import { supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import { readAssistantStream, splitAssistantText } from "@/lib/assistant/client-stream";
+import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantActivity, AssistantMessage } from "@/lib/assistant/threads-server";
 
@@ -456,6 +457,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
           <AssistantVoice key={JSON.stringify([voiceContext, screen, activeThreadId, options?.keyConnectionId])} options={options}
             blocked={ai.isValidating || sending || loading} input={{
               ...owner, scope: { kind: "affaire", projectId, threadId: activeThreadId, screen }, history: [],
+              page: assistantPageForPath(voiceContext),
             }} />
         ) : null}
         <div className="flex items-end gap-2">

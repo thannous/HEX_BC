@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
 import { defaultAiRequestSettings, AI_REQUEST_SOURCE_LABELS } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
+import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
@@ -338,7 +339,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         {visible ? (
           <AssistantVoice key={JSON.stringify([pathname, contextKey, options?.keyConnectionId])} options={options}
             blocked={Boolean(shared?.pending || pending)} input={{
-              userId, tenantId, scope: { kind: "page", context }, history,
+              userId, tenantId, scope: { kind: "page", context }, history, page: assistantPageForPath(pathname),
             }} />
         ) : null}
       </form>

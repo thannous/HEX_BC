@@ -255,18 +255,25 @@ déjà.
 - Le nom, la référence et le client de l'affaire sont transmis au modèle comme
   une ligne de données entre guillemets, pas comme des consignes.
 
-## Outil Web MCP de l’accueil
+## Outils Web MCP
 
 Sur l’accueil, `poser_question_assistant_accueil` ouvre la chatbox, envoie
 la question et renvoie la réponse avec sa source IA et ses liens. L’outil
 emploie la source par défaut de **Mon profil**. Il envoie la question seule,
 et la conversation reste visible dans la chatbox. Quand le navigateur prend
-en charge Web MCP, l’outil apparaît dans **Outils du site**. Le bouton
-**Démarrer la voix** se trouve dans la chatbox.
+en charge Web MCP, l’outil apparaît dans **Outils du site**.
+
+`lire_page_assistant` donne le nom de la page ouverte et, sur l’Accueil, un
+résumé des actions disponibles. L’outil est en lecture seule et ne lance
+aucun appel IA. Le modèle de lecture de la voix peut appeler le même outil via
+le serveur MergeOne.
 
 ## Voix
 
-GPT-Live-1.1 (voix Brise) répond en français. Le navigateur gère le micro,
+GPT-Live-1.1 (voix Brise) répond en français. La page ouverte est transmise au
+modèle vocal et au modèle de lecture. En changeant de page, la session se
+termine. **Démarrer la voix** ouvre une session pour la nouvelle page.
+Le navigateur gère le micro,
 l’audio et les sous-titres. Le serveur contrôle la session OpenAI par un canal
 authentifié, exécute les lectures selon les droits du membre et affiche
 la réponse écrite de MergeOne avec les libellés de ses lectures. La réponse
