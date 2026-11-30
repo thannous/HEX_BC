@@ -9,6 +9,8 @@ import { CostingWorkbookImport } from "@/components/products/CostingWorkbookImpo
 import { ImportBatchesPanel, useImportBatches } from "@/components/products/costing-workbook/ImportBatchesPanel";
 
 const CATALOGUE_PATH = "/dashboard/products";
+/** How long the tabs and the file picker wait for the recent imports drawn above them, at most. */
+const RECENT_IMPORTS_WAIT_MS = 1_500;
 
 export default function WorkbookImportWorkspace({ visible = true }: { visible?: boolean }) {
   const searchParams = useSearchParams();
@@ -34,6 +36,14 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
   };
   // Held here, not in the panel: the import screen moves the panel once a file is read.
   const batches = useImportBatches({ refreshKey: imports, onChanged: clearCataloguePages });
+  // Read once, the list stays on screen: only its first reading can move the screen.
+  const listRead = batches.page !== null || batches.loadError !== null;
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => {
+    if (listRead) return;
+    const timer = setTimeout(() => setWaitedLong(true), RECENT_IMPORTS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [listRead]);
 
   return (
     <CostingWorkbookImport
@@ -42,6 +52,7 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
       visible={visible}
       onImported={clearCataloguePages}
       onImportRecorded={() => setImports((count) => count + 1)}
+      recentImportsPending={!listRead && !waitedLong}
       recentImports={(placement) => (
         <ImportBatchesPanel batches={batches} draftsHref={draftsHref} shown={placement === "first" ? 3 : undefined} />
       )}
