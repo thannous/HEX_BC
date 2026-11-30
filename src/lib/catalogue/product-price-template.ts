@@ -227,20 +227,6 @@ function parseProducts(
         code: "PRODUCT_REFERENCE_REQUIRED",
         message: "La référence du produit est obligatoire.",
       });
-    } else {
-      const normalized = normalizedReference(reference);
-      const firstRow = referenceRows.get(normalized);
-      if (firstRow !== undefined) {
-        addBlockingIssue(issues, {
-          sheet: PRODUCTS_SHEET,
-          row: rowNumber,
-          column: "reference",
-          code: "PRODUCT_REFERENCE_COLLISION",
-          message: `La référence \"${reference}\" entre en collision, sans distinction de casse, avec la ligne ${firstRow}.`,
-        });
-      } else {
-        referenceRows.set(normalized, rowNumber);
-      }
     }
 
     if (!designation) {
@@ -264,6 +250,20 @@ function parseProducts(
     }
 
     if (issues.length !== rowIssuesBefore) return;
+
+    const normalized = normalizedReference(reference);
+    const firstRow = referenceRows.get(normalized);
+    if (firstRow !== undefined) {
+      addBlockingIssue(issues, {
+        sheet: PRODUCTS_SHEET,
+        row: rowNumber,
+        column: "reference",
+        code: "PRODUCT_REFERENCE_COLLISION",
+        message: `La référence \"${reference}\" entre en collision, sans distinction de casse, avec la ligne ${firstRow}.`,
+      });
+      return;
+    }
+    referenceRows.set(normalized, rowNumber);
 
     products.push({
       reference,

@@ -25,6 +25,7 @@ import {
   type ProductPriceTemplatePreview,
   type ProductTemplateRow,
   type SupplierPriceTemplateRow,
+  type TemplateSupplierPricePreview,
 } from "@/lib/catalogue/product-price-template-client";
 
 export type ProductPriceTemplateImportProps = {
@@ -77,14 +78,15 @@ export function ProductPriceTemplateImport({
   const products = result?.products.filter((_, index) => !excludedProducts.has(index)) ?? [];
   const prices = result?.prices.filter((_, index) => !excludedPrices.has(index)) ?? [];
   const canIgnoreInvalidRows = result?.hasBlockingIssues &&
-    result.issues.every((issue) => !issue.blocking || issue.row !== null && issue.row > 1);
+    result.issues.every((issue) => !issue.blocking ||
+      (issue.sheet === "Produits" || issue.sheet === "Tarifs fournisseurs") && issue.row !== null && issue.row > 1);
   const excludedInvalidCount = ignoreInvalidRows
     ? new Set(result?.issues.filter((issue) => issue.blocking).map((issue) => `${issue.sheet}:${issue.row}`)).size
     : 0;
   const excludedCount = excludedProducts.size + excludedPrices.size + excludedInvalidCount;
   const canPreview = Boolean(result && (!result.hasBlockingIssues || canIgnoreInvalidRows && ignoreInvalidRows) &&
     products.length + prices.length > 0 && !isBusy);
-  const canImport = canPreview && preview !== null;
+  const canImport = canPreview && preview !== null && preview.prices.every((price) => price.kind !== "blocked");
 
   useEffect(() => {
     if (!open) return;
@@ -297,7 +299,7 @@ export function ProductPriceTemplateImport({
                   disabled={isBusy || Boolean(success)} onToggle={(index) => toggleRow(index, setExcludedProducts)} />
               ) : null}
               {result.prices.length > 0 ? (
-                <PricesPreview prices={result.prices} excluded={excludedPrices}
+                <PricesPreview prices={result.prices} comparison={preview?.prices} excluded={excludedPrices}
                   disabled={isBusy || Boolean(success)} onToggle={(index) => toggleRow(index, setExcludedPrices)} />
               ) : null}
             </div>
@@ -442,11 +444,17 @@ function ProductsPreview({
   );
 }
 
-function PricesPreview({ prices, excluded, disabled, onToggle }: Readonly<RowSelection & {
+function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Readonly<RowSelection & {
   prices: SupplierPriceTemplateRow[];
+  comparison?: TemplateSupplierPricePreview[];
 }>) {
   const [page, setPage] = useState(0);
   const start = page * PREVIEW_ROWS_COUNT;
+  const comparisonByRow = new Map<number, TemplateSupplierPricePreview>();
+  let comparisonIndex = 0;
+  prices.forEach((_, index) => {
+    if (!excluded.has(index) && comparison) comparisonByRow.set(index, comparison[comparisonIndex++]);
+  });
   return (
     <section aria-labelledby="template-prices-preview-title" className="space-y-2">
       <h3 id="template-prices-preview-title" className="text-sm font-semibold">Aperçu des tarifs fournisseurs</h3>
@@ -460,13 +468,16 @@ function PricesPreview({ prices, excluded, disabled, onToggle }: Readonly<RowSel
               <th scope="col" className="px-3 py-2">Produit</th>
               <th scope="col" className="px-3 py-2">Fournisseur</th>
               <th scope="col" className="px-3 py-2">Réf. fournisseur</th>
+              <th scope="col" className="px-3 py-2">Quantité minimale</th>
               <th scope="col" className="px-3 py-2 text-right">Prix HT</th>
               <th scope="col" className="px-3 py-2">Date du prix</th>
+              <th scope="col" className="px-3 py-2">Résultat prévu</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
             {prices.slice(start, start + PREVIEW_ROWS_COUNT).map((price, index) => {
               const rowIndex = start + index;
+              const change = comparisonByRow.get(rowIndex);
               return (
                 <tr key={`${price.product_reference}-${price.supplier_name}-${rowIndex}`}>
                   <td className="px-3 py-2">
@@ -476,8 +487,24 @@ function PricesPreview({ prices, excluded, disabled, onToggle }: Readonly<RowSel
                   <td className="px-3 py-2 font-mono text-xs">{price.product_reference}</td>
                   <td className="px-3 py-2">{price.supplier_name}</td>
                   <td className="px-3 py-2">{price.supplier_sku ?? "—"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(price.unit_price_cents, price.currency)}</td>
+                  <td className="px-3 py-2 tabular-nums">{price.min_quantity.toLocaleString("fr-FR")} {price.unit}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {formatCurrency(price.unit_price_cents, price.currency)}
+                    {change?.current_cents != null ? (
+                      <div className="text-xs text-muted-foreground">Conservé · {formatCurrency(change.current_cents, price.currency)}</div>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2">{formatDate(price.valid_from)}</td>
+                  <td className="max-w-64 px-3 py-2">
+                    {change ? (
+                      <>
+                        <span className={change.kind === "blocked" ? "font-medium text-danger" : "font-medium"}>
+                          {change.kind === "create" ? "Création" : change.kind === "skip" ? "Ignoré" : "À corriger ou exclure"}
+                        </span>
+                        {change.message ? <div className="text-xs text-muted-foreground">{change.message}</div> : null}
+                      </>
+                    ) : excluded.has(rowIndex) ? "Exclu" : "En attente de comparaison"}
+                  </td>
                 </tr>
               );
             })}

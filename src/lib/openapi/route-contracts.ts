@@ -328,6 +328,11 @@ const templateImportPreviewSchema = z.object({
     price_proposal: z.object({ current_cents: z.number().int(), proposed_cents: z.number().int() }).nullable(),
   })),
   price_count: z.number().int().nonnegative(),
+  prices: z.array(z.object({
+    kind: z.enum(["create", "skip", "blocked"]),
+    current_cents: z.number().int().nullable(),
+    message: z.string().nullable(),
+  })),
 });
 
 const currencyRateCreateSchema = z.object({

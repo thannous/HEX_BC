@@ -6,6 +6,7 @@ import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import {
   normalizedReference,
   type ProductPriceTemplatePreview,
+  type TemplateSupplierPricePreview,
 } from "@/lib/catalogue/product-price-template-client";
 
 import { PRODUCT_UNIT_HAS_PACKAGINGS, isProductUnitHeldByPackagings } from "@/lib/catalogue/packagings";
@@ -31,8 +32,7 @@ const productTemplateRowSchema = z.object({
   dimensions: nullableTextSchema(255),
   standard: nullableTextSchema(255),
   unit: z.string().trim().min(1).max(50).nullable(),
-  // products.unit_price_cents is a PostgreSQL integer: a larger price is refused here, before any write, rather
-  // than by the database once part of the file is written.
+  // Match the PostgreSQL integer range for reference prices.
   unit_price_cents: z.number().int().min(0).max(2_147_483_647).nullable(),
   is_active: z.literal(true),
 });
@@ -82,6 +82,102 @@ type ExistingSupplier = {
   id: string;
   name: string;
 };
+
+type SupplierCatalogueItem = {
+  id: string | null;
+  supplier_id: string;
+  product_id: string;
+  supplier_sku: string | null;
+  product_url: string | null;
+  reference_needs_review: boolean;
+};
+
+type StoredSupplierPrice = {
+  supplier_catalog_item_id: string;
+  currency: string;
+  valid_from: string;
+  min_quantity: number;
+  unit_price_cents: number;
+};
+
+type SupplierPricePlanInput = {
+  product_id: string | null;
+  product_reference: string;
+  supplier_id: string;
+  supplier_sku: string | null;
+  product_url: string | null;
+  currency: string;
+  valid_from: string;
+  min_quantity: number;
+  unit_price_cents: number;
+};
+
+const pricePlanKey = (price: Pick<SupplierPricePlanInput, "currency" | "valid_from" | "min_quantity">) =>
+  JSON.stringify([price.currency, price.valid_from, Number(price.min_quantity)]);
+const productSupplierKey = (product: string, supplier: string) => JSON.stringify([product, supplier]);
+const minimumQuantityFormatter = new Intl.NumberFormat("en-US", { useGrouping: false, maximumFractionDigits: 3 });
+
+async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string, rows: SupplierPricePlanInput[]) {
+  const productIds = rows.flatMap((row) => row.product_id ? [row.product_id] : []);
+  const chosenPairs = new Set(rows.map((row) => productSupplierKey(row.product_id ?? row.product_reference, row.supplier_id)));
+  const itemsResult = await readAllRowsInChunks(productIds, (ids) => supabase.from("supplier_catalog_items")
+    .select("id, product_id, supplier_id, supplier_sku, product_url, reference_needs_review", { count: "exact" })
+    .eq("tenant_id", tenantId).in("product_id", ids));
+  if (itemsResult.error) throw mapDatabaseError(itemsResult.error, "Impossible de comparer les références fournisseurs.");
+  const items = ((itemsResult.data ?? []) as SupplierCatalogueItem[])
+    .filter((item) => chosenPairs.has(productSupplierKey(item.product_id, item.supplier_id)));
+  const itemByPair = new Map(items.map((item) => [productSupplierKey(item.product_id, item.supplier_id), item]));
+  const pricesResult = await readAllRowsInChunks(items.flatMap((item) => item.id ? [item.id] : []), (ids) =>
+    supabase.from("supplier_pricebook")
+      .select("id, supplier_catalog_item_id, currency, valid_from, min_quantity, unit_price_cents", { count: "exact" })
+      .eq("tenant_id", tenantId).in("supplier_catalog_item_id", ids));
+  if (pricesResult.error) throw mapDatabaseError(pricesResult.error, "Impossible de comparer les tarifs fournisseurs.");
+  const existingPrices = new Map(((pricesResult.data ?? []) as StoredSupplierPrice[]).map((price) => [
+    productSupplierKey(price.supplier_catalog_item_id, pricePlanKey(price)), price.unit_price_cents,
+  ]));
+  const pricesAddedInFile = new Map<string, number>();
+
+  return rows.map((row) => {
+    const productId = row.product_id ?? row.product_reference;
+    const pairKey = productSupplierKey(productId, row.supplier_id);
+    const item = itemByPair.get(pairKey);
+    const preview = (kind: TemplateSupplierPricePreview["kind"], message: string | null, current_cents: number | null = null) =>
+      ({ kind, message, current_cents });
+    if (item?.reference_needs_review) {
+      return { preview: preview("blocked", "La référence fournisseur attend une validation sur la fiche article."), pendingReference: true };
+    }
+    if (item?.supplier_sku && row.supplier_sku && item.supplier_sku.toLowerCase() !== row.supplier_sku.toLowerCase()) {
+      return { preview: preview("blocked", `La référence fournisseur est déjà « ${item.supplier_sku} ».`) };
+    }
+    if (item?.product_url && row.product_url && item.product_url !== row.product_url) {
+      return { preview: preview("blocked", "Une autre adresse est déjà renseignée pour cet article fournisseur.") };
+    }
+    if (row.min_quantity <= 0 || row.unit_price_cents > 2_147_483_647) {
+      return { preview: preview("blocked", "Le prix ou la quantité minimale dépasse les valeurs prises en charge.") };
+    }
+
+    itemByPair.set(pairKey, {
+      id: item?.id ?? null,
+      product_id: productId,
+      supplier_id: row.supplier_id,
+      supplier_sku: item?.supplier_sku ?? row.supplier_sku,
+      product_url: item?.product_url ?? row.product_url,
+      reference_needs_review: false,
+    });
+    const key = pricePlanKey(row);
+    const existing = item?.id ? existingPrices.get(productSupplierKey(item.id, key)) : undefined;
+    if (existing !== undefined) {
+      return { preview: preview("skip", "Cette date et ce seuil ont déjà un tarif. Le tarif enregistré est conservé.", existing) };
+    }
+    const fileKey = productSupplierKey(pairKey, key);
+    const earlier = pricesAddedInFile.get(fileKey);
+    if (earlier !== undefined) {
+      return { preview: preview("skip", "Une ligne précédente du fichier porte déjà ce tarif pour la même date et le même seuil.", earlier) };
+    }
+    pricesAddedInFile.set(fileKey, row.unit_price_cents);
+    return { preview: preview("create", null) };
+  });
+}
 
 export type ProductPriceTemplateImportResult = {
   created_products: number;
@@ -403,7 +499,7 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
       supplier_sku: price.supplier_sku,
       product_url: price.source_url,
       unit: price.unit,
-      min_quantity: price.min_quantity,
+      min_quantity: Number(minimumQuantityFormatter.format(price.min_quantity)),
       unit_price_cents: price.unit_price_cents,
       currency: price.currency,
       valid_from: price.valid_from,
@@ -413,10 +509,11 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     };
   });
 
+  const pricePlans = await compareSupplierPrices(supabase, tenantId, priceRows);
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([tenantId, productPlans, priceRows]))
+    .update(JSON.stringify([tenantId, productPlans, priceRows, pricePlans]))
     .digest("hex");
-  return { tenantId, supabase, productPlans, priceRows, fingerprint };
+  return { tenantId, supabase, productPlans, priceRows, pricePlans, fingerprint };
 }
 
 function templateReferenceLost() {
@@ -435,6 +532,7 @@ export async function previewProductPriceTemplate(
     fingerprint: plan.fingerprint,
     products: plan.productPlans.map((product) => product.preview),
     price_count: plan.priceRows.length,
+    prices: plan.pricePlans.map((price) => price.preview),
   };
 }
 
@@ -453,6 +551,14 @@ export async function importProductPriceTemplate(
   if (input.preview_fingerprint && input.preview_fingerprint !== plan.fingerprint) {
     throw templateReferenceLost();
   }
+  const rejected = plan.pricePlans.find((price) => price.preview.kind === "blocked");
+  if (rejected) {
+    throw new CatalogueApiError({
+      status: 409,
+      code: rejected.pendingReference ? "SUPPLIER_REFERENCE_REVIEW_REQUIRED" : "TEMPLATE_PRICE_CONFLICT",
+      message: "Aucune ligne n'a été enregistrée. " + rejected.preview.message,
+    });
+  }
 
   const newIds = new Map<string, string>();
   const products = plan.productPlans.flatMap(({ payload, preview }) => {
@@ -469,9 +575,11 @@ export async function importProductPriceTemplate(
     product_rows: products,
     price_rows: prices,
     target_tenant_id: plan.tenantId,
+    expected_created_prices: plan.pricePlans.filter((price) => price.preview.kind === "create").length,
   });
 
-  if (error?.message === "TEMPLATE_REFERENCE_LOST" || error?.code === "23505") {
+  if (error?.message === "TEMPLATE_REFERENCE_LOST" || error?.code === "23505" || error?.code === "40P01" ||
+      error?.message === "SUPPLIER_CATALOG_REFERENCE_CONFLICT" || error?.message === "SUPPLIER_CATALOG_URL_CONFLICT") {
     throw templateReferenceLost();
   }
   if (error?.code === "23514" && error.message.includes("supplier_catalog_item_pending_reference_check")) {

@@ -667,7 +667,9 @@ insert into public.suppliers (id, tenant_id, name) values
 insert into public.products (id, tenant_id, reference, designation, material, unit, unit_price_cents) values
   ('ce737000-0000-4000-8000-000000000002', pg_temp.fx('tenant_a'), 'TI737-BASE', 'Article existant', 'Inox', 'ml', 1200);
 
-create function pg_temp.import_catalogue_template(p_second_price bigint, p_target_tenant uuid) returns text
+create function pg_temp.import_catalogue_template(
+  p_second_price bigint, p_target_tenant uuid, p_actor text default 'admin_a', p_expected_prices integer default null
+) returns text
 language plpgsql as $$
 declare
   original_product public.products%rowtype;
@@ -685,15 +687,23 @@ begin
   price_rows := jsonb_build_array(
     jsonb_build_object('supplier_id', 'ce737000-0000-4000-8000-000000000001', 'supplier_name', 'TI737 Comptoir Démo',
       'product_id', 'ce737000-0000-4000-8000-000000000003', 'product_reference', 'TI737-NEW',
-      'currency', 'EUR', 'unit', 'u', 'unit_price_cents', 600),
+      'currency', 'EUR', 'unit', 'u', 'unit_price_cents', p_second_price),
     jsonb_build_object('supplier_id', 'ce737000-0000-4000-8000-000000000001', 'supplier_name', 'TI737 Comptoir Démo',
       'product_id', original_product.id, 'product_reference', original_product.reference,
-      'currency', 'EUR', 'unit', 'ml', 'unit_price_cents', p_second_price)
+      'currency', 'EUR', 'unit', 'ml', 'unit_price_cents', 700)
   );
-  return pg_temp.ce_run('admin_a', format('select public.apply_product_price_template(%L, %L, %L)',
-    product_rows, price_rows, p_target_tenant));
+  return pg_temp.ce_run(p_actor, format('select public.apply_product_price_template(%L, %L, %L, %L)',
+    product_rows, price_rows, p_target_tenant, p_expected_prices));
 end;
 $$;
+
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'engineer_1'),
+  '42501 TEMPLATE_PRODUCT_EDIT_FORBIDDEN', 'an engineer without shared edit permission receives an authorization failure');
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'admin_a', 1),
+  'P0001 TEMPLATE_REFERENCE_LOST', 'a change to the previewed number of tariffs cancels the write');
+select is((select count(*) from public.supplier_pricebook
+  where supplier_id = 'ce737000-0000-4000-8000-000000000001'), 0::bigint,
+  'a mismatch with the preview leaves no supplier price');
 
 select matches(pg_temp.import_catalogue_template(2147483648, pg_temp.fx('tenant_a')), '^22003 ',
   'the second supplier price fails after the first was processed');
@@ -707,9 +717,9 @@ select is((select count(*) from public.supplier_catalog_items
 select is((select count(*) from public.supplier_pricebook
   where supplier_id = 'ce737000-0000-4000-8000-000000000001'), 0::bigint,
   'a price failure rolls back the earlier supplier price');
-select matches(pg_temp.import_catalogue_template(700, pg_temp.fx('tenant_b')), '^42501 ',
+select matches(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_b')), '^42501 ',
   'the same import is refused outside the active company');
-select is(pg_temp.import_catalogue_template(700, pg_temp.fx('tenant_a')), 'ok 1',
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'admin_a', 2), 'ok 1',
   'the corrected file updates, creates and imports prices together');
 select is((select designation from public.products where reference = 'TI737-BASE'), 'Article renommé',
   'the update is recorded when the whole import succeeds');

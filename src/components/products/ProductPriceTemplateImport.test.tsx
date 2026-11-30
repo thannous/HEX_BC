@@ -167,6 +167,7 @@ describe("ProductPriceTemplateImport", () => {
             { field: "Matière", before: "Acier", after: "Inox" },
           ], price_proposal: null }],
           price_count: prices.length,
+          prices: prices.map(() => ({ kind: "create", current_cents: null, message: null })),
         }
         : { created_products: 0, updated_products: 1, created_prices: 1, skipped_prices: 0 };
       return Response.json({ data });
@@ -189,5 +190,25 @@ describe("ProductPriceTemplateImport", () => {
       prices: initial.prices,
       preview_fingerprint: "aperçu-1",
     });
+  });
+
+  it("empêche de contourner la version du classeur en excluant une ligne", async () => {
+    const user = userEvent.setup();
+    mocks.parseWorkbook.mockResolvedValue(buildResult({
+      version: "9.9",
+      issues: [{
+        sheet: "Mode d'emploi", row: 2, column: null, code: "TEMPLATE_VERSION_INVALID",
+        message: "La version du modèle est incompatible.", blocking: true,
+      }],
+      hasBlockingIssues: true,
+    }));
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    const issues = await screen.findByRole("table", { name: "Anomalies détectées" });
+
+    expect(within(issues).getByText("La version du modèle est incompatible.")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Exclure les lignes en anomalie" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -63,8 +63,8 @@ const storedSupplier = {
 
 type Row = Record<string, unknown>;
 
-function catalogue(products: Row[] = [], suppliers: Row[] = [], packagings: Row[] = []) {
-  const selected = { products, suppliers, product_packagings: packagings };
+function catalogue(products: Row[] = [], suppliers: Row[] = [], packagings: Row[] = [], items: Row[] = [], prices: Row[] = []) {
+  const selected = { products, suppliers, product_packagings: packagings, supplier_catalog_items: items, supplier_pricebook: prices };
   const filters: Array<[string, string, unknown]> = [];
   const rpc = vi.fn().mockResolvedValue({
     data: { created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 0 },
@@ -129,6 +129,7 @@ describe("product price template", () => {
         product_url: "https://example.com/tube", valid_to: "2027-01-10",
       })],
       target_tenant_id: TENANT_ID,
+      expected_created_prices: 1,
     });
     expect(filters).toContainEqual(["products", "tenant_id", TENANT_ID]);
     expect(filters).toContainEqual(["suppliers", "tenant_id", TENANT_ID]);
@@ -152,6 +153,7 @@ describe("product price template", () => {
       })],
       price_rows: [expect.objectContaining({ product_id: PRODUCT_ID, supplier_id: SUPPLIER_ID })],
       target_tenant_id: TENANT_ID,
+      expected_created_prices: 1,
     });
     expect(listSupplyTypes).not.toHaveBeenCalled();
   });
@@ -179,6 +181,36 @@ describe("product price template", () => {
     const preview = await previewProductPriceTemplate(input);
     const { rpc } = catalogue([{ ...storedProduct, updated_at: "2026-11-30T08:01:00+00:00" }]);
 
+    await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint }))
+      .rejects.toMatchObject({ status: 409, code: "TEMPLATE_REFERENCE_LOST" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("keeps an existing supplier tier, adds a distinct threshold and rejects changes since preview", async () => {
+    const item = {
+      id: "supplier-item", tenant_id: TENANT_ID, product_id: PRODUCT_ID, supplier_id: SUPPLIER_ID,
+      supplier_sku: price.supplier_sku, product_url: price.source_url, reference_needs_review: false,
+    };
+    const tier = {
+      id: "tier-1", supplier_catalog_item_id: item.id, tenant_id: TENANT_ID, currency: "EUR",
+      valid_from: price.valid_from, min_quantity: 1, unit_price_cents: 330,
+    };
+    const { filters } = catalogue([storedProduct], [storedSupplier], [], [item], [tier]);
+    const input = { products: [], prices: [price, { ...price, min_quantity: 5 }] };
+    const preview = await previewProductPriceTemplate(input);
+
+    expect(preview.prices).toEqual([
+      { kind: "skip", current_cents: 330, message: expect.any(String) },
+      { kind: "create", current_cents: null, message: null },
+    ]);
+    expect(filters).toEqual(expect.arrayContaining([
+      ["supplier_catalog_items", "tenant_id", TENANT_ID],
+      ["supplier_catalog_items", "product_id", [PRODUCT_ID]],
+      ["supplier_pricebook", "tenant_id", TENANT_ID],
+      ["supplier_pricebook", "supplier_catalog_item_id", [item.id]],
+    ]));
+    const { rpc } = catalogue([storedProduct], [storedSupplier], [], [{ ...item, reference_needs_review: true }], [tier]);
+    expect((await previewProductPriceTemplate(input)).prices[0]).toMatchObject({ kind: "blocked" });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint }))
       .rejects.toMatchObject({ status: 409, code: "TEMPLATE_REFERENCE_LOST" });
     expect(rpc).not.toHaveBeenCalled();

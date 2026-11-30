@@ -72,6 +72,12 @@ export type TemplateProductChange = {
   after: string | number | null;
 };
 
+export type TemplateSupplierPricePreview = {
+  kind: "create" | "skip" | "blocked";
+  current_cents: number | null;
+  message: string | null;
+};
+
 export type ProductPriceTemplatePreview = {
   fingerprint: string;
   products: Array<{
@@ -82,6 +88,7 @@ export type ProductPriceTemplatePreview = {
     price_proposal: { current_cents: number; proposed_cents: number } | null;
   }>;
   price_count: number;
+  prices: TemplateSupplierPricePreview[];
 };
 
 /** The key that matches a product reference of the template with a catalogue product: trimmed, lower case (fr-FR). */

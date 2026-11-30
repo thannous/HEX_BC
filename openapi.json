@@ -63039,12 +63039,53 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "prices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "create",
+                        "skip",
+                        "blocked"
+                      ]
+                    },
+                    "current_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "current_cents",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
               "fingerprint",
               "products",
-              "price_count"
+              "price_count",
+              "prices"
             ],
             "additionalProperties": false
           }

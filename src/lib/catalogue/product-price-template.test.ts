@@ -360,6 +360,18 @@ describe("parseProductPriceTemplateWorkbook", () => {
     expect(result.prices).toHaveLength(1);
   });
 
+  it("retains a valid article after an invalid row with the same reference", async () => {
+    const result = await parseProductPriceTemplateWorkbook(createWorkbook({
+      productRows: [
+        ["Tube-A", "", "", "", "", "", "", "", "m", 10],
+        ["tube-a", "Tube A", "", "", "", "", "", "", "m", 10],
+      ],
+    }));
+
+    expect(result.issues.map((issue) => [issue.row, issue.code])).toEqual([[2, "PRODUCT_DESIGNATION_REQUIRED"]]);
+    expect(result.products).toEqual([expect.objectContaining({ reference: "tube-a", designation: "Tube A" })]);
+  });
+
   it("requires the exact sheets, version cell and ordered headers", async () => {
     const wrongHeaders = await parseProductPriceTemplateWorkbook(
       createWorkbook({
