@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 
-import { AssistantAiSettingsMenu, usableAiChoice, useAssistantAiSettings, type AssistantContextOption } from "@/components/ai/AssistantAiSettings";
+import { AssistantAiSettingsMenu, assistantTurnSettings, useAssistantAiSettings, type AssistantContextOption } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,6 +14,7 @@ import { readAssistantStream } from "@/lib/assistant/client-stream";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
+import type { VoiceStart } from "@/lib/assistant/voice-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import {
   ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/assistant/session-files";
 import { AnswerText } from "./AssistantPanel";
 import { AssistantVoice } from "./AssistantVoice";
+import { type HomeAssistantAnswer, useHomeAssistantTool } from "./use-home-assistant-tool";
 
 const storedMessage = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(60_000), contextKey: z.string().max(500),
@@ -54,8 +56,9 @@ function readMessages(key: string): Message[] {
   }
 }
 
-export default function AssistantSessionPanel({ context, userId, tenantId, visible, pathname, contextOptions, workbookSnapshot, onWorkbookExclusion, onWorkbookReliabilityZero }: {
+export default function AssistantSessionPanel({ context, userId, tenantId, visible, pathname, contextOptions, onHome, openHome, workbookSnapshot, onWorkbookExclusion, onWorkbookReliabilityZero }: {
   context: AssistantSessionContext; userId: string; tenantId: string; visible: boolean; pathname: string; contextOptions: readonly AssistantContextOption[];
+  onHome: boolean; openHome(): void;
   workbookSnapshot?: WorkbookSnapshot;
   onWorkbookExclusion(snapshot: WorkbookSnapshot, criterion: string): void;
   onWorkbookReliabilityZero(snapshot: WorkbookSnapshot): boolean;
@@ -63,9 +66,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const storageKey = "mergeone:assistant:v1:" + userId + ":" + tenantId;
   const shared = useAssistantAiSettings();
   const options = shared?.options;
-  const selection = shared?.choice ?? (options ? defaultAiRequestSettings(options.defaultSource, options.sources) : undefined);
-  const ready = Boolean(options && usableAiChoice(selection, options.sources) && !shared?.pending
-    && (selection?.source !== "personal_api_key" || options.keyConnectionId));
+  const defaultSelection = options ? defaultAiRequestSettings(options.defaultSource, options.sources) : undefined;
+  const selection = shared?.choice ?? defaultSelection;
+  const textSettings = assistantTurnSettings(selection, options);
+  const ready = Boolean(textSettings && !shared?.pending);
   const [messages, setMessages] = useState<Message[]>([]);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
@@ -81,6 +85,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const history = messages.filter(({ text, contextKey: previous, interrupted }) => previous === contextKey && !interrupted && text.trim())
     .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
   const directWorkbookFilter = context.kind === "workbook" && isZeroReliabilityCriterion(input);
+  useHomeAssistantTool(onHome, userId, tenantId, openHome, (question, settings, signal) => runTurn(question, settings, signal));
 
   useEffect(() => {
     setMessages(readMessages(storageKey));
@@ -134,49 +139,64 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       return;
     }
     const question = input.trim() || (files.length ? "Résume les fichiers joints." : "");
-    if (!question || !ready || !selection?.source || !selection.preferences || !options) return;
+    if (!question || !ready || !textSettings) return;
+    await runTurn(question, textSettings);
+  }
+
+  async function runTurn(question: string, aiSettings: VoiceStart["aiSettings"], toolSignal?: AbortSignal): Promise<HomeAssistantAnswer> {
+    if (controller.current) return { erreur: "Une réponse de l’assistant est déjà en cours." };
+    if (toolSignal?.aborted) return { erreur: "La question Web MCP a été interrompue." };
     const request = new AbortController();
     controller.current = request;
-    const analysisSnapshot = context.kind === "workbook" ? workbookSnapshot : undefined;
-    const attachments = files;
-    const userMessage: Message = { id: crypto.randomUUID(), role: "user", text: question, contextKey,
+    const signal = toolSignal ? AbortSignal.any([request.signal, toolSignal]) : request.signal;
+    const turnContext: AssistantSessionContext = toolSignal ? { kind: "home" } : context;
+    const turnKey = JSON.stringify(turnContext);
+    const analysisSnapshot = turnContext.kind === "workbook" ? workbookSnapshot : undefined;
+    const attachments = toolSignal ? [] : files;
+    const userMessage: Message = { id: crypto.randomUUID(), role: "user", text: question, contextKey: turnKey,
       ...(attachments.length ? { fileNames: attachments.map((file) => assistantFileName(file.name)) } : {}) };
     setMessages((current) => [...current, userMessage].slice(-MAX_SAVED_MESSAGES));
-    setInput("");
-    setFiles([]);
+    if (!toolSignal) {
+      setInput("");
+      setFiles([]);
+    }
     setPending({ text: "" });
     setError(null);
     let text = "";
     let finished = false;
     let accepted = false;
+    let outcome: HomeAssistantAnswer | undefined;
     const restoreDraft = () => {
-      setInput((current) => current || input);
-      setFiles(attachments);
+      if (!toolSignal) {
+        setInput((current) => current || input);
+        setFiles(attachments);
+      }
       setMessages((current) => current.filter(({ id }) => id !== userMessage.id));
     };
     function addAnswer(id: string, body: string, sources?: AssistantSourceLink[], projectId?: string, interrupted?: boolean) {
       if (!body && !sources?.length) return;
       setMessages((current) => [...current, { id, role: "assistant" as const, text: body.slice(0, 60_000),
-        contextKey, sources, projectId, interrupted }].slice(-MAX_SAVED_MESSAGES));
+        contextKey: turnKey, sources, projectId, interrupted }].slice(-MAX_SAVED_MESSAGES));
     }
     try {
       const encoded = await Promise.all(attachments.map(encodeFile));
-      request.signal.throwIfAborted();
+      signal.throwIfAborted();
       const response = await fetch("/api/assistant/session/messages", {
-        method: "POST", credentials: "same-origin", signal: request.signal,
+        method: "POST", credentials: "same-origin", signal,
         headers: { "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ content: question, context, history, userId, tenantId,
+        body: JSON.stringify({ content: question, context: turnContext, history: toolSignal ? [] : history, userId, tenantId,
+          ...(toolSignal ? { webMcp: true } : {}),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
-          aiSettings: { source: selection.source, model: selection.preferences.model, effort: selection.preferences.reasoningEffort,
-            ...(selection.source === "personal_api_key" ? { connectionId: options.keyConnectionId } : {}) } }),
+          aiSettings }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-        setError(body?.error?.message ?? "La question n’a pas pu être envoyée.");
+        const message = body?.error?.message ?? "La question n’a pas pu être envoyée.";
+        setError(message);
         restoreDraft();
         if (response.status === 409) shared?.refresh();
-        return;
+        return { erreur: message };
       }
       await readAssistantStream(response, (part) => {
         if (part.type === "started") {
@@ -191,19 +211,23 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           const answerId = part.message?.id ?? crypto.randomUUID();
           const criterion = analysisSnapshot ? part.workbookExclusion : undefined;
           if (analysisSnapshot && criterion) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
-          addAnswer(answerId, part.message?.content || text || (criterion ? "Le critère d’exclusion est prêt." : ""),
-            part.sources, part.projectId, part.message?.status === "interrupted");
-          if (part.message?.errorCode === "AI_KEY_CEILING") setError(ASSISTANT_CEILING_MESSAGE);
-          else if (part.error) setError(part.error.message);
+          const answer = part.message?.content || text || (criterion ? "Le critère d’exclusion est prêt." : "");
+          addAnswer(answerId, answer, part.sources, part.projectId, part.message?.status === "interrupted");
+          const failure = part.message?.errorCode === "AI_KEY_CEILING" ? ASSISTANT_CEILING_MESSAGE : part.error?.message;
+          if (failure) setError(failure);
+          outcome = failure ? { erreur: failure } : answer.trim()
+            ? { reponse: answer.slice(0, 60_000), liens: part.sources ?? [] }
+            : { erreur: "L’assistant n’a renvoyé aucune réponse." };
         }
       });
-      if (!finished && !request.signal.aborted) throw new Error("Flux interrompu");
+      if (!finished) throw new Error("Flux interrompu");
+      return outcome ?? { erreur: "L’assistant n’a renvoyé aucune réponse." };
     } catch {
       if (text && !finished) addAnswer(crypto.randomUUID(), text, undefined, undefined, true);
-      if (!request.signal.aborted) {
-        setError("L’envoi a été interrompu. Réessayez.");
-      }
-      if (!text && (!accepted || !request.signal.aborted)) restoreDraft();
+      const message = signal.aborted ? "La réponse a été interrompue." : "L’envoi a été interrompu. Réessayez.";
+      if (!signal.aborted) setError(message);
+      if (!text && (!accepted || !signal.aborted)) restoreDraft();
+      return { erreur: message };
     } finally {
       controller.current = null;
       setPending(null);
@@ -311,12 +335,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
               <ArrowUp aria-hidden="true" className="size-5" />
             </Button>}
         </div>
-        {visible && (selection?.source === "chatgpt_plan" || selection?.source === "personal_api_key") && selection.preferences ? (
-          <AssistantVoice key={JSON.stringify([pathname, contextKey, selection.source, options?.keyConnectionId])}
-            blocked={!ready || Boolean(pending)} input={{
+        {visible && textSettings ? (
+          <AssistantVoice key={JSON.stringify([pathname, contextKey, textSettings.source, options?.keyConnectionId])}
+            blocked={Boolean(shared?.pending || pending)} input={{
               userId, tenantId, scope: { kind: "page", context }, history,
-              aiSettings: { source: selection.source, model: selection.preferences.model, effort: selection.preferences.reasoningEffort,
-                ...(selection.source === "personal_api_key" && options?.keyConnectionId ? { connectionId: options.keyConnectionId } : {}) },
+              aiSettings: textSettings,
             }} />
         ) : null}
       </form>

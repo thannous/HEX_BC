@@ -16,7 +16,7 @@ import {
 } from "@/lib/assistant/session-files-server";
 import { prepareSessionTools } from "@/lib/assistant/session-tools";
 import type { AssistantMessage } from "@/lib/assistant/threads-server";
-import { conflict, forbidden, toErrorResponse } from "@/lib/http/api-response";
+import { badRequest, conflict, forbidden, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 import { isJsonContentType } from "@/lib/http/request";
 
@@ -34,6 +34,7 @@ const sessionQuestion = z.object({
   }).strict()).max(ASSISTANT_HISTORY_LIMIT),
   files: assistantUploadedFilesSchema,
   workbookLoaded: z.boolean().optional(),
+  webMcp: z.literal(true).optional(),
   userId: z.uuid(),
   tenantId: z.uuid(),
   aiSettings: assistantTurnSettingsSchema,
@@ -52,6 +53,9 @@ export async function POST(request: Request) {
     if (input.userId !== member.userId || input.tenantId !== member.tenantId) {
       throw conflict("La session active a changé. Actualisez la page.");
     }
+    if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded)) {
+      throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
+    }
     const owner = { userId: member.userId, tenantId: member.tenantId };
     const documents = new AssistantDocumentLedger();
     const files = prepareSessionFiles(input.files, documents);
@@ -61,7 +65,7 @@ export async function POST(request: Request) {
       if (links.size < 8) links.set(link.href, link);
     }, input.workbookLoaded ? (criterion) => { workbookExclusion ??= criterion; } : undefined);
     request.signal.throwIfAborted();
-    const access = await resolveAssistantAccess(owner, input.aiSettings);
+    const access = await resolveAssistantAccess(owner, input.aiSettings, input.webMcp ? "profile" : undefined);
     request.signal.throwIfAborted();
     const tools = files ? [...prepared.tools, files.tool] : prepared.tools;
     const fileInstructions = files ? "\nL’utilisateur a joint un ou plusieurs fichiers à ce message. "

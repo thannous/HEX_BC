@@ -255,6 +255,15 @@ déjà.
 - Le nom, la référence et le client de l'affaire sont transmis au modèle comme
   une ligne de données entre guillemets, pas comme des consignes.
 
+## Outil Web MCP de l’accueil
+
+Sur l’accueil, `poser_question_assistant_accueil` ouvre la chatbox, envoie
+la question et renvoie la réponse avec sa source IA et ses liens. L’outil
+emploie la source par défaut de **Mon profil**. Il envoie la question seule,
+et la conversation reste visible dans la chatbox. Quand le navigateur prend
+en charge Web MCP, l’outil apparaît dans **Outils du site**. Le bouton
+**Démarrer la voix** se trouve dans la chatbox.
+
 ## Voix
 
 GPT-Live-1.1 (voix Brise) répond en français. Le navigateur gère le micro,
