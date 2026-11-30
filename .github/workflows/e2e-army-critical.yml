@@ -516,7 +516,9 @@ jobs:
           # minutes before this step's limit kills its process tree.
           ARMY_HANG_WATCH_DIR: ${{ runner.temp }}/army-hang-watch
           ARMY_HANG_WATCH_AFTER_MINUTES: "36"
-        run: node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
+        # Measures the runner's memory while the journeys run, from outside their own cgroup, and reports it in
+        # the step's log and the job summary (scripts/tester-army/memory-guard.ts, issue #715).
+        run: node --import tsx scripts/tester-army/memory-guard.ts -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
       # A journeys step that failed without publishing evidence (stopped at its
       # limit, or evidence withheld by the privacy check) leaves no artifact
       # above. This step, in a fresh process, records what the machine shows
