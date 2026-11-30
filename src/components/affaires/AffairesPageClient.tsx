@@ -757,7 +757,7 @@ export function AffairesPageClient({
         {isExpert ? (
           <>
             {!isHydrated || isWideViewport ? (
-              <div className="hidden xl:block">
+              <div className={isHydrated ? undefined : "hidden xl:block"}>
                 <AffairesDenseTable
                   items={data.list.items}
                   emptyVariant={emptyVariant}
@@ -774,7 +774,7 @@ export function AffairesPageClient({
               </div>
             ) : null}
             {!isHydrated || !isWideViewport ? (
-              <div className="xl:hidden">
+              <div className={isHydrated ? undefined : "xl:hidden"}>
                 <AffairesCardList
                   items={data.list.items}
                   emptyVariant={emptyVariant}
