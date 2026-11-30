@@ -8926,7 +8926,7 @@
           "Catalogue"
         ],
         "summary": "Lister le catalogue",
-        "description": "Retourne soit une liste simple, soit la vue paginee enrichie selon `view=page`.",
+        "description": "Retourne les articles de l’entreprise active dans la liste simple ou la vue paginée enrichie. Sans entreprise active, répond 403.",
         "parameters": [
           {
             "name": "view",
@@ -26274,7 +26274,7 @@
           "Catalogue"
         ],
         "summary": "Lister les prix fournisseurs",
-        "description": "Retourne une liste, une page ou une fiche fournisseur-produit selon le parametre `view`.",
+        "description": "Retourne les prix et fiches article-fournisseur de l’entreprise active selon la vue demandée. Sans entreprise active, répond 403.",
         "parameters": [
           {
             "name": "view",
@@ -26740,7 +26740,7 @@
           "Catalogue"
         ],
         "summary": "Rechercher fournisseurs et produits",
-        "description": "Retourne les suggestions de lookup pour l'import de prix.",
+        "description": "Recherche parmi les fournisseurs et articles de l’entreprise active pour l’import de prix. Sans entreprise active, répond 403.",
         "parameters": [
           {
             "name": "kind",

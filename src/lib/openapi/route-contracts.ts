@@ -716,7 +716,7 @@ const administrationContracts: RouteContract[] = [
     path: "/api/catalogue",
     summary: "Lister le catalogue",
     description:
-      "Retourne soit une liste simple, soit la vue paginee enrichie selon `view=page`.",
+      "Retourne les articles de l’entreprise active dans la liste simple ou la vue paginée enrichie. Sans entreprise active, répond 403.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "view", schema: z.literal("page"), description: "Active la vue paginee." },
