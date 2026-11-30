@@ -61,6 +61,10 @@ reset role;
 select is((select transport_fo_coefficient from public.supply_types
   where tenant_id=current_setting('test.tenant_id')::uuid and code='new-family'),
   1.00::numeric, 'a newly created custom family includes the same transport setting as an existing standard family');
+insert into public.supply_types (tenant_id, code, name) values (current_setting('test.tenant_id')::uuid, 'tubes', 'Tubes');
+select is((select array[default_fo_provision,transport_fo_coefficient] from public.supply_types
+  where tenant_id=current_setting('test.tenant_id')::uuid and code='tubes'),
+  array[1.13,1.10]::numeric[], 'a new plural tube family gets both standard tube coefficients');
 update public.tenant_memberships set role='admin' where user_id='53500000-0000-4000-8000-000000000001';
 set local role authenticated;
 select lives_ok($$update public.supply_types set default_fo_provision=1.0735, transport_fo_coefficient=null where id='53500000-0000-4000-8000-000000000041'$$,'an admin can save a four-decimal company K FO');

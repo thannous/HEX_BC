@@ -10,6 +10,9 @@ revoke all on private.kfo_supply_type_defaults from public, anon, authenticated;
 insert into private.kfo_supply_type_defaults (code, company_base, transport_included) values
   ('tube', 1.13, 1.10), ('raccord', 1.02, 1.00), ('robinetterie', 1.02, 1.00), ('vanne', 1.02, 1.00),
   ('calorifuge', 1.02, 1.00), ('support', 1.02, 1.00), ('divers', 1.02, 1.00);
+-- The existing family creation API also generates the plural code for « Tubes ».
+insert into private.kfo_supply_type_defaults (code, company_base, transport_included)
+select 'tubes', company_base, transport_included from private.kfo_supply_type_defaults where code = 'tube';
 
 alter table public.supply_types add column transport_fo_coefficient numeric(15,6)
   check (transport_fo_coefficient between 0 and 999999999.999);
