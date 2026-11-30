@@ -335,11 +335,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
               <ArrowUp aria-hidden="true" className="size-5" />
             </Button>}
         </div>
-        {visible && textSettings ? (
-          <AssistantVoice key={JSON.stringify([pathname, contextKey, textSettings.source, options?.keyConnectionId])}
+        {visible ? (
+          <AssistantVoice key={JSON.stringify([pathname, contextKey, options?.keyConnectionId])} options={options}
             blocked={Boolean(shared?.pending || pending)} input={{
               userId, tenantId, scope: { kind: "page", context }, history,
-              aiSettings: textSettings,
             }} />
         ) : null}
       </form>

@@ -3,8 +3,10 @@
 import { Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
-import { AI_REQUEST_SOURCE_LABELS } from "@/lib/ai/request-settings";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus } from "@/lib/assistant/voice-client";
 import { VOICE_KEY_PRICE, type VoiceStart } from "@/lib/assistant/voice-contract";
 
@@ -13,7 +15,14 @@ const LABELS: Record<VoiceStatus, string> = {
   ended: "Session vocale terminée", error: "Session vocale interrompue",
 };
 
-export function AssistantVoice({ input, blocked }: { input: VoiceStart; blocked: boolean }) {
+export function AssistantVoice({ input, options, blocked }: {
+  input: Omit<VoiceStart, "aiSettings">;
+  options: AssistantAiOptions | null | undefined;
+  blocked: boolean;
+}) {
+  const aiSettings = assistantTurnSettings({
+    source: "personal_api_key", preferences: options?.sources.personal_api_key?.preferences ?? null,
+  }, options);
   const [view, setView] = useState(IDLE_VOICE);
   const stop = useRef<(() => void) | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -35,9 +44,9 @@ export function AssistantVoice({ input, blocked }: { input: VoiceStart; blocked:
   }, [view.answers]);
 
   function start() {
-    if (!audio.current || stop.current) return;
+    if (!audio.current || stop.current || !aiSettings || blocked) return;
     stop.current = () => {};
-    const attempt = connectAssistantVoice(input, audio.current, (next) => {
+    const attempt = connectAssistantVoice({ ...input, aiSettings }, audio.current, (next) => {
       if (!stop.current) return;
       if (next.status === "ended" || next.status === "error") stop.current = null;
       setView(next);
@@ -52,13 +61,24 @@ export function AssistantVoice({ input, blocked }: { input: VoiceStart; blocked:
         {active ? (
           <Button type="button" variant="outline" size="sm" leftIcon={<Square aria-hidden="true" />}
             disabled={view.closing} onClick={() => stop.current?.()}>Arrêter la voix</Button>
-        ) : (
+        ) : aiSettings ? (
           <Button type="button" variant="outline" size="sm" leftIcon={<Mic aria-hidden="true" />}
             onClick={start} disabled={blocked}>Démarrer la voix</Button>
+        ) : (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger render={<span tabIndex={0} className="inline-flex cursor-not-allowed" />}
+                data-testid="assistant-voice-unavailable">
+                <Button type="button" variant="outline" size="sm" leftIcon={<Mic aria-hidden="true" />}
+                  disabled className="pointer-events-none">Démarrer la voix</Button>
+              </TooltipTrigger>
+              <TooltipContent role="tooltip">La voix est disponible uniquement avec une clé API OpenAI.</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         )}
-        <span className="text-xs text-muted-foreground">{AI_REQUEST_SOURCE_LABELS[input.aiSettings.source]}</span>
+        {aiSettings ? <span className="text-xs text-muted-foreground">Clé API OpenAI</span> : null}
       </div>
-      {input.aiSettings.source === "personal_api_key" ? <p className="text-xs text-muted-foreground">{VOICE_KEY_PRICE}</p> : null}
+      {aiSettings ? <p className="text-xs text-muted-foreground">{VOICE_KEY_PRICE}</p> : null}
       {active || view.status === "ended" ? (
         <p role="status" className="text-xs text-muted-foreground">{view.closing ? "Micro coupé · confirmation en cours…" : view.message ?? LABELS[view.status]}</p>
       ) : null}

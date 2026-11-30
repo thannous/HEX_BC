@@ -1,9 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
+import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
-import { VOICE_PLAN_UNAVAILABLE, type VoiceStart } from "@/lib/assistant/voice-contract";
+import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
 import { AssistantVoice } from "./AssistantVoice";
 
@@ -11,10 +12,18 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
 }));
 
-const input: VoiceStart = {
+const input: Omit<VoiceStart, "aiSettings"> = {
   userId: "fixture-member", tenantId: "fixture-tenant", history: [], scope: { kind: "page", context: { kind: "help" } },
-  aiSettings: { source: "chatgpt_plan", model: "fixture-model", effort: null },
 };
+const planOnly: AssistantAiOptions = { defaultSource: "chatgpt_plan", keyConnectionId: null,
+  sources: { chatgpt_plan: { available: true, message: "", preferences: { model: "plan-model", reasoningEffort: null },
+    models: [{ id: "plan-model", name: "Plan", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
+const withKey: AssistantAiOptions = { ...planOnly, keyConnectionId: "9fa6211a-c303-4db4-b6a6-4678dbf80709",
+  sources: { ...planOnly.sources, personal_api_key: { available: true, message: "",
+    preferences: { model: "key-model", reasoningEffort: null },
+    models: [{ id: "key-model", name: "API", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
+
+beforeEach(() => { vi.mocked(connectAssistantVoice).mockReset(); });
 
 it("shows the payer and captions, then closes from the stop control and on unmount", async () => {
   const user = userEvent.setup();
@@ -25,9 +34,12 @@ it("shows the payer and captions, then closes from the stop control and on unmou
     change({ ...IDLE_VOICE, status: "connecting" });
     return stop;
   });
-  const { unmount } = render(<AssistantVoice input={input} blocked={false} />);
-  expect(screen.getByText("Forfait ChatGPT")).toBeVisible();
+  const { unmount } = render(<AssistantVoice input={input} options={withKey} blocked={false} />);
+  expect(screen.getByText(/0,05 \$ US\/min active.*10 min max/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(connectAssistantVoice).toHaveBeenCalledWith({ ...input, aiSettings: {
+    source: "personal_api_key", model: "key-model", effort: null, connectionId: withKey.keyConnectionId,
+  } }, expect.any(HTMLAudioElement), expect.any(Function));
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
   expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
@@ -48,15 +60,11 @@ it("shows the payer and captions, then closes from the stop control and on unmou
   expect(stop).toHaveBeenCalledTimes(2);
 });
 
-it("shows the refusal in French and the personal key rate before starting", async () => {
+it("keeps voice disabled without a key and explains it on hover", async () => {
   const user = userEvent.setup();
-  vi.mocked(connectAssistantVoice).mockImplementationOnce((_input, _audio, change) => {
-    change({ ...IDLE_VOICE, status: "error", message: VOICE_PLAN_UNAVAILABLE });
-    return vi.fn();
-  });
-  const { rerender } = render(<AssistantVoice key="plan" input={input} blocked={false} />);
-  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("Enregistrez une clé API OpenAI dans Mon profil");
-  rerender(<AssistantVoice key="key" input={{ ...input, aiSettings: { ...input.aiSettings, source: "personal_api_key" } }} blocked={false} />);
-  expect(screen.getByText(/0,05 \$ US\/min active.*10 min max/)).toBeVisible();
+  render(<AssistantVoice input={input} options={planOnly} blocked={false} />);
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
+  await user.hover(screen.getByTestId("assistant-voice-unavailable"));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");
+  expect(connectAssistantVoice).not.toHaveBeenCalled();
 });
