@@ -373,11 +373,18 @@ describe("CI and local quality guardrails", () => {
   // parallel gate can get wrong and a browser cannot see: a check dropped from
   // every lane, a check run twice, a red check hidden by the lanes that end
   // after it, and a red check that keeps the other checks from reporting.
-  const localGate = () => {
+  const localGate = (load?: number) => {
     const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
     expect(scripts["verify:pr"]).toBe("npm run check:quality");
     expect(scripts["check:quality"]).toBe("node scripts/check-quality.mjs");
-    return { node: [path.join(process.cwd(), "scripts", "check-quality.mjs")] };
+    const workstation = `import os from "node:os";
+      import { syncBuiltinESMExports } from "node:module";
+      os.availableParallelism = () => 18;
+      os.totalmem = () => 64 * 1024 ** 3;
+      os.loadavg = () => [${load}, 0, 0];
+      syncBuiltinESMExports();`;
+    const flags = load === undefined ? [] : ["--import", `data:text/javascript,${encodeURIComponent(workstation)}`];
+    return { node: [...flags, path.join(process.cwd(), "scripts", "check-quality.mjs")] };
   };
   const everyCheckOnce = QUALITY_COMMANDS.map((command) => `run ${command}`).sort();
 
@@ -390,6 +397,16 @@ describe("CI and local quality guardrails", () => {
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
     expect(localChecks(calls)).toEqual(everyCheckOnce);
   });
+
+  it.skipIf(process.platform === "win32").each([{ load: 2, parallelLint: true }, { load: 29, parallelLint: false }])(
+    "runs every check with the expected CPU budget at workstation load $load",
+    ({ load, parallelLint }) => {
+      const { result, calls } = runGate(localGate(load), "");
+      expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+      expect(localChecks(calls)).toEqual(everyCheckOnce);
+      expect(calls.includes("run lint -- --concurrency 4")).toBe(parallelLint);
+    }
+  );
 
   it.each(QUALITY_COMMANDS)("fails the local gate with the exit code of a red %s, names it and still runs every other check", (command) => {
     const { result, calls } = runGate(localGate(), command);

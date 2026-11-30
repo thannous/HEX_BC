@@ -16,13 +16,16 @@
 // check never hidden by, nor hiding, another one.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { availableParallelism, totalmem } from "node:os";
+import { availableParallelism, loadavg, totalmem } from "node:os";
 
 const gib = 1024 ** 3;
-// Leave eight cores for jsdom, static checks and other local work. A Node
-// worker can hold native parser allocations in addition to its V8 heap.
-const nodeWorkers = Math.min(8, availableParallelism() - 8, Math.floor((totalmem() - 8 * gib) / (1.5 * gib)));
-const workstation = !process.env.CI && nodeWorkers > 4;
+const cores = availableParallelism();
+// Reserve capacity for jsdom, ESLint and static checks. A Node worker can
+// hold native parser allocations in addition to its V8 heap.
+const nodeWorkers = Math.min(8, cores - 10, Math.floor((totalmem() - 12 * gib) / (1.5 * gib)));
+// Other worktrees and builds share this host. Keep the regular lanes under
+// sustained load, and on Windows where Node cannot report load averages.
+const workstation = !process.env.CI && process.platform !== "win32" && nodeWorkers > 4 && loadavg()[0] < cores / 2;
 const coldLint = workstation && !existsSync(".next/cache/eslint/.eslintcache");
 const jsdomChecks = ["test:ci:jsdom", "test:critical-coverage"];
 

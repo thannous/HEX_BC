@@ -616,6 +616,9 @@ export async function runProductionBuildSmoke(
       dependencies.environment,
       authStub.url
     );
+    // Army uses a different tsconfig and distDir. The standard smoke checks
+    // the actual Next-generated types with the native CLI after compilation.
+    const useNativeTypes = dependencies.environment.E2E_ARMY !== "1";
 
     dependencies.log("Building the production bundle with the canonical build script...");
     await dependencies.runCommand(
@@ -623,10 +626,22 @@ export async function runProductionBuildSmoke(
         command: npm.command,
         args: [...npm.argsPrefix, "run", "build"],
         cwd: dependencies.cwd,
-        environment,
+        environment: useNativeTypes ? { ...environment, MERGEONE_SKIP_BUILD_TYPECHECK: "1" } : environment,
       },
       options.buildTimeoutMs
     );
+    if (useNativeTypes) {
+      dependencies.log("Checking production route types with native TypeScript...");
+      await dependencies.runCommand({
+        command: npm.command,
+        args: [
+          ...npm.argsPrefix, "run", "typecheck", "--", "--declarationMap", "false",
+          "--emitDeclarationOnly", "false",
+        ],
+        cwd: dependencies.cwd,
+        environment,
+      }, options.buildTimeoutMs);
+    }
 
     const port = await dependencies.allocatePort();
     const baseUrl = `http://${LOOPBACK_HOST}:${String(port)}`;
