@@ -10,8 +10,11 @@ import {
   AssistantAiSettingsMenu, AssistantAiSettingsProvider, useAssistantAiSettings,
 } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
-import { assistantContextForPath, ASSISTANT_CONTEXT_LABELS, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
+import { assistantPageForPath, assistantPageInfo } from "@/lib/assistant/page-context";
+import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
+import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
+import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { AssistantDockContext, type AssistantScope, type Registration, type WorkbookStatus } from "./dock-context";
 
 type ConversationMode = "page" | "help" | "project" | "workbook";
@@ -54,10 +57,12 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     ? { projectId: routeContext.projectId, screen: routeContext.screen } : null), [registered, routeContext]);
   const context: AssistantSessionContext = mode === "help" ? { kind: "help" }
     : registered ? { kind: "project", ...registered } : routeContext;
-  const onHome = routeContext.kind === "home";
+  const routePage = useMemo(() => assistantPageForPath(pathname), [pathname]);
+  const onHome = routePage === "home";
   const onWorkbook = pathname === WORKBOOK_PATH;
   const workbookAvailable = onWorkbook && workbookStatus !== null;
   const canShow = !pathname.endsWith("/print") && pathname.startsWith("/dashboard");
+  useWebMcpTools(canShow, assistantPageWebMcpTools);
   const showProject = mode === "project" && currentProject?.projectId === projectPanel?.projectId && projectPanel !== null;
   const showWorkbook = mode === "workbook" && workbookAvailable;
   const visibleMode = showProject ? "project" : showWorkbook ? "workbook" : mode === "help" ? "help" : "page";
@@ -124,13 +129,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   const contextOptions = useMemo(() => {
     const availableModes: { id: ConversationMode; label: string }[] = [
-      { id: "page", label: "Cette page · " + ASSISTANT_CONTEXT_LABELS[routeContext.kind] },
+      { id: "page", label: routePage ? "Cette page · " + assistantPageInfo(routePage).page : "Cette page" },
       { id: "help", label: "Aide générale" },
     ];
     if (currentProject) availableModes.push({ id: "project", label: "Fils de l’affaire" });
     if (workbookAvailable) availableModes.push({ id: "workbook", label: "Analyse du classeur" });
     return availableModes.map(({ id, label }) => ({ id, label, active: id === visibleMode, select: () => chooseMode(id) }));
-  }, [routeContext.kind, currentProject, workbookAvailable, visibleMode, chooseMode]);
+  }, [routePage, currentProject, workbookAvailable, visibleMode, chooseMode]);
   const workbookActive = open && showWorkbook;
   // The page asks for the analysis from its own button: the latest panel state opens it.
   const openWorkbookPanel = useRef(() => undefined as void);

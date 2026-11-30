@@ -6,7 +6,8 @@ import { z } from "zod";
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
 import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
-import { ASSISTANT_CONTEXT_LABELS, assistantContextForPath, type AssistantSourceLink } from "@/lib/assistant/session-context";
+import { assistantPageForPath, assistantPageInfo } from "@/lib/assistant/page-context";
+import type { AssistantSourceLink } from "@/lib/assistant/session-context";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -34,7 +35,7 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
         const parsed = questionInput.safeParse(input);
         if (!parsed.success) return { erreur: "Saisissez une question de 1 à 4 000 caractères." };
         if (active) return { erreur: "Une question Web MCP est déjà en cours." };
-        const onHomePage = () => assistantContextForPath(window.location.pathname).kind === "home";
+        const onHomePage = () => assistantPageForPath(window.location.pathname) === "home";
         if (signal.aborted || !onHomePage()) return { erreur: "Ouvrez l’accueil de MergeOne pour utiliser cet outil." };
         active = true;
         try {
@@ -48,7 +49,7 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
           current.current.open();
           const answer = await current.current.ask(parsed.data.question, settings, signal);
           signal.throwIfAborted();
-          return "erreur" in answer ? answer : { page: ASSISTANT_CONTEXT_LABELS.home, source: AI_REQUEST_SOURCE_LABELS[settings.source], ...answer };
+          return "erreur" in answer ? answer : { page: assistantPageInfo("home").page, source: AI_REQUEST_SOURCE_LABELS[settings.source], ...answer };
         } catch {
           return { erreur: signal.aborted ? "La question Web MCP a été interrompue." : "La question Web MCP n’a pas pu être envoyée." };
         } finally {

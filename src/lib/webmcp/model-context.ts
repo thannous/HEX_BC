@@ -2,7 +2,7 @@ export type WebMcpTool = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations: { untrustedContentHint: true };
+  annotations: { readOnlyHint?: true; untrustedContentHint: true };
   execute: (input: unknown, context: { signal: AbortSignal }) => Promise<object>;
 };
 

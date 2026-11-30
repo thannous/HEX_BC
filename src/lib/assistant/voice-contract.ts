@@ -2,6 +2,7 @@ import { formatUsdCeiling, OPENAI_LIVE_PRICING } from "@/lib/ai/access/openai-pr
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import type { assistantTurnSettingsSchema } from "@/lib/assistant/conversation";
 import { ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
+import type { AssistantPage } from "@/lib/assistant/page-context";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import type { z } from "zod";
@@ -29,6 +30,7 @@ export type VoiceStart = {
   userId: string;
   tenantId: string;
   scope: VoiceScope;
+  page?: AssistantPage;
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };
