@@ -1,8 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AffaireDossierOverview, affaireSectionFromLocation } from "@/components/affaires/AffaireWorkbench";
+import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation } from "@/components/affaires/AffaireWorkbench";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
@@ -78,6 +78,28 @@ describe("dossier selection validation", () => {
     show([document("plan")], true);
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Valider la sélection" })).not.toBeInTheDocument();
+  });
+});
+
+describe("affaire navigation", () => {
+  it("links to the takeoff page between Dossier and Chiffrage", () => {
+    const takeoffHref = "/dashboard/affaires/fictional-project/takeoff";
+    render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0} takeoffHref={takeoffHref}>{null}</AffaireWorkbench>);
+
+    const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
+    const dossier = navigation.getByRole("button", { name: "Dossier", exact: true });
+    const takeoff = navigation.getByRole("link", { name: "Métrés", exact: true });
+    const estimate = navigation.getByRole("button", { name: "Chiffrage", exact: true });
+    expect(takeoff).toHaveAttribute("href", takeoffHref);
+    expect(dossier.nextElementSibling).toBe(takeoff);
+    expect(takeoff.nextElementSibling).toBe(estimate);
+  });
+
+  it("omits the takeoff link when it is unavailable", () => {
+    render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0}>{null}</AffaireWorkbench>);
+
+    const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
+    expect(navigation.queryByRole("link", { name: "Métrés", exact: true })).not.toBeInTheDocument();
   });
 });
 
