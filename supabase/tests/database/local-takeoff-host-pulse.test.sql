@@ -1,7 +1,8 @@
 -- The pulse of a worker Mac (20261130223249_local_takeoff_host_pulse.sql). For each of its three loops, a fixture in
 -- which the loop's own pass acts (the database function it calls, or the read it sends, replayed here) must raise the
 -- loop's flag; the states those passes leave alone keep it down, so that an idle Mac sleeps. The pulse records the
--- Mac's activity, and only the server may call it. Fixtures are written with triggers off (session_replication_role):
+-- Mac's activity, and only the server may call it. Time is read one minute ahead (the pulse's margin): what comes due
+-- within it raises a flag before the pass acts, what comes due later does not. Fixtures are written with triggers off (session_replication_role):
 -- each row is the state under test, whatever path produced it. All values are fictional.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -53,13 +54,13 @@ insert into public.estimate_versions (id, tenant_id, project_id, version_number,
 values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 1, 'draft');
 
 create function pg_temp.job(n integer, host text, status text, retry_at timestamptz default null,
-  lease_until timestamptz default null, outcome text default null) returns void language sql as $$
+  lease_until timestamptz default null, outcome text default null, retries integer default null) returns void language sql as $$
   set local session_replication_role = replica;
   insert into public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, level, created_by, execution_provider, execution_host_id,
     status, retry_count, next_retry_at, processing_lease_token, processing_lease_expires_at, started_at, analysis_outcome,
     analysis_finished_at, completed_at, preparation_snapshot)
   values (pg_temp.f(n), pg_temp.f(10), pg_temp.f(20), pg_temp.f(40), 'A', pg_temp.f(1), 'chatgpt_local', host, status::public.takeoff_job_status,
-    case when status = 'failed' then 1 else 0 end, retry_at,
+    coalesce(retries, case when status = 'failed' then 1 else 0 end), retry_at,
     case when lease_until is not null then gen_random_uuid() end, lease_until,
     case when status <> 'pending' then clock_timestamp() - interval '1 hour' end, outcome,
     case when outcome is not null then clock_timestamp() - interval '1 hour' end,
@@ -122,24 +123,53 @@ select public.recover_takeoff_payment_jobs(clock_timestamp(), pg_temp.payment(5)
 select ok(pg_temp.retry_page(5) = 0 and pg_temp.pulse(5) = '(f,f,f)'
   and (select status from public.takeoff_jobs where id = pg_temp.f(105)) = 'processing',
   'jobs no pass acts on leave the flag down');
+-- A failure left with a retry date after its three attempts: nobody's on the installation id (the dispatcher and the
+-- retry page stop at three), the payment recovery's on the alias (it closes it whatever its attempts).
+select pg_temp.job(108, pg_temp.host(15), 'failed', clock_timestamp() - interval '25 hours', retries => 3);
+select ok(pg_temp.retry_page(15) = 0 and pg_temp.pulse(15) = '(f,f,f)',
+  'a failure past its attempts on the installation id leaves the flag down');
+select pg_temp.job(109, pg_temp.payment(16), 'failed', clock_timestamp() - interval '25 hours', retries => 3);
+select is(pg_temp.pulse(16), '(t,f,f)', 'the same failure on the payment alias raises the flag');
+select public.recover_takeoff_payment_jobs(clock_timestamp(), pg_temp.payment(16));
+select is((select error_code from public.takeoff_jobs where id = pg_temp.f(109)), 'TAKEOFF_WORKER_QUEUE_EXPIRED',
+  'the payment recovery closes it');
 
 -- 3. Launch requests before both cut-offs: nothing is claimed, the flag stays down.
 select pg_temp.request(200, 20, pg_temp.host(7), 'evaluating');
 select ok(pg_temp.claim(pg_temp.host(7)) = 0 and pg_temp.pulse(7) = '(f,f,f)', 'before the activation nothing is claimed');
 
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
+-- The cut-offs are read a minute ahead too.
+insert into private.takeoff_launch_activation (active_from) values (clock_timestamp() + interval '70 seconds');
+insert into private.takeoff_completion_activation (active_from) values (clock_timestamp() + interval '70 seconds');
+select is(pg_temp.pulse(7), '(f,f,f)', 'an activation more than a minute ahead leaves the flag down');
+update private.takeoff_launch_activation set active_from = clock_timestamp() + interval '50 seconds';
+update private.takeoff_completion_activation set active_from = clock_timestamp() + interval '50 seconds';
+select ok(pg_temp.pulse(7) = '(f,t,f)' and pg_temp.claim(pg_temp.host(7)) = 0,
+  'an activation within the minute raises the flag before the claim hands anything');
+update private.takeoff_launch_activation set active_from = now() - interval '1 minute';
+update private.takeoff_completion_activation set active_from = now() - interval '1 minute';
 insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
 
 -- 4. A retry due later: the dispatcher reports its time, so the flag is up.
 select pg_temp.job(107, pg_temp.host(8), 'failed', clock_timestamp() + interval '20 minutes');
 select ok((select next_due_at is not null from public.dispatch_next_takeoff_host_job(pg_temp.host(8))) and pg_temp.pulse(8) = '(t,f,f)',
   'a retry due later: the dispatcher reports it, the flag is up');
+select ok((select job_id is null and next_due_at is null from public.dispatch_next_takeoff_host_job(pg_temp.host(15))),
+  'the dispatcher neither hands nor dates a failure past its attempts');
 
 -- 5. Launch requests once active: what the claim hands raises the flag, for either queue; a claimed request (leased) is
 -- no longer due; a request waiting for a dossier change rises with the change; a blocking only a gesture lifts never does.
 select ok(pg_temp.pulse(7) = '(f,t,f)' and pg_temp.claim(pg_temp.host(7)) = 1, 'an evaluation waits: the flag is up, the claim hands it');
 select is(pg_temp.pulse(7), '(f,f,f)', 'while its evaluation holds the lease, the request is not due');
+set local session_replication_role = replica;
+update public.takeoff_launch_requests set evaluation_lease_expires_at = clock_timestamp() + interval '70 seconds' where id = pg_temp.f(200);
+set local session_replication_role = origin;
+select is(pg_temp.pulse(7), '(f,f,f)', 'a lease ending in more than a minute: not due');
+set local session_replication_role = replica;
+update public.takeoff_launch_requests set evaluation_lease_expires_at = clock_timestamp() + interval '50 seconds' where id = pg_temp.f(200);
+set local session_replication_role = origin;
+select ok(pg_temp.pulse(7) = '(f,t,f)' and pg_temp.claim(pg_temp.host(7)) = 0,
+  'a lease ending within the minute raises the flag before the claim may take it');
 select pg_temp.request(201, 21, pg_temp.payment(9), 'evaluating');
 select ok(pg_temp.pulse(9) = '(f,t,f)' and pg_temp.claim(pg_temp.payment(9)) = 1, 'the payment queue''s request raises the flag');
 select pg_temp.request(202, 22, pg_temp.host(10), 'not_eligible', 'SOURCE_MISSING', 0, now());
@@ -148,8 +178,11 @@ insert into private.takeoff_launch_marks (tenant_id, project_id, cause) values (
 select ok(pg_temp.pulse(10) = '(f,t,f)' and pg_temp.claim(pg_temp.host(10)) = 1, 'the dossier changed: the flag is up, the claim hands it');
 select pg_temp.request(203, 23, pg_temp.host(11), 'not_eligible', 'SOURCE_MISSING');
 select ok(pg_temp.pulse(11) = '(f,t,f)' and pg_temp.claim(pg_temp.host(11)) = 1, 'a request never evaluated raises the flag');
-select pg_temp.request(204, 24, pg_temp.host(12), 'blocked', 'ADMISSION_LIMIT', 0, clock_timestamp() - interval '1 minute');
-select ok(pg_temp.pulse(12) = '(f,f,f)' and pg_temp.claim(pg_temp.host(12)) = 0, 'a passing cause tried a minute ago waits');
+select pg_temp.request(204, 24, pg_temp.host(12), 'blocked', 'ADMISSION_LIMIT', 0, clock_timestamp() - interval '50 seconds');
+select ok(pg_temp.pulse(12) = '(f,f,f)' and pg_temp.claim(pg_temp.host(12)) = 0, 'a passing cause tried 50 s ago waits');
+update public.takeoff_launch_requests set evaluated_at = clock_timestamp() - interval '70 seconds' where id = pg_temp.f(204);
+select ok(pg_temp.pulse(12) = '(f,t,f)' and pg_temp.claim(pg_temp.host(12)) = 0,
+  'tried 70 s ago, it comes due within the minute: the flag is up before the claim hands it');
 update public.takeoff_launch_requests set evaluated_at = clock_timestamp() - interval '3 minutes' where id = pg_temp.f(204);
 select ok(pg_temp.pulse(12) = '(f,t,f)' and pg_temp.claim(pg_temp.host(12)) = 1, 'two minutes later it is tried again: the flag is up');
 select pg_temp.request(205, 25, pg_temp.host(13), 'blocked', 'OPERATOR_REQUIRED');
@@ -157,10 +190,23 @@ select ok(pg_temp.pulse(13) = '(f,f,f)' and pg_temp.claim(pg_temp.host(13)) = 0,
 
 -- 6. Paid intake launches, whichever Mac reads them: due ones raise the flag; a later retry, a live lease or an unpaid
 -- launch do not.
-select pg_temp.launch(300, 30, 'launch_queued', true, clock_timestamp() + interval '10 minutes');
-select pg_temp.launch(301, 31, 'launch_processing', true, lease_until => clock_timestamp() + interval '10 minutes');
+select pg_temp.launch(300, 30, 'launch_queued', true, clock_timestamp() + interval '70 seconds');
+select pg_temp.launch(301, 31, 'launch_processing', true, lease_until => clock_timestamp() + interval '70 seconds');
 select pg_temp.launch(302, 32, 'launch_queued', false);
-select ok(pg_temp.paid_page() = 0 and pg_temp.pulse(14) = '(f,f,f)', 'no paid launch due: the flag is down');
+select ok(pg_temp.paid_page() = 0 and pg_temp.pulse(14) = '(f,f,f)', 'no paid launch due within the minute: the flag is down');
+set local session_replication_role = replica;
+update public.affaire_intake_uploads set next_retry_at = clock_timestamp() + interval '50 seconds' where id = pg_temp.f(300);
+set local session_replication_role = origin;
+select ok(pg_temp.paid_page() = 0 and pg_temp.pulse(14) = '(f,f,t)',
+  'a paid retry due within the minute raises the flag before the paid page reads it');
+set local session_replication_role = replica;
+update public.affaire_intake_uploads set next_retry_at = clock_timestamp() + interval '10 minutes' where id = pg_temp.f(300);
+update public.affaire_intake_uploads set processing_lease_expires_at = clock_timestamp() + interval '50 seconds' where id = pg_temp.f(301);
+set local session_replication_role = origin;
+select ok(pg_temp.paid_page() = 0 and pg_temp.pulse(14) = '(f,f,t)', 'a paid lease ending within the minute raises the flag');
+set local session_replication_role = replica;
+update public.affaire_intake_uploads set processing_lease_expires_at = clock_timestamp() + interval '10 minutes' where id = pg_temp.f(301);
+set local session_replication_role = origin;
 select pg_temp.launch(303, 33, 'launch_queued', true);
 select ok(pg_temp.paid_page() = 1 and pg_temp.pulse(14) = '(f,f,t)', 'a paid launch queued: the paid page reads it, the flag is up');
 select pg_temp.close_launch(303);
