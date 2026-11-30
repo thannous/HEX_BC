@@ -1161,7 +1161,7 @@ export function AffaireHub({
         active={activeSection}
         onSelect={selectSection}
         criticalCount={registerSummary?.criticalOpenCount ?? 0}
-        takeoffHref={takeoffEnabled && summary.versionsCount === 0 && !isReadOnlyReview
+        takeoffHref={takeoffEnabled && !isReadOnlyReview
           ? `/dashboard/affaires/${summary.project.id}/takeoff`
           : undefined}
         purchasingHref={materialRequestsHref(summary.project.id)}
