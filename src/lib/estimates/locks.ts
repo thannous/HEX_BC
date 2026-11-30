@@ -430,7 +430,7 @@ export async function acquireLock(
 ): Promise<AcquireDraftLockResult> {
   const context = await getAuthenticatedContext();
 
-  // A page waiting for another holder retries every few seconds: the version read that checks
+  // A page waiting for another holder retries while it waits: the version read that checks
   // access also returns the current lock, so a plainly held lock is refused without the cleanup
   // and the insert. Only a refusal is decided here; the insert below stays the sole way to hold it.
   const { version } = await getVersionAccessOrThrow<VersionWithLockRow>(

@@ -32,12 +32,12 @@ const HEARTBEAT_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_INTERVAL_MS;
 const HEARTBEAT_RETRY_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS;
 const HEARTBEAT_STALL_MS = DRAFT_LOCK_HEARTBEAT_STALL_MS;
 const ACQUIRE_RETRY_INTERVAL_MS = DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS;
+const DRAFT_LOCK_LOST_MESSAGE =
+  "Votre verrou d'édition a été libere. Cette page est repassee en lecture seule le temps de le reprendre.";
 
 function isDocumentHidden() {
   return document.visibilityState === "hidden";
 }
-const DRAFT_LOCK_LOST_MESSAGE =
-  "Votre verrou d'édition a été libere. Cette page est repassee en lecture seule le temps de le reprendre.";
 
 type UseDraftLockOptions = {
   versionId: string;
