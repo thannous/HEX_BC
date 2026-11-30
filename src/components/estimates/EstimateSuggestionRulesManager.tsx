@@ -43,7 +43,7 @@ type RuleDraft = {
 
 function formatNumberInput(value: number | null) {
   if (!Number.isFinite(value ?? NaN)) return "";
-  return (value ?? 0).toFixed(2);
+  return String(value);
 }
 
 function parseOptionalNumber(value: string) {

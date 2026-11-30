@@ -156,7 +156,8 @@ function formatPreviewDisplayValue(
 
 function buildPreviewChanges(
   suggestion: BulkSuggestion,
-  categoryById: Map<string, EstimateCategoryRow>
+  categoryById: Map<string, EstimateCategoryRow>,
+  unifiedKfo: boolean,
 ): BulkSuggestPreviewChange[] {
   return PREVIEW_FIELD_ORDER
     .map((field) => {
@@ -175,7 +176,7 @@ function buildPreviewChanges(
           field,
           diffEntry.proposedValue,
           categoryById
-        ),
+        ) + (unifiedKfo && field === "k_fo" ? " (manuel)" : ""),
       } satisfies BulkSuggestPreviewChange;
     })
     .filter((entry): entry is BulkSuggestPreviewChange => entry !== null);
@@ -233,7 +234,7 @@ export function buildBulkSuggestPreview(input: {
       ruleName: suggestion.rule.name,
       score: suggestion.score,
       patch: target.patch,
-      changes: buildPreviewChanges({ ...suggestion, diff: target.diff }, categoryById),
+      changes: buildPreviewChanges({ ...suggestion, diff: target.diff }, categoryById, unitCodeTarget),
     }];
   });
 }
@@ -367,10 +368,11 @@ function applyPatchToValues(
 
 function buildDiff(
   current: SuggestionTargetValues,
-  proposed: SuggestionTargetValues
+  proposed: SuggestionTargetValues,
+  applyManualKfo: boolean,
 ): BulkSuggestionDiffEntry[] {
   return SUGGESTION_FIELDS.reduce<BulkSuggestionDiffEntry[]>((acc, field) => {
-    if (current[field] === proposed[field]) {
+    if (current[field] === proposed[field] && !(applyManualKfo && field === "k_fo")) {
       return acc;
     }
 
@@ -402,7 +404,7 @@ export function findSuggestibleLines(input: FindSuggestibleLinesInput): Suggesti
     const current = toTargetValues(item);
     const rankedSuggestions = rank(item.title, input.rules.length).filter((entry) => {
       const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo), input.unifiedKfo);
-      return hasPatchValue(patch) && buildDiff(current, applyPatchToValues(current, patch)).length > 0;
+      return hasPatchValue(patch) && buildDiff(current, applyPatchToValues(current, patch), Boolean(input.unifiedKfo && "k_fo" in patch)).length > 0;
     }).slice(0, suggestionLimit);
 
     if (rankedSuggestions.length === 0) {
@@ -441,7 +443,7 @@ export function computeBulkSuggestions(
 
     const current = toTargetValues(entry.line);
     const proposed = applyPatchToValues(current, updates);
-    const diff = buildDiff(current, proposed);
+    const diff = buildDiff(current, proposed, Boolean(input.unifiedKfo && "k_fo" in updates));
 
     if (diff.length === 0) {
       return acc;

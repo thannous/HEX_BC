@@ -253,6 +253,14 @@ it("chooses an applicable v3 rule without changing the existing unit or an unkno
   ]);
 });
 
+it("offers an explicit K FO override at the current automatic value", () => {
+  const item = createLine({ id: "automatic", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 });
+  const rule = createRule({ id: "tube", match_value: "tube", k_fo: 1.13, apply_kfo_manually: true });
+  const preview = buildBulkSuggestPreview({ items: [item], suggestionRules: [rule], categories: [], unitTarget: "unit_code" });
+  expect(preview[0]?.patch).toEqual({ k_fo: 1.13 });
+  expect(preview[0]?.changes).toEqual([{ field: "k_fo", label: "K FO", currentDisplay: "1.13", proposedDisplay: "1.13 (manuel)" }]);
+});
+
 it("preserves old K FO values until a rule explicitly overrides an automatic v3 line", () => {
   const items = [
     createLine({ id: "auto", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 }),
