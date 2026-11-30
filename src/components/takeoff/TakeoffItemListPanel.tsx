@@ -173,10 +173,9 @@ function Omissions({ omissions, sourceFormat, label }: {
  * propose (accepted by an operator, never applied on its own) and the items. `compact` keeps one line on the takeoff
  * page of an affaire that already has an estimate, with a link to the whole list.
  */
-export async function TakeoffItemListPanel({ projectId, query, compact = false }: {
-  projectId: string; query: Query; compact?: boolean;
+export async function TakeoffItemListPanel({ projectId, query, compact = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
+  projectId: string; query: Query; compact?: boolean; pathname?: string;
 }) {
-  const href = `/dashboard/affaires/${projectId}/takeoff`;
   if (compact && query.postes !== "liste") {
     // One line from the stored revision: the sources and the proposal are read when the whole list is opened.
     const summary = await loadAffaireItemListSummary(projectId).catch(() => null);
@@ -184,7 +183,7 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false }
       <p className="text-sm">
         {summary?.originLine && <span>{summary.originLine} </span>}
         Liste des postes · {summary?.revision ? `révision ${summary.revision} · ${summary.itemCount} postes` : "non enregistrée"}{" "}
-        <Link href={{ pathname: href, query: { ...query, postes: "liste" }, hash: "postes-a-mesurer" }} className="underline">
+        <Link href={{ pathname, query: { ...query, postes: "liste" }, hash: "postes-a-mesurer" }} className="underline">
           Voir la liste des postes
         </Link>
       </p>
@@ -209,7 +208,7 @@ export async function TakeoffItemListPanel({ projectId, query, compact = false }
   const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
   const start = (page - 1) * PAGE_SIZE;
   const end = start + PAGE_SIZE;
-  const pageHref = (target: number) => ({ pathname: href, query: { ...query, postesPage: target }, hash: "postes-a-mesurer" });
+  const pageHref = (target: number) => ({ pathname, query: { ...query, postesPage: target }, hash: "postes-a-mesurer" });
   const expectedRevision = list.current?.revision ?? 0;
   const proposal = list.proposal;
   const byId = new Map([...(list.current?.items ?? []), ...(proposal?.items ?? [])].map((item) => [item.id, item]));

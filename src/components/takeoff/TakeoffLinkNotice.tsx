@@ -11,7 +11,9 @@ import { readTakeoffLinkNotice, withoutTakeoffLinkNotice } from "@/lib/takeoff/r
  * them; the table does not). Shown only for a job of this affaire read against the list; « Masquer » removes it from
  * the address, the table's own parameters kept.
  */
-export async function TakeoffLinkNotice({ projectId, query }: { projectId: string; query: URLSearchParams }) {
+export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
+  projectId: string; query: URLSearchParams; pathname?: string;
+}) {
   const notice = readTakeoffLinkNotice(query);
   if (!notice) return null;
   // A read that fails shows no explanation: the table below reads (and refuses) on its own.
@@ -51,7 +53,7 @@ export async function TakeoffLinkNotice({ projectId, query }: { projectId: strin
           </ul>
         </details>
       ) : null}
-      <Link href={`/dashboard/affaires/${projectId}/takeoff${hidden ? `?${hidden}` : ""}`} replace scroll={false} className="underline">
+      <Link href={`${pathname}${hidden ? `?${hidden}` : ""}`} replace scroll={false} className="underline">
         Masquer
       </Link>
     </div>

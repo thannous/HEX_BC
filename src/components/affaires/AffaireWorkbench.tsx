@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Calculator, Check, FileText, Folder, House, Info, Plus, Ruler, Send, ShoppingCart, TriangleAlert } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
@@ -12,11 +12,12 @@ import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumen
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
 
-export type AffaireWorkbenchSection = "overview" | "dossier" | "estimate" | "register" | "submission";
+export type AffaireWorkbenchSection = "overview" | "dossier" | "takeoff" | "estimate" | "register" | "submission";
 
 const sections = [
   { id: "overview", label: "Vue d’ensemble", icon: House },
   { id: "dossier", label: "Dossier", icon: Folder },
+  { id: "takeoff", label: "Métrés", icon: Ruler },
   { id: "estimate", label: "Chiffrage", icon: Calculator },
   { id: "register", label: "Points à traiter", icon: TriangleAlert },
   { id: "submission", label: "Remise", icon: Send },
@@ -37,11 +38,11 @@ export function affaireSectionFromLocation(params: URLSearchParams, hash: string
   return "dossier";
 }
 
-export function AffaireWorkbench({ active, onSelect, criticalCount, takeoffHref, purchasingHref, children }: {
+export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, children }: {
   active: AffaireWorkbenchSection;
   onSelect: (section: AffaireWorkbenchSection) => void;
   criticalCount: number;
-  takeoffHref?: string;
+  showTakeoff?: boolean;
   /**
    * The affaire's purchasing page (TI-691: its material requests and its supply cost): a link, since it leaves the
    * workbench. The owner could not find it behind « Chiffrage › Plus » (2026-11-14).
@@ -52,20 +53,12 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, takeoffHref,
   return (
     <div className="affaire-workbench-layout">
       <nav className="affaire-workbench-nav" aria-label="Navigation de l'affaire">
-        {sections.map(({ id, label, icon: Icon }) => (
-          <Fragment key={id}>
-            {id === "estimate" && takeoffHref ? (
-              <NavigationLink href={takeoffHref} className="affaire-workbench-nav-link">
-                <Ruler size={20} aria-hidden="true" />
-                <span>Métrés</span>
-              </NavigationLink>
-            ) : null}
-            <button type="button" aria-current={active === id ? "page" : undefined} onClick={() => onSelect(id)}>
-              <Icon size={20} aria-hidden="true" />
-              <span>{label}</span>
-              {id === "register" && criticalCount > 0 ? <span className="affaire-workbench-count" aria-label={`${criticalCount} points critiques`}>{criticalCount}</span> : null}
-            </button>
-          </Fragment>
+        {sections.filter(({ id }) => id !== "takeoff" || showTakeoff).map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" aria-current={active === id ? "page" : undefined} onClick={() => onSelect(id)}>
+            <Icon size={20} aria-hidden="true" />
+            <span>{label}</span>
+            {id === "register" && criticalCount > 0 ? <span className="affaire-workbench-count" aria-label={`${criticalCount} points critiques`}>{criticalCount}</span> : null}
+          </button>
         ))}
         {purchasingHref ? (
           <>
