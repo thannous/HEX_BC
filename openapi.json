@@ -67464,6 +67464,13 @@
                     "default_fo_provision": {
                       "type": "number"
                     },
+                    "transport_fo_coefficient": {
+                      "default": null,
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
                     "preferred_supplier_id": {
                       "default": null,
                       "anyOf": [
@@ -67486,6 +67493,7 @@
                     "code",
                     "name",
                     "default_fo_provision",
+                    "transport_fo_coefficient",
                     "preferred_supplier_id"
                   ],
                   "additionalProperties": {}
@@ -67667,6 +67675,10 @@
                         "null"
                       ]
                     },
+                    "apply_kfo_manually": {
+                      "default": false,
+                      "type": "boolean"
+                    },
                     "k_mo": {
                       "type": [
                         "number",
@@ -67706,6 +67718,7 @@
                     "category_id",
                     "labor_role_id",
                     "k_fo",
+                    "apply_kfo_manually",
                     "k_mo",
                     "position",
                     "is_active",
@@ -97402,6 +97415,9 @@
               }
             ]
           },
+          "apply_kfo_manually": {
+            "type": "boolean"
+          },
           "k_mo": {
             "anyOf": [
               {
@@ -97599,6 +97615,9 @@
                 "type": "null"
               }
             ]
+          },
+          "apply_kfo_manually": {
+            "type": "boolean"
           },
           "k_mo": {
             "anyOf": [

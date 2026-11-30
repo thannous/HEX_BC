@@ -104,6 +104,7 @@ function createRule(
     unit: input.unit ?? null,
     category_id: input.category_id ?? null,
     k_fo: input.k_fo ?? null,
+    apply_kfo_manually: input.apply_kfo_manually ?? false,
     k_mo: input.k_mo ?? null,
     labor_role_id: input.labor_role_id ?? null,
     usage_count: input.usage_count ?? 0,
@@ -237,4 +238,19 @@ it("offers a rule for an automatic K FO and preserves a manual neutral coefficie
   const preview = buildBulkSuggestPreview({ items, suggestionRules: rules, categories: [] });
   expect(preview).toHaveLength(1);
   expect(preview[0].patch).toMatchObject({ k_fo: 1.2 });
+});
+
+
+it("preserves old K FO values until a rule explicitly overrides an automatic v3 line", () => {
+  const items = [
+    createLine({ id: "auto", title: "Tube cuivre", k_fo_manual: false, k_fo: 1.13 }),
+    createLine({ id: "manual", title: "Tube cuivre", k_fo_manual: true, k_fo: 1 }),
+    createLine({ id: "unknown", title: "Tube cuivre", k_fo_manual: null, k_fo: 1 }),
+  ];
+  const legacy = createRule({ id: "tube", match_value: "tube", k_fo: 1.03 });
+  const preview = (rule: typeof legacy) => buildBulkSuggestPreview({ items, suggestionRules: [rule], categories: [], unitTarget: "unit_code" });
+  expect(preview(legacy)).toEqual([]);
+  expect(preview({ ...legacy, apply_kfo_manually: true })).toEqual([
+    expect.objectContaining({ itemId: "auto", patch: expect.objectContaining({ k_fo: 1.03 }) }),
+  ]);
 });

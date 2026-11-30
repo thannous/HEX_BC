@@ -76,6 +76,7 @@ export function EstimateSuggestionRulesManager({
   const [newUnit, setNewUnit] = useState("");
   const [newCategoryId, setNewCategoryId] = useState("");
   const [newKFo, setNewKFo] = useState("");
+  const [newKfoManual, setNewKfoManual] = useState(false);
   const [newKMo, setNewKMo] = useState("");
   const [newRoleId, setNewRoleId] = useState("");
   const [newPosition, setNewPosition] = useState("");
@@ -123,6 +124,7 @@ export function EstimateSuggestionRulesManager({
       unit: newUnit.trim() || null,
       category_id: newCategoryId || null,
       k_fo: parseOptionalNumber(newKFo),
+      apply_kfo_manually: newKfoManual,
       k_mo: parseOptionalNumber(newKMo),
       labor_role_id: newRoleId || null,
       position: Number.isFinite(positionValue) ? positionValue : null,
@@ -135,6 +137,7 @@ export function EstimateSuggestionRulesManager({
     setNewUnit("");
     setNewCategoryId("");
     setNewKFo("");
+    setNewKfoManual(false);
     setNewKMo("");
     setNewRoleId("");
     setNewPosition("");
@@ -279,6 +282,10 @@ export function EstimateSuggestionRulesManager({
             onChange={(event) => setNewKFo(event.target.value)}
             placeholder="1.00"
           />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={newKfoManual} onChange={(event) => setNewKfoManual(event.target.checked)} />
+            Appliquer comme dérogation K FO
+          </label>
         </div>
         <div className={FIELD_CLASS}>
           <FieldLabel htmlFor="rule-kmo">K MO</FieldLabel>
@@ -472,6 +479,12 @@ export function EstimateSuggestionRulesManager({
                         onBlur={() => handleBlur(rule)}
                         placeholder="1.00"
                       />
+                      <label className="mt-1 flex items-center gap-1 text-xs">
+                        <input type="checkbox" checked={rule.apply_kfo_manually} disabled={isSaving}
+                          aria-label={`Dérogation K FO ${ruleLabel}`}
+                          onChange={(event) => void onUpdate(rule.id, { apply_kfo_manually: event.target.checked })} />
+                        Dérogation
+                      </label>
                     </td>
                     <td>
                       <Input

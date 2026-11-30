@@ -32,6 +32,7 @@ export type SuggestionRuleCreatePayload = {
   unit: string | null;
   category_id: string | null;
   k_fo: number | null;
+  apply_kfo_manually?: boolean;
   k_mo: number | null;
   labor_role_id: string | null;
   position: number | null;

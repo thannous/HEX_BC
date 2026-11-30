@@ -90,6 +90,7 @@ type FindSuggestibleLinesInput = {
   items: EstimateItemRow[];
   rules: SuggestionRuleRow[];
   suggestionLimit?: number;
+  unifiedKfo?: boolean;
   ranker?: SuggestionRanker<SuggestionRuleRow>;
 };
 
@@ -216,6 +217,7 @@ export function buildBulkSuggestPreview(input: {
     items: input.items,
     rules: input.suggestionRules,
     suggestionLimit: input.limit,
+    unifiedKfo: unitCodeTarget,
     ranker: input.ranker,
   });
 
@@ -250,22 +252,32 @@ function isNeutralCategoryId(value: string | null | undefined) {
   return toNonEmptyString(value) === null;
 }
 
-function hasDefaultSupplyCoefficient(line: EstimateItemRow) {
+function hasDefaultSupplyCoefficient(line: EstimateItemRow, unifiedKfo?: boolean) {
+  if (unifiedKfo) return line.k_fo_manual === false;
   return line.k_fo_manual === false ||
     (line.k_fo_manual !== true && isNeutralCoefficient(line.k_fo));
 }
 
-function isLineNeutralForSuggestion(line: EstimateItemRow) {
+function isLineNeutralForSuggestion(line: EstimateItemRow, unifiedKfo?: boolean) {
   return (
     line.item_type === "line" &&
-    hasDefaultSupplyCoefficient(line) &&
+    hasDefaultSupplyCoefficient(line, unifiedKfo) &&
     isNeutralCoefficient(line.k_mo) &&
     isNeutralDescription(line.description) &&
     isNeutralCategoryId(line.category_id)
   );
 }
 
-function toRulePatch(rule: SuggestionRuleRow): SuggestionUpdatePayload {
+export function resolveSuggestedKfo(
+  rule: Pick<SuggestionRuleRow, "k_fo" | "apply_kfo_manually">,
+  unifiedKfo: boolean,
+  automaticLine = true,
+): number | null {
+  if (unifiedKfo && (!rule.apply_kfo_manually || !automaticLine)) return null;
+  return typeof rule.k_fo === "number" && Number.isFinite(rule.k_fo) ? rule.k_fo : null;
+}
+
+function toRulePatch(rule: SuggestionRuleRow, unifiedKfo?: boolean): SuggestionUpdatePayload {
   const patch: SuggestionUpdatePayload = {};
 
   const unit = toNonEmptyString(rule.unit);
@@ -278,8 +290,9 @@ function toRulePatch(rule: SuggestionRuleRow): SuggestionUpdatePayload {
     patch.category_id = categoryId;
   }
 
-  if (typeof rule.k_fo === "number" && Number.isFinite(rule.k_fo)) {
-    patch.k_fo = rule.k_fo;
+  const kfo = resolveSuggestedKfo(rule, Boolean(unifiedKfo));
+  if (kfo !== null) {
+    patch.k_fo = kfo;
   }
 
   if (typeof rule.k_mo === "number" && Number.isFinite(rule.k_mo)) {
@@ -371,22 +384,22 @@ function buildDiff(
 
 /** Keep the bulk eligibility filter before ranking: a rule with no patch
  * must never take one of the five slots away from an applicable rule. */
-export function createBulkSuggestionRanker(rules: SuggestionRuleRow[]) {
-  return createSuggestionRanker(rules.filter((rule) => hasPatchValue(toRulePatch(rule))));
+export function createBulkSuggestionRanker(rules: SuggestionRuleRow[], unifiedKfo?: boolean) {
+  return createSuggestionRanker(rules.filter((rule) => hasPatchValue(toRulePatch(rule, unifiedKfo))));
 }
 
 export function findSuggestibleLines(input: FindSuggestibleLinesInput): SuggestibleLine[] {
-  const rank = input.ranker ?? createBulkSuggestionRanker(input.rules);
+  const rank = input.ranker ?? createBulkSuggestionRanker(input.rules, input.unifiedKfo);
 
   const suggestionLimit = input.suggestionLimit ?? 5;
 
   return input.items.reduce<SuggestibleLine[]>((acc, item) => {
-    if (!isLineNeutralForSuggestion(item)) {
+    if (!isLineNeutralForSuggestion(item, input.unifiedKfo)) {
       return acc;
     }
 
     const rankedSuggestions = rank(item.title, suggestionLimit).filter((entry) => {
-      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule));
+      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo));
       return hasPatchValue(patch);
     });
 
@@ -419,7 +432,7 @@ export function computeBulkSuggestions(
       return acc;
     }
 
-    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule));
+    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule, input.unifiedKfo));
     if (!hasPatchValue(updates)) {
       return acc;
     }

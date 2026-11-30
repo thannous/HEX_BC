@@ -24,7 +24,7 @@ export type FoProvisionValue =
       transportSensitive: boolean;
       unified?: boolean;
       user?: number;
-      tube?: boolean;
+      transportIncluded?: number;
     };
 export type FoProvisionBySupplyTypeId = ReadonlyMap<string, FoProvisionValue>;
 
@@ -68,12 +68,10 @@ export function unifiedKfoValue(
     : undefined;
   if (typeof setting !== "object" || !setting.unified) return 1.02;
   if (setting.user !== undefined) return setting.user;
-  return readFoPriceOrigin(origin)?.transport_mode === "included" &&
-    setting.value === (setting.tube ? 1.13 : 1.02)
-    ? setting.tube
-      ? 1.1
-      : 1
-    : setting.value;
+  if (readFoPriceOrigin(origin)?.transport_mode === "included") {
+    return setting.transportIncluded ?? setting.value;
+  }
+  return setting.value;
 }
 
 /** Explicit refresh only touches rows whose automatic mode is known. */
@@ -337,6 +335,7 @@ export function foProvisionsBySupplyType(
   supplyTypes: Iterable<{
     id: string;
     default_fo_provision: number | string;
+    transport_fo_coefficient?: number | string | null;
     code?: string | null;
     name?: string | null;
     user_fo_coefficient?: number | null;
@@ -353,9 +352,7 @@ export function foProvisionsBySupplyType(
             transportSensitive: isTransportSensitiveFoType(supplyType),
             unified: true,
             user: supplyType.user_fo_coefficient ?? undefined,
-            tube: [supplyType.code, supplyType.name].some((value) =>
-              /^tubes?$/i.test(value?.trim() ?? ""),
-            ),
+            transportIncluded: supplyType.transport_fo_coefficient == null ? undefined : Number(supplyType.transport_fo_coefficient),
           },
     );
   return provisions;
@@ -382,7 +379,7 @@ export async function loadSupplyTypeFoProvisions(
   if (ids.length === 0) return { provisions, error: null };
   const { data, error } = await supabase
     .from("supply_types")
-    .select("id, code, name, default_fo_provision")
+    .select("id, code, name, default_fo_provision, transport_fo_coefficient")
     .eq("tenant_id", tenantId)
     .in("id", ids);
   if (error) return { provisions, error };

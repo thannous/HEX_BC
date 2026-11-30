@@ -47,6 +47,17 @@ Une quantité métrée de 100,40 m arrondie à 101 m donne 111,10 m en interne a
    visible comme un choix manuel.
 6. Revenir dans le profil et vider la préférence de test pour reprendre la base entreprise.
 
+La colonne **Transport compris** permet à un administrateur de définir une
+base distincte par famille. Une case vide reprend la base entreprise. Pour
+tester ce réglage sans préférence personnelle, saisir **1,10** pour Tube et
+choisir deux prix dont un seul inclut le transport. Les lignes automatiques
+doivent afficher **1,10** pour ce prix et **1,13** pour l’autre.
+
+Dans une règle de suggestion, cocher **Appliquer comme dérogation K FO** pour que le coefficient de la règle remplace celui d’une ligne
+automatique v3. Les valeurs manuelles et les anciennes lignes dont le mode
+est inconnu sont préservées. L’aperçu indique le coefficient uniquement
+quand la suggestion peut l’appliquer.
+
 Une modification de préférence seule ne réécrit pas les lignes déjà enregistrées.
 Les modifications ordinaires de quantité ou de titre ne changent pas leur K FO ;
 l’actualisation explicite applique la nouvelle base. Dans une affaire partagée,

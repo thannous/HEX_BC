@@ -386,7 +386,7 @@ export function useEstimateEditorSuggestionsController({
   const isApplyingRef = useRef(false);
   const isUndoingRef = useRef(false);
 
-  const rankBulkSuggestions = useMemo(() => createBulkSuggestionRanker(rules), [rules]);
+  const rankBulkSuggestions = useMemo(() => createBulkSuggestionRanker(rules, Boolean(v3Writer)), [rules, v3Writer]);
   const preview = useMemo(
     () =>
       buildBulkSuggestPreview({
@@ -639,6 +639,7 @@ export function useEstimateEditorSuggestionsController({
             unit: payload.unit,
             category_id: payload.category_id,
             k_fo: payload.k_fo,
+            apply_kfo_manually: payload.apply_kfo_manually,
             k_mo: payload.k_mo,
             labor_role_id: payload.labor_role_id,
             position,

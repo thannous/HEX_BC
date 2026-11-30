@@ -9,7 +9,7 @@ export async function readFoCoefficientSettings() {
   const [types, preferences] = await Promise.all([
     supabase
       .from("supply_types")
-      .select("id, name, default_fo_provision")
+      .select("id, name, default_fo_provision, transport_fo_coefficient")
       .eq("tenant_id", tenantId)
       .order("name"),
     supabase
@@ -32,6 +32,7 @@ export async function readFoCoefficientSettings() {
       id: row.id,
       name: row.name,
       company: row.default_fo_provision,
+      transport: row.transport_fo_coefficient,
       personal: personal.get(row.id) ?? null,
     })),
   };
@@ -39,7 +40,7 @@ export async function readFoCoefficientSettings() {
 
 const coefficientChangeSchema = z.object({
   supplyTypeId: z.uuid(),
-  scope: z.enum(["company", "personal"]),
+  scope: z.enum(["company", "transport", "personal"]),
   coefficient: z.number().min(0).max(999999999.999).nullable(),
 });
 
@@ -65,7 +66,7 @@ export async function saveFoCoefficientSettings(input: FoCoefficientChange[]) {
   }
   const { supabase, tenantId, userId, isTenantAdmin } =
     await getAuthenticatedTenantContext();
-  const company = changes.filter((c) => c.scope === "company");
+  const company = changes.filter((c) => c.scope !== "personal");
   const personal = changes.filter((c) => c.scope === "personal");
   if (company.length > 0 && !isTenantAdmin)
     throw new Error("La base entreprise est réservée aux administrateurs.");
@@ -81,7 +82,9 @@ export async function saveFoCoefficientSettings(input: FoCoefficientChange[]) {
   for (const change of company) {
     const result = await supabase
       .from("supply_types")
-      .update({ default_fo_provision: change.coefficient as number })
+      .update(change.scope === "transport"
+        ? { transport_fo_coefficient: change.coefficient }
+        : { default_fo_provision: change.coefficient as number })
       .eq("id", change.supplyTypeId)
       .eq("tenant_id", tenantId);
     if (result.error)

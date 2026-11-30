@@ -226,6 +226,12 @@ armyTest(
     await expect(
       ui.screen.getByLabel("Base entreprise — Tube", { exact: true }),
     ).toHaveValue("1,0735");
+    const transport = ui.screen.getByLabel("Transport compris — Tube", { exact: true });
+    await transport.fill("1,091");
+    await transport.press("Enter");
+    await expect(ui.screen.getByRole("status").filter({ hasText: "Coefficient enregistré" })).toBeVisible();
+    await ui.browser.reload();
+    await expect(transport).toHaveValue("1,091");
     // One save carries the company base and the preference edited in the same table.
     const preference = ui.screen.getByLabel("Ma préférence — Tube", {
       exact: true,

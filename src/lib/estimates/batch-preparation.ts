@@ -196,11 +196,11 @@ export async function prepareEstimateBatch(input: {
             if (error) throw unavailable();
             if (!found) throw badRequest(`${field} invalide.`);
           } else if (table === "supply_types") {
-            const { data: found, error } = await supabase.from("supply_types").select("id, code, name, default_fo_provision")
+            const { data: found, error } = await supabase.from("supply_types").select("id, code, name, default_fo_provision, transport_fo_coefficient")
               .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
             if (error) throw unavailable();
             if (!found) throw badRequest(`${field} invalide.`);
-            supplyTypeProvisions.set(found.id.toLowerCase(), { value: Number(found.default_fo_provision), transportSensitive: isTransportSensitiveFoType(found), unified: true, user: userCoefficients.get(found.id), tube: [found.code,found.name].some(value => /^tubes?$/i.test(value.trim())) });
+            supplyTypeProvisions.set(found.id.toLowerCase(), { value: Number(found.default_fo_provision), transportSensitive: isTransportSensitiveFoType(found), unified: true, user: userCoefficients.get(found.id), transportIncluded: found.transport_fo_coefficient ?? undefined });
           } else {
             const { data: found, error } = await supabase.from(table).select("id")
               .eq("tenant_id", tenantId).eq("id", id).maybeSingle();

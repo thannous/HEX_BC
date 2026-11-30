@@ -118,13 +118,14 @@ préférence personnelle. Pour une affaire partagée, la préférence utilisée
 est celle du propriétaire, quel que soit le collaborateur qui la modifie.
 Le prix choisi conserve sa provenance et son traitement du transport
 (`fo_price_origin`) : une mise à jour du catalogue ne remplace pas ce snapshot.
-Un prix dont le transport est inclus ne le recompte pas : sur une base
-standard, le K FO automatique passe de 1,13 à 1,10 pour un tube et de 1,02 à
-1,00 pour les autres familles. Une base entreprise modifiée ou une préférence
-s’applique telle quelle, et une ligne sans type garde 1,02. Ce cas reste
-secondaire, et ce traitement automatique reste à confirmer par le responsable
-métier (TI-534). Une copie de section conserve le snapshot de transport et son
-absence connue ; la duplication d’une version conserve ses valeurs exactes.
+Pour un prix transport compris, le K FO automatique utilise le réglage
+**Transport compris** de la famille. Les valeurs initiales sont 1,10 pour un
+tube et 1,00 pour les autres familles. Une case vide reprend la base
+entreprise. La préférence du propriétaire reste prioritaire et une ligne
+sans famille garde 1,02. Sur une ligne automatique v3, une règle de suggestion
+peut poser un K FO manuel si la dérogation est cochée dans la règle.
+Une copie de section conserve le snapshot de transport et son absence connue.
+La duplication d’une version conserve ses valeurs exactes.
 
 Un **kit métier** est un ensemble d’articles et de quantités prédéfinies.
 Chaque composant conserve son calcul et sa famille. Dans l’éditeur, l’ouvrage
