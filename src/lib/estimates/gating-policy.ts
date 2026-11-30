@@ -126,9 +126,9 @@ export const ESTIMATE_GATING_FLAG_META: Record<
       "Une ligne « Chiffrée » sans prix ni heures partirait à 0 €. Chiffrez-la, ou donnez-lui le statut « Inclus » ou « Pour mémoire ».",
   },
   priced_line_placeholder_amount: {
-    label: "Prix de 0,01 € à corriger",
+    label: "Prix nul ou de 0,01 € à corriger",
     description:
-      "Une ligne précédemment « Non chiffrée » a un prix unitaire de 0,01 € sans heures. Saisissez son prix ou choisissez le statut qui convient.",
+      "Une ligne précédemment « Non chiffrée » a un prix nul ou de 0,01 € sans heures. Saisissez son prix ou choisissez le statut qui convient.",
   },
   excluded_without_reason: {
     label: "Motif interne d'exclusion à saisir",

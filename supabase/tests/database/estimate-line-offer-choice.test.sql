@@ -690,13 +690,14 @@ select is(
 );
 alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
 
-create function pg_temp.oc_paste_and_undo(p_change boolean)
+create function pg_temp.oc_paste_and_undo(p_change text)
 returns text language plpgsql as $$
 declare
   pasted_id uuid := '68400000-0000-4000-8001-000000000119';
   create_result jsonb;
   undo_result jsonb;
   created_key text;
+  can_undo boolean;
 begin
   create_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','create','data',jsonb_build_object(
     'item_type','line','parent_id',pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 0),
@@ -704,19 +705,33 @@ begin
     jsonb_build_array(jsonb_build_object('index',0,'id',pasted_id)));
   if create_result->>'committed' is distinct from 'true' then return create_result::text; end if;
   created_key := create_result #>> '{receipt,operation_key}';
-  if p_change then
+  if p_change = 'title' then
     perform pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','update','id',pasted_id,'data',jsonb_build_object('title','Ligne retouchée'))));
+  elsif p_change = 'source' then
+    perform set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true);
+    update public.estimate_items set source_metadata = source_metadata || '{"reconciled": true}'::jsonb where id = pasted_id;
+    perform set_config('miaouffrage.estimate_v3_writer', '', true);
   end if;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', '68400000-0000-4000-8000-000000000001', true);
+  can_undo := pasted_id = any(public.read_estimate_batch_undo_eligible(
+    '68400000-0000-4000-8000-000000000110', jsonb_build_array(jsonb_build_object('id',pasted_id,'creation_key',created_key))
+  ));
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  if can_undo is distinct from (p_change = 'none') then return 'preview mismatch'; end if;
   undo_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',pasted_id,'undo_creation_operation_key',created_key)));
   return case when exists(select 1 from public.estimate_items item where item.id=pasted_id)
     then coalesce(undo_result #>> '{results,0,code}', undo_result::text) else 'removed' end;
 end;
 $$;
 
-select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(false)'), 'ok:removed',
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''none'')'), 'ok:removed',
   'undo of an unchanged pasted line removes it using its creation receipt');
-select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(true)'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''title'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
   'a creation receipt cannot delete a pasted line whose inputs changed');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''source'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'a creation receipt cannot erase a later source association, even when the amount is unchanged');
 
 select is(
   pg_temp.oc_probe(array[

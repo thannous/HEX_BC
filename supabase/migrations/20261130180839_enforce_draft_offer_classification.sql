@@ -16,7 +16,7 @@ as $$
     when line.was_not_priced and line.pricing_status = 'priced' and coalesce(line.unit_price_ht_cents, 0) < 2
       and greatest(line.h_mo, line.h_mo_atelier, line.h_mo_chantier,
         line.h_mo_per_unit, line.h_mo_atelier_per_unit, line.h_mo_chantier_per_unit, 0) = 0
-      then case when line.unit_price_ht_cents = 1 then 'priced_line_placeholder_amount' else 'priced_line_without_amount' end
+      then 'priced_line_placeholder_amount'
     when line.offer_choice is not null and not public.estimate_offer_choice_valid(line.offer_choice, line.pricing_status)
       then 'offer_choice_unreadable'
   end
@@ -77,6 +77,8 @@ returns boolean language sql stable set search_path = '' as $$
       and receipt.actor_id = $3 and receipt.operation_key = original_operation_key
       and result.value->>'op' = 'create' and result.value->>'status' = 'ok'
       and snapshot.created->>'id' = line.id::text
+      and snapshot.created ? 'source_metadata'
+      and snapshot.created->'source_metadata' = snapshot.current->'source_metadata'
       and not exists (
         select 1 from unnest(array['created_at','parent_id','title','description','aid','quantity','unit_code',
           'unit_price_ht_cents','tax_rate_bp','line_nature','pricing_status','was_not_priced','status_reason','offer_choice',
@@ -91,6 +93,27 @@ returns boolean language sql stable set search_path = '' as $$
 $$;
 revoke all on function private.estimate_batch_can_undo_creation(public.estimate_items, uuid, uuid)
   from public, anon, authenticated, service_role;
+
+-- Dry runs and the transactional writer use the same receipt check. Only eligible IDs from the caller's own
+-- receipt are returned, never saved items from the receipt.
+create function public.read_estimate_batch_undo_eligible(p_version_id uuid, p_proofs jsonb)
+returns uuid[] language plpgsql stable security definer set search_path = '' as $$
+declare
+  ctx jsonb := private.estimate_batch_context(p_version_id, true);
+begin
+  if jsonb_typeof(p_proofs) is distinct from 'array' or jsonb_array_length(p_proofs) > 1000 then
+    raise invalid_parameter_value using message = 'INVALID_INPUT';
+  end if;
+  return array(
+    select item.id from jsonb_to_recordset(p_proofs) proof(id uuid, creation_key uuid)
+    join public.estimate_items item on item.id = proof.id and item.version_id = p_version_id
+      and item.tenant_id = (ctx->>'tenant_id')::uuid
+    where private.estimate_batch_can_undo_creation(item, proof.creation_key, (ctx->>'actor_id')::uuid)
+  );
+end;
+$$;
+revoke all on function public.read_estimate_batch_undo_eligible(uuid, jsonb) from public, anon, service_role;
+grant execute on function public.read_estimate_batch_undo_eligible(uuid, jsonb) to authenticated;
 
 -- Refuse deletion in the editor batch, including removal through a parent section. Other workflows own their deletions.
 do $patch$

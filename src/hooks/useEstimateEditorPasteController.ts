@@ -149,7 +149,8 @@ export function useEstimateEditorPasteController({
     [acceptItemsReceipt, beginItemsOperation, getVersionSnapshot, isItemsOperationCurrent, rollbackItems, v3Writer]
   );
   const deletePastedItems = useCallback(
-    async (versionId: string, itemIds: string[], operation: ReturnType<typeof beginItemsOperation>, creationKeys: ReadonlyMap<string, string>) => {
+    async (versionId: string, itemIds: string[], operation: ReturnType<typeof beginItemsOperation>,
+      creationKeys: ReadonlyMap<string, string>, acknowledgeDeletions: (ids: string[]) => void) => {
       let latestReceipt: { versionToken: { id: string; updated_at: string; content_revision?: number } } | null = null;
       const chunkSize = v3Writer ? PASTE_CREATE_BATCH_MAX_OPERATIONS : 1;
       for (let start = 0; start < itemIds.length; start += chunkSize) {
@@ -159,6 +160,7 @@ export function useEstimateEditorPasteController({
           ? await deleteEstimateItem(versionId, ids[0])
           : { versionToken: await v3Writer.deleteItems(versionId, getVersionSnapshot()?.updated_at ?? "", ids,
             ...(creationKeys.size ? [creationKeys] as const : [])), deletedIds: ids };
+        acknowledgeDeletions(receipt.deletedIds);
         if (!isItemsOperationCurrent(operation)) return null;
         if (!acceptDeletedItems(operation, { version: receipt.versionToken, deletedIds: receipt.deletedIds })) {
           rollbackItems(operation);
@@ -386,7 +388,7 @@ export function useEstimateEditorPasteController({
       }
       setTotalsOutOfSync(false);
 
-      let currentInsertedIds = [...insertedIds];
+      let pendingUndoIds = [...insertedIds];
       pushHistoryCommand({
         label: historyLabel,
         undo: async (context) => {
@@ -394,16 +396,23 @@ export function useEstimateEditorPasteController({
           const currentVersion = getVersionSnapshot();
           if (!currentVersion) throw new Error("Version introuvable.");
           const undoSnapshot = getItemsSnapshot();
-          const idsToDelete = new Set(currentInsertedIds);
+          const idsToDelete = new Set(pendingUndoIds);
           const undoOperation = beginItemsOperation((previous) =>
             previous.filter((item) => !idsToDelete.has(item.id))
           );
           if (!isItemsOperationCurrent(undoOperation)) return false;
           try {
-            const receipt = await deletePastedItems(currentVersion.id, currentInsertedIds, undoOperation, creationKeys);
-            if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-            if (!receipt) { releaseItemsOperation(undoOperation); return false; }
-            if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
+            if (pendingUndoIds.length) {
+              const receipt = await deletePastedItems(currentVersion.id, pendingUndoIds, undoOperation, creationKeys, (ids) => {
+                const deleted = new Set(ids);
+                pendingUndoIds = pendingUndoIds.filter((id) => !deleted.has(id));
+              });
+              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
+              if (!receipt) { releaseItemsOperation(undoOperation); return false; }
+              if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
+            } else {
+              releaseItemsOperation(undoOperation);
+            }
             const survivingIds = new Set(
               undoSnapshot
                 .filter((item) => !idsToDelete.has(item.id))
@@ -465,7 +474,7 @@ export function useEstimateEditorPasteController({
           const redoOperation = beginItemsOperation((previous) => previous.map((item) =>
             nextPositionById.has(item.id) ? { ...item, position: nextPositionById.get(item.id)! } : item));
           if (!isItemsOperationCurrent(redoOperation)) return false;
-          currentInsertedIds = createdItems.map(
+          pendingUndoIds = createdItems.map(
             (item) => recreated.idMap.get(item.id) ?? item.id
           );
           try {

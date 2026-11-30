@@ -475,7 +475,7 @@ function flagEngine3PricedLines(input: {
     if (item.item_type !== "line") continue;
     const pricingStatus = item.pricing_status ?? "priced";
     if (!isEngine3 || pricingStatus !== "priced") continue;
-    if (item.was_not_priced && Number(item.unit_price_ht_cents) === 1 && !hasOfferLineLabourInput(item)) {
+    if (item.was_not_priced && Number(item.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(item)) {
       itemIdsByFlag.priced_line_placeholder_amount.add(item.id);
     }
     // TI-682, lot C, PR 5: a priced line whose quantity rests on a takeoff hypothesis leaves as an ordinary priced line.

@@ -969,15 +969,16 @@ describe("estimate send gating", () => {
       expect(keys(ordinaryOffer).blocking).toEqual([]);
     });
 
-    it("refuses a token one-cent price only on a previously unpriced line without labour", async () => {
+    it("refuses zero and token prices only on previously unpriced lines without labour", async () => {
       const placeholder = unpriced("placeholder", { pricing_status: "priced", unit_price_ht_cents: 1 });
       const ordinary = { ...placeholder, id: "ordinary", was_not_priced: false };
       const realPrice = { ...placeholder, id: "real-price", unit_price_ht_cents: 45 };
       const withLabour = { ...placeholder, id: "with-labour", h_mo_per_unit: 1 };
-      const result = await evaluate([placeholder, ordinary, realPrice, withLabour]);
+      const zero = { ...placeholder, id: "zero", unit_price_ht_cents: 0 };
+      const result = await evaluate([placeholder, zero, ordinary, realPrice, withLabour]);
       expect(result.blockingFlags).toContainEqual(expect.objectContaining({
         key: "priced_line_placeholder_amount",
-        item_ids: ["placeholder"],
+        item_ids: ["placeholder", "zero"],
       }));
       expect(() => resolveEstimateSendOverride(result, true)).toThrow(expect.objectContaining({
         code: "ESTIMATE_GATING_NOT_FORCEABLE",
