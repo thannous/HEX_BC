@@ -30,6 +30,7 @@ import { GET as getApproval } from "@/app/api/estimates/[versionId]/approval/rou
 import { GET as getVersionZeroReview } from "@/app/api/estimates/[versionId]/version-zero-drafts/[draftId]/route";
 import { GET as getVersionZeroSummary } from "@/app/api/estimates/[versionId]/version-zero-drafts/route";
 
+import { sessionCheckMemory } from "./session-check";
 import {
   getAuthenticatedTenantContext,
   getFreshAuthenticatedTenantContext,
@@ -53,10 +54,12 @@ const auth = {
   hold: undefined as Promise<void> | undefined,
   // When set, Auth names this user whatever the token says.
   answerAs: undefined as string | undefined,
+  // When set, the signing keys cannot be fetched.
+  jwksDown: false,
 };
 const memberships = { reads: [] as string[], role: "admin" };
 
-async function token(sub: string, sessionId: string, options: { symmetric?: boolean; key?: CryptoKey } = {}) {
+async function token(sub: string, sessionId: string, options: { symmetric?: boolean; key?: CryptoKey; kid?: string } = {}) {
   const exp = Math.floor(T0 / 1000) + 3600;
   const payload = encode({ sub, session_id: sessionId, role: "authenticated", aud: "authenticated", exp });
   if (options.symmetric) {
@@ -64,7 +67,7 @@ async function token(sub: string, sessionId: string, options: { symmetric?: bool
     auth.issued.add(signed);
     return signed;
   }
-  const unsigned = `${encode({ alg: "ES256", typ: "JWT", kid: KID })}.${payload}`;
+  const unsigned = `${encode({ alg: "ES256", typ: "JWT", kid: options.kid ?? KID })}.${payload}`;
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" }, options.key ?? signing.privateKey, new TextEncoder().encode(unsigned)
   );
@@ -109,7 +112,9 @@ beforeAll(async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = new URL(input);
     if (url.origin !== "https://session-check.invalid") throw new Error("Real network access is forbidden");
-    if (url.pathname === "/auth/v1/.well-known/jwks.json") return Response.json({ keys: [jwk] });
+    if (url.pathname === "/auth/v1/.well-known/jwks.json") {
+      return auth.jwksDown ? Response.json({ msg: "unavailable" }, { status: 503 }) : Response.json({ keys: [jwk] });
+    }
     if (url.pathname === "/auth/v1/user") {
       auth.userCalls += 1;
       const answer = authUserAnswer(new Headers(init?.headers).get("authorization")?.replace(/^Bearer /, "") ?? "");
@@ -143,6 +148,7 @@ beforeEach(() => {
   auth.userCalls = 0;
   auth.rejecting = false;
   auth.answerAs = undefined;
+  auth.jwksDown = false;
   memberships.reads = [];
   memberships.role = "admin";
   at(0);
@@ -240,6 +246,66 @@ describe("session check with Auth", () => {
     at(3);
     visit(first);
     expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(3);
+  });
+
+  it("keeps a refusal against an earlier slow answer however many other sessions are refused meanwhile", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    let deliver!: () => void;
+    auth.hold = new Promise((resolve) => { deliver = resolve; });
+    visit(accessToken, "POST");
+    const slow = userId();
+    await vi.waitFor(() => expect(auth.userCalls).toBe(1));
+
+    auth.rejecting = "down";
+    at(1);
+    visit(accessToken, "POST");
+    expect(await userId()).toBeNull();
+    for (let index = 0; index < 1000; index += 1) {
+      visit(await token(USER_B, crypto.randomUUID()), "POST");
+      await userId();
+    }
+    at(2);
+    deliver();
+    expect(await slow).toBe(USER_A);
+
+    auth.rejecting = false;
+    at(3);
+    visit(accessToken);
+    const calls = auth.userCalls;
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(calls + 1);
+  });
+
+  it("drops a refusal marker once older than a minute, counting from the session's latest refusal", async () => {
+    const [x, y, z] = await Promise.all([USER_A, USER_B, USER_A].map((user) => token(user, crypto.randomUUID())));
+    auth.rejecting = "revoked";
+    for (const [second, refused] of [[2000, x], [2010, y], [2050, x], [2070, z]] as const) {
+      at(second);
+      visit(refused, "POST");
+      await userId();
+    }
+    expect(sessionCheckMemory().refusals).toBe(2);
+  });
+
+  it("ends the reuse on a refusal heard by a request whose token could not be verified locally", async () => {
+    const sessionId = crypto.randomUUID();
+    const accessToken = await token(USER_A, sessionId);
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    // A token signed with a key that is not published yet, while the published keys are unreachable.
+    const rotated = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    auth.rejecting = "revoked";
+    auth.jwksDown = true;
+    at(1);
+    visit(await token(USER_A, sessionId, { key: rotated.privateKey, kid: "rotated-key" }));
+    expect(await userId()).toBeNull();
+
+    auth.jwksDown = false;
+    at(2);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
     expect(auth.userCalls).toBe(3);
   });
 

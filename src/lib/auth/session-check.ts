@@ -21,8 +21,10 @@ type AuthClient = Pick<SupabaseClient, "auth">;
 // Positive answers of this server instance, keyed by user and session. Never a
 // tenant, a membership or a role: those are read per request under RLS.
 const remembered = new Map<string, { user: User; askedAt: number }>();
-// When a refusal was last heard for a session. A positive answer asked for before
-// it is not stored: a slow "yes" must not undo a later "no".
+// When a refusal was last heard for a session, oldest first. A positive answer asked
+// for before it is not stored: a slow "yes" must not undo a later "no". A marker
+// leaves only once older than SESSION_CHECK_TTL_MS: an answer asked for before it
+// is then too old to reuse anyway. Its size is the sessions refused in that window.
 const refusedAt = new Map<string, number>();
 // One answer per request whatever the cookie mode of its client. React cache()
 // does not memoize in route handlers; the request headers object does identify it.
@@ -64,10 +66,10 @@ async function currentRequest() {
 }
 
 async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<RequestAnswer> {
-  const session = await verifiedSession(supabase);
+  const session = await currentSession(supabase);
   // Stored only when Auth named the token's own user, under a key that cannot be shared
   // by another user and session: the entry found here always belongs to this pair.
-  const kept = session && remembered.get(session.key);
+  const kept = session?.verified ? remembered.get(session.key) : undefined;
   const age = kept ? Date.now() - kept.askedAt : Infinity;
   if (mayReuse && kept && age >= 0 && age < SESSION_CHECK_TTL_MS) {
     return { user: kept.user, error: null, fromAuth: false };
@@ -77,35 +79,59 @@ async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<Requ
   const { data: { user }, error } = await supabase.auth.getUser();
   if (session) {
     remembered.delete(session.key);
-    if (!user || error || user.id !== session.userId) keep(refusedAt, session.key, Date.now());
-    else if ((refusedAt.get(session.key) ?? -Infinity) < askedAt) keep(remembered, session.key, { user, askedAt });
+    // A refusal ends the reuse even when this token could not be verified: forgetting is safe.
+    if (!user || error || user.id !== session.userId) refuse(session.key);
+    else if ((refusedAt.get(session.key) ?? -Infinity) < askedAt) remember(session.key, user, askedAt);
   }
   return { user, error, fromAuth: true };
 }
 
-/** User and session of the current access token, when its signature and expiry check locally. */
-async function verifiedSession(supabase: AuthClient) {
+/**
+ * User and session named by the request's access token. Only a verified pair, whose
+ * signature and expiry checked locally, may reuse an answer; Auth's own positive
+ * answer vouches for the token it was asked about, so that answer is stored either way.
+ */
+async function currentSession(supabase: AuthClient) {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
+  const claims = token ? tokenPart(token, 1) : null;
+  if (!token || typeof claims?.sub !== "string" || typeof claims.session_id !== "string") return null;
   // getClaims() itself asks Auth for a symmetric token: such a token goes to getUser() alone.
-  if (!token || !signedWithPublishedKey(token)) return null;
-  const { data: verified, error } = await supabase.auth.getClaims(token);
-  const claims = verified?.claims;
-  if (error || typeof claims?.sub !== "string" || typeof claims.session_id !== "string") return null;
-  return { key: JSON.stringify([claims.sub, claims.session_id]), userId: claims.sub };
+  const verified = signedWithPublishedKey(token) && !(await supabase.auth.getClaims(token)).error;
+  return { key: JSON.stringify([claims.sub, claims.session_id]), userId: claims.sub, verified };
 }
 
-function signedWithPublishedKey(token: string) {
+function tokenPart(token: string, index: number) {
   try {
-    const header = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8"));
-    return typeof header.alg === "string" && !header.alg.startsWith("HS") && typeof header.kid === "string" && header.kid !== "";
+    return JSON.parse(Buffer.from(token.split(".")[index], "base64url").toString("utf8"));
   } catch {
-    return false;
+    return null;
   }
 }
 
-function keep<T>(map: Map<string, T>, key: string, value: T) {
+function signedWithPublishedKey(token: string) {
+  const header = tokenPart(token, 0);
+  return typeof header?.alg === "string" && !header.alg.startsWith("HS") && typeof header.kid === "string" && header.kid !== "";
+}
+
+/** How many answers and refusal markers this instance holds: the memory bound. */
+export function sessionCheckMemory() {
+  return { answers: remembered.size, refusals: refusedAt.size };
+}
+
+function refuse(key: string) {
+  const now = Date.now();
+  for (const [oldKey, heard] of refusedAt) {
+    if (now - heard < SESSION_CHECK_TTL_MS) break;
+    refusedAt.delete(oldKey);
+  }
+  refusedAt.delete(key);
+  refusedAt.set(key, now);
+}
+
+function remember(key: string, user: User, askedAt: number) {
   // A Map iterates in insertion order, the order Auth answered: the first entry is the oldest.
-  if (map.size >= MAX_REMEMBERED_SESSIONS) map.delete(map.keys().next().value!);
-  map.set(key, value);
+  remembered.delete(key);
+  if (remembered.size >= MAX_REMEMBERED_SESSIONS) remembered.delete(remembered.keys().next().value!);
+  remembered.set(key, { user, askedAt });
 }
