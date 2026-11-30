@@ -24,6 +24,8 @@ export async function GET(request: Request) {
     if (view === "request" && (!requestId || !UUID.test(requestId))) return badRequest("Identifiant de demande invalide.");
     if (view === "job" && (!jobId || !UUID.test(jobId))) return badRequest("Identifiant d’analyse invalide.");
     const rawOffset = searchParams.has("offset") ? Number(searchParams.get("offset")) : 0;
+    const standaloneOffset = Number(searchParams.get("standaloneOffset") ?? "0");
+    if (!Number.isSafeInteger(standaloneOffset) || standaloneOffset < 0) return badRequest("Décalage d’historique invalide.");
     const rawLimit = searchParams.has("limit") ? Number(searchParams.get("limit")) : undefined;
     if (!Number.isSafeInteger(rawOffset) || rawOffset < 0) return badRequest("Décalage invalide.");
     if (rawLimit !== undefined && (!Number.isSafeInteger(rawLimit) || rawLimit < 1)) return badRequest("Nombre de résultats invalide.");
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
     return ok(await readTakeoffRequestActivity({
       projectId: projectId.toLowerCase(), view,
       requestId: requestId?.toLowerCase() ?? null, jobId: jobId?.toLowerCase() ?? null,
-      offset: rawOffset, limit: rawLimit,
+      offset: rawOffset, limit: rawLimit, includeStandaloneHistory: searchParams.get("standaloneHistory") === "1", standaloneOffset,
       dossierSeen: seen("dossierSeen"), actionSeen: seen("actionSeen"), actionSeenAt: seen("actionSeenAt"),
     }));
   } catch (error) {

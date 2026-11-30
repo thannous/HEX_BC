@@ -735,6 +735,8 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "jobId", schema: uuidSchema, description: "Analyse dont la demande est affichée (vue job), depuis sa revue." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page des demandes précédentes (vue history)." },
       { name: "limit", schema: z.number().int().min(1).max(20), description: "Nombre de demandes précédentes par page (5 par défaut)." },
+      { name: "standaloneHistory", schema: z.literal("1"), description: "Inclure les analyses sans demande dans la vue history." },
+      { name: "standaloneOffset", schema: z.number().int().min(0), description: "Position des analyses sans demande de la page history." },
       { name: "dossierSeen", schema: z.string().max(200), description: "Position du dossier lue la fois précédente : son écart n’est recalculé que s’il a bougé." },
       { name: "actionSeen", schema: z.string().max(200), description: "Clé du geste lu la fois précédente." },
       { name: "actionSeenAt", schema: z.string().max(200), description: "Heure du serveur de cette lecture : le geste est relu après 30 s." },

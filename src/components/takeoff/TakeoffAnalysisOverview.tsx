@@ -15,7 +15,7 @@ import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 import { TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
 import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
-import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
+import type { TakeoffHistoryJob, TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
@@ -23,7 +23,7 @@ import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
 
-type StandaloneJob = TakeoffActivityCenterResponse["jobs"][number];
+type StandaloneJob = TakeoffHistoryJob & Partial<Pick<TakeoffActivityCenterResponse["jobs"][number], "plans" | "operatorStateLabel">>;
 type Analysis = {
   id: string;
   kind: "request" | "job";
@@ -32,6 +32,7 @@ type Analysis = {
   status: string;
   tone: "neutral" | "info" | "success" | "warning" | "danger";
   order: string | null;
+  sourceName?: string | null;
   readsList: boolean;
   plans: NonNullable<StandaloneJob["plans"]>;
   coverage: string | null;
@@ -81,7 +82,7 @@ function fromJob(job: StandaloneJob): Analysis {
     id: job.jobId, kind: "job", createdAt: job.createdAt, status: job.operatorStateLabel ?? job.statusLabel,
     tone: done ? "success" : failed ? "danger" : "neutral",
     settingsRevision: [job.technicalStatusRaw, job.model].join("|"),
-    order: null, readsList: false, plans: job.plans ?? [], coverage: null, progress: null,
+    sourceName: job.sourceFileName, order: null, readsList: false, plans: job.plans ?? [], coverage: null, progress: null,
     reviews: done ? [{ id: job.jobId, versionId: job.estimateVersionId, label: "Analyse" }] : [],
   };
 }
@@ -324,7 +325,7 @@ function SelectedAnalysis({ projectId, viewerKey, analysis, canManageTemplate }:
             ) : null}
           </Setting>
           <Setting label="Plans retenus">{plans > 0
-            ? `${plans} plan${plans === 1 ? "" : "s"}` : "Périmètre non renseigné"}</Setting>
+            ? `${plans} plan${plans === 1 ? "" : "s"}` : analysis.sourceName ?? "Périmètre non renseigné"}</Setting>
           {engine ? <Setting label="Moteur IA">{engine}</Setting> : null}
         </dl>
         {error ? (
@@ -375,7 +376,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">
                         <time dateTime={analysis.createdAt}>{historyDate.format(new Date(analysis.createdAt))}</time>
-                        {analysis.plans.length > 0 ? ` · ${analysis.plans.map(({ name }) => name).join(" + ")}` : ""}
+                        {analysis.plans.length > 0 ? ` · ${analysis.plans.map(({ name }) => name).join(" + ")}`
+                          : analysis.sourceName ? ` · ${analysis.sourceName}` : ""}
                       </span>
                       <span className="block text-sm font-normal text-muted-foreground">
                         {analysis.status}

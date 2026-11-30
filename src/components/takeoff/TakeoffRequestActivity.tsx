@@ -290,9 +290,11 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   overviewOnly?: boolean;
   afterOverview?: ReactNode;
 }) {
-  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyPages, setHistoryPages] = useState([{ offset: 0, standaloneOffset: 0 }]);
+  const { offset: historyOffset, standaloneOffset } = historyPages[historyPages.length - 1];
   const history = useTakeoffRequestActivity({
     viewerKey, projectId, view: "history", offset: historyOffset, poll: false, enabled: linked === null,
+    includeStandaloneHistory: Boolean(overview), standaloneOffset,
   });
   const [locating, setLocating] = useState<LocationTarget | null>(null);
   const [sending, setSending] = useState<SendTarget | null>(null);
@@ -338,27 +340,34 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   }
   const current = live.data?.current ?? null;
   const olders = linked || history.refused ? [] : history.data?.history ?? [];
-  const historyControls = !linked && (historyOffset > 0 || history.data?.historyHasOlder) ? (
+  const standaloneHistory = linked || history.refused ? undefined : history.data?.standaloneHistory;
+  const next = standaloneHistory ? standaloneHistory.next
+    : history.data?.historyHasOlder ? { offset: historyOffset + 5, standaloneOffset: 0 } : null;
+  const hasNewer = historyPages.length > 1;
+  const readingPage = standaloneHistory && (history.data?.historyOffset !== historyOffset || standaloneHistory.offset !== standaloneOffset);
+  const historyControls = !linked && (hasNewer || next) ? (
     <nav aria-label="Pages des analyses précédentes" className="flex flex-wrap gap-4">
-      {historyOffset > 0 ? (
-        <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
-          onClick={() => setHistoryOffset((offset) => Math.max(0, offset - 5))}>Plus récentes</button>
+      {hasNewer ? (
+        <Button type="button" variant="link" size="sm" className="min-h-11 sm:min-h-9"
+          onClick={() => setHistoryPages((pages) => pages.slice(0, -1))}>Plus récentes</Button>
       ) : null}
-      {history.data?.historyHasOlder ? (
-        <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
-          onClick={() => setHistoryOffset((offset) => offset + 5)}>Plus anciennes</button>
+      {next ? (
+        <Button type="button" variant="link" size="sm" className="min-h-11 sm:min-h-9" disabled={Boolean(readingPage)}
+          onClick={() => setHistoryPages((pages) => [...pages, next])}>Plus anciennes</Button>
       ) : null}
     </nav>
   ) : null;
   const overviewControls = overviewOnly && linked ? (
-    <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>
+    <Button type="button" variant="link" size="sm" onClick={onShowLatest}>
       Voir toutes les lectures
-    </button>
+    </Button>
   ) : historyControls;
+  const knownJobs = new Map(overview?.standaloneJobs.map((job) => [job.jobId, job]));
+  const overviewJobs = standaloneHistory?.jobs.map((job) => ({ ...knownJobs.get(job.jobId), ...job })) ?? overview?.standaloneJobs ?? [];
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
       history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
-      pageControls={overviewControls} {...overview} />
+      pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
@@ -439,7 +448,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
           ) : null}
         </div>
       ) : null}
-      {olders.length > 0 || historyOffset > 0 ? (
+      {olders.length > 0 || hasNewer ? (
         <div className="journey-panel-body space-y-2 border-t border-border" data-testid="takeoff-request-history">
           <h3 className="text-sm font-semibold text-foreground">Analyses précédentes</h3>
           <ul className="divide-y divide-border">

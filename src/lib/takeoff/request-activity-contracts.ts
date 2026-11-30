@@ -102,6 +102,18 @@ export const takeoffRequestActivitySchema = z.object({
 
 export const TAKEOFF_REQUEST_ACTIVITY_VIEWS = ["current", "history", "request", "job"] as const;
 
+const standaloneHistoryJobSchema = z.object({
+  jobId: uuid,
+  createdAt: timestamp,
+  estimateVersionId: uuid.nullable(),
+  technicalStatusRaw: z.string(),
+  statusLabel: z.string(),
+  model: z.string().nullable().optional(),
+  sourceFileName: z.string().nullable().optional(),
+});
+
+export type TakeoffHistoryJob = z.infer<typeof standaloneHistoryJobSchema>;
+
 export const takeoffRequestActivityResponseSchema = z.object({
   view: z.enum(TAKEOFF_REQUEST_ACTIVITY_VIEWS),
   observedAt: timestamp.describe("Heure du serveur à la lecture."),
@@ -112,6 +124,11 @@ export const takeoffRequestActivityResponseSchema = z.object({
   history: z.array(takeoffRequestActivitySchema),
   historyHasOlder: z.boolean(),
   historyOffset: count,
+  standaloneHistory: z.object({
+    jobs: z.array(standaloneHistoryJobSchema),
+    offset: count,
+    next: z.object({ offset: count, standaloneOffset: count }).nullable(),
+  }).optional().describe("Analyses sans demande de la même page chronologique et position de la suivante."),
   standalone: z.object({ running: count, waiting: count }).describe(
     "Analyses de l’affaire sans demande en cours de lecture ou mises en file à l’instant (running), en file depuis plus "
     + "longtemps ou en attente d’une reprise programmée (waiting).",

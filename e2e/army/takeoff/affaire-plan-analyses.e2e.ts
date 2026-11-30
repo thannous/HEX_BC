@@ -151,8 +151,17 @@ values ('${id}', '${tenantId}', '${projectId}', '${input.origin}', '${input.orig
   ${literal(snapshotOf(input.plans, id === olderId ? "documented" : "dimensioned"))}, ${(input.manifest as { units: unknown[] }).units.length}, ${input.closed ? 1 : 0}, 400000, 2500,
   ${input.closed ? "'success'" : "null"}, ${input.closed ? "gen_random_uuid()" : "null"}, ${at(input.created)}, ${at(input.created)},
   ${at(input.created)}, ${at(input.created)}, ${input.closed ? at(input.created - 5) : "null"});`;
+  const archived = Array.from({ length: 6 }, (_, index) => {
+    const age = 700 + index;
+    return `
+insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, created_by, level, status, execution_provider, execution_host_id,
+  processing_strategy, source_file_name, preparation_snapshot, created_at, started_at, completed_at, updated_at)
+values ('${randomUUID()}', '${tenantId}', '${projectId}', '${planSetId}', '${userId}', 'C', 'completed', 'chatgpt_local', '${host}', 'sync',
+  'Ancienne lecture ${index + 1}.pdf', ${literal(snapshotOf(["a"]))}, ${at(age)}, ${at(age)}, ${at(age - 1)}, ${at(age - 1)});`;
+  }).join("\n");
   await querySql(`begin;
 set local session_replication_role = replica;
+${archived}
 ${request(olderId, { origin: "manual", manifest: grouped, plans: ["a", "b", "c"], created: 600, closed: true })}
 ${job(jobs.grouped, "grouped", olderId, ["a", "b", "c"], "completed", 599)}
 ${items(jobs.grouped, "a", [2])}
@@ -234,6 +243,15 @@ commit;`);
   await expect(method).toContainText("Comptage ou quantités documentaires");
   await method.getByRole("button", "Fermer", { exact: true }).click();
   await historyPanel.getByRole("button", /P-202.*En cours/).click();
+
+  const oldest = historyPanel.getByRole("button", /Ancienne lecture 6\.pdf/);
+  await expect(oldest).toHaveCount(0);
+  await historyPanel.getByRole("button", "Plus anciennes", { exact: true }).click();
+  await oldest.click();
+  await openMethod();
+  await expect(method).toContainText("Cotes explicites");
+  await method.getByRole("button", "Fermer", { exact: true }).click();
+  await historyPanel.getByRole("button", "Plus récentes", { exact: true }).click();
 
   // lot 2's grouped analysis stays one analysis of three plans in the history.
   await expect(ui.screen.getByTestId("takeoff-request-history")).toContainText("Analyse groupée de 3 plans · lue");

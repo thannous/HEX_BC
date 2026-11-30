@@ -17,7 +17,7 @@ import type {
  * never serves another member's answer, then the affaire, the view, its target (a request or an analysis) and its page.
  */
 export type TakeoffRequestActivityKey = readonly [
-  scope: "takeoff-request-activity", viewerKey: string, projectId: string, view: TakeoffRequestActivityView, target: string, offset: number,
+  scope: "takeoff-request-activity", viewerKey: string, projectId: string, view: TakeoffRequestActivityView, target: string, offset: number, includeStandaloneHistory: boolean, standaloneOffset: number,
 ];
 
 export const isTakeoffRequestActivityKey = (key: unknown) => Array.isArray(key) && key[0] === "takeoff-request-activity";
@@ -51,16 +51,18 @@ export function useTakeoffRequestActivity(input: {
   poll: boolean;
   enabled?: boolean;
   ownRequestOnly?: boolean;
+  includeStandaloneHistory?: boolean;
+  standaloneOffset?: number;
 }) {
   // SWR reads a function interval once per key, on the empty cache: the interval is state set from each answer instead.
   const [refreshMs, setRefreshMs] = useState(0);
   const memos = useRef(new Map<string, Memo>());
   const fetchActivity = useCallback(async (key: TakeoffRequestActivityKey) => {
-    const [, , projectId, view, target, offset] = key;
+    const [, , projectId, view, target, offset, includeStandaloneHistory, standaloneOffset] = key;
     const memoKey = key.join("|");
     const last = memos.current.get(memoKey);
     const answer: TakeoffRequestActivityResponse = await fetchTakeoffRequestActivity(projectId, {
-      view, requestId: view === "request" ? target : null, jobId: view === "job" ? target : null, offset,
+      view, ...(includeStandaloneHistory ? { includeStandaloneHistory, standaloneOffset } : {}), requestId: view === "request" ? target : null, jobId: view === "job" ? target : null, offset,
       dossierSeen: last?.dossierPosition ?? null, actionSeen: last?.actionKey ?? null, actionSeenAt: last?.actionReadAt ?? null,
     });
     const current = answer.current;
@@ -74,7 +76,7 @@ export function useTakeoffRequestActivity(input: {
     return current ? { ...answer, current: { ...current, dossierChanged, action } } : answer;
   }, []);
   const key: TakeoffRequestActivityKey | null = input.enabled === false ? null
-    : ["takeoff-request-activity", input.viewerKey, input.projectId, input.view, input.target ?? "", input.offset ?? 0];
+    : ["takeoff-request-activity", input.viewerKey, input.projectId, input.view, input.target ?? "", input.offset ?? 0, input.includeStandaloneHistory === true, input.standaloneOffset ?? 0];
   const result = useSWR(key, fetchActivity, {
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
