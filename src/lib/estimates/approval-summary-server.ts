@@ -9,8 +9,7 @@ import type { CanonicalFixedDiscountEvidence } from "@/lib/estimates/effective-d
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import type { Database, Json } from "@/types/database";
 import { confirmSessionWithAuth } from "@/lib/auth/tenant-context";
-import { ApiError, mapSupabaseError } from "@/lib/http/api-response";
-import { redirect } from "next/navigation";
+import { mapSupabaseError } from "@/lib/http/api-response";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { readAllEstimateItems } from "./read-all-items-server";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
@@ -832,19 +831,6 @@ export async function syncEstimateApprovalSummary(input: {
           evaluatedAt: input.version.approval_evaluated_at ?? coreSummary.evaluatedAt,
         },
   });
-}
-
-/**
- * The approval summary for a page: null when it cannot be read, as before, but a
- * redirect to the login page when Auth refused the session at the projection.
- */
-export async function readApprovalSummaryForPage(versionId: string) {
-  try {
-    return await getEstimateApprovalSummary(versionId);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) redirect("/login");
-    return null;
-  }
 }
 
 async function loadEstimateApprovalSummary(

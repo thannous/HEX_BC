@@ -1,6 +1,5 @@
 import type { AuthError, SupabaseClient, User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { unstable_rethrow } from "next/navigation";
 
 import { READ_ONLY_REQUEST_HEADER } from "@/lib/auth/read-only-request";
 
@@ -56,12 +55,15 @@ export async function checkSessionWithAuth(supabase: AuthClient, check: SessionC
   return { user, error };
 }
 
+// Not unstable_rethrow from next/navigation: that entry creates React contexts when it
+// loads, which plain Node under the react-server condition (the Army takeoff command)
+// cannot do. Only Next's own "outside a request scope" error means there is no request.
 async function currentRequest() {
   try {
     return await headers();
   } catch (error) {
-    unstable_rethrow(error);
-    return null;
+    if (error instanceof Error && error.message.includes("was called outside a request scope")) return null;
+    throw error;
   }
 }
 
