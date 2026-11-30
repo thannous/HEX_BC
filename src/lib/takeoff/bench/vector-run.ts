@@ -1,4 +1,4 @@
-import { countLegendSymbols, excludeFilledPaths, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
+import { countLegendSymbols, excludeFilledPaths, INTERACTING_FILL_CONTOURS, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
 import { ORGAN_CODES, ORGANS } from "@/lib/takeoff/bench/keys";
 import type { BenchPageSelection } from "@/lib/takeoff/bench/pages";
 import type { BenchPass, BenchRunResult, BenchStop, ChunkCall, DocumentRun, StopReason } from "@/lib/takeoff/bench/run";
@@ -141,6 +141,7 @@ export type VectorPageSummary = {
   legend_symbols?: {
     counts: ReturnType<typeof countLegendSymbols>["counts"];
     ambiguous: number;
+    ambiguity_reasons?: { interacting_fill_contours: number };
     undecodable: string[];
   };
   /** Null without a Decisions hook (keywords only). */
@@ -463,6 +464,7 @@ export async function runVectorBench(input: {
           // vectorItemRuleData follows vectorItems item for item; a mismatch is the bench's own bug.
           assertRuleDataAligned(items, data, `${document.id} p${page}`);
           const symbols = examples && reading.mode !== "raster" ? countLegendSymbols(raw, examples) : null;
+          const interactingFills = symbols?.ambiguities.filter(({ reason }) => reason === INTERACTING_FILL_CONTOURS).length ?? 0;
           const symbolItems = ORGAN_CODES.flatMap((organ): TakeoffItem[] => {
             const quantity = symbols?.counts[organ];
             if (!quantity) return [];
@@ -496,7 +498,10 @@ export async function runVectorBench(input: {
           run.item_chunks.push(...items.map(() => [page]));
           run.calls.push({ ...base, status: "ok", duration_ms: Math.round(duration), duration_per_page_ms: Math.round(duration), items: items.length, warnings: 0, error: null });
           summary.pages.push({ page, status: "ok", error: null, reading: summarize(reading), raster_items_from_baseline: fallback,
-            ...(symbols ? { legend_symbols: { counts: symbols.counts, ambiguous: symbols.ambiguities.length, undecodable: symbols.undecodable } } : {}),
+            ...(symbols ? { legend_symbols: {
+              counts: symbols.counts, ambiguous: symbols.ambiguities.length, undecodable: symbols.undecodable,
+              ...(interactingFills ? { ambiguity_reasons: { interacting_fill_contours: interactingFills } } : {}),
+            } } : {}),
             ...(decided ? { decisions: pageDecisions(decided) } : {}), candidates, durations });
           input.log?.(`[vector pass ${pass}/${input.repeat}] ${document.id} p${page}: ${reading.mode}, scale ${reading.scale.status}, ${items.length} items, ${(duration / 1000).toFixed(1)} s`
             + (decided ? `, ${isLocalModelPromptVersion(input.decisions?.promptVersion) ? "ChatGPT local" : "Decisions"} ${decided.calls.length} calls`

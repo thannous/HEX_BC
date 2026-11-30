@@ -373,14 +373,14 @@ async function main() {
             const color = filled ? state.fillColor : state.pattern ? "pattern" : state.color;
             const dash = filled ? null : state.dash;
             // The stroke and either paint of a small compound fill use independent groups.
-            const emit = (coords, closed, knockout = false) => {
+            const emit = (coords, closed, knockout = false, ambiguousFill = false) => {
               if (coords.length < 4) return;
-              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout]);
+              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout, ambiguousFill]);
               let group = groupIndex.get(key);
               if (group === undefined) {
                 group = groups.length;
                 groupIndex.set(key, group);
-                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}) });
+                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}) });
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
@@ -454,7 +454,8 @@ async function main() {
                 }
               }
               const cross = (x1, y1, x2, y2) => x1 * y2 - y1 * x2;
-              const containsPoint = (coords, x, y) => {
+              const OUTSIDE = 1, ON_BOUNDARY = 2, INSIDE = 4;
+              const pointPosition = (coords, x, y) => {
                 const edgeEpsilon = 1e-7;
                 let inside = false;
                 for (let k = 2; k < coords.length; k += 2) {
@@ -463,19 +464,17 @@ async function main() {
                   const dx = x2 - x1, dy = y2 - y1;
                   if (x >= Math.min(x1, x2) - edgeEpsilon && x <= Math.max(x1, x2) + edgeEpsilon
                     && y >= Math.min(y1, y2) - edgeEpsilon && y <= Math.max(y1, y2) + edgeEpsilon
-                    && Math.abs(cross(dx, dy, x - x1, y - y1)) <= edgeEpsilon * Math.hypot(dx, dy)) return true;
+                    && Math.abs(cross(dx, dy, x - x1, y - y1)) <= edgeEpsilon * Math.hypot(dx, dy)) return ON_BOUNDARY;
                   if ((y1 > y) !== (y2 > y) && x < x1 + dx * (y - y1) / dy) inside = !inside;
                 }
-                return inside;
+                return inside ? INSIDE : OUTSIDE;
               };
-              const encloses = (outer, inner) => {
-                const a = outer.box, b = inner.box;
-                if (a[0] > b[0] || a[1] > b[1] || a[2] < b[2] || a[3] < b[3]) return false;
-                const candidate = inner.coords, boundary = outer.coords;
+              const outlinePosition = (candidate, boundary) => {
+                let position = 0;
                 for (let k = 2; k < candidate.length; k += 2) {
                   const x = candidate[k - 2], y = candidate[k - 1];
-                  if (!containsPoint(boundary, x, y)) return false;
                   const dx = candidate[k] - x, dy = candidate[k + 1] - y;
+                  if (dx === 0 && dy === 0) continue;
                   const cuts = [0, 1];
                   // A segment can leave a concave outline even when both its ends are inside.
                   for (let j = 2; j < boundary.length; j += 2) {
@@ -490,20 +489,45 @@ async function main() {
                   }
                   cuts.sort((left, right) => left - right);
                   for (let j = 1; j < cuts.length; j++) {
+                    if (cuts[j] - cuts[j - 1] <= 1e-9) continue;
                     const middle = (cuts[j - 1] + cuts[j]) / 2;
-                    if (!containsPoint(boundary, x + middle * dx, y + middle * dy)) return false;
+                    position |= pointPosition(boundary, x + middle * dx, y + middle * dy);
                   }
+                  if (position === (OUTSIDE | ON_BOUNDARY | INSIDE)) break;
                 }
-                return true;
+                return position;
               };
+              const includes = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
+              const ambiguous = new Set(), visible = [];
               for (const sub of contours) {
                 if (covered.has(sub) || !isSmallFill(sub.box)) continue;
-                const key = Math.floor(sub.coords[0] / cell) + ":" + Math.floor(sub.coords[1] / cell);
-                const candidates = [...(bins.get(key) || []), ...large];
-                const parents = candidates.filter((other) => {
+                const b = sub.box;
+                const candidates = new Set(large);
+                for (let x = Math.floor(b[0] / cell); x <= Math.floor(b[2] / cell); x++) {
+                  for (let y = Math.floor(b[1] / cell); y <= Math.floor(b[3] / cell); y++) {
+                    for (const candidate of bins.get(x + ":" + y) || []) candidates.add(candidate);
+                  }
+                }
+                const parents = [], sharedEdges = [];
+                for (const other of candidates) {
                   compare();
-                  return other !== sub && encloses(other, sub);
-                });
+                  if (other === sub) continue;
+                  const a = other.box;
+                  const overlapX = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+                  const overlapY = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+                  if (overlapX < 0 || overlapY < 0 || (overlapX === 0 && overlapY === 0)) continue;
+                  const position = outlinePosition(sub.coords, other.coords);
+                  if (includes(a, b) && !(position & OUTSIDE)) {
+                    parents.push(other);
+                    if (position & ON_BOUNDARY) sharedEdges.push(other);
+                  } else if (position & (ON_BOUNDARY | INSIDE)) {
+                    const containsOther = includes(b, a) && !(outlinePosition(other.coords, sub.coords) & OUTSIDE);
+                    if (!containsOther) {
+                      ambiguous.add(sub);
+                      ambiguous.add(other);
+                    }
+                  }
+                }
                 if (parents.some((other) => covered.has(other))) continue;
                 const winding = parents.reduce((total, other) => total + other.direction, 0);
                 const outsideFilled = even ? parents.length % 2 !== 0 : winding !== 0;
@@ -511,8 +535,14 @@ async function main() {
                 if (outsideFilled === insideFilled) continue;
                 // Keep holes of a small symbol as negative geometry; a hole of a large field is never a symbol.
                 if (outsideFilled && !parents.some((other) => isSmallFill(other.box))) continue;
-                emit(sub.coords, true, outsideFilled);
+                // A fill transition along a shared edge changes both original outlines.
+                if (sharedEdges.length) {
+                  ambiguous.add(sub);
+                  for (const parent of sharedEdges) ambiguous.add(parent);
+                }
+                visible.push({ sub, knockout: outsideFilled });
               }
+              for (const { sub, knockout } of visible) emit(sub.coords, true, knockout, ambiguous.has(sub));
             }
             if (stroked) for (const sub of bounded) {
               const box = state.clip;
@@ -603,6 +633,7 @@ const GroupKeySchema = z.object({
   layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), dash: z.string().max(200).nullable(),
   fill: z.literal(true).optional(),
   knockout: z.literal(true).optional(),
+  ambiguousFill: z.literal(true).optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),

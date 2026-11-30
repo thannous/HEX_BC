@@ -874,7 +874,10 @@ fichier de légende indique `page` (numéro à partir de 1), puis `legend_boxes`
 (code d'organe et rectangle `[x0, y0, x1, y1]` en points, depuis le coin
 supérieur gauche). `legend_regions` peut exclure d'autres panneaux. Les
 exemplaires de légende sont exclus des quantités. Deux familles compatibles
-avec un même symbole sont signalées comme ambiguës pour validation.
+avec un même symbole sont signalées comme ambiguës pour validation. Le motif
+`interacting_fill_contours` indique que des contours d’une même opération de
+remplissage se recouvrent ou partagent un côté et que la silhouette d’origine
+ne peut pas être confirmée.
 
 La méthode s'essaie sur la vanne d'arrêt, le compteur, le circulateur, le
 siphon de sol, le tampon de visite et le regard de visite. Elle conserve

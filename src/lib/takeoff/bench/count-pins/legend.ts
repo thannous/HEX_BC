@@ -13,6 +13,7 @@ export const legendSymbolExamplesSchema = z.strictObject({
   legend_regions: z.array(coordinates).optional(),
 });
 export type LegendExamples = z.infer<typeof legendSymbolExamplesSchema>;
+export const INTERACTING_FILL_CONTOURS = "interacting_fill_contours";
 
 export function excludeFilledPaths(extraction: VectorPageExtraction): VectorPageExtraction {
   const groupIndices = new Map<number, number>();
@@ -37,19 +38,22 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
     return bounds ? [{ organ, box: boxOf(bounds) }] : [];
   });
   const excluded = [...seeds.map(({ box }) => box), ...(examples.legend_regions ?? []).map(boxOf)];
-  const found: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[] }> = [];
+  const found: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[]; ambiguousFill: boolean }> = [];
   const undecodable: string[] = [];
   for (const { organ, box } of seeds) {
     const paths = index.inside(box);
-    if (!paths.length || paths.length > 256 || paths.every((id) => {
-      const group = page.groups[page.paths[id].group];
-      return group.knockout || isNearWhite(group.color);
-    })) {
+    const groups = paths.length <= 256 ? paths.map((id) => page.groups[page.paths[id].group]) : [];
+    if (!paths.length || paths.length > 256 || groups.some((group) => group.ambiguousFill)
+      || groups.every((group) => group.knockout || isNearWhite(group.color))) {
       undecodable.push(organ);
       continue;
     }
     for (const point of index.match(paths, { onePerPathSet: true })) {
-      if (!excluded.some((region) => boxContains(region, point))) found.push({ organ, x: point.x, y: point.y, pathIds: point.pathIds ?? [] });
+      const pathIds = point.pathIds ?? [];
+      if (!excluded.some((region) => boxContains(region, point))) {
+        const ambiguousFill = pathIds.some((id) => page.groups[page.paths[id].group].ambiguousFill);
+        found.push({ organ, x: point.x, y: point.y, pathIds, ambiguousFill });
+      }
     }
   }
   const byPath = new Map<number, number[]>();
@@ -61,7 +65,7 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
     }
   }
   const spatial = new SegmentIndex(found.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), page.width);
-  const ambiguities: Array<{ x: number; y: number; candidates: string[] }> = [];
+  const ambiguities: Array<{ x: number; y: number; candidates: string[]; reason?: typeof INTERACTING_FILL_CONTOURS }> = [];
   const accepted: typeof found = [];
   const visited = new Set<number>();
   for (const [position, point] of found.entries()) {
@@ -84,10 +88,11 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
         pending.push(neighbor);
       }
     }
-    if (candidates.size > 1) {
+    const ambiguousFill = pending.some((index) => found[index].ambiguousFill);
+    if (candidates.size > 1 || ambiguousFill) {
       const x = pending.reduce((total, index) => total + found[index].x, 0) / pending.length;
       const y = pending.reduce((total, index) => total + found[index].y, 0) / pending.length;
-      ambiguities.push({ x, y, candidates: [...candidates].sort() });
+      ambiguities.push({ x, y, candidates: [...candidates].sort(), ...(ambiguousFill ? { reason: INTERACTING_FILL_CONTOURS } : {}) });
     } else {
       accepted.push(point);
     }

@@ -839,6 +839,20 @@ it("counts the painted outline when a nested contour shares an outer edge", SPAW
   expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114, 144, 152]);
 });
 
+it("reports interacting fill outlines and keeps symbols that touch at one point", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 166 8 8 re f",
+    "80 80 8 8 re 84 80 8 8 re f*",
+    "110 80 8 8 re 118 80 8 8 re f",
+    "150 80 8 8 re 158 88 8 8 re f",
+    "180 80 8 8 re f",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([154, 162, 184]);
+  expect(result.ambiguities.sort((a, b) => a.x - b.x)).toEqual([84, 88, 114, 122].map((x) =>
+    ({ x, y: 116, candidates: ["regard"], reason: "interacting_fill_contours" })));
+});
+
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);
