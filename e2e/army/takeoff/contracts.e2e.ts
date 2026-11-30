@@ -513,10 +513,8 @@ select 'EARLIER_SEEDED';`);
   return ids.job;
 }
 
-// Lot 4, the entries: every old link to the review of an analysis read against the affaire's list lands on the table
-// of items, filtered on what it names, with the explanation and without anything of the old address; its targeted
-// review (the correction screen the table's line detail opens) stays; an earlier analysis of the same affaire is shown
-// read only as kept, its review one click away; a member of another tenant gets « Page introuvable » at the same address.
+// A plan's review opens the measures of that analysis. The old specialised links still open the scoped
+// table; the targeted review and historic comparisons still have their own screens.
 nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux postes ; une analyse antérieure se consulte telle quelle",
   { ...options, timeout: 240_000 }, async ({ ui }) => {
     const { app, screen, army } = ui;
@@ -534,9 +532,21 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const explanation = ui.locator('[role="note"][aria-labelledby="metre-lien-explication"]');
     const landed: Record<string, string> = {};
 
-    // 1. The review, in any mode and any tab but the DPGF one: the table filtered on the plan the analysis read, every
-    // decision shown, and why. The « Items » tab keeps the DPGF tab's filter in its address (#501's reading).
-    for (const from of [review, `${review}?reviewMode=assisted`, `${review}?reviewMode=production`, `${review}?reviewMode=validation&view=items`,
+    await app.open(review);
+    const detail = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
+    const queue = screen.getByRole("listbox", "Postes", { exact: true });
+    await expect(detail.getByRole("heading", "Lavabo", { exact: true })).toBeVisible();
+    await expect(detail).toContainText("1 u");
+    await expect(queue.getByRole("option", /^Lavabo/)).toHaveAttribute("aria-selected", "true");
+    await queue.getByRole("option", /^Vanne DN32/).click();
+    await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();
+    await expect(ui.browser).toHaveURL(new RegExp(`/takeoff/${seeded.jobId}/review[?].*poste=${seeded.itemIds[1]}(?:&|$)`));
+    await app.open(await ui.browser.url());
+    await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();
+    await expect(table).toHaveCount(0);
+
+    // 1. The old item links still open the scoped table and explain the destination.
+    for (const from of [`${review}?reviewMode=assisted`, `${review}?reviewMode=production`, `${review}?reviewMode=validation&view=items`,
       `${review}?reviewMode=production&view=items&dpgfView=exceptions_only`,
       // A padded view is not the DPGF view, here as on the review (#501's second reading).
       `${review}?reviewMode=production&view=%20dpgf%20&dpgfView=exceptions_only`]) {
@@ -600,7 +610,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
 
     // 6. A saved comparison of two readings of the plan, once both are on a version (as a send would put them): never
-    // redirected, the comparator reads the difference; the reading's review on that version still lands on the table.
+    // redirected, the comparator reads the difference; the job's ordinary link on that version opens its review.
     const created = await apiRequest<Envelope<{ version: { id: string } }>>(ui.browser, "POST", "/api/estimates",
       { project_id: seeded.projectId, version: { title: "Version fictive des lectures" } });
     expect(created.status).toBe(201);
@@ -627,7 +637,8 @@ select 'JOBS_ON_VERSION';`);
     await app.open(`${review}?versionId=${version}&reviewMode=validation&view=compare&compareWith=${earlierJob}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
     await app.open(`${review}?versionId=${version}`);
-    await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
+    await expect(ui.browser).toHaveURL(`${review}?versionId=${version}`);
+    await expect(detail.getByRole("heading", "Lavabo", { exact: true })).toBeVisible();
     // Not here: an estimate line fed by an item withdrawn from the list since. Its live target is written only by the send
     // by item (its tables refuse any other writer); review-link.test.ts and review-link-server.test.ts prove that case.
 

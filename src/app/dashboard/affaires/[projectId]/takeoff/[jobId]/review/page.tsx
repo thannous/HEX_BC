@@ -1,5 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 
+import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { openAnalysisReview } from "@/lib/takeoff/analysis-review-server";
+import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
+import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { getUserContext } from "@/lib/auth/server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { readTakeoffReviewLink, resolveTakeoffReviewLink } from "@/lib/takeoff/review-link";
@@ -30,9 +34,7 @@ export default async function AffaireTakeoffReviewPage({ params, searchParams }:
   const scope = await resolveTakeoffReviewScope({ projectId, jobId, versionId });
   if (!scope) notFound();
 
-  // Access to the job and to its version or carry-over is proven above. A job read against the affaire's list is
-  // reviewed in the table of items (review-link.ts): its link lands there, with no side effect; any other job's review
-  // opens here as today.
+  // The job's normal review opens its own plan. Specialised links retain their resolved destinations.
   const context = await getAuthenticatedTakeoffContext();
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
@@ -41,6 +43,17 @@ export default async function AffaireTakeoffReviewPage({ params, searchParams }:
   const link = readTakeoffReviewLink({ projectId: projectId.toLowerCase(), jobId: jobId.toLowerCase() }, search);
   const facts = await readTakeoffReviewLinkFacts({ supabase: context.supabase, tenantId: context.tenantId,
     projectId: link.projectId, jobId: link.jobId, versionId: scope.versionId, line: link.line ?? null });
+  const viewerKey = `${tenantId}:${profile?.id ?? ""}`;
+  const specialised = ["reviewMode", "view", "dpgfView", "compareWith", "threshold", "line"].some((name) => search.has(name));
+  if (facts.readsList && facts.planKey && !specialised) {
+    const requested = search.getAll(TAKEOFF_ITEM_DETAIL_PARAMS.itemId);
+    if (requested.length > 1 || (requested.length === 1 && !takeoffJobIdSchema.safeParse(requested[0]).success)) notFound();
+    const picked = requested[0]?.toLowerCase() ?? null;
+    const analysis = await openAnalysisReview(link.projectId, link.jobId, facts.planKey, scope.versionId, picked);
+    if (picked && !analysis.initial.page.focusFound) notFound();
+    return <TakeoffItemDetailScreen key={`${viewerKey}:${link.jobId}`} projectId={link.projectId} viewerKey={viewerKey} analysis={analysis} />;
+  }
+
   // What the review would render is decided with the version it opens in (the link's, else the job's own).
   const destination = resolveTakeoffReviewLink(link, facts, { versionId: scope.versionId });
   if (destination.kind !== "historical") redirect(destination.href);
@@ -48,13 +61,13 @@ export default async function AffaireTakeoffReviewPage({ params, searchParams }:
   return (
     <div className="min-w-0">
       {/* The other plans of the same launch request: which are missing, and the way to the next one read. */}
-      <TakeoffRequestPlansNav projectId={projectId} jobId={jobId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />
+      <TakeoffRequestPlansNav projectId={projectId} jobId={jobId} viewerKey={viewerKey} />
       <TakeoffReviewPage
         jobId={jobId}
         versionId={scope.versionId} canEdit={scope.canEdit}
         projectId={projectId}
         readsItemList={facts.readsList}
-        viewerKey={`${tenantId}:${profile?.id ?? ""}`}
+        viewerKey={viewerKey}
       />
       <TakeoffPlanLocationsPanel jobId={jobId} />
     </div>

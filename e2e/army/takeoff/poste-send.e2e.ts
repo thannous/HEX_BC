@@ -469,15 +469,18 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await dialog.getByRole("button", "Annuler", { exact: true }).click();
       expect([await readOwnedVersions(seeded.projectId), await countOwnedReceipts(seeded.projectId)]).toEqual([[], 0]);
 
-      // The review of this plan does not offer today's send, which refuses a plan read against the list: it offers this one.
-      // Its address leads to the table of items filtered on the plan (lot 4, the entries: review-link.ts), which offers
-      // it; the targeted review, which stays, offers it above its lines.
+      // The plan's ordinary and targeted reviews both open its existing preview before any send.
       const takeoff = `/dashboard/affaires/${seeded.projectId}/takeoff`;
-      await app.open(`${takeoff}/${seeded.plans[0].jobId}/review`);
-      await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${seeded.plans[0].fileId}&lien=analyse&lienAnalyse=${seeded.plans[0].jobId}`);
+      const review = `${takeoff}/${seeded.plans[0].jobId}/review`;
+      await app.open(review);
+      await expect(ui.browser).toHaveURL(review);
       await waitForHydration(ui.browser);
-      await expect(ui.locator('[data-testid="poste-plan-send"]').getByRole("button", "Envoyer ce plan au devis", { exact: true }))
-        .toBeVisible({ timeout: 30_000 });
+      await screen.getByRole("button", "Aperçu de l’envoi", { exact: true }).click();
+      await expect(dialog).toContainText("Envoyer le plan « plan-a.pdf » au devis");
+      await expect(dialog).toContainText("La liste des postes vient du DPGF");
+      await expect(dialog.getByRole("button", "Créer le devis et y envoyer « plan-a.pdf »", { exact: true })).toBeDisabled();
+      await dialog.getByRole("button", "Annuler", { exact: true }).click();
+      expect([await readOwnedVersions(seeded.projectId), await countOwnedReceipts(seeded.projectId)]).toEqual([[], 0]);
       await app.open(`${takeoff}/${seeded.plans[0].jobId}/review/targeted`);
       await waitForHydration(ui.browser);
       const notice = ui.locator('[data-testid="item-send-review-notice"]');
