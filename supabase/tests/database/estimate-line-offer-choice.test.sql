@@ -9,7 +9,7 @@
 --   données ne l'écrivent ;
 -- - effacé quand le statut de la ligne ne lui convient plus, jamais recopié par une insertion (duplication, copie) ;
 -- - figé par la base une fois la version envoyée ; l'événement « sent » recopie les choix de la version.
--- Le contrôle d'envoi (offer_reserve_declared, offer_limits_required) est en TypeScript : src/lib/estimates/gating.test.ts.
+-- Les blocages d’envoi existent aussi en TypeScript : src/lib/estimates/gating.test.ts.
 -- Isolation : la fonction, les gardes, le déclencheur et l'événement ne s'observent pas depuis un parcours.
 begin;
 
@@ -652,6 +652,48 @@ select is(
   ),
   'ok:L1 renommée:not_priced:-,L2:priced:-,L3 renommée:not_priced:-,L4:out_of_scope:-',
   'a duplicated version keeps the « Non chiffrée » lines and none of their reserves: each offer is declared again'
+);
+
+-- TI-698: exercise the two status changes used by manual and email dispatch on persisted rows.
+-- The fixture isolates classification from the financial snapshot check, exercised by estimate-offer-contract-v2.
+alter table public.estimate_versions disable trigger aad_require_fresh_v2_snapshot_for_publication;
+select is(
+  array[
+    pg_temp.oc_probe(array[
+      $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+      format('update public.estimate_items set offer_choice = null where id = %L',
+        pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1)),
+      'set local role service_role',
+      $s$update public.estimate_versions set status = 'sending' where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+      format('update public.estimate_items set pricing_status = %L, unit_price_ht_cents = 1 where id = %L',
+        'priced', pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1)),
+      'set local role service_role',
+      $s$update public.estimate_versions set status = 'sent' where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      'set local role service_role',
+      $s$update public.estimate_versions set exclusions = ' NÉANT. ', status = 'sending'
+         where id = '68400000-0000-4000-8000-000000000110'$s$
+    ])
+  ],
+  array['23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED', '23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED',
+    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
+  'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
+);
+alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
+
+select is(
+  pg_temp.oc_probe(array[
+    $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+    format('update public.estimate_items set offer_choice = null where id = %L',
+      pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1))
+  ], format($s$select pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',%L)))
+      #>> '{results,0,code}'$s$, pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 0))),
+  'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'the editor cannot erase the classification requirement by deleting the containing section'
 );
 
 -- ---------------------------------------------------------------------------

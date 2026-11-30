@@ -14,10 +14,11 @@ import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalErr
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
 } from "@/lib/estimates/estimate-placement-helpers";
+import { OFFER_LINE_DELETE_BLOCKED_MESSAGE, readOfferReserve } from "@/lib/estimates/offer-choice";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { isTransportSensitiveFoType, sameFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { projectUnifiedKfo, deriveFoProvision, poseOnlyChanged, supplyTypeChanged, type FoProvisionValue } from "@/lib/estimates/fo-provision";
-import { applyStatusReasonRules, isEstimateExcludedPricingStatus, sameStatusReason } from "@/lib/estimates/status-reason";
+import { applyStatusReasonRules, isEstimateExcludedPricingStatus, requiresStatusReason, sameStatusReason } from "@/lib/estimates/status-reason";
 import {
   buildHierarchyIndex, clampMaxSectionDepth, getDefaultSectionTitleForLevel,
   isAncestorOrSelf, resolveSectionLevel, type HierarchyIndex,
@@ -394,6 +395,11 @@ export async function prepareEstimateBatch(input: {
         const pending = [operation.id];
         while (pending.length) {
           const id = pending.pop()!;
+          const item = items.get(id)!;
+          if (perUnitLabor && item.item_type === "line" &&
+              (item.pricing_status === "not_priced" && !readOfferReserve(item) || requiresStatusReason(item))) {
+            throw conflict(OFFER_LINE_DELETE_BLOCKED_MESSAGE, { item_id: id }, "ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION");
+          }
           for (const child of items.values()) if (child.parent_id === id) pending.push(child.id);
           items.delete(id);
         }

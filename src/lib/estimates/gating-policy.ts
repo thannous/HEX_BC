@@ -19,6 +19,7 @@ export const ESTIMATE_GATING_FLAG_KEYS = [
   "version_zero_review_pending",
   "not_priced_unclassified",
   "priced_line_without_amount",
+  "priced_line_placeholder_amount",
   "excluded_without_reason",
   "offer_reserve_declared",
   "offer_limits_required",
@@ -38,6 +39,7 @@ export const ESTIMATE_GATING_FLAG_KEYS = [
  */
 export const ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS: readonly EstimateGatingFlagKey[] = [
   "not_priced_unclassified",
+  "priced_line_placeholder_amount",
   "excluded_without_reason",
   "offer_limits_required",
   "provisional_quantity_mention_missing",
@@ -123,6 +125,11 @@ export const ESTIMATE_GATING_FLAG_META: Record<
     description:
       "Une ligne « Chiffrée » sans prix ni heures partirait à 0 €. Chiffrez-la, ou donnez-lui le statut « Inclus » ou « Pour mémoire ».",
   },
+  priced_line_placeholder_amount: {
+    label: "Prix de 0,01 € à corriger",
+    description:
+      "Une ligne précédemment « Non chiffrée » a un prix unitaire de 0,01 € sans heures. Saisissez son prix ou choisissez le statut qui convient.",
+  },
   excluded_without_reason: {
     label: "Motif interne d'exclusion à saisir",
     description:
@@ -186,6 +193,7 @@ const DEFAULT_GATING_SEVERITY_BY_FLAG: Record<
   version_zero_review_pending: "blocking",
   not_priced_unclassified: "blocking",
   priced_line_without_amount: "blocking",
+  priced_line_placeholder_amount: "blocking",
   excluded_without_reason: "blocking",
   offer_reserve_declared: "warning",
   offer_limits_required: "blocking",

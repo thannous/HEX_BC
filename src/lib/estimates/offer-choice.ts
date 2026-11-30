@@ -281,13 +281,10 @@ export function applyOfferChoiceRules<T extends OfferChoiceLine>(previous: Offer
   return { ...next, offer_choice: null };
 }
 
-/**
- * Whether the « Précisions et limites de prestation » text says anything: something left once the blanks and the
- * invisible format characters (zero-width spaces, joiners) are removed. Not whether it says the right thing (D28,
- * decision 6): the line itself prints « Non chiffrée ».
- */
+/** Whether the limits contain text other than the « Néant » placeholder for an offer with reservations. */
 export function hasOfferLimitsText(exclusions: string | null | undefined): boolean {
-  return (exclusions ?? "").replace(/[\s\p{Cf}]+/gu, "").length > 0;
+  const content = (exclusions ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
+  return content.length > 0 && content.toLowerCase() !== "neant";
 }
 
 export const OFFER_RESERVE_PARAGRAPH_INTRO = "Les prestations suivantes ne sont pas chiffrées dans la présente offre :";
@@ -325,3 +322,10 @@ export function formatOfferProvisionalQuantity(line: OfferChoiceLine): string {
   const provisional = readOfferProvisionalQuantity(line);
   return provisional ? `Quantité provisionnelle — ${describeOfferChoice(provisional)}` : "";
 }
+
+export const OFFER_LINE_DELETE_BLOCKED_MESSAGE = "Classez la ligne non chiffrée avant de la supprimer. Un changement de statut peut demander un motif.";
+
+export const OFFER_DATABASE_ERRORS: Readonly<Record<string, string>> = {
+  ESTIMATE_OFFER_CLASSIFICATION_REQUIRED: "Complétez le classement et le chiffrage des lignes signalées avant l’envoi.",
+  ESTIMATE_OFFER_LIMITS_REQUIRED: "Renseignez les précisions et limites de prestation avant l’envoi.",
+};
