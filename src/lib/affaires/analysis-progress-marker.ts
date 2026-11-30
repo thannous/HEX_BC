@@ -27,6 +27,7 @@ const VERSION = "ap1";
 /** Beyond this many affaires with launch requests in the window, the marker cannot vouch for all of them. */
 const REQUEST_AFFAIRE_LIMIT = 64;
 const ETAG = /"ap1\.([A-Za-z0-9_-]{43})\.([0-9a-z]{1,9})"/g;
+const UNMARKED_ETAG = /"ap1\.none\.([0-9a-z]{1,9})"/g;
 const DOCUMENT_LANES = [{ lane: "documentLive", live: true }, { lane: "documentEnd", live: false }] as const;
 
 export type AnalysisProgressMarkerScope = {
@@ -112,6 +113,22 @@ export function formatAnalysisProgressEtag(marker: string, validUntil: number) {
 export function matchingAnalysisProgressEtag(ifNoneMatch: string, marker: string, now: number) {
   for (const [tag, hash, expiry] of ifNoneMatch.matchAll(ETAG)) {
     if (hash === marker && Number.parseInt(expiry, 36) * 1000 > now) return tag;
+  }
+  return null;
+}
+
+/**
+ * The tag of a payload the marker could not vouch for. Until it expires, a poll that sends it back skips the marker
+ * and reads the payload alone: never more requests than before the marker existed, plus one marker per interval.
+ */
+export function formatUnmarkedAnalysisProgressEtag(validUntil: number) {
+  return `"${VERSION}.none.${Math.floor(validUntil / 1000).toString(36)}"`;
+}
+
+/** The unexpired unmarked tag of `If-None-Match`, or null. */
+export function matchingUnmarkedAnalysisProgressEtag(ifNoneMatch: string, now: number) {
+  for (const [tag, expiry] of ifNoneMatch.matchAll(UNMARKED_ETAG)) {
+    if (Number.parseInt(expiry, 36) * 1000 > now) return tag;
   }
   return null;
 }

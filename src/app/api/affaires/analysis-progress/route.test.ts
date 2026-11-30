@@ -12,8 +12,10 @@ const MINUTE = 60_000;
 const { supabase, state } = createAnalysisProgressSupabaseFake({ tenantId: TENANT, projectId: PROJECT });
 const { sent } = state;
 
+/** The signed-in viewer; the tests change it to show that one viewer's tag never answers another. */
+const viewer = { tenantId: TENANT, userId: USER, tenantRole: "engineer" };
 vi.mock("@/lib/auth/tenant-context", () => ({
-  getAuthenticatedContext: async () => ({ supabase, tenantId: TENANT, userId: USER, tenantRole: "engineer", isTenantAdmin: false, membership: null }),
+  getAuthenticatedContext: async () => ({ supabase, ...viewer, isTenantAdmin: false, membership: null }),
 }));
 
 const { GET } = await import("./route");
@@ -28,6 +30,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
   state.reset();
+  Object.assign(viewer, { tenantId: TENANT, userId: USER, tenantRole: "engineer" });
 });
 
 afterEach(() => {
@@ -110,10 +113,44 @@ it("reads the full payload at least every 30 minutes even when the marker never 
   expect((await poll(etag)).status).toBe(200);
 });
 
-it("never answers 304 when the marker cannot vouch for every affaire with launch requests", async () => {
+it.each([
+  // Both read every affaire: only the member tells their tags apart.
+  ["another member", { tenantRole: "director" }, { userId: uuid(20) }],
+  ["the same member in another tenant", {}, { tenantId: uuid(21) }],
+  ["the same member with a role that reads every affaire", {}, { tenantRole: "director" }],
+])("never answers %s with the tag of the same rows read by this member", async (_label, first, other) => {
+  Object.assign(viewer, first);
+  const etag = (await poll()).headers.get("etag");
+  expect((await poll(etag)).status).toBe(304);
+  Object.assign(viewer, other);
+  const response = await poll(etag);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("etag")).not.toBe(etag);
+});
+
+it("skips the marker while it cannot vouch for every affaire with launch requests, at most one marker per 30 minutes", async () => {
   state.markerRow.requests = Array.from({ length: 65 }, (_, index) => ({ id: uuid(100 + index), name: "Affaire fictive", launches: [] }));
   const first = await poll();
   expect(first.status).toBe(200);
-  expect(first.headers.get("etag")).toBeNull();
-  expect((await poll('"ap1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.zzzzzz"')).status).toBe(200);
+  const etag = first.headers.get("etag");
+  expect(etag).toMatch(/^"ap1\.none\.[0-9a-z]+"$/);
+  expect(sent).toHaveLength(8);
+
+  // The next polls cost the payload's own reads, as before the marker existed: no marker read, never 304.
+  sent.length = 0;
+  vi.setSystemTime(T0.getTime() + 29 * MINUTE);
+  const next = await poll(etag);
+  expect(next.status).toBe(200);
+  expect(next.headers.get("etag")).toBe(etag);
+  expect(sent.map(({ table }) => table).sort()).toEqual(["affaire_intake_documents", "affaire_intake_documents",
+    "estimate_projects", "feature_flags", "takeoff_launch_requests", "takeoff_launch_requests", "tenants"]);
+  expect(sent.some(({ params }) => params.get("select")?.includes("documentLive:"))).toBe(false);
+
+  // Once the tag expires, the marker is read again and may vouch for the page.
+  sent.length = 0;
+  state.markerRow.requests = [];
+  vi.setSystemTime(T0.getTime() + 30 * MINUTE);
+  const marked = await poll(etag);
+  expect(sent[0].params.get("select")).toContain("documentLive:");
+  expect(marked.headers.get("etag")).toMatch(/^"ap1\.[A-Za-z0-9_-]{43}\./);
 });

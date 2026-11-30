@@ -16,7 +16,9 @@ import {
 import {
   ANALYSIS_PROGRESS_SAFETY_MS,
   formatAnalysisProgressEtag,
+  formatUnmarkedAnalysisProgressEtag,
   matchingAnalysisProgressEtag,
+  matchingUnmarkedAnalysisProgressEtag,
   readAnalysisProgressMarker,
 } from "@/lib/affaires/analysis-progress-marker";
 import { analysisProgressPages } from "@/lib/affaires/analysis-progress-pages";
@@ -125,6 +127,9 @@ export async function readAffaireAnalysisProgressConditional(
 ): Promise<{ notModified: true; etag: string } | { notModified: false; etag: string | null; data: AnalysisProgress }> {
   const context = await getAuthenticatedContext();
   const now = Date.now();
+  // The marker could not vouch for this page recently: read the payload alone, as before the marker existed.
+  const unmarked = ifNoneMatch ? matchingUnmarkedAnalysisProgressEtag(ifNoneMatch, now) : null;
+  if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
   const marker = await readAnalysisProgressMarker({
     supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
     owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
@@ -132,7 +137,8 @@ export async function readAffaireAnalysisProgressConditional(
   const current = marker && ifNoneMatch ? matchingAnalysisProgressEtag(ifNoneMatch, marker, now) : null;
   if (current) return { notModified: true, etag: current };
   const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor);
-  const etag = marker ? formatAnalysisProgressEtag(marker, Math.min(now + ANALYSIS_PROGRESS_SAFETY_MS, changesAt)) : null;
+  const etag = marker ? formatAnalysisProgressEtag(marker, Math.min(now + ANALYSIS_PROGRESS_SAFETY_MS, changesAt))
+    : formatUnmarkedAnalysisProgressEtag(now + ANALYSIS_PROGRESS_SAFETY_MS);
   return { notModified: false, etag, data: progress };
 }
 
