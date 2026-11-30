@@ -108,18 +108,23 @@ function createHarness(
 }
 
 describe("production build smoke", () => {
-  it("runs the canonical build, starts on loopback, probes the bundle and cleans up", async () => {
+  it("runs the build and typecheck, starts on loopback, probes the bundle and cleans up", async () => {
     const harness = createHarness();
 
     await runProductionBuildSmoke(harness.dependencies);
 
-    expect(harness.commands).toHaveLength(2);
+    expect(harness.commands).toHaveLength(3);
     expect(harness.commands[0]).toMatchObject({
       command: "npm",
       args: ["run", "build"],
       cwd: "C:/workspace/miaouffrage",
     });
     expect(harness.commands[1]).toMatchObject({
+      command: "npm",
+      args: ["run", "typecheck", "--", "--declarationMap", "false", "--emitDeclarationOnly", "false"],
+      cwd: "C:/workspace/miaouffrage",
+    });
+    expect(harness.commands[2]).toMatchObject({
       command: "C:/Program Files/nodejs/node.exe",
       args: [
         "C:/workspace/miaouffrage/node_modules/next/dist/bin/next",
@@ -132,6 +137,7 @@ describe("production build smoke", () => {
     });
     expect(harness.commands[0].environment).toMatchObject({
       GEMINI_API_KEY: "",
+      MERGEONE_SKIP_BUILD_TYPECHECK: "1",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "production-smoke-local-anon-key",
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:43126",
       PATH: "test-path",
@@ -147,6 +153,19 @@ describe("production build smoke", () => {
       "/_next/static/chunks/app-build.js",
     ]);
     expect(harness.terminate).toHaveBeenCalledOnce();
+    expect(harness.closeAuthStub).toHaveBeenCalledOnce();
+  });
+
+  it("fails the smoke before starting the server when generated route types are invalid", async () => {
+    const invalidRoutes = new Error("Invalid Next.js route handler types");
+    const harness = createHarness({
+      runCommand: async (spec) => {
+        if (spec.args[1] === "typecheck") throw invalidRoutes;
+      },
+    });
+
+    await expect(runProductionBuildSmoke(harness.dependencies)).rejects.toBe(invalidRoutes);
+    expect(harness.dependencies.startCommand).not.toHaveBeenCalled();
     expect(harness.closeAuthStub).toHaveBeenCalledOnce();
   });
 

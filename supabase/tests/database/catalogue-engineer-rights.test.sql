@@ -661,5 +661,93 @@ select matches(pg_temp.ce_run('admin_a', pg_temp.reference_naming_command('tenan
 select is((select product_reference_naming->'patterns'->>'tube' from public.tenant_catalogue_policies
   where tenant_id = pg_temp.fx('tenant_a')), 'TUB-{dimension}', 'a rejected naming leaves the stored one');
 
+-- TI-737/538. A late price failure rolls back earlier rows, including the supplier link.
+insert into public.suppliers (id, tenant_id, name) values
+  ('ce737000-0000-4000-8000-000000000001', pg_temp.fx('tenant_a'), 'TI737 Comptoir Démo');
+insert into public.products (id, tenant_id, reference, designation, material, unit, unit_price_cents) values
+  ('ce737000-0000-4000-8000-000000000002', pg_temp.fx('tenant_a'), 'TI737-BASE', 'Article existant', 'Inox', 'ml', 1200);
+
+create function pg_temp.import_catalogue_template(
+  p_second_price bigint, p_target_tenant uuid, p_actor text default 'admin_a', p_expected_prices integer default null
+) returns text
+language plpgsql as $$
+declare
+  original_product public.products%rowtype;
+  product_rows jsonb;
+  price_rows jsonb;
+begin
+  select * into strict original_product from public.products where reference = 'TI737-BASE';
+  product_rows := jsonb_build_array(
+    jsonb_build_object('id', original_product.id, 'reference', original_product.reference,
+      'expected_updated_at', original_product.updated_at, 'designation', 'Article renommé', 'is_new', false,
+      'unit', null, 'material', null, 'unit_price_cents', 800),
+    jsonb_build_object('id', 'ce737000-0000-4000-8000-000000000003', 'reference', 'TI737-NEW',
+      'designation', 'Article créé', 'unit', 'u', 'unit_price_cents', 500, 'is_new', true)
+  );
+  price_rows := jsonb_build_array(
+    jsonb_build_object('supplier_id', 'ce737000-0000-4000-8000-000000000001', 'supplier_name', 'TI737 Comptoir Démo',
+      'product_id', 'ce737000-0000-4000-8000-000000000003', 'product_reference', 'TI737-NEW',
+      'currency', 'EUR', 'unit', 'u', 'unit_price_cents', p_second_price),
+    jsonb_build_object('supplier_id', 'ce737000-0000-4000-8000-000000000001', 'supplier_name', 'TI737 Comptoir Démo',
+      'product_id', original_product.id, 'product_reference', original_product.reference,
+      'currency', 'EUR', 'unit', 'ml', 'unit_price_cents', 700)
+  );
+  return pg_temp.ce_run(p_actor, format('select public.apply_product_price_template(%L, %L, %L, %L)',
+    product_rows, price_rows, p_target_tenant, p_expected_prices));
+end;
+$$;
+
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'engineer_1'),
+  '42501 TEMPLATE_PRODUCT_EDIT_FORBIDDEN', 'an engineer without shared edit permission receives an authorization failure');
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'admin_a', 1),
+  'P0001 TEMPLATE_REFERENCE_LOST', 'a change to the previewed number of tariffs cancels the write');
+select is((select count(*) from public.supplier_pricebook
+  where supplier_id = 'ce737000-0000-4000-8000-000000000001'), 0::bigint,
+  'a mismatch with the preview leaves no supplier price');
+
+select matches(pg_temp.import_catalogue_template(2147483648, pg_temp.fx('tenant_a')), '^22003 ',
+  'the second supplier price fails after the first was processed');
+select is((select designation from public.products where reference = 'TI737-BASE'), 'Article existant',
+  'a price failure rolls back changes to the existing product');
+select is((select count(*) from public.products where reference = 'TI737-NEW'), 0::bigint,
+  'a price failure rolls back product creation');
+select is((select count(*) from public.supplier_catalog_items
+  where supplier_id = 'ce737000-0000-4000-8000-000000000001'), 0::bigint,
+  'a price failure rolls back the earlier supplier catalogue item');
+select is((select count(*) from public.supplier_pricebook
+  where supplier_id = 'ce737000-0000-4000-8000-000000000001'), 0::bigint,
+  'a price failure rolls back the earlier supplier price');
+select matches(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_b')), '^42501 ',
+  'the same import is refused outside the active company');
+select is(pg_temp.import_catalogue_template(600, pg_temp.fx('tenant_a'), 'admin_a', 2), 'ok 1',
+  'the corrected file updates, creates and imports prices together');
+select is((select designation from public.products where reference = 'TI737-BASE'), 'Article renommé',
+  'the update is recorded when the whole import succeeds');
+select is((select material from public.products where reference = 'TI737-BASE'), 'Inox',
+  'a blank material preserves the existing value');
+select is((select unit from public.products where reference = 'TI737-BASE'), 'ml',
+  'a blank unit preserves the existing value');
+select is((select unit_price_cents from public.products where reference = 'TI737-BASE'), 1200,
+  'an incoming price proposal leaves the existing reference price in place');
+select is((select unit_price_cents from public.supplier_pricebook
+  where supplier_id = 'ce737000-0000-4000-8000-000000000001'
+    and product_id = 'ce737000-0000-4000-8000-000000000003'), 600,
+  'the supplier price is recorded against the product created by the same import');
+
+select is(pg_temp.ce_run('admin_a', format($statement$
+  select public.apply_product_price_template('[]', '[]', %L, 0, (
+    select jsonb_agg(to_jsonb(price)) from public.supplier_pricebook price
+    where price.supplier_id = 'ce737000-0000-4000-8000-000000000001'
+  ))
+$statement$, pg_temp.fx('tenant_a'))), 'ok 1', 'a retained tariff matching the preview can be locked and confirmed');
+
+select is(pg_temp.ce_run('admin_a', format($statement$
+  select public.apply_product_price_template('[]', '[]', %L, 0, (
+    select jsonb_agg(to_jsonb(price) || jsonb_build_object('unit_price_cents', 1)) from public.supplier_pricebook price
+    where price.supplier_id = 'ce737000-0000-4000-8000-000000000001'
+  ))
+$statement$, pg_temp.fx('tenant_a'))), 'P0001 TEMPLATE_REFERENCE_LOST',
+  'an edited retained tariff invalidates the preview even when no new tariff was expected');
+
 select * from finish();
 rollback;

@@ -391,7 +391,12 @@ export async function getEstimateVersionDetails(
     taxPolicy,
   ] =
     await Promise.all([
-      options?.includeItems === false ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }),
+      options?.includeItems === false ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }).catch(async (error: unknown) => {
+        // A write that adds or removes items between two pages fails the read before its last check (an unequal count,
+        // an item twice). Answer that the version changed, which a reader may meet by reading again, when it did.
+        await assertEstimateVersionUnchanged({ supabase, version });
+        throw error;
+      }),
       categoriesQuery,
       supplyTypesQuery,
       foPreferencesQuery,

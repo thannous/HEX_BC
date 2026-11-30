@@ -1,8 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/types/database";
-import { assertEstimateVersionUnchanged, readAllEstimateItems } from "./read-all-items-server";
+import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
+import { conflict } from "@/lib/http/api-response";
+import { assertEstimateVersionUnchanged, readAllEstimateItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
 function fixture(options: { size?: number; failAt?: number; changedAt?: number; duplicateAt?: number; cap?: number; origin?: unknown } = {}) {
   const rows = Array.from({ length: options.size ?? 2501 }, (_, index) => ({
@@ -72,5 +74,48 @@ describe("complete estimate item transport", () => {
       id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
       updated_at: "2026-10-20T00:00:00Z", content_revision: 1,
     } })).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+  });
+});
+
+describe("a snapshot read that a write crossed", () => {
+  const crossed = () => conflict(ESTIMATE_VERSION_CONFLICT_MESSAGE, undefined, "VERSION_CONFLICT");
+
+  it("is read again and answers the later, unchanged snapshot", async () => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValueOnce(crossed()).mockResolvedValueOnce("after the write");
+    await expect(readUnchangedEstimateVersion(read)).resolves.toBe("after the write");
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("is read again on the conflict the check itself answers", async () => {
+    // The stored version is at revision 2: the first read took revision 1 before a write, the second takes revision 2.
+    const stored = fixture({ size: 1 });
+    const { supabase } = stored.input;
+    let revision = 1;
+    const read = vi.fn(async () => {
+      const version = { id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
+        updated_at: "2026-10-20T00:00:00Z", content_revision: revision++ };
+      await assertEstimateVersionUnchanged({ supabase, version: version as never });
+      return version.content_revision;
+    });
+    await expect(readUnchangedEstimateVersion(read)).resolves.toBe(2);
+    expect(read).toHaveBeenCalledTimes(2);
+    // Each check asked for this version of this tenant, and for nothing else.
+    expect(stored.requests.map((url) => [url.pathname.split("/").at(-1), url.searchParams.get("tenant_id"), url.searchParams.get("id")]))
+      .toEqual([["estimate_versions", "eq.tenant", "eq.version"], ["estimate_versions", "eq.tenant", "eq.version"]]);
+  });
+
+  it("answers the conflict once three reads in a row were crossed", async () => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValue(crossed());
+    await expect(readUnchangedEstimateVersion(read)).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["another conflict", conflict("Nom déjà utilisé.")],
+    ["an unexpected failure", new Error("unexpected")],
+  ])("leaves %s to its caller after one read", async (_label, failure) => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValue(failure);
+    await expect(readUnchangedEstimateVersion(read)).rejects.toBe(failure);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

@@ -36,10 +36,6 @@ platform APIs), follow Modern Web Guidance. Keep `src/styles/tokens.css` as
 the color token source (`shadcn-bridge.css` is alias-only) and keep
 `src/styles/estimate-frozen.css` outside `@layer`.
 
-## Verification
-
-Use the project verification skill for application, journey or release work.
-
 ## Tests
 
 A test must turn red when the behavior it names breaks: before committing a new
@@ -57,7 +53,6 @@ A test that no command or workflow runs is deleted or wired in the same PR.
 
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
-Use the project delivery skill when preparing or following a PR.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

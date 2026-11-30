@@ -11,7 +11,8 @@ const options = { session: "army", trace: "off" as const, tags: ["critical", "lo
 // The takeoff of an affaire has one place on its page, its zone (lot 2): its state, the access to its options and,
 // once the automatic start is on, the gesture its request allows. The former proposal, its 24-hour snooze and its
 // permanent dismissal are gone; every former « Préparer le métré » leads to the zone and launches nothing. This
-// campaign runs before the automatic start is activated: the options still launch on a version.
+// campaign runs before the automatic start is activated: the options still launch on a version. The files that
+// activate it for their journeys never share this file's shard where two files run at once (army-shards.json, aloneInShard).
 async function openHubZone(ui: Ui, caseId: string, syncedIntake = false) {
   requireLocalPlansBackend();
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${caseId}`, title: "ARMY zone du métré" }, ui.army);
