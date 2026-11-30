@@ -150,7 +150,8 @@ describe("GET /api/orders", () => {
 /**
  * #620: row policies show a member of several companies the orders, suppliers and sites of all of them. The order
  * list, its lookups, its export and the compatible inventory show the active company only, as GET /api/suppliers.
- * This fake applies every `.eq()` filter it is given, so a read without the company filter returns the other one's rows.
+ * This fake applies every `.eq()` filter it is given, so a read without the company filter returns the other one's rows,
+ * and answers a plain column list (`select("id, name")`) with those columns only, as PostgREST does.
  */
 describe("GET /api/orders for a member of two companies", () => {
   const ACTIVE = "33333333-3333-4333-8333-333333333333";
@@ -198,8 +199,14 @@ describe("GET /api/orders for a member of two companies", () => {
       const filters: Array<[string, unknown]> = [];
       let head = false;
       let window: [number, number] | null = null;
+      // Embedded resources, aliases and `*` keep the whole fictive row; the tests read only the fields they assert.
+      let projection: string[] | null = null;
       const builder = {
-        select(_columns?: string, options?: { head?: boolean }) { head = options?.head === true; return builder; },
+        select(columns?: string, options?: { head?: boolean }) {
+          head = options?.head === true;
+          projection = columns && /^[\w\s,]+$/.test(columns) ? columns.split(",").map((column) => column.trim()) : null;
+          return builder;
+        },
         eq(column: string, value: unknown) { filters.push([column, value]); return builder; },
         order() { return builder; },
         limit() { return builder; },
@@ -208,7 +215,10 @@ describe("GET /api/orders for a member of two companies", () => {
           // The membership read also filters on its joined tenant (`tenants.is_active`): every fictive company is active.
           const matching = tables[table].filter((row) => filters.every(([key, value]) =>
             key.includes(".") || row[key] === value));
-          const rows = window ? matching.slice(window[0], window[1] + 1) : matching;
+          const windowed = window ? matching.slice(window[0], window[1] + 1) : matching;
+          const rows = projection
+            ? windowed.map((row) => Object.fromEntries(projection!.map((column) => [column, row[column]])))
+            : windowed;
           return Promise.resolve({ data: head ? null : rows, error: null, count: matching.length }).then(resolve);
         },
       };
@@ -249,8 +259,8 @@ describe("GET /api/orders for a member of two companies", () => {
 
     expect(response.status).toBe(200);
     expect(data).toEqual({
-      suppliers: [{ id: SUPPLIER_ID, tenant_id: ACTIVE, name: "Arcus" }],
-      delivery_sites: [{ id: SITE_ID, tenant_id: ACTIVE, name: "Chantier Nord" }],
+      suppliers: [{ id: SUPPLIER_ID, name: "Arcus" }],
+      delivery_sites: [{ id: SITE_ID, name: "Chantier Nord" }],
       totalOrders: 1,
     });
   });
@@ -287,11 +297,18 @@ describe("GET /api/orders for a member of two companies", () => {
     expect((await response.json()).data.items.map((order: { id: string }) => order.id)).toEqual([OTHER_ORDER]);
   });
 
-  it("answers 403 to a user without an active company", async () => {
-    twoCompanies([]);
+  it.each([
+    ["view=page", "?view=page"],
+    ["view=lookups", "?view=lookups"],
+    ["view=export", "?view=export"],
+    ["the default view", ""],
+  ])("answers 403 to a user without an active company (%s)", async (_label, search) => {
+    const { rpc } = twoCompanies([]);
 
-    const response = await GET(new Request("http://localhost/api/orders?view=page"));
+    const response = await GET(new Request(`http://localhost/api/orders${search}`));
 
     expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatchObject({ message: "Aucun tenant actif pour cet utilisateur." });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

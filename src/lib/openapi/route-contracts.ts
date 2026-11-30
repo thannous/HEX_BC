@@ -1092,7 +1092,7 @@ const directoryAndOrdersContracts: RouteContract[] = [
     path: "/api/orders",
     summary: "Lister les bons de commande",
     description:
-      "Vue page paginee avec filtres et tri globaux, lookups complets, inventaire compatible (list) ou export integral filtre (export, limite explicite de 10000 lignes). Les vues page, lookups, list et export portent sur l’entreprise active : ses commandes, ses fournisseurs et ses chantiers. La vue items lit les commandes demandées par identifiant.",
+      "Vue page paginee avec filtres et tri globaux, lookups complets, inventaire compatible (list) ou export integral filtre (export, limite explicite de 10000 lignes). Les vues page, lookups, list et export portent sur l’entreprise active : ses commandes, ses fournisseurs et ses chantiers. La vue items lit les commandes demandées par identifiant, dans l’entreprise active (403 sinon).",
     tags: ["Achats"],
     success: [{ status: "200", description: "Commandes ou lignes avec quantités, unités, provenance et montants persistés.", rawJson: true,
       schema: { schemaName: "OrdersDirectoryResponse", schema: ordersDirectoryOutputSchema, io: "output" },
