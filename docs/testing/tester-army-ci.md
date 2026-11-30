@@ -18,10 +18,13 @@ Pour exécuter un parcours, commencer par [le guide des tests](../../e2e/README.
 | [Dependency audit alert](../../.github/workflows/dependency-audit-alert.yml) | Quotidien à 05:45 UTC et manuel ; [audit npm de `main`](#audit-des-dépendances), ticket ouvert, commenté ou fermé |
 
 Le job **Build** exécute `npm run verify:production` sur les PR, sur `main` et
-sur demande. Il compile avec Webpack, vérifie les types Next.js, les budgets et
-les composants PDF, Excel et Word du paquet, puis démarre le serveur pour les
-vérifications HTTP. Le contrôle requis `quality-gate` échoue si ce job n'aboutit
-pas. La commande de Vercel exécute `npm run build:compile` avec
+sur demande. Il compile avec Webpack, vérifie les budgets et les composants
+PDF, Excel et Word du paquet. TypeScript 7 contrôle le projet entier, types de
+routes générés compris, avant les vérifications HTTP. Le job reprend le cache
+de compilation Webpack d'un build réussi sur `main`. Le contrôle requis
+`quality-gate` attend ce job, les contrôles statiques, la suite jsdom avec la
+couverture critique et les deux partitions de la suite Node. La commande de
+Vercel exécute `npm run build:compile` avec
 `MERGEONE_SKIP_BUILD_TYPECHECK=1` pour assembler le déploiement. GitHub Actions
 garde la vérification des types Next.js. Avant un déploiement
 manuel, vérifier le succès de `quality-gate` sur le commit déployé.

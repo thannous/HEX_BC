@@ -1,16 +1,18 @@
-// `npm run typecheck`: tsc with the same heap floor as the Next build. On the
-// CI runner's default V8 heap (about 2 GB) the whole-tree check ran out of
-// memory (PR #25, 17/10/2026). Resolving tsc through Node also works from git
-// worktrees whose node_modules sits in a parent directory, on every platform.
+// TypeScript 7 runs the CLI. The separate `typescript` dependency still
+// exposes the JavaScript API used by ESLint, OpenAPI and the test guards.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
+import path from "node:path";
 
-import { withNextBuildHeap } from "./next-build-env.mjs";
-
-const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-const result = spawnSync(process.execPath, [tsc, "-p", "tsconfig.json", "--noEmit", ...process.argv.slice(2)], {
+const manifest = createRequire(import.meta.url).resolve("typescript-native/package.json");
+const tsc = path.join(path.dirname(manifest), "lib", "tsc.js");
+// TypeScript 7.0 can miss diagnostics when incremental state survives a
+// global declaration change (microsoft/TypeScript#64809).
+const args = [tsc, "-p", "tsconfig.json", "--noEmit", ...process.argv.slice(2), "--incremental", "false"];
+const result = spawnSync(process.execPath, args, {
   stdio: "inherit",
-  env: withNextBuildHeap(process.env),
+  env: { GOMAXPROCS: String(Math.min(availableParallelism(), 4)), ...process.env },
 });
 if (result.error) throw result.error;
 process.exit(result.status ?? 1);
