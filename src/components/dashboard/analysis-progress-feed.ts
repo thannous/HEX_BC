@@ -7,6 +7,9 @@ import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-w
 export const READING_INTERVAL_MS = 5_000;
 export const WAITING_INTERVAL_MS = 30_000;
 export const IDLE_INTERVAL_MS = 110_000;
+// A failed read is retried within 30 s, as before the shared poller, then less and less often up to the idle cadence:
+// a slow or failing database is not read every 5 s.
+const retryInterval = (failures: number) => Math.min(WAITING_INTERVAL_MS * 2 ** (failures - 1), IDLE_INTERVAL_MS);
 const CACHED_PAGES = 8;
 
 export type ProgressPage = { cursor: string | null; data: AnalysisProgress };
@@ -103,8 +106,10 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
   let historyCursor: string | null = null;
   let history: ProgressPage | null = null;
   let refreshHistoryAt = 0;
+  let failures = 0;
 
   const visible = () => env.document.visibilityState === "visible";
+  const ours = (page: ProgressPage | null) => !page || (page.data.viewer.tenantId === tenantId && page.data.viewer.userId === userId);
   const post = (message: Message) => channel?.postMessage(message);
 
   function publish(next: FeedState) {
@@ -118,24 +123,25 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
     clearTimeout(timer);
     const controller = new AbortController();
     active = controller;
-    let interval = IDLE_INTERVAL_MS;
+    let interval: number;
     try {
       const head = await read(null, controller.signal);
-      interval = cadence(head.data);
       // Only look behind the first page when it has nothing to show.
       historyCursor = unreadAffaires(head.data, seen()).length > 0 ? null : historyCursor ?? head.data.nextCursor;
-      if (!historyCursor) {
-        publish({ head, shown: head });
-        return;
-      }
-      if (history?.cursor !== historyCursor || Date.now() >= refreshHistoryAt) {
+      if (historyCursor && (history?.cursor !== historyCursor || Date.now() >= refreshHistoryAt)) {
         history = await read(historyCursor, controller.signal);
         refreshHistoryAt = Date.now() + WAITING_INTERVAL_MS;
       }
-      publish({ head, shown: history });
-      if (unreadAffaires(history.data, seen()).length === 0) historyCursor = history.data.nextCursor;
+      const shown = historyCursor && history ? history : head;
+      failures = 0;
+      interval = cadence(head.data);
+      publish({ head, shown });
+      if (shown !== head && unreadAffaires(shown.data, seen()).length === 0) historyCursor = shown.data.nextCursor;
     } catch {
-      if (!controller.signal.aborted) publish({ head: null, shown: null });
+      failures++;
+      interval = retryInterval(failures);
+      // One failed read keeps what every tab shows; a repeated failure shows the progress as unavailable.
+      if (!controller.signal.aborted && failures > 1) publish({ head: null, shown: null });
     } finally {
       if (active === controller) active = null;
       if (!controller.signal.aborted && leader && visible()) {
@@ -208,7 +214,8 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
   if (channel) {
     channel.onmessage = ({ data }: MessageEvent<Message>) => {
       if (data.type === "state") {
-        if (leader) return;
+        // Another account of this browser never shows here, whatever channel its state came through.
+        if (leader || !ours(data.state.head) || !ours(data.state.shown)) return;
         state = data.state;
         onState(data.state);
       } else if (data.type === "hello") {

@@ -9,6 +9,7 @@ import { createProgressReader, type FeedState, startAnalysisProgressFeed } from 
 // The server is a fake that answers 304 to the tag of its current version. Fictional identifiers only.
 const TENANT = "00000000-0000-4000-8000-000000000001";
 const USER = "00000000-0000-4000-8000-000000000002";
+const OTHER_USER = "00000000-0000-4000-8000-000000000003";
 const SECOND = 1_000, MINUTE = 60 * SECOND;
 
 function line(state: AnalysisProgressLine["state"], id = "ligne-fictive", completionKeys: string[] = []): AnalysisProgressLine {
@@ -19,27 +20,45 @@ function progress(lines: AnalysisProgressLine[], nextCursor: string | null = nul
     affaires: lines.length ? [{ id: "affaire-fictive", name: "Affaire fictive", lines }] : [] };
 }
 
-type Sent = { tab: string; cursor: string | null; ifNoneMatch: string | null; status: number };
+type Sent = { tab: string; cursor: string | null; ifNoneMatch: string | null; status: number; at: number };
 const server = {
   pages: new Map<string, AnalysisProgress>(),
   versions: new Map<string, number>(),
   sent: [] as Sent[],
+  /** The next reads that fail with a gateway timeout. */
+  failing: 0,
+  /** How long each read takes. */
+  delayMs: 0,
+  inFlight: 0,
+  maxInFlight: 0,
   set(data: AnalysisProgress, cursor: string | null = null) {
     const key = cursor ?? "";
     this.pages.set(key, data);
     this.versions.set(key, (this.versions.get(key) ?? 0) + 1);
   },
-  fetchFor(tab: string): typeof fetch {
+  /** The fetch of one tab, answered with the pages of the tab's own account. */
+  fetchFor(tab: string, userId = USER): typeof fetch {
     return async (input, init) => {
       const url = new URL(String(input), "http://localhost");
       const cursor = url.searchParams.get("cursor");
       const key = cursor ?? "";
-      const etag = `"v${this.versions.get(key)}"`;
+      const etag = `"${userId}.v${this.versions.get(key)}"`;
       const ifNoneMatch = new Headers(init?.headers).get("if-none-match");
-      const status = ifNoneMatch === etag ? 304 : 200;
-      this.sent.push({ tab, cursor, ifNoneMatch, status });
+      const failed = this.failing > 0;
+      if (failed) this.failing--;
+      const status = failed ? 504 : ifNoneMatch === etag ? 304 : 200;
+      this.sent.push({ tab, cursor, ifNoneMatch, status, at: Date.now() });
+      this.inFlight++;
+      this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
+      try {
+        if (this.delayMs) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+      } finally {
+        this.inFlight--;
+      }
+      if (status === 504) return new Response("Gateway timeout", { status });
       if (status === 304) return new Response(null, { status, headers: { etag } });
-      return new Response(JSON.stringify({ ok: true, data: this.pages.get(key) }), { status, headers: { etag } });
+      const data = { ...this.pages.get(key)!, viewer: { tenantId: TENANT, userId } };
+      return new Response(JSON.stringify({ ok: true, data }), { status, headers: { etag } });
     };
   },
   reads(tab?: string) {
@@ -100,13 +119,13 @@ type Tab = { name: string; document: EventTarget & { visibilityState: DocumentVi
 let tabs: Tab[] = [];
 let locks: FakeLocks;
 
-function openTab(name: string, { shared = true, seen = new Map<string, number>() } = {}): Tab {
+function openTab(name: string, { shared = true, seen = new Map<string, number>(), userId = USER } = {}): Tab {
   const document = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
   const window = new EventTarget();
   const states: FeedState[] = [];
   const feed = startAnalysisProgressFeed({
-    tenantId: TENANT, userId: USER, seen: () => seen, onState: (state) => states.push(state),
-    read: createProgressReader({ tenantId: TENANT, userId: USER, fetch: server.fetchFor(name) }),
+    tenantId: TENANT, userId, seen: () => seen, onState: (state) => states.push(state),
+    read: createProgressReader({ tenantId: TENANT, userId, fetch: server.fetchFor(name, userId) }),
     environment: {
       document: document as unknown as Document, window: window as unknown as Window,
       locks: shared ? locks as unknown as LockManager : undefined, Channel: FakeChannel as unknown as typeof BroadcastChannel,
@@ -127,6 +146,10 @@ beforeEach(() => {
   server.pages.clear();
   server.versions.clear();
   server.sent.length = 0;
+  server.failing = 0;
+  server.delayMs = 0;
+  server.inFlight = 0;
+  server.maxInFlight = 0;
   locks = new FakeLocks();
   server.set(progress([]));
 });
@@ -143,7 +166,7 @@ it("reads an idle tab every 110 s, conditionally after the first read", async ()
   await vi.advanceTimersByTimeAsync(30 * MINUTE);
   // Reads at 0, 110, ..., 1760 s.
   expect(server.reads()).toBe(17);
-  expect(server.sent.slice(1).every(({ ifNoneMatch, status }) => ifNoneMatch === '"v1"' && status === 304)).toBe(true);
+  expect(server.sent.slice(1).every(({ ifNoneMatch, status }) => ifNoneMatch === `"${USER}.v1"` && status === 304)).toBe(true);
 });
 
 it("reads every 5 s while a piece is read and every 30 s while work waits", async () => {
@@ -271,4 +294,71 @@ it("looks behind the first page only when the member has seen all of it", async 
   await vi.advanceTimersByTimeAsync(0);
   expect(server.sent.map(({ cursor }) => cursor)).toEqual([null, "page-2", null]);
   expect(latest(tab)?.shown?.cursor).toBeNull();
+});
+
+it("keeps every tab's last state after one failed read, retries within 30 s, then backs off to the idle cadence", async () => {
+  server.set(progress([line("reading")]));
+  const [a, b] = [openTab("A"), openTab("B")];
+  await vi.advanceTimersByTimeAsync(SECOND);
+  const shownBefore = latest(b);
+  expect(shownBefore?.head?.data.affaires[0].lines[0].state).toBe("reading");
+  const start = Date.now();
+  server.failing = 4;
+  server.sent.length = 0;
+  await vi.advanceTimersByTimeAsync(4 * SECOND);
+  // One gateway timeout during a running analysis: both tabs keep showing it.
+  expect(server.sent.map(({ status }) => status)).toEqual([504]);
+  expect(latest(a)).toEqual(shownBefore);
+  expect(latest(b)).toEqual(shownBefore);
+  // The failure repeats 30 s later: both tabs show the progress as unavailable, as a failed read did before.
+  await vi.advanceTimersByTimeAsync(30 * SECOND);
+  expect(server.sent.map(({ status }) => status)).toEqual([504, 504]);
+  expect(latest(a)).toEqual({ head: null, shown: null });
+  expect(latest(b)).toEqual({ head: null, shown: null });
+  await vi.advanceTimersByTimeAsync(10 * MINUTE);
+  // Retries 30 s, 60 s, then 110 s after each failure, never every 5 s.
+  const failed = server.sent.filter(({ status }) => status === 504).map(({ at }) => at - start);
+  expect(failed).toEqual([4 * SECOND, 34 * SECOND, 94 * SECOND, 204 * SECOND]);
+  // The read after the failures succeeds: the progress is back in both tabs, and so is the reading cadence.
+  const recovered = server.sent.find(({ status }) => status !== 504)!;
+  expect(recovered.at - start).toBe(314 * SECOND);
+  expect(latest(b)?.head?.data.affaires[0].lines[0].state).toBe("reading");
+  const after = server.sent.filter(({ at }) => at >= recovered.at).map(({ at }) => at - recovered.at);
+  expect(after.slice(0, 3)).toEqual([0, 5 * SECOND, 10 * SECOND]);
+});
+
+it("never starts a read while a slow one is in flight", async () => {
+  server.set(progress([line("reading")]));
+  server.delayMs = 40 * SECOND;
+  const tab = openTab("A");
+  await vi.advanceTimersByTimeAsync(10 * SECOND);
+  tab.window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  expect(server.maxInFlight).toBe(1);
+  // Each read starts 5 s after the previous one ended.
+  const starts = server.sent.map(({ at }) => at);
+  expect(starts.slice(1).map((at, index) => at - starts[index])).toEqual([45 * SECOND, 45 * SECOND]);
+});
+
+it("keeps two accounts signed in to one browser apart: each polls for itself and shows only its own progress", async () => {
+  server.set(progress([line("reading")]));
+  const first = openTab("A", { userId: USER });
+  const second = openTab("B", { userId: OTHER_USER });
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  expect(server.reads("A")).toBeGreaterThan(1);
+  expect(server.reads("B")).toBeGreaterThan(1);
+  expect(first.states.every(({ head }) => head?.data.viewer.userId === USER)).toBe(true);
+  expect(second.states.every(({ head }) => head?.data.viewer.userId === OTHER_USER)).toBe(true);
+});
+
+it("never shows a broadcast state that belongs to another account", async () => {
+  const [, follower] = [openTab("A"), openTab("B")];
+  await vi.advanceTimersByTimeAsync(SECOND);
+  const shownBefore = latest(follower);
+  const intruder = new FakeChannel(`mergeone:analysis-progress:${TENANT}:${USER}`);
+  const foreign = { cursor: null, data: { ...progress([line("reading")]), viewer: { tenantId: TENANT, userId: OTHER_USER } } };
+  intruder.postMessage({ type: "state", state: { head: foreign, shown: foreign } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(latest(follower)).toEqual(shownBefore);
+  intruder.close();
 });
