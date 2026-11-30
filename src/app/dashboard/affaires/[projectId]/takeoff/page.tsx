@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
@@ -157,27 +158,28 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
             ]}
             title="Métrés"
             stage="Étude"
-            context="L’IA lit vos plans et propose les quantités. Vous les vérifiez avant de les reporter au devis."
+            context="Consultez les lectures de plans et les quantités à vérifier avant de les reporter au devis."
+            actions={launchRequestsActive ? (
+              <Link href={`${takeoffZoneHref}${profile?.tenant_role === "director" ? "" : "&metreOptions=1"}#metre`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {profile?.tenant_role === "director" ? "État du métré" : <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</>}
+              </Link>
+            ) : null}
           />
           <Suspense>
             {/* Why the table opened as it did, after a link to the review of an analysis read against the list. */}
             <TakeoffLinkNotice projectId={projectId} query={search} />
           </Suspense>
-          {launchRequestsActive ? (
-            <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              Les options du métré sont disponibles sur la page de l’affaire.
-              <Link href={`${takeoffZoneHref}#metre`} className={buttonVariants({ variant: "outline", size: "sm" })}>État du métré</Link>
-            </p>
-          ) : null}
-          {versionsResult.status === "fulfilled" && (
-            <Suspense>
-              {/* The affaire's list of items, with or without an estimate: whole before the first estimate, one line
-                  with a link to it after. */}
-              <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} />
-            </Suspense>
-          )}
         </>
       }
+      analysisOverview={{
+        canManageTemplate: profile?.tenant_role === "admin",
+        itemList: versionsResult.status === "fulfilled" ? (
+          <Suspense>
+            <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} />
+          </Suspense>
+        ) : null,
+      }}
       help={<TakeoffFlowHierarchyPanel />}
       earlier={(
         <Suspense>

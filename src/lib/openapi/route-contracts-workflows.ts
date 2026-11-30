@@ -1,3 +1,4 @@
+import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
 import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from "@/lib/takeoff/measure-review-contracts";
 import { takeoffItemBatchPatchResponseSchema } from "@/lib/takeoff/item-response-contracts";
@@ -740,6 +741,22 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
     success: [{ status: "200", description: "Demandes de l’affaire, leurs unités et ce que le membre peut faire de chaque analyse.", schema: {
       schemaName: "ApiTakeoffRequestActivityResponse", schema: z.object({ ok: z.literal(true), data: takeoffRequestActivityResponseSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "get-takeoff-analysis-settings",
+    method: "get",
+    path: "/api/takeoff/activity-center/analysis-settings",
+    summary: "Lire la méthode et le gabarit d’une analyse",
+    description: "Lecteurs de l’affaire. Les paramètres de lecture des analyses visibles et la révision de la liste de postes enregistrée avec la demande, avec le gabarit exact ou la source DPGF lorsque disponible.",
+    tags: ["Takeoff"],
+    queryParameters: [
+      { name: "project_id", schema: uuidSchema, description: "Affaire cible.", required: true },
+      { name: "kind", schema: z.enum(["request", "job"]), description: "Type d’analyse sélectionnée.", required: true },
+      { name: "id", schema: uuidSchema, description: "Demande ou travail de lecture sélectionné.", required: true },
+    ],
+    success: [{ status: "200", description: "Réglages et liste de postes de l’analyse.", schema: {
+      schemaName: "ApiTakeoffAnalysisSettingsResponse", schema: z.object({ ok: z.literal(true), data: takeoffAnalysisSettingsSchema }), io: "output",
     } }],
   },
   {

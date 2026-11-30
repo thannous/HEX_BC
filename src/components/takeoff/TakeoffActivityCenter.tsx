@@ -22,6 +22,7 @@ import {
 } from "@/components/journey/JourneyPage";
 import { useDelayedLoadingIndicator } from "@/hooks/useDelayedLoadingIndicator";
 import type { TakeoffLaunchContext } from "@/lib/takeoff/launch-context";
+import { readTakeoffLinkNotice, TAKEOFF_LINK_NOTICE_PARAMS } from "@/lib/takeoff/review-link";
 import {
   BUSINESS_STATUS_FILTER_OPTIONS,
   BUSINESS_LEVEL_FILTER_OPTIONS,
@@ -68,6 +69,8 @@ type Props = {
   initialHasAnalyses?: boolean;
   /** The page heading, above the next step. */
   header?: ReactNode;
+  /** The entry page uses the selected execution and its saved settings above the operating details. */
+  analysisOverview?: { canManageTemplate: boolean; itemList: ReactNode };
   /** Folded explanations, at the foot of the « Repères ». */
   help?: ReactNode;
   /** Beside the table of items: the affaire's analyses not read against its list (« Analyse antérieure »). */
@@ -161,6 +164,7 @@ function TakeoffActivityCenterView({
   latestJobContext = null,
   initialHasAnalyses = false,
   header,
+  analysisOverview,
   help,
   earlier,
 }: Props) {
@@ -187,8 +191,10 @@ function TakeoffActivityCenterView({
   // request, the analysis's own when it has one.
   const rawRequest = searchParams.get("request");
   const linkedRequest = rawRequest && JOB_ID_PATTERN.test(rawRequest) ? rawRequest.toLowerCase() : null;
+  const noticeJob = analysisOverview ? readTakeoffLinkNotice(searchParams)?.jobId : undefined;
+  const linkedJob = selectedJob ?? noticeJob;
   const linked = linkedRequest ? { view: "request" as const, target: linkedRequest }
-    : selectedJob ? { view: "job" as const, target: selectedJob } : null;
+    : linkedJob ? { view: "job" as const, target: linkedJob } : null;
 
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_OPTIONS[0]);
   const [isLaunchDialogOpen, setIsLaunchDialogOpen] = useState(
@@ -465,9 +471,36 @@ function TakeoffActivityCenterView({
   const countFact = (value: number | undefined) =>
     pageError ? "Indisponible" : value === undefined ? "…" : formatCount(value);
 
+  const itemTable = <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={activitySignature} />;
+  const requestPanel = (
+    <TakeoffRequestActivity
+      projectId={projectId}
+      viewerKey={viewerKey}
+      live={{
+        data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
+        refused, refreshMs: requestActivity.refreshMs, refresh: refreshEverything,
+      }}
+      overview={analysisOverview ? {
+        canManageTemplate: analysisOverview.canManageTemplate,
+        standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
+          .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
+      } : undefined}
+      afterOverview={analysisOverview ? <>
+        {itemTable}
+        {analysisOverview.itemList}
+      </> : undefined}
+      linked={linked}
+      onShowLatest={() => updateParams({
+        request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
+      })}
+      onChanged={refreshEverything}
+    />
+  );
+
   return (
     <div className="journey-page">
       {header}
+      {analysisOverview ? requestPanel : null}
 
       <div className="journey-grid">
         <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
@@ -516,21 +549,8 @@ function TakeoffActivityCenterView({
         </JourneyFacts>
       </div>
 
-      <TakeoffRequestActivity
-        projectId={projectId}
-        viewerKey={viewerKey}
-        live={{
-          data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
-          refused, refreshMs: requestActivity.refreshMs, refresh: refreshEverything,
-        }}
-        linked={linked}
-        onShowLatest={() => updateParams({ request: null, job: null, offset: null })}
-        onChanged={refreshEverything}
-      />
-
-      {/* The affaire's items, read again when a plan's reading moves (the signature of the poll above); withdrawn with
-          the rest of the centre when its read is refused (an access removed). */}
-      {refused ? null : <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={activitySignature} />}
+      {!analysisOverview ? requestPanel : null}
+      {!analysisOverview && !refused ? itemTable : null}
       {/* Back from an item's detail by the browser: the keyboard on the « Détail » it was opened from. */}
       {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
       {refused ? null : earlier}
