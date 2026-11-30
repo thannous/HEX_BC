@@ -18,6 +18,11 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 
+import { GET as getDriveIntake } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
+import { GET as getApproval } from "@/app/api/estimates/[versionId]/approval/route";
+import { GET as getVersionZeroReview } from "@/app/api/estimates/[versionId]/version-zero-drafts/[draftId]/route";
+import { GET as getVersionZeroSummary } from "@/app/api/estimates/[versionId]/version-zero-drafts/route";
+
 import {
   getAuthenticatedTenantContext,
   getFreshAuthenticatedTenantContext,
@@ -116,6 +121,8 @@ beforeAll(async () => {
       return Response.json([{ id: "membership-id", tenant_id: TENANT_ID, user_id: user, role: memberships.role, is_default: true,
         created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", tenants: { is_active: true, name: "Fictional Co" } }]);
     }
+    // Any other table: the request got past the session check, which these tests refuse.
+    if (url.pathname.startsWith("/rest/v1/")) return Response.json({ message: `unexpected table ${url.pathname}` }, { status: 400 });
     throw new Error(`Unexpected endpoint ${url.pathname}`);
   }));
 });
@@ -371,5 +378,24 @@ describe("session check with Auth", () => {
     visit(oldest);
     expect(await userId()).toBe(USER_A);
     expect(auth.userCalls).toBe(calls + 1);
+  });
+
+  const VERSION_ID = "33333333-3333-4333-8333-333333333333";
+  const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
+  it.each([
+    ["estimate approval", () => getApproval(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID }))],
+    ["version-zero summary", () => getVersionZeroSummary(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID }))],
+    ["version-zero review", () => getVersionZeroReview(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID, draftId: VERSION_ID }))],
+    ["affaire Google Drive", () => getDriveIntake(new Request("https://app.example.invalid"), params({ projectId: VERSION_ID }))],
+  ])("asks Auth on the %s GET, which writes, even with a remembered answer", async (_route, call) => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    auth.rejecting = "revoked";
+    at(1);
+    visit(accessToken);
+    expect((await call()).status).toBe(401);
+    expect(auth.userCalls).toBe(2);
   });
 });

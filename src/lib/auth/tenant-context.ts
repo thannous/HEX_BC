@@ -162,6 +162,15 @@ export function getFreshAuthenticatedTenantContext() {
   return loadAuthenticatedTenantContext("fresh");
 }
 
+/**
+ * Asks Auth now about this request's session, whatever its method; later checks in
+ * the same request reuse this answer. For a GET route handler that writes through
+ * helpers which load the tenant context themselves.
+ */
+export async function confirmSessionWithAuth() {
+  await loadAuthenticatedUser(undefined, "fresh");
+}
+
 export { getAuthenticatedTenantContext as getAuthenticatedContext };
 
 /**

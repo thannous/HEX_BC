@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { assertLocalChatGptHost, CHATGPT_CALLBACK, CHATGPT_COOKIE, relayLocalChatGptCallback, finishLocalChatGptSignIn } from "@/lib/ai/chatgpt-local-auth";
 import { chatGptSignInFailure, type ChatGptSignInFailure } from "@/lib/ai/chatgpt-sign-in-errors";
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
       return response;
     }
     reason = "session";
-    const owner = await getAuthenticatedContext();
+    const owner = await getFreshAuthenticatedTenantContext();
     reason = "unknown";
     await finishLocalChatGptSignIn(owner, callback, request.cookies.get(CHATGPT_COOKIE)?.value);
   } catch (error) {
