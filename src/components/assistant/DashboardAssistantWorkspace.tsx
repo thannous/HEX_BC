@@ -54,6 +54,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     ? { projectId: routeContext.projectId, screen: routeContext.screen } : null), [registered, routeContext]);
   const context: AssistantSessionContext = mode === "help" ? { kind: "help" }
     : registered ? { kind: "project", ...registered } : routeContext;
+  const onHome = routeContext.kind === "home";
   const onWorkbook = pathname === WORKBOOK_PATH;
   const workbookAvailable = onWorkbook && workbookStatus !== null;
   const canShow = !pathname.endsWith("/print") && pathname.startsWith("/dashboard");
@@ -200,7 +201,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
-            {visited ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
+            {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
+              onHome={onHome} openHome={() => openPanel("page")}
               workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
               onWorkbookExclusion={prepareWorkbookExclusion}
               onWorkbookReliabilityZero={previewWorkbookReliabilityZero}

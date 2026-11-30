@@ -77,6 +77,7 @@ export async function prepareAssistantReply(threadId: string, payload: unknown, 
 
 export async function resolveAssistantAccess(
   owner: ChatGptOwner, settings: z.infer<typeof assistantTurnSettingsSchema> | undefined,
+  sourcePolicy?: "profile",
 ): Promise<AssistantAccess> {
   if (settings?.source === "personal_api_key" && !settings.connectionId) {
     throw conflict("Rechargez l’assistant pour vérifier la clé API et le plafond avant l’envoi.", undefined, "ASSISTANT_AI_CONNECTION_CHANGED");
@@ -87,7 +88,7 @@ export async function resolveAssistantAccess(
   const plan = planStore?.profiles.find((profile) => profile.id === planStore.selectedId);
   const planGrant = plan?.authorizationId ? { profileId: plan.id, authorizationId: plan.authorizationId } : null;
   const resolved = await resolveAiRequest(planGrant ? { ...owner, connection: planGrant } : owner,
-    { allowedSources: ASSISTANT_AI_SOURCES }, {
+    { allowedSources: ASSISTANT_AI_SOURCES, sourcePolicy }, {
       source: settings?.source, model: settings?.model, effort: settings?.effort,
       expectedConnectionId: settings?.connectionId,
     });

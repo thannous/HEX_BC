@@ -16,6 +16,7 @@ import {
   AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue, type AiRequestSourceOptions,
 } from "@/lib/ai/request-settings";
 import { ASSISTANT_KEY_CEILING, type AssistantAiOptions } from "@/lib/assistant/request-settings";
+import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
 type Settings = {
   owner: { userId: string; tenantId: string };
@@ -74,6 +75,16 @@ export function usableAiChoice(choice: AiRequestSettingsValue | undefined, sourc
   const { model, reasoningEffort } = choice.preferences;
   const selected = source.models?.find((entry) => entry.id === model);
   return Boolean(selected && supportsReasoningEffort(selected, reasoningEffort));
+}
+
+export function assistantTurnSettings(choice: AiRequestSettingsValue | undefined, options: AssistantAiOptions | null | undefined): VoiceStart["aiSettings"] | null {
+  if (!options || !choice?.preferences || !usableAiChoice(choice, options.sources)) return null;
+  const { source, preferences: { model, reasoningEffort: effort } } = choice;
+  if (source === "chatgpt_plan") return { source, model, effort };
+  if (source === "personal_api_key" && options.keyConnectionId) {
+    return { source, model, effort, connectionId: options.keyConnectionId };
+  }
+  return null;
 }
 
 const NO_CHOICE: AiRequestSettingsValue = { source: null, preferences: null };
