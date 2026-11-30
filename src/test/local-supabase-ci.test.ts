@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -653,14 +654,50 @@ describe("local Supabase CI", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32")("runs every pgTAP file on exactly one PR stack and keeps the RLS matrix", () => {
+    const workflow = fs.readFileSync(".github/workflows/e2e-rls-matrix.yml", "utf8");
+    const step = workflow.split("      - name: Validate and test the local database\n")[1];
+    const script = step.split("        run: |\n")[1].split("\n  rls-matrix:")[0]
+      .split("\n").map(line => line.slice(10)).join("\n");
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pgtap-workflow-"));
+    try {
+      fs.writeFileSync(path.join(directory, "npm"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+      const run = (shard: number) => spawnSync("bash", ["-c", script], {
+        encoding: "utf8",
+        env: { NODE_ENV: "test", PATH: [directory, path.dirname(process.execPath), process.env.PATH].join(path.delimiter), PGTAP_SHARD: String(shard) },
+      });
+      const full = run(0);
+      expect(full.status, full.stderr).toBe(0);
+      expect(full.stdout.trim().split("\n")).toEqual(["run", "db:ci:local"]);
+      const files = [1, 2, 3, 4].flatMap(shard => {
+        const result = run(shard);
+        expect(result.status, result.stderr).toBe(0);
+        const args = result.stdout.trim().split("\n");
+        expect(args.slice(0, 4)).toEqual(["run", "db:ci:local", "--", "--files"]);
+        expect(args.slice(5)).toEqual(shard === 1 ? [] : ["--skip-rls"]);
+        return args[4].split(",");
+      });
+      expect(files.sort()).toEqual(fs.readdirSync("supabase/tests/database").filter(name => name.endsWith(".sql")).sort());
+      expect(run(5).status).not.toBe(0);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+
+    const aggregate = /^        run: (test .+ = success)$/mu.exec(workflow)?.[1] ?? "";
+    for (const verdict of ["success", "failure", "skipped", "cancelled", ""]) {
+      const result = spawnSync("bash", ["-c", aggregate.replace("${{ needs.database-tests.result }}", verdict)], {
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(verdict === "success" ? 0 : 1);
+    }
+  });
+
   it("keeps the RLS workflow local-only and fail-closed", () => {
     const workflow = fs.readFileSync(
       path.join(process.cwd(), ".github", "workflows", "e2e-rls-matrix.yml"),
       "utf8"
     );
 
-    // Whole lines: an argument added to either command (`-- --skip-rls`) is a different check.
-    expect(workflow.match(/^ +run: npm run db:ci:local$/gmu)).toHaveLength(1);
     expect(workflow.match(/^ +run: npm run supabase:migrations:git-guard$/gmu)).toHaveLength(1);
     expect(workflow).toContain("fetch-depth: 0");
     expect(workflow).toContain("persist-credentials: false");

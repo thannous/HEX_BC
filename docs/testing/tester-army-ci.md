@@ -687,6 +687,12 @@ identité de backend. Le plafond SQL de copie n'est alors pas mesuré dans ce
 job ; la matrice RLS l'exécute seule, sur chaque PR, chaque push `main` et
 chaque nuit. Voir les [budgets SQL](large-estimate-statement-budget.md).
 
+Sur une PR, le check requis `rls-matrix` attend les quatre partitions
+pgTAP, chacune sur sa propre pile. Chaque partition vérifie les migrations,
+les types générés et les plafonds SQL. La première exécute aussi la matrice
+comportementale RLS. Les runs de `main`, planifiés et manuels
+exécutent la suite complète sur une seule pile.
+
 Chaque pile migre par `db reset`. Jusqu'au 24/11/2026, les shards Critical et
 takeoff restauraient une base pré-migrée (pg_dump puis pg_restore, mise en
 cache par `main`) au lieu de `db reset`, pour gagner 6 à 8 s par job (environ

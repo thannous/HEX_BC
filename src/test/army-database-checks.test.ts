@@ -96,7 +96,9 @@ describe("delegated database checks", () => {
 
 describe("the check the Army jobs of a pull request delegate to", () => {
   const workflow = read(".github/workflows/e2e-rls-matrix.yml");
-  const job = workflow.slice(workflow.indexOf("\n  rls-matrix:\n"));
+  const aggregateStart = workflow.indexOf("\n  rls-matrix:\n");
+  const job = workflow.slice(workflow.indexOf("\n  database-tests:\n"), aggregateStart);
+  const aggregate = workflow.slice(aggregateStart);
 
   // A scope that skipped the database checks for "documentation only" let Army jobs delegate to a check that
   // ran nothing: the label army-full, an empty diff and a selector fail-safe all start Army jobs on such a diff.
@@ -105,9 +107,14 @@ describe("the check the Army jobs of a pull request delegate to", () => {
     expect(workflow).not.toMatch(/\n {2}pull_request:\n(?: {4}.*\n)* {4}paths(?:-ignore)?:/u);
     expect(job).not.toMatch(/^\s+if:/mu);
     expect(job).not.toContain("steps.scope");
-    // The whole pgTAP folder, the CI statement ceilings and the RLS matrix: no --files, no --skip-rls.
-    expect(job).toMatch(/^ {8}run: npm run db:ci:local$/mu);
-    expect(job.match(/db:ci:local/gu)).toHaveLength(1);
+    const selection = /^ {8}shard: \$\{\{ fromJSON\((.+)\) \}\}$/mu.exec(job)?.[1];
+    expect(selection).toBeDefined();
+    for (const event_name of ["pull_request", "push", "schedule", "workflow_dispatch"]) {
+      const shards = evaluate("${{ " + selection + " }}", { event_name, ref: "refs/heads/main" });
+      expect(JSON.parse(shards), event_name).toEqual(event_name === "pull_request" ? [1, 2, 3, 4] : [0]);
+    }
+    expect(aggregate).toMatch(/^ {4}needs: database-tests$/mu);
+    expect(aggregate).toContain("if: ${{ always() }}");
     expect(workflow).not.toContain("continue-on-error");
   });
 

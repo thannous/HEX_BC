@@ -7,9 +7,9 @@ name: E2E RLS Matrix
 # seul pgTAP et la matrice RLS, plafonds de requetes compris. Les jobs Army
 # de la meme PR ou du meme push les lui deleguent au lieu de les rejouer dans
 # chacune de leurs piles (scripts/tester-army/database-checks.ts). Aucune
-# condition ne saute ses etapes : une PR de documentation peut aussi lancer
-# des jobs Army (label army-full, diff vide), qui delegueraient alors a un
-# check qui n'aurait rien execute. Un run rouge de main (push ou planifie)
+# PR n'est filtrée par chemin : un label peut déclencher Army, y compris
+# sur une PR de documentation. Les quatre partitions pgTAP d'une PR
+# tournent sur des piles indépendantes. Un run rouge de main (push ou planifie)
 # ouvre le ticket « CI rouge sur main » (ci-night-alert.yml).
 on:
   workflow_dispatch:
@@ -39,7 +39,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  rls-matrix:
+  database-tests:
+    name: Database tests (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4]' || '[0]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -71,4 +76,41 @@ jobs:
         run: npm run supabase:migrations:git-guard
 
       - name: Validate and test the local database
-        run: npm run db:ci:local
+        env:
+          PGTAP_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [ "$PGTAP_SHARD" = 0 ]; then
+            npm run db:ci:local
+          else
+            files=$(node --input-type=module <<'NODE'
+          import { readdirSync } from "node:fs";
+
+          const shard = Number(process.env.PGTAP_SHARD);
+          if (![1, 2, 3, 4].includes(shard)) throw new Error("Invalid pgTAP shard");
+          const entries = readdirSync("supabase/tests/database", { withFileTypes: true });
+          const sql = entries.filter(entry => entry.name.endsWith(".sql"));
+          if (entries.some(entry => entry.isDirectory() || entry.name.endsWith(".pg")) ||
+              sql.some(entry => !entry.isFile() || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.sql$/u.test(entry.name))) {
+            throw new Error("Unsupported entry in the pgTAP suite");
+          }
+          const files = sql.map(entry => entry.name).sort().filter((_, index) => index % 4 === shard - 1);
+          if (!files.length) throw new Error("Empty pgTAP shard");
+          console.log(files.join(","));
+          NODE
+            )
+            args=(--files "$files")
+            # The first shard keeps the behavioral matrix. Each stack runs
+            # the migration/type guards and statement ceilings.
+            if [ "$PGTAP_SHARD" != 1 ]; then args+=(--skip-rls); fi
+            npm run db:ci:local -- "${args[@]}"
+          fi
+
+  rls-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: database-tests
+    if: ${{ always() }}
+    steps:
+      - name: Require every database partition to pass
+        run: test "${{ needs.database-tests.result }}" = success
