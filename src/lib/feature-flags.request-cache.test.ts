@@ -122,3 +122,18 @@ describe("feature flags in one server render", () => {
     ].sort());
   });
 });
+
+describe("feature flags of two clients in one server render", () => {
+  it("never answers a member client with what a service-role client read, nor the reverse", async () => {
+    const member = createInMemoryRestApi({ feature_flags: [flag(TENANT_ID, "EST_031_LABOR_SPLIT", false)] });
+    const service = createInMemoryRestApi({ feature_flags: [flag(TENANT_ID, "EST_031_LABOR_SPLIT", true)] });
+
+    const answers = await runInRequestScope(() => Promise.all([
+      isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: member.client as never }),
+      isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: service.client as never }),
+    ]));
+
+    expect(answers).toEqual([false, true]);
+    expect([member.requests.length, service.requests.length]).toEqual([1, 1]);
+  });
+});

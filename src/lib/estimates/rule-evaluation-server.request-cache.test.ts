@@ -87,3 +87,24 @@ describe("loadEstimateRulesWithApprovals in one server request", () => {
     expect(requests.filter((request) => request.table === "estimate_rules")).toHaveLength(2);
   });
 });
+
+describe("rules and approvals of two clients in one server request", () => {
+  it("never answers a member client with what a service-role client read, nor the reverse", async () => {
+    const member = rulesApi();
+    const service = createInMemoryRestApi({
+      estimate_rules: [rule(RULE_ID, TENANT_ID), rule("97979797-9797-4979-8979-979797979797", TENANT_ID)],
+      estimate_approvals: [],
+    });
+    const scope = { tenantId: TENANT_ID, versionId: VERSION_ID };
+
+    const [asMember, asService] = await runInRequestScope(() => Promise.all([
+      loadEstimateRulesWithApprovals({ supabase: member.client as never, ...scope }),
+      loadEstimateRulesWithApprovals({ supabase: service.client as never, ...scope }),
+    ]));
+
+    expect(asMember.rules.map((row) => row.id)).toEqual([RULE_ID]);
+    expect(asService.rules).toHaveLength(2);
+    expect(member.requests.length).toBeGreaterThan(0);
+    expect(service.requests.length).toBeGreaterThan(0);
+  });
+});

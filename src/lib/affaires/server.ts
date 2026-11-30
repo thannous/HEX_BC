@@ -1,6 +1,7 @@
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import { cache } from "react";
 
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
@@ -956,8 +957,10 @@ function queryAffaireHubCurrentVersion(context: AffaireContext, projectId: strin
     .limit(1);
 }
 
-const readAffaireHubCurrentVersion = cache(async (context: AffaireContext, projectId: string) =>
-  queryAffaireHubCurrentVersion(context, projectId).maybeSingle()
+// Per request. A failed read (an error value) is never held: its waiting readers share one further attempt.
+const readAffaireHubCurrentVersion = requestMemo(
+  async (context: AffaireContext, projectId: string) => queryAffaireHubCurrentVersion(context, projectId).maybeSingle(),
+  { failed: (answer) => answer.error !== null }
 );
 
 async function fetchAffaireHubSummaryWithContext(

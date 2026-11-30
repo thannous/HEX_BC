@@ -130,7 +130,7 @@ describe("fetchAffaireRegisterGateSummary in one server request", () => {
 });
 
 describe("a failed gate summary read in one server request", () => {
-  it("fails only its own reader: the next reader reads again, and later readers share that answer", async () => {
+  it("does not blank every reader: they share one further attempt instead of the failure", async () => {
     let reads = 0;
     const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows }, {
       affaire_register_entries: (url, source) => {
@@ -152,9 +152,27 @@ describe("a failed gate summary read in one server request", () => {
       fetchAffaireRegisterGateSummary({ ...scope }),
     ]));
 
-    expect(first.status).toBe("rejected");
-    expect(second).toMatchObject({ status: "fulfilled", value: { openQuestionsCount: 2 } });
-    expect(third).toEqual(second);
+    expect(first).toMatchObject({ status: "fulfilled", value: { openQuestionsCount: 2 } });
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
     expect(requests).toHaveLength(2);
+  });
+});
+
+describe("the gate summary of two clients in one server request", () => {
+  it("never answers a member client with what a service-role client read, nor the reverse", async () => {
+    const member = createInMemoryRestApi({ affaire_register_entries: rows });
+    // The service-role client reaches entries the member's RLS would hide: here, one more critical reserve.
+    const service = createInMemoryRestApi({ affaire_register_entries: [...rows, entry(project(1), { severity: "critical" })] });
+    const scope = { projectId: project(1), versionId: version(1) };
+
+    const [asMember, asService] = await runInRequestScope(() => Promise.all([
+      fetchAffaireRegisterGateSummary({ supabase: member.client as never, ...scope }),
+      fetchAffaireRegisterGateSummary({ supabase: service.client as never, ...scope }),
+    ]));
+
+    expect(asMember.criticalOpenEntries).toHaveLength(1);
+    expect(asService.criticalOpenEntries).toHaveLength(2);
+    expect([member.requests.length, service.requests.length]).toEqual([1, 1]);
   });
 });

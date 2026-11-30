@@ -55,7 +55,7 @@ function planSet(id: string, affaire: string, estimateVersionId: string, created
   return { id, tenant_id: TENANT_ID, project_id: affaire, name: `Plans ${id.slice(-1)}`, metadata: {}, estimate_version_id: estimateVersionId, created_at: createdAt };
 }
 
-function affaireApi(extra: { versions?: Array<Record<string, unknown>> } = {}) {
+function affaireApi(extra: { versions?: Array<Record<string, unknown>>; failFirstCurrentVersionRead?: boolean } = {}) {
   const items = [
     item("cccccccc-cccc-4ccc-8ccc-000000000001", versionId(AFFAIRE, 2), "section"),
     item("cccccccc-cccc-4ccc-8ccc-000000000002", versionId(AFFAIRE, 2), "line"),
@@ -73,6 +73,7 @@ function affaireApi(extra: { versions?: Array<Record<string, unknown>> } = {}) {
       planSet("dddddddd-dddd-4ddd-8ddd-000000000004", OTHER_AFFAIRE, versionId(AFFAIRE, 2), "2026-03-05T10:00:00.000Z"),
     ],
   }, {
+    ...(extra.failFirstCurrentVersionRead ? { estimate_versions: failingFirstCurrentVersionRead() } : {}),
     "rpc/read_estimate_version_items": (url) => {
       const versionOf = url.searchParams.get("p_version_id");
       const itemType = url.searchParams.get("item_type")?.replace(/^eq\./, "");
@@ -83,6 +84,23 @@ function affaireApi(extra: { versions?: Array<Record<string, unknown>> } = {}) {
     supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
   } as never);
   return api;
+}
+
+/** Answers the current-version read of an affaire, after a first read that times out (an error value, not a throw). */
+function failingFirstCurrentVersionRead() {
+  let reads = 0;
+  return (url: URL, rows: Array<Record<string, unknown>>) => {
+    reads += 1;
+    if (reads === 1) {
+      const refusal = new Error("statement timeout");
+      refusal.name = "AbortError";
+      throw refusal;
+    }
+    return rows
+      .filter((row) => `eq.${row.project_id}` === url.searchParams.get("project_id"))
+      .sort((left, right) => Number(right.version_number) - Number(left.version_number))
+      .slice(0, 1);
+  };
 }
 
 const currentVersionReads = (requests: InMemoryRestRequest[]) => requests.filter((request) =>
@@ -120,6 +138,19 @@ describe("affaire hub reads asked once", () => {
     expect(otherPlans.defaultPlanSetId).toBe("dddddddd-dddd-4ddd-8ddd-000000000003");
     expect(currentVersionReads(requests).map((request) => request.url.searchParams.get("project_id")).sort())
       .toEqual([`eq.${AFFAIRE}`, `eq.${OTHER_AFFAIRE}`]);
+  });
+
+  it("does not hold a failed current-version read: the hub and the plans summary share one further attempt", async () => {
+    const { requests } = affaireApi({ failFirstCurrentVersionRead: true });
+
+    const [current, plans] = await runInRequestScope(() => Promise.all([
+      fetchAffaireHubCurrentVersion(AFFAIRE),
+      fetchAffaireHubPlansSummary(AFFAIRE),
+    ]));
+
+    expect(current?.id).toBe(versionId(AFFAIRE, 2));
+    expect(plans.defaultPlanSetId).toBe("dddddddd-dddd-4ddd-8ddd-000000000001");
+    expect(currentVersionReads(requests)).toHaveLength(2);
   });
 
   it("lists the versions without asking for a page after the last one", async () => {
