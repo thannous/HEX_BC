@@ -71,6 +71,13 @@ const SCRIPT = /^[\w.@-]+\.(?:[cm]?[jt]s|py)$/u;
 export function processLabel(args: string) {
   const words = args.trim().split(/\s+/u);
   const program = path.basename(words[0] ?? "").replace(/:$/u, "").replace(/[^\w.@+-]/gu, "").slice(0, 32) || "?";
+  // The native stack's services run through the dynamic loader: the program is the file it loads.
+  if (/^ld-linux[\w.-]*$/u.test(program)) {
+    const valued = new Set(["--library-path", "--preload", "--argv0", "--audit", "--inhibit-rpath"]);
+    const loaded = words.slice(1).find((word, index, rest) => !word.startsWith("-") && !valued.has(rest[index - 1] ?? ""));
+    const name = loaded && path.basename(loaded).replace(/[^\w.@+-]/gu, "").slice(0, 32);
+    return name ? `${name} (ld.so)` : program;
+  }
   if (/^(?:node|nodejs|bun|deno|python\d?(?:\.\d+)?|tsx)$/u.test(program)) {
     const script = words.slice(1).find((word) => !word.startsWith("-") && SCRIPT.test(path.basename(word)));
     const bin = words.slice(1).find((word) => !word.startsWith("-") && /\/(?:\.bin|bin)\/[\w.-]+$/u.test(word));
@@ -219,7 +226,7 @@ export function oomKernelLines(dmesg: string) {
 
 function sudo(args: string[], input?: string) {
   return execFileSync("sudo", ["-n", ...args], {
-    input, encoding: "utf8", timeout: 10_000, stdio: ["pipe", "pipe", "pipe"], env: { PATH: SAFE_PATH, LC_ALL: "C" },
+    input, encoding: "utf8", timeout: 10_000, stdio: ["pipe", "pipe", "pipe"], env: { PATH: SAFE_PATH, LC_ALL: "C", NODE_ENV: "production" },
   });
 }
 
@@ -270,7 +277,7 @@ export async function runGuarded(options: GuardOptions): Promise<GuardResult> {
       // The process list of the highest sample, taken right after it.
       if ((current.usedMiB ?? -1) >= peakUsed) {
         peakUsed = current.usedMiB ?? peakUsed;
-        execFile("ps", ["-eo", "rss=,args="], { encoding: "utf8", timeout: 4_000, maxBuffer: 8 * MIB, env: { PATH: SAFE_PATH, LC_ALL: "C" } },
+        execFile("ps", ["-eo", "rss=,args="], { encoding: "utf8", timeout: 4_000, maxBuffer: 8 * MIB, env: { PATH: SAFE_PATH, LC_ALL: "C", NODE_ENV: "production" } },
           (error, stdout) => {
             if (error) return;
             peakGroups = groupProcesses(stdout);
