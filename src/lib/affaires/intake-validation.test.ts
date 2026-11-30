@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
@@ -12,6 +13,7 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
   syncAffairePlanGap: vi.fn(), syncAffaireRegisterFromBrief: vi.fn(), syncAffaireRegisterMissingPieces: vi.fn(),
 }));
 
+import { after } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -100,6 +102,12 @@ function harness(options: { active?: boolean; enrolled?: () => boolean; conflict
   return { document, brief, tables };
 }
 
+async function runPlanReconciliation() {
+  const task = vi.mocked(after).mock.calls[0]?.[0];
+  if (typeof task !== "function") throw new Error("Plan reconciliation was not scheduled.");
+  await task();
+}
+
 describe("human classification confirmation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -122,13 +130,16 @@ describe("human classification confirmation", () => {
     expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
   });
 
-  it("confirms an unchanged plan without regenerating the brief or invalidating its working copy", async () => {
+  it("confirms an unchanged plan before checking its working copy", async () => {
     const state = harness();
     const originalBrief = structuredClone(state.brief);
-    await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    await expect(reclassifyAffaireDocument({ projectId, documentId, category: "plans" })).resolves.toEqual({ ok: true });
+    expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
     expect(state.document).toMatchObject({ classification_source: "manual", classified_by: userId, confidence: 1,
       classified_at: classifiedAt, plan_copy_generation: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" });
     expect(state.document.manually_overridden_at).toEqual(expect.any(String));
+    expect(after).toHaveBeenCalledTimes(1);
+    await runPlanReconciliation();
     expect(state.brief).toEqual(originalBrief);
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -137,31 +148,47 @@ describe("human classification confirmation", () => {
     expect(state.tables.affaire_intake_events).toEqual([expect.objectContaining({ actor_user_id: userId, document_id: documentId, event_type: "document.reclassified" })]);
   });
 
-  it.each([null, { last_generated_at: "2026-10-31T10:00:00.000Z" }])("repairs a missing or outdated brief without invalidating current plan copies: %j", async (brief) => {
+  it.each([null, { last_generated_at: "2026-10-31T10:00:00.000Z" }])("leaves a missing or outdated brief alone when confirming a plan: %j", async (brief) => {
     const state = harness({ brief });
+    const originalBriefs = structuredClone(state.tables.affaire_briefs);
     await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
-    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    await runPlanReconciliation();
+    expect(callStructuredAi).not.toHaveBeenCalled();
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledTimes(1);
     expect(state.document.classified_at).toBe(classifiedAt);
-    expect(state.tables.affaire_briefs).toHaveLength(1);
+    expect(state.tables.affaire_briefs).toEqual(originalBriefs);
   });
 
-  it("still repairs missing copies behind a current brief and refreshes the derived data afterward", async () => {
+  it("repairs a missing plan copy without changing the existing brief", async () => {
     const state = harness();
+    const originalBrief = structuredClone(state.brief);
     vi.mocked(syncTakeoffPlanSetFromAffaireIntake).mockResolvedValue({ syncedDocumentCount: 1, removedDocumentCount: 0 });
     await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    await runPlanReconciliation();
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledTimes(1);
-    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(state.brief).toEqual(originalBrief);
     expect(state.document.classified_at).toBe(classifiedAt);
   });
 
   it.each([
-    { category: "annexes" as const, document: {} },
-    { category: "plans" as const, document: { classification_status: "ambiguous" } },
-    { category: "plans" as const, document: { issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE] } },
-  ])("still reconciles derived data for a substantive change: %j", async (input) => {
-    const state = harness({ document: input.document });
-    await reclassifyAffaireDocument({ projectId, documentId, category: input.category });
+    { classification_status: "ambiguous" },
+    { issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE] },
+    { document_kind: "cctp" },
+  ])("also defers reconciliation without generating a brief when confirming this plan: %j", async (document) => {
+    const state = harness({ document });
+    await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    expect(state.document).toMatchObject({ document_kind: "plans", classification_status: "classified", classification_source: "manual" });
+    expect(state.document.classified_at).not.toBe(classifiedAt);
+    expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+    await runPlanReconciliation();
+    expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledTimes(1);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("still reconciles derived data when changing a document to a different non-plan category", async () => {
+    const state = harness();
+    await reclassifyAffaireDocument({ projectId, documentId, category: "annexes" });
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledTimes(1);
     expect(callStructuredAi).toHaveBeenCalledTimes(1);
     expect(state.document.classified_at).not.toBe(classifiedAt);

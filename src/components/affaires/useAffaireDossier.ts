@@ -119,6 +119,24 @@ export function useAffaireDossier(
     return next.current;
   }, [live, start]);
 
+  const planConfirmedAt = server.workspace?.documents.reduce((latest, document) =>
+    document.detectedCategory === "plans" && document.manuallyOverriddenAt && document.manuallyOverriddenAt > latest
+      ? document.manuallyOverriddenAt : latest, "") ?? "";
+  const previousPlanConfirmation = useRef({ projectId, at: planConfirmedAt });
+  const [planRead, setPlanRead] = useState<{ projectId: string; at: string } | null>(null);
+  useEffect(() => {
+    const previous = previousPlanConfirmation.current;
+    if (previous.projectId !== projectId || planConfirmedAt > previous.at) {
+      previousPlanConfirmation.current = { projectId, at: planConfirmedAt };
+    }
+    if (!live || previous.projectId !== projectId || planConfirmedAt <= previous.at) return;
+    // The classification response can precede its working copy. Reread the
+    // dossier while the server reconciles it after the response.
+    setPlanRead({ projectId, at: planConfirmedAt });
+  }, [live, planConfirmedAt, projectId]);
+  const planReadKey = planRead?.projectId === projectId ? planRead.at : undefined;
+  useDossierPoll(live && planReadKey !== undefined, reload, { intervalMs: 5000, maxMs: 120_000, runKey: planReadKey });
+
   const rendered = useMemo(() => fingerprint(server.workspace ?? null), [server.workspace]);
   useEffect(() => {
     const shown = lastShown.get(projectId);
@@ -137,15 +155,15 @@ export function useAffaireDossier(
 // Asks for the dossier while `active`: an interval after the previous answer, so a server slower
 // than the interval never has two reads in flight. Stops when `active` ends, or once `maxMs` has
 // passed since it began, which `expired` reports until `active` ends.
-export function useDossierPoll(active: boolean, reload: () => Promise<unknown>, { intervalMs, maxMs }: { intervalMs: number; maxMs?: number }) {
+export function useDossierPoll(active: boolean, reload: () => Promise<unknown>, { intervalMs, maxMs, runKey }: {
+  intervalMs: number; maxMs?: number; runKey?: string;
+}) {
   const [expired, setExpired] = useState(false);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   useEffect(() => {
-    if (!active) {
-      setExpired(false);
-      return;
-    }
+    setExpired(false);
+    if (!active) return;
     const started = Date.now();
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +181,6 @@ export function useDossierPoll(active: boolean, reload: () => Promise<unknown>, 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, intervalMs, maxMs]);
+  }, [active, intervalMs, maxMs, runKey]);
   return { expired };
 }

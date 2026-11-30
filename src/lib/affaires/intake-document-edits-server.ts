@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { readEditableIntakeDocument } from "@/lib/affaires/intake-editable-document-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
@@ -94,10 +95,11 @@ export async function reclassifyAffaireDocument(input: {
   }
   if (!updatedDocument) throw conflict("Le document a changé ou n’est plus disponible. Actualisez le dossier.");
 
-  await syncAffaireIntakeDocumentPriorities({
-    supabase: context.supabase,
-    projectId: project.id,
-  });
+  // Replacing a DPGF or CCTP can change which document is primary. A plan
+  // confirmation within its own category leaves those priorities alone.
+  if (input.category !== "plans" || isAffaireIntakePrimaryEligibleKind(document.document_kind)) {
+    await syncAffaireIntakeDocumentPriorities({ supabase: context.supabase, projectId: project.id });
+  }
 
   await insertAffaireIntakeEvent({
     supabase: context.supabase,
@@ -114,17 +116,22 @@ export async function reclassifyAffaireDocument(input: {
     },
   });
 
-  // A category entered before the launch is metadata. Refreshing the derived
-  // dossier would download linked plans and send its inventory to the model.
+  // Classification before launch records metadata only. In particular it must
+  // not fetch the Drive working copy or prepare the brief.
   if (document.classification_status === "awaiting_launch") return { ok: true } as const;
 
-  await refreshAffaireIntakeFromActiveDocuments({
-    supabase: context.supabase,
-    project,
-    uploadId: document.upload_id,
-    actorUserId: context.userId,
-    reuseBriefForConfirmation: confirmsExistingClassification,
-  });
+  const dossier = { supabase: context.supabase, project, uploadId: document.upload_id, actorUserId: context.userId };
+  if (input.category === "plans") {
+    after(async () => {
+      try {
+        await refreshAffaireIntakeFromActiveDocuments({ ...dossier, reconcileOnly: true });
+      } catch (error) {
+        console.error("Affaire intake plan confirmation reconciliation failed", { projectId: project.id, documentId: document.id, error });
+      }
+    });
+  } else {
+    await refreshAffaireIntakeFromActiveDocuments({ ...dossier, reuseBriefForConfirmation: confirmsExistingClassification });
+  }
 
   return { ok: true } as const;
 }
