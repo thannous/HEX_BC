@@ -117,6 +117,8 @@ armyTest(
     const title = `${army.runPrefix} rounding line`;
     // Item creation seeds the hierarchy and a neutral line, not the saved footer.
     // The real editor must price and save it before persistence can be asserted.
+    // The created editor is still taking its lease when the address changes: seeding then answered 409 once on main.
+    await waitForEditorLease(ui);
     await createLineViaApi(browser, ids.versionId, title, { description: "u" });
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();

@@ -468,6 +468,23 @@ par charge cumulée reste celui des campagnes vertes de main.
 [Campagne expérimentale](https://github.com/thannous/HEX_BC/actions/runs/45619096033) ·
 [Campagne de main](https://github.com/thannous/HEX_BC/actions/runs/45617465771).
 
+Dans un shard, les deux workers prennent les fichiers dans l'ordre des
+chemins : un checkout neuf n'a pas l'historique `timings.json` dont l'outil se
+sert pour démarrer les plus longs en premier. Le fichier ChatGPT d'un shard,
+exécuté en série derrière son serveur, lance donc son premier test 142 à 287 s
+après le début et termine seul le shard
+([campagne 46326023829](https://github.com/thannous/HEX_BC/actions/runs/46326023829)).
+Cet ordre protège des parcours. Les fichiers d'intake ChatGPT activent le
+temps d'un parcours des réglages globaux de la base du shard (démarrage
+automatique du métré, répartition des plans), et les fichiers `critical/`,
+qui passent avant eux, supposent ces réglages éteints. Un historique écrit
+depuis `army-shards.json` pour démarrer d'abord les fichiers à serveur a
+ramené ce premier test vers 110 s, mais HUB09 a tourné pendant AUTO02 et
+AUTO03 et a échoué deux fois
+([campagne 46378624739](https://github.com/thannous/HEX_BC/actions/runs/46378624739)).
+Réordonner les fichiers d'un shard demande d'abord de séparer ceux qui
+activent ces réglages de ceux qui les lisent.
+
 Au-delà de **400 s** par fichier, la sélection signale la mesure enregistrée,
 même pour un changement documentaire. L'agrégation signale aussi les mesures
 du run qui franchissent ce seuil. Le test de la configuration bloque au-delà
