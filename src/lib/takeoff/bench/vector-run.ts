@@ -1,3 +1,5 @@
+import { countLegendSymbols, excludeFilledPaths, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
+import { ORGAN_CODES, ORGANS } from "@/lib/takeoff/bench/keys";
 import type { BenchPageSelection } from "@/lib/takeoff/bench/pages";
 import type { BenchPass, BenchRunResult, BenchStop, ChunkCall, DocumentRun, StopReason } from "@/lib/takeoff/bench/run";
 import { describeError } from "@/lib/takeoff/bench/run";
@@ -136,6 +138,11 @@ export type VectorPageSummary = {
   reading: VectorReadingSummary | null;
   /** Items the level C baseline gave a raster page (null: the page is vector, or no baseline). */
   raster_items_from_baseline: number | null;
+  legend_symbols?: {
+    counts: ReturnType<typeof countLegendSymbols>["counts"];
+    ambiguous: number;
+    undecodable: string[];
+  };
   /** Null without a Decisions hook (keywords only). */
   decisions?: VectorPageDecisions | null;
   /** The candidates of the keyword reading (TI-704); absent from a failed page. */
@@ -361,7 +368,8 @@ export async function runVectorBench(input: {
    * when the baseline did not read that page: the page then fails, its scope is not scored.
    */
   rasterFallback?: (document: string, pass: number, page: number) => TakeoffItem[] | "unread";
-  extract?: (bytes: Uint8Array, page: number) => Promise<VectorPageExtraction>;
+  symbolExamples?: ReadonlyMap<string, readonly LegendExamples[]>;
+  extract?: (bytes: Uint8Array, page: number, options?: { includeFilledSymbols?: boolean }) => Promise<VectorPageExtraction>;
   /** Decisions classes of the groups the keywords leave (TI-662 L3c); absent: keywords only. */
   decisions?: VectorDecisionsHook;
   /** The vision pass on the lines the rules reject (TI-664 L5c); absent: none. */
@@ -370,7 +378,7 @@ export async function runVectorBench(input: {
   log?: (line: string) => void;
 }): Promise<VectorBenchResult> {
   const clock = input.clock ?? (() => performance.now());
-  const extract = input.extract ?? ((bytes: Uint8Array, page: number) => extractVectorPage(bytes, page));
+  const extract = input.extract ?? extractVectorPage;
   const planned = input.repeat * input.documents.reduce((total, document) => total + document.pages, 0);
   const passes: BenchPass[] = [];
   const vectorPasses: VectorBenchPass[] = [];
@@ -415,7 +423,9 @@ export async function runVectorBench(input: {
         let drawing: GroupEvidenceSession | null = null;
         try {
           if (input.decisions?.startDrawing && input.decisions.drawWithExtraction) drawing = input.decisions.startDrawing(document, page);
-          const extraction = await extract(document.bytes, page);
+          const examples = input.symbolExamples?.get(document.id)?.find((entry) => entry.page === page);
+          const raw = await extract(document.bytes, page, examples ? { includeFilledSymbols: true } : undefined);
+          const extraction = examples ? excludeFilledPaths(raw) : raw;
           const extracted = clock();
           if (isRasterExtraction(extraction)) {
             drawing?.cancel();
@@ -452,6 +462,17 @@ export async function runVectorBench(input: {
           const data = reading.mode === "raster" ? [] : vectorItemRuleData(reading);
           // vectorItemRuleData follows vectorItems item for item; a mismatch is the bench's own bug.
           assertRuleDataAligned(items, data, `${document.id} p${page}`);
+          const symbols = examples && reading.mode !== "raster" ? countLegendSymbols(raw, examples) : null;
+          const symbolItems = ORGAN_CODES.flatMap((organ): TakeoffItem[] => {
+            const quantity = symbols?.counts[organ];
+            if (!quantity) return [];
+            return [{
+              designation: ORGANS[organ].aliases[0], unit: "u", quantity, category: "symbole de légende (à vérifier)",
+              source_page: page, source_file: document.id, confidence: 0.5,
+              evidence: `Comptage de symboles par rapprochement avec la légende de la page ${page}.`,
+            }];
+          });
+          items.push(...symbolItems);
           rulePages.push({ document: document.id, lot: document.lot, page, ...pageLocation(document, page),
             scale: { status: reading.scale.status, reason: reading.scale.reason }, denominator: reading.scale.denominator,
             anchors: benchPageAnchors(extraction, reading) });
@@ -464,7 +485,8 @@ export async function runVectorBench(input: {
             items = baseline;
             fallback = items.length;
           }
-          ruleData.push(...(reading.mode === "raster" ? items.map(() => null) : data));
+          if (reading.mode === "raster") ruleData.push(...items.map(() => null));
+          else ruleData.push(...data, ...symbolItems.map(() => null));
           const ended = clock();
           const duration = Math.max(0, ended - startedAt);
           const durations = { extraction_ms: Math.round(extracted - startedAt), keywords_ms: Math.round(read - extracted),
@@ -474,6 +496,7 @@ export async function runVectorBench(input: {
           run.item_chunks.push(...items.map(() => [page]));
           run.calls.push({ ...base, status: "ok", duration_ms: Math.round(duration), duration_per_page_ms: Math.round(duration), items: items.length, warnings: 0, error: null });
           summary.pages.push({ page, status: "ok", error: null, reading: summarize(reading), raster_items_from_baseline: fallback,
+            ...(symbols ? { legend_symbols: { counts: symbols.counts, ambiguous: symbols.ambiguities.length, undecodable: symbols.undecodable } } : {}),
             ...(decided ? { decisions: pageDecisions(decided) } : {}), candidates, durations });
           input.log?.(`[vector pass ${pass}/${input.repeat}] ${document.id} p${page}: ${reading.mode}, scale ${reading.scale.status}, ${items.length} items, ${(duration / 1000).toFixed(1)} s`
             + (decided ? `, ${isLocalModelPromptVersion(input.decisions?.promptVersion) ? "ChatGPT local" : "Decisions"} ${decided.calls.length} calls`

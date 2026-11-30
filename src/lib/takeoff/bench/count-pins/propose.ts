@@ -1,3 +1,4 @@
+import { excludeFilledPaths } from "./legend";
 import { readItemKey } from "../item-keys";
 import { indexSymbolPage } from "./symbols";
 import { mergeTextLines } from "../../vectors/labels";
@@ -40,7 +41,7 @@ export function union(lists: Pin[][], radius: number) {
 export function readDeterministic(sheet: Sheet) {
   const e = sheet.extraction;
   const index = indexSymbolPage(e);
-  const reading = readVectorPage({ ...e, paths: e.paths.filter((path) => !e.groups[path.group].fill) });
+  const reading = readVectorPage(excludeFilledPaths(e));
   const excluded = [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])];
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows

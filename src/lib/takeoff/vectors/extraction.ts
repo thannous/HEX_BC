@@ -98,7 +98,8 @@ async function main() {
     const ops = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
     const t1 = performance.now();
     const STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
-    const FILL = new Set([OPS.fill, OPS.eoFill]);
+    const FILL = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+    const evenOdd = new Set([OPS.eoFill, OPS.eoFillStroke, OPS.closeEOFillStroke]);
     const IMAGE = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
     const vt = viewport.transform;
     // clip: the visible box in page space ([x0, y0, x1, y1], y down), the page itself (the CropBox) at first. A
@@ -220,9 +221,11 @@ async function main() {
           const clipping = pendingClip;
           pendingClip = false;
           if (paint === OPS.endPath) counts.clipPaths++;
+          const strokeOperation = STROKE.has(paint);
+          if (strokeOperation) counts.strokePaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
-          const stroked = STROKE.has(paint);
-          const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern;
+          const stroked = strokeOperation && state.strokeAlpha > 0;
+          const filled = !stroked && input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0;
           const buffer = args[1] && args[1][0];
           if (!buffer || (!stroked && !filled && !clipping)) break;
           const m = Util.transform(vt, state.ctm);
@@ -252,7 +255,8 @@ async function main() {
               const p3 = op === 2 ? tx(buffer[j++], buffer[j++]) : null;
               const last = p3 || p2;
               const hull = Math.hypot(p1[0] - cx, p1[1] - cy) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + (p3 ? Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) : 0);
-              const steps = Math.max(2, Math.min(16, Math.ceil(hull / 2)));
+              // A fill's sampled vertices follow its drawing under uniform scale. Keep the existing stroke measurement.
+              const steps = filled ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
               for (let k = 1; k <= steps; k++) {
                 const t = k / steps, u = 1 - t;
                 const x = p3 ? u * u * u * cx + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0] : u * u * cx + 2 * u * t * p1[0] + t * t * p2[0];
@@ -268,40 +272,106 @@ async function main() {
           }
           end(false);
           if (stroked || filled) {
-            if (stroked) counts.strokePaths++;
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             let layer = null;
             for (let k = marked.length - 1; k >= 0; k--) if (marked[k] !== undefined) { layer = marked[k]; if (layer !== null) break; }
             // Hidden by an outer level (pdfjs's canvas paints only when every open level is shown), and not as an OFF
             // layer's own stroke; or fully transparent (CA 0). Either way the path still clips what follows.
-            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || !((filled ? state.fillAlpha : state.strokeAlpha) > 0) || state.clear) {
+            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || state.clear) {
               if (clipping) { const all = subpaths.flatMap((sub) => sub.coords); if (all.length >= 2) state.clip = intersect(state.clip, boxOf(all)); }
               break;
             }
             const width = filled ? 0 : Math.round(state.width * scale * 100) / 100;
             const color = filled ? state.fillColor : state.pattern ? "pattern" : state.color;
             const dash = filled ? null : state.dash;
-            const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke"]);
-            // A group is listed once one of its pieces is printed: a stroke wholly outside the page or its clip makes none.
-            let group = groupIndex.get(key);
-            const emit = (coords, closed) => {
+            // The stroke and either paint of a small compound fill use independent groups.
+            const emit = (coords, closed, knockout = false) => {
               if (coords.length < 4) return;
-              if (group === undefined) { group = groups.length; groupIndex.set(key, group); groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}) }); }
+              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout]);
+              let group = groupIndex.get(key);
+              if (group === undefined) {
+                group = groups.length;
+                groupIndex.set(key, group);
+                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}) });
+              }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
               paths.push(group, begin, used / 2 - begin, closed ? 1 : 0);
             };
-            for (const sub of subpaths) {
-              for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
+            const insideClip = (own) => {
               const box = state.clip;
-              const own = boxOf(sub.coords);
-              // Hatches, page-sized backgrounds and clipped fragments are not closed symbol candidates.
-              if (filled && (own[2] - own[0] > 64 || own[3] - own[1] > 64)) continue;
-              if (own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE) {
+              return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
+            };
+            const isSmallFill = (own) => own[2] - own[0] <= 64 && own[3] - own[1] <= 64 && insideClip(own);
+            const bounded = subpaths.map((sub) => {
+              for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
+              return { ...sub, box: boxOf(sub.coords) };
+            });
+            if (filled) {
+              const contours = bounded.map((sub) => {
+                let area = 0;
+                for (let k = 2; k < sub.coords.length; k += 2) {
+                  area += sub.coords[k - 2] * sub.coords[k + 1] - sub.coords[k] * sub.coords[k - 1];
+                }
+                if (area !== 0) return { ...sub, direction: Math.sign(area) };
+                // A crossed bow-tie can be filled even when the two loops' signed areas cancel.
+                let nonCollinear = false;
+                for (let k = 4; k < sub.coords.length && !nonCollinear; k += 2) {
+                  const dx1 = sub.coords[k - 2] - sub.coords[0], dy1 = sub.coords[k - 1] - sub.coords[1];
+                  const dx2 = sub.coords[k] - sub.coords[0], dy2 = sub.coords[k + 1] - sub.coords[1];
+                  nonCollinear = dx1 * dy2 !== dx2 * dy1;
+                }
+                return { ...sub, direction: nonCollinear ? 1 : 0 };
+              }).filter((sub) => sub.direction !== 0);
+              const bins = new Map(), large = [], cell = 64;
+              for (const outer of contours) {
+                const b = outer.box;
+                if (b[2] - b[0] > cell || b[3] - b[1] > cell) { large.push(outer); continue; }
+                for (let x = Math.floor(b[0] / cell); x <= Math.floor(b[2] / cell); x++) {
+                  for (let y = Math.floor(b[1] / cell); y <= Math.floor(b[3] / cell); y++) {
+                    const key = x + ":" + y;
+                    const bucket = bins.get(key) || [];
+                    bucket.push(outer);
+                    bins.set(key, bucket);
+                  }
+                }
+              }
+              let comparisonBudget = 2_000_000;
+              const encloses = (outer, inner) => {
+                const a = outer.box, b = inner.box;
+                if (a[0] >= b[0] || a[1] >= b[1] || a[2] <= b[2] || a[3] <= b[3]) return false;
+                const x = inner.coords[0], y = inner.coords[1], coords = outer.coords;
+                let inside = false;
+                for (let k = 2; k < coords.length; k += 2) {
+                  const x1 = coords[k - 2], y1 = coords[k - 1], x2 = coords[k], y2 = coords[k + 1];
+                  if ((y1 > y) !== (y2 > y) && x < x1 + (x2 - x1) * (y - y1) / (y2 - y1)) inside = !inside;
+                }
+                return inside;
+              };
+              for (const sub of contours) {
+                if (!isSmallFill(sub.box)) continue;
+                const key = Math.floor(sub.coords[0] / cell) + ":" + Math.floor(sub.coords[1] / cell);
+                const candidates = [...(bins.get(key) || []), ...large];
+                const parents = candidates.filter((other) => {
+                  comparisonBudget -= 1;
+                  if (comparisonBudget < 0) throw new Error("filled contour budget");
+                  return other !== sub && encloses(other, sub);
+                });
+                const winding = parents.reduce((total, other) => total + other.direction, 0);
+                const outsideFilled = evenOdd.has(paint) ? parents.length % 2 !== 0 : winding !== 0;
+                const insideFilled = evenOdd.has(paint) ? !outsideFilled : winding + sub.direction !== 0;
+                if (outsideFilled === insideFilled) continue;
+                // Keep holes of a small symbol as negative geometry; a hole of a large field is never a symbol.
+                if (outsideFilled && !parents.some((other) => isSmallFill(other.box))) continue;
+                emit(sub.coords, true, outsideFilled);
+              }
+            }
+            if (stroked) for (const sub of bounded) {
+              const box = state.clip;
+              if (insideClip(sub.box)) {
                 emit(sub.coords, sub.closed);
                 continue;
               }
-              if (filled) continue;
               // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open).
               let piece = null, whole = true;
               for (let k = 2; k < sub.coords.length; k += 2) {
@@ -384,6 +454,7 @@ const LayerSchema = z.object({ id: z.string(), name: z.string(), visible: z.bool
 const GroupKeySchema = z.object({
   layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), dash: z.string().max(200).nullable(),
   fill: z.literal(true).optional(),
+  knockout: z.literal(true).optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),

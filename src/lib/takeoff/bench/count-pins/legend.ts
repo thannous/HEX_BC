@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ORGAN_CODES } from "../keys";
+import { ORGAN_CODES, type OrganCode } from "../keys";
 import { isNearWhite } from "../../vectors/colors";
 import { boxContains, SegmentIndex, type Box } from "../../vectors/geometry";
 import type { VectorPageExtraction } from "../../vectors/extraction";
@@ -12,39 +12,88 @@ export const legendSymbolExamplesSchema = z.strictObject({
   legend_boxes: z.partialRecord(z.enum(ORGAN_CODES), coordinates),
   legend_regions: z.array(coordinates).optional(),
 });
-type LegendExamples = z.infer<typeof legendSymbolExamplesSchema>;
+export type LegendExamples = z.infer<typeof legendSymbolExamplesSchema>;
+
+export function excludeFilledPaths(extraction: VectorPageExtraction): VectorPageExtraction {
+  const groupIndices = new Map<number, number>();
+  const groups = extraction.groups.filter((group, index) => {
+    if (group.fill) return false;
+    groupIndices.set(index, groupIndices.size);
+    return true;
+  });
+  const paths = extraction.paths.flatMap((path) => {
+    const group = groupIndices.get(path.group);
+    return group === undefined ? [] : [{ ...path, group }];
+  });
+  return { ...extraction, groups, paths };
+}
 
 const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0, y0, x1, y1 });
 
 export function countLegendSymbols(page: VectorPageExtraction, examples: LegendExamples) {
   const index = indexSymbolPage(page);
-  const seeds = Object.entries(examples.legend_boxes).map(([organ, bounds]) => ({ organ, box: boxOf(bounds) }));
+  const seeds = ORGAN_CODES.flatMap((organ) => {
+    const bounds = examples.legend_boxes[organ];
+    return bounds ? [{ organ, box: boxOf(bounds) }] : [];
+  });
   const excluded = [...seeds.map(({ box }) => box), ...(examples.legend_regions ?? []).map(boxOf)];
-  const found: Array<{ organ: string; x: number; y: number }> = [];
+  const found: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[] }> = [];
   const undecodable: string[] = [];
   for (const { organ, box } of seeds) {
     const paths = index.inside(box);
-    if (!paths.length || paths.length > 256 || paths.every((id) => isNearWhite(page.groups[page.paths[id].group].color))) {
+    if (!paths.length || paths.length > 256 || paths.every((id) => {
+      const group = page.groups[page.paths[id].group];
+      return group.knockout || isNearWhite(group.color);
+    })) {
       undecodable.push(organ);
       continue;
     }
-    for (const point of index.match(paths)) {
-      if (!excluded.some((region) => boxContains(region, point))) found.push({ organ, x: point.x, y: point.y });
+    for (const point of index.match(paths, { onePerPathSet: true })) {
+      if (!excluded.some((region) => boxContains(region, point))) found.push({ organ, x: point.x, y: point.y, pathIds: point.pathIds ?? [] });
+    }
+  }
+  const byPath = new Map<number, number[]>();
+  for (const [index, point] of found.entries()) {
+    for (const id of point.pathIds) {
+      const matches = byPath.get(id) ?? [];
+      matches.push(index);
+      byPath.set(id, matches);
     }
   }
   const spatial = new SegmentIndex(found.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), page.width);
   const ambiguities: Array<{ x: number; y: number; candidates: string[] }> = [];
-  const accepted = found.filter((point, position) => {
-    const nearby = spatial.near(point, 0.75).filter((index) =>
-      Math.hypot(point.x - found[index].x, point.y - found[index].y) < 0.75);
-    const candidates = [...new Set(nearby.map((index) => found[index].organ))];
-    const first = Math.min(...nearby);
-    if (candidates.length > 1) {
-      if (first === position) ambiguities.push({ x: point.x, y: point.y, candidates });
-      return false;
+  const accepted: typeof found = [];
+  const visited = new Set<number>();
+  for (const [position, point] of found.entries()) {
+    if (visited.has(position)) continue;
+    const pending = [position];
+    const candidates = new Set<string>();
+    visited.add(position);
+    for (let cursor = 0; cursor < pending.length; cursor += 1) {
+      const current = found[pending[cursor]];
+      candidates.add(current.organ);
+      const nearby = spatial.near(current, 0.75).filter((neighbor) =>
+        Math.hypot(current.x - found[neighbor].x, current.y - found[neighbor].y) < 0.75);
+      for (const id of current.pathIds) {
+        nearby.push(...(byPath.get(id) ?? []));
+        byPath.delete(id);
+      }
+      for (const neighbor of nearby) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        pending.push(neighbor);
+      }
     }
-    return first === position;
-  });
-  const counts = Object.fromEntries(seeds.map(({ organ }) => [organ, accepted.filter((pin) => pin.organ === organ).length]));
-  return { page: page.page, counts, proposals: accepted, ambiguities, undecodable };
+    if (candidates.size > 1) {
+      const x = pending.reduce((total, index) => total + found[index].x, 0) / pending.length;
+      const y = pending.reduce((total, index) => total + found[index].y, 0) / pending.length;
+      ambiguities.push({ x, y, candidates: [...candidates].sort() });
+    } else {
+      accepted.push(point);
+    }
+  }
+  const counts: Partial<Record<OrganCode, number>> = Object.fromEntries(
+    seeds.map(({ organ }) => [organ, accepted.filter((pin) => pin.organ === organ).length]),
+  );
+  return { page: page.page, counts, proposals: accepted.map(({ organ, x, y }) => ({ organ, x, y })), ambiguities, undecodable };
 }

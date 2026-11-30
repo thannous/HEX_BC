@@ -26,6 +26,7 @@ import { buildScoreScopes, scopeLengthKeys, type ScoreTruthFile } from "@/lib/ta
 import { pdfStructureError, xlsxStructureError } from "@/lib/takeoff/bench/structure";
 import { TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES } from "@/lib/takeoff/page-triage";
 import { isVectorClass } from "@/lib/takeoff/vectors/classify";
+import { isRasterExtraction } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES } from "@/lib/takeoff/vectors/vocabulary";
 
 // Read-only check of the private takeoff bench dataset (TI-659): every binary
@@ -110,6 +111,7 @@ class DatasetCheck {
   readonly citedPages = new Map<string, Set<number>>();
   /** The quantity truths in schema: a hand measurement is checked against the keys the scorer builds from them. */
   readonly truths: ScoreTruthFile[] = [];
+  readonly reserveV2 = new Set<string>();
   coverageComplete = true;
 
   constructor(readonly root: string) {}
@@ -194,6 +196,27 @@ async function checkBinary(check: DatasetCheck, { index, document }: KnownDocume
     check.error(file, [], structure);
     verified = false;
   }
+  if (verified && check.reserveV2.has(document.id)) {
+    const stratum = document.reserve_stratum;
+    let hasDrawing = false;
+    let matchesStratum = true;
+    try {
+      const { extractVectorPage } = await import("@/lib/takeoff/vectors/extraction");
+      for (let page = 1; page <= (document.pages ?? 0); page += 1) {
+        const extraction = await extractVectorPage(bytes, page, { includeFilledSymbols: stratum === "vector" });
+        const raster = isRasterExtraction(extraction);
+        if (raster !== (stratum === "raster")) { matchesStratum = false; break; }
+        hasDrawing ||= raster || extraction.paths.length > 0;
+      }
+    } catch (error) {
+      check.error(file, [], `cannot verify the reserve stratum: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!matchesStratum || !hasDrawing) {
+      check.error(file, [], `no ${stratum} drawing found in the declared reserve PDF`);
+      return;
+    }
+  }
   if (verified) check.summary.verifiedBinaries += 1;
 }
 
@@ -233,9 +256,27 @@ async function checkManifest(check: DatasetCheck) {
   check.summary.documents = entries.length;
   if (parsedHeader.success && parsedHeader.data.reserve_version === 2) {
     const reserve = [...check.documents.values()].filter(({ document }) => document.role === "reserve");
+    const idsByHash = new Map<string, string>();
+    const nonReserveDuplicates = new Set<string>();
+    for (const { document } of check.documents.values()) {
+      if (document.role === "reserve") continue;
+      if (document.sha256) idsByHash.set(document.sha256, document.id);
+      if (document.duplicate_of) nonReserveDuplicates.add(document.duplicate_of);
+    }
     for (const { index, document } of reserve) {
-      if (!document.reserve_stratum) check.error(file, ["documents", index, "reserve_stratum"],
-        "every reserve v2 document declares a raster or vector stratum");
+      if (!document.reserve_stratum) {
+        check.error(file, ["documents", index, "reserve_stratum"], "every reserve v2 document declares a raster or vector stratum");
+        continue;
+      }
+      check.reserveV2.add(document.id);
+      if (document.duplicate_of || nonReserveDuplicates.has(document.id)) {
+        check.error(file, ["documents", index, "duplicate_of"], "a reserve v2 PDF cannot be a known copy of another input");
+      }
+      if (document.sha256) {
+        const previous = idsByHash.get(document.sha256);
+        if (previous) check.error(file, ["documents", index, "sha256"], `the reserve repeats the PDF of ${previous}`);
+        else idsByHash.set(document.sha256, document.id);
+      }
     }
     if (reserve.filter(({ document }) => document.reserve_stratum === "raster").length < 5) {
       check.error(file, ["documents"], "reserve v2 requires at least five raster PDFs");
@@ -744,7 +785,8 @@ async function checkAnnotations(check: DatasetCheck, kind: "pages" | "groups") {
  */
 async function checkMeasured(check: DatasetCheck) {
   const entries = (await check.listDirectory("truth/measured")) ?? [];
-  if (entries.length === 0) return;
+  if (entries.length === 0 && check.reserveV2.size === 0) return;
+  const missingReserveMeasurement = new Set(check.reserveV2);
   // Scopes as the scorer builds them, from the truths whose documents the manifest holds.
   const scopes = buildScoreScopes(check.truths.filter(({ truth }) => truth.documents.every((id) => check.documents.has(id))),
     [...check.documents.values()].map(({ document }) => document));
@@ -790,6 +832,8 @@ async function checkMeasured(check: DatasetCheck) {
         check.error(file, ["lines", index], `not a length of the truth of ${id}: zone, level, network, material and dn are those of a truth line in ml`);
       } else if (key.out_of_score !== null) {
         check.error(file, ["lines", index], `out of score (${key.out_of_score}) in the truth of ${id}: the bench never judges this length`);
+      } else if (line.length_m !== null) {
+        missingReserveMeasurement.delete(id);
       }
     }
     for (const [identity, key] of lengths) {
@@ -798,6 +842,9 @@ async function checkMeasured(check: DatasetCheck) {
       check.error(file, ["lines"], `no line for the scored length ${[zone, level, network, material, dn].filter((part) => part !== null).join(" / ")}: `
         + "one line per scored length of the plan, with length_m null when it cannot be followed on the plan");
     }
+  }
+  for (const id of missingReserveMeasurement) {
+    check.error(`truth/measured/${id}.json`, [], "a reserve v2 PDF requires a reference length measured on the drawing");
   }
 }
 

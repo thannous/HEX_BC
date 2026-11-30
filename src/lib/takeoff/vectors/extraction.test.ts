@@ -750,6 +750,56 @@ it("counts the two filled plan symbols against their legend without measuring th
   expect(report.ambiguities).toEqual([]);
 });
 
+it("counts a rotated symbol once, keeps scaled curves, and abstains on holes and white fills", SPAWN, async () => {
+  const triangle = "-5 -2.88675 m 5 -2.88675 l 0 5.7735 l h f";
+  const curved = "-4 -4 m -4 5 4 5 4 -4 c h f";
+  const placed = (shape: string, a: number, b: number, c: number, d: number, x: number, y: number) =>
+    `q ${a} ${b} ${c} ${d} ${x} ${y} cm ${shape} Q`;
+  const pdf = rawPdf([
+    "0 g 16 166 8 8 re f",
+    "q /TransparentStroke gs 56 115 8 8 re B Q",
+    "q 1 g 102 110 8 8 re f Q",
+    "111 12 88 85 re 129 62 8 8 re f*",
+    placed(triangle, 1, 0, 0, 1, 44, 170),
+    placed(triangle, 0, 1, -1, 0, 50, 80),
+    placed(curved, 1, 0, 0, 1, 74, 170),
+    placed(curved, 2, 0, 0, 2, 76, 80),
+  ].join("\n"), [], "<< /ExtGState << /TransparentStroke << /Type /ExtGState /CA 0 >> >> >>");
+  const extraction = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(extraction, { page: 1, legend_boxes: {
+    regard: [14, 25, 26, 36], vanne: [37, 23, 51, 35], pompe: [68, 23, 80, 36],
+  } });
+  expect(result.counts).toEqual({ regard: 1, vanne: 1, pompe: 1 });
+  expect(result.ambiguities).toEqual([]);
+  expect(result.undecodable).toEqual([]);
+});
+
+it("marks competing legend types that reuse a printed path despite different centers", SPAWN, async () => {
+  const part = "0 0 m 7 0 l 7 5 l S";
+  const composite = part + " 10 1 4 3 re f";
+  const pdf = rawPdf(`q 1 0 0 1 16 168 cm ${part} Q q 1 0 0 1 46 168 cm ${composite} Q q 1 0 0 1 95 85 cm ${composite} Q`);
+  const page = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: {
+    regard: [14, 25, 27, 35], vanne: [44, 25, 62, 35],
+  } });
+  expect(result.counts).toEqual({ regard: 0, vanne: 0 });
+  expect(result.ambiguities.map(({ candidates }) => candidates)).toEqual([["regard", "vanne"]]);
+});
+
+it("counts a crossed filled valve even when it shares a paint operation with hundreds of other paths", SPAWN, async () => {
+  const unrelated = Array.from({ length: 270 }, (_, index) => {
+    const x = 70 + (index % 25) * 4;
+    const y = 35 + Math.floor(index / 25) * 4;
+    return `${x} ${y} 2 2 re`;
+  });
+  const bowTie = (x: number, y: number) => `${x} ${y} m ${x + 8} ${y + 6} l ${x + 8} ${y} l ${x} ${y + 6} l h`;
+  const pdf = rawPdf([bowTie(20, 165), bowTie(55, 110), ...unrelated, "f*"].join(" "));
+  const page = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { vanne: [18, 27, 30, 37] } });
+  expect(result.counts).toEqual({ vanne: 1 });
+  expect(result.undecodable).toEqual([]);
+});
+
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);

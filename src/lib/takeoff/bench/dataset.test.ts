@@ -57,6 +57,19 @@ describe("takeoff bench dataset", () => {
     await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow("reserve v2 requires at least five raster PDFs");
   });
 
+  it("checks a v2 raster declaration against the PDF and requires its own reference measurement", async () => {
+    await dataset.mutateJson("manifest.json", (manifest) => {
+      manifest.reserve_version = 2;
+      const documents = manifest.documents as Array<Record<string, unknown>>;
+      const reserved = documents.find((document) => document.id === "a-plan-02")!;
+      reserved.reserve_stratum = "raster";
+      reserved.vector = false;
+    });
+    await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(
+      /a-plan-02[\s\S]*no raster drawing[\s\S]*a-plan-02[\s\S]*reference length/,
+    );
+  });
+
   it.each(["manifest.json", "raw", "truth"])("refuses a dataset without %s", async (entry) => {
     await rm(path.join(dataset.root, entry), { recursive: true, force: true });
     await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(entry);

@@ -879,11 +879,21 @@ avec un même symbole sont signalées comme ambiguës pour validation.
 La méthode s'essaie sur la vanne d'arrêt, le compteur, le circulateur, le
 siphon de sol, le tampon de visite et le regard de visite. Elle conserve
 les propositions sous forme de coordonnées et de comptages à vérifier. Les
-longueurs continuent à être mesurées à partir des tracés. Les pages raster
-sont signalées par le lecteur.
+longueurs continuent à être mesurées à partir des tracés. Le compteur
+vectoriel s’abstient sur les pages raster.
+
+Pour comparer les quantités au métré de référence, passer
+`--symbol-examples <json>` au banc `--pipeline vector`. Le fichier contient
+un objet qui associe l’identifiant d’un plan du manifeste à la liste de ses
+exemples par page. Les comptages alimentent les lignes en unité du rapport
+et la comparaison par tranche. Ni le code ni le rapport ne retiennent une
+proposition ambiguë comme quantité, et aucune ligne n’est présélectionnée
+dans le chiffrage. Le rapport enregistre l’empreinte des exemples.
 
 Le banc accepte un manifeste portant `reserve_version: 2` si les PDF de
 réserve déclarent `reserve_stratum` et comprennent au moins cinq plans
-`raster` et un plan `vector`. Les empreintes des fichiers et leurs métrés
+`raster` et un plan `vector`. Le contrôle vérifie les pages avec le même
+classement que le banc, refuse les copies et exige une longueur de référence
+exploitable sur chaque plan réservé. Les empreintes des fichiers et leurs métrés
 au trait sont fixés avant l'exécution. Les résultats d'un jeu synthétique
 caractérisent les cas qu'il contient.
