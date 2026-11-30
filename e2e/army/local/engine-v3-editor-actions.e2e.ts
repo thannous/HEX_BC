@@ -1765,16 +1765,17 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
     const deleted = await waitState(ui, draft.versionId, state => !lineIds(state).includes(lineB.id));
     expect(totalsOf(deleted)).toEqual([5304, 1061, 6365]);
     const topBeforeUndo = await sectionTop();
-    const itemUrl = new URL(`/api/estimates/${draft.versionId}/items`, app.baseUrl!).href;
+    const batchUrl = new URL(`/api/estimates/${draft.versionId}/batch`, app.baseUrl!).href;
     const reorderUrl = new URL(`/api/estimates/${draft.versionId}/items/reorder`, app.baseUrl!).href;
-    let creationPosts = 0;
+    let createOperations = 0;
     const reorderRequests: Array<{ parentId: string | null; orderedIds: unknown }> = [];
     let releaseFailure!: () => void, releaseRetry!: () => void;
     const failureGate = new Promise<void>(resolve => { releaseFailure = resolve; });
     const retryGate = new Promise<void>(resolve => { releaseRetry = resolve; });
     let failureHeld = false, retryHeld = false;
-    await browser.route(itemUrl, async route => {
-      if (route.request.method === "POST") creationPosts++;
+    await browser.route({ method: "POST", url: batchUrl }, async route => {
+      const body = JSON.parse(route.request.postData ?? "null") as { operations: Array<{ op: string }> } | null;
+      createOperations += body?.operations.filter(({ op }) => op === "create").length ?? 0;
       await route.fallback();
     });
     await browser.route(reorderUrl, async route => {
@@ -1812,14 +1813,14 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
             expect(matches).toHaveLength(1);
             restoredId = matches[0].id;
             expect(restoredId).not.toBe(lineB.id);
-            expect(creationPosts).toBe(1);
+            expect(createOperations).toBe(1);
             expect(await sectionTop()).toBe(topBeforeUndo);
           } finally { releaseFailure(); }
         })(),
       ]);
       const failure = { status: failedReorder.status, body: await failedReorder.json<{ ok: boolean; error: { code: string } }>() };
       await recordEvidence(army, "v3e20-reorder-refused", {
-        versionId: draft.versionId, originalId: lineB.id, restoredId, creationPosts,
+        versionId: draft.versionId, originalId: lineB.id, restoredId, createOperations,
         requests: reorderRequests, inFlightPending, failure: { status: failure.status, ok: failure.body.ok, code: failure.body.error.code },
       });
       expect([failure.status, failure.body.ok, failure.body.error.code]).toEqual([503, false, "INTERNAL_ERROR"]);
@@ -1835,11 +1836,11 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
       await screen.getByRole("button", "Vérifier le résultat", { exact: true }).click();
       await expect(retry).toBeEnabled();
       await expect(partial).toBeVisible();
-      expect(creationPosts).toBe(1);
+      expect(createOperations).toBe(1);
       expect(reorderRequests).toHaveLength(1);
       await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeDisabled();
       expect(await sectionTop()).toBe(topBeforeUndo);
-      expect(creationPosts).toBe(1);
+      expect(createOperations).toBe(1);
       expect(reorderRequests).toHaveLength(1);
 
       await sectionRow.getByRole("button", "Replier la section", { exact: true }).click();
@@ -1876,7 +1877,7 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
             await expect.poll(() => retryHeld).toBe(true);
             await expect(pending).toBeVisible();
             await expect(redo).toBeDisabled();
-            expect(creationPosts).toBe(1);
+            expect(createOperations).toBe(1);
           } finally { releaseRetry(); }
         })(),
       ]);
@@ -1890,7 +1891,7 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
       await expect(browser).toHaveURL(editorUrl);
       expect(await browser.evaluate(() => performance.timeOrigin)).toBe(documentOrigin);
       expect(await sectionTop()).toBe(topBeforeUndo);
-      expect(creationPosts).toBe(1);
+      expect(createOperations).toBe(1);
       expect(reorderRequests).toHaveLength(2);
       const expectedSiblingIds = before.items.filter(item => item.parent_id === lineB.parent_id)
         .sort((left, right) => left.position - right.position).map(item => item.id === lineB.id ? restoredId : item.id);
@@ -1910,7 +1911,7 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
       await waitForDraftLease(ui);
       const reloaded = await readConsistent(ui, draft.versionId);
       await recordEvidence(army, "v3e20-recovery-reloaded", {
-        versionId: draft.versionId, restoredId, creationPosts, reorderRequests,
+        versionId: draft.versionId, restoredId, createOperations, reorderRequests,
         expectedPlacement, actualPlacement: placement(reloaded), expectedOrder, actualOrder: await domOrder(),
         expectedTotals: initial, actualTotals: totalsOf(reloaded), nativeDialogs: dialogs,
       });
@@ -1918,13 +1919,13 @@ armyTest("V3E20 a failed reorder after undo restores one line once and offers an
       expect(totalsOf(reloaded)).toEqual(initial);
       expect(reloaded.items.filter(item => item.title === lineB.title)).toHaveLength(1);
       await expect.poll(domOrder).toEqual(expectedOrder);
-      expect(creationPosts).toBe(1);
+      expect(createOperations).toBe(1);
       expect(dialogs).toEqual([]);
     } finally {
       releaseFailure();
       releaseRetry();
       await browser.unroute(reorderUrl);
-      await browser.unroute(itemUrl);
+      await browser.unroute({ method: "POST", url: batchUrl });
     }
   });
 
@@ -1962,16 +1963,17 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
     const deleted = await waitState(ui, draft.versionId, state => !lineIds(state).includes(lineA.id) && !lineIds(state).includes(lineB.id));
     expect(totalsOf(deleted)).toEqual([3978, 796, 4774]);
     const topBeforeUndo = await sectionTop();
-    const itemUrl = new URL(`/api/estimates/${draft.versionId}/items`, app.baseUrl!).href;
+    const batchUrl = new URL(`/api/estimates/${draft.versionId}/batch`, app.baseUrl!).href;
     const reorderUrl = new URL(`/api/estimates/${draft.versionId}/items/reorder`, app.baseUrl!).href;
-    let creationPosts = 0;
+    let createOperations = 0;
     const reorderRequests: Array<{ parentId: string | null; orderedIds: unknown }> = [];
     let releaseFailure!: () => void, releaseRetry!: () => void;
     const failureGate = new Promise<void>(resolve => { releaseFailure = resolve; });
     const retryGate = new Promise<void>(resolve => { releaseRetry = resolve; });
     let failureHeld = false, retryHeld = false;
-    await browser.route(itemUrl, async route => {
-      if (route.request.method === "POST") creationPosts++;
+    await browser.route({ method: "POST", url: batchUrl }, async route => {
+      const body = JSON.parse(route.request.postData ?? "null") as { operations: Array<{ op: string }> } | null;
+      createOperations += body?.operations.filter(({ op }) => op === "create").length ?? 0;
       await route.fallback();
     });
     await browser.route(reorderUrl, async route => {
@@ -2012,14 +2014,14 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
               expect(matches[0].id).not.toBe(original.id);
             }
             expect(new Set(Object.values(restoredIds)).size).toBe(2);
-            expect(creationPosts).toBe(2);
+            expect(createOperations).toBe(2);
             expect(await sectionTop()).toBe(topBeforeUndo);
           } finally { releaseFailure(); }
         })(),
       ]);
       const failure = { status: failedReorder.status, body: await failedReorder.json<{ ok: boolean; error: { code: string } }>() };
       await recordEvidence(army, "v3e21-reorder-refused", {
-        versionId: draft.versionId, originalIds: [lineA.id, lineB.id], restoredIds, creationPosts,
+        versionId: draft.versionId, originalIds: [lineA.id, lineB.id], restoredIds, createOperations,
         requests: reorderRequests, inFlightPending, failure: { status: failure.status, ok: failure.body.ok, code: failure.body.error.code },
       });
       expect([failure.status, failure.body.ok, failure.body.error.code]).toEqual([503, false, "INTERNAL_ERROR"]);
@@ -2035,11 +2037,11 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
       await screen.getByRole("button", "Vérifier le résultat", { exact: true }).click();
       await expect(retry).toBeEnabled();
       await expect(partial).toBeVisible();
-      expect(creationPosts).toBe(2);
+      expect(createOperations).toBe(2);
       expect(reorderRequests).toHaveLength(1);
       await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeDisabled();
       expect(await sectionTop()).toBe(topBeforeUndo);
-      expect(creationPosts).toBe(2);
+      expect(createOperations).toBe(2);
       expect(reorderRequests).toHaveLength(1);
 
       await sectionRow.getByRole("button", "Replier la section", { exact: true }).click();
@@ -2066,7 +2068,7 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
             await expect.poll(() => retryHeld).toBe(true);
             await expect(pending).toBeVisible();
             await expect(redo).toBeDisabled();
-            expect(creationPosts).toBe(2);
+            expect(createOperations).toBe(2);
           } finally { releaseRetry(); }
         })(),
       ]);
@@ -2080,7 +2082,7 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
       await expect(browser).toHaveURL(editorUrl);
       expect(await browser.evaluate(() => performance.timeOrigin)).toBe(documentOrigin);
       expect(await sectionTop()).toBe(topBeforeUndo);
-      expect(creationPosts).toBe(2);
+      expect(createOperations).toBe(2);
       expect(reorderRequests).toHaveLength(2);
       const expectedSiblingIds = before.items.filter(item => item.parent_id === lineB.parent_id)
         .sort((left, right) => left.position - right.position).map(item => restoredIds[item.id] ?? item.id);
@@ -2100,7 +2102,7 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
       await waitForDraftLease(ui);
       const reloaded = await readConsistent(ui, draft.versionId);
       await recordEvidence(army, "v3e21-recovery-reloaded", {
-        versionId: draft.versionId, restoredIds, creationPosts, reorderRequests,
+        versionId: draft.versionId, restoredIds, createOperations, reorderRequests,
         expectedPlacement, actualPlacement: placement(reloaded), expectedOrder, actualOrder: await domOrder(),
         expectedTotals: initial, actualTotals: totalsOf(reloaded), nativeDialogs: dialogs,
       });
@@ -2108,13 +2110,13 @@ armyTest("V3E21 a bulk deletion undo recovers its two restored lines without rec
       expect(totalsOf(reloaded)).toEqual(initial);
       for (const original of [lineA, lineB]) expect(reloaded.items.filter(item => item.title === original.title)).toHaveLength(1);
       await expect.poll(domOrder).toEqual(expectedOrder);
-      expect(creationPosts).toBe(2);
+      expect(createOperations).toBe(2);
       expect(dialogs).toEqual([]);
     } finally {
       releaseFailure();
       releaseRetry();
       await browser.unroute(reorderUrl);
-      await browser.unroute(itemUrl);
+      await browser.unroute({ method: "POST", url: batchUrl });
     }
   });
 
@@ -2146,21 +2148,16 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
     await confirmDeletion(ui);
     await waitState(ui, draft.versionId, state => !lineIds(state).includes(lineB.id));
 
-    const itemUrl = new URL(`/api/estimates/${draft.versionId}/items`, app.baseUrl!).href;
     const reorderUrl = new URL(`/api/estimates/${draft.versionId}/items/reorder`, app.baseUrl!).href;
     const batchUrl = new URL(`/api/estimates/${draft.versionId}/batch`, app.baseUrl!).href;
     const events: string[] = [];
-    let creationPosts = 0;
+    let createOperations = 0;
     const reorderRequests: Array<{ parentId: string | null; orderedIds: unknown }> = [];
     const saveRequests: Array<{ operations: Array<{ op: string; id?: string; data?: { quantity?: number } }> }> = [];
     let releaseFailure!: () => void, releaseSave!: () => void;
     const failureGate = new Promise<void>(resolve => { releaseFailure = resolve; });
     const saveGate = new Promise<void>(resolve => { releaseSave = resolve; });
     let failureHeld = false, saveHeld = false;
-    await browser.route(itemUrl, async route => {
-      if (route.request.method === "POST") creationPosts++;
-      await route.fallback();
-    });
     await browser.route(reorderUrl, async route => {
       const body = JSON.parse(route.request.postData ?? "null") as { parent_id?: string | null; ordered_ids?: unknown } | null;
       reorderRequests.push({ parentId: body?.parent_id ?? null, orderedIds: body?.ordered_ids ?? null });
@@ -2174,9 +2171,13 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
         } } });
       } else await route.fallback();
     });
-    await browser.route(batchUrl, async route => {
-      if (route.request.method !== "POST") { await route.fallback(); return; }
-      saveRequests.push(JSON.parse(route.request.postData ?? "null") as typeof saveRequests[number]);
+    const batchPost = { method: "POST", url: batchUrl };
+    await browser.route(batchPost, async route => {
+      const body = JSON.parse(route.request.postData ?? "null") as typeof saveRequests[number] | null;
+      createOperations += body?.operations.filter(({ op }) => op === "create").length ?? 0;
+      // A restore commits its creation receipt before reordering. Hold only the later cell update.
+      if (!body?.operations.some(({ op }) => op === "update")) { await route.fallback(); return; }
+      saveRequests.push(body);
       saveHeld = true;
       events.push("queued-save-request-held");
       await saveGate;
@@ -2191,68 +2192,65 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
     let restoredId = "";
     let pendingEdits = { quantityEnabled: true, selectionEnabled: true };
     try {
-      const [saveResponse] = await Promise.all([
-        browser.waitForResponse(batchUrl),
+      const [refused] = await Promise.all([
+        browser.waitForResponse(reorderUrl),
         (async () => {
-          const [refused] = await Promise.all([
-            browser.waitForResponse(reorderUrl),
-            (async () => {
-              try {
-                await undo(ui);
-                await expect.poll(() => failureHeld).toBe(true);
-                await expect(pending).toBeVisible();
-                pendingEdits = {
-                  quantityEnabled: await quantity.isEnabled(),
-                  selectionEnabled: await screen.getByLabel(`Sélectionner la ligne ${lineA.title}`, { exact: true }).isEnabled(),
-                };
-                // Record both findings in one red run: the deferred save still
-                // exercises recovery even if the pending edit guard is missing.
-                expect.soft(pendingEdits).toEqual({ quantityEnabled: false, selectionEnabled: false });
-                events.push("save-requested-during-undo");
-                await browser.keyboard.press("ControlOrMeta+s");
-              } finally { releaseFailure(); }
-            })(),
-          ]);
-          const refusedBody = await refused.json<{ ok: boolean; error: { code: string } }>();
-          expect([refused.status, refusedBody.ok, refusedBody.error.code]).toEqual([503, false, "INTERNAL_ERROR"]);
-          await expect(partial).toBeVisible();
-          await expect(retry).toBeDisabled();
-          expect(saveRequests).toHaveLength(0);
-          await screen.getByRole("button", "Vérifier le résultat", { exact: true }).click();
-          await expect(retry).toBeEnabled();
-          await expect(partial).toBeVisible();
-          expect(saveRequests).toHaveLength(0);
-          expect(reorderRequests).toHaveLength(1);
-          expect(creationPosts).toBe(1);
-          await expect.poll(() => browser.evaluate(({ key, id }) => {
-            const envelope = JSON.parse(localStorage.getItem(key) ?? "null");
-            return envelope?.draft?.buffered_updates?.some((entry: { id: string; updates: { quantity?: number } }) =>
-              entry.id === id && entry.updates.quantity === 2) === true;
-          }, { key: autosaveKey, id: lineA.id })).toBe(true);
-          events.push("result-verified-without-write");
-          // The earlier queued save stopped at the uncertain receipt. Resume
-          // it explicitly, then hold its acknowledgement while history recovers.
-          await browser.keyboard.press("ControlOrMeta+s");
-          await expect.poll(() => saveHeld).toBe(true);
-          events.push("recovery-visible-before-save-ack");
-          const recreated = await readConsistent(ui, draft.versionId);
-          const matches = recreated.items.filter(item => item.title === lineB.title);
-          expect(matches).toHaveLength(1);
-          restoredId = matches[0].id;
-          expect(restoredId).not.toBe(lineB.id);
-          expect(Number(recreated.items.find(item => item.id === lineA.id)?.quantity)).toBe(1);
-          expect(creationPosts).toBe(1);
-          expect(saveRequests).toHaveLength(1);
-          expect(saveRequests[0].operations).toHaveLength(1);
-          expect(saveRequests[0].operations[0]).toMatchObject({ op: "update", id: lineA.id, data: { quantity: 2 } });
-          await recordEvidence(army, "v3e22-before-late-save-ack", {
-            versionId: draft.versionId, originalId: lineB.id, restoredId, creationPosts,
-            events, pendingEdits, saveRequests, reorderRequests,
-            failure: { status: refused.status, ok: refusedBody.ok, code: refusedBody.error.code },
-          });
-          releaseSave();
+          try {
+            await undo(ui);
+            await expect.poll(() => failureHeld).toBe(true);
+            await expect(pending).toBeVisible();
+            pendingEdits = {
+              quantityEnabled: await quantity.isEnabled(),
+              selectionEnabled: await screen.getByLabel(`Sélectionner la ligne ${lineA.title}`, { exact: true }).isEnabled(),
+            };
+            // Record both findings in one red run: the deferred save still
+            // exercises recovery even if the pending edit guard is missing.
+            expect.soft(pendingEdits).toEqual({ quantityEnabled: false, selectionEnabled: false });
+            events.push("save-requested-during-undo");
+            await browser.keyboard.press("ControlOrMeta+s");
+          } finally { releaseFailure(); }
         })(),
       ]);
+      const refusedBody = await refused.json<{ ok: boolean; error: { code: string } }>();
+      expect([refused.status, refusedBody.ok, refusedBody.error.code]).toEqual([503, false, "INTERNAL_ERROR"]);
+      await expect(partial).toBeVisible();
+      await expect(retry).toBeDisabled();
+      expect(saveRequests).toHaveLength(0);
+      await screen.getByRole("button", "Vérifier le résultat", { exact: true }).click();
+      await expect(retry).toBeEnabled();
+      await expect(partial).toBeVisible();
+      expect(saveRequests).toHaveLength(0);
+      expect(reorderRequests).toHaveLength(1);
+      expect(createOperations).toBe(1);
+      await expect.poll(() => browser.evaluate(({ key, id }) => {
+        const envelope = JSON.parse(localStorage.getItem(key) ?? "null");
+        return envelope?.draft?.buffered_updates?.some((entry: { id: string; updates: { quantity?: number } }) =>
+          entry.id === id && entry.updates.quantity === 2) === true;
+      }, { key: autosaveKey, id: lineA.id })).toBe(true);
+      events.push("result-verified-without-write");
+      // The earlier queued save stopped at the uncertain receipt. Resume
+      // it explicitly, then hold its acknowledgement while history recovers.
+      const waitForSave = browser.waitForResponse(batchPost);
+      await browser.keyboard.press("ControlOrMeta+s");
+      await expect.poll(() => saveHeld).toBe(true);
+      events.push("recovery-visible-before-save-ack");
+      const recreated = await readConsistent(ui, draft.versionId);
+      const matches = recreated.items.filter(item => item.title === lineB.title);
+      expect(matches).toHaveLength(1);
+      restoredId = matches[0].id;
+      expect(restoredId).not.toBe(lineB.id);
+      expect(Number(recreated.items.find(item => item.id === lineA.id)?.quantity)).toBe(1);
+      expect(createOperations).toBe(1);
+      expect(saveRequests).toHaveLength(1);
+      expect(saveRequests[0].operations).toHaveLength(1);
+      expect(saveRequests[0].operations[0]).toMatchObject({ op: "update", id: lineA.id, data: { quantity: 2 } });
+      await recordEvidence(army, "v3e22-before-late-save-ack", {
+        versionId: draft.versionId, originalId: lineB.id, restoredId, createOperations,
+        events, pendingEdits, saveRequests, reorderRequests,
+        failure: { status: refused.status, ok: refusedBody.ok, code: refusedBody.error.code },
+      });
+      releaseSave();
+      const saveResponse = await waitForSave;
       const saved = await saveResponse.json<{ ok: boolean; data: { committed: boolean } }>();
       expect([saveResponse.status, saved.ok, saved.data.committed]).toEqual([200, true, true]);
       // The buffer is removed by the successful flush before clearHistory is
@@ -2264,7 +2262,7 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
       const afterAck = { recoveryVisible: await partial.isVisible(), retryVisible: await retry.isVisible() };
       events.push("save-acknowledged");
       await recordEvidence(army, "v3e22-after-late-save-ack", {
-        versionId: draft.versionId, events, afterAck, creationPosts, saveRequests, reorderRequests,
+        versionId: draft.versionId, events, afterAck, createOperations, saveRequests, reorderRequests,
         saved: { status: saveResponse.status, ok: saved.ok, committed: saved.data.committed },
       });
       await expect(partial).toBeVisible();
@@ -2290,17 +2288,16 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
       expect(Number(restored.items.find(item => item.id === lineA.id)?.quantity)).toBe(2);
       expect(restored.items.filter(item => item.title === lineB.title)).toHaveLength(1);
       expect(restored.items.map(item => item.id).sort()).toEqual(before.items.map(item => item.id === lineB.id ? restoredId : item.id).sort());
-      expect(creationPosts).toBe(1);
+      expect(createOperations).toBe(1);
       expect(saveRequests).toHaveLength(1);
       await recordEvidence(army, "v3e22-recovery-after-late-save", {
-        versionId: draft.versionId, restoredId, events, creationPosts, saveRequests, reorderRequests,
+        versionId: draft.versionId, restoredId, events, createOperations, saveRequests, reorderRequests,
         retry: { status: retried.status, ok: retriedBody.ok }, restoredIds: restored.items.map(item => item.id),
       });
     } finally {
       releaseFailure();
       releaseSave();
       await browser.unroute(reorderUrl);
-      await browser.unroute(batchUrl);
-      await browser.unroute(itemUrl);
+      await browser.unroute(batchPost);
     }
   });
