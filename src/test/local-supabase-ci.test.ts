@@ -12,6 +12,7 @@ import {
   runLocalSupabaseCi,
   withBareLocalStack,
   SafeDiagnosticError,
+  validateDatabaseIntegrationReport,
   validatePgTapReport,
   validateRlsMatrixReport,
 } from "@/test/local-supabase-ci";
@@ -235,6 +236,28 @@ describe("local Supabase CI", () => {
     const application = createDependencies();
     await runLocalSupabaseCi({ ...application.dependencies, runApplication: vi.fn() });
     expect(application.dependencies.runDatabaseIntegration).not.toHaveBeenCalled();
+  });
+
+  it("accepts the database integration report only when every test of every file ran and passed", () => {
+    const files = ["src/test/a.integration.test.ts", "src/test/b.integration.test.ts"];
+    const report = (statuses: string[][], extra: Record<string, unknown> = {}) => {
+      const all = statuses.flat();
+      return JSON.stringify({
+        success: !all.includes("failed"), numTotalTests: all.length,
+        numPassedTests: all.filter((status) => status === "passed").length,
+        numFailedTests: all.filter((status) => status === "failed").length,
+        numPendingTests: all.filter((status) => status === "skipped").length, numTodoTests: 0,
+        testResults: statuses.map((file, index) => ({ name: `/work/${files[index]}`, assertionResults: file.map((status) => ({ status })) })),
+        ...extra,
+      });
+    };
+    expect(() => validateDatabaseIntegrationReport(report([["passed", "passed"], ["passed"]]), files)).not.toThrow();
+    // The gate of the files lost: vitest exits 0 with every test skipped.
+    expect(() => validateDatabaseIntegrationReport(report([["skipped", "skipped"], ["skipped"]]), files))
+      .toThrow("0 passed, 3 skipped");
+    expect(() => validateDatabaseIntegrationReport(report([["passed"], ["skipped"]]), files)).toThrow("did not all run");
+    expect(() => validateDatabaseIntegrationReport(report([["passed"]]), files)).toThrow("did not all run");
+    expect(() => validateDatabaseIntegrationReport("", files)).toThrow("no JSON report");
   });
 
   it("runs every local phase in order and never logs captured keys", async () => {

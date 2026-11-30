@@ -658,16 +658,44 @@ export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-marker.integration.test.ts",
 ] as const;
 
+/**
+ * Every integration test ran and passed: a test skipped by a lost gate, or a file that ran nothing, fails the step
+ * instead of passing it with nothing proven.
+ */
+export function validateDatabaseIntegrationReport(output: string, files: readonly string[] = DATABASE_INTEGRATION_TEST_FILES) {
+  let report: RlsMatrixReport & { testResults?: Array<{ name?: string; assertionResults?: Array<{ status?: string }> }> };
+  try {
+    report = JSON.parse(output) as typeof report;
+  } catch {
+    throw new Error("Database integration tests returned no JSON report");
+  }
+  const ranEveryFile = files.every((file) => report.testResults?.some(({ name, assertionResults }) =>
+    name?.endsWith(file) && (assertionResults?.length ?? 0) > 0 && assertionResults!.every(({ status }) => status === "passed")));
+  if (report.success !== true || (report.numPassedTests ?? 0) === 0 || report.numPassedTests !== report.numTotalTests ||
+    (report.numFailedTests ?? 0) !== 0 || (report.numPendingTests ?? 0) !== 0 || (report.numTodoTests ?? 0) !== 0 || !ranEveryFile) {
+    throw new Error(`Database integration tests did not all run and pass: ${report.numPassedTests ?? 0} passed, `
+      + `${report.numPendingTests ?? 0} skipped, ${report.numFailedTests ?? 0} failed of ${report.numTotalTests ?? 0}`);
+  }
+}
+
 async function runDatabaseIntegrationTests(environment: SupabaseEnvironment) {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, [resolveVitestEntry(), "run", "--project=node", ...DATABASE_INTEGRATION_TEST_FILES], {
-      cwd: process.cwd(),
-      env: { ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1" } as NodeJS.ProcessEnv,
-      stdio: "inherit",
+  const reportDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "miaouffrage-db-integration-"));
+  const reportFile = path.join(reportDirectory, "report.json");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(process.execPath, [resolveVitestEntry(), "run", "--project=node", ...DATABASE_INTEGRATION_TEST_FILES,
+        "--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`], {
+        cwd: process.cwd(),
+        env: { ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1" } as NodeJS.ProcessEnv,
+        stdio: "inherit",
+      });
+      child.once("error", () => reject(new Error("Could not start the database integration tests")));
+      child.once("close", (status) => status === 0 ? resolve() : reject(new Error(`Database integration tests failed (exit ${status})`)));
     });
-    child.once("error", () => reject(new Error("Could not start the database integration tests")));
-    child.once("close", (status) => status === 0 ? resolve() : reject(new Error(`Database integration tests failed (exit ${status})`)));
-  });
+    validateDatabaseIntegrationReport(fs.existsSync(reportFile) ? fs.readFileSync(reportFile, "utf8") : "");
+  } finally {
+    fs.rmSync(reportDirectory, { recursive: true, force: true });
+  }
 }
 
 async function runRlsMatrix(environment: SupabaseEnvironment) {
