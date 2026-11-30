@@ -493,8 +493,12 @@ dépôts fictifs « processing » ; le worker de reprise traite deux dépôts pa
 appel et les trouvait avant celui d'INTFRESH01 et INTFRESH02, qui ont échoué
 deux fois
 ([campagne 46383535794](https://github.com/thannous/HEX_BC/actions/runs/46383535794)).
-Les durées précédentes ont été rétablies. Avant de fusionner un nouveau
-relevé, y compris la PR hebdomadaire, lancer Full à la demande sur sa branche.
+Ces dépôts fictifs portent depuis le bail de leur worker, et
+`analysis-progress` vérifie qu'aucun de ses dépôts n'est à reprendre : les
+durées de ce relevé sont revenues. Un dépôt « processing » sans bail, ou
+laissé « queued », reste à reprendre pour tous les parcours de la base du
+shard. Avant de fusionner un nouveau relevé, y compris la PR hebdomadaire,
+lancer Full à la demande sur sa branche.
 
 Au-delà de **400 s** par fichier, la sélection signale la mesure enregistrée,
 même pour un changement documentaire. L'agrégation signale aussi les mesures
