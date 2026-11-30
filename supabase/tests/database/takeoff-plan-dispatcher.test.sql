@@ -419,16 +419,17 @@ select results_eq($$select plans_read_count, plans_not_started_count from public
 
 -- 9. A unit whose attempt died with a call reserved: that call may have spent what is left, so its request makes no
 -- further paid call even before any recovery (its plans not started are closed, none is handed); the hosted recovery
--- then closes the attempt and holds its call as unknown.
+-- then closes the attempt and holds its call as unknown. The lease expires after the transaction begins, so recovery
+-- needs the current time, as it receives from the application.
 select results_eq($$select outcome from pg_temp.launch(25)$$, $$values ('admitted'::text)$$, 'a fourth request');
 select is(pg_temp.claim(pg_temp.unit(25, 1), 931), 1, 'its first plan is claimed');
 select results_eq($$select outcome from pg_temp.reserve(pg_temp.unit(25, 1), 931, 'call:1')$$, $$values ('reserved'::text)$$,
   'and its call reserved; then the Mac stops');
-update public.takeoff_jobs set processing_lease_expires_at = clock_timestamp() - interval '1 second' where id = pg_temp.unit(25, 1);
+update public.takeoff_jobs set processing_lease_expires_at = statement_timestamp() where id = pg_temp.unit(25, 1);
 select results_eq($$select job_id, closed_jobs from public.dispatch_next_takeoff_host_job(pg_temp.host())$$,
   $$values (null::uuid, array[pg_temp.unit(25, 2), pg_temp.unit(25, 3)])$$,
   'the Mac is free, but no plan of the request is handed: those not started are closed');
-select is((select count(*)::integer from public.recover_stale_local_takeoff_jobs(now()) where job_id = pg_temp.unit(25, 1)), 1,
+select is((select count(*)::integer from public.recover_stale_local_takeoff_jobs(clock_timestamp()) where job_id = pg_temp.unit(25, 1)), 1,
   'the recovery closes the abandoned attempt');
 select results_eq($$select state from private.takeoff_launch_usage where job_id = pg_temp.unit(25, 1)$$, $$values ('unknown'::text)$$,
   'its call is held as unknown: no second call is made on its credit');
