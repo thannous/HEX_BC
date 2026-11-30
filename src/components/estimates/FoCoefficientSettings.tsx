@@ -40,7 +40,7 @@ function readCell(
   row: Row,
   scope: Scope,
 ): Cell {
-  const stored = scope === "company" ? row.company : row.personal;
+  const stored = row[scope];
   const draft = drafts[draftKey(scope, row.id)];
   if (draft === undefined)
     return {
@@ -85,7 +85,7 @@ export function FoCoefficientSettings() {
   const rows = settings?.rows ?? [];
   const canManageCompany = settings?.canManageCompany ?? false;
   const scopes: Scope[] = canManageCompany
-    ? ["company", "personal"]
+    ? ["company", "transport", "personal"]
     : ["personal"];
   const changes: FoCoefficientChange[] = [];
   let invalidCount = 0;
@@ -171,14 +171,14 @@ export function FoCoefficientSettings() {
           >
             <p>{KFO_HELP}</p>
             <p>
-              La préférence utilisateur remplace la base entreprise. Une
-              modification sur la ligne est prioritaire. Laissez votre
-              préférence vide pour reprendre la base entreprise.
+              Le K FO de base affiché reprend votre préférence si elle est
+              renseignée, puis la base entreprise. Une modification sur la
+              ligne du devis reste prioritaire.
             </p>
             <p>
-              Sur un devis où le transport est inclus, une base entreprise
-              restée à sa valeur d’origine (1,13 pour le tube, 1,02 pour les
-              autres types) est ramenée à 1,10 ou 1,00.
+              Pour un prix transport compris, le réglage Transport compris
+              remplace la base entreprise s’il est renseigné. Votre préférence
+              reste prioritaire.
             </p>
           </InfoPopover>
         </>
@@ -194,17 +194,21 @@ export function FoCoefficientSettings() {
             Aucune famille de fourniture.
           </p>
         ) : (
-          <table className="w-full border-collapse text-sm tabular-nums">
+          <table className="w-full table-fixed border-collapse text-sm tabular-nums sm:table-auto">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <th scope="col" className="px-4 py-2 sm:px-5">
                   Famille de fourniture
                 </th>
-                <th scope="col" className="px-1.5 py-2 text-right sm:px-3">
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
                   <span className="sm:hidden">Base</span>
                   <span className="hidden sm:inline">Base entreprise</span>
                 </th>
-                <th scope="col" className="px-1.5 py-2 text-right sm:px-3">
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
+                  <span className="sm:hidden" aria-hidden="true">Port</span>
+                  <span className="sr-only sm:not-sr-only">Transport compris</span>
+                </th>
+                <th scope="col" className="w-[3.75rem] px-1 py-2 text-right sm:w-auto sm:px-3">
                   <span className="sm:hidden">Ma préf.</span>
                   <span className="hidden sm:inline">Ma préférence</span>
                 </th>
@@ -212,7 +216,7 @@ export function FoCoefficientSettings() {
                   scope="col"
                   className="hidden px-4 py-2 text-right sm:table-cell sm:px-5"
                 >
-                  Appliqué
+                  K FO de base
                 </th>
               </tr>
             </thead>
@@ -220,8 +224,9 @@ export function FoCoefficientSettings() {
               {rows.map((row) => {
                 const company = readCell(drafts, row, "company");
                 const personal = readCell(drafts, row, "personal");
+                const transport = readCell(drafts, row, "transport");
                 const rowChanged =
-                  (canManageCompany && (company.changed || company.invalid)) ||
+                  (canManageCompany && (company.changed || company.invalid || transport.changed || transport.invalid)) ||
                   personal.changed ||
                   personal.invalid;
                 const applied = personal.value ?? company.value;
@@ -241,15 +246,15 @@ export function FoCoefficientSettings() {
                   >
                     <th
                       scope="row"
-                      className="px-4 py-1.5 text-left font-medium sm:px-5"
+                      className="break-words px-2 py-1.5 text-left font-medium sm:px-5"
                     >
                       {row.name}
                       <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">
-                        Appliqué {formatDecimalInput(applied)} ·{" "}
+                        K FO de base {formatDecimalInput(applied)} ·{" "}
                         {mine ? "ma préférence" : "entreprise"}
                       </span>
                     </th>
-                    <td className="px-1.5 py-1.5 text-right sm:px-3">
+                    <td className="px-1 py-1.5 text-right sm:px-3">
                       {canManageCompany ? (
                         <Input
                           size="sm"
@@ -265,13 +270,21 @@ export function FoCoefficientSettings() {
                           onChange={(event) =>
                             edit("company", row.id, event.target.value)
                           }
-                          className="ml-auto w-[4.5rem] px-2 text-right sm:w-24"
+                          className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2"
                         />
                       ) : (
                         formatDecimalInput(row.company)
                       )}
                     </td>
-                    <td className="px-1.5 py-1.5 text-right sm:px-3">
+                    <td className="px-1 py-1.5 text-right sm:px-3">
+                      {canManageCompany ? (
+                        <Input size="sm" aria-label={`Transport compris — ${row.name}`} aria-invalid={transport.invalid || undefined}
+                          inputMode="decimal" autoComplete="off" placeholder="Base" value={transport.text}
+                          readOnly={pending} onChange={(event) => edit("transport", row.id, event.target.value)}
+                          className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2" />
+                      ) : formatDecimalInput(row.transport ?? row.company)}
+                    </td>
+                    <td className="px-1 py-1.5 text-right sm:px-3">
                       <Input
                         size="sm"
                         aria-label={`Ma préférence — ${row.name}`}
@@ -287,7 +300,7 @@ export function FoCoefficientSettings() {
                         onChange={(event) =>
                           edit("personal", row.id, event.target.value)
                         }
-                        className="ml-auto w-[4.5rem] px-2 text-right sm:w-24"
+                        className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2"
                       />
                     </td>
                     <td className="hidden px-4 py-1.5 text-right sm:table-cell sm:px-5">

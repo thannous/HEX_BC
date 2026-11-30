@@ -125,6 +125,7 @@ export async function createEstimateSuggestionRule(
     | "unit"
     | "category_id"
     | "k_fo"
+    | "apply_kfo_manually"
     | "k_mo"
     | "labor_role_id"
     | "position"

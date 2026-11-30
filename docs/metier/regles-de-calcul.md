@@ -118,13 +118,14 @@ préférence personnelle. Pour une affaire partagée, la préférence utilisée
 est celle du propriétaire, quel que soit le collaborateur qui la modifie.
 Le prix choisi conserve sa provenance et son traitement du transport
 (`fo_price_origin`) : une mise à jour du catalogue ne remplace pas ce snapshot.
-Un prix dont le transport est inclus ne le recompte pas : sur une base
-standard, le K FO automatique passe de 1,13 à 1,10 pour un tube et de 1,02 à
-1,00 pour les autres familles. Une base entreprise modifiée ou une préférence
-s’applique telle quelle, et une ligne sans type garde 1,02. Ce cas reste
-secondaire, et ce traitement automatique reste à confirmer par le responsable
-métier (TI-534). Une copie de section conserve le snapshot de transport et son
-absence connue ; la duplication d’une version conserve ses valeurs exactes.
+Pour un prix transport compris, le K FO automatique utilise le réglage
+**Transport compris** de la famille. Les bases standard donnent 1,10 pour un
+tube et 1,00 pour les autres familles. Une case vide reprend la base
+entreprise. La préférence du propriétaire reste prioritaire et une ligne
+sans famille garde 1,02. Sur une ligne automatique v3, une règle de suggestion
+peut poser un K FO manuel si la dérogation est cochée dans la règle.
+Une copie de section conserve le snapshot de transport et son absence connue.
+La duplication d’une version conserve ses valeurs exactes.
 
 Un **kit métier** est un ensemble d’articles et de quantités prédéfinies.
 Chaque composant conserve son calcul et sa famille. Dans l’éditeur, l’ouvrage
@@ -153,8 +154,9 @@ offre, ni prix de référence, et la moyenne des offres ne la voit pas. L'articl
 de la ligne reste lié ; l'offre du catalogue retenue est retirée. La source reste
 lisible après réouverture, copie de version et émission ; elle n'est jamais
 imprimée sur le devis du client. Un transport inclus dans l'offre se traite comme
-pour une offre du catalogue : le K FO automatique ne le recompte pas. Retaper le
-coût à la main efface la source, puisqu'elle ne prouve plus la valeur. Choisir
+pour une offre du catalogue, avec le réglage **Transport compris** de la famille
+et la même priorité donnée à la préférence personnelle. Retaper le coût à la
+main efface la source, puisqu'elle ne prouve plus la valeur. Choisir
 ensuite un article ou une offre du catalogue la remplace. Détacher l'article, ou
 le supprimer du catalogue, ne retire ni la source ni son transport : la preuve du
 coût est l'offre, pas le catalogue. La présélection des fournisseurs ne propose

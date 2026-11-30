@@ -47,6 +47,17 @@ Une quantité métrée de 100,40 m arrondie à 101 m donne 111,10 m en interne a
    visible comme un choix manuel.
 6. Revenir dans le profil et vider la préférence de test pour reprendre la base entreprise.
 
+La colonne **Transport compris** permet à un administrateur de définir une
+base distincte par famille. Une case vide reprend la base entreprise. Pour
+tester ce réglage sans préférence personnelle, saisir **1,10** pour Tube et
+choisir deux prix dont un seul inclut le transport. Les lignes automatiques
+doivent afficher **1,10** pour ce prix et **1,13** pour l’autre.
+
+Dans une règle de suggestion, cocher **Appliquer comme dérogation K FO**
+pour que le coefficient de la règle remplace celui d’une ligne automatique v3. Les valeurs manuelles et les anciennes lignes dont le mode
+est inconnu sont préservées. L’aperçu indique le coefficient uniquement
+quand la suggestion peut l’appliquer.
+
 Une modification de préférence seule ne réécrit pas les lignes déjà enregistrées.
 Les modifications ordinaires de quantité ou de titre ne changent pas leur K FO ;
 l’actualisation explicite applique la nouvelle base. Dans une affaire partagée,
@@ -87,15 +98,16 @@ Vérifier la conservation du coefficient et de la composition. Le PDF client
 présente l’ouvrage sans le détail de ses composants.
 Les copies ne cumulent pas les frais. Un ancien devis émis/scellé conserve ses
 montants et son snapshot. Le transport n’est pas ajouté comme poste client.
-Le cas rare d’un prix fournisseur incluant le transport conserve sa provenance.
-Sur les bases standard connues, le transport déjà inclus est retiré de la base.
-Les coefficients personnalisés restent ceux choisis par l’utilisateur.
+Un prix fournisseur incluant le transport conserve sa provenance. Le K FO
+automatique reprend le réglage **Transport compris** de la famille, avec retour
+à la base entreprise si la case est vide. Une préférence personnelle prime
+sur ces deux réglages. Un K FO manuel reste inchangé.
 
 ## 5. POSE SEULE et exemples de Maxime (après intégration TI-539/TI-541)
 
 Le nom **K FO** reste inchangé. Dans le profil, modifier la base Tube de
-1,13 à 1,20 : une ligne Tube automatique actualisée doit prendre 1,20.
-Le calcul ne doit pas imposer 1,13 après ce changement.
+1,13 à 1,20. Une ligne Tube automatique avec un prix d’achat hors transport
+et sans préférence personnelle doit prendre 1,20 après actualisation.
 
 Sur une ligne `pose_only`, même associée à la famille Tube ou comportant du
 supportage, vérifier **K FO = 1** par défaut. Une actualisation automatique

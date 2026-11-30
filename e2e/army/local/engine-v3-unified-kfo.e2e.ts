@@ -226,6 +226,12 @@ armyTest(
     await expect(
       ui.screen.getByLabel("Base entreprise — Tube", { exact: true }),
     ).toHaveValue("1,0735");
+    const transport = ui.screen.getByLabel("Transport compris — Tube", { exact: true });
+    await transport.fill("1,091");
+    await transport.press("Enter");
+    await expect(ui.screen.getByRole("status").filter({ hasText: "Coefficient enregistré" })).toBeVisible();
+    await ui.browser.reload();
+    await expect(transport).toHaveValue("1,091");
     // One save carries the company base and the preference edited in the same table.
     const preference = ui.screen.getByLabel("Ma préférence — Tube", {
       exact: true,
@@ -275,8 +281,8 @@ armyTest(
     ).toHaveCount(0);
     await ui.app.screenshot("kfo-profile-table");
     await ui.browser.setViewport({ width: 390, height: 844 });
-    await expect(tubeRow).toContainText("Appliqué 1,15");
-    // Both inputs stay inside the card on a phone: the table never runs wider than its section.
+    await expect(tubeRow).toContainText("K FO de base 1,15");
+    // All coefficient inputs fit inside the card on a phone.
     expect(
       await ui.browser.evaluate(() => {
         const table = document.querySelector(
