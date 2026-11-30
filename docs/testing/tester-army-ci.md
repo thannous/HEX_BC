@@ -468,6 +468,20 @@ par charge cumulée reste celui des campagnes vertes de main.
 [Campagne expérimentale](https://github.com/thannous/HEX_BC/actions/runs/45619096033) ·
 [Campagne de main](https://github.com/thannous/HEX_BC/actions/runs/45617465771).
 
+À plusieurs workers, l'outil ne démarre les fichiers les plus longs en premier
+que s'il dispose d'un historique `timings.json`, absent d'un checkout neuf :
+ses workers prenaient alors les fichiers dans l'ordre des chemins. Dans la
+[campagne Critical 46326023829](https://github.com/thannous/HEX_BC/actions/runs/46326023829),
+le fichier ChatGPT de chaque shard, exécuté en série derrière son serveur,
+lançait son premier test entre 142 et 287 s après le début et terminait seul
+le shard. Avant les parcours, le lanceur CI écrit donc cet historique à partir
+des durées de `army-shards.json` quand aucun n'existe (`startOrderTimings`
+dans [file-durations.ts](../../scripts/tester-army/file-durations.ts)). Les
+fichiers de `coldServers` partent avant tous les autres : leurs serveurs
+compilent avant qu'un parcours tourne, et non sous un parcours. Les autres
+suivent par durée décroissante. L'historique ordonne les fichiers et ne
+change aucun résultat ; à 1 worker, l'outil ne le lit pas.
+
 Au-delà de **400 s** par fichier, la sélection signale la mesure enregistrée,
 même pour un changement documentaire. L'agrégation signale aussi les mesures
 du run qui franchissent ce seuil. Le test de la configuration bloque au-delà

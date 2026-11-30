@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { durationCeiling, durationWarnings, measuredSeconds } from "../../scripts/tester-army/file-durations";
+import { ARMY_TARGETS, durationCeiling, durationWarnings, measuredSeconds, startOrderTimings } from "../../scripts/tester-army/file-durations";
 import { readMeasurements, refreshDurations, validateProposal } from "../../scripts/tester-army/refresh-durations";
 import { loadShardDurations } from "../../scripts/tester-army/select-journeys";
 
@@ -72,6 +72,24 @@ describe("Army serial file durations", () => {
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("seeds a history the runner accepts, where server files start first, then the longest", () => {
+    const schema = JSON.parse(fs.readFileSync("node_modules/e2e/schema/timings-v1.schema.json", "utf8"));
+    const seed = startOrderTimings({ seconds: { "e2e/a.e2e.ts": 300, "e2e/b.e2e.ts": 40, "e2e/cold.e2e.ts": 90 }, defaultSeconds: 20,
+      coldServers: ["e2e/cold.e2e.ts"] }, ["e2e/a.e2e.ts", "e2e/b.e2e.ts", "e2e/cold.e2e.ts", "e2e/unmeasured.e2e.ts"]);
+    expect(seed.schemaVersion).toBe(schema.properties.schemaVersion.const);
+    const key = new RegExp(schema.properties.files.propertyNames.pattern);
+    expect(Object.entries(seed.files).filter(([name, ms]) => !key.test(name) || !Number.isInteger(ms) || ms < 0)).toEqual([]);
+    const targets = [...fs.readFileSync("e2e.config.ts", "utf8").matchAll(/^ {6}name: "([^"]+)",$/gm)].map((match) => match[1]);
+    expect(ARMY_TARGETS).toEqual(targets);
+    for (const target of targets) {
+      const started = Object.entries(seed.files).filter(([name]) => name.startsWith(`${target}::`))
+        .sort((a, b) => b[1] - a[1]).map(([name]) => name.slice(target.length + 2));
+      // The runner starts a file without a time before the timed ones: the unmeasured file is timed too, and last.
+      expect(started).toEqual(["e2e/cold.e2e.ts", "e2e/a.e2e.ts", "e2e/b.e2e.ts", "e2e/unmeasured.e2e.ts"]);
+    }
+    expect(Object.keys(startOrderTimings(durations, []).files)).toHaveLength(ARMY_TARGETS.length * Object.keys(durations.seconds).length);
   });
 
   it("adds unknown files, filters noise, records threshold crossings and keeps a repeat idempotent", () => {
