@@ -8,7 +8,7 @@ runLocalSupabaseCi({
   pgTapFiles: ["takeoff-progress-poll-indexes.test.sql"],
   async runApplication(environment) {
     execFileSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "--project", "node",
-      "src/test/analysis-progress-jobs.integration.test.ts"], {
+      "src/test/analysis-progress-jobs.integration.test.ts", "src/test/analysis-progress-marker.integration.test.ts"], {
       env: {
         ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1",
         ANALYSIS_PROGRESS_PARITY_EVIDENCE: process.env.ANALYSIS_PROGRESS_PARITY_EVIDENCE,
