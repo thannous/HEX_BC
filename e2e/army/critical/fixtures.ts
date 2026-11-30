@@ -316,6 +316,12 @@ export async function createEstimateViaWizard(
   return ids;
 }
 
+/** The refused write's error code and message, for the assertion that fails on it. */
+function refusal(response: { status: number; body: ApiEnvelope<unknown> }) {
+  const error = response.body?.error;
+  return error ? `${response.status} ${error.code}: ${error.message}` : `${response.status} without error code`;
+}
+
 export async function createLineViaApi(
   browser: Browser,
   versionId: string,
@@ -324,8 +330,8 @@ export async function createLineViaApi(
 ): Promise<ArmyItem> {
   const snapshot = await readEstimate(browser, versionId);
   if (!snapshot.project.name.startsWith("ARMY-")) throw new Error("Only ARMY drafts may be seeded.");
-  const lock = await apiRequest(browser, "POST", `/api/estimates/${versionId}/lock`);
-  expect(lock.status).toBe(201);
+  const lock = await apiRequest<ApiEnvelope<unknown>>(browser, "POST", `/api/estimates/${versionId}/lock`);
+  expect(lock.status, refusal(lock)).toBe(201);
   let parentId: string | null = null;
   for (let level = 1; level <= snapshot.version.max_section_depth; level += 1) {
     const section = snapshot.items.find((item) => item.item_type === "section" && item.parent_id === parentId);
@@ -335,7 +341,7 @@ export async function createLineViaApi(
       const response: { status: number; body: ApiEnvelope<{ item: ArmyItem }> } = await apiRequest(browser, "POST", `/api/estimates/${versionId}/items`, {
         item_type: "section", parent_id: parentId, title: `ARMY section ${level}`,
       });
-      expect(response.status).toBe(201);
+      expect(response.status, refusal(response)).toBe(201);
       parentId = response.body.data.item.id;
     }
   }
@@ -344,7 +350,7 @@ export async function createLineViaApi(
     quantity: 1, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
     k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, ...options,
   });
-  expect(response.status).toBe(201);
+  expect(response.status, refusal(response)).toBe(201);
   return response.body.data.item;
 }
 
