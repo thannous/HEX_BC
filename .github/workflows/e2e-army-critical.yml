@@ -516,12 +516,15 @@ jobs:
           # minutes before this step's limit kills its process tree.
           ARMY_HANG_WATCH_DIR: ${{ runner.temp }}/army-hang-watch
           ARMY_HANG_WATCH_AFTER_MINUTES: "36"
-        # The journeys run in a cgroup capped at the runner's memory less 1.5 GiB, without swap
-        # (scripts/tester-army/memory-guard.ts, issue #715): measured on pull requests, they use up to 13.6 GiB
-        # of a 15.3 GiB runner, and a runner that ran out of memory stopped answering, so no later step ran.
-        # Over the cap the kernel kills a process of the journeys, the step fails (output oom_kills) and the
-        # steps below run. The step's log and the job summary report the peak and the processes that held it.
-        run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 0 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
+        # The journeys run in a cgroup capped at the runner's memory less 1.5 GiB, with at most 2 GiB of the
+        # runner's 3 GiB of swap (scripts/tester-army/memory-guard.ts, issue #715): measured on pull requests,
+        # they use up to 13.6 GiB of a 15.3 GiB runner, and a runner that ran out of memory stopped answering,
+        # so no later step ran. The cap keeps 1.5 GiB of memory for the runner whatever the journeys do; the swap
+        # absorbs a short peak over it (shard 3/7 on 2026-11-30: two servers killed at the cap without swap,
+        # issue #742). Past both, the kernel kills a process of the journeys, the step fails (output
+        # oom_kills) and the steps below run. The step's log and the job summary report the peak and the
+        # processes that held it.
+        run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
       # A journeys step that failed without publishing evidence (stopped at its
       # limit, or evidence withheld by the privacy check) leaves no artifact
       # above. This step, in a fresh process, records what the machine shows

@@ -85,8 +85,8 @@ describe("memory guard readings (issue #715)", () => {
 
 describe("workflow wiring of the memory guard (issue #715)", () => {
   const read = (name: string) => fs.readFileSync(path.join(process.cwd(), ".github/workflows", name), "utf8");
-  const guard = "run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 0 -- node --import tsx scripts/run-tester-army-ci.ts";
-  it("runs the critical and the full journeys capped, without swap, leaving 1.5 GiB to the runner", () => {
+  const guard = "run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts";
+  it("runs the critical and the full journeys capped, with 2 GiB of swap, leaving 1.5 GiB of memory to the runner", () => {
     expect(read("e2e-army-critical.yml")).toContain(`${guard} critical --shard "$ARMY_SHARD"`);
     expect(read("e2e-army-full.yml")).toContain(`${guard} full --shard "$ARMY_SHARD"`);
   });
