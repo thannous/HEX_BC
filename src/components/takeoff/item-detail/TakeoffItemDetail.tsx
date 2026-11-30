@@ -90,6 +90,8 @@ type Props = {
   analysis?: AnalysisReview;
   hrefForAddress?: (address: ItemDetailAddress) => string;
   reviewAction?: ReactNode;
+  reviewFindings?: ReactNode;
+  openNonFound?: boolean;
   /**
    * A read of the affaire refused (the table's, a plan's resolution, the journal): the page withdraws the detail, as the
    * table withdraws itself. Returns whether it was a refusal.
@@ -142,7 +144,7 @@ const neverRefused = () => false;
 const DETAIL_SCREEN = "detail";
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction }: Props) {
+  refresh = null, onShown, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
     const initial = new ItemDetailQueue();
@@ -157,6 +159,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const [notice, setNotice] = useState("");
   const [panels, setPanels] = useState({ queue: Boolean(analysis), evidence: Boolean(analysis) });
   const [focusEvidence, setFocusEvidence] = useState(false);
+  const [showNonFound, setShowNonFound] = useState(openNonFound);
   const [documentState, setDocumentState] = useState<ItemDetailDocumentState>(null);
   const list = useRef<HTMLUListElement>(null);
   const evidence = useRef<HTMLHeadingElement>(null);
@@ -232,6 +235,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const names = useMemo(() => ({ ...(context?.names ?? {}), ...(outside?.names ?? {}) }), [context, outside]);
   const planNames = useMemo(() => Object.fromEntries((plans ?? []).map(({ key, name }) => [key, name])), [plans]);
   const position = queue.position(itemId);
+  const notFoundCount = analysis?.initial.notFoundCount ?? 0;
+  const firstNotFound = (analysis?.initial.page.total ?? 0) - notFoundCount;
+  const firstNotFoundItemId = analysis?.initial.firstNotFoundItemId;
+  const hideItem = Boolean(analysis && position && position.index >= firstNotFound && !showNonFound);
+  const navigationTotal = analysis && !showNonFound ? firstNotFound : position?.total ?? 0;
 
   const original = useMemo<ItemDetailPlanChoice>(() => (line ? chooseItemDetailPlan(line, address) : { kind: "none" }), [line, address]);
   const originalKey = `${itemId}|${choiceKey(original)}`;
@@ -371,6 +379,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [address.versionId, analysis, replaceAddress]);
 
   const move = useCallback(async (step: -1 | 1) => {
+    if (analysis && position && position.index + step >= navigationTotal) return;
     const asked = navigation.current;
     const from = latestAddress.current;
     let next = queue.neighbour(itemId, step);
@@ -402,14 +411,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     }
     if (next && "itemId" in next) openItem(next.itemId);
     else setNotice(step > 0 ? "Dernier poste de la sélection." : "Premier poste de la sélection.");
-  }, [begin, context, itemId, onRefused, openItem, queue, reader]);
+  }, [analysis, begin, context, itemId, navigationTotal, onRefused, openItem, position, queue, reader]);
 
   const back = useCallback(() => {
     navigation.current += 1;
-    const index = position?.index ?? null;
+    const index = analysis ? null : position?.index ?? null;
     onBack(itemTableReturnHref(projectId, tableQuery, index === null ? { itemId, offset: 0 }
       : { itemId, offset: itemTablePageOffset(index, context?.page.limit ?? 0) }));
-  }, [context, itemId, onBack, position, projectId, tableQuery]);
+  }, [analysis, context, itemId, onBack, position, projectId, tableQuery]);
 
   // What is offered on what is shown: the one rule the buttons, the keys and the page's confirmations read.
   const offer = useCallback((requested: ItemDetailOfferedGesture) =>
@@ -473,10 +482,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     evidence.current?.focus();
   }, [focusEvidence, panels.evidence]);
 
-  // The list takes the keyboard when the detail opens, and keeps it as the item changes.
+  // Review starts above the list, at the findings and then the available postes.
   useEffect(() => {
-    if (load.state === "ready") list.current?.focus({ preventScroll: true });
-  }, [load.state]);
+    if (!analysis && load.state === "ready") list.current?.focus({ preventScroll: true });
+  }, [analysis, load.state]);
 
   useEffect(() => {
     if (!analysis || document.activeElement !== list.current) return;
@@ -486,6 +495,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outside && outside.line.itemId === itemId && !found ? [outside.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
+  const nonFound = analysis ? shownLines.filter((entry) => {
+    const current = entry.readings.find(({ planKey, answer }) => planKey === analysis.planKey && answer?.jobId === analysis.jobId)?.answer;
+    return (current?.outcome ?? context?.evidence?.[entry.itemId]?.outcome) === "not_found";
+  }) : [];
+  const visibleLines = shownLines.filter((entry) => !nonFound.includes(entry));
 
   // The counted marks of the reading shown (lot 5): its answer, the items of the queue by their label, and the items of
   // the same reading a mark may be given to. Only the item's current reading: an earlier one's plan is another sheet, and
@@ -540,7 +554,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
       decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage } };
   }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage]);
-  useTakeoffToolView("detail", unconfirmed[itemId] ? null : toolView);
+  useTakeoffToolView("detail", hideItem || unconfirmed[itemId] ? null : toolView);
 
   return (
     <div className={cn("flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle",
@@ -566,7 +580,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         </div>
       </header>
       <p role="status" aria-live="polite" className="sr-only">
-        {notice || (line ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
+        {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
       </p>
       {notice ? <p className="shrink-0 border-b border-border bg-surface px-3 py-1 text-xs text-foreground-secondary" data-testid="poste-detail-notice">{notice}</p> : null}
 
@@ -582,10 +596,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       ) : (
         <div className="flex min-h-0 flex-1 max-lg:flex-col">
           <aside aria-label="Postes de la sélection" className={cn("flex w-72 shrink-0 flex-col border-r border-border bg-surface max-lg:w-full max-lg:border-b max-lg:border-r-0",
-            !panels.queue && "max-lg:hidden", analysis && "lg:w-56")}>
+            !panels.queue && "max-lg:hidden", analysis && "overflow-y-auto lg:w-56",
+            hideItem && "lg:w-full lg:border-r-0")}>
+            {reviewFindings}
             {analysis ? <div className="border-b border-border px-3 py-2">
               <h2 className="text-sm font-semibold">Postes du plan</h2>
-              {position ? <p className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</p> : null}
+              {position && !hideItem ? <p className="text-xs text-muted-foreground">Poste {position.index + 1} sur {position.total}</p> : null}
               {analysis.initial.withdrawnCount > 0 ? <p className="text-xs text-muted-foreground">
                 {analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste" : `${analysis.initial.withdrawnCount} postes retirés de la liste`}
               </p> : null}
@@ -593,10 +609,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             {load.state === "loading" ? (
               <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
             ) : null}
-            <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
-              aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2" aria-activedescendant={line ? `poste-detail-${line.itemId}` : undefined}
+            {visibleLines.length > 0 || !analysis ? <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
+              aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2" aria-activedescendant={line && visibleLines.some((entry) => entry.itemId === line.itemId) ? `poste-detail-${line.itemId}` : undefined}
               className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-lg:max-h-64">
-              {shownLines.map((entry) => {
+              {visibleLines.map((entry) => {
                 const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
                 const historicalEntry = fresh[entry.itemId]?.evidence?.[entry.itemId] ?? context?.evidence?.[entry.itemId];
                 const quantity = earlier ? historicalEntry?.quantity && { quantity: historicalEntry.quantity.value, unit: historicalEntry.quantity.unit }
@@ -615,17 +631,46 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   </li>
                 );
               })}
-            </ul>
-            {analysis ? <div className="flex flex-wrap gap-2 border-t border-border p-2">
+            </ul> : null}
+            {notFoundCount > 0 ? (
+              <details className="shrink-0 border-t border-border px-3 py-2" open={showNonFound}
+                onToggle={(event) => {
+                  const open = event.currentTarget.open;
+                  setShowNonFound(open);
+                  if (!open && showNonFound && position && position.index >= firstNotFound && analysis?.initial.firstFoundItemId) {
+                    openItem(analysis.initial.firstFoundItemId);
+                  }
+                }}>
+                <summary className="cursor-pointer py-1 text-sm font-medium">Postes non trouvés ({notFoundCount})</summary>
+                {nonFound.length > 0 ? (
+                  <ul className="divide-y divide-border-subtle">
+                    {nonFound.map((entry) => (
+                      <li key={entry.itemId}>
+                        <button type="button" aria-current={entry.itemId === itemId ? "true" : undefined}
+                          onClick={() => openItem(entry.itemId)}
+                          className={cn("w-full rounded-sm px-2 py-2 text-left text-sm hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring",
+                            entry.itemId === itemId && "bg-primary/10")}>
+                          {entry.label}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : firstNotFoundItemId ? (
+                  <Button type="button" size="xs" variant="outline" className="mt-1"
+                    onClick={() => openItem(firstNotFoundItemId)}>Voir les postes non trouvés</Button>
+                ) : null}
+              </details>
+            ) : null}
+            {analysis ? <div className={cn("flex shrink-0 flex-wrap gap-2 border-t border-border p-2", hideItem && "hidden")}>
               <Button variant="ghost" size="xs" disabled={!position || position.index === 0} onClick={() => void move(-1)}>Précédent</Button>
-              <Button variant="ghost" size="xs" disabled={!position || position.index + 1 >= position.total} onClick={() => void move(1)}>Suivant</Button>
+              <Button variant="ghost" size="xs" disabled={!position || position.index + 1 >= navigationTotal} onClick={() => void move(1)}>Suivant</Button>
             </div> : <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
               ↑ ↓ poste · Entrée preuve · Échap tableau{canReview ? " · V accepter · E écarter · I inclure · F2 saisir" : ""}
             </p>}
           </aside>
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", hideItem && "hidden")}>
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
@@ -666,7 +711,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
           <div data-testid="poste-detail-evidence-panel" data-narrow-collapsed={String(!panels.evidence)} onKeyDown={onEvidenceKey}
             className={cn("w-[24rem] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t",
-              !panels.evidence && "max-lg:hidden", analysis && "lg:flex lg:min-h-0 lg:w-72")}>
+              !panels.evidence && "max-lg:hidden", analysis && "lg:min-h-0 lg:w-72",
+              hideItem ? "hidden" : analysis && "lg:flex")}>
             {line ? (
               <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                 entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}

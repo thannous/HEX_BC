@@ -201,8 +201,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const ObservationDetails = showSummary ? "details" : "div";
   const observed = earlier ? historical?.quantity ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—"
     : line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—";
-  const reference = earlier ? historical?.reference ? formatItemQuantity(historical.reference.value, historical.reference.unit) : "—"
-    : line.reference ? formatItemQuantity(line.reference.quantity, line.expectedUnit) : "—";
+  const reference = earlier ? historical?.reference : line.reference && { value: line.reference.quantity, unit: line.expectedUnit };
   const retained = !earlier && showPosteDecision && line.retained
     ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}` : "—";
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
@@ -240,7 +239,10 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {showSummary ? <Section title="Quantités">
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Observé</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
-          <dt className="text-muted-foreground">Référence DPGF</dt><dd className="text-right tabular-nums">{reference}</dd>
+          {reference ? <>
+            <dt className="text-muted-foreground">Référence DPGF</dt>
+            <dd className="text-right tabular-nums">{formatItemQuantity(reference.value, reference.unit)}</dd>
+          </> : null}
           <dt className="text-muted-foreground">Retenu pour le devis</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
         </dl>
         {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">

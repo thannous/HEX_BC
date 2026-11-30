@@ -44,7 +44,7 @@ async function readPage(
   const { project, context: { tenantId, supabase } } = access;
   const inProject = { tenant_id: tenantId, project_id: project.id };
   const [answered, list] = await Promise.all([
-    readOrdered((from, to) => supabase.from("takeoff_item_answers").select("item_id", { count: "exact" })
+    readOrdered((from, to) => supabase.from("takeoff_item_answers").select("item_id,outcome", { count: "exact" })
       .match(inProject).eq("job_id", job.id).eq("plan_logical_id", planKey)
       .order("item_id").range(from, to)),
     supabase.from("takeoff_list_revisions").select("id").match(inProject).order("revision", { ascending: false }).limit(1).maybeSingle(),
@@ -53,26 +53,32 @@ async function readPage(
   const listRevisionId = list.data?.id ?? null;
   if (expectedRevision !== undefined && listRevisionId !== expectedRevision) {
     return { listRevisionId, page: { lines: [], total: 0, offset: 0, limit: PAGE_SIZE, focusFound: false },
-      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount: 0 };
+      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: null };
   }
-  const answeredIds = new Set(answered.map(({ item_id }) => item_id));
+  const outcomes = new Map(answered.map(({ item_id, outcome }) => [item_id, outcome]));
   const entries = listRevisionId ? await readOrdered((from, to) => supabase.from("takeoff_list_revision_entries")
     .select("item_id", { count: "exact" }).match(inProject).eq("revision_id", listRevisionId).order("position").range(from, to)) : [];
-  const itemIds = entries.map(({ item_id }) => item_id).filter((id) => answeredIds.has(id));
-  const withdrawnCount = answeredIds.size - itemIds.length;
+  const orderedIds = entries.map(({ item_id }) => item_id).filter((id) => outcomes.has(id));
+  const measuredIds = orderedIds.filter((id) => outcomes.get(id) === "measured");
+  const uncertainIds = orderedIds.filter((id) => outcomes.get(id) === "uncertain");
+  const notFoundIds = orderedIds.filter((id) => outcomes.get(id) === "not_found");
+  const itemIds = [...measuredIds, ...uncertainIds, ...notFoundIds];
+  const notFoundItems = { notFoundCount: notFoundIds.length, firstNotFoundItemId: notFoundIds[0] ?? null,
+    firstFoundItemId: measuredIds[0] ?? uncertainIds[0] ?? null };
+  const withdrawnCount = outcomes.size - orderedIds.length;
   const focused = selection.kind === "focus" ? itemIds.indexOf(selection.itemId) : -1;
   const offset = selection.kind === "page" ? selection.offset : focused < 0 ? 0 : Math.floor(focused / PAGE_SIZE) * PAGE_SIZE;
   const pageIds = itemIds.slice(offset, offset + PAGE_SIZE);
   if (pageIds.length === 0) {
     return { listRevisionId, page: { lines: [], total: itemIds.length, offset, limit: PAGE_SIZE, focusFound: false },
-      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount };
+      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount, ...notFoundItems };
   }
 
   const page = await loadAnalysisReviewLines(access, planKey, pageIds);
   // A concurrent list revision cannot change the lines offered to this already open review.
   if (page.list?.revisionId !== listRevisionId) {
     return { listRevisionId: page.list?.revisionId ?? null, page: { lines: [], total: 0, offset: 0, limit: PAGE_SIZE, focusFound: false },
-      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount: 0 };
+      canReview: false, names: {}, plans: [], evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: null };
   }
   const linesById = new Map(page.lines.map((line) => [line.itemId, line]));
   const lines = pageIds.flatMap((id) => {
@@ -113,7 +119,7 @@ async function readPage(
   }
 
   return { listRevisionId, page: { lines, total: itemIds.length, offset, limit: PAGE_SIZE, focusFound: focused >= 0 && linesById.has(itemIds[focused]) },
-    canReview: page.canReview, names: page.names, plans: page.plans, evidence, withdrawnCount };
+    canReview: page.canReview, names: page.names, plans: page.plans, evidence, withdrawnCount, ...notFoundItems };
 }
 
 export async function readAnalysisReviewPage(
