@@ -423,6 +423,7 @@
     "20261130082628_seed_supply_types_on_company_creation.sql": "91f24b44290464e9dc1967590749c2901f6e2a60b021c0702b66e78d305cbc95",
     "20261130111522_price_catalogue_lists_active_company.sql": "cab0d6b87c6492744df5c0bcf0c44a467400a4f5434a3c7c19fd9d41bea3bf5b",
     "20261130122750_purchase_order_company_foreign_keys.sql": "aac25fd7539f572206905a0d85cabc0cdbc2456b1a6bfc11af8095ed9ba6d242",
-    "20261130171723_purchase_order_related_company_foreign_keys.sql": "a6d8d9072b1e122183c08fc762f1900f210d055ee708ef78da9bc9a75e18a67a"
+    "20261130171723_purchase_order_related_company_foreign_keys.sql": "a6d8d9072b1e122183c08fc762f1900f210d055ee708ef78da9bc9a75e18a67a",
+    "20261130182155_share_purchase_order_checkout_charges.sql": "d2297829218f21d1fb7b179da5eab31d0cc68349f57f1f73826df79d4b13bd87"
   }
 }

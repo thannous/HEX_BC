@@ -517,5 +517,48 @@ update public.estimate_projects set is_archived = true where id = 'a9340000-0000
 select is(pg_temp.cost('a9340000-0000-4000-8000-000000000001', 'a9340000-0000-4000-8000-000000000202')->>'message',
   'AFFAIRE_SUPPLY_COST_NOT_FOUND', '2 an archived affaire is not found, even by its owner');
 
+-- An online checkout shares its charges between separate drafts without changing their article costs.
+do $checkout_fixture$
+declare n integer; draft_id uuid; project_id uuid;
+begin
+  for n in 1..2 loop
+    draft_id := ('a9340000-0000-4000-8000-00000000910' || n)::uuid;
+    project_id := ('a9340000-0000-4000-8000-00000000020' || n)::uuid;
+    perform set_config('app.material_request_ordering', draft_id::text, true);
+    insert into public.purchase_orders (id, tenant_id, user_id, supplier_id, project_id, delivery_mode, reference)
+    values (draft_id, 'a9340000-0000-4000-8000-000000000101', 'a9340000-0000-4000-8000-000000000001',
+      'a9340000-0000-4000-8000-000000000301', project_id, 'counter', 'SYN-CHECKOUT-' || n);
+    insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation, quantity, unit,
+      unit_price_ht_cents, tax_rate_bp, line_kind)
+    values ('a9340000-0000-4000-8000-000000000101', draft_id, 1, 'Tube fictif', 1, 'u', 10000*n, 2000, 'article');
+  end loop;
+  perform set_config('app.material_request_ordering', '', true);
+end;
+$checkout_fixture$;
+
+create function pg_temp.share_checkout(p_shipping integer, p_discount integer, p_stale boolean default false)
+returns text language sql as $$
+  select format('select public.share_purchase_order_checkout_charges(%L, %s, %s)',
+    jsonb_agg(jsonb_build_object('id', id, 'edit_revision', edit_revision - case when p_stale then 1 else 0 end)),
+    p_shipping, p_discount)
+  from public.purchase_orders where id in ('a9340000-0000-4000-8000-000000009101','a9340000-0000-4000-8000-000000009102');
+$$;
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000004', pg_temp.share_checkout(1001,501)),
+  '42501 PURCHASE_ORDER_ACCESS_DENIED', 'another company cannot share charges on these drafts');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.share_checkout(1001,501)), 'ok 1',
+  'the purchaser allocates the supplier shipping and discount to the two drafts');
+select is((select array_agg(item.line_total_ht_cents order by item.purchase_order_id, item.line_kind)
+  from public.purchase_order_items item where item.checkout_group_id is not null), array[-167,334,-334,667],
+  'the port and discount are allocated to the exact cent and written as separate signed lines');
+select is((select array_agg(total_ht_cents order by id) from public.purchase_orders where checkout_group_id is not null),
+  array[10167,20333], 'the two affaire orders hold their own new totals');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.share_checkout(1111,501,true)),
+  '40001 PURCHASE_ORDER_CHECKOUT_STALE', 'a stale revision of either order refuses the whole allocation');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.share_checkout(1000,500)), 'ok 1',
+  'a new amount replaces the allocations for this same selection');
+select is((select array_agg(item.line_total_ht_cents order by item.purchase_order_id, item.line_kind)
+  from public.purchase_order_items item where item.checkout_group_id is not null), array[-167,333,-333,667],
+  'a replacement preserves exactly one line per charge and heading');
+
 select * from finish();
 rollback;

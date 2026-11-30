@@ -9,6 +9,7 @@ import { DevisManager } from "@/components/DevisManager";
 import { PageHeader } from "@/components/layout/page-header";
 import { PurchaseOrderStatusUpdater } from "@/components/PurchaseOrderStatusUpdater";
 import { OrderLifecycle, type OrderLifecycleLine } from "@/components/purchase-orders/OrderLifecycle";
+import { OnlineBasket } from "@/components/purchase-orders/OnlineBasket";
 import { OrderSendButton, OrderSendHistory } from "@/components/purchase-orders/OrderSend";
 import {
   PurchaseOrderDocument,
@@ -195,6 +196,8 @@ export default async function OrderPage({
   const devisResult = await devisPromise;
 
   const items = [...order.purchase_order_items].sort((left, right) => left.position - right.position);
+  const showOnlineBasket = fromRequest && order.status === "draft" && items.some((item) => item.line_kind === "article");
+
   const supplierDb = order.suppliers;
   const deliverySiteDb = order.delivery_sites;
   const userProfile = order.profiles;
@@ -353,6 +356,7 @@ export default async function OrderPage({
           <>
             {fromRequest ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status} />}
             {fromRequest ? null : sendAction}
+            {showOnlineBasket ? <OnlineBasket orderId={order.id} /> : null}
             {isDraft ? (
               <Link
                 className={fromRequest ? quietAction : buttonVariants({ variant: "accent", size: "lg" })}

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { purchaseOrderCheckoutSchema, sharedCheckoutChargesSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+
 import type { MaterialRequestLineAlertCode } from "@/lib/material-requests/alerts";
 import { affaireSupplyCostSchema } from "@/lib/material-requests/supply-cost-contracts";
 import {
@@ -936,6 +938,28 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
       "200": success("ApiMaterialRequestTechnicianHistory", "Demandes du technicien, la plus récente d'abord.", z.object({
         items: z.array(z.object({ request: z.object({ ...summaryShape, project_name: z.string() }), lines: z.array(line) })),
       })),
+    },
+  },
+  {
+    tags: lifecycleTags, method: "get", path: "/api/purchase-orders/{id}/checkout", summary: "Préparer le panier fournisseur d’un bon d’affaire",
+    description: "Lit les articles, références, liens et conditionnements du brouillon et les autres bons accessibles du même fournisseur. Une répartition existante garde la même sélection.",
+    parameters: [purchaseOrderId],
+    responses: {
+      "200": success("ApiPurchaseOrderCheckout", "Panier et bons disponibles.", purchaseOrderCheckoutSchema),
+      "403": lifecycleRights,
+      "404": lifecycleNotFound,
+    },
+  },
+  {
+    tags: lifecycleTags, method: "post", path: "/api/purchase-orders/{id}/checkout", summary: "Répartir le port et la remise communs",
+    description: "Applique atomiquement le prorata au centime entre des bons brouillons distincts, du même fournisseur, sur la base de leurs montants articles HT. Une nouvelle répartition remplace les lignes générées de la même sélection.",
+    parameters: [purchaseOrderId],
+    requestBody: jsonBody({ name: "SharePurchaseOrderCheckoutCharges", description: "Bons, révisions et montants HT en centimes.", schema: shareCheckoutChargesSchema }),
+    responses: {
+      "200": success("ApiPurchaseOrderCheckoutShared", "Répartition enregistrée, avec ses montants par bon.", sharedCheckoutChargesSchema),
+      "403": lifecycleRights,
+      "409": refusal("Un bon a changé, appartient à une autre sélection ou contient déjà un port ou une remise de ce type."),
+      "422": refusal("Aucun montant d’article HT sur les bons sélectionnés, ou remise commune excessive."),
     },
   },
   {

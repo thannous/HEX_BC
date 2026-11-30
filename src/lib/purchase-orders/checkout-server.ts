@@ -1,0 +1,82 @@
+import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { badRequest, conflict, forbidden, internalError, mapSupabaseError, notFound, unprocessableEntity } from "@/lib/http/api-response";
+import { checkoutOrderLimit, sharedCheckoutChargesSchema, shareCheckoutChargesSchema, type PurchaseOrderCheckout } from "@/lib/purchase-orders/checkout-contracts";
+import { readOnlineBasketArticles } from "@/lib/purchase-orders/online-basket-server";
+import { readAllRowsInChunks } from "@/lib/supabase/read-all";
+import type { z } from "zod";
+
+const COLUMNS = "id, tenant_id, reference, supplier_id, project_id, currency, edit_revision, status, checkout_group_id, estimate_projects!purchase_orders_project_id_fkey(name), suppliers!purchase_orders_supplier_id_fkey(name)";
+
+export async function readPurchaseOrderCheckout(id: string): Promise<PurchaseOrderCheckout> {
+  const { supabase, tenantId, tenantRole } = await getAuthenticatedTenantContext();
+  if (tenantRole !== "admin" && tenantRole !== "engineer") throw forbidden("Accès au panier d’achat refusé.");
+  const { data: anchor, error } = await supabase.from("purchase_orders").select(COLUMNS)
+    .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de charger le bon de commande.");
+  if (!anchor?.project_id || anchor.status !== "draft") throw notFound("Brouillon de bon de commande introuvable.");
+
+  const related = supabase.from("purchase_orders").select(COLUMNS).eq("tenant_id", tenantId)
+    .eq("supplier_id", anchor.supplier_id).eq("currency", anchor.currency).not("project_id", "is", null).neq("id", anchor.id);
+  const candidates = anchor.checkout_group_id
+    ? related.eq("checkout_group_id", anchor.checkout_group_id)
+    : related.eq("status", "draft").is("checkout_group_id", null).neq("project_id", anchor.project_id);
+  const { data: others, error: relatedError } = await candidates.order("reference").limit(checkoutOrderLimit - 1);
+  if (relatedError) throw mapSupabaseError(relatedError, "Impossible de charger les autres bons de ce fournisseur.");
+  const selected = [anchor, ...(others ?? [])];
+  const lines = await readAllRowsInChunks(selected.map((order) => order.id), (chunk) => supabase.from("purchase_order_items")
+    .select("id, purchase_order_id, product_id, designation, reference, quantity, unit, position, line_kind, line_total_ht_cents, checkout_group_id", { count: "exact" })
+    .eq("tenant_id", tenantId).in("purchase_order_id", chunk));
+  if (lines.error) throw mapSupabaseError(lines.error, "Impossible de lire les articles de ces bons de commande.");
+  const items = (lines.data ?? []).sort((left, right) => left.position - right.position);
+  const articles = items.filter((item) => item.line_kind === "article");
+  const basketArticles = await readOnlineBasketArticles(supabase, anchor, articles);
+  if (!basketArticles) throw internalError("Impossible de récupérer les liens et les conditionnements du panier.");
+  const basketByOrder = new Map<string, typeof basketArticles>();
+  const grossByOrder = new Map<string, number>();
+  articles.forEach((article, index) => {
+    const basket = basketByOrder.get(article.purchase_order_id) ?? [];
+    basket.push(basketArticles[index]);
+    basketByOrder.set(article.purchase_order_id, basket);
+    grossByOrder.set(article.purchase_order_id, (grossByOrder.get(article.purchase_order_id) ?? 0) + article.line_total_ht_cents);
+  });
+  const shared = items.filter((item) => item.checkout_group_id !== null);
+  return {
+    initial_id: id, supplier: anchor.suppliers?.name ?? "Fournisseur", currency: anchor.currency,
+    grouped: anchor.checkout_group_id !== null,
+    shipping_cents: shared.filter((item) => item.line_kind === "shipping").reduce((sum, item) => sum + item.line_total_ht_cents, 0),
+    discount_cents: shared.filter((item) => item.line_kind === "discount").reduce((sum, item) => sum - item.line_total_ht_cents, 0),
+    orders: selected.flatMap((order) => order.project_id ? [{
+      id: order.id, edit_revision: order.edit_revision, reference: order.reference, project_id: order.project_id,
+      project_name: order.estimate_projects?.name ?? "Affaire", status: order.status,
+      article_total_cents: grossByOrder.get(order.id) ?? 0, articles: basketByOrder.get(order.id) ?? [],
+    }] : []),
+  };
+}
+
+export async function sharePurchaseOrderCheckoutCharges(input: z.infer<typeof shareCheckoutChargesSchema>) {
+  const { supabase } = await getAuthenticatedTenantContext();
+  const { data, error } = await supabase.rpc("share_purchase_order_checkout_charges", {
+    p_orders: input.orders, p_shipping_cents: input.shipping_cents, p_discount_cents: input.discount_cents,
+  });
+  if (error) {
+    switch (error.message) {
+      case "PURCHASE_ORDER_CHECKOUT_INVALID":
+        throw badRequest("Choisissez un bon brouillon par affaire, avec le même fournisseur et la même devise.", undefined, error.message);
+      case "PURCHASE_ORDER_CHECKOUT_STALE":
+        throw conflict("Un bon a changé. Rechargez le panier avant de recommencer.", undefined, error.message);
+      case "PURCHASE_ORDER_CHECKOUT_GROUPED":
+        throw conflict("Sélectionnez tous les bons de la répartition existante.", undefined, error.message);
+      case "PURCHASE_ORDER_CHECKOUT_HAS_CHARGES":
+        throw conflict("Un bon contient déjà un port ou une remise de ce type. Vérifiez le devis fournisseur ou les frais saisis.", undefined, error.message);
+      case "PURCHASE_ORDER_CHECKOUT_NO_COST":
+        throw unprocessableEntity("Les articles de la sélection doivent avoir un montant HT pour répartir les frais.", undefined, error.message);
+      case "PURCHASE_ORDER_CHECKOUT_NEGATIVE":
+        throw unprocessableEntity("La remise laisse un bon avec un total négatif. Corrigez la remise commune.", undefined, error.message);
+      default:
+        throw mapSupabaseError(error, "Impossible de répartir les frais du panier.");
+    }
+  }
+  const parsed = sharedCheckoutChargesSchema.safeParse(data);
+  if (!parsed.success) throw internalError("Rechargez les bons pour vérifier la répartition enregistrée.");
+  return parsed.data;
+}
