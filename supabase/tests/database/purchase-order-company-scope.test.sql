@@ -6,7 +6,7 @@
 --  3. a refusal writes or changes anything;
 --  4. the same member, in the same company, cannot save with that company's own supplier and site;
 --  5. a direct table write moves a draft to another company's supplier or site (refused by the composite foreign keys of
---     20261130093933_purchase_order_company_foreign_keys.sql; purchase-order-company-foreign-keys.test.sql covers the
+--     20261130122750_purchase_order_company_foreign_keys.sql; purchase-order-company-foreign-keys.test.sql covers the
 --     other references).
 -- Every member statement goes through pg_temp.pls_run (role and JWT switched in a sub-block), so a red assertion fails
 -- on its own reason and the file runs to the end. Fixtures are rolled back.

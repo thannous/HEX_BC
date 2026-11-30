@@ -16,21 +16,28 @@
 -- validated before the single-column ones are dropped, and the shared database had no row pointing at another company
 -- (pre-apply check in the pull request).
 --
--- Order, so that the strongest locks come last and are held for milliseconds:
+-- Locks. Every table the migration touches is locked once, first, in ACCESS EXCLUSIVE mode, in one statement: the
+-- referenced tables before the two order tables, the order in which the order functions (create_purchase_order_draft,
+-- create_estimate_purchase_order_drafts, create_material_request_purchase_orders) and the deletions that set a line's
+-- reference to null take theirs. No lock is upgraded afterwards, so the migration cannot deadlock half-way; a
+-- transaction that holds one of these tables makes it wait lock_timeout (2 s) at most, then fail (55P03, or 40P01 if
+-- the deadlock detector chooses it), with nothing applied: rerun it. The tables are small (×10 the shared volumes, and
+-- 500,000 estimate lines, take well under a second from the lock to the commit; measured in the pull request). Then:
 --  1. the referenced tables get a unique index on (id, tenant_id) where they had none (estimate_projects has
---     estimate_projects_id_tenant_key): SHARE on each, reads go on, writes wait. A unique index, not a constraint:
---     ADD CONSTRAINT ... USING INDEX would take an ACCESS EXCLUSIVE lock;
---  2. the composite keys are added NOT VALID under a temporary name, then validated: SHARE ROW EXCLUSIVE on both order
---     tables and the referenced tables (reads go on), SHARE UPDATE EXCLUSIVE on the order tables;
+--     estimate_projects_id_tenant_key): an index, not a constraint, which the keys reference as well;
+--  2. the composite keys are added NOT VALID under a temporary name, then validated;
 --  3. public.material_request_order_summary, security definer, read the supplier of an order without its company: its
 --     supplier and its ordered lines are now read in the request's company only;
---  4. last, each single-column key is dropped and its composite key takes its name: ACCESS EXCLUSIVE on both order
---     tables and the referenced tables, from there to the commit.
--- Every lock is held to the commit; lock_timeout makes the migration fail, and change nothing, rather than queue.
+--  4. each single-column key is dropped and its composite key takes its name.
 
 begin;
 
-set local lock_timeout = '10s';
+set local lock_timeout = '2s';
+
+lock table public.suppliers, public.delivery_sites, public.estimate_projects, public.estimate_versions,
+  public.estimate_items, public.products, public.supply_types, public.supplier_pricebook, public.material_request_lines,
+  public.purchase_orders, public.purchase_order_items
+  in access exclusive mode;
 
 -- ---------------------------------------------------------------------------
 -- 1. The keys referenced: (id, tenant_id), unique.

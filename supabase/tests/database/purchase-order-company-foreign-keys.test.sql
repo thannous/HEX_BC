@@ -1,5 +1,5 @@
 -- #620: a purchase order and its lines reference rows of their own company only (migration
--- 20261130093933_purchase_order_company_foreign_keys.sql). A member of two companies writes directly, as the Data API
+-- 20261130122750_purchase_order_company_foreign_keys.sql). A member of two companies writes directly, as the Data API
 -- would, with fictional companies, suppliers, sites, affaires, estimates, articles, prices and material requests.
 -- Failure modes:
 --  1. a direct insert or update points an order at another company's supplier or site, or a line at another
@@ -11,6 +11,7 @@
 --  3b. a reference keeps its single-column key beside the composite one (two keys between two tables make an
 --     embedding of the Data API without a hint ambiguous, PGRST201), or its key loses its name or its delete action
 --     (an embedding hinted by the name, estimate_projects!purchase_orders_project_id_fkey, would no longer resolve);
+--  3c. a supplier or an article an order names moves to another company;
 --  4. a deletion changes behaviour: a reference set to null loses its company (a composite SET NULL without its column
 --     list), a restricted deletion goes through, or an order's lines outlive it;
 --  5. the order summary of a material request names another company's supplier, or shows another company's order on
@@ -188,8 +189,8 @@ select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$update public.purchase_order_items set product_id = %L where id = %L$$, pg_temp.id('502'), pg_temp.id('911'))),
   '23503 purchase_order_items_product_id_fkey', '1 moving a line of A to B''s article is refused');
 select is((select (o.supplier_id, o.delivery_site_id, i.product_id)::text from public.purchase_orders o
-  join public.purchase_order_items i on i.purchase_order_id = o.id where o.id = pg_temp.id('901')),
-  format('(%s,%s,%s)', pg_temp.id('301'), pg_temp.id('801'), pg_temp.id('501')), '1 and draft 901 is unchanged');
+  join public.purchase_order_items i on i.purchase_order_id = o.id where o.id = pg_temp.id('901') and i.id = pg_temp.id('911')),
+  format('(%s,%s,%s)', pg_temp.id('301'), pg_temp.id('801'), pg_temp.id('501')), '1 and draft 901 and its line are unchanged');
 
 -- Within company A, the same writes pass.
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
@@ -386,6 +387,17 @@ select is((select (o.tenant_id, o.supplier_id, o.delivery_site_id, o.project_id,
     pg_temp.id('211'), pg_temp.id('101'), pg_temp.id('501'), pg_temp.id('221'), pg_temp.id('531'), pg_temp.id('701'),
     pg_temp.id('201'), pg_temp.id('401')),
   '3 fixture: draft 901 and line 911 name every reference of company A');
+
+-- 3c. A referenced row does not move to another company while an order names it.
+select is(pg_temp.key_run(format('update public.suppliers set tenant_id = %L where id = %L', pg_temp.id('102'), pg_temp.id('303'))),
+  '23503 purchase_orders_supplier_id_fkey', '3c a supplier an order of A names does not move to company B');
+-- (Without its family, which is company A's: PRODUCT_SUPPLY_TYPE_INVALID would refuse the move first.)
+select is(pg_temp.key_run(format('update public.products set tenant_id = %L, supply_type_id = null where id = %L', pg_temp.id('102'),
+    pg_temp.id('501'))),
+  '23503 purchase_order_items_product_id_fkey', '3c an article a line of A names does not move to company B');
+select is((select (s.tenant_id, p.tenant_id)::text from public.suppliers s, public.products p
+  where s.id = pg_temp.id('303') and p.id = pg_temp.id('501')),
+  format('(%s,%s)', pg_temp.id('101'), pg_temp.id('101')), '3c both stay in company A');
 
 -- ---------------------------------------------------------------------------
 -- 4. Deletions keep their behaviour.

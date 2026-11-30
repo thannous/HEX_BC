@@ -1,7 +1,7 @@
 /**
  * #620: what an order names outside its own company, as the member's read of the order sees it.
  *
- * The composite foreign keys of purchase_orders (20261130093933) make such an order impossible; this check keeps a
+ * The composite foreign keys of purchase_orders (20261130122750) make such an order impossible; this check keeps a
  * send from mailing an order to another company's supplier, or printing another company's site or affaire on it, if
  * one were ever read. A supplier or a site is visible to every member of its company: named but not readable, it is
  * another company's. An affaire is read by its owner, the admins and the directors only, so only an affaire read in
