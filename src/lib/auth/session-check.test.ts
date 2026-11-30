@@ -26,7 +26,6 @@ import { POST as postImport } from "@/app/api/imports/route";
 import { POST as postTabularPdfReviewFile } from "@/app/api/imports/tabular-pdf/review-file/route";
 import { config as proxyConfig } from "@/proxy";
 import { GET as getDriveIntake } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
-import { GET as getApproval } from "@/app/api/estimates/[versionId]/approval/route";
 
 import { sessionCheckMemory } from "./session-check";
 import {
@@ -467,7 +466,6 @@ describe("session check with Auth", () => {
   const VERSION_ID = "33333333-3333-4333-8333-333333333333";
   const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
   it.each([
-    ["estimate approval", () => getApproval(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID }))],
     ["affaire Google Drive", () => getDriveIntake(new Request("https://app.example.invalid"), params({ projectId: VERSION_ID }))],
   ])("asks Auth on the %s GET, which writes, even with a remembered answer", async (_route, call) => {
     const accessToken = await token(USER_A, crypto.randomUUID());

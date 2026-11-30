@@ -154,11 +154,14 @@ export function getAuthenticatedTenantContext() {
 }
 
 /*
- * Any method other than GET and HEAD always asks Auth. Rule for a GET route handler
- * that writes (a page keeps the reused check):
- * - it asks Auth, with one of the two helpers below, when the write changes
- *   membership, roles, collaborators, keys, credentials or money, goes through the
- *   service role (past RLS) or queues work;
+ * Any method other than GET and HEAD always asks Auth. Rule for a GET (route handler
+ * or page) that writes:
+ * - a write through the service role (past RLS) asks Auth where it happens, with
+ *   confirmSessionWithAuth() inside the helper that writes, so every caller is
+ *   covered and a read that writes nothing costs no Auth call (the approval summary
+ *   projection in approval-summary-server.ts);
+ * - a GET route handler asks Auth, with one of the two helpers below, when it changes
+ *   membership, roles, collaborators, keys, credentials or money, or queues work;
  * - it keeps the reused check when its only write is a status recomputed under RLS
  *   from rows the caller can read, such as the version-zero draft status refreshed
  *   by the estimate, changelog, export and version-zero reads: the caller's access

@@ -46,7 +46,7 @@ import {
   parseApprovalDecisionJournalStatusSearchParam,
 } from "@/lib/estimates/approval-decision-journal";
 import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
-import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { getEstimateApprovalSummary, readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-server";
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
@@ -346,7 +346,7 @@ export default async function EstimateDetailPage({
   );
   const supabase = await createSupabaseServerClient();
   const userContextPromise = getUserContext();
-  const approvalSummaryPromise = getEstimateApprovalSummary(versionId).catch(() => null);
+  const approvalSummaryPromise = readApprovalSummaryForPage(versionId);
   const approvalJournalPromise = listEstimateApprovalDecisionJournal({
     versionId,
     actorUserId: approvalJournalAuthor,
