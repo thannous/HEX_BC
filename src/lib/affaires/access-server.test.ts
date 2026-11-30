@@ -8,12 +8,16 @@ vi.mock("@/lib/auth/tenant-context", async (importOriginal) => {
   };
 });
 // A DPGF linked from Drive: its download descriptor comes from Drive's metadata, not from storage.
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
 vi.mock("@/lib/affaires/google-drive/content", () => ({
   readLinkedDriveFile: vi.fn(async () => ({ size: "2048", version: null })),
   readLinkedDriveDocument: vi.fn(),
 }));
 
-import type { AffaireAccessMode } from "@/lib/affaires/access-server";
+import { requireAffaireAccess, type AffaireAccessMode } from "@/lib/affaires/access-server";
 import { assertProjectAccessOrThrow } from "@/lib/affaires/import-flow-server";
 import { getAffaireIntakeDpgfDownload } from "@/lib/affaires/intake-dpgf-server";
 import { readAffaireBriefDraft } from "@/lib/affaires/intake-brief-server";
@@ -23,7 +27,9 @@ import { findReadableAffaireProject } from "@/lib/affaires/server";
 import { listAffaireEstimateVersions } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError } from "@/lib/assistant/loop";
 import { getAuthenticatedContext, type AuthenticatedTenantContext, type TenantRole } from "@/lib/auth/tenant-context";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
+import { runInRequestScope } from "@/test/react-request-cache";
 
 const TENANT = "7e000000-0000-4000-8000-000000000001";
 const OTHER_TENANT = "7e000000-0000-4000-8000-000000000002";
@@ -153,5 +159,58 @@ describe("one access rule for an affaire, whichever module asks", () => {
     vi.mocked(getAuthenticatedContext).mockResolvedValue(contextOf(member));
     const projectId = state === "active" ? ACTIVE : ARCHIVED;
     expect(await outcome(() => entry.run(projectId, member))).toBe(expected);
+  });
+});
+
+describe("the affaire access check in one server request", () => {
+  const REGISTER_REFUSAL = "Accès refusé à ce registre affaire.";
+
+  function directorReading() {
+    const api = createInMemoryRestApi({
+      estimate_projects: affaires.map((id) => ({
+        id, tenant_id: TENANT, user_id: OWNER, name: `Affaire ${id.slice(-3)}`, reference: null, client_name: null,
+        is_archived: id === ARCHIVED,
+      })),
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ ...contextOf("director"), supabase: api.client } as never);
+    return api;
+  }
+
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it("checks an affaire once per mode for the intake, the register page and its scope options", async () => {
+    const { requests } = directorReading();
+
+    const accesses = await runInRequestScope(() => Promise.all([
+      requireAffaireAccess(ACTIVE, "read"),
+      requireAffaireAccess(ACTIVE, "read", { forbiddenMessage: REGISTER_REFUSAL }),
+      requireAffaireAccess(ACTIVE, "read", { forbiddenMessage: REGISTER_REFUSAL }),
+    ]));
+
+    expect(requests.map((request) => request.table)).toEqual(["estimate_projects"]);
+    for (const access of accesses) expect(access.project).toMatchObject({ id: ACTIVE, user_id: OWNER, is_archived: false });
+  });
+
+  it("shares no check between modes, affaires or a background client, and words each refusal as before", async () => {
+    const { client, requests } = directorReading();
+
+    const outcomes = await runInRequestScope(() => Promise.all([
+      outcome(() => requireAffaireAccess(ACTIVE, "read").then(allowed)),
+      outcome(() => requireAffaireAccess(ACTIVE, "write").then(allowed)),
+      outcome(() => requireAffaireAccess(ACTIVE, "write", { forbiddenMessage: REGISTER_REFUSAL }).then(allowed)),
+      outcome(() => requireAffaireAccess(ARCHIVED, "read").then(allowed)),
+    ]));
+
+    // A director reads any affaire of the tenant and writes none; an archived affaire is missing for everyone.
+    expect(outcomes).toEqual([
+      "allowed", "403 Accès refusé à cette affaire.", `403 ${REGISTER_REFUSAL}`, "404 Affaire introuvable.",
+    ]);
+    expect(requests).toHaveLength(3);
+
+    requests.length = 0;
+    await runInRequestScope(() => withSupabaseReadClient(client as never, () => Promise.all([
+      requireAffaireAccess(ACTIVE, "read"), requireAffaireAccess(ACTIVE, "read"),
+    ])));
+    expect(requests).toHaveLength(2);
   });
 });
