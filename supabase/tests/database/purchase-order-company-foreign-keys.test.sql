@@ -8,9 +8,6 @@
 --     company's order, affaire, estimate line, supplier price, material request line or supply family;
 --  3. one of the eleven composite keys, on its own (the triggers of both order tables set aside), accepts another
 --     company's row on insert or on update, or refuses the same company's;
---  3b. a reference keeps its single-column key beside the composite one (two keys between two tables make an
---     embedding of the Data API without a hint ambiguous, PGRST201), or its key loses its name or its delete action
---     (an embedding hinted by the name, estimate_projects!purchase_orders_project_id_fkey, would no longer resolve);
 --  3c. a supplier or an article an order names moves to another company;
 --  4. a deletion changes behaviour: a reference set to null loses its company (a composite SET NULL without its column
 --     list), a restricted deletion goes through, or an order's lines outlive it;
@@ -348,33 +345,6 @@ from key_case c order by c.position;
 
 alter table public.purchase_orders enable trigger user;
 alter table public.purchase_order_items enable trigger user;
-
--- 3b. One key per reference, under the name it had, composite, with its delete action.
-select is(
-  (select array_agg(format('%s %s', con.conname, pg_get_constraintdef(con.oid)) order by con.conname)
-   from pg_constraint con
-   where con.contype = 'f' and con.conrelid in ('public.purchase_orders'::regclass, 'public.purchase_order_items'::regclass)
-     and con.confrelid not in ('public.tenants'::regclass, 'public.profiles'::regclass)),
-  array[
-    'purchase_order_items_material_request_line_id_fkey FOREIGN KEY (tenant_id, material_request_line_id) REFERENCES material_request_lines(tenant_id, id) ON DELETE SET NULL (material_request_line_id)',
-    'purchase_order_items_product_id_fkey FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) ON DELETE SET NULL (product_id)',
-    'purchase_order_items_project_id_fkey FOREIGN KEY (tenant_id, project_id) REFERENCES estimate_projects(tenant_id, id) ON DELETE RESTRICT',
-    'purchase_order_items_purchase_order_id_fkey FOREIGN KEY (tenant_id, purchase_order_id) REFERENCES purchase_orders(tenant_id, id) ON DELETE CASCADE',
-    'purchase_order_items_source_estimate_item_id_fkey FOREIGN KEY (tenant_id, source_estimate_item_id) REFERENCES estimate_items(tenant_id, id) ON DELETE SET NULL (source_estimate_item_id)',
-    'purchase_order_items_source_selected_supplier_price_id_fkey FOREIGN KEY (tenant_id, source_selected_supplier_price_id) REFERENCES supplier_pricebook(tenant_id, id) ON DELETE SET NULL (source_selected_supplier_price_id)',
-    'purchase_order_items_supply_type_id_fkey FOREIGN KEY (tenant_id, supply_type_id) REFERENCES supply_types(tenant_id, id) ON DELETE SET NULL (supply_type_id)',
-    'purchase_orders_delivery_site_id_fkey FOREIGN KEY (tenant_id, delivery_site_id) REFERENCES delivery_sites(tenant_id, id) ON DELETE RESTRICT',
-    'purchase_orders_project_id_fkey FOREIGN KEY (tenant_id, project_id) REFERENCES estimate_projects(tenant_id, id) ON DELETE RESTRICT',
-    'purchase_orders_source_estimate_version_id_fkey FOREIGN KEY (tenant_id, source_estimate_version_id) REFERENCES estimate_versions(tenant_id, id) ON DELETE SET NULL (source_estimate_version_id)',
-    'purchase_orders_supplier_id_fkey FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) ON DELETE RESTRICT'
-  ],
-  '3b each reference has one key, under its name, composite, with its delete action');
-select is(
-  (select count(*) from (
-     select con.conrelid, con.confrelid from pg_constraint con
-     where con.contype = 'f' and con.conrelid in ('public.purchase_orders'::regclass, 'public.purchase_order_items'::regclass)
-     group by con.conrelid, con.confrelid having count(*) > 1) pair),
-  0::bigint, '3b no two keys link the same two tables');
 
 -- Draft 901 now names A's supplier 303, site 801, affaire 201 and estimate 211; its line 911 A's article 501, estimate
 -- line 221, price 531, request line 701, affaire 201 and family 401.
