@@ -139,8 +139,16 @@ function mapDatabaseError(error: PostgrestError, fallbackMessage: string) {
  * on this company, so a homonym elsewhere neither makes a match ambiguous nor becomes the match.
  */
 async function getImportContext(): Promise<{ supabase: RuntimeSupabase; tenantId: string }> {
-  const { supabase, tenantId } = await asCatalogueError(() => getAuthenticatedTenantContext());
-  return { supabase: supabase as unknown as RuntimeSupabase, tenantId };
+  try {
+    const { supabase, tenantId } = await asCatalogueError(() => getAuthenticatedTenantContext());
+    return { supabase: supabase as unknown as RuntimeSupabase, tenantId };
+  } catch (error) {
+    // The importer's own wording, as before #620: the shared context words a missing session in English.
+    if (error instanceof CatalogueApiError && error.status === 401) {
+      throw new CatalogueApiError({ status: 401, code: "UNAUTHORIZED", message: "Authentification requise." });
+    }
+    throw error;
+  }
 }
 
 /**

@@ -65,7 +65,7 @@ describe("supplier deletion", () => {
 
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: "Supprimer « Comptoir Bêta » ?",
-      description: expect.stringContaining("ou archivé et retiré de la liste active s’il est encore référencé ailleurs"),
+      description: expect.stringMatching(/^Aucun des bons de commande que vous pouvez consulter ne cite ce fournisseur\..*ou archivé et retiré de la liste active s’il est encore référencé ailleurs/u),
     })));
     expect(await screen.findByText(
       "« Comptoir Bêta » a été archivé et retiré de la liste active : il est encore référencé ailleurs, rien n’a été supprimé.",
@@ -87,10 +87,10 @@ describe("supplier deletion", () => {
 
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: "Archiver « Comptoir Bêta » ?",
-      description: "Ce fournisseur est utilisé dans 2 bons de commande. Il sera archivé et retiré de la liste active ; ses bons de commande sont conservés.",
+      description: "Ce fournisseur est cité dans 2 bons de commande que vous pouvez consulter. Il sera archivé et retiré de la liste active ; ses bons de commande sont conservés.",
       confirmLabel: "Archiver",
     })));
-    expect(await screen.findByText(/« Comptoir Bêta » a été archivé et retiré de la liste active/)).toBeInTheDocument();
+    expect(await screen.findByText("« Comptoir Bêta » a été archivé et retiré de la liste active.")).toBeInTheDocument();
   });
 
   it("sends nothing when the question is declined", async () => {

@@ -231,6 +231,7 @@ export default function SuppliersPage() {
         `/api/suppliers?view=usage&id=${encodeURIComponent(supplier.id)}`
       );
 
+      const asked = usage.linked_orders_count > 0 ? "archive" : "delete";
       const confirmed = await confirm(supplierDeletionPrompt(supplier.name, usage.linked_orders_count));
       if (!confirmed) return;
 
@@ -239,7 +240,7 @@ export default function SuppliersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete", id: supplier.id }),
       });
-      setPageNotice(supplierDeletionOutcome(supplier.name, result.mode));
+      setPageNotice(supplierDeletionOutcome(supplier.name, result.mode, asked));
       await mutate();
     } catch (error) {
       setPageError(

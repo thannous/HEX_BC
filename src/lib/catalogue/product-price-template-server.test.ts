@@ -16,6 +16,7 @@ vi.mock("@/lib/catalogue/supply-types-server", () => ({
 import { importProductPriceTemplate } from "@/lib/catalogue/product-price-template-server";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { unauthorized } from "@/lib/http/api-error";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 // The active company of the member, and another company they also belong to.
@@ -451,9 +452,10 @@ describe("product price template server", () => {
       const upsert = vi.fn().mockResolvedValue({ error: null });
       const insert = vi.fn().mockResolvedValue({ error: null });
       const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+      // The other company's homonym first: a read without the company filter would keep it (first row wins).
       const products = [
-        { id: PRODUCT_ID, tenant_id: TENANT_ID, reference: "TUB-I4L-SOUDE-15", unit: "ml" },
         { id: OTHER_PRODUCT_ID, tenant_id: OTHER_TENANT_ID, reference: "tub-i4l-soude-15", unit: "ml" },
+        { id: PRODUCT_ID, tenant_id: TENANT_ID, reference: "TUB-I4L-SOUDE-15", unit: "ml" },
       ];
       const client = {
         from: vi.fn((table: string) => {
@@ -469,8 +471,8 @@ describe("product price template server", () => {
 
     it("matches the article and the supplier of the active company only, and writes them in it", async () => {
       const { upsert, insert, rpc } = twoCompanies([
-        { id: SUPPLIER_ID, tenant_id: TENANT_ID, name: "Arcus", is_active: true },
         { id: OTHER_SUPPLIER_ID, tenant_id: OTHER_TENANT_ID, name: "ARCUS", is_active: true },
+        { id: SUPPLIER_ID, tenant_id: TENANT_ID, name: "Arcus", is_active: true },
       ]);
 
       const result = await importProductPriceTemplate({
@@ -506,6 +508,16 @@ describe("product price template server", () => {
       expect(upsert).not.toHaveBeenCalled();
       expect(insert).not.toHaveBeenCalled();
       expect(rpc).not.toHaveBeenCalled();
+    });
+  });
+
+  it("asks for a session in French when there is none", async () => {
+    vi.mocked(getAuthenticatedTenantContext).mockRejectedValue(unauthorized());
+
+    await expect(importProductPriceTemplate({ products: [productRow], prices: [] })).rejects.toMatchObject({
+      status: 401,
+      code: "UNAUTHORIZED",
+      message: "Authentification requise.",
     });
   });
 
