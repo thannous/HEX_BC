@@ -86,6 +86,20 @@ describe("a snapshot read that a write crossed", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it("is read again on the conflict the check itself answers", async () => {
+    // The stored version is at revision 2: the first read took revision 1 before a write, the second takes revision 2.
+    const { supabase } = fixture({ size: 1 }).input;
+    let revision = 1;
+    const read = vi.fn(async () => {
+      const version = { id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
+        updated_at: "2026-10-20T00:00:00Z", content_revision: revision++ };
+      await assertEstimateVersionUnchanged({ supabase, version: version as never });
+      return version.content_revision;
+    });
+    await expect(readUnchangedEstimateVersion(read)).resolves.toBe(2);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("answers the conflict once three reads in a row were crossed", async () => {
     const read = vi.fn<() => Promise<string>>().mockRejectedValue(crossed());
     await expect(readUnchangedEstimateVersion(read)).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });

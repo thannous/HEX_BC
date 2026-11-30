@@ -24,9 +24,10 @@ vi.mock("@/lib/estimates/version-zero-drafts", () => ({
 }));
 
 import { isFeatureEnabled } from "@/lib/feature-flags";
-import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
+import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
+import { conflict, internalError } from "@/lib/http/api-response";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ENGINE_1_VERSION,
@@ -126,5 +127,31 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "sent");
     expect(details.labor_roles).toEqual([TODAY_LABOR_ROLE]);
     expect(details.is_labor_split_enabled).toBe(true);
+  });
+});
+
+// A version of more than one page of items (500): a write that adds or removes a line between two pages fails the
+// item read itself, before the check that ends the whole read.
+describe("getEstimateVersionDetails when a write crosses the pages of its items", () => {
+  const incoherent = internalError("Impossible de vérifier la lecture complète des lignes.");
+  const readCrossed = async () => {
+    const { supabase } = createSupabase(SENT_ENGINE_2_VERSION, "draft");
+    vi.mocked(isFeatureEnabled).mockResolvedValue(true);
+    vi.mocked(readAllEstimateItems).mockRejectedValue(incoherent);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase: supabase as never, userId: SENT_ESTIMATE_IDS.user,
+      tenantId: SENT_ESTIMATE_IDS.tenant, tenantRole: "engineer" });
+    return getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeEditorTaxRates: true });
+  };
+  beforeEach(() => vi.clearAllMocks());
+
+  it("answers that the version changed, which its reader meets by reading again", async () => {
+    vi.mocked(assertEstimateVersionUnchanged).mockRejectedValue(conflict("Version modifiée ailleurs.", undefined, "VERSION_CONFLICT"));
+    await expect(readCrossed()).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+  });
+
+  it("keeps the failure of a read that no write explains", async () => {
+    vi.mocked(assertEstimateVersionUnchanged).mockResolvedValue(undefined);
+    await expect(readCrossed()).rejects.toBe(incoherent);
+    expect(assertEstimateVersionUnchanged).toHaveBeenCalledTimes(1);
   });
 });
