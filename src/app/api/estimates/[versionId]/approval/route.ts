@@ -8,9 +8,9 @@ export async function GET(
   { params }: { params: Promise<{ versionId: string }> }
 ) {
   try {
-    // This read stores the evaluated approval summary: ask Auth, even for a GET.
-    await confirmSessionWithAuth();
     const versionId = await uuidRouteParam(params, "versionId");
+    // This read stores the evaluated approval summary through the service role: ask Auth, even for a GET.
+    await confirmSessionWithAuth();
     const summary = await getEstimateApprovalSummary(versionId);
     return ok(summary);
   } catch (error) {

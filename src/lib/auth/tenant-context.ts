@@ -153,22 +153,33 @@ export function getAuthenticatedTenantContext() {
   return scopedSupabaseReadClient() ? loadAuthenticatedTenantContext("reuse-on-read") : readRequestTenantContext("reuse-on-read");
 }
 
-/**
- * Same boundary, but Auth is asked on this call even in a GET request. Required
- * where a GET changes membership, roles, collaborators, keys, credentials or
- * money; any other method already asks Auth.
+/*
+ * Any method other than GET and HEAD always asks Auth. Rule for a GET route handler
+ * that writes (a page keeps the reused check):
+ * - it asks Auth, with one of the two helpers below, when the write changes
+ *   membership, roles, collaborators, keys, credentials or money, goes through the
+ *   service role (past RLS) or queues work;
+ * - it keeps the reused check when its only write is a status recomputed under RLS
+ *   from rows the caller can read, such as the version-zero draft status refreshed
+ *   by the estimate, changelog, export and version-zero reads: the caller's access
+ *   token, which PostgREST accepts until it expires, already allows that write.
  */
+
+/** The tenant boundary, with Auth asked on this call even in a GET request. */
 export function getFreshAuthenticatedTenantContext() {
   return loadAuthenticatedTenantContext("fresh");
 }
 
 /**
- * Asks Auth now about this request's session, whatever its method; later checks in
- * the same request reuse this answer. For a GET route handler that writes through
- * helpers which load the tenant context themselves.
+ * Asks Auth now about this request's session, whatever its method, and throws 401
+ * when Auth refuses it, so the caller cannot go on. Later checks in the same request
+ * reuse this answer. For a GET route handler that writes through helpers which load
+ * the tenant context themselves.
  */
-export async function confirmSessionWithAuth() {
-  await loadAuthenticatedUser(undefined, "fresh");
+export async function confirmSessionWithAuth(): Promise<User> {
+  const { user, error } = await loadAuthenticatedUser(undefined, "fresh");
+  if (error || !user) throw unauthorized();
+  return user;
 }
 
 export { getAuthenticatedTenantContext as getAuthenticatedContext };

@@ -12,9 +12,10 @@ type Context = { params: Promise<{ projectId: string }> };
 async function projectId(context: Context) { return z.string().uuid().parse((await context.params).projectId); }
 export async function GET(_request: Request, context: Context) {
   try {
+    const id = await projectId(context);
     // This read re-queues interrupted Drive lots: ask Auth, even for a GET.
     await confirmSessionWithAuth();
-    return withPrivateNoStore(ok(await driveState(await projectId(context))));
+    return withPrivateNoStore(ok(await driveState(id)));
   }
   catch (error) { return withPrivateNoStore(toErrorResponse(error)); }
 }

@@ -1,4 +1,3 @@
-import { confirmSessionWithAuth } from "@/lib/auth/tenant-context";
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
 import { parseEstimateDraftGenerationBody } from "@/lib/estimates/draft-ai-generation";
 import { generateVersionZeroDraftSchema } from "@/lib/estimates/schemas";
@@ -16,8 +15,6 @@ export async function GET(
   { params }: { params: Promise<{ versionId: string }> }
 ) {
   try {
-    // This read stores the refreshed status of the active draft: ask Auth, even for a GET.
-    await confirmSessionWithAuth();
     const versionId = await uuidRouteParam(params, "versionId");
     const data = await fetchVersionZeroDraftSummary({ versionId });
     return ok(data);

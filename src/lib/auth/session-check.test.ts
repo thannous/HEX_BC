@@ -27,11 +27,10 @@ import { POST as postTabularPdfReviewFile } from "@/app/api/imports/tabular-pdf/
 import { config as proxyConfig } from "@/proxy";
 import { GET as getDriveIntake } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
 import { GET as getApproval } from "@/app/api/estimates/[versionId]/approval/route";
-import { GET as getVersionZeroReview } from "@/app/api/estimates/[versionId]/version-zero-drafts/[draftId]/route";
-import { GET as getVersionZeroSummary } from "@/app/api/estimates/[versionId]/version-zero-drafts/route";
 
 import { sessionCheckMemory } from "./session-check";
 import {
+  confirmSessionWithAuth,
   getAuthenticatedTenantContext,
   getFreshAuthenticatedTenantContext,
   readAuthenticatedUser,
@@ -365,6 +364,18 @@ describe("session check with Auth", () => {
     expect(auth.userCalls).toBe(6);
   });
 
+  it("stops the caller of confirmSessionWithAuth when Auth refuses, even with a remembered answer", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect((await confirmSessionWithAuth()).id).toBe(USER_A);
+
+    auth.rejecting = "revoked";
+    at(1);
+    visit(accessToken);
+    await expect(confirmSessionWithAuth()).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+    expect(auth.userCalls).toBe(2);
+  });
+
   it("asks Auth on every request for a symmetric token, once per request", async () => {
     const accessToken = await token(USER_A, crypto.randomUUID(), { symmetric: true });
     for (const second of [0, 1, 2]) {
@@ -457,8 +468,6 @@ describe("session check with Auth", () => {
   const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
   it.each([
     ["estimate approval", () => getApproval(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID }))],
-    ["version-zero summary", () => getVersionZeroSummary(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID }))],
-    ["version-zero review", () => getVersionZeroReview(new Request("https://app.example.invalid"), params({ versionId: VERSION_ID, draftId: VERSION_ID }))],
     ["affaire Google Drive", () => getDriveIntake(new Request("https://app.example.invalid"), params({ projectId: VERSION_ID }))],
   ])("asks Auth on the %s GET, which writes, even with a remembered answer", async (_route, call) => {
     const accessToken = await token(USER_A, crypto.randomUUID());
