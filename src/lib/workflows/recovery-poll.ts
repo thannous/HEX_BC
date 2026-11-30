@@ -5,7 +5,10 @@ const MAX_RECOVERY_DELAY_MS = 120_000;
 // A loop whose gate says nothing is due still runs this often: a gate that missed a case costs minutes, never a stuck job.
 const SAFETY_PASS_MS = 600_000;
 
-/** Whether a loop's pass could find work now, and who wakes the loop when it could (local-host-pulse.ts). */
+/**
+ * Whether a loop's pass could find work now, and who wakes the loop when it could (local-host-pulse.ts). A gate wakes
+ * only from an answer of the database, never from a failure.
+ */
 export type RecoveryGate = { due(): boolean; onDue(wake: () => void): void };
 
 export function startRecoveryPoll({
@@ -61,9 +64,11 @@ export function startRecoveryPoll({
     schedule(nextDelayMs);
   }
 
-  // Work seen by the gate while the loop sleeps runs now, unless a pass is running or the loop backs off a failure.
+  // Work seen by the gate while the loop sleeps runs now, unless a pass is running. The gate has just heard from the
+  // database, so an earlier failure's backoff ends here; a database that fails also fails the gate, which then wakes no one.
   gate?.onDue(() => {
-    if (running || failureDelayMs > intervalMs || !timer) return;
+    if (running || !timer) return;
+    failureDelayMs = intervalMs;
     clearTimeout(timer);
     schedule(0);
   });

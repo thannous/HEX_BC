@@ -15,13 +15,13 @@ vi.mock("@/lib/takeoff/async-worker", () => ({ processTakeoffJobAttempt: vi.fn()
 
 type Flags = { takeoff: boolean; launch: boolean; intake: boolean };
 type Call = { at: number; name: string; args: Record<string, unknown>; ok: boolean };
-type Answer = (name: string, args: Record<string, unknown>) => Response;
+type Answer = (name: string, args: Record<string, unknown>) => Response | Promise<Response>;
 
 const MISSING = () => Response.json({ code: "PGRST202", message: "Could not find the function", details: null, hint: null },
   { status: 404 });
 
 /** A database with no work for this Mac, whose pulse answers `flags` (read at each call), or `pulse` when given. */
-function database(flags: Flags, pulse?: () => Response | undefined): Answer {
+function database(flags: Flags, pulse?: () => Response | Promise<Response> | undefined): Answer {
   return (name) => {
     if (name === "local_takeoff_host_pulse") {
       return pulse?.() ?? Response.json([{ takeoff_due: flags.takeoff, launch_due: flags.launch, intake_due: flags.intake }]);
@@ -45,8 +45,10 @@ async function boot(answer: Answer) {
       const url = new URL(String(input));
       const name = url.pathname.split("/").at(-1)!;
       const args = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : Object.fromEntries(url.searchParams);
-      const response = answer(name, args);
-      calls.push({ at: Date.now() - startedAt, name, args, ok: response.ok });
+      const call: Call = { at: Date.now() - startedAt, name, args, ok: false };
+      calls.push(call);
+      const response = await answer(name, args);
+      call.ok = response.ok;
       return response;
     } },
   });
@@ -170,4 +172,27 @@ it("leaves a process whose workers are blocked with the launch consumer alone, a
   await advanceTo(10 * MINUTE);
   // As before the pulse: the consumer at its own cadence (first pass at 15 s, then every minute), nothing else.
   expect(backend.counts(0, 10 * MINUTE)).toEqual({ claim_takeoff_launch_evaluations: 20 });
+});
+
+it("falls back to each loop's cadence while the pulse hangs, keeps pulsing and signing", async () => {
+  let hanging = false;
+  // A database that stops answering the pulse (an unanswered call, deaf to its abort) and answers everything else.
+  const backend = await boot(database({ takeoff: false, launch: false, intake: false },
+    () => hanging ? new Promise<Response>(() => {}) : undefined));
+  await advanceTo(3 * MINUTE + 1);
+  hanging = true;
+  await advanceTo(13 * MINUTE);
+  const hungAt = 3.5 * MINUTE;
+  // The pulse at 3 min 30 s hangs; 15 s later the loops are back at their own cadence (the takeoff loop's next tick).
+  const fallback = backend.calls.find((call) => call.name === "recover_takeoff_payment_jobs" && call.at > hungAt);
+  expect(fallback!.at - hungAt).toBeLessThanOrEqual(30_000);
+  expect(backend.counts(4 * MINUTE, 13 * MINUTE).recover_takeoff_payment_jobs).toBe(36);
+  // Later pulses still leave, backing off (60 s, then 120 s).
+  expect(backend.calls.filter((call) => call.name === "local_takeoff_host_pulse" && call.at > hungAt).map((call) => call.at))
+    .toEqual([4.75 * MINUTE, 7 * MINUTE, 9.25 * MINUTE, 11.5 * MINUTE].map((at) => at));
+  // The sign of life goes on through the fallback, under this Mac's own id.
+  const signals = backend.calls.filter((call) => call.ok
+    && (call.name === "local_takeoff_host_pulse" || call.name === "record_local_takeoff_host_activity")).map((call) => call.at);
+  expect(signals.at(-1)).toBeGreaterThan(12 * MINUTE);
+  expect(Math.max(...signals.slice(1).map((at, index) => at - signals[index]))).toBeLessThanOrEqual(MINUTE);
 });
