@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS,
   DRAFT_LOCK_HEARTBEAT_INTERVAL_MS,
+  DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS,
+  DRAFT_LOCK_HEARTBEAT_STALL_MS,
   useDraftLock,
 } from "@/hooks/useDraftLock";
 import type { EstimateDraftLock } from "@/lib/estimates/client-locks";
@@ -77,9 +79,85 @@ async function flushAsyncWork() {
   });
 }
 
+/** Lease of a draft lock on the server (locks.ts). */
+const LEASE_MS = 120 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+let documentVisibility: DocumentVisibilityState = "visible";
+
+function setDocumentVisibility(state: DocumentVisibilityState) {
+  documentVisibility = state;
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+async function advanceVirtualTime(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+/** Records the virtual time of each call, answering after `answerAfterMs` of virtual time. */
+function recordCalls<T>(
+  mock: ReturnType<typeof vi.fn>,
+  answer: (callIndex: number) => T | Promise<T>,
+  answerAfterMs: (callIndex: number) => number = () => 0
+) {
+  const startedAt: number[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  mock.mockImplementation(() => {
+    const callIndex = startedAt.length;
+    startedAt.push(Date.now());
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const delay = answerAfterMs(callIndex);
+    const settle = () => {
+      inFlight -= 1;
+      return answer(callIndex);
+    };
+    if (delay === Infinity) return new Promise<T>(() => undefined);
+    if (delay === 0) return Promise.resolve().then(settle);
+    return new Promise<T>((resolve, reject) => {
+      setTimeout(() => {
+        Promise.resolve().then(settle).then(resolve, reject);
+      }, delay);
+    });
+  });
+  return {
+    startedAt,
+    get maxInFlight() {
+      return maxInFlight;
+    },
+  };
+}
+
+/** Browser timer throttling of a hidden page: every timer fires on the next whole minute. */
+function throttleTimersToOneMinute() {
+  const fakeSetTimeout = window.setTimeout.bind(window);
+  vi.spyOn(window, "setTimeout").mockImplementation(((
+    handler: TimerHandler,
+    delay = 0,
+    ...args: unknown[]
+  ) => {
+    const now = Date.now();
+    const dueAt = Math.ceil((now + Math.max(delay, 1)) / MINUTE_MS) * MINUTE_MS;
+    return fakeSetTimeout(handler, dueAt - now, ...args);
+  }) as typeof window.setTimeout);
+}
+
+function gapsBetween(times: number[], from: number) {
+  const points = [from, ...times];
+  return times.map((time, index) => time - points[index]);
+}
+
 describe("useDraftLock", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    documentVisibility = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => documentVisibility,
+    });
     mocks.isEstimateApiError.mockImplementation(
       (error: unknown) =>
         typeof error === "object" &&
@@ -103,6 +181,7 @@ describe("useDraftLock", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -611,5 +690,159 @@ describe("useDraftLock", () => {
     expect(mocks.acquireDraftLock).not.toHaveBeenCalled();
     expect(result.current.isForcingUnlock).toBe(false);
     expect(result.current.isOwnedByCurrentUser).toBe(true);
+  });
+
+  describe("request cadence", () => {
+    const ownLock = () => ({ renewed: true, lock: createLock() });
+    const otherHolder = () => ({
+      acquired: false,
+      lock: createLock({
+        userId: "user-other",
+        holderName: "Bob Dupont",
+        isOwnedByCurrentUser: false,
+        isOwnedByCurrentSession: false,
+      }),
+    });
+
+    async function renderDraftLock() {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      const hook = renderHook(() =>
+        useDraftLock({ versionId: "version-1", currentUserId: "user-1" })
+      );
+      await flushAsyncWork();
+      return hook;
+    }
+
+    it("renews a visible owner's lease 15 times in ten minutes, once every 40 s", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, ownLock);
+      const { result } = await renderDraftLock();
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+
+      await advanceVirtualTime(10 * MINUTE_MS);
+
+      expect(renewals.startedAt).toHaveLength(15);
+      expect(new Set(gapsBetween(renewals.startedAt, 0))).toEqual(new Set([40 * 1000]));
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+    });
+
+    it("keeps renewing a hidden owner's lease when the browser fires its timers once a minute", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, ownLock);
+      const { result } = await renderDraftLock();
+      setDocumentVisibility("hidden");
+      throttleTimersToOneMinute();
+
+      await advanceVirtualTime(10 * MINUTE_MS);
+
+      expect(renewals.startedAt.length).toBeGreaterThanOrEqual(9);
+      expect(Math.max(...gapsBetween(renewals.startedAt, 0))).toBeLessThan(LEASE_MS);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+    });
+
+    it("retries a failed heartbeat 10 s later and keeps the lock", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, (callIndex) => {
+        if (callIndex === 0) throw createApiError("Service indisponible.", 503);
+        return ownLock();
+      });
+      const { result } = await renderDraftLock();
+
+      await advanceVirtualTime(40 * 1000);
+      expect(result.current.error).toBe("Service indisponible.");
+      await advanceVirtualTime(60 * 1000);
+
+      expect(renewals.startedAt).toEqual([40 * 1000, 50 * 1000, 90 * 1000]);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+      expect(result.current.error).toBeNull();
+    });
+
+    it("sends no heartbeat while a slow one is pending and schedules the next from its answer", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, ownLock, (callIndex) =>
+        callIndex === 0 ? 20 * 1000 : 0
+      );
+      const { result } = await renderDraftLock();
+
+      await advanceVirtualTime(50 * 1000);
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await advanceVirtualTime(100 * 1000);
+
+      expect(renewals.startedAt).toEqual([40 * 1000, 100 * 1000, 140 * 1000]);
+      expect(renewals.maxInFlight).toBe(1);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+    });
+
+    it("sends the next heartbeat when one is still unanswered after 30 s", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, ownLock, (callIndex) =>
+        callIndex === 0 ? Infinity : 0
+      );
+      await renderDraftLock();
+
+      await advanceVirtualTime(2 * MINUTE_MS);
+
+      expect(renewals.startedAt).toEqual([
+        40 * 1000,
+        40 * 1000 + DRAFT_LOCK_HEARTBEAT_STALL_MS + DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS,
+        120 * 1000,
+      ]);
+      expect(renewals.startedAt[1]).toBeLessThan(LEASE_MS);
+    });
+
+    it("asks a visible page waiting for another holder four times a minute", async () => {
+      const attempts = recordCalls(mocks.acquireDraftLock, otherHolder);
+      const { result } = await renderDraftLock();
+      expect(result.current.isLockedByOther).toBe(true);
+
+      await advanceVirtualTime(10 * MINUTE_MS);
+
+      expect(attempts.startedAt).toHaveLength(1 + 40);
+      expect(new Set(gapsBetween(attempts.startedAt.slice(1), 0))).toEqual(new Set([15 * 1000]));
+    });
+
+    it("sends nothing from a hidden waiting page and asks once as it becomes visible", async () => {
+      const attempts = recordCalls(mocks.acquireDraftLock, otherHolder, (callIndex) =>
+        callIndex === 0 ? 0 : 2 * 1000
+      );
+      await renderDraftLock();
+      await advanceVirtualTime(5 * 1000);
+      setDocumentVisibility("hidden");
+      await advanceVirtualTime(10 * MINUTE_MS);
+      expect(attempts.startedAt).toEqual([0]);
+
+      const firstVisibleAt = Date.now();
+      await act(async () => {
+        setDocumentVisibility("visible");
+      });
+      await advanceVirtualTime(1000);
+      // Hidden again while that attempt is pending: its answer schedules nothing.
+      setDocumentVisibility("hidden");
+      await advanceVirtualTime(10 * MINUTE_MS);
+      expect(attempts.startedAt).toEqual([0, firstVisibleAt]);
+
+      const secondVisibleAt = Date.now();
+      await act(async () => {
+        setDocumentVisibility("visible");
+      });
+      expect(attempts.startedAt).toEqual([0, firstVisibleAt, secondVisibleAt]);
+    });
+
+    it("takes the lock within 15 s of its release by the holder", async () => {
+      // The holder releases just after refusing the first retry: the longest wait there is.
+      let releasedAt = Infinity;
+      recordCalls(mocks.acquireDraftLock, (callIndex) => {
+        if (Date.now() >= releasedAt) return { acquired: true, lock: createLock() };
+        if (callIndex === 1) releasedAt = Date.now() + 1;
+        return otherHolder();
+      });
+      const { result } = await renderDraftLock();
+      while (releasedAt === Infinity && Date.now() < 10 * MINUTE_MS) {
+        await advanceVirtualTime(1000);
+      }
+
+      await advanceVirtualTime(releasedAt + 15 * 1000 - Date.now());
+
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+      expect(result.current.isLockedByOther).toBe(false);
+    });
   });
 });
