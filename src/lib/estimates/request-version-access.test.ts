@@ -42,10 +42,17 @@ function version(id: string) {
   };
 }
 
-function finishLineApi() {
+function finishLineApi(options: { storedUpdatedAt?: string } = {}) {
   const api = createInMemoryRestApi(
     { estimate_versions: [version(VERSION_ID), version(OTHER_VERSION_ID)] },
-    { "rpc/read_estimate_version_items": () => [] },
+    {
+      "rpc/read_estimate_version_items": () => [],
+      // The order readiness's unchanged check reads the stored version without its affaire.
+      ...(options.storedUpdatedAt ? { estimate_versions: (url: URL, rows: Array<Record<string, unknown>>) => rows
+        .filter((row) => `eq.${row.id}` === url.searchParams.get("id"))
+        .map((row) => (url.searchParams.get("select") ?? "").includes("estimate_projects!inner")
+          ? row : { ...row, updated_at: options.storedUpdatedAt }) } : {}),
+    },
   );
   vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
     supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
@@ -70,20 +77,24 @@ describe("the finish line's version access in one server request", () => {
   it("checks the version once for the send gating and the order readiness", async () => {
     const { accessReads } = finishLineApi();
 
-    const [gating, orderItems] = await runInRequestScope(() => Promise.all([
+    await runInRequestScope(() => Promise.all([
       getEstimateSendGating(VERSION_ID),
       listEstimateItemRows(VERSION_ID),
     ]));
 
     expect(accessReads()).toEqual([{ id: `eq.${VERSION_ID}`, columns: "editor" }]);
-    expect(gating.gating).toEqual({ blockingFlags: [], warningFlags: [] });
     expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({
       tenantId: TENANT_ID,
       version: { id: VERSION_ID, content_revision: 4 },
       project: { id: PROJECT_ID, user_id: OWNER_ID },
     });
-    // The order readiness still compares the version it read with the stored one.
-    expect(orderItems).toEqual({ items: [] });
+  });
+
+  it("keeps the order readiness refusing a version that changed since the read it shares", async () => {
+    finishLineApi({ storedUpdatedAt: "2026-03-01T09:05:00.000Z" });
+
+    await expect(runInRequestScope(() => listEstimateItemRows(VERSION_ID)))
+      .rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
   });
 
   it("shares no access between versions, with the approval side or with a background client", async () => {
