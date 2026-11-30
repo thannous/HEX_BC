@@ -75,6 +75,10 @@ export async function prepareSessionTools(
   const help = tool("aide_mergeone", "Consultation de l’aide MergeOne", "Lis les parcours d'aide disponibles dans l'application.",
     searchInput, async ({ recherche }) => {
       const topics = helpTopics(member);
+      if (screenContext.kind === "home") topics.unshift({
+        href: "/dashboard", label: ASSISTANT_CONTEXT_LABELS.home,
+        description: "Retrouvez vos affaires récentes. Cliquez sur le nom d’une affaire pour l’ouvrir ou utilisez les accès rapides pour rejoindre un espace de travail.",
+      });
       const normalize = (value: string) => value.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{Diacritic}/gu, "");
       const filtered = recherche ? topics.filter((topic) => normalize(topic.label + " " + topic.description).includes(normalize(recherche))) : topics;
       filtered.slice(0, 12).forEach(({ href, label }) => addSource({ href, label }));

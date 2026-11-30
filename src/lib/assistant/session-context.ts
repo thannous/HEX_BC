@@ -8,7 +8,7 @@ export const ASSISTANT_HISTORY_LIMIT = 8;
 export const ASSISTANT_HISTORY_MESSAGE_LIMIT = 2_000;
 
 export const assistantSessionContextSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["help", "affaires", "estimates", "catalogue", "workbook", "prices", "suppliers", "approvals"]) }).strict(),
+  z.object({ kind: z.enum(["help", "home", "affaires", "estimates", "catalogue", "workbook", "prices", "suppliers", "approvals"]) }).strict(),
   z.object({ kind: z.literal("orders"), orderId: z.string().uuid().optional() }).strict(),
   z.object({ kind: z.literal("project"), projectId: z.string().uuid(), screen: assistantScreenSchema }).strict(),
   z.object({ kind: z.literal("estimate"), versionId: z.string().uuid() }).strict(),
@@ -20,12 +20,13 @@ export type AssistantSourceLink = { href: string; label: string };
 export type WorkbookSnapshot = Readonly<{ rows: CostingWorkbookRows; originalRows: CostingWorkbookRows }>;
 
 export const ASSISTANT_CONTEXT_LABELS: Record<AssistantSessionContext["kind"], string> = {
-  help: "Aide générale", affaires: "Affaires", estimates: "Devis", catalogue: "Catalogue",
+  help: "Aide générale", home: "Accueil", affaires: "Affaires", estimates: "Devis", catalogue: "Catalogue",
   workbook: "Import du classeur", prices: "Tarifs", suppliers: "Fournisseurs", approvals: "Validation",
   orders: "Commandes", project: "Affaire", estimate: "Devis", materials: "Demandes de matériel",
 };
 
 export function assistantContextForPath(pathname: string): AssistantSessionContext {
+  if (pathname === "/dashboard" || pathname === "/dashboard/") return { kind: "home" };
   const [, , section, id, subsection, item] = pathname.split("/");
   const context = (() => {
     switch (section) {
