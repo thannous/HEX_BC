@@ -1,3 +1,4 @@
+import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { readAllRows, readAllRowsInChunks, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
@@ -1047,7 +1048,7 @@ export async function fetchDirectionDashboardPageData(
 
   const fixedDiscountByVersionId = new Map<string, FixedDiscountSignal>();
   const marginByVersionId = new Map<string, number | null>();
-  const versionFinancialsPromise = (async () => {
+  const versionFinancialsPromise = startConcurrentRead((async () => {
     for (let offset = 0; offset < versions.length; offset += 4) {
       await Promise.all(versions.slice(offset, offset + 4).map(async (version) => {
         const [fixedDiscount, marginBp] = await Promise.all([
@@ -1058,7 +1059,7 @@ export async function fetchDirectionDashboardPageData(
         marginByVersionId.set(version.id, marginBp);
       }));
     }
-  })();
+  })());
 
   const [
     { cyclesByVersionId, reviewerStateByCycleId },

@@ -487,10 +487,10 @@ describe("executeEstimateBatch", () => {
       .toEqual({ [ITEM_ID]: [1000, 1000], [POSE_ID]: [1030, 1030], [sent.p_created_ids[0].id]: [500, 1000] });
   });
 
-  it("bulk-verifies FK references in one query per table and skips redundant estimate_versions re-reads", async () => {
-    const PROD_1 = "10000000-0000-4000-8000-000000000001";
-    const PROD_2 = "10000000-0000-4000-8000-000000000002";
-    const PROD_3 = "10000000-0000-4000-8000-000000000003";
+  it("bulk-verifies FK references in one query per table, accepts uppercase UUIDs, and skips redundant estimate_versions re-reads", async () => {
+    const PROD_1 = "10000000-0000-4000-8000-0000000000ab";
+    const PROD_2 = "10000000-0000-4000-8000-0000000000cd";
+    const PROD_3 = "10000000-0000-4000-8000-0000000000ef";
     const PROD_MISSING = "10000000-0000-4000-8000-000000000099";
     db.rows.products = [
       { id: PROD_1, tenant_id: TENANT_ID },
@@ -498,9 +498,9 @@ describe("executeEstimateBatch", () => {
       { id: PROD_3, tenant_id: TENANT_ID },
     ];
     const validOps: BatchOperationInput[] = [
-      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L1", product_id: PROD_1 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L1", product_id: PROD_1.toUpperCase() } },
       { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L2", product_id: PROD_2 } },
-      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L3", product_id: PROD_3 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L3", product_id: PROD_3.toUpperCase() } },
     ];
     const preview = await executeEstimateBatch(VERSION_ID, validOps, { ...OPTIONS, dryRun: true });
     expect(preview.results.every((entry) => entry.status === "ok")).toBe(true);

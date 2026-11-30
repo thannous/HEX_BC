@@ -1,5 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const requestScopeState = vi.hoisted(() => ({
+  store: null as Map<unknown, unknown> | null,
+}));
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    cache: <T extends (...args: never[]) => unknown>(fn: T): T =>
+      ((...args: Parameters<T>) => {
+        if (!requestScopeState.store) return fn(...args);
+        if (requestScopeState.store.has(fn)) {
+          return requestScopeState.store.get(fn);
+        }
+        const value = fn(...args);
+        requestScopeState.store.set(fn, value);
+        return value;
+      }) as T,
+  };
+});
+
+async function withRequestScope<T>(run: () => Promise<T>): Promise<T> {
+  const previous = requestScopeState.store;
+  requestScopeState.store = new Map();
+  try {
+    return await run();
+  } finally {
+    requestScopeState.store = previous;
+  }
+}
+
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(),
 }));
@@ -158,26 +189,47 @@ describe("request-scoped tenant feature flag batching", () => {
     vi.clearAllMocks();
   });
 
-  it("batches multiple flag reads per client and tenant into one query without cross-tenant leakage", async () => {
+  it("batches multiple flag reads per client and tenant into one query within a request without cross-tenant leakage", async () => {
     const { supabase, flagReadsByTenant } = createTableBackedSupabase([
       { tenant_id: TENANT_ID, flag_key: "EST_031_LABOR_SPLIT", enabled: true, value: null },
       { tenant_id: TENANT_ID, flag_key: "STALE_PRICE_DAYS", enabled: true, value: "45" },
       { tenant_id: OTHER_TENANT_ID, flag_key: "EST_031_LABOR_SPLIT", enabled: false, value: null },
     ]);
 
-    const [splitA, staleA, enabledA, splitB] = await Promise.all([
-      isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never }),
-      getStalePriceDaysForTenant(TENANT_ID, { supabase: supabase as never }),
-      readFeatureEnabled(TENANT_ID, "TAKEOFF_MODULE_ENABLED", { supabase: supabase as never }),
-      isFeatureEnabled(OTHER_TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never }),
-    ]);
+    await withRequestScope(async () => {
+      const [splitA, staleA, enabledA, splitB] = await Promise.all([
+        isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never }),
+        getStalePriceDaysForTenant(TENANT_ID, { supabase: supabase as never }),
+        readFeatureEnabled(TENANT_ID, "TAKEOFF_MODULE_ENABLED", { supabase: supabase as never }),
+        isFeatureEnabled(OTHER_TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never }),
+      ]);
 
-    expect(splitA).toBe(true);
-    expect(staleA).toBe(45);
-    expect(enabledA).toEqual({ enabled: false, failed: false });
-    expect(splitB).toBe(false);
+      expect(splitA).toBe(true);
+      expect(staleA).toBe(45);
+      expect(enabledA).toEqual({ enabled: false, failed: false });
+      expect(splitB).toBe(false);
+    });
     expect(flagReadsByTenant.filter((id) => id === TENANT_ID)).toHaveLength(1);
     expect(flagReadsByTenant.filter((id) => id === OTHER_TENANT_ID)).toHaveLength(1);
+  });
+
+  it("never pins flags across separate requests even when sharing a singleton service-role client", async () => {
+    const { supabase, rows, flagReadsByTenant } = createTableBackedSupabase([
+      { tenant_id: TENANT_ID, flag_key: "EST_031_LABOR_SPLIT", enabled: false, value: null },
+    ]);
+
+    await withRequestScope(async () => {
+      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
+      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
+    });
+
+    // Admin toggles the flag via another client before the next server request.
+    rows[0].enabled = true;
+
+    await withRequestScope(async () => {
+      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(true);
+    });
+    expect(flagReadsByTenant).toHaveLength(2);
   });
 
   it("invalidates the cached snapshot after toggleFeatureFlagForTenant and bypasses cache under scopedSupabaseReadClient", async () => {
@@ -185,22 +237,26 @@ describe("request-scoped tenant feature flag batching", () => {
       { tenant_id: TENANT_ID, flag_key: "EST_031_LABOR_SPLIT", enabled: false, value: null },
     ]);
 
-    expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
-    await toggleFeatureFlagForTenant({
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      key: "EST_031_LABOR_SPLIT",
-      enabled: true,
-      supabase: supabase as never,
+    await withRequestScope(async () => {
+      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
+      await toggleFeatureFlagForTenant({
+        tenantId: TENANT_ID,
+        userId: USER_ID,
+        key: "EST_031_LABOR_SPLIT",
+        enabled: true,
+        supabase: supabase as never,
+      });
+      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(true);
     });
-    expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(true);
     expect(flagReadsByTenant).toHaveLength(2);
 
-    await withSupabaseReadClient(supabase as never, async () => {
-      rows[0].enabled = false;
-      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
-      rows[0].enabled = true;
-      expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(true);
+    await withRequestScope(async () => {
+      await withSupabaseReadClient(supabase as never, async () => {
+        rows[0].enabled = false;
+        expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(false);
+        rows[0].enabled = true;
+        expect(await isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: supabase as never })).toBe(true);
+      });
     });
     expect(flagReadsByTenant).toHaveLength(4);
   });

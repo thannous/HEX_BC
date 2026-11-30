@@ -176,7 +176,9 @@ export async function prepareEstimateBatch(input: {
 
   function collectRefIdsFromRecord(record: Partial<Item>, pending: Record<RefTable, Set<string>>) {
     const add = (table: RefTable, value: unknown) => {
-      if (typeof value === "string" && !checkedTableIds[table].has(value)) pending[table].add(value);
+      if (typeof value !== "string") return;
+      const normalized = value.toLowerCase();
+      if (!checkedTableIds[table].has(normalized)) pending[table].add(normalized);
     };
     add("estimate_categories", record.category_id);
     add("labor_roles", record.labor_role_id);
@@ -225,14 +227,14 @@ export async function prepareEstimateBatch(input: {
     if (catRes.error || roleRes.error || supplyRes.error || prodRes.error || priceRes.error) {
       throw unavailable();
     }
-    for (const row of catRes.data) validTableIds.estimate_categories.add(row.id);
-    for (const row of roleRes.data) validTableIds.labor_roles.add(row.id);
+    for (const row of catRes.data) validTableIds.estimate_categories.add(row.id.toLowerCase());
+    for (const row of roleRes.data) validTableIds.labor_roles.add(row.id.toLowerCase());
     for (const row of supplyRes.data) {
-      validTableIds.supply_types.add(row.id);
+      validTableIds.supply_types.add(row.id.toLowerCase());
       loadedSupplyTypeRows.push(row);
     }
-    for (const row of prodRes.data) validTableIds.products.add(row.id);
-    for (const row of priceRes.data) validTableIds.supplier_pricebook.add(row.id);
+    for (const row of prodRes.data) validTableIds.products.add(row.id.toLowerCase());
+    for (const row of priceRes.data) validTableIds.supplier_pricebook.add(row.id.toLowerCase());
   }
 
   const initialPendingRefs: Record<RefTable, Set<string>> = {
@@ -469,41 +471,46 @@ export async function prepareEstimateBatch(input: {
     // Fast synchronous pass over bulk-preloaded FK existence sets before launching any fallback queries.
     for (const [field, table] of refFields) {
       const id = data[field];
-      if (typeof id === "string" && checkedTableIds[table].has(id) && !validTableIds[table].has(id)) {
-        throw badRequest(`${field} invalide.`);
+      if (typeof id === "string") {
+        const normalizedId = id.toLowerCase();
+        if (checkedTableIds[table].has(normalizedId) && !validTableIds[table].has(normalizedId)) {
+          throw badRequest(`${field} invalide.`);
+        }
       }
     }
     const checks: Promise<void>[] = [];
     for (const [field, table, owner] of refFields) {
       const id = data[field];
-      if (typeof id !== "string" || checkedTableIds[table].has(id)) continue;
-      const cacheKey = `${table}:${id}`;
+      if (typeof id !== "string") continue;
+      const normalizedId = id.toLowerCase();
+      if (checkedTableIds[table].has(normalizedId)) continue;
+      const cacheKey = `${table}:${normalizedId}`;
       let promise = checkedReferences.get(cacheKey);
       if (!promise) {
         promise = (async () => {
           if (owner) {
             const ownerTable = table as "estimate_categories" | "labor_roles";
             const { data: found, error } = await supabase.from(ownerTable).select("id")
-              .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
-            checkedTableIds[table].add(id);
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
-            validTableIds[table].add(found.id);
+            validTableIds[table].add(found.id.toLowerCase());
           } else if (table === "supply_types") {
             const { data: found, error } = await supabase.from("supply_types").select("id, code, name, default_fo_provision, transport_fo_coefficient")
-              .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
-            checkedTableIds[table].add(id);
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
-            validTableIds[table].add(found.id);
+            validTableIds[table].add(found.id.toLowerCase());
             registerSupplyTypeProvision(found);
           } else {
             const { data: found, error } = await supabase.from(table).select("id")
-              .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
-            checkedTableIds[table].add(id);
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
-            validTableIds[table].add(found.id);
+            validTableIds[table].add(found.id.toLowerCase());
           }
         })();
         checkedReferences.set(cacheKey, promise);

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { z } from "zod";
 
 import { getTenantMembershipOrThrow } from "@/lib/auth/tenant-context";
@@ -117,13 +118,15 @@ type TenantFlagsSnapshot =
   | { status: "failed" }
   | { status: "unsupported" };
 
-// Scoped strictly to a SupabaseClient instance (one per server request via React.cache in
-// src/lib/supabase/server.ts) and keyed by tenantId so it never leaks across requests or tenants.
-// Bypassed whenever scopedSupabaseReadClient() is active (long-lived background pollers).
-const tenantFlagsCache = new WeakMap<object, Map<string, Promise<TenantFlagsSnapshot>>>();
+// Scoped strictly to a single React server request via React.cache so process-wide singletons
+// such as createServiceRoleClient() never pin flags across requests, and keyed by (supabase, tenantId)
+// so entries never leak across clients or tenants. Bypassed whenever scopedSupabaseReadClient() is active.
+const getRequestTenantFlagsCache = cache(
+  () => new WeakMap<object, Map<string, Promise<TenantFlagsSnapshot>>>()
+);
 
 function invalidateTenantFeatureFlagsCache(supabase: Supabase, tenantId: string) {
-  tenantFlagsCache.get(supabase as object)?.delete(tenantId);
+  getRequestTenantFlagsCache().get(supabase as object)?.delete(tenantId);
 }
 
 async function loadTenantFeatureFlagsSnapshot(
@@ -171,6 +174,7 @@ export async function readTenantFeatureFlags(
   if (scopedSupabaseReadClient()) {
     return loadTenantFeatureFlagsSnapshot(supabase, tenantId);
   }
+  const tenantFlagsCache = getRequestTenantFlagsCache();
   const clientKey = supabase as object;
   let byTenant = tenantFlagsCache.get(clientKey);
   if (!byTenant) {
