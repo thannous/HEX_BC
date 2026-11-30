@@ -80,6 +80,8 @@ chiffrage. Les nouvelles lignes v3 portent `fo_provision = 1` : aucun second
 coefficient visible ne double ces frais. Les bases entreprise initiales, paramétrables par famille de fourniture, sont 1,13 pour les
 tubes (10 % de pertes + 3 % de transport), 1,02 pour les autres familles
 (raccords, supports, calorifuges et isolants compris) et les lignes sans type.
+Depuis le 30/11/2026, une entreprise reçoit à sa création sept familles : Tube,
+Raccord, Robinetterie, Vanne, Calorifuge, Support et Divers (TI-739).
 Les pertes des tubes ne se reportent pas aux raccords, supports ou calorifuges. La préférence du propriétaire de l’affaire remplace
 la base entreprise ; une saisie manuelle sur la ligne est prioritaire, même
 si elle vaut 1. La provenance est persistée dans `k_fo_manual`.

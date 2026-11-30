@@ -53,8 +53,7 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
       });
       offers.push(offer);
     }
-    await querySql(`insert into public.supply_types(tenant_id,code,name,default_fo_provision)
-      values ('${draft.owner.tenantId}', 'tube', 'Tube', 1.130);`);
+    // The dedicated owner's company received its seven families, the tube at 1,13, when it was created.
     const details = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>(ui, "GET", `/api/estimates/${draft.versionId}`);
     const tube = details.supply_types.find((type) => type.code === "tube")?.id;
     expect(tube).toMatch(/^[0-9a-f-]{36}$/);

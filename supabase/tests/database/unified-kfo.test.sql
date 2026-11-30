@@ -26,6 +26,9 @@ insert into public.estimate_projects (id, tenant_id, user_id, name) values
 insert into public.labor_roles (id, tenant_id, user_id, name, hourly_rate_cents, is_active, position) values
   ('53500000-0000-4000-8000-000000000020', current_setting('test.tenant_id')::uuid,
    '53500000-0000-4000-8000-000000000001', 'Tuyauteur', 4000, true, 1);
+-- The company received its seven families at creation (20261130082628): these known ids replace three of them.
+delete from public.supply_types
+where tenant_id = current_setting('test.tenant_id')::uuid and code in ('tube', 'calorifuge', 'raccord');
 insert into public.supply_types (id, tenant_id, code, name, default_fo_provision) values
   ('53500000-0000-4000-8000-000000000041', current_setting('test.tenant_id')::uuid, 'tube', 'Tube', 1.130),
   ('53500000-0000-4000-8000-000000000043', current_setting('test.tenant_id')::uuid, 'calorifuge', 'Calorifuge', 1.020);
