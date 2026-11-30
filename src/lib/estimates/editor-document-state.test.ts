@@ -763,4 +763,38 @@ describe("the document keeps the columns the database derives from a saved statu
     saveStatus(document, id, "priced");
     expect(confirmed(document, id)).toMatchObject({ status_reason: null, was_not_priced: true });
   });
+
+  it("confirms and rolls back multi-row structural deltas while preserving unrelated previews", () => {
+    const { document, read } = setup();
+    const base = read.confirmed.items[0]!;
+    const rows = Array.from({ length: 120 }, (_, i) => ({
+      ...base,
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+      position: i + 1,
+      quantity: i + 1,
+    }));
+    document.acceptItems(rows);
+    const keepId = rows[50]!.id;
+    const removeIds = new Set([rows[10]!.id, rows[20]!.id, rows[30]!.id]);
+    const editId = rows[80]!.id;
+
+    preview(document, keepId, 777);
+    const op = document.beginItemsOperation((items) =>
+      items
+        .filter((item) => !removeIds.has(item.id))
+        .map((item) => (item.id === editId ? { ...item, position: 999 } : item))
+    );
+    expect(document.acceptItemsOperation(op)).toBe(true);
+    expect(document.getSnapshot().confirmedItems).toHaveLength(117);
+    expect(document.getSnapshot().items).toHaveLength(117);
+    expect(document.getSnapshot().items.find((i) => i.id === keepId)?.quantity).toBe(777);
+    expect(document.getSnapshot().confirmedItems.find((i) => i.id === editId)?.position).toBe(999);
+
+    const rollbackOp = document.beginItemsOperation((items) =>
+      items.filter((item) => item.id !== keepId)
+    );
+    expect(document.rollbackItems(rollbackOp)).toBe(true);
+    expect(document.getSnapshot().items).toHaveLength(117);
+    expect(document.getSnapshot().items.find((i) => i.id === keepId)?.quantity).toBe(777);
+  });
 });

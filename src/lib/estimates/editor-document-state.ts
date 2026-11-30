@@ -50,6 +50,13 @@ export type EstimateEditorDocumentScopeToken = Scope & { generation: number };
 type Update<T> = T | ((previous: T) => T);
 type ItemEntry = BufferedUpdate<EstimateItemUpdatePayload>;
 type PreparedRead = ReturnType<typeof prepareEstimateEditorRead>;
+type TrackedItemOperationChange = {
+  before: EditorEstimateItem | undefined;
+  optimistic: EditorEstimateItem | undefined;
+  changedKeys: string[];
+  revisions: Map<string, number> | undefined;
+  baseline: EditorEstimateItem | undefined;
+};
 
 export type EstimateEditorDocumentSave = {
   readonly id: number;
@@ -142,8 +149,7 @@ export class EstimateEditorDocument {
   private fieldRevisions = new Map<string, Map<string, number>>();
   private itemOperations = new Map<number, {
     operation: EstimateEditorItemsOperation;
-    revisions: Map<string, Map<string, number>>;
-    baseline: Map<string, EditorEstimateItem>;
+    changes: Map<string, TrackedItemOperationChange>;
   }>();
   private deriveItem?: BufferedItemDerivation<EditorEstimateItem>;
   private listeners = new Set<() => void>();
@@ -299,23 +305,52 @@ export class EstimateEditorDocument {
   }
 
   private displayedItems() {
-    const inFlightById = new Map<string, EstimateItemUpdatePayload>();
-    for (const capture of this.inFlight.values()) {
-      capture.entries.forEach(({ id, updates }) => {
-        inFlightById.set(id, { ...inFlightById.get(id), ...updates });
-      });
+    let inFlightById: Map<string, EstimateItemUpdatePayload> | null = null;
+    if (this.inFlight.size > 0) {
+      inFlightById = new Map<string, EstimateItemUpdatePayload>();
+      for (const capture of this.inFlight.values()) {
+        for (const { id, updates } of capture.entries) {
+          const existing = inFlightById.get(id);
+          inFlightById.set(id, existing ? { ...existing, ...updates } : { ...updates });
+        }
+      }
     }
-    const baseIds = new Set(this.projectedItems.map((item) => item.id));
-    const rows = [...this.projectedItems,
-      ...Array.from(this.optimisticRows.values()).filter((item) => !baseIds.has(item.id))];
-    return rows.filter((item) => !this.removedRows.has(item.id)).map((item) => {
-      const sent = inFlightById.get(item.id);
+
+    const hasOverlay =
+      inFlightById !== null || this.pending.size > 0 || this.previews.size > 0;
+    const hasRemoved = this.removedRows.size > 0;
+
+    let rows: EditorEstimateItem[];
+    if (this.optimisticRows.size === 0) {
+      rows = hasRemoved
+        ? this.projectedItems.filter((item) => !this.removedRows.has(item.id))
+        : this.projectedItems.slice();
+    } else {
+      const baseIds = new Set<string>();
+      rows = [];
+      for (const item of this.projectedItems) {
+        baseIds.add(item.id);
+        if (!hasRemoved || !this.removedRows.has(item.id)) rows.push(item);
+      }
+      for (const item of this.optimisticRows.values()) {
+        if (!baseIds.has(item.id) && (!hasRemoved || !this.removedRows.has(item.id))) {
+          rows.push(item);
+        }
+      }
+    }
+
+    if (!hasOverlay) return rows;
+
+    for (let index = 0; index < rows.length; index += 1) {
+      const item = rows[index]!;
+      const sent = inFlightById?.get(item.id);
       const pending = this.pending.get(item.id);
       const preview = this.previews.get(item.id);
-      if (!sent && !pending && !preview) return item;
+      if (!sent && !pending && !preview) continue;
       const merged = { ...item, ...sent, ...pending, ...preview } as EditorEstimateItem;
-      return this.deriveItem ? this.deriveItem(item, merged) : merged;
-    });
+      rows[index] = this.deriveItem ? this.deriveItem(item, merged) : merged;
+    }
+    return rows;
   }
 
   /** Compatibility port for existing optimistic consumers; this never confirms data. */
@@ -365,15 +400,81 @@ export class EstimateEditorDocument {
   /** Capture the exact optimistic change so failure can undo that change alone. */
   beginItemsOperation = (update: Update<EditorEstimateItem[]>): EstimateEditorItemsOperation => {
     const before = this.snapshot.items;
-    const baseline = new Map(this.projectedItems.map((item) => [item.id, item]));
+    const projectedBefore = this.projectedItems;
     let operation!: EstimateEditorItemsOperation;
     this.transaction(() => {
       this.setDraftItems(update);
-      operation = Object.freeze({ id: ++this.nextItemsOperationId, scope: Object.freeze(this.captureScope()),
-        before: Object.freeze(before.map((item) => Object.freeze({ ...item }))),
-        optimistic: Object.freeze(this.snapshot.items.map((item) => Object.freeze({ ...item }))) });
-      const revisions = new Map(Array.from(this.fieldRevisions, ([id, fields]) => [id, new Map(fields)]));
-      this.itemOperations.set(operation.id, { operation, revisions, baseline });
+      const after = this.snapshot.items;
+      const beforeById = new Map<string, EditorEstimateItem>();
+      for (const item of before) beforeById.set(item.id, item);
+      const afterById = new Map<string, EditorEstimateItem>();
+      for (const item of after) afterById.set(item.id, item);
+
+      let baselineById: Map<string, EditorEstimateItem> | null = null;
+      const getBaseline = (id: string) => {
+        if (!baselineById) {
+          baselineById = new Map<string, EditorEstimateItem>();
+          for (const item of projectedBefore) baselineById.set(item.id, item);
+        }
+        return baselineById.get(id);
+      };
+      const snapshotRevisions = (id: string) => {
+        const fields = this.fieldRevisions.get(id);
+        return fields ? new Map(fields) : undefined;
+      };
+
+      const changes = new Map<string, TrackedItemOperationChange>();
+      for (const [id, original] of beforeById) {
+        const changed = afterById.get(id);
+        if (original === changed) continue;
+        if (!changed) {
+          changes.set(id, {
+            before: Object.freeze({ ...original }),
+            optimistic: undefined,
+            changedKeys: [],
+            revisions: snapshotRevisions(id),
+            baseline: getBaseline(id),
+          });
+          continue;
+        }
+        const oldFields = original as unknown as Record<string, unknown>;
+        const nextFields = changed as unknown as Record<string, unknown>;
+        const changedKeys: string[] = [];
+        for (const key of Object.keys(oldFields)) {
+          if (!sameValue(oldFields[key], nextFields[key])) changedKeys.push(key);
+        }
+        for (const key of Object.keys(nextFields)) {
+          if (!(key in oldFields) && !sameValue(undefined, nextFields[key])) {
+            changedKeys.push(key);
+          }
+        }
+        if (changedKeys.length === 0) continue;
+        changes.set(id, {
+          before: Object.freeze({ ...original }),
+          optimistic: Object.freeze({ ...changed }),
+          changedKeys,
+          revisions: snapshotRevisions(id),
+          baseline: getBaseline(id),
+        });
+      }
+      for (const [id, changed] of afterById) {
+        if (beforeById.has(id)) continue;
+        changes.set(id, {
+          before: undefined,
+          optimistic: Object.freeze({ ...changed }),
+          changedKeys: [],
+          revisions: snapshotRevisions(id),
+          baseline: undefined,
+        });
+      }
+
+      operation = Object.freeze({
+        id: ++this.nextItemsOperationId,
+        scope: Object.freeze(this.captureScope()),
+        before: Object.freeze(before.slice()),
+        optimistic: Object.freeze(after.slice()),
+      });
+      this.itemOperations.set(operation.id, { operation, changes });
       this.update({});
     });
     return operation;
@@ -382,40 +483,58 @@ export class EstimateEditorDocument {
   rollbackItems = (operation: EstimateEditorItemsOperation) => {
     const tracked = this.itemOperations.get(operation.id);
     if (!this.isCurrent(operation.scope) || tracked?.operation !== operation) return false;
-    const before = new Map(operation.before.map((item) => [item.id, item]));
-    const optimistic = new Map(operation.optimistic.map((item) => [item.id, item]));
-    const current = new Map(this.snapshot.items.map((item) => [item.id, item]));
+    if (tracked.changes.size === 0) {
+      this.itemOperations.delete(operation.id);
+      this.update({});
+      return true;
+    }
+    const projectedById = new Map<string, EditorEstimateItem>();
+    for (const item of this.projectedItems) projectedById.set(item.id, item);
+    const current = new Map<string, EditorEstimateItem>();
+    for (const item of this.snapshot.items) current.set(item.id, item);
     const retiredPreviewFields = new Map<string, string[]>();
-    const stillOwned = (id: string, key: string) =>
-      tracked.revisions.get(id)?.get(key) === this.fieldRevisions.get(id)?.get(key);
-    for (const id of new Set([...before.keys(), ...optimistic.keys()])) {
-      const original = before.get(id);
-      const changed = optimistic.get(id);
-      if (!original && changed && stillOwned(id, "@row")) {
+    const stillOwned = (
+      change: TrackedItemOperationChange,
+      id: string,
+      key: string
+    ) => change.revisions?.get(key) === this.fieldRevisions.get(id)?.get(key);
+
+    for (const [id, change] of tracked.changes) {
+      const original = change.before;
+      const changed = change.optimistic;
+      if (!original && changed && stillOwned(change, id, "@row")) {
         current.delete(id);
-      } else if (original && !changed && stillOwned(id, "@row")) {
+      } else if (original && !changed && stillOwned(change, id, "@row")) {
         this.removedRows.delete(id);
-        const latestBase = this.projectedItems.find((item) => item.id === id);
+        const latestBase = projectedById.get(id);
         if (!current.has(id) && (latestBase || original._optimistic || original._pendingCreate)) {
-          const oldBase = tracked.baseline.get(id);
+          const oldBase = change.baseline;
           const restored = { ...(latestBase ?? original) } as unknown as Record<string, unknown>;
           // Restore local values that preceded the deletion, not old untouched server fields.
           for (const [key, value] of Object.entries(original)) {
-            if (!oldBase || !sameValue(value, (oldBase as unknown as Record<string, unknown>)[key])) restored[key] = value;
+            if (!oldBase || !sameValue(value, (oldBase as unknown as Record<string, unknown>)[key])) {
+              restored[key] = value;
+            }
           }
           current.set(id, restored as unknown as EditorEstimateItem);
         }
       } else if (original && changed && current.has(id)) {
         const restored = { ...current.get(id)! } as unknown as Record<string, unknown>;
         const oldFields = original as unknown as Record<string, unknown>;
-        const changedFields = changed as unknown as Record<string, unknown>;
-        const previousBase = tracked.baseline.get(id) as unknown as Record<string, unknown> | undefined;
-        const latestBase = this.projectedItems.find((item) => item.id === id) as unknown as Record<string, unknown> | undefined;
-        for (const key of new Set([...Object.keys(oldFields), ...Object.keys(changedFields)])) {
-          if (!sameValue(oldFields[key], changedFields[key]) && stillOwned(id, key)) {
+        const previousBase = change.baseline as unknown as Record<string, unknown> | undefined;
+        const latestBase = projectedById.get(id) as unknown as Record<string, unknown> | undefined;
+        let retiredForRow: string[] | undefined;
+        for (const key of change.changedKeys) {
+          if (stillOwned(change, id, key)) {
             const followsServer = previousBase && latestBase && sameValue(oldFields[key], previousBase[key]);
             restored[key] = followsServer ? latestBase[key] : oldFields[key];
-            if (followsServer) retiredPreviewFields.set(id, [...retiredPreviewFields.get(id) ?? [], key]);
+            if (followsServer) {
+              if (!retiredForRow) {
+                retiredForRow = [];
+                retiredPreviewFields.set(id, retiredForRow);
+              }
+              retiredForRow.push(key);
+            }
           }
         }
         current.set(id, restored as unknown as EditorEstimateItem);
@@ -547,49 +666,79 @@ export class EstimateEditorDocument {
   acceptItemsOperation = (operation: EstimateEditorItemsOperation, confirmed?: readonly EditorEstimateItem[]) => {
     const tracked = this.itemOperations.get(operation.id);
     if (!this.isCurrent(operation.scope) || tracked?.operation !== operation) return false;
-    const before = new Map(operation.before.map((item) => [item.id, item]));
-    const optimistic = new Map(operation.optimistic.map((item) => [item.id, item]));
-    let rows = this.snapshot.confirmedItems;
+    const deletedIds = new Set<string>();
+    const addedById = new Map<string, EditorEstimateItem>();
     const delta: ItemEntry[] = [];
-    for (const [id, original] of before) {
-      const changed = optimistic.get(id);
-      if (!changed) {
-        rows = rows.filter((item) => item.id !== id);
+
+    for (const [id, change] of tracked.changes) {
+      if (change.before && !change.optimistic) {
+        deletedIds.add(id);
         this.confirmedDeletedIds.add(id);
         this.pending.delete(id);
-        if (tracked.revisions.get(id)?.get("@row") === this.fieldRevisions.get(id)?.get("@row")) this.removedRows.delete(id);
+        if (change.revisions?.get("@row") === this.fieldRevisions.get(id)?.get("@row")) {
+          this.removedRows.delete(id);
+        }
         this.previews.delete(id);
         this.optimisticRows.delete(id);
         this.fieldRevisions.delete(id);
         continue;
       }
-      const oldFields = original as unknown as Record<string, unknown>;
-      const nextFields = changed as unknown as Record<string, unknown>;
-      const patch = Object.fromEntries(Object.entries(nextFields).filter(([key, value]) => !sameValue(oldFields[key], value)));
-      if (Object.keys(patch).length) delta.push({ id, updates: patch as EstimateItemUpdatePayload });
-      const preview = { ...this.previews.get(id) } as Record<string, unknown>;
-      Object.keys(patch).forEach((key) => {
-        if (tracked.revisions.get(id)?.get(key) === this.fieldRevisions.get(id)?.get(key)) delete preview[key];
-      });
-      if (Object.keys(preview).length) this.previews.set(id, preview as Partial<EditorEstimateItem>);
-      else this.previews.delete(id);
-    }
-    for (const [id, item] of optimistic) {
-      // A temporary row can only be confirmed with the real row returned by the writer.
-      if (!before.has(id) && !id.startsWith("tmp:") && !item._pendingCreate) {
-        rows = [...rows.filter((row) => row.id !== id), item];
-        this.optimisticRows.delete(id);
+      if (change.before && change.optimistic) {
+        const nextFields = change.optimistic as unknown as Record<string, unknown>;
+        const patch: Record<string, unknown> = {};
+        let patchCount = 0;
+        for (const key of change.changedKeys) {
+          if (Object.prototype.hasOwnProperty.call(nextFields, key)) {
+            patch[key] = nextFields[key];
+            patchCount += 1;
+          }
+        }
+        if (patchCount > 0) {
+          delta.push({ id, updates: patch as EstimateItemUpdatePayload });
+          const existingPreview = this.previews.get(id);
+          if (existingPreview) {
+            const preview = { ...existingPreview } as Record<string, unknown>;
+            for (const key of Object.keys(patch)) {
+              if (change.revisions?.get(key) === this.fieldRevisions.get(id)?.get(key)) {
+                delete preview[key];
+              }
+            }
+            if (Object.keys(preview).length) this.previews.set(id, preview as Partial<EditorEstimateItem>);
+            else this.previews.delete(id);
+          }
+        }
+        continue;
+      }
+      if (!change.before && change.optimistic) {
+        // A temporary row can only be confirmed with the real row returned by the writer.
+        if (!id.startsWith("tmp:") && !change.optimistic._pendingCreate) {
+          addedById.set(id, change.optimistic);
+          this.optimisticRows.delete(id);
+        }
       }
     }
+
+    let rows = this.snapshot.confirmedItems;
+    if (deletedIds.size > 0 || addedById.size > 0) {
+      rows = rows.filter((row) => !deletedIds.has(row.id) && !addedById.has(row.id));
+      if (addedById.size > 0) {
+        rows.push(...addedById.values());
+      }
+    }
+
     this.transaction(() => {
       this.itemOperations.delete(operation.id);
       this.snapshot = { ...this.snapshot, confirmedItems: rows };
-      this.projectedItems = this.projectedItems.filter((item) => rows.some((row) => row.id === item.id));
+      const rowIds = new Set(rows.map((row) => row.id));
+      this.projectedItems = this.projectedItems.filter((item) => rowIds.has(item.id));
       this.acknowledge(delta);
       if (confirmed) this.acceptItems(confirmed);
       else {
         const existing = new Set(this.projectedItems.map((item) => item.id));
-        this.projectedItems = [...this.projectedItems, ...rows.filter((item) => !existing.has(item.id))];
+        const missing = rows.filter((item) => !existing.has(item.id));
+        if (missing.length > 0) {
+          this.projectedItems = [...this.projectedItems, ...missing];
+        }
         this.update({ items: this.displayedItems() });
       }
     });
@@ -724,6 +873,10 @@ export class EstimateEditorDocument {
   };
 
   private acknowledge(entries: readonly ItemEntry[]) {
+    if (entries.length === 0) {
+      this.prune();
+      return;
+    }
     const updatesById = new Map(entries.map(({ id, updates }) => [id, updates]));
     const apply = (items: EditorEstimateItem[]) => items.map((item) => {
       const updates = updatesById.get(item.id);
@@ -733,7 +886,9 @@ export class EstimateEditorDocument {
     this.snapshot = { ...this.snapshot, confirmedItems: apply(this.snapshot.confirmedItems) };
     this.projectedItems = apply(this.projectedItems);
     entries.forEach(({ id, updates }) => {
-      const preview = { ...this.previews.get(id) } as Record<string, unknown>;
+      const existingPreview = this.previews.get(id);
+      if (!existingPreview) return;
+      const preview = { ...existingPreview } as Record<string, unknown>;
       Object.entries(updates).forEach(([key, value]) => {
         if (sameValue(preview[key], value)) delete preview[key];
       });

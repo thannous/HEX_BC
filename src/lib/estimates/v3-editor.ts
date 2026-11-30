@@ -445,9 +445,11 @@ export function resolveEstimateV3MobileLineMeta(item: Pick<EstimateItem, "pricin
 
 /* ---------- TVA (D8) ---------- */
 
+const TAX_RATE_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
 /** « 20 », « 5,5 », « 2,1 » : taux de TVA en pourcentage fr-FR. */
 export function formatEstimateV3TaxRate(rateBp: number): string {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(rateBp / 100);
+  return TAX_RATE_FORMAT.format(rateBp / 100);
 }
 
 /** Taux proposés par la cellule « TVA % » : la politique, plus le taux de la ligne s'il en sort. */
