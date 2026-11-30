@@ -27,9 +27,11 @@ référencés depuis le guide de tests. La documentation d'API est générée da
 
 ## Documents conservés pour un usage précis
 
-- Les fichiers `testing/shared-supabase-*` servent au garde de migrations
+- [L'index des applications partagées](testing/shared-supabase-applications.json)
+  sert au garde de migrations
   [`supabase-migration-restamp.ts`](../src/test/supabase-migration-restamp.ts).
-  Ils attestent des applications passées, sans certifier l'état distant actuel.
+  Il atteste des applications passées, sans certifier l'état distant actuel.
+  Les reçus détaillés qu'il remplace restent dans Git, à la révision qu'il cite.
 - Certaines recettes de `testing/` sont lues ou empreintées par les runners ;
   leur rôle est décrit dans [le guide de tests](../e2e/README.md).
 - [Les dispositions du scan de sécurité](security-remediation-91386191.md)
@@ -54,6 +56,10 @@ nettoyage du 23 octobre 2026 :
 ```bash
 git show 9ee18ca8187d1e4f76e8b196be90d85e2fa1334b:docs/chemin-du-document.md
 ```
+
+Les reçus d'application partagée et les recettes historiques retirés le
+30 novembre 2026 se lisent de la même façon à la révision
+`376fcac43be41ed57733e7a38b56277336d857f3`.
 
 Une référence datée, y compris dans un commentaire de code ou une migration,
 se lit à la révision qu'elle décrit ; elle ne constitue pas une preuve actuelle.

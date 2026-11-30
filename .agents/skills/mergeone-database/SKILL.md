@@ -12,6 +12,7 @@ Enforce tenant membership, active tenant and RLS on the server. Keep service
 credentials server-side. Check grants for widened access to existing data.
 
 After a reviewed migration reaches main, apply it using “Appliquer sur une base
-partagée” for target and history checks, exact SQL, verification and the receipt.
+partagée” for target and history checks, exact SQL, verification and the entry in
+`docs/testing/shared-supabase-applications.json`, the single record of shared applications.
 If two changes replace the same SQL function, merge the first before starting
 the second from main.

@@ -80,7 +80,8 @@ npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql
 
 Le [garde](../src/test/supabase-migration-restamp.ts) exige une base intégrée,
 un fichier suivi et un manifeste cohérent. Il refuse les migrations de la base
-et celles enregistrées comme appliquées dans `docs/testing/shared-supabase-*`.
+et celles qu'un fichier `docs/testing/shared-supabase-*` enregistre comme
+appliquées : aujourd'hui [l'index des applications partagées](../docs/testing/shared-supabase-applications.json).
 Il réécrit les références et relance les contrôles ; relire son diff avant commit.
 En cas de conflit du manifeste, conserver tous les hashes appliqués et compléter
 les nouvelles entrées avec `supabase:manifest:add`.
@@ -94,10 +95,13 @@ vérifier que cet accord couvre l’opération avant l’exécution. Vérifier l
 cible sans afficher ses secrets et comparer son historique aux fichiers de
 `main`. Appliquer les migrations manquantes dans l’ordre, avec leur SQL exact.
 Contrôler ensuite l’historique, les objets ciblés et les advisors de sécurité,
-puis publier le reçu.
-La [préparation du lot 3.3](../docs/testing/lot-3-3-shared-consolidation-2026-10-25.md)
-conserve sa qualification locale ; le [reçu d'application](../docs/testing/shared-supabase-lot-3-3-2026-10-25.md)
-rapporte les contrôles réellement exécutés sur le partagé.
+puis ajouter une entrée à [l'index des applications partagées](../docs/testing/shared-supabase-applications.json) :
+la date, un titre, le nom de chaque migration appliquée (`<horodatage>_<slug>`)
+et, dans `checks`, les contrôles réellement exécutés (empreinte du SQL,
+historique, objets, advisors). L'index est le seul document d'application : ne
+pas créer de reçu séparé. Les entrées antérieures au
+30 novembre 2026 citent le reçu détaillé qu'elles résument, lisible dans Git à
+la révision indiquée en tête de l'index.
 
 Les quatre versions historiques `20260222`, `20260304`, `20260305`, `20260306`
 peuvent manquer dans les historiques distants anciens alors que leurs effets
