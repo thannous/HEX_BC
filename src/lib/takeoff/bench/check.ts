@@ -231,6 +231,20 @@ async function checkManifest(check: DatasetCheck) {
     else driveIds.set(document.drive_id, index);
   }
   check.summary.documents = entries.length;
+  if (parsedHeader.success && parsedHeader.data.reserve_version === 2) {
+    const reserve = [...check.documents.values()].filter(({ document }) => document.role === "reserve");
+    for (const { index, document } of reserve) {
+      if (!document.reserve_stratum) check.error(file, ["documents", index, "reserve_stratum"],
+        "every reserve v2 document declares a raster or vector stratum");
+    }
+    if (reserve.filter(({ document }) => document.reserve_stratum === "raster").length < 5) {
+      check.error(file, ["documents"], "reserve v2 requires at least five raster PDFs");
+    }
+    if (!reserve.some(({ document }) => document.reserve_stratum === "vector")) {
+      check.error(file, ["documents"], "reserve v2 requires at least one vector PDF");
+    }
+  }
+
 
   for (const { index, document } of check.documents.values()) {
     if (document.duplicate_of !== null) check.reference(file, ["documents", index, "duplicate_of"], document.duplicate_of);

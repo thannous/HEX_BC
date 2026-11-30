@@ -15,7 +15,7 @@ import { z } from "zod";
 //   buffer holds DrawOPS (not exported): 0 moveTo, 1 lineTo, 2 curveTo,
 //   3 quadraticCurveTo, 4 closePath. Only stroke painting ops are measured
 //   (stroke, closeStroke, fillStroke, eoFillStroke, closeFillStroke,
-//   closeEOFillStroke), never fill-only paths nor endPath (clipping);
+//   closeEOFillStroke). The symbol reader may also ask for small closed fills. Neither path measures clipping;
 // - only the visible page is read: the viewport is the CropBox (pdfjs's
 //   page.view), and what the drawing holds outside it (a stroke crossing its
 //   edge, a cartouche cropped off the sheet) is not printed. Strokes are cut to
@@ -106,7 +106,7 @@ async function main() {
     const PAGE = [0, 0, viewport.width, viewport.height];
     const EDGE = 0.01;
     // clear: inside a transparency group painted at ca 0, where nothing is printed.
-    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
+    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, fillColor: "#000000", fillPattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
     let pendingClip = false;
     const GRID = 256;
     const covered = new Uint8Array(GRID * GRID);
@@ -206,6 +206,8 @@ async function main() {
           break;
         case OPS.setStrokeRGBColor: state.color = String(args[0]).toLowerCase(); state.pattern = false; break;
         case OPS.setStrokeColorN: state.pattern = true; break;
+        case OPS.setFillRGBColor: state.fillColor = String(args[0]).toLowerCase(); state.fillPattern = false; break;
+        case OPS.setFillColorN: state.fillPattern = true; break;
         case OPS.beginMarkedContent: marked.push(undefined); shown.push(true); break;
         case OPS.beginMarkedContentProps:
           marked.push(args[0] === "OC" ? (args[1] && args[1].id !== undefined && args[1].id !== null ? String(args[1].id) : null) : undefined);
@@ -220,14 +222,21 @@ async function main() {
           if (paint === OPS.endPath) counts.clipPaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
           const stroked = STROKE.has(paint);
+          const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern;
           const buffer = args[1] && args[1][0];
-          if (!buffer || (!stroked && !clipping)) break;
+          if (!buffer || (!stroked && !filled && !clipping)) break;
           const m = Util.transform(vt, state.ctm);
           const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
           // Subpaths in page space, curves flattened: { coords: [x, y, ...], closed }.
           const subpaths = [];
           let current = null, cx = 0, cy = 0, sx = 0, sy = 0;
-          const end = (closed) => { if (current && current.length >= 4) subpaths.push({ coords: current, closed }); current = null; };
+          const end = (closed) => {
+            if (current && current.length >= (filled ? 6 : 4)) {
+              if (filled && !closed) current.push(current[0], current[1]);
+              subpaths.push({ coords: current, closed: closed || filled });
+            }
+            current = null;
+          };
           for (let j = 0; j < buffer.length;) {
             const op = buffer[j++];
             if (op === 0) {
@@ -258,25 +267,26 @@ async function main() {
             }
           }
           end(false);
-          if (stroked) {
-            counts.strokePaths++;
+          if (stroked || filled) {
+            if (stroked) counts.strokePaths++;
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             let layer = null;
             for (let k = marked.length - 1; k >= 0; k--) if (marked[k] !== undefined) { layer = marked[k]; if (layer !== null) break; }
             // Hidden by an outer level (pdfjs's canvas paints only when every open level is shown), and not as an OFF
             // layer's own stroke; or fully transparent (CA 0). Either way the path still clips what follows.
-            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || !(state.strokeAlpha > 0) || state.clear) {
+            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || !((filled ? state.fillAlpha : state.strokeAlpha) > 0) || state.clear) {
               if (clipping) { const all = subpaths.flatMap((sub) => sub.coords); if (all.length >= 2) state.clip = intersect(state.clip, boxOf(all)); }
               break;
             }
-            const width = Math.round(state.width * scale * 100) / 100;
-            const color = state.pattern ? "pattern" : state.color;
-            const key = JSON.stringify([layer, color, width, state.dash]);
+            const width = filled ? 0 : Math.round(state.width * scale * 100) / 100;
+            const color = filled ? state.fillColor : state.pattern ? "pattern" : state.color;
+            const dash = filled ? null : state.dash;
+            const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke"]);
             // A group is listed once one of its pieces is printed: a stroke wholly outside the page or its clip makes none.
             let group = groupIndex.get(key);
             const emit = (coords, closed) => {
               if (coords.length < 4) return;
-              if (group === undefined) { group = groups.length; groupIndex.set(key, group); groups.push({ layer, color, width, dash: state.dash }); }
+              if (group === undefined) { group = groups.length; groupIndex.set(key, group); groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}) }); }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
               paths.push(group, begin, used / 2 - begin, closed ? 1 : 0);
@@ -285,10 +295,13 @@ async function main() {
               for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
               const box = state.clip;
               const own = boxOf(sub.coords);
+              // Hatches, page-sized backgrounds and clipped fragments are not closed symbol candidates.
+              if (filled && (own[2] - own[0] > 64 || own[3] - own[1] > 64)) continue;
               if (own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE) {
                 emit(sub.coords, sub.closed);
                 continue;
               }
+              if (filled) continue;
               // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open).
               let piece = null, whole = true;
               for (let k = 2; k < sub.coords.length; k += 2) {
@@ -370,6 +383,7 @@ main().catch((error) => write({ ok: false, error: String(error && error.message 
 const LayerSchema = z.object({ id: z.string(), name: z.string(), visible: z.boolean() }).strict();
 const GroupKeySchema = z.object({
   layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), dash: z.string().max(200).nullable(),
+  fill: z.literal(true).optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
@@ -454,7 +468,7 @@ function pdfjsLocation() {
 }
 
 /** Extracts one page (1-based) in a child process killed at the deadline; throws VectorExtractionError, never a partial page. */
-export async function extractVectorPage(bytes: Uint8Array, page: number, options: { timeoutMs?: number; clock?: () => number } = {}) {
+export async function extractVectorPage(bytes: Uint8Array, page: number, options: { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean } = {}) {
   if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
     throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
   }
@@ -465,7 +479,8 @@ export async function extractVectorPage(bytes: Uint8Array, page: number, options
   const child = spawn(process.execPath, [
     `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, "-e", VECTOR_EXTRACTION_SCRIPT,
     JSON.stringify({ ...pdfjsLocation(), page, version: VECTOR_EXTRACTION_VERSION,
-      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts }),
+      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts,
+      includeFilledSymbols: options.includeFilledSymbols === true }),
   ], {
     stdio: ["pipe", "pipe", "ignore"],
     cwd: process.cwd(),

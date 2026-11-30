@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -50,6 +50,13 @@ async function expectedSha(root: string) {
 }
 
 describe("takeoff bench dataset", () => {
+  it("refuses a declared reserve v2 with fewer than five raster plans", async () => {
+    const manifestFile = path.join(dataset.root, "manifest.json");
+    const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
+    await writeFile(manifestFile, JSON.stringify({ ...manifest, reserve_version: 2 }));
+    await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow("reserve v2 requires at least five raster PDFs");
+  });
+
   it.each(["manifest.json", "raw", "truth"])("refuses a dataset without %s", async (entry) => {
     await rm(path.join(dataset.root, entry), { recursive: true, force: true });
     await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(entry);

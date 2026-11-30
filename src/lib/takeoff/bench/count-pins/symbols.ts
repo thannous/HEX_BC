@@ -19,7 +19,7 @@ function mapY(t: Pose, x: number, y: number) {
 export function indexSymbolPage(page: VectorPageExtraction) {
   const { paths, points } = page;
   const visible = page.groups.map(
-    (g) => !isNearWhite(g.color) && !page.layers.some((l) => l.id === g.layer && !l.visible),
+    (g) => (g.fill || !isNearWhite(g.color)) && !page.layers.some((l) => l.id === g.layer && !l.visible),
   );
   const bounds = new Float64Array(paths.length * 4);
   const centers = new Float64Array(paths.length * 2);

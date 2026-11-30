@@ -40,7 +40,7 @@ export function union(lists: Pin[][], radius: number) {
 export function readDeterministic(sheet: Sheet) {
   const e = sheet.extraction;
   const index = indexSymbolPage(e);
-  const reading = readVectorPage(e);
+  const reading = readVectorPage({ ...e, paths: e.paths.filter((path) => !e.groups[path.group].fill) });
   const excluded = [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])];
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows
@@ -59,7 +59,7 @@ export function readDeterministic(sheet: Sheet) {
     (g) => !isNearWhite(g.color) && !e.layers.some((l) => l.id === g.layer && !l.visible),
   );
   for (const path of e.paths) {
-    if (!visible[path.group] || path.count !== 2) continue;
+    if (!visible[path.group] || e.groups[path.group].fill || path.count !== 2) continue;
     const j = 2 * path.start;
     segments.push({ x0: e.points[j], y0: e.points[j + 1], x1: e.points[j + 2], y1: e.points[j + 3] });
   }

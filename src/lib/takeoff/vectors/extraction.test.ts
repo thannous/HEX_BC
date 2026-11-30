@@ -78,6 +78,7 @@
 //     soft mask (/SMask /G), which pdfjs's canvas never paints, read as
 //     printed strokes.
 
+import { countLegendSymbols } from "@/lib/takeoff/bench/count-pins/legend";
 import {
   degrees, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts, type PDFFont, type PDFObject, type PDFPage,
 } from "pdf-lib";
@@ -734,6 +735,20 @@ function rawPdf(content: string, extra: string[] = [], resources = "<< >>") {
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new Uint8Array(Buffer.from(out, "latin1"));
 }
+
+it("counts the two filled plan symbols against their legend without measuring their shape as pipe", SPAWN, async () => {
+  const valve = "0 0 0.8 rg -4 -3 m -4 3 l 0 0 l h 4 -3 m 4 3 l 0 0 l h f";
+  const at = (x: number, y: number) => `q 1 0 0 1 ${x} ${y} cm ${valve} Q`;
+  const pdf = rawPdf(`10 50 m 160 50 l S ${at(20,170)} ${at(75,120)} ${at(115,100)}`);
+  const measured = await extractVectorPage(pdf, 1);
+  const symbols = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  expect(measured.paths).toHaveLength(1);
+  const report = countLegendSymbols(symbols, { page: 1, legend_boxes: { vanne: [14, 25, 26, 35] } });
+  expect(report.counts).toEqual({ vanne: 2 });
+  expect(report.proposals.map(({ x, y }) => [Math.round(x), Math.round(y)]).sort((a, b) => a[0] - b[0]))
+    .toEqual([[75, 80], [115, 100]]);
+  expect(report.ambiguities).toEqual([]);
+});
 
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {

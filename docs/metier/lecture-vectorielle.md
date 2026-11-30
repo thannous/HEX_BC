@@ -865,3 +865,25 @@ y compris des zones vides. L'exactitude d'un poste entier exige la vérification
 de toute sa portée. Les totaux de référence seuls ne permettent pas de
 mesurer la précision ou le rappel des repères. L'accord de deux lecteurs
 ne remplace pas une vérification indépendante.
+
+## Compter à partir d'une légende vectorielle
+
+`npm run takeoff:count-symbols -- --pdf plan.pdf --examples legende.json`
+lit une page avec les petites formes remplies et les traits existants. Le
+fichier de légende indique `page` (numéro à partir de 1), puis `legend_boxes`
+(code d'organe et rectangle `[x0, y0, x1, y1]` en points, depuis le coin
+supérieur gauche). `legend_regions` peut exclure d'autres panneaux. Les
+exemplaires de légende sont exclus des quantités. Deux familles compatibles
+avec un même symbole sont signalées comme ambiguës pour validation.
+
+La méthode s'essaie sur la vanne d'arrêt, le compteur, le circulateur, le
+siphon de sol, le tampon de visite et le regard de visite. Elle conserve
+les propositions sous forme de coordonnées et de comptages à vérifier. Les
+longueurs continuent à être mesurées à partir des tracés. Les pages raster
+sont signalées par le lecteur.
+
+Le banc accepte un manifeste portant `reserve_version: 2` si les PDF de
+réserve déclarent `reserve_stratum` et comprennent au moins cinq plans
+`raster` et un plan `vector`. Les empreintes des fichiers et leurs métrés
+au trait sont fixés avant l'exécution. Les résultats d'un jeu synthétique
+caractérisent les cas qu'il contient.

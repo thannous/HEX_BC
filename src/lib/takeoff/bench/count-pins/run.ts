@@ -63,7 +63,7 @@ const familyOf = (pin: JudgedPin) => pin.organ !== null && KNOWN_FAMILIES.has(pi
 
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 async function measurePage(fixture: Awaited<ReturnType<typeof fictionalSheets>>[number], methods: Method[]) {
-  const extraction = await extractVectorPage(fixture.bytes, fixture.page);
+  const extraction = await extractVectorPage(fixture.bytes, fixture.page, { includeFilledSymbols: true });
   const { width, height, page } = extraction;
   if (width !== fixture.size.width || height !== fixture.size.height || page !== fixture.page) {
     throw new Error("Fictional page metadata and extracted page differ");
