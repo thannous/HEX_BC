@@ -813,6 +813,32 @@ it("counts the printed fill after coincident contours cancel under their paint r
   expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([144, 174]);
 });
 
+it("uses the opaque fill of a white-stroked symbol only for symbol matching", SPAWN, async () => {
+  const pdf = rawPdf([
+    "16 166 8 8 re f",
+    "q 1 G 80 80 8 8 re B Q",
+    "q 1 G 8 w 110 80 8 8 re B Q",
+  ].join("\n"));
+  const measured = await extractVectorPage(pdf, 1);
+  expect(measured.paths.map(({ group }) => measured.groups[group].color)).toEqual(["#ffffff", "#ffffff"]);
+  expect(buildPageModel(measured).visibleLength_pt).toBe(0);
+  const page = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.proposals).toEqual([{ organ: "regard", x: 84, y: 116 }]);
+});
+
+it("counts the painted outline when a nested contour shares an outer edge", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 166 8 8 re f",
+    "80 80 8 8 re 80 80 4 4 re f",
+    "110 80 8 8 re 114 84 4 4 re f",
+    "140 80 8 8 re 150 82 4 4 re f",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.counts).toEqual({ regard: 4 });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114, 144, 152]);
+});
+
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);

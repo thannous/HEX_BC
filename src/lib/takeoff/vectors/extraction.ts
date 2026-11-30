@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
+import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
+
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
 // runs in a separate process that is killed at the deadline (15 s per page,
@@ -100,6 +102,14 @@ async function main() {
     const STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
     const FILL = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
     const evenOdd = new Set([OPS.eoFill, OPS.eoFillStroke, OPS.closeEOFillStroke]);
+    const nearWhite = (color) => {
+      const rgb = Number.parseInt(color.slice(1), 16);
+      const r = (rgb >> 16) / 255, g = ((rgb >> 8) & 255) / 255, b = (rgb & 255) / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), lightness = (max + min) / 2;
+      const limits = ${JSON.stringify(NEAR_WHITE)};
+      const saturation = max === min ? 0 : (max - min) / (lightness > 0.5 ? 2 - max - min : max + min);
+      return lightness >= limits.whiteLightness || (lightness >= limits.lightness && saturation < limits.saturation);
+    };
     const IMAGE = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
     const vt = viewport.transform;
     // clip: the visible box in page space ([x0, y0, x1, y1], y down), the page itself (the CropBox) at first. A
@@ -299,19 +309,22 @@ async function main() {
           const strokeOperation = STROKE.has(paint);
           if (strokeOperation) counts.strokePaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
-          const stroked = strokeOperation && state.strokeAlpha > 0;
-          const filled = !stroked && input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0;
+          const visibleStroke = strokeOperation && state.strokeAlpha > 0;
+          // The symbol index passes over near-white strokes, so use their visible fill instead.
+          const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
+            && (!visibleStroke || (!state.pattern && nearWhite(state.color)));
+          const stroked = visibleStroke && !filled;
           const buffer = args[1] && args[1][0];
           if (!buffer || (!stroked && !filled && !clipping)) break;
           const m = Util.transform(vt, state.ctm);
           const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-          // Subpaths in page space, curves flattened: { coords: [x, y, ...], closed }.
+          // Subpaths in page space, with curves flattened.
           const subpaths = [];
           let current = null, cx = 0, cy = 0, sx = 0, sy = 0;
           const end = (closed) => {
             if (current && current.length >= (filled ? 6 : 4)) {
               if (filled && !closed) current.push(current[0], current[1]);
-              subpaths.push({ coords: current, closed: closed || filled });
+              subpaths.push({ coords: current, closed: closed || filled, strokeClosed: closed });
             }
             current = null;
           };
@@ -383,6 +396,28 @@ async function main() {
               return { ...sub, box: boxOf(sub.coords) };
             });
             if (filled) {
+              const det = m[0] * m[3] - m[1] * m[2];
+              const canCover = visibleStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
+              const strokeCoversFill = (sub) => {
+                if (!canCover || !sub.strokeClosed || sub.coords.length !== 10) return false;
+                // The stroke width is in the path's own coordinates. Check closed rectangles there,
+                // where inward strokes from the two long sides meet once width reaches the short side.
+                const coords = [];
+                for (let k = 0; k < sub.coords.length; k += 2) {
+                  const dx = sub.coords[k] - m[4], dy = sub.coords[k + 1] - m[5];
+                  coords.push((m[3] * dx - m[2] * dy) / det, (m[0] * dy - m[1] * dx) / det);
+                }
+                const [x0, y0, x1, y1] = boxOf(coords);
+                const w = x1 - x0, h = y1 - y0, epsilon = 1e-7;
+                if (Math.min(w, h) > state.width + epsilon) return false;
+                for (let k = 2; k < coords.length; k += 2) {
+                  const dx = Math.abs(coords[k] - coords[k - 2]), dy = Math.abs(coords[k + 1] - coords[k - 1]);
+                  const horizontal = dy <= epsilon && Math.abs(dx - w) <= epsilon;
+                  const vertical = dx <= epsilon && Math.abs(dy - h) <= epsilon;
+                  if (!horizontal && !vertical) return false;
+                }
+                return true;
+              };
               const even = evenOdd.has(paint);
               let comparisonBudget = 2_000_000;
               const compare = () => {
@@ -404,6 +439,7 @@ async function main() {
                 return { ...sub, direction: nonCollinear ? 1 : 0 };
               }).filter((sub) => sub.direction !== 0);
               const contours = mergeCoincidentContours(boundedContours, even, compare);
+              const covered = new Set(contours.filter(strokeCoversFill));
               const bins = new Map(), large = [], cell = 64;
               for (const outer of contours) {
                 const b = outer.box;
@@ -417,25 +453,58 @@ async function main() {
                   }
                 }
               }
-              const encloses = (outer, inner) => {
-                const a = outer.box, b = inner.box;
-                if (a[0] >= b[0] || a[1] >= b[1] || a[2] <= b[2] || a[3] <= b[3]) return false;
-                const x = inner.coords[0], y = inner.coords[1], coords = outer.coords;
+              const cross = (x1, y1, x2, y2) => x1 * y2 - y1 * x2;
+              const containsPoint = (coords, x, y) => {
+                const edgeEpsilon = 1e-7;
                 let inside = false;
                 for (let k = 2; k < coords.length; k += 2) {
+                  compare();
                   const x1 = coords[k - 2], y1 = coords[k - 1], x2 = coords[k], y2 = coords[k + 1];
-                  if ((y1 > y) !== (y2 > y) && x < x1 + (x2 - x1) * (y - y1) / (y2 - y1)) inside = !inside;
+                  const dx = x2 - x1, dy = y2 - y1;
+                  if (x >= Math.min(x1, x2) - edgeEpsilon && x <= Math.max(x1, x2) + edgeEpsilon
+                    && y >= Math.min(y1, y2) - edgeEpsilon && y <= Math.max(y1, y2) + edgeEpsilon
+                    && Math.abs(cross(dx, dy, x - x1, y - y1)) <= edgeEpsilon * Math.hypot(dx, dy)) return true;
+                  if ((y1 > y) !== (y2 > y) && x < x1 + dx * (y - y1) / dy) inside = !inside;
                 }
                 return inside;
               };
+              const encloses = (outer, inner) => {
+                const a = outer.box, b = inner.box;
+                if (a[0] > b[0] || a[1] > b[1] || a[2] < b[2] || a[3] < b[3]) return false;
+                const candidate = inner.coords, boundary = outer.coords;
+                for (let k = 2; k < candidate.length; k += 2) {
+                  const x = candidate[k - 2], y = candidate[k - 1];
+                  if (!containsPoint(boundary, x, y)) return false;
+                  const dx = candidate[k] - x, dy = candidate[k + 1] - y;
+                  const cuts = [0, 1];
+                  // A segment can leave a concave outline even when both its ends are inside.
+                  for (let j = 2; j < boundary.length; j += 2) {
+                    compare();
+                    const bx = boundary[j - 2], by = boundary[j - 1];
+                    const ex = boundary[j] - bx, ey = boundary[j + 1] - by;
+                    const determinant = cross(dx, dy, ex, ey);
+                    if (determinant === 0) continue;
+                    const alongInner = cross(bx - x, by - y, ex, ey) / determinant;
+                    const alongOuter = cross(bx - x, by - y, dx, dy) / determinant;
+                    if (alongInner > 0 && alongInner < 1 && alongOuter >= 0 && alongOuter <= 1) cuts.push(alongInner);
+                  }
+                  cuts.sort((left, right) => left - right);
+                  for (let j = 1; j < cuts.length; j++) {
+                    const middle = (cuts[j - 1] + cuts[j]) / 2;
+                    if (!containsPoint(boundary, x + middle * dx, y + middle * dy)) return false;
+                  }
+                }
+                return true;
+              };
               for (const sub of contours) {
-                if (!isSmallFill(sub.box)) continue;
+                if (covered.has(sub) || !isSmallFill(sub.box)) continue;
                 const key = Math.floor(sub.coords[0] / cell) + ":" + Math.floor(sub.coords[1] / cell);
                 const candidates = [...(bins.get(key) || []), ...large];
                 const parents = candidates.filter((other) => {
                   compare();
                   return other !== sub && encloses(other, sub);
                 });
+                if (parents.some((other) => covered.has(other))) continue;
                 const winding = parents.reduce((total, other) => total + other.direction, 0);
                 const outsideFilled = even ? parents.length % 2 !== 0 : winding !== 0;
                 const insideFilled = even ? !outsideFilled : winding + sub.direction !== 0;
