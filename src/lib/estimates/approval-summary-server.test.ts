@@ -413,6 +413,19 @@ describe("the approval reads in one server request", () => {
     ]);
   });
 
+  it("refuses every reader of a request whose session Auth refuses at the projection, and records no write", async () => {
+    const harness = setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    await runInRequestScope(async () => {
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+    });
+    expect(harness.writes()).toEqual([]);
+    // Nothing was written: the version read before the refusal still serves the request.
+    expect(harness.approvalVersionReads()).toEqual([`eq.${VERSION_ID}`]);
+  });
+
   it("shares no approval read between versions or with a background client", async () => {
     const harness = setup({ otherVersions: [versionRow({ id: OTHER_VERSION_ID })] });
 

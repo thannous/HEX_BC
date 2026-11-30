@@ -65,11 +65,12 @@ type ActiveTenantMembershipLookup = {
  * src/lib/auth/session-check.ts.
  */
 async function loadAuthenticatedUser(cookieMode?: "route", check: SessionCheck = "reuse-on-read"): Promise<AuthenticatedUserLookup> {
-  const scoped = scopedSupabaseReadClient();
-  if (scoped) {
-    // A background read outside any request asks Auth on every read, as before.
-    const { data: { user }, error } = await scoped.auth.getUser();
-    return { supabase: scoped, user, error };
+  if (scopedSupabaseReadClient()) {
+    // A background read outside any request asks Auth on every read, as before; the
+    // server client is then that background client.
+    const supabase = await createSupabaseServerClient();
+    const { data: { user }, error } = await supabase.auth.getUser();
+    return { supabase, user, error };
   }
   const supabase = cookieMode
     ? await createSupabaseServerClient(cookieMode)
