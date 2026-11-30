@@ -53,6 +53,8 @@ export async function refreshAffaireBriefFromDocuments(input: {
   retry?: boolean;
   /** False when the caller must not wait on Drive (a deletion only retires copies). */
   readDrive?: boolean;
+  /** Synchronize working copies and gaps without regenerating or publishing the brief. */
+  reconcileOnly?: boolean;
   /** A provenance-only confirmation can keep an up-to-date brief after reconciliation. */
   reuseBriefForConfirmation?: boolean;
 }) {
@@ -96,14 +98,15 @@ export async function refreshAffaireBriefFromDocuments(input: {
   const project = { ...input.project, ...snapshot.project };
   const missingPieces = buildAffaireIntakeMissingPieces([]).filter(piece => snapshot.missing_piece_codes.includes(piece.code));
 
-  // Document edits and historical workers still reconcile the free plan copies
-  // and register. On an enrolled affaire only an explicit launch publishes.
-  const guardedEdit = !input.claim?.launch && await intakeCurrentBriefActive(service);
-  const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
   const syncGaps = async () => {
     await syncAffaireRegisterMissingPieces({ supabase: input.supabase as never, project, missingPieces, actorUserId: input.actorUserId });
     await syncAffairePlanGap({ projectId: project.id, actorUserId: input.actorUserId });
   };
+  if (input.reconcileOnly) return syncGaps();
+
+  // On an enrolled affaire only an explicit launch publishes.
+  const guardedEdit = !input.claim?.launch && await intakeCurrentBriefActive(service);
+  const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
   if (await needsLaunch()) return syncGaps();
 
   if (input.reuseBriefForConfirmation && planSync?.syncedDocumentCount === 0 && planSync.removedDocumentCount === 0 &&
@@ -212,6 +215,7 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
   uploadId: string;
   actorUserId: string;
   readDrive?: boolean;
+  reconcileOnly?: boolean;
   reuseBriefForConfirmation?: boolean;
   ai?: IntakeAiRunner;
   retry?: boolean;
@@ -244,6 +248,7 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
     documents,
     actorUserId: input.actorUserId,
     readDrive: input.readDrive,
+    reconcileOnly: input.reconcileOnly,
     reuseBriefForConfirmation: input.reuseBriefForConfirmation, ai: input.ai, retry: input.retry,
   });
 }

@@ -102,11 +102,11 @@ async function holdPageRefreshes(page: NativeUi, projectId: string) {
   };
 }
 
-test("POLL01 a document saved while the documents follow an analysis never waits behind a refresh", options, async ({ ui: page }) => {
+test("POLL01 a plan confirmed during document analysis appears as validated without preparing the brief", options, async ({ ui: page }) => {
   const { projectId, integrate, classified, source } = await createDossier(page, "POLL01");
-  const saved = { documentId: randomUUID(), fileName: "cctp-lot-plomberie.pdf" };
+  const saved = { documentId: randomUUID(), fileName: "plan-niveau-0.pdf" };
   const analysed = { documentId: randomUUID(), fileName: "plan-niveau-1.pdf" };
-  await integrate({ ...saved, uploadId: randomUUID(), kind: "cctp", status: "classified" });
+  await integrate({ ...saved, uploadId: randomUUID(), kind: "plans", status: "classified" });
   // A document still in analysis keeps the documents asking for news. It belongs to a later upload:
   // a document cannot be classified while its own upload still has documents in analysis.
   await integrate({ ...analysed, uploadId: randomUUID(), kind: "plans", status: "processing" });
@@ -122,6 +122,10 @@ test("POLL01 a document saved while the documents follow an analysis never waits
     await expect(desk.getByText("1 document enregistré.", { exact: true })).toBeVisible();
     await expect(desk.getByRole("button", { name: "Validés 1", exact: true })).toBeVisible();
     expect(await source(saved.documentId)).toBe("manual");
+    const { client } = await localClient();
+    const brief = await client.from("affaire_briefs").select("id").eq("project_id", projectId).maybeSingle();
+    expect(brief.error).toBeNull();
+    expect(brief.data).toBeNull();
     // The end of the analysis reaches the screen while every refresh is still held.
     await classified(analysed.documentId);
     await expect(desk.getByRole("button", { name: /^En cours/ })).toHaveCount(0);
@@ -130,7 +134,7 @@ test("POLL01 a document saved while the documents follow an analysis never waits
     // Nothing refreshed the router: neither the polling, nor the plan check, nor the save.
     expect(hold.held).toEqual([]);
     await recordEvidence(page.army, "POLL01-save-during-document-analysis", { projectId, heldBeforeSave, heldTotal: hold.held.length, dossierReads: hold.reads(),
-      boundary: "Owned local RLS/storage; every RSC refresh of the affaire page held in the browser; the save is a real Server Action. No AI call." });
+      boundary: "Owned local RLS/storage; every RSC refresh of the affaire page held in the browser; real Server Action confirms the plan without creating a brief." });
   } finally {
     await hold.stop();
   }
