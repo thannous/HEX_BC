@@ -12,12 +12,13 @@ const ARMY_WORKFLOWS = [
   {
     file: ".github/workflows/e2e-army-critical.yml",
     runStep: "Run native database and TesterArmy critical journeys",
-    command: "run: node --import tsx scripts/run-tester-army-ci.ts critical",
+    // Under the memory guard (issue #715).
+    command: "run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 0 -- node --import tsx scripts/run-tester-army-ci.ts critical",
   },
   {
     file: ".github/workflows/e2e-army-full.yml",
     runStep: "Run native database and TesterArmy full journeys",
-    command: "run: node --import tsx scripts/run-tester-army-ci.ts full",
+    command: "run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 0 -- node --import tsx scripts/run-tester-army-ci.ts full",
   },
   {
     file: ".github/workflows/e2e-army-calc-v3.yml",

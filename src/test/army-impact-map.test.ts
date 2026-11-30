@@ -899,7 +899,7 @@ describe("TesterArmy critical workflow wiring", () => {
     expect(journeys).toBeDefined();
     expect(journeys).toMatch(/^\s+E2E_ARMY_WORKERS: "2"$/mu);
     expect(journeys).toMatch(/^\s+ARMY_FILES: \$\{\{ matrix\.files \}\}$/mu);
-    expect(journeys).toContain('run: node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
+    expect(journeys).toContain('run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 0 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
 
     for (const file of fs.readdirSync(path.join(root, ".github/workflows"))) {
       const other = read(`.github/workflows/${file}`);

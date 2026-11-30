@@ -399,7 +399,7 @@ describe("Critical shard workflow wiring (issue #715)", () => {
   it("captures the diagnostic only when the journeys step failed without evidence, and keeps the failure red", () => {
     const diagnostic = step("Capture a diagnostic of a journeys step that left no evidence");
     expect(diagnostic).toContain("\n        id: hang_diagnostic\n");
-    expect(diagnostic).toContain("\n        if: ${{ !cancelled() && steps.journeys.outcome == 'failure' && steps.journeys.outputs.evidence == '' }}\n");
+    expect(diagnostic).toContain("\n        if: ${{ !cancelled() && steps.journeys.outcome == 'failure' && (steps.journeys.outputs.evidence == '' || steps.journeys.outputs.oom_kills != '' && steps.journeys.outputs.oom_kills != '0') }}\n");
     expect(diagnostic).toContain('run: node --import tsx scripts/tester-army/hang-diagnostic.ts --out "$RUNNER_TEMP/army-hang-diagnostic" --watch "$RUNNER_TEMP/army-hang-watch"');
     expect(diagnostic).not.toContain("continue-on-error");
     expect(diagnostic).not.toMatch(/\$\{\{\s*(secrets|env)\./u);

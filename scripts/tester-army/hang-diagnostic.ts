@@ -49,6 +49,9 @@ const NATIVE_ERROR_LINE = /FATAL|PANIC|ERROR|timeout|deadlock|out of memory|kill
 /** In the folder the runner and this step share (ARMY_HANG_WATCH_DIR), outside any uploaded folder. */
 export const KNOWN_SECRETS_FILE = "known-secrets.json";
 export const PROCESS_SNAPSHOT_FILE = "processes.txt";
+/** Written by the memory guard (memory-guard.ts) in the same folder. */
+export const MEMORY_SAMPLES_FILE = "memory-samples.tsv";
+export const MEMORY_PEAK_FILE = "memory-peak-processes.txt";
 /** Kernel threads deselected; the youngest processes first, where a stuck command of the run sits. */
 export const PS_ARGS = ["-ww", "--ppid", "2", "-p", "2", "--deselect", "-o", "pid,ppid,etimes,pcpu,rss,stat,args", "--sort=etimes"];
 
@@ -291,6 +294,15 @@ export function collectHangDiagnostic(options: HangDiagnosticOptions, secrets: r
   }
   add("Processes shortly before the step's limit (runner snapshot)", snapshot, PROCESS_LINES);
   add("Processes now (elapsed seconds, CPU %, resident KiB, state, command line)", run("ps", PS_ARGS), PROCESS_LINES);
+  // The memory guard's samples of the step (scripts/tester-army/memory-guard.ts): the last minutes, and the
+  // processes at the step's highest memory use.
+  if (options.watchDirectory) {
+    const memory = (file: string) => { try { return fs.readFileSync(path.join(options.watchDirectory!, file), "utf8"); } catch { return "(none)"; } };
+    const samples = memory(MEMORY_SAMPLES_FILE);
+    add("Memory samples of the step (MiB, every 5 s; header, then the last 60)",
+      `${samples.split("\n")[0]}\n${boundLines(samples.split("\n").slice(1).join("\n"), 60, "tail", (line) => line)}`, 62);
+    add("Processes at the step's highest memory use (memory guard)", memory(MEMORY_PEAK_FILE), 32);
+  }
   add("Listening TCP ports", run("ss", ["-ltnp"]));
   // Out-of-memory kills and tasks blocked in the kernel: the runner itself stopped answering in the four
   // occurrences of #715. Kernel lines only, filtered; nothing when sudo needs a password.
