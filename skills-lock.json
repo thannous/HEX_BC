@@ -45,6 +45,14 @@
       "skillPath": "skills/modern-web-guidance/SKILL.md",
       "computedHash": "1a97aea5d1c5abbf1b7b022ae7a2833a014627f741ba3cbd8cb6249a3ab359db"
     },
+    "next-dev-loop": {
+      "source": "vercel/next.js",
+      "ref": "54b876b6b161b0ecda19562eb264bec637e60d6d",
+      "commit": "54b876b6b161b0ecda19562eb264bec637e60d6d",
+      "sourceType": "github",
+      "skillPath": "skills/next-dev-loop/SKILL.md",
+      "computedHash": "8ea92d8106d3968b7e0bf433fab5a1faf52b3011e5df8b45d05d36019c7b55ec"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",
