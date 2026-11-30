@@ -8,6 +8,20 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { apiRequest, armyTest, recordEvidence } from "./fixtures";
 
+// A deposit being read holds the lease of its worker. Seeded without one, it is an abandoned deposit to the recovery
+// worker ten minutes later: that worker takes two deposits per call, the oldest first, and the journeys of this shard's
+// database that wait on it for their own deposit time out (INTFRESH01 and INTFRESH02, Full campaign of main 376fcac43).
+const HELD_COLUMNS = "processing_lease_token, processing_lease_expires_at";
+const HELD = "gen_random_uuid(), now() + interval '1 day'";
+
+/** None of these tenants' deposits is due for recovery, now or once this campaign has run for an hour. */
+async function expectNoAbandonedDeposit(...tenants: string[]) {
+  const due = await querySql(`SELECT count(*) FROM public.list_due_affaire_intake_workflows(now() + interval '1 hour', 100) due
+    JOIN public.affaire_intake_uploads upload ON upload.id = due.work_id
+    WHERE upload.tenant_id IN (${tenants.map((tenant) => `'${tenant}'`).join(", ")});`);
+  expect(due[0]?.trim()).toBe("0");
+}
+
 armyTest("Analysis progress follows readable affaires while working elsewhere", {
   session: "army", tags: ["critical", "affaires"], timeout: 120_000,
 }, async ({ app, browser, screen, army }) => {
@@ -44,8 +58,8 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
       ('${denied}', '${member.tenantId}', '${other.userId}', 'Dossier fictif de la collègue', false),
       ('${foreign}', '${other.tenantId}', '${other.userId}', 'Dossier fictif autre tenant', false),
       ('${archived}', '${member.tenantId}', '${member.userId}', 'Dossier fictif archivé', false);
-    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status)
-      SELECT id, user_id, 'processing' FROM public.estimate_projects
+    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status, ${HELD_COLUMNS})
+      SELECT id, user_id, 'processing', ${HELD} FROM public.estimate_projects
       WHERE id IN ('${own}', '${denied}', '${foreign}', '${archived}');
     INSERT INTO public.affaire_intake_documents (upload_id, created_by, file_name, mime_type,
       size_bytes, storage_path, upload_status, classification_status)
@@ -125,6 +139,7 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     kind: "takeoff", detail: expect.stringContaining("2 plans lus sur 5"),
     href: `/dashboard/affaires/${denied}/takeoff?request=${request}`,
   })]));
+  await expectNoAbandonedDeposit(member.tenantId, other.tenantId);
   await recordEvidence(army, "analysis-progress", {
     own, denied, foreign, archived, reachedWithoutNavigation: true, completedWhileOpen: true,
     dismissedAcrossNavigation: true, directorOrder: [own, denied],
@@ -186,8 +201,8 @@ armyTest("Analysis progress round 2 bounds the poll on a large tenant and offers
       SELECT project, version, '${member.tenantId}', '${member.userId}', 'B', 'completed',
         now() - interval '3 hours', CASE WHEN j = 10 THEN now() - interval '2 days' ELSE now() - interval '1 hour' END
       FROM progress_projects CROSS JOIN generate_series(1,10) j;
-    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status)
-      SELECT project, '${member.userId}', 'processing' FROM progress_projects WHERE n = 1;
+    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status, ${HELD_COLUMNS})
+      SELECT project, '${member.userId}', 'processing', ${HELD} FROM progress_projects WHERE n = 1;
     INSERT INTO public.affaire_intake_documents (upload_id, created_by, file_name, size_bytes, storage_path, upload_status, classification_status)
       SELECT id, created_by, 'lecture-fictive.pdf', 14, project_id || '/lecture.pdf', 'uploaded', 'processing'
       FROM public.affaire_intake_uploads WHERE tenant_id = '${member.tenantId}';
@@ -251,6 +266,7 @@ armyTest("Analysis progress round 2 bounds the poll on a large tenant and offers
   expect(await viewed()).toBeLessThan(firstLines.flatMap(({ completionKeys }) => completionKeys).length);
   await panel.getByRole("button", "Afficher la suite", { exact: true }).tap();
   await expect(panel.getByRole("button", "Première page des analyses", { exact: true })).toBeVisible();
+  await expectNoAbandonedDeposit(member.tenantId);
 });
 
 armyTest("Analysis progress round 2 names the plan of a one-plan relaunch", {
@@ -316,8 +332,9 @@ armyTest("Analysis progress discovers new work while an older result is unread",
     INSERT INTO public.estimate_projects (id, tenant_id, user_id, name) VALUES
       ('${history}', '${member.tenantId}', '${member.userId}', 'Affaire aux résultats anciens'),
       ('${active}', '${member.tenantId}', '${member.userId}', 'Affaire avec une nouvelle lecture');
-    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status) VALUES
-      ('${history}', '${member.userId}', 'ready'), ('${active}', '${member.userId}', 'processing');
+    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status) VALUES ('${history}', '${member.userId}', 'ready');
+    INSERT INTO public.affaire_intake_uploads (project_id, created_by, status, ${HELD_COLUMNS})
+      VALUES ('${active}', '${member.userId}', 'processing', ${HELD});
     INSERT INTO public.affaire_intake_documents (upload_id, created_by, file_name, size_bytes, storage_path,
       upload_status, classification_status, classified_at, created_at)
       SELECT u.id, u.created_by, 'pièce-fictive-' || n || '.txt', 14, u.project_id || '/pièce-' || n || '.txt',
@@ -357,6 +374,7 @@ armyTest("Analysis progress discovers new work while an older result is unread",
   await button.tap();
   await expect(panel.getByText("Affaire avec une nouvelle lecture", { exact: true })).toBeVisible();
   await expect(panel.getByText("1 pièce en cours", { exact: true })).toBeVisible();
+  await expectNoAbandonedDeposit(member.tenantId);
 });
 
 armyTest("Analysis progress round 2 keeps the same completion after a priority edit", {
