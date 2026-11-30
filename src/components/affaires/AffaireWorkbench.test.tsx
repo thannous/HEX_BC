@@ -87,9 +87,9 @@ describe("affaire navigation", () => {
     render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0} takeoffHref={takeoffHref}>{null}</AffaireWorkbench>);
 
     const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
-    const dossier = navigation.getByRole("button", { name: "Dossier", exact: true });
-    const takeoff = navigation.getByRole("link", { name: "Métrés", exact: true });
-    const estimate = navigation.getByRole("button", { name: "Chiffrage", exact: true });
+    const dossier = navigation.getByRole("button", { name: "Dossier" });
+    const takeoff = navigation.getByRole("link", { name: "Métrés" });
+    const estimate = navigation.getByRole("button", { name: "Chiffrage" });
     expect(takeoff).toHaveAttribute("href", takeoffHref);
     expect(dossier.nextElementSibling).toBe(takeoff);
     expect(takeoff.nextElementSibling).toBe(estimate);
@@ -99,7 +99,7 @@ describe("affaire navigation", () => {
     render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0}>{null}</AffaireWorkbench>);
 
     const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
-    expect(navigation.queryByRole("link", { name: "Métrés", exact: true })).not.toBeInTheDocument();
+    expect(navigation.queryByRole("link", { name: "Métrés" })).not.toBeInTheDocument();
   });
 });
 
