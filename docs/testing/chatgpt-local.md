@@ -410,4 +410,5 @@ sans transport Gemini. Le navigateur, le stockage et la persistance utilisaient
 une pile locale isolée. La correction de formats du bucket `takeoff-files` a
 également été appliquée à la base partagée après autorisation du propriétaire ;
 elle conserve les anciens formats, le caractère privé et la limite de 10 Mio.
-Voir le [reçu de migration et de qualification PDF](shared-supabase-chatgpt-pdf-storage-2026-10-24.json).
+Son application figure dans [l'index des applications partagées](shared-supabase-applications.json),
+qui indique où relire le reçu du 24 octobre 2026.

@@ -843,8 +843,8 @@ la fin, `unavailable` un relevé qui n'a rien pu lire. Un fichier absent avec
 `unavailable` ne prouve donc pas qu'aucune requête n'a attendu. Ce relevé ne
 fait jamais échouer un run.
 
-Les fichiers `shared-supabase-*.md` restants sont des reçus historiques lus par
-le garde de restamp ; leur présence protège les noms des migrations déjà
+[L'index des applications partagées](shared-supabase-applications.json)
+est lu par le garde de restamp ; il protège les noms des migrations déjà
 appliquées. Les autres documents de recettes encore présents sont référencés
 par des scripts ou le registre de parcours hors sélection. Ce ne sont pas des
 manuels de configuration actuels ni des preuves fraîches.

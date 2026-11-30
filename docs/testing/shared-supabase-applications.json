@@ -1,0 +1,1170 @@
+{
+  "description": "Single index of the migrations applied to the shared Supabase project. The restamp guard (src/test/supabase-migration-restamp.ts) reads every file under docs/testing/shared-supabase- and refuses to rename a migration named here. Add one entry per application (date, title, migrations, checks), after its checks: see supabase/README.md. A migration is listed once, under the first application that recorded it.",
+  "historicalReceipts": "Entries with a receipt come from the reports formerly kept under docs/testing/. Read one with: git show 376fcac43be41ed57733e7a38b56277336d857f3:docs/testing/<file>",
+  "remoteNamesWithoutRepositoryFile": [
+    "20260225120000_tkf026_takeoff_retry_queue",
+    "20260307182000_v3_020_correction_checklist_scope_prep",
+    "20261111130710_optional_dossier_documents"
+  ],
+  "applications": [
+    {
+      "date": "2026-10-17",
+      "title": "Rattrapage du Supabase partagé — 17/10/2026",
+      "receipt": [
+        "shared-supabase-catch-up-2026-10-17.json",
+        "shared-supabase-catch-up-2026-10-17.md"
+      ],
+      "migrations": [
+        "20260222001500_est164_catalog_suggestions",
+        "20260819230500_drop_product_tax_rate",
+        "20260906110121_supplier_price_validity_six_months",
+        "20261010010645_revoke_service_role_on_legacy_estimate_creators",
+        "20261010010748_restore_service_role_catalogue_history_privileges",
+        "20261011030647_reference_price_zero_and_inclusive_validity",
+        "20261011080708_supplier_price_provenance_integrity",
+        "20261011083209_transactional_estimate_purchase_preparation",
+        "20261011091744_purchase_decimal_quantities_and_stable_edits",
+        "20261011221312_estimate_source_reference_review",
+        "20261011233527_estimate_source_coverage",
+        "20261012043643_atomic_generated_ouvrages",
+        "20261012215942_generated_ouvrage_component_decisions",
+        "20261013002038_assembly_library_component_provenance",
+        "20261013074536_finalize_estimate_assembly_calculation",
+        "20261013130248_estimate_offer_client_contract",
+        "20261013162417_estimate_v2_document_snapshot_session",
+        "20261013210744_estimate_manual_emission_session",
+        "20261013222533_estimate_email_reservation_session",
+        "20261017093407_supplier_offer_zero_price_policy",
+        "20261017113844_estimate_calc_engine_v3_fail_closed",
+        "20261017134443_estimate_engine_v3_functions_and_units"
+      ]
+    },
+    {
+      "date": "2026-10-17",
+      "title": "Application Supabase partagée — 17/10/2026",
+      "receipt": [
+        "shared-supabase-m2-m1-m3-application-2026-10-17.json",
+        "shared-supabase-m2-m1-m3-application-2026-10-17.md"
+      ],
+      "migrations": [
+        "20260221210500_est_101_bulk_atomic_totals",
+        "20260221222740_est032_restore_split_labor_payload_check",
+        "20260221224000_est143_outlier_dismiss",
+        "20260222020000_est181_assign_tenant_id_audit_logs_guard",
+        "20260222033000_est182_estimate_assemblies",
+        "20260222050000_est201_pdf_server",
+        "20260222062000_est182_replace_assembly_items_atomic",
+        "20260222121000_est201_pdf_policy_hardening",
+        "20260222153000_est036_estimate_version_events_timeline",
+        "20260222164500_est224_estimate_version_changelog_cache",
+        "20260222170000_est223_variants",
+        "20260222190000_est066_batch_audit_rpc",
+        "20260222194000_signup_membership_bootstrap",
+        "20260222200000_est025_discount_mode_steps_global_coefficient",
+        "20260222213000_est122_move_estimate_item",
+        "20260222220000_est163_suggestion_learning",
+        "20260223110000_est037_estimate_rules_engine",
+        "20260223113000_est033_aid_column",
+        "20260224090000_est027_currency_rates",
+        "20260224113000_fk_indexes_and_purchase_order_devis_policy_cleanup",
+        "20260224114500_fk_covering_indexes_from_advisor",
+        "20260224120000_rls_select_policy_dedup",
+        "20260224123000_tkf001_takeoff_schema",
+        "20260224153000_tkf005_takeoff_feature_flag",
+        "20260224162000_tkf001_takeoff_security_hardening",
+        "20260224170000_tkf007_takeoff_audit_action",
+        "20260224171000_tkf007_takeoff_storage_bucket",
+        "20260224172000_tkf007_takeoff_fk_indexes",
+        "20260224174000_tkf014_estimate_items_source_tracking",
+        "20260224182000_tkf015_takeoff_audit_action_catalog",
+        "20260224190000_tkf029_takeoff_mapping_rules",
+        "20260224203000_tkf017_takeoff_plans",
+        "20260224220000_tkf015_takeoff_audit_rls_policy",
+        "20260224223000_tkf017_plan_files_storage_delete_orphan_cleanup",
+        "20260224230000_tkf017_plan_files_storage_policy_qualification_fix",
+        "20260225120000_tkf012_items_exclusion_reason",
+        "20260225133000_tkf013_takeoff_apply_rpc",
+        "20260225135654_tkf022_takeoff_level_c_metrics_and_runtime_flags",
+        "20260225180000_tkf031_takeoff_mapping_audit_action",
+        "20260226100000_tkf023_takeoff_chunking_feature_flags",
+        "20260304135248_ux2_005_affaires_cursor_validation_fix",
+        "20260304135359_ux2_005_affaires_sort_direction_rpc",
+        "20260304143000_ux2_001_ui_mode",
+        "20260304161000_ux2_017_rls_viewer_readonly",
+        "20260304174000_performance_advisor_fk_and_rls_policy_dedup",
+        "20260304180000_ux2_022_insert_template_into_version",
+        "20260304203000_est125_multi_level_hierarchy",
+        "20260304212000_est125_hierarchy_depth_compat_fix",
+        "20260305010000_ux2_010_mapping_memory_upsert_ambiguous_fix",
+        "20260305011000_ux2_010_mapping_memory_upsert_variable_conflict_fix",
+        "20260305103000_ux2_011_quick_create_from_import",
+        "20260305104000_ux2_011_affaires_include_projects_without_versions",
+        "20260305105000_ux2_011_instantiate_template_into_existing_project",
+        "20260305120000_v3_001_plan_sets_project_scope",
+        "20260305123000_v3_004_plan_sets_backfill_project_id",
+        "20260305124000_v3_002_plan_sets_project_rls",
+        "20260305132000_v3_005_plan_sets_scope_consistency_fix",
+        "20260305134000_v3_006_plan_sets_scope_storage_compat",
+        "20260305140000_ux2_012_affaires_has_dpgf",
+        "20260305150000_create_labor_roles",
+        "20260306110000_v3_011_takeoff_version_links",
+        "20260306113000_default_labor_roles_btp",
+        "20260306121000_labor_roles_accented_defaults",
+        "20260306130000_v3_010_takeoff_dpgf_links",
+        "20260306143000_v3_015_director_approval_workflow",
+        "20260306153000_v3_010_takeoff_review_decisions_and_multi_links",
+        "20260306160000_v3_015_list_affaires_approval_status",
+        "20260306173000_v3_016_review_cycles_and_comments",
+        "20260306184500_v3_017_review_cycle_decision_rpc",
+        "20260306190000_est382_structure_drafts",
+        "20260306191500_v3_017_approval_decision_journal_indexes",
+        "20260306200000_est382_structure_draft_atomic_apply_fix",
+        "20260306210000_est371_affaire_intake",
+        "20260306213000_est391_line_evidence_graph",
+        "20260306223000_v3_018_submit_review_context",
+        "20260306224500_est372_affaire_brief",
+        "20260306232000_est393_takeoff_risk_radar",
+        "20260306235500_v3_019_review_cycle_guard_security_definer",
+        "20260306235900_est392_takeoff_price_suggestions",
+        "20260307000500_est373_affaire_register",
+        "20260307110000_est381_generated_ouvrages",
+        "20260307113000_ux2_009_create_estimate_version_from_import_lines_section_defaults_fix",
+        "20260307120000_v3_014_takeoff_jobs_plan_set_id",
+        "20260307143000_est394_estimate_explanations",
+        "20260307160000_v3_019_approval_queue_reviewer_state",
+        "20260307173000_est383_generated_ouvrage_subdetails",
+        "20260307181000_est394_explanation_sources_legacy_contract_sync",
+        "20260307183000_v3_020_correction_checklist",
+        "20260307190000_est374_cockpit_command_history",
+        "20260307201500_est384_version_zero_drafts",
+        "20260307224500_est384_version_zero_materialize_rpc",
+        "20260309103000_est421_takeoff_provider_batch_persistence",
+        "20260309113000_est423_takeoff_human_correction_audit_actions",
+        "20260309121500_est421_takeoff_provider_batch_snapshot_rpc",
+        "20260309133000_est424_takeoff_batch_reconcile_state_machine",
+        "20260310100000_est374_cockpit_command_preferences",
+        "20260310113000_affaire_favorites",
+        "20260311113000_est440_purchase_order_draft_traceability",
+        "20260311123000_ux2_allow_pdf_source_format",
+        "20260311160000_est446_fix_affaire_delete_with_append_only_events",
+        "20260311171500_est447_skip_nested_delete_audit_logs",
+        "20260311173500_est448_nullify_missing_audit_version_fk_on_delete",
+        "20260312113000_est435_document_priority",
+        "20260312143000_est436_affaire_intake_classification_source",
+        "20260313002000_est449_affaire_register_continue_with_hypothesis",
+        "20260313003500_est450_affaire_register_client_clarification_event",
+        "20260313005000_est451_affaire_register_revalidation_event",
+        "20260314110000_est452_affaire_register_follow_up_event",
+        "20260708120000_harden_devis_storage_policies",
+        "20260710004237_extend_products_inox_attributes",
+        "20260710040802_fix_approval_queue_return_types",
+        "20260712201604_optimize_affaires_page_query",
+        "20260712201900_catalogue_prices_server_pagination",
+        "20260713132306_isolate_self_signup_tenants",
+        "20260713132407_harden_takeoff_apply_and_storage",
+        "20260713132620_harden_estimate_send_and_approval_revision",
+        "20260713134332_harden_ingestion_audit_boundaries",
+        "20260713135334_harden_active_tenant_and_profile_rls",
+        "20260713135408_harden_portal_pdf_capabilities",
+        "20260713140006_enforce_takeoff_operator_mutations",
+        "20260713140444_harden_estimate_workflow_write_boundaries",
+        "20260713140454_harden_estimate_procurement_write_roles",
+        "20260713142735_harden_estimate_ai_generation_budgets",
+        "20260713150322_enforce_plan_set_resource_budgets",
+        "20260713205956_enable_affaire_name_amount_sorting",
+        "20260714090000_sync_reference_price_from_confirmed_orders",
+        "20260714120000_preserve_assembly_cost_details",
+        "20260714134334_use_assembly_cost_coefficients",
+        "20260714141331_add_assembly_labor_hours",
+        "20260714163141_add_assembly_supply_type",
+        "20260714181641_add_supplier_catalog_items",
+        "20260714181702_add_supplier_catalog_price_rpcs",
+        "20260714181718_expose_supplier_catalog_metadata",
+        "20260714182009_add_supplier_catalog_fk_indexes",
+        "20260715210520_fix_duplicate_estimate_hierarchy_order",
+        "20260715235315_add_estimate_exclusions",
+        "20260718014058_protect_takeoff_replace_with_recovery",
+        "20260718033950_scale_estimate_assembly_library",
+        "20260718155244_restore_estimate_documents_storage",
+        "20260718190000_estimate_pdf_layout_and_terms",
+        "20260719132414_estimate_reference_numbering",
+        "20260722132425_nested_estimate_assemblies",
+        "20260722134411_fix_estimate_batch_conflict_sqlstate",
+        "20260724090000_estimate_calc_engine_version",
+        "20260726090000_estimate_contractor_role",
+        "20260727020000_estimate_version_integrity",
+        "20260727030000_harden_estimate_assembly_member_write_roles",
+        "20260727040000_fix_estimate_reference_year_ambiguity",
+        "20260727112139_revoke_trigger_function_api_execute",
+        "20260730143415_secure_bulk_delete_draft_affaires",
+        "20260801153247_support_archive_and_controlled_draft_deletion",
+        "20260801153600_revoke_controlled_delete_trigger_execute",
+        "20260801153601_expand_affaires_page_to_1000",
+        "20260802001942_estimate_lock_page_leases",
+        "20260802175032_structured_dpgf_import_hierarchy",
+        "20260808204122_revoke_structured_dpgf_import_anon_execute",
+        "20260811184019_restore_service_role_table_privileges",
+        "20260811185118_restore_authenticated_estimate_privileges",
+        "20260811212848_enforce_active_tenant_boundaries",
+        "20260811231238_durable_workflow_recovery",
+        "20260811231754_estimate_email_sending_status",
+        "20260811231759_transactional_estimate_email_outbox",
+        "20260811231935_transactional_purchase_order_and_estimate_creation",
+        "20260812000456_transactional_procurement_reset_cleanup",
+        "20260812011616_estimate_pdf_publication_fencing",
+        "20260812012308_add_affaires_sending_counter",
+        "20260812032857_govern_estimate_calc_engine_v2",
+        "20260812155612_fix_affaire_counters_runtime",
+        "20260812174449_estimate_line_nature_and_approval_default",
+        "20260812223050_separate_commercial_rounding_and_harden_approval",
+        "20260813030000_require_localized_takeoff_proofs",
+        "20260813201300_atomic_takeoff_apply_mapping",
+        "20260819205115_case_insensitive_product_reference",
+        "20260820194939_atomic_estimate_draft_lock_takeover",
+        "20260823195011_promote_inconsistent_estimate_line_natures",
+        "20260825200420_link_estimate_items_to_products",
+        "20260906101101_add_estimate_project_site_address",
+        "20260906145000_supplier_reference_price_proposals",
+        "20261002155954_product_internal_reference_auto",
+        "20261002160807_supplier_offer_atomic_edit",
+        "20261002175735_fix_estimate_duplication_parameter_qualification",
+        "20261006210154_restore_bulk_estimate_labor_split",
+        "20261007062228_restore_bulk_estimate_aid",
+        "20261012020700_atomic_create_estimate_item",
+        "20261012023009_guard_normalized_estimate_calculation_tenant",
+        "20261012030743_atomic_estimate_batch",
+        "20261014033048_estimate_approval_projection_clock",
+        "20261014070453_estimate_settings_atomic",
+        "20261014114943_estimate_fixed_discount_and_template_parent_integrity",
+        "20261015190000_scope_takeoff_recalculation_safeupdate"
+      ]
+    },
+    {
+      "date": "2026-10-17",
+      "title": "Contrôle préalable M2, M1, M3 — 17/10/2026",
+      "receipt": [
+        "shared-supabase-m2-m1-m3-preflight-2026-10-17.json",
+        "shared-supabase-m2-m1-m3-preflight-2026-10-17.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-10-17",
+      "title": "Application de M4 au Supabase partagé — 17/10/2026",
+      "receipt": [
+        "shared-supabase-m4-2026-10-17.json",
+        "shared-supabase-m4-2026-10-17.md"
+      ],
+      "migrations": [
+        "20261017162000_estimate_engine_v3_persistence"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de 20261018170351 au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-170351-2026-10-18.json",
+        "shared-supabase-170351-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261018102840_estimate_offer_client_contract_v2",
+        "20261018170351_complete_estimate_insertion_receipts"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de la migration 2.6 au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-2-6-2026-10-18.json",
+        "shared-supabase-2-6-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261017205000_estimate_engine_v3_line_repricing"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de 2.8b et de M8 au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-2-8b-m8-2026-10-18.json",
+        "shared-supabase-2-8b-m8-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261018180306_estimate_v3_batch_copy_effects",
+        "20261018183629_estimate_engine_v3_default"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de la migration du verrou de brouillon au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-draft-lock-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261018093005_serialize_estimate_draft_lock_acquisition"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de M5 (2.7) au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-m5-2026-10-18.json",
+        "shared-supabase-m5-2026-10-18.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de la suite de M5 (ordre du contrat 2) au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-m5b-2026-10-18.json",
+        "shared-supabase-m5b-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261018172935_estimate_offer_client_contract_v2_order"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de M6 et M6b (2.8) au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-m6-m6b-2026-10-18.json",
+        "shared-supabase-m6-m6b-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261017225906_estimate_engine_v3_entry_paths",
+        "20261018013249_estimate_creation_set_based_item_effects"
+      ]
+    },
+    {
+      "date": "2026-10-18",
+      "title": "Application de M7 au Supabase partagé — 18/10/2026",
+      "receipt": [
+        "shared-supabase-m7-2026-10-18.json",
+        "shared-supabase-m7-2026-10-18.md"
+      ],
+      "migrations": [
+        "20261017172127_supplier_offer_purchase_unit"
+      ]
+    },
+    {
+      "date": "2026-10-19",
+      "title": "Application de #72 au Supabase partagé — 19/10/2026",
+      "receipt": [
+        "shared-supabase-copy-v1-v2-2026-10-19.json",
+        "shared-supabase-copy-v1-v2-2026-10-19.md"
+      ],
+      "migrations": [
+        "20261018193516_estimate_copy_items_set_based"
+      ]
+    },
+    {
+      "date": "2026-10-19",
+      "title": "Application de #75 au Supabase partagé — 19/10/2026",
+      "receipt": [
+        "shared-supabase-reorder-2026-10-19.json",
+        "shared-supabase-reorder-2026-10-19.md"
+      ],
+      "migrations": [
+        "20261018204500_estimate_item_order_set_based_effects"
+      ]
+    },
+    {
+      "date": "2026-10-24",
+      "title": "shared-supabase-chatgpt-local-takeoff-2026-10-24",
+      "receipt": [
+        "shared-supabase-chatgpt-local-takeoff-2026-10-24.json"
+      ],
+      "migrations": [
+        "20261023222150_chatgpt_local_takeoff_execution"
+      ]
+    },
+    {
+      "date": "2026-10-24",
+      "title": "shared-supabase-chatgpt-pdf-storage-2026-10-24",
+      "receipt": [
+        "shared-supabase-chatgpt-pdf-storage-2026-10-24.json"
+      ],
+      "migrations": [
+        "20261023230340_allow_takeoff_pdf_uploads"
+      ]
+    },
+    {
+      "date": "2026-10-24",
+      "title": "Rattrapage de `main` sur le Supabase partagé — 24/10/2026",
+      "receipt": [
+        "shared-supabase-main-981b5c2-2026-10-24.json",
+        "shared-supabase-main-981b5c2-2026-10-24.md"
+      ],
+      "migrations": [
+        "20261019123000_estimate_batch_set_based_creates",
+        "20261020004336_restrict_membership_directory_lookup",
+        "20261022074859_close_takeoff_audit_forgery",
+        "20261022075204_bound_takeoff_job_admission",
+        "20261023132913_select_authorized_email_recovery",
+        "20261024000936_google_drive_pending_copy_recovery"
+      ]
+    },
+    {
+      "date": "2026-10-24",
+      "title": "Migrations des PR #95, #97 et #92 sur le Supabase partagé — 24/10/2026",
+      "receipt": [
+        "shared-supabase-main-d8715ed-2026-10-24.json",
+        "shared-supabase-main-d8715ed-2026-10-24.md"
+      ],
+      "migrations": [
+        "20261024142907_estimate_fo_provision",
+        "20261024153743_restrict_template_insert_execute",
+        "20261024153906_restrict_anon_security_definer_execute"
+      ]
+    },
+    {
+      "date": "2026-10-24",
+      "title": "Lecture des lignes par version sur le Supabase partagé — 24/10/2026",
+      "receipt": [
+        "shared-supabase-read-estimate-version-items-2026-10-24.json",
+        "shared-supabase-read-estimate-version-items-2026-10-24.md"
+      ],
+      "migrations": [
+        "20261024130000_read_estimate_version_items"
+      ]
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Lot 3.3 appliqué au Supabase partagé — 25 octobre 2026",
+      "receipt": [
+        "shared-supabase-lot-3-3-2026-10-25.json",
+        "shared-supabase-lot-3-3-2026-10-25.md"
+      ],
+      "migrations": [
+        "20261025112108_consolidate_shared_catalog",
+        "20261025112109_restrict_public_function_execution",
+        "20261025112146_reconcile_shared_migration_history"
+      ]
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Structure IA sur un brouillon v3 sur le Supabase partagé — 25/10/2026",
+      "receipt": [
+        "shared-supabase-structure-draft-engine-v3-2026-10-25.json",
+        "shared-supabase-structure-draft-engine-v3-2026-10-25.md"
+      ],
+      "migrations": [
+        "20261025163000_structure_draft_apply_engine_v3"
+      ]
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Application d'un métré à un brouillon v3 sur le Supabase partagé — 25/10/2026",
+      "receipt": [
+        "shared-supabase-takeoff-apply-engine-v3-2026-10-25.json",
+        "shared-supabase-takeoff-apply-engine-v3-2026-10-25.md"
+      ],
+      "migrations": [
+        "20261025115010_tenant_calc_defaults_admin",
+        "20261025134000_takeoff_apply_engine_v3"
+      ]
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Enregistrement de modèle depuis une version sur le Supabase partagé — 25/10/2026",
+      "receipt": [
+        "shared-supabase-template-from-version-2026-10-25.json",
+        "shared-supabase-template-from-version-2026-10-25.md"
+      ],
+      "migrations": [
+        "20261025094300_template_from_version_checked_once"
+      ]
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Coefficients et TVA par défaut gérés par l'admin du locataire sur le Supabase partagé — 25/10/2026",
+      "receipt": [
+        "shared-supabase-tenant-calc-defaults-2026-10-25.json",
+        "shared-supabase-tenant-calc-defaults-2026-10-25.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-10-25",
+      "title": "Purge hebdomadaire des données de test sur le Supabase partagé — 25/10/2026",
+      "receipt": [
+        "shared-supabase-test-data-purge-2026-10-25.json",
+        "shared-supabase-test-data-purge-2026-10-25.md"
+      ],
+      "migrations": [
+        "20261025174800_test_tenant_draft_purge"
+      ]
+    },
+    {
+      "date": "2026-10-29",
+      "title": "Rattrapage Drive et métré sur le Supabase partagé — 29/10/2026",
+      "receipt": [
+        "shared-supabase-drive-links-2026-10-29.json",
+        "shared-supabase-drive-links-2026-10-29.md"
+      ],
+      "migrations": [
+        "20261025192608_intake_plan_generation_guard",
+        "20261028215442_reconcile_plan_intake_and_provenance",
+        "20261028230728_preserve_confirmed_brief_after_plan_reconciliation",
+        "20261029002420_takeoff_preparations",
+        "20261029024800_google_drive_links",
+        "20261029033000_google_drive_plan_working_copies"
+      ]
+    },
+    {
+      "date": "2026-11-03",
+      "title": "Géométrie vectorielle du métré sur le Supabase partagé — 03/11/2026",
+      "receipt": [
+        "shared-supabase-takeoff-vector-geometry-2026-11-03.json",
+        "shared-supabase-takeoff-vector-geometry-2026-11-03.md"
+      ],
+      "migrations": [
+        "20261029224500_estimate_v3_freeze_revision_effects",
+        "20261103153311_takeoff_vector_geometry"
+      ]
+    },
+    {
+      "date": "2026-11-05",
+      "title": "Règles fixes du métré sur le Supabase partagé — 05/11/2026",
+      "receipt": [
+        "shared-supabase-takeoff-rules-2026-11-05.json",
+        "shared-supabase-takeoff-rules-2026-11-05.md"
+      ],
+      "migrations": [
+        "20261103213336_takeoff_quantity_rules",
+        "20261104215000_takeoff_rule_bounds_and_serialization",
+        "20261104224500_takeoff_rule_cross_exclusions"
+      ]
+    },
+    {
+      "date": "2026-11-09",
+      "title": "Règles du métré sur le Supabase partagé — reçu 2 du 09/11/2026",
+      "receipt": [
+        "shared-supabase-takeoff-rules-2-2026-11-09.json",
+        "shared-supabase-takeoff-rules-2-2026-11-09.md"
+      ],
+      "migrations": [
+        "20261105020000_takeoff_rule_decisions",
+        "20261106233931_takeoff_complete_failure_identities",
+        "20261107082522_takeoff_rules_recovery",
+        "20261107123425_takeoff_network_material_decisions",
+        "20261108212717_takeoff_protective_quantities"
+      ]
+    },
+    {
+      "date": "2026-11-10",
+      "title": "Rattrapage de main sur le Supabase partagé — reçu partiel du 10/11/2026",
+      "receipt": [
+        "shared-supabase-main-catchup-2026-11-10.json",
+        "shared-supabase-main-catchup-2026-11-10.md"
+      ],
+      "migrations": [
+        "20261109174312_duplicate_dpgf_review_quantity_snapshot",
+        "20261109183432_estimate_fo_price_origin",
+        "20261109192026_clear_detached_fo_price_origin",
+        "20261109192610_intake_cad_originals",
+        "20261109205839_takeoff_targeted_quantity_review",
+        "20261110025003_atomic_create_estimate_item_keeps_unchanged_projection",
+        "20261110094500_takeoff_acceptance_reasons"
+      ]
+    },
+    {
+      "date": "2026-11-10",
+      "title": "TI-686 — fin du lot 2 sur le Supabase partagé, 10/11/2026",
+      "receipt": [
+        "shared-supabase-ti686-completion-2026-11-10.json",
+        "shared-supabase-ti686-completion-2026-11-10.md"
+      ],
+      "migrations": [
+        "20261110094501_takeoff_quantity_entry_category",
+        "20261110094502_takeoff_acceptance_outline_reason",
+        "20261110094503_takeoff_apply_provisions",
+        "20261110094504_takeoff_apply_force_reasons",
+        "20261110094505_takeoff_override_consumptions_admin_read"
+      ]
+    },
+    {
+      "date": "2026-11-11",
+      "title": "Supabase partagé : réserves d'offre et trois reçus antérieurs",
+      "receipt": [
+        "shared-supabase-offer-choice-2026-11-11.json",
+        "shared-supabase-offer-choice-2026-11-11.md"
+      ],
+      "migrations": [
+        "20261111144803_estimate_line_status_reason",
+        "20261111155627_estimate_line_nature_pose_only",
+        "20261111181152_estimate_site_cost_origin",
+        "20261111193950_estimate_line_offer_choice"
+      ]
+    },
+    {
+      "date": "2026-11-11",
+      "title": "Reçu partagé — pièces facultatives — 11 novembre 2026",
+      "receipt": [
+        "shared-supabase-optional-documents-2026-11-11.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-11",
+      "title": "Application partagée — TI-539 / TI-541 — 11 novembre 2026",
+      "receipt": [
+        "shared-supabase-ti539-ti541-2026-11-11.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-11",
+      "title": "shared-supabase-ti682-lot-b-2026-11-11",
+      "receipt": [
+        "shared-supabase-ti682-lot-b-2026-11-11.json"
+      ],
+      "migrations": [
+        "20261111035718_takeoff_hypothesis_preselection"
+      ]
+    },
+    {
+      "date": "2026-11-11",
+      "title": "TI-682 lot C — reçu d’application du marqueur sur le Supabase partagé",
+      "receipt": [
+        "shared-supabase-ti682-lot-c-marker-2026-11-11.json",
+        "shared-supabase-ti682-lot-c-marker-2026-11-11.md"
+      ],
+      "migrations": [
+        "20261111124022_takeoff_hypothesis_provision_marker"
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "title": "Supabase partagé — rattrapage de main du 12 novembre 2026",
+      "receipt": [
+        "shared-supabase-main-catchup-2026-11-12.json",
+        "shared-supabase-main-catchup-2026-11-12.md"
+      ],
+      "migrations": [
+        "20261111224927_product_catalogue_status",
+        "20261111233221_takeoff_zone_coverage_warning",
+        "20261112004040_catalogue_engineer_rights",
+        "20261112014046_material_requests",
+        "20261112021509_material_request_line_cap",
+        "20261112025548_takeoff_page_decisions"
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "title": "TI-534 K FO unique : reçu d'application sur le Supabase partagé",
+      "receipt": [
+        "shared-supabase-ti534-2026-11-12.json",
+        "shared-supabase-ti534-2026-11-12.md"
+      ],
+      "migrations": [
+        "20261112093830_unified_kfo",
+        "20261112100501_estimate_line_provisional_quantity",
+        "20261112101124_material_request_articles",
+        "20261112142534_product_reference_check_by_index",
+        "20261112152357_purchase_line_suppliers"
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "title": "TI-690 livraison 3 — reçu d’application sur le Supabase partagé",
+      "receipt": [
+        "shared-supabase-ti690-delivery3-2026-11-12.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-12",
+      "title": "TI-691 livraison 2 — reçu des migrations partagées (consultation)",
+      "receipt": [
+        "shared-supabase-ti691-delivery2-2026-11-12.md"
+      ],
+      "migrations": [
+        "20261112173255_material_request_quotes",
+        "20261112192815_material_request_quote_files_and_message"
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "title": "TI-691 livraison 3a — reçu de la migration partagée (bons de commande depuis les demandes)",
+      "receipt": [
+        "shared-supabase-ti691-delivery3a-2026-11-12.md"
+      ],
+      "migrations": [
+        "20261112202147_material_request_purchase_orders",
+        "20261112221835_assistant_threads"
+      ]
+    },
+    {
+      "date": "2026-11-12",
+      "title": "TI-692 — reçu des migrations partagées et de la mise en production",
+      "receipt": [
+        "shared-supabase-ti692-2026-11-12.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-13",
+      "title": "Rattrapage de `main` sur la base partagée — reçu du 13 novembre 2026",
+      "receipt": [
+        "shared-supabase-main-catchup-2026-11-13.md"
+      ],
+      "migrations": [
+        "20261112230829_takeoff_dpgf_accumulation",
+        "20261112234606_editable_ouvrage_quantity",
+        "20261113100956_intake_document_content_identity",
+        "20261113175750_takeoff_dpgf_merge_refusals",
+        "20261113190113_material_request_order_confirmation",
+        "20261113195311_drop_broad_devis_storage_policies",
+        "20261113202356_takeoff_dpgf_merge_any_line"
+      ]
+    },
+    {
+      "date": "2026-11-14",
+      "title": "TI-691 livraison 4 — reçu de la migration partagée (coût des fournitures par affaire)",
+      "receipt": [
+        "shared-supabase-ti691-delivery4-2026-11-14.md"
+      ],
+      "migrations": [
+        "20261113211347_takeoff_dpgf_section_replace",
+        "20261113220931_affaire_supply_cost"
+      ]
+    },
+    {
+      "date": "2026-11-14",
+      "title": "TI-728 sur la base partagée : reçu du 14 novembre 2026",
+      "receipt": [
+        "shared-supabase-ti728-2026-11-14.md"
+      ],
+      "migrations": [
+        "20261113224854_takeoff_apply_dpgf_check_under_lock"
+      ]
+    },
+    {
+      "date": "2026-11-15",
+      "title": "Transcription des pièces : reçu de la migration sur la base partagée",
+      "receipt": [
+        "shared-supabase-intake-transcriptions-2026-11-15.md"
+      ],
+      "migrations": [
+        "20261115213853_intake_document_transcriptions"
+      ]
+    },
+    {
+      "date": "2026-11-15",
+      "title": "TI-691 — reçu des deux migrations d'envoi sur la base partagée (e-mail redirigé, envoi des bons)",
+      "receipt": [
+        "shared-supabase-ti691-sends-2026-11-15.md"
+      ],
+      "migrations": [
+        "20261114121243_purchase_order_sends",
+        "20261114133955_estimate_email_redirected"
+      ]
+    },
+    {
+      "date": "2026-11-21",
+      "title": "Base partagée · lecture du radar de risque et demandes de lancement du 21 novembre 2026",
+      "receipt": [
+        "shared-supabase-risk-radar-and-launch-requests-2026-11-21.json",
+        "shared-supabase-risk-radar-and-launch-requests-2026-11-21.md"
+      ],
+      "migrations": [
+        "20261121160259_read_takeoff_risk_alerts",
+        "20261121170448_takeoff_launch_requests"
+      ]
+    },
+    {
+      "date": "2026-11-21",
+      "title": "Base partagée · emplacements de plan et envois takeoff du 21 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-plan-locations-and-send-2026-11-21.json",
+        "shared-supabase-takeoff-plan-locations-and-send-2026-11-21.md"
+      ],
+      "migrations": [
+        "20261121040445_takeoff_plan_locations",
+        "20261121050138_takeoff_send_receipts"
+      ]
+    },
+    {
+      "date": "2026-11-21",
+      "title": "Base partagée · lignes de métré groupées et contributions du 21 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-send-followup-2026-11-21.json",
+        "shared-supabase-takeoff-send-followup-2026-11-21.md"
+      ],
+      "migrations": [
+        "20261121085058_takeoff_send_grouped_lines_and_parts"
+      ]
+    },
+    {
+      "date": "2026-11-21",
+      "title": "Base partagée · migrations v0.8.0 et takeoff du 21 novembre 2026",
+      "receipt": [
+        "shared-supabase-v080-and-takeoff-lot2-2026-11-21.json",
+        "shared-supabase-v080-and-takeoff-lot2-2026-11-21.md"
+      ],
+      "migrations": [
+        "20261117193734_workbook_supplier_references",
+        "20261117195542_product_reference_price_withdrawal",
+        "20261117200342_material_request_affaire_storage_cleanup",
+        "20261117201102_estimate_orders_in_affaire_supply_cost",
+        "20261120204437_takeoff_jobs_by_affaire",
+        "20261121011212_takeoff_analysis_completion",
+        "20261121020321_takeoff_completion_before_activation"
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · conditionnements de vente et modèles de consultation fournisseur",
+      "receipt": [
+        "shared-supabase-packagings-consultation-templates-2026-11-22.json",
+        "shared-supabase-packagings-consultation-templates-2026-11-22.md"
+      ],
+      "migrations": [
+        "20261122092341_product_packagings",
+        "20261122093228_material_request_message_templates"
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Port et remise du devis fournisseur sur la base partagée : reçu du 22 novembre 2026",
+      "receipt": [
+        "shared-supabase-quote-charges-2026-11-22.md"
+      ],
+      "migrations": [
+        "20261122145415_takeoff_item_review_work_tables",
+        "20261122175145_material_request_quote_shipping_discount"
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Contacts sur site de l'affaire sur la base partagée : reçu du 22 novembre 2026",
+      "receipt": [
+        "shared-supabase-site-contacts-2026-11-22.md"
+      ],
+      "migrations": [
+        "20261122193622_takeoff_item_acceptance_marks_revision",
+        "20261122194343_affaire_site_contacts"
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · Repères de comptage",
+      "receipt": [
+        "shared-supabase-takeoff-count-marks-2026-11-22.json",
+        "shared-supabase-takeoff-count-marks-2026-11-22.md"
+      ],
+      "migrations": [
+        "20261121193413_takeoff_launch_exclusion_and_send_requests",
+        "20261121230719_takeoff_item_lists",
+        "20261121231238_takeoff_plan_dispatcher",
+        "20261122030312_takeoff_partial_send",
+        "20261122080845_takeoff_item_answers",
+        "20261122113611_takeoff_item_answers_before_activation",
+        "20261122125722_takeoff_item_review_decisions",
+        "20261122144104_takeoff_count_marks"
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · exclusion des analyses, listes de postes et répartition par plan",
+      "receipt": [
+        "shared-supabase-takeoff-exclusion-item-lists-dispatcher-2026-11-22.json",
+        "shared-supabase-takeoff-exclusion-item-lists-dispatcher-2026-11-22.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · réponses aux éléments d’une liste de métré",
+      "receipt": [
+        "shared-supabase-takeoff-item-answers-2026-11-22.json",
+        "shared-supabase-takeoff-item-answers-2026-11-22.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · contrôles des réponses de métré avant activation",
+      "receipt": [
+        "shared-supabase-takeoff-item-answers-follow-up-2026-11-22.json",
+        "shared-supabase-takeoff-item-answers-follow-up-2026-11-22.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · Décisions de revue des postes de métré",
+      "receipt": [
+        "shared-supabase-takeoff-item-review-2026-11-22.json",
+        "shared-supabase-takeoff-item-review-2026-11-22.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-22",
+      "title": "Base partagée · envoi partiel d’un plan de métré",
+      "receipt": [
+        "shared-supabase-takeoff-partial-send-2026-11-22.json",
+        "shared-supabase-takeoff-partial-send-2026-11-22.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Activation du métré sur la base partagée · 23 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-activation-2026-11-23.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Révision d’une contribution de métré · 23 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-contribution-revision-2026-11-23.json",
+        "shared-supabase-takeoff-contribution-revision-2026-11-23.md"
+      ],
+      "migrations": [
+        "20261123005401_takeoff_item_redistribution",
+        "20261123050517_takeoff_verified_count_source",
+        "20261123062008_takeoff_contribution_revision"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Migration du métré par repères de comptage · 23 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-count-mark-reading-2026-11-23.json",
+        "shared-supabase-takeoff-count-mark-reading-2026-11-23.md"
+      ],
+      "migrations": [
+        "20261123004501_takeoff_measure_item_on_plan",
+        "20261123061045_takeoff_count_mark_reading"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Lots 4 et 5 du métré sur la base partagée · 23 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-lots4-5-2026-11-23.json",
+        "shared-supabase-takeoff-lots4-5-2026-11-23.md"
+      ],
+      "migrations": [
+        "20261122205109_takeoff_item_send_writer",
+        "20261122220405_takeoff_item_remeasure_admission",
+        "20261123000925_takeoff_item_send_copy",
+        "20261123001647_guard_copied_takeoff_draft_deletion",
+        "20261123010932_estimate_line_analysis_scope"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Correction de la preuve des contributions ajoutées · 23 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-revision-added-part-2026-11-23.json",
+        "shared-supabase-takeoff-revision-added-part-2026-11-23.md"
+      ],
+      "migrations": [
+        "20261123185755_takeoff_revision_added_part_marks_revision"
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Lancement de l’analyse du dossier · 24 novembre 2026",
+      "receipt": [
+        "shared-supabase-intake-analysis-launch-2026-11-24.md"
+      ],
+      "migrations": [
+        "20261124174040_material_request_original_pdfs",
+        "20261124182705_affaire_intake_analysis_launch"
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Index de suivi des analyses · 24 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-progress-poll-indexes-2026-11-24.md"
+      ],
+      "migrations": [
+        "20261124202259_takeoff_progress_poll_indexes"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Shared database receipt for estimate creation · 25 November 2026",
+      "receipt": [
+        "shared-supabase-estimate-creation-payload-passes-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261125185936_estimate_creation_payload_passes"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Confirmation du brief sur les entrées actuelles du dossier · 25 novembre 2026",
+      "receipt": [
+        "shared-supabase-intake-current-brief-contract-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261125004459_intake_current_brief_contract"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Publication du brief et reprise des analyses · 25 novembre 2026",
+      "receipt": [
+        "shared-supabase-intake-guarded-brief-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261124210748_intake_guarded_brief_and_recovery"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Choix des plans à la confirmation du brief · 25 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-brief-plan-choice-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261124211251_takeoff_brief_plan_choice"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Admission manuelle du métré · 25 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-command-current-plan-copies-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261125110250_takeoff_command_current_plan_copies"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Décisions sur les ouvrages hors liste · 25 novembre 2026",
+      "receipt": [
+        "shared-supabase-takeoff-unlisted-find-decisions-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261125101310_takeoff_unlisted_find_decisions"
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Shared database receipt for workbook import review · 25 November 2026",
+      "receipt": [
+        "shared-supabase-ti711-workbook-import-review-2026-11-25.md"
+      ],
+      "migrations": [
+        "20261125210441_workbook_import_batches_aliases_bulk_review"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for estimate generation execution locks · 26 November 2026",
+      "receipt": [
+        "shared-supabase-estimate-generation-execution-lock-2026-11-26.md"
+      ],
+      "migrations": [
+        "20261126145712_material_request_original_workbooks",
+        "20261126154030_takeoff_retain_measure",
+        "20261126161733_delete_draft_material_request_lines",
+        "20261126165318_separate_estimate_generation_execution_lock"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for intake AI request settings · 26 November 2026",
+      "receipt": [
+        "shared-supabase-intake-ai-request-settings-2026-11-26.md"
+      ],
+      "migrations": [
+        "20261126173222_intake_ai_request_settings",
+        "20261126173223_validate_intake_transcription_ai_source"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for takeoff entry scope · 26 November 2026",
+      "receipt": [
+        "shared-supabase-takeoff-entry-scope-2026-11-26.md"
+      ],
+      "migrations": [
+        "20261126193541_takeoff_entry_scope"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for takeoff personal API mandates · 26 November 2026",
+      "receipt": [
+        "shared-supabase-takeoff-personal-api-mandate-2026-11-26.md"
+      ],
+      "migrations": [
+        "20261126184348_catalogue_product_reference_naming",
+        "20261126190635_takeoff_personal_api_mandate",
+        "20261126190636_validate_takeoff_personal_api_mandate",
+        "20261126190637_takeoff_personal_api_mark_publication"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for individual takeoff measure retention · 26 November 2026",
+      "receipt": [
+        "shared-supabase-takeoff-retain-measure-2026-11-26.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for workbook undo authorization and batch indexes · 26 November 2026",
+      "receipt": [
+        "shared-supabase-ti711-undo-auth-indexes-2026-11-26.md"
+      ],
+      "migrations": [
+        "20261126011254_workbook_undo_release_kept_article_locks",
+        "20261126100842_workbook_undo_authorization_and_batch_indexes"
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "title": "Shared database receipt for workbook undo locks · 26 November 2026",
+      "receipt": [
+        "shared-supabase-ti711-undo-locks-2026-11-26.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-27",
+      "title": "Shared database receipt for optional material on material request lines · 27 November 2026",
+      "receipt": [
+        "shared-supabase-material-request-optional-material-2026-11-27.md"
+      ],
+      "migrations": [
+        "20261126230300_catalogue_reference_naming_abbreviations",
+        "20261126233223_takeoff_api_dollar_ceiling",
+        "20261127022446_material_request_optional_material"
+      ]
+    },
+    {
+      "date": "2026-11-27",
+      "title": "Shared database receipt for the takeoff personal API dollar ceiling · 27 November 2026",
+      "receipt": [
+        "shared-supabase-takeoff-api-dollar-ceiling-2026-11-27.md"
+      ],
+      "migrations": []
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Shared Supabase receipt for catalogue migrations · 29 November 2026",
+      "receipt": [
+        "shared-supabase-catalogue-migrations-2026-11-29.md"
+      ],
+      "migrations": [
+        "20261127120151_catalogue_family_is_supply_type",
+        "20261129173454_catalogue_undo_validation_lock"
+      ]
+    }
+  ]
+}
