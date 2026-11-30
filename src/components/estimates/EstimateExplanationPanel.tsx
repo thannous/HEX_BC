@@ -501,7 +501,10 @@ function EstimateExplanationPanelContent({
   }, [open, requestExplanation, requestKey]);
 
   const loadedPrice = currentState.kind === "ready" ? currentState.price : undefined;
-  const price = loadedPrice && generated?.revision === loadedPrice.revision ? generated.price : loadedPrice;
+  // The read just loaded keeps its AI settings: a revision covers the explanation, not the sources and models offered.
+  const price = loadedPrice && generated?.revision === loadedPrice.revision
+    ? { ...generated.price, settings: loadedPrice.settings }
+    : loadedPrice;
   const explanation =
     currentState.kind === "ready" ? price?.explanation ?? currentState.explanation : null;
   const usedSettings = explanation?.ai_request;
