@@ -28527,6 +28527,107 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Achats"
+        ],
+        "summary": "Retirer le brouillon de la répartition",
+        "description": "Retire les frais répartis du brouillon identifié. Les autres bons conservent leurs montants enregistrés.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bon de commande d'une affaire, lisible par l'appelant.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PurchaseOrderLifecycleId"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Révision du brouillon relu.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetachPurchaseOrderCheckout"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "État du retrait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiPurchaseOrderCheckoutDetached"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN : seuls l'auteur du bon et les administrateurs, avec le rôle admin ou engineer, l'écrivent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Le bon a changé depuis sa lecture.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiMaterialRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/purchase-orders/{id}/confirmation": {
@@ -108258,6 +108359,9 @@
               "grouped": {
                 "type": "boolean"
               },
+              "complete_group": {
+                "type": "boolean"
+              },
               "shipping_cents": {
                 "type": "integer",
                 "minimum": 0,
@@ -108301,6 +108405,18 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "checkout_article_total_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "articles": {
                       "type": "array",
@@ -108379,6 +108495,7 @@
                     "project_name",
                     "status",
                     "article_total_cents",
+                    "checkout_article_total_cents",
                     "articles"
                   ],
                   "additionalProperties": false
@@ -108390,6 +108507,7 @@
               "supplier",
               "currency",
               "grouped",
+              "complete_group",
               "shipping_cents",
               "discount_cents",
               "orders"
@@ -108413,20 +108531,25 @@
             "items": {
               "type": "object",
               "properties": {
+                "edit_revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "id": {
                   "type": "string",
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
-                "edit_revision": {
+                "article_total_cents": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
                 }
               },
               "required": [
-                "id",
-                "edit_revision"
+                "edit_revision",
+                "id"
               ],
               "additionalProperties": false
             }
@@ -108503,6 +108626,46 @@
             },
             "required": [
               "orders"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "DetachPurchaseOrderCheckout": {
+        "type": "object",
+        "properties": {
+          "edit_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "edit_revision"
+        ],
+        "additionalProperties": false
+      },
+      "ApiPurchaseOrderCheckoutDetached": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "detached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "detached"
             ],
             "additionalProperties": false
           }

@@ -1,7 +1,12 @@
 -- TI-713 / TI-714. A supplier checkout can group one draft purchase order per affaire.
 begin;
 
-alter table public.purchase_orders add column checkout_group_id uuid;
+alter table public.purchase_orders add column checkout_group_id uuid,
+  add column checkout_article_total_cents bigint,
+  add constraint purchase_order_checkout_basis_check check (
+    (checkout_group_id is null and checkout_article_total_cents is null)
+    or (checkout_group_id is not null and checkout_article_total_cents is not null and checkout_article_total_cents >= 0)
+  );
 create index purchase_orders_checkout_group_idx on public.purchase_orders (tenant_id, checkout_group_id)
   where checkout_group_id is not null;
 alter table public.purchase_order_items add column checkout_group_id uuid,
@@ -15,7 +20,8 @@ create function private.guard_purchase_order_checkout_group()
 returns trigger language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'DELETE' then
-    if old.checkout_group_id is not null then
+    if old.checkout_group_id is not null and
+      current_setting('app.purchase_order_checkout_reset', true) is distinct from old.tenant_id::text then
       raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_GROUPED';
     end if;
     return old;
@@ -24,26 +30,38 @@ begin
     if new.checkout_group_id is not null then
       raise insufficient_privilege using message = 'PURCHASE_ORDER_CHECKOUT_WRITER_REQUIRED';
     end if;
-  elsif new.checkout_group_id is distinct from old.checkout_group_id and
+  elsif (new.checkout_group_id, new.checkout_article_total_cents)
+    is distinct from (old.checkout_group_id, old.checkout_article_total_cents) and
     current_setting('app.purchase_order_checkout', true) is distinct from coalesce(new.checkout_group_id, old.checkout_group_id)::text
   then
     raise insufficient_privilege using message = 'PURCHASE_ORDER_CHECKOUT_WRITER_REQUIRED';
+  end if;
+  if tg_op = 'UPDATE' and old.checkout_group_id is not null then
+    if (new.project_id, new.supplier_id, new.currency) is distinct from (old.project_id, old.supplier_id, old.currency) then
+      raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_GROUPED';
+    end if;
+    if new.status = 'confirmed' and old.status <> 'confirmed' and old.checkout_article_total_cents is distinct from (
+      select coalesce(sum(item.line_total_ht_cents), 0) from public.purchase_order_items item
+      where item.purchase_order_id = new.id and item.tenant_id = new.tenant_id and item.line_kind = 'article'
+    ) then
+      raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_BASIS_CHANGED';
+    end if;
   end if;
   return new;
 end;
 $$;
 revoke all on function private.guard_purchase_order_checkout_group() from public, anon, authenticated;
-create trigger guard_purchase_order_checkout_group before insert or update of checkout_group_id or delete on public.purchase_orders
+create trigger guard_purchase_order_checkout_group before insert or update of checkout_group_id,
+    checkout_article_total_cents, status, project_id, supplier_id, currency or delete on public.purchase_orders
   for each row execute function private.guard_purchase_order_checkout_group();
 
 create function private.guard_purchase_order_checkout_charge()
-returns trigger language plpgsql set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   group_id uuid;
   writer text := current_setting('app.purchase_order_checkout', true);
 begin
   if tg_op = 'INSERT' then
-    if new.checkout_group_id is null then return new; end if;
     group_id := new.checkout_group_id;
   else
     group_id := old.checkout_group_id;
@@ -58,6 +76,17 @@ begin
       group_id := coalesce(group_id, new.checkout_group_id);
     end if;
   end if;
+  if tg_op = 'DELETE' and current_setting('app.purchase_order_checkout_reset', true) = old.tenant_id::text then return old; end if;
+  if tg_op <> 'DELETE' and new.checkout_group_id is null and new.line_kind in ('shipping', 'discount')
+    and exists (
+      select 1 from public.purchase_orders parent
+      join public.purchase_orders peer on peer.tenant_id = parent.tenant_id and peer.checkout_group_id = parent.checkout_group_id
+      join public.purchase_order_items share on share.tenant_id = peer.tenant_id and share.purchase_order_id = peer.id
+      where parent.id = new.purchase_order_id and parent.tenant_id = new.tenant_id
+        and share.checkout_group_id = parent.checkout_group_id and share.line_kind = new.line_kind
+    ) then
+    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_HAS_CHARGES';
+  end if;
   if group_id is not null and writer is distinct from group_id::text then
     raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_GROUPED';
   end if;
@@ -68,6 +97,67 @@ $$;
 revoke all on function private.guard_purchase_order_checkout_charge() from public, anon, authenticated;
 create trigger guard_purchase_order_checkout_charge before insert or update or delete on public.purchase_order_items
   for each row execute function private.guard_purchase_order_checkout_charge();
+
+-- Keep the existing reset as one admin-only transaction, including cascaded charge rows.
+alter function public.reset_tenant_procurement_data(uuid) set schema private;
+revoke all on function private.reset_tenant_procurement_data(uuid) from public, anon, authenticated, service_role;
+create function public.reset_tenant_procurement_data(p_tenant_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  previous text := current_setting('app.purchase_order_checkout_reset', true);
+  response jsonb;
+begin
+  perform set_config('app.purchase_order_checkout_reset', p_tenant_id::text, true);
+  response := private.reset_tenant_procurement_data(p_tenant_id);
+  perform set_config('app.purchase_order_checkout_reset', coalesce(previous, ''), true);
+  return response;
+end;
+$$;
+revoke all on function public.reset_tenant_procurement_data(uuid) from public, anon, service_role;
+grant execute on function public.reset_tenant_procurement_data(uuid) to authenticated;
+
+create function public.read_purchase_order_checkout_complete(p_order_id uuid)
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+declare
+  tenant_value uuid := private.purchase_order_access(p_order_id, true);
+  group_value uuid;
+begin
+  select checkout_group_id into group_value from public.purchase_orders where id = p_order_id and tenant_id = tenant_value;
+  return group_value is null or public.has_tenant_role(tenant_value, array['admin'::public.tenant_role]) or not exists (
+    select 1 from public.purchase_orders
+    where tenant_id = tenant_value and checkout_group_id = group_value and user_id <> auth.uid()
+  );
+end;
+$$;
+revoke all on function public.read_purchase_order_checkout_complete(uuid) from public, anon, service_role;
+grant execute on function public.read_purchase_order_checkout_complete(uuid) to authenticated;
+
+create function public.detach_purchase_order_checkout(p_order_id uuid, p_expected_revision bigint)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  tenant_value uuid := private.purchase_order_access(p_order_id, true);
+  draft public.purchase_orders%rowtype;
+  previous text := current_setting('app.purchase_order_checkout', true);
+begin
+  select * into draft from public.purchase_orders where id = p_order_id and tenant_id = tenant_value for update;
+  perform 1 from public.tenants where id = tenant_value for share;
+  perform 1 from public.tenant_memberships where tenant_id = tenant_value and user_id = auth.uid() for share;
+  perform private.purchase_order_access(p_order_id, true);
+  if draft.status <> 'draft' or draft.edit_revision is distinct from p_expected_revision then
+    raise serialization_failure using message = 'PURCHASE_ORDER_CHECKOUT_STALE';
+  end if;
+  if draft.checkout_group_id is null then return false; end if;
+  perform set_config('app.purchase_order_checkout', draft.checkout_group_id::text, true);
+  delete from public.purchase_order_items where purchase_order_id = p_order_id and tenant_id = tenant_value
+    and checkout_group_id = draft.checkout_group_id;
+  update public.purchase_orders set checkout_group_id = null, checkout_article_total_cents = null
+  where id = p_order_id and tenant_id = tenant_value;
+  perform set_config('app.purchase_order_checkout', coalesce(previous, ''), true);
+  return true;
+end;
+$$;
+revoke all on function public.detach_purchase_order_checkout(uuid, bigint) from public, anon, service_role;
+grant execute on function public.detach_purchase_order_checkout(uuid, bigint) to authenticated;
 
 create function public.share_purchase_order_checkout_charges(
   p_orders jsonb,
@@ -93,7 +183,10 @@ begin
   end if;
   select array_agg(selected.id order by selected.id), count(distinct selected.id)
     into selected_ids, selected_count from jsonb_to_recordset(p_orders) selected(id uuid, edit_revision bigint);
-  if selected_count <> jsonb_array_length(p_orders) then
+  if selected_count <> jsonb_array_length(p_orders) or exists (
+    select 1 from jsonb_to_recordset(p_orders) selected(article_total_cents bigint)
+    where selected.article_total_cents not between 0 and 9007199254740991
+  ) then
     raise invalid_parameter_value using message = 'PURCHASE_ORDER_CHECKOUT_INVALID';
   end if;
   perform private.purchase_order_access(id, true) from unnest(selected_ids) as orders(id);
@@ -119,6 +212,10 @@ begin
     end if;
   end loop;
 
+  perform 1 from public.tenants where id = active_tenant_id for share;
+  perform 1 from public.tenant_memberships where tenant_id = active_tenant_id and user_id = auth.uid() for share;
+  perform private.purchase_order_access(id, true) from unnest(selected_ids) as orders(id);
+
   if (select count(distinct po.project_id) from public.purchase_orders po
       where po.id = any(selected_ids) and po.tenant_id = active_tenant_id) <> selected_count then
     raise invalid_parameter_value using message = 'PURCHASE_ORDER_CHECKOUT_INVALID';
@@ -138,10 +235,11 @@ begin
   end if;
 
   with articles as (
-    select po.id, coalesce(sum(item.line_total_ht_cents) filter (where item.line_kind = 'article'), 0) as cost
-    from public.purchase_orders po left join public.purchase_order_items item
-      on item.purchase_order_id = po.id and item.tenant_id = active_tenant_id
-    where po.id = any(selected_ids) group by po.id
+    select selected.id, coalesce(selected.article_total_cents, sum(item.line_total_ht_cents), 0) as cost
+    from jsonb_to_recordset(p_orders) selected(id uuid, article_total_cents bigint)
+    left join public.purchase_order_items item
+      on item.purchase_order_id = selected.id and item.tenant_id = active_tenant_id and item.line_kind = 'article'
+    group by selected.id, selected.article_total_cents
   ), costs as (
     select id, cost, sum(cost) over () as total_cost from articles
   ), quotas as (
@@ -177,9 +275,13 @@ begin
     where item.purchase_order_id = share.id and item.tenant_id = active_tenant_id) positions
   where share.amount > 0 order by share.id, share.kind desc;
 
-  update public.purchase_orders po set checkout_group_id = case
-    when p_shipping_cents > 0 or p_discount_cents > 0 then group_id end
-  where po.id = any(selected_ids) and po.tenant_id = active_tenant_id;
+  update public.purchase_orders po set
+    checkout_group_id = case when p_shipping_cents > 0 or p_discount_cents > 0 then group_id end,
+    checkout_article_total_cents = case when p_shipping_cents > 0 or p_discount_cents > 0 then
+      coalesce(selected.article_total_cents, (select sum(item.line_total_ht_cents) from public.purchase_order_items item
+        where item.purchase_order_id = po.id and item.tenant_id = active_tenant_id and item.line_kind = 'article'), 0) end
+  from jsonb_to_recordset(p_orders) selected(id uuid, article_total_cents bigint)
+  where po.id = selected.id and po.tenant_id = active_tenant_id;
 
   if exists (select 1 from public.purchase_orders po where po.id = any(selected_ids) and po.tenant_id = active_tenant_id
       and least(po.total_ht_cents, po.total_tax_cents, po.total_ttc_cents) < 0) then

@@ -38,7 +38,12 @@ export function prepareOnlineBasket(articles: readonly OnlineBasketArticle[]) {
     const details = packCount !== null && packaging ? `${quantity} (${packagingCountText(packCount, packaging)})` : quantity;
     const articleLabel = article.reference ? `${article.designation} · Réf. ${article.reference}` : article.designation;
     const url = supplierProductUrl(article.productUrl);
-    return [`- ${articleLabel} · ${details}`, url ? `  ${url}` : null].filter(Boolean).join("\n");
+    const requested = rounding ? [formatDecimalInput(article.quantity), article.unit].filter(Boolean).join(" ") : null;
+    return {
+      copied: [`- ${articleLabel} · ${details}`, url ? `  ${url}` : null].filter(Boolean).join("\n"),
+      rounding: requested ? { article: articleLabel, requested, ordered: quantity } : null,
+    };
   });
-  return { text: lines.join("\n"), rounded };
+  return { text: lines.map((line) => line.copied).join("\n"), rounded,
+    roundings: lines.flatMap((line) => line.rounding ? [line.rounding] : []) };
 }

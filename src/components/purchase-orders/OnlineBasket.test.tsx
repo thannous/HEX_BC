@@ -8,17 +8,17 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const path = "/api/purchase-orders/order-1/checkout";
 const checkout: PurchaseOrderCheckout = {
-  initial_id: "order-1", grouped: false, supplier: "Négoce Démo", currency: "EUR", shipping_cents: 0, discount_cents: 0,
+  initial_id: "order-1", grouped: false, complete_group: true, supplier: "Négoce Démo", currency: "EUR", shipping_cents: 0, discount_cents: 0,
   orders: [
     { id: "order-1", edit_revision: 4, reference: "BC-001", project_id: "project-1", project_name: "Atelier",
-      status: "draft", article_total_cents: 3200, articles: [
+      status: "draft", article_total_cents: 3200, checkout_article_total_cents: null, articles: [
         { designation: "Tube", reference: "DEMO-15", quantity: 14, unit: "ml", productUrl: "https://example.test/tube",
           packaging: { label: "Barre", quantity: 6, unit: "m" } },
         { designation: "Raccord", reference: null, quantity: 5, unit: "u", productUrl: "javascript:void(0)",
           packaging: { label: "Boîte", quantity: 8, unit: "kg" } },
       ] },
     { id: "order-2", edit_revision: 5, reference: "BC-002", project_id: "project-2", project_name: "Dépôt",
-      status: "draft", article_total_cents: 6400, articles: [
+      status: "draft", article_total_cents: 6400, checkout_article_total_cents: null, articles: [
         { designation: "Vanne", reference: null, quantity: 1, unit: "u", productUrl: null, packaging: null },
       ] },
   ],

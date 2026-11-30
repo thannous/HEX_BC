@@ -68,6 +68,7 @@ type DraftItem = {
   productId: string | null;
   reference: string | null;
   sourceLinked: boolean;
+  checkoutCharge: boolean;
   originalQuantity: number | null;
   originalUnitPriceCents: number | null;
   originalUnit: string | null;
@@ -108,6 +109,7 @@ type ExistingOrder = {
 };
 
 type ExistingItem = StoredOrderLineFields & {
+  checkout_group_id: string | null;
   id: string;
   product_id: string | null;
   reference: string | null;
@@ -130,6 +132,7 @@ function newDraftItem(): DraftItem {
     productId: null,
     reference: null,
     sourceLinked: false,
+    checkoutCharge: false,
     originalQuantity: null,
     originalUnitPriceCents: null,
     originalUnit: null,
@@ -171,6 +174,7 @@ function existingItemToDraft(item: ExistingItem, fromRequestOrder: boolean): Dra
     productId: item.product_id,
     reference: item.reference,
     sourceLinked: item.is_source_linked,
+    checkoutCharge: Boolean(item.checkout_group_id),
     originalQuantity: item.quantity,
     originalUnitPriceCents: item.unit_price_ht_cents,
     originalUnit: item.unit,
@@ -215,7 +219,7 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 
@@ -333,7 +337,7 @@ export default function EditOrderPage() {
   function handleItemChange(key: string, field: string, value: string | number) {
     setItems((prev) =>
       prev.map((item) => {
-        if (item.key !== key) return item;
+        if (item.key !== key || item.checkoutCharge) return item;
         const amount = item.lineKind !== "article";
         if (field === "designation") return { ...item, designation: String(value) };
         if (field === "quantity" && !amount) return { ...item, quantityInput: String(value) };
@@ -347,7 +351,7 @@ export default function EditOrderPage() {
 
   function removeItem(itemKey: string) {
     setItems((prev) => {
-      const next = prev.filter((i) => i.key !== itemKey);
+      const next = prev.filter((i) => i.key !== itemKey || i.checkoutCharge);
       return next.length === 0 ? [newDraftItem()] : next;
     });
   }
@@ -418,6 +422,7 @@ export default function EditOrderPage() {
     reference: item.reference,
     unitReadOnly: (item.sourceLinked && item.originalUnit !== null) || item.fromRequest,
     priceReadOnly: item.fromRequest,
+    checkoutCharge: item.checkoutCharge,
     pricePer: item.pricePer,
     lineKind: item.lineKind,
     origin: item.origin,

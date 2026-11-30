@@ -101,6 +101,7 @@ type PurchaseOrder = {
 };
 
 type PurchaseOrderItem = StoredOrderLineFields & {
+  checkout_group_id: string | null;
   id: string;
   designation: string;
   reference: string | null;
@@ -165,7 +166,7 @@ export default async function OrderPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, edit_revision, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
+      "id, edit_revision, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
     )
     .eq("id", id)
     .single();
@@ -298,6 +299,7 @@ export default async function OrderPage({
     taxRateBp: item.tax_rate_bp,
     kind: item.line_kind === "shipping" || item.line_kind === "discount" ? item.line_kind : "article",
     fromRequest: Boolean(item.material_request_line_id),
+    checkoutCharge: Boolean(item.checkout_group_id),
   }));
 
   // TI-691: an order of an affaire leads back to the request it comes from, through its affaire.

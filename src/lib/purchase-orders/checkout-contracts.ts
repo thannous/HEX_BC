@@ -3,8 +3,10 @@ import { z } from "zod";
 export const checkoutOrderLimit = 20;
 export const checkoutCents = z.number().int().min(0).max(2_147_483_647);
 
+export const checkoutRevisionSchema = z.strictObject({ edit_revision: z.number().int().nonnegative() });
 export const shareCheckoutChargesSchema = z.strictObject({
-  orders: z.array(z.strictObject({ id: z.uuid(), edit_revision: z.number().int().nonnegative() })).min(2).max(checkoutOrderLimit),
+  orders: z.array(checkoutRevisionSchema.extend({ id: z.uuid(), article_total_cents: z.number().int().nonnegative().optional() }))
+    .min(2).max(checkoutOrderLimit),
   shipping_cents: checkoutCents,
   discount_cents: checkoutCents,
 });
@@ -22,10 +24,12 @@ const checkoutBasketArticle = z.object({
 });
 export const purchaseOrderCheckoutSchema = z.object({
   initial_id: z.uuid(), supplier: z.string(), currency: z.string().length(3), grouped: z.boolean(),
+  complete_group: z.boolean(),
   shipping_cents: checkoutCents, discount_cents: checkoutCents,
   orders: z.array(z.object({
     id: z.uuid(), edit_revision: z.number().int().nonnegative(), reference: z.string(),
     project_id: z.uuid(), project_name: z.string(), status: z.string(), article_total_cents: z.number().int().nonnegative(),
+    checkout_article_total_cents: z.number().int().nonnegative().nullable(),
     articles: z.array(checkoutBasketArticle),
   })),
 });

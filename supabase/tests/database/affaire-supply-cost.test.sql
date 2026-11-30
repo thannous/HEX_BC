@@ -560,5 +560,54 @@ select is((select array_agg(item.line_total_ht_cents order by item.purchase_orde
   from public.purchase_order_items item where item.checkout_group_id is not null), array[-167,333,-333,667],
   'a replacement preserves exactly one line per charge and heading');
 
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001',
+  $$insert into public.purchase_order_items (tenant_id, purchase_order_id, position, designation, quantity, unit,
+    unit_price_ht_cents, tax_rate_bp, line_kind)
+  values ('a9340000-0000-4000-8000-000000000101', 'a9340000-0000-4000-8000-000000009101',
+    99, 'Port ajouté', 1, 'u', 123, 2000, 'shipping')$$),
+  '23514 PURCHASE_ORDER_CHECKOUT_HAS_CHARGES', 'a manual charge cannot duplicate the share already assigned to the order');
+
+insert into public.purchase_order_devis (id, tenant_id, purchase_order_id, user_id, name, original_filename, storage_path,
+  file_size_bytes, mime_type, position)
+values ('a9340000-0000-4000-8000-00000000d901', 'a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000009101', 'a9340000-0000-4000-8000-000000000001', 'Confirmation panier',
+  'confirmation-panier.pdf', 'purchase-orders/a9340000-0000-4000-8000-000000009101/confirmation-panier.pdf', 1024,
+  'application/pdf', 1);
+insert into storage.objects (bucket_id, name, metadata)
+select 'devis', storage_path, '{"size": 1024}'::jsonb from public.purchase_order_devis
+where id = 'a9340000-0000-4000-8000-00000000d901';
+
+create function pg_temp.confirm_checkout(p_amount integer)
+returns text language sql as $$
+  select format('select public.confirm_material_request_purchase_order(%L, %s, %L)',
+    po.id, po.edit_revision, jsonb_build_object('ordered_on', current_date::text,
+      'document_id', 'a9340000-0000-4000-8000-00000000d901',
+      'lines', jsonb_build_array(jsonb_build_object('id', item.id, 'unit_price_ht_cents', p_amount, 'price_per', 1))))
+  from public.purchase_orders po join public.purchase_order_items item on item.purchase_order_id = po.id
+  where po.id = 'a9340000-0000-4000-8000-000000009101' and item.line_kind = 'article';
+$$;
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.confirm_checkout(30000)),
+  '23514 PURCHASE_ORDER_CHECKOUT_BASIS_CHANGED', 'the real order prices cannot freeze stale proportions');
+select is((select total_ht_cents from public.purchase_orders where id = 'a9340000-0000-4000-8000-000000009101'),
+  10166, 'a stale basis leaves the draft article and allocated amounts intact');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', format(
+  'select public.share_purchase_order_checkout_charges(%L, 1000, 500)',
+  (select jsonb_agg(jsonb_build_object('id', id, 'edit_revision', edit_revision, 'article_total_cents',
+    case when reference = 'SYN-CHECKOUT-1' then 30000 else 20000 end))
+   from public.purchase_orders where checkout_group_id is not null))),
+  'ok 1', 'confirmed supplier subtotals can be prepared on both drafts before recording the order');
+select is((select array_agg(item.line_total_ht_cents order by item.purchase_order_id, item.line_kind)
+  from public.purchase_order_items item where item.checkout_group_id is not null), array[-300,600,-200,400],
+  'shares follow the new actual totals at sixty and forty percent');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', pg_temp.confirm_checkout(30000)),
+  'ok 1', 'confirmation succeeds when the actual article amount matches the new basis');
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000001', format(
+  'select public.detach_purchase_order_checkout(%L, %s)', 'a9340000-0000-4000-8000-000000009102',
+  (select edit_revision from public.purchase_orders where id = 'a9340000-0000-4000-8000-000000009102'))),
+  'ok 1', 'the remaining draft can leave the group after its peer is confirmed');
+select is((select array_agg(total_ht_cents order by id) from public.purchase_orders
+  where id in ('a9340000-0000-4000-8000-000000009101','a9340000-0000-4000-8000-000000009102')),
+  array[30300,20000], 'detaching takes the shares off the draft and keeps the amount of the confirmed order');
+
 select * from finish();
 rollback;

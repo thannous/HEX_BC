@@ -1,11 +1,11 @@
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { badRequest, conflict, forbidden, internalError, mapSupabaseError, notFound, unprocessableEntity } from "@/lib/http/api-response";
-import { checkoutOrderLimit, sharedCheckoutChargesSchema, shareCheckoutChargesSchema, type PurchaseOrderCheckout } from "@/lib/purchase-orders/checkout-contracts";
+import { sharedCheckoutChargesSchema, shareCheckoutChargesSchema, type PurchaseOrderCheckout } from "@/lib/purchase-orders/checkout-contracts";
 import { readOnlineBasketArticles } from "@/lib/purchase-orders/online-basket-server";
-import { readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { z } from "zod";
 
-const COLUMNS = "id, tenant_id, reference, supplier_id, project_id, currency, edit_revision, status, checkout_group_id, estimate_projects!purchase_orders_project_id_fkey(name), suppliers!purchase_orders_supplier_id_fkey(name)";
+const COLUMNS = "id, tenant_id, reference, supplier_id, project_id, currency, edit_revision, status, checkout_group_id, checkout_article_total_cents, estimate_projects!purchase_orders_project_id_fkey(name), suppliers!purchase_orders_supplier_id_fkey(name)";
 
 export async function readPurchaseOrderCheckout(id: string): Promise<PurchaseOrderCheckout> {
   const { supabase, tenantId, tenantRole } = await getAuthenticatedTenantContext();
@@ -15,14 +15,19 @@ export async function readPurchaseOrderCheckout(id: string): Promise<PurchaseOrd
   if (error) throw mapSupabaseError(error, "Impossible de charger le bon de commande.");
   if (!anchor?.project_id || anchor.status !== "draft") throw notFound("Brouillon de bon de commande introuvable.");
 
-  const related = supabase.from("purchase_orders").select(COLUMNS).eq("tenant_id", tenantId)
-    .eq("supplier_id", anchor.supplier_id).eq("currency", anchor.currency).not("project_id", "is", null).neq("id", anchor.id);
-  const candidates = anchor.checkout_group_id
-    ? related.eq("checkout_group_id", anchor.checkout_group_id)
-    : related.eq("status", "draft").is("checkout_group_id", null).neq("project_id", anchor.project_id);
-  const { data: others, error: relatedError } = await candidates.order("reference").limit(checkoutOrderLimit - 1);
+  const [{ data: others, error: relatedError }, group] = await Promise.all([
+    readAllRows(() => {
+      const related = supabase.from("purchase_orders").select(COLUMNS, { count: "exact" }).eq("tenant_id", tenantId)
+        .eq("supplier_id", anchor.supplier_id).eq("currency", anchor.currency).not("project_id", "is", null).neq("id", anchor.id);
+      return anchor.checkout_group_id
+        ? related.eq("checkout_group_id", anchor.checkout_group_id)
+        : related.eq("status", "draft").is("checkout_group_id", null).neq("project_id", anchor.project_id);
+    }),
+    anchor.checkout_group_id ? supabase.rpc("read_purchase_order_checkout_complete", { p_order_id: id }) : null,
+  ]);
   if (relatedError) throw mapSupabaseError(relatedError, "Impossible de charger les autres bons de ce fournisseur.");
-  const selected = [anchor, ...(others ?? [])];
+  if (group?.error) throw mapSupabaseError(group.error, "Impossible de vérifier l’accès à la répartition.");
+  const selected = [anchor, ...(others ?? []).sort((left, right) => left.reference.localeCompare(right.reference, "fr"))];
   const lines = await readAllRowsInChunks(selected.map((order) => order.id), (chunk) => supabase.from("purchase_order_items")
     .select("id, purchase_order_id, product_id, designation, reference, quantity, unit, position, line_kind, line_total_ht_cents, checkout_group_id", { count: "exact" })
     .eq("tenant_id", tenantId).in("purchase_order_id", chunk));
@@ -43,12 +48,15 @@ export async function readPurchaseOrderCheckout(id: string): Promise<PurchaseOrd
   return {
     initial_id: id, supplier: anchor.suppliers?.name ?? "Fournisseur", currency: anchor.currency,
     grouped: anchor.checkout_group_id !== null,
+    complete_group: group?.data ?? true,
     shipping_cents: shared.filter((item) => item.line_kind === "shipping").reduce((sum, item) => sum + item.line_total_ht_cents, 0),
     discount_cents: shared.filter((item) => item.line_kind === "discount").reduce((sum, item) => sum - item.line_total_ht_cents, 0),
     orders: selected.flatMap((order) => order.project_id ? [{
       id: order.id, edit_revision: order.edit_revision, reference: order.reference, project_id: order.project_id,
       project_name: order.estimate_projects?.name ?? "Affaire", status: order.status,
-      article_total_cents: grossByOrder.get(order.id) ?? 0, articles: basketByOrder.get(order.id) ?? [],
+      article_total_cents: grossByOrder.get(order.id) ?? 0,
+      checkout_article_total_cents: order.checkout_article_total_cents,
+      articles: basketByOrder.get(order.id) ?? [],
     }] : []),
   };
 }
@@ -79,4 +87,16 @@ export async function sharePurchaseOrderCheckoutCharges(input: z.infer<typeof sh
   const parsed = sharedCheckoutChargesSchema.safeParse(data);
   if (!parsed.success) throw internalError("Rechargez les bons pour vérifier la répartition enregistrée.");
   return parsed.data;
+}
+
+export async function detachPurchaseOrderCheckout(id: string, revision: number) {
+  const { supabase } = await getAuthenticatedTenantContext();
+  const { data, error } = await supabase.rpc("detach_purchase_order_checkout", {
+    p_order_id: id, p_expected_revision: revision,
+  });
+  if (error?.message === "PURCHASE_ORDER_CHECKOUT_STALE") {
+    throw conflict("Le bon a changé. Rechargez le panier avant de le retirer.", undefined, error.message);
+  }
+  if (error) throw mapSupabaseError(error, "Impossible de retirer le bon de la répartition.");
+  return { detached: data === true };
 }

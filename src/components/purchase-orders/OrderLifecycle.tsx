@@ -58,6 +58,7 @@ export type OrderLifecycleLine = {
   kind: "article" | "shipping" | "discount";
   /** The line comes from a material request: its price is the retained quote's. */
   fromRequest?: boolean;
+  checkoutCharge?: boolean;
 };
 
 export type OrderLifecycleProps = {
@@ -231,7 +232,7 @@ function ConfirmationDialog({
           ...(deliveryOn ? { expected_delivery_date: deliveryOn } : deliveryIsDay ? { expected_delivery_date: null } : {}),
           supplier_reference: supplierReference.trim() || null,
           document_id: proof,
-          lines: priced.map((entry) => ({ id: entry.line.id, unit_price_ht_cents: entry.cents, price_per: entry.pricePer })),
+          lines: priced.filter((entry) => !entry.line.checkoutCharge).map((entry) => ({ id: entry.line.id, unit_price_ht_cents: entry.cents, price_per: entry.pricePer })),
         }),
       });
       if (!response.ok) throw new Error(await refusalMessage(response, "La commande n’a pas pu être confirmée. Réessayez."));
@@ -306,13 +307,15 @@ function ConfirmationDialog({
                 </td>
                 <td className="py-2 pr-2 whitespace-nowrap">{line.quantity.toLocaleString("fr-FR")} {line.unit ?? ""}</td>
                 <td className="py-2 pr-2">
-                  <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
+                  {line.checkoutCharge ? (
+                    <span className="text-sm">{formatEUR(line.unitPriceHtCents)} · Panier en ligne</span>
+                  ) : <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
                     aria-invalid={parseEuroToCents(drafts[line.id].price) === null || undefined}
                     value={drafts[line.id].price}
                     onChange={(event) => {
                       const price = event.target.value;
                       setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], price } }));
-                    }} />
+                    }} />}
                 </td>
                 <td className="py-2 pr-2">
                   <NativeSelect aria-label={`Lot, ligne ${line.position}`} size="sm" value={String(pricePer)}
