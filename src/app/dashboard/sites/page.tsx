@@ -69,6 +69,8 @@ const EMPTY_FORM: DeliverySiteFormState = {
 
 const TABLE_COLUMNS = 6;
 
+const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
+
 export default function SitesPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const confirm = useConfirm();
@@ -235,14 +237,17 @@ export default function SitesPage() {
     await mutate();
   }
 
-  const emptyTitle = sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
-  const emptyDescription =
-    sites.length === 0
+  // Without an active company nothing is read and nothing could be saved: say so instead of an empty directory.
+  const noActiveCompany = !tenantId;
+  const emptyTitle = noActiveCompany ? "Aucune entreprise active" : sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
+  const emptyDescription = noActiveCompany
+    ? NO_ACTIVE_COMPANY_MESSAGE
+    : sites.length === 0
       ? "Ajoutez un chantier pour démarrer."
       : "Modifiez vos filtres pour voir plus de résultats.";
   const emptyIcon = sites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
   const emptyAction =
-    sites.length === 0 ? (
+    sites.length === 0 && !noActiveCompany ? (
       <Button variant="accent" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
         Ajouter un chantier
       </Button>
@@ -264,11 +269,18 @@ export default function SitesPage() {
             className="w-full sm:w-auto"
             leftIcon={<PlusIcon aria-hidden="true" />}
             onClick={openCreateForm}
+            disabled={noActiveCompany}
           >
             Ajouter un chantier
           </Button>
         }
       />
+
+      {noActiveCompany ? (
+        <Alert variant="warning" className="mb-6">
+          {NO_ACTIVE_COMPANY_MESSAGE}
+        </Alert>
+      ) : null}
 
       {pageError ? (
         <Alert variant="danger" className="mb-6">

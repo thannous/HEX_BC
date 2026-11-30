@@ -75,11 +75,27 @@ describe("delivery sites directory", () => {
     expect(filters[0]).toEqual([["tenant_id", ACTIVE_TENANT_ID]]);
   });
 
-  it("reads no site while the member has no active company", async () => {
+  it("reads no site and says so while the member has no active company", async () => {
     context.tenantId = null;
     openPage();
 
-    expect((await screen.findAllByText("Aucun chantier")).length).toBeGreaterThan(0);
+    // Not a silent « Aucun chantier » with a create button that a save would refuse.
+    const notice = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
+    await screen.findAllByText(notice);
+    expect((await screen.findAllByRole("status")).some((alert) => alert.textContent?.includes(notice))).toBe(true);
+    expect(screen.queryByText("Aucun chantier")).not.toBeInTheDocument();
+    for (const button of screen.getAllByRole("button", { name: "Ajouter un chantier" })) {
+      expect(button).toBeDisabled();
+    }
     expect(filters).toEqual([]);
+  });
+
+  it("offers to add a site once the active company is known", async () => {
+    context.tenantId = ACTIVE_TENANT_ID;
+    openPage();
+
+    await screen.findAllByText("Chantier Les Acacias");
+    expect(screen.queryByText(/Aucune entreprise active/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter un chantier" })).toBeEnabled();
   });
 });
