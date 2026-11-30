@@ -22,7 +22,7 @@ export const BENCH_USAGE = "Usage: npm run takeoff:bench -- --dataset <dir> --do
   + `--efforts <auto|${CHATGPT_REASONING_EFFORTS.join("|")},...> [--repeat <n>] [--pages <list> | --pages-from <report.json>] --out <run_path>\n`
   + "       npm run takeoff:bench -- --mode triage --dataset <dir> --docs <ids|all> --max-decisions-tokens <n> --out <run_path>\n"
   + "       npm run takeoff:bench -- --pipeline vector --dataset <dir> --docs <ids|all> [--baseline <report.json>] [--repeat <n>] "
-  + "[--max-decisions-tokens <n> | --group-model local] [--vision-review rejected] [--group-truth <dir>] --out <run_path>";
+  + "[--max-decisions-tokens <n> | --group-model local] [--vision-review rejected] [--group-truth <dir>] [--symbol-examples <json>] --out <run_path>";
 
 export class BenchUsageError extends Error {
   constructor(message: string) {
@@ -62,13 +62,14 @@ export type BenchArgs =
     maxDecisionsTokens: number | null;
     /** `--group-truth <dir>` (TI-704): the private truth the per-group score reads, outside the dataset; null: no such score. */
     groupTruth: string | null;
+    symbolExamples?: string;
     /** `--group-model local` (TI-704 option B): the groups read by the owner's local ChatGPT plan instead of Decisions. */
     groupModel: "decisions" | "local";
   });
 export type ChatGptBenchArgs = Extract<BenchArgs, { pipeline: "chatgpt" }>;
 
 const FLAGS = ["pipeline", "mode", "dataset", "docs", "models", "efforts", "baseline", "repeat", "out", "max-decisions-tokens", "pages", "pages-from",
-  "vision-review", "group-truth", "group-model"] as const;
+  "vision-review", "group-truth", "group-model", "symbol-examples"] as const;
 type Flag = (typeof FLAGS)[number];
 
 function list(flag: Flag, value: string) {
@@ -146,9 +147,11 @@ export function parseBenchArgs(argv: readonly string[]): BenchArgs {
     if (groupModel === "local" && values.has("max-decisions-tokens")) {
       throw new BenchUsageError("--group-model local reads the groups with the local ChatGPT plan: no --max-decisions-tokens.");
     }
+    const symbolExamples = values.get("symbol-examples");
     return { pipeline, ...common, repeat: repeatOf(), baseline: values.get("baseline") ?? null, maxDecisionsTokens: ceilingOf(),
-      visionReview: vision === "rejected", groupTruth: values.get("group-truth") ?? null, groupModel };
+      visionReview: vision === "rejected", groupTruth: values.get("group-truth") ?? null, groupModel, ...(symbolExamples ? { symbolExamples } : {}) };
   }
+  if (values.has("symbol-examples")) throw new BenchUsageError("--symbol-examples is for the vector pipeline.");
   if (values.has("baseline")) throw new BenchUsageError("--baseline is for the vector pipeline.");
   if (values.has("group-truth")) throw new BenchUsageError("--group-truth is for the vector pipeline: it scores the classes of its groups.");
   if (values.has("group-model")) throw new BenchUsageError("--group-model is for the vector pipeline.");

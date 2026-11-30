@@ -108,6 +108,22 @@ describe("useAffaireDossier", () => {
     expect(screen.getByText("scenario.pdf · aucun plan")).toBeInTheDocument();
   });
 
+  it("reads the working copy after a plan confirmation without requesting another synchronization", async () => {
+    vi.useFakeTimers();
+    const classified = workspace("plan.pdf", "classified");
+    const confirmed = { ...classified, documents: [{ ...classified.documents[0],
+      classificationSource: "manual" as const, manuallyOverriddenAt: "2026-11-30T12:00:00Z" }] };
+    const { rerender } = render(<Probe server={classified} serverPlans={plans(0)} withPlans />);
+    rerender(<Probe server={confirmed} serverPlans={plans(0)} withPlans />);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/affaires/${projectId}/intake?plans=1`, {
+      cache: "no-store", headers: { accept: "application/json" },
+    });
+    await respond(0, { workspace: confirmed, plansSummary: plans(1) });
+    expect(screen.getByText("plan.pdf · 1")).toBeInTheDocument();
+  });
+
   it("sends no read when the page opens on an affaire no read has shown", () => {
     render(<Probe server={workspace("plan.pdf")} />);
     expect(reads).toHaveLength(0);

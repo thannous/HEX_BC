@@ -58,6 +58,7 @@ export type OrderLifecycleLine = {
   kind: "article" | "shipping" | "discount";
   /** The line comes from a material request: its price is the retained quote's. */
   fromRequest?: boolean;
+  checkoutCharge?: boolean;
 };
 
 export type OrderLifecycleProps = {
@@ -68,6 +69,7 @@ export type OrderLifecycleProps = {
   orderDate: string;
   expectedDeliveryDate: string | null;
   lines: OrderLifecycleLine[];
+  checkoutPendingDiscountCents: number;
   /** The documents joined to the order, any of which may be named as the proof. */
   documents: Array<{ id: string; name: string }>;
   confirmation: { documentId: string; documentName: string; supplierReference: string | null } | null;
@@ -144,7 +146,8 @@ type ConfirmationDialogProps = OrderLifecycleProps & {
 };
 
 function ConfirmationDialog({
-  orderId, reference, editRevision, expectedDeliveryDate, lines, documents, today, uploadedProof, onUploaded, onClose,
+  orderId, reference, editRevision, expectedDeliveryDate, lines, checkoutPendingDiscountCents, documents, today,
+  uploadedProof, onUploaded, onClose,
 }: ConfirmationDialogProps) {
   const router = useRouter();
   const fileId = useId();
@@ -183,7 +186,7 @@ function ConfirmationDialog({
     return { line, cents: valid ? cents : null, pricePer: draft.pricePer, totalHt, tooLarge };
   }), [drafts, lines]);
   const totalHt = priced.every((entry) => entry.totalHt !== null)
-    ? priced.reduce((sum, entry) => sum + (entry.totalHt ?? 0), 0)
+    ? priced.reduce((sum, entry) => sum + (entry.totalHt ?? 0), 0) - checkoutPendingDiscountCents
     : null;
 
   async function proofId(): Promise<string | null> {
@@ -231,7 +234,7 @@ function ConfirmationDialog({
           ...(deliveryOn ? { expected_delivery_date: deliveryOn } : deliveryIsDay ? { expected_delivery_date: null } : {}),
           supplier_reference: supplierReference.trim() || null,
           document_id: proof,
-          lines: priced.map((entry) => ({ id: entry.line.id, unit_price_ht_cents: entry.cents, price_per: entry.pricePer })),
+          lines: priced.filter((entry) => !entry.line.checkoutCharge).map((entry) => ({ id: entry.line.id, unit_price_ht_cents: entry.cents, price_per: entry.pricePer })),
         }),
       });
       if (!response.ok) throw new Error(await refusalMessage(response, "La commande n’a pas pu être confirmée. Réessayez."));
@@ -306,13 +309,15 @@ function ConfirmationDialog({
                 </td>
                 <td className="py-2 pr-2 whitespace-nowrap">{line.quantity.toLocaleString("fr-FR")} {line.unit ?? ""}</td>
                 <td className="py-2 pr-2">
-                  <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
+                  {line.checkoutCharge ? (
+                    <span className="text-sm">{formatEUR(line.unitPriceHtCents)} · Panier en ligne</span>
+                  ) : <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
                     aria-invalid={parseEuroToCents(drafts[line.id].price) === null || undefined}
                     value={drafts[line.id].price}
                     onChange={(event) => {
                       const price = event.target.value;
                       setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], price } }));
-                    }} />
+                    }} />}
                 </td>
                 <td className="py-2 pr-2">
                   <NativeSelect aria-label={`Lot, ligne ${line.position}`} size="sm" value={String(pricePer)}
@@ -329,6 +334,12 @@ function ConfirmationDialog({
                 </td>
               </tr>
             ))}
+            {checkoutPendingDiscountCents > 0 ? (
+              <tr className="border-t border-border">
+                <td colSpan={4} className="py-2 font-medium">Remise commune du fournisseur</td>
+                <td className="py-2 text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
         <dl className="flex justify-end gap-3 text-sm">

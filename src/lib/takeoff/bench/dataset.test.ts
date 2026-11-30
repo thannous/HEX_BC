@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createFixtureDataset, FAKE_PLAN_PATH, type FixtureDataset } from "@/lib/takeoff/bench/bench-dataset.test-utils";
@@ -50,6 +51,42 @@ async function expectedSha(root: string) {
 }
 
 describe("takeoff bench dataset", () => {
+  it("refuses a declared reserve v2 with fewer than five raster plans", async () => {
+    const manifestFile = path.join(dataset.root, "manifest.json");
+    const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
+    await writeFile(manifestFile, JSON.stringify({ ...manifest, reserve_version: 2 }));
+    await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow("reserve v2 requires at least five raster PDFs");
+  });
+
+  it("checks a v2 raster declaration against the PDF and requires its own reference measurement", async () => {
+    await dataset.mutateJson("manifest.json", (manifest) => {
+      manifest.reserve_version = 2;
+      const documents = manifest.documents as Array<Record<string, unknown>>;
+      const reserved = documents.find((document) => document.id === "a-plan-02")!;
+      reserved.reserve_stratum = "raster";
+      reserved.vector = false;
+    });
+    await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(
+      /a-plan-02[\s\S]*no raster drawing[\s\S]*a-plan-02[\s\S]*reference length/,
+    );
+  });
+
+  it("rejects a v2 vector plan whose only drawing is on a default-off layer", async () => {
+    const pdf = await PDFDocument.create();
+    const off = pdf.context.register(pdf.context.obj({ Type: "OCG", Name: PDFString.of("Fictional hidden layer") }));
+    pdf.catalog.set(PDFName.of("OCProperties"), pdf.context.obj({ OCGs: [off], D: { OFF: [off] } }));
+    const page = pdf.addPage([200, 200]);
+    page.node.set(PDFName.of("Resources"), pdf.context.obj({ Properties: { Hidden: off } }));
+    page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream("/OC /Hidden BDC 10 10 m 190 190 l S EMC")));
+    await dataset.replaceRaw("a-plan-02", await pdf.save(), { record: true });
+    await dataset.mutateJson("manifest.json", (manifest) => {
+      manifest.reserve_version = 2;
+      const documents = manifest.documents as Array<Record<string, unknown>>;
+      documents.find((document) => document.id === "a-plan-02")!.reserve_stratum = "vector";
+    });
+    await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(/raw\/a-plan-02\.pdf: no vector drawing/);
+  });
+
   it.each(["manifest.json", "raw", "truth"])("refuses a dataset without %s", async (entry) => {
     await rm(path.join(dataset.root, entry), { recursive: true, force: true });
     await expect(loadBenchDataset(dataset.root, "all")).rejects.toThrow(entry);

@@ -12,6 +12,8 @@ import { readChatGptStore, type ChatGptOwner } from "@/lib/ai/chatgpt-local-stor
 import { getOpenAiDecisionsCapability } from "@/lib/ai/decisions";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { BENCH_USAGE, BenchUsageError, benchCouples, parseBenchArgs, parseBenchOwner, type BenchArgs, type ChatGptBenchArgs } from "@/lib/takeoff/bench/args";
+import { legendSymbolExamplesSchema, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
+import { DOCUMENT_ID_PATTERN } from "@/lib/takeoff/bench/keys";
 import { BenchDatasetError, loadBenchDataset, type BenchDataset } from "@/lib/takeoff/bench/dataset";
 import { loadGroupTruthDirectory, renderGroupScoreSection, scoreGroupTruth } from "@/lib/takeoff/bench/group-score";
 import { measuredLengthsByScope } from "@/lib/takeoff/bench/measured";
@@ -365,6 +367,23 @@ async function mainVector(args: Extract<BenchArgs, { pipeline: "vector" }>) {
       bytes: copy, sha256: document.sha256 as string, pages: await getPdfPageCount(copy.slice().buffer), level: document.level ?? null,
       zone: document.zone ?? null, page_ranges: document.page_ranges ?? [] });
   }
+  const symbolExamples = new Map<string, LegendExamples[]>();
+  let symbolExamplesSha256: string | null = null;
+  if (args.symbolExamples) {
+    const bytes = await readFile(args.symbolExamples);
+    const entries = z.record(z.string().regex(DOCUMENT_ID_PATTERN), z.array(legendSymbolExamplesSchema).min(1))
+      .parse(JSON.parse(bytes.toString("utf8")));
+    for (const [id, examples] of Object.entries(entries)) {
+      const document = documents.find((entry) => entry.id === id);
+      if (!document || examples.some((entry) => entry.page > document.pages)
+        || new Set(examples.map((entry) => entry.page)).size !== examples.length) {
+        throw new BenchRefusal(`--symbol-examples names an unselected document, an unknown page or a repeated page on ${id}.`);
+      }
+      symbolExamples.set(id, examples);
+    }
+    if (!symbolExamples.size) throw new BenchRefusal("--symbol-examples contains no samples.");
+    symbolExamplesSha256 = createHash("sha256").update(bytes).digest("hex");
+  }
   const budget = args.maxDecisionsTokens === null ? null : createDecisionsTokenBudget(args.maxDecisionsTokens, GROUP_DECISIONS_CALL_ESTIMATE_TOKENS);
   const capability = owner && budget ? getOpenAiDecisionsCapability() : null;
   // The vision pass reads the profile once, before any page (the token may be renewed, nothing else is written): a
@@ -423,7 +442,7 @@ async function mainVector(args: Extract<BenchArgs, { pipeline: "vector" }>) {
   const result = visionStop ? stoppedVisionBench(documents, args.repeat, VISION_REVIEW_PROMPT_VERSION, visionStop)
     : capability && capability.status !== "available"
     ? stoppedVectorBench(documents, args.repeat, GROUP_DECISIONS_PROMPT_VERSION, { reason: "decisions_unavailable", message: capability.message })
-    : await runVectorBench({ documents, groups: dataset.groups, repeat: args.repeat, rasterFallback, decisions: hook, log,
+    : await runVectorBench({ documents, groups: dataset.groups, repeat: args.repeat, rasterFallback, decisions: hook, log, symbolExamples,
       vision: owner && profile ? visionReviewHook({ owner, selection: profile, log }) : undefined });
   const status = git(["status", "--porcelain"]);
   const metadata: BenchReportMetadata = {
@@ -468,7 +487,8 @@ async function mainVector(args: Extract<BenchArgs, { pipeline: "vector" }>) {
   const groupScore = groupTruth ? scoreGroupTruth({ passes: result.vector.passes, truth: groupTruth,
     ...(args.groupModel === "local" ? { threshold: LOCAL_MODEL_ACCEPTED_PROBABILITY } : {}) }) : null;
   const full = {
-    ...report, vector: { ...result.vector, timings: vectorTimings(result.vector.passes), decisions }, comparison, vision, group_score: groupScore,
+    ...report, vector: { ...result.vector, timings: vectorTimings(result.vector.passes), decisions,
+      ...(symbolExamplesSha256 ? { symbol_examples_sha256: symbolExamplesSha256 } : {}) }, comparison, vision, group_score: groupScore,
     baseline: baseline ? {
       file: baseline.file, sha256: baseline.sha256, commit: baseline.metadata.commit, dataset_sha256: baseline.metadata.dataset.sha256,
       // The level C reading re-scored with the fixed rules of TI-664 (designations: DN × network, quantities to enter).

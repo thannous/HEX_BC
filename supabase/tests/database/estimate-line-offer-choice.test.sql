@@ -9,7 +9,7 @@
 --   données ne l'écrivent ;
 -- - effacé quand le statut de la ligne ne lui convient plus, jamais recopié par une insertion (duplication, copie) ;
 -- - figé par la base une fois la version envoyée ; l'événement « sent » recopie les choix de la version.
--- Le contrôle d'envoi (offer_reserve_declared, offer_limits_required) est en TypeScript : src/lib/estimates/gating.test.ts.
+-- Les blocages d’envoi existent aussi en TypeScript : src/lib/estimates/gating.test.ts.
 -- Isolation : la fonction, les gardes, le déclencheur et l'événement ne s'observent pas depuis un parcours.
 begin;
 
@@ -542,7 +542,12 @@ begin
         order by 1 desc limit 1), item.pricing_status::text) as status
     from public.estimate_items item
     where item.version_id = '68400000-0000-4000-8000-000000000110' and item.item_type = 'line'
+      and not exists (select 1 from jsonb_array_elements(p_operations) op
+        where op->>'op' = 'delete' and op->>'id' = item.id::text)
   ) line;
+  select updates || coalesce(jsonb_agg(jsonb_build_object('id', entry->'id', 'pu_ht_cents', null,
+    'line_total_ht_cents', 0, 'line_tax_cents', 0, 'line_total_ttc_cents', 0)), '[]'::jsonb) into updates
+  from jsonb_array_elements(p_created_ids) entry;
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', '68400000-0000-4000-8000-000000000001', true);
   response := public.commit_estimate_batch('68400000-0000-4000-8000-000000000110', gen_random_uuid(),
@@ -652,6 +657,101 @@ select is(
   ),
   'ok:L1 renommée:not_priced:-,L2:priced:-,L3 renommée:not_priced:-,L4:out_of_scope:-',
   'a duplicated version keeps the « Non chiffrée » lines and none of their reserves: each offer is declared again'
+);
+
+-- TI-698: exercise the two status changes used by manual and email dispatch on persisted rows.
+-- The fixture isolates classification from the financial snapshot check, exercised by estimate-offer-contract-v2.
+alter table public.estimate_versions disable trigger aad_require_fresh_v2_snapshot_for_publication;
+select is(
+  array[
+    pg_temp.oc_probe(array[
+      $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+      format('update public.estimate_items set offer_choice = null where id = %L',
+        pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1)),
+      'set local role service_role',
+      $s$update public.estimate_versions set status = 'sending' where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+      format('update public.estimate_items set pricing_status = %L, unit_price_ht_cents = 1 where id = %L',
+        'priced', pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1)),
+      'set local role service_role',
+      $s$update public.estimate_versions set status = 'sent' where id = '68400000-0000-4000-8000-000000000110'$s$
+    ]),
+    pg_temp.oc_probe(array[
+      'set local role service_role',
+      $s$update public.estimate_versions set exclusions = ' NÉANT. ', status = 'sending'
+         where id = '68400000-0000-4000-8000-000000000110'$s$
+    ])
+  ],
+  array['23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED', '23514 ESTIMATE_OFFER_CLASSIFICATION_REQUIRED',
+    '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
+  'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
+);
+alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
+
+create function pg_temp.oc_paste_and_undo(p_change text)
+returns text language plpgsql as $$
+declare
+  pasted_id uuid := '68400000-0000-4000-8001-000000000119';
+  create_result jsonb;
+  undo_result jsonb;
+  created_key text;
+  can_undo boolean;
+begin
+  create_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','create','data',jsonb_build_object(
+    'item_type','line','parent_id',pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 0),
+    'title','Ligne NC collée','position',19,'pricing_status','not_priced','unit_code','u','quantity',1,'unit_price_ht_cents',0))),
+    jsonb_build_array(jsonb_build_object('index',0,'id',pasted_id)));
+  if create_result->>'committed' is distinct from 'true' then return create_result::text; end if;
+  created_key := create_result #>> '{receipt,operation_key}';
+  if p_change = 'title' then
+    perform pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','update','id',pasted_id,'data',jsonb_build_object('title','Ligne retouchée'))));
+  elsif p_change = 'source' then
+    perform set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true);
+    update public.estimate_items set source_metadata = source_metadata || '{"reconciled": true}'::jsonb where id = pasted_id;
+    perform set_config('miaouffrage.estimate_v3_writer', '', true);
+  end if;
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claim.sub', '68400000-0000-4000-8000-000000000001', true);
+  can_undo := (pasted_id::text || ':' || created_key) = any(public.read_estimate_batch_undo_eligible(
+    '68400000-0000-4000-8000-000000000110', jsonb_build_array(jsonb_build_object('id',pasted_id,'creation_key',created_key))
+  ));
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  if can_undo is distinct from (p_change in ('none', 'proof', 'large_proof')) then return 'preview mismatch'; end if;
+  undo_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',pasted_id) ||
+    case p_change
+      when 'proof' then jsonb_build_object('undo_creation_proofs',jsonb_build_object(pasted_id::text,created_key))
+      when 'large_proof' then jsonb_build_object('undo_creation_proofs',jsonb_build_object(pasted_id::text,created_key) || (
+        select jsonb_object_agg(md5('unrelated-line-' || n)::uuid::text,created_key) from generate_series(1,1000) n
+      ))
+      else jsonb_build_object('undo_creation_operation_key',created_key) end));
+  return case when exists(select 1 from public.estimate_items item where item.id=pasted_id)
+    then coalesce(undo_result #>> '{results,0,code}', undo_result::text) else 'removed' end;
+end;
+$$;
+
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''none'')'), 'ok:removed',
+  'undo of an unchanged pasted line removes it using its creation receipt');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''proof'')'), 'ok:removed',
+  'redo can delete an intact restored line with a proof specific to that line');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''large_proof'')'), 'ok:removed',
+  'an atomic delete accepts over 1,000 proof entries within the batch size limit');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''title'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'a creation receipt cannot delete a pasted line whose inputs changed');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''source'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'a creation receipt cannot erase a later source association, even when the amount is unchanged');
+
+select is(
+  pg_temp.oc_probe(array[
+    $s$select set_config('miaouffrage.estimate_v3_writer', '68400000-0000-4000-8000-000000000110', true)$s$,
+    format('update public.estimate_items set offer_choice = null where id = %L',
+      pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 1))
+  ], format($s$select pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',%L)))
+      #>> '{results,0,code}'$s$, pg_temp.oc_item('68400000-0000-4000-8000-000000000110', 0))),
+  'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
+  'the editor cannot erase the classification requirement by deleting the containing section'
 );
 
 -- ---------------------------------------------------------------------------

@@ -507,12 +507,12 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-launch",
       title: "Analyse des plans",
       summary:
-        "Les plans sont présents dans l'affaire : l'état du métré dit où en est leur analyse.",
+        "Les plans sont présents dans l'affaire. Consultez le suivi de leur analyse dans les métrés.",
       severity: "info",
       action: {
-        kind: "surface",
+        kind: "href",
         label: "Voir l'état du métré",
-        surfaceId: "launch-metre",
+        href: `/dashboard/affaires/${input.projectId}/takeoff`,
       },
     });
   }

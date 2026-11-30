@@ -3,6 +3,7 @@ import { entryId, findDiameterEntries, hasDiameterSeries, sameSizeWithoutSeries,
 import { readItemKey, scoredUnit, type BenchItemKey, type ScoredUnit, type UnreadableReason } from "@/lib/takeoff/bench/item-keys";
 import type { LineKind, OrganCode, PlanCause, TruthLot } from "@/lib/takeoff/bench/keys";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
+import type { SymbolReadFailure } from "@/lib/takeoff/bench/run";
 import type { GuardTier, TierCounts } from "@/lib/takeoff/bench/rules";
 import type { ManifestDocument, TruthFile, TruthLine } from "@/lib/takeoff/bench/schemas";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -59,7 +60,7 @@ import { byText } from "@/lib/text/compare";
 // - Causes count once per key and per unpaired false-positive group, unpaired
 //   unreadable items making one group per reason.
 
-export const SCORE_VERSION = 4;
+export const SCORE_VERSION = 5;
 
 /**
  * Networks a confounded truth key collects (score v3, TI-662): a devis that
@@ -165,7 +166,7 @@ export type BenchCause = {
 export type KeyScore = {
   key: KeyLabel;
   status: "ok" | "out_of_tolerance" | "missed" | "out_of_score";
-  reason: "not_observable" | "partly_observable" | "ambiguous" | "unit" | null;
+  reason: "not_observable" | "partly_observable" | "ambiguous" | "unit" | "symbol_unread" | null;
   expected: number | null;
   actual: number | null;
   tolerance: number | null;
@@ -252,6 +253,7 @@ export type ScopeScore = {
   status: "scored" | "not_run" | "read_failed";
   warnings: string[];
   unread_pages: Array<ReadFailure & { document: string }>;
+  symbol_read_failures?: Array<SymbolReadFailure & { document: string }>;
   keys: KeyScore[];
   false_positives: FalsePositiveGroup[];
   out_of_score_items: Array<{ document: string; page: number | null; unit: string; reason: "unit" | "key_out_of_score" }>;
@@ -477,6 +479,7 @@ function sum(values: readonly number[]) {
 export type ScoreReadings = {
   /** Pages of each document that ran but whose chunk got no usable answer. */
   failures?: ReadonlyMap<string, readonly ReadFailure[]>;
+  symbolFailures?: ReadonlyMap<string, readonly SymbolReadFailure[]>;
   /** Per document, the chunks (1-based) that read each of its items, in the order of its items. */
   chunks?: ReadonlyMap<string, ReadonlyArray<readonly number[]>>;
   /** Per document, the guard tier of each of its items, in the order of its items (TI-664). */
@@ -485,7 +488,7 @@ export type ScoreReadings = {
 
 type MissedKey = { key: TruthKey; score: KeyScore; reviewed: PlanCause | undefined; paired: boolean };
 
-function scoreScope(scope: ScoreScope, keys: readonly TruthKey[], roleKeys: readonly TruthKey[],
+function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys: readonly TruthKey[],
   items: ReadonlyMap<string, readonly TakeoffItem[]>, readings: ScoreReadings): ScopeScore {
   const zones = new Set(scope.lines.map(({ line }) => line.zone).filter((zone): zone is string => zone !== null));
   const levels = new Set(scope.lines.map(({ line }) => line.level).filter((level): level is string => level !== null));
@@ -504,6 +507,20 @@ function scoreScope(scope: ScoreScope, keys: readonly TruthKey[], roleKeys: read
         `${entry.document} pages ${entry.start_page}-${entry.end_page} not read (${entry.status}): the scope is not scored`)],
     };
   }
+
+  const symbolFailures = scope.documents.flatMap((document) =>
+    (readings.symbolFailures?.get(document.id) ?? []).map((failure) => ({
+      entry: { document: document.id, ...failure },
+      location: locate(document, failure.page, zones, levels),
+    })));
+  if (symbolFailures.length) result.symbol_read_failures = symbolFailures.map(({ entry }) => entry);
+  const keys = truthKeys.map((key) => {
+    const { kind, organ, zone, level } = key.label;
+    if (key.outOfScore !== null || kind !== "count" || organ === null) return key;
+    const unread = symbolFailures.some(({ entry, location }) =>
+      entry.organs.includes(organ) && (location === null || (location.zone === zone && location.level === level)));
+    return unread ? { ...key, outOfScore: "symbol_unread" as const } : key;
+  });
 
   const rooms = [...new Set(keys.filter((key) => key.label.room !== null).map((key) => key.label.room as string))];
   // Decided per network and material: a devis may price supply and return pipes apart and their insulation together.

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
+import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
+
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
 // runs in a separate process that is killed at the deadline (15 s per page,
@@ -15,7 +17,7 @@ import { z } from "zod";
 //   buffer holds DrawOPS (not exported): 0 moveTo, 1 lineTo, 2 curveTo,
 //   3 quadraticCurveTo, 4 closePath. Only stroke painting ops are measured
 //   (stroke, closeStroke, fillStroke, eoFillStroke, closeFillStroke,
-//   closeEOFillStroke), never fill-only paths nor endPath (clipping);
+//   closeEOFillStroke). The symbol reader may also ask for small closed fills. Neither path measures clipping;
 // - only the visible page is read: the viewport is the CropBox (pdfjs's
 //   page.view), and what the drawing holds outside it (a stroke crossing its
 //   edge, a cartouche cropped off the sheet) is not printed. Strokes are cut to
@@ -98,7 +100,16 @@ async function main() {
     const ops = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
     const t1 = performance.now();
     const STROKE = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
-    const FILL = new Set([OPS.fill, OPS.eoFill]);
+    const FILL = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+    const evenOdd = new Set([OPS.eoFill, OPS.eoFillStroke, OPS.closeEOFillStroke]);
+    const nearWhite = (color) => {
+      const rgb = Number.parseInt(color.slice(1), 16);
+      const r = (rgb >> 16) / 255, g = ((rgb >> 8) & 255) / 255, b = (rgb & 255) / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), lightness = (max + min) / 2;
+      const limits = ${JSON.stringify(NEAR_WHITE)};
+      const saturation = max === min ? 0 : (max - min) / (lightness > 0.5 ? 2 - max - min : max + min);
+      return lightness >= limits.whiteLightness || (lightness >= limits.lightness && saturation < limits.saturation);
+    };
     const IMAGE = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
     const vt = viewport.transform;
     // clip: the visible box in page space ([x0, y0, x1, y1], y down), the page itself (the CropBox) at first. A
@@ -106,7 +117,7 @@ async function main() {
     const PAGE = [0, 0, viewport.width, viewport.height];
     const EDGE = 0.01;
     // clear: inside a transparency group painted at ca 0, where nothing is printed.
-    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
+    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, fillColor: "#000000", fillPattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
     let pendingClip = false;
     const GRID = 256;
     const covered = new Uint8Array(GRID * GRID);
@@ -132,6 +143,85 @@ async function main() {
         if (p[k] < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
       }
       return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, t0 > 0, t1 < 1];
+    };
+    // A fill rule acts on a whole paint operation. Merge matching closed outlines first so
+    // they contribute their net parity or winding to both their own edge and nested contours.
+    const mergeCoincidentContours = (contours, even, compare) => {
+      const byBounds = new Map();
+      const groups = [];
+      const snap = (value) => Math.round(value * 1e6);
+      const samePoint = (a, b) => a && a[0] === b[0] && a[1] === b[1];
+      const isSubdivision = (a, b, c) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const nextX = c[0] - b[0], nextY = c[1] - b[1];
+        return dx * nextY === dy * nextX && dx * nextX + dy * nextY > 0;
+      };
+      const outline = (coords) => {
+        const vertices = [];
+        for (let k = 0; k < coords.length; k += 2) {
+          const point = [snap(coords[k]), snap(coords[k + 1])];
+          if (samePoint(vertices.at(-1), point)) continue;
+          while (vertices.length >= 2 && isSubdivision(vertices.at(-2), vertices.at(-1), point)) vertices.pop();
+          vertices.push(point);
+        }
+        if (samePoint(vertices.at(-1), vertices[0])) vertices.pop();
+        // The contour can start in the middle of an edge, wherever the PDF moved first.
+        let start = 0;
+        while (vertices.length - start > 2) {
+          if (isSubdivision(vertices.at(-2), vertices.at(-1), vertices[start])) vertices.pop();
+          else if (isSubdivision(vertices.at(-1), vertices[start], vertices[start + 1])) start++;
+          else break;
+        }
+        return vertices.slice(start).map(([x, y]) => x + ":" + y);
+      };
+      const orientation = (a, b) => {
+        const length = a.length;
+        if (length !== b.length) return 0;
+        for (let start = 0; start < length; start++) {
+          compare();
+          if (a[0] !== b[start]) continue;
+          for (const step of [1, -1]) {
+            let at = 1;
+            for (; at < length; at++) {
+              compare();
+              if (a[at] !== b[(start + step * at + length) % length]) break;
+            }
+            if (at === length) return step;
+          }
+        }
+        return 0;
+      };
+      for (const contour of contours) {
+        const key = contour.box.map(snap).join(":");
+        const bucket = byBounds.get(key) || [];
+        let relative = 0;
+        const same = bucket.find((other) => {
+          compare();
+          contour.outline ??= outline(contour.coords);
+          other.outline ??= outline(other.coords);
+          relative = orientation(other.outline, contour.outline);
+          return relative !== 0;
+        });
+        if (same) {
+          same.winding += relative;
+          same.copies += 1;
+          if (!same.strokePath.closed && contour.strokePath.closed) same.strokePath = contour.strokePath;
+        } else {
+          contour.copies = 1;
+          // The signed count is relative to the first contour's traversal.
+          contour.winding = 1;
+          bucket.push(contour);
+          byBounds.set(key, bucket);
+          groups.push(contour);
+        }
+      }
+      const painted = [], cancelled = [];
+      for (const contour of groups) {
+        const weight = even ? contour.copies % 2 : contour.winding;
+        if (weight === 0) cancelled.push(contour.strokePath);
+        else painted.push({ ...contour, direction: contour.direction * weight });
+      }
+      return { painted, cancelled };
     };
     const stack = [];
     const marked = [];
@@ -206,6 +296,8 @@ async function main() {
           break;
         case OPS.setStrokeRGBColor: state.color = String(args[0]).toLowerCase(); state.pattern = false; break;
         case OPS.setStrokeColorN: state.pattern = true; break;
+        case OPS.setFillRGBColor: state.fillColor = String(args[0]).toLowerCase(); state.fillPattern = false; break;
+        case OPS.setFillColorN: state.fillPattern = true; break;
         case OPS.beginMarkedContent: marked.push(undefined); shown.push(true); break;
         case OPS.beginMarkedContentProps:
           marked.push(args[0] === "OC" ? (args[1] && args[1].id !== undefined && args[1].id !== null ? String(args[1].id) : null) : undefined);
@@ -218,16 +310,26 @@ async function main() {
           const clipping = pendingClip;
           pendingClip = false;
           if (paint === OPS.endPath) counts.clipPaths++;
+          const strokeOperation = STROKE.has(paint);
+          if (strokeOperation) counts.strokePaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
-          const stroked = STROKE.has(paint);
+          const visibleStroke = strokeOperation && state.strokeAlpha > 0;
+          const lightStroke = input.includeFilledSymbols && visibleStroke && !state.pattern && nearWhite(state.color);
+          // Symbol matching uses filled interiors for both f and B. A light interior with a dark border is still an outline.
+          const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
+            && (!nearWhite(state.fillColor) || !visibleStroke || lightStroke);
+          const stroked = visibleStroke && !filled;
           const buffer = args[1] && args[1][0];
-          if (!buffer || (!stroked && !clipping)) break;
+          if (!buffer || (!stroked && !filled && !clipping)) break;
           const m = Util.transform(vt, state.ctm);
           const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-          // Subpaths in page space, curves flattened: { coords: [x, y, ...], closed }.
+          // Subpaths in page space, with curves flattened.
           const subpaths = [];
           let current = null, cx = 0, cy = 0, sx = 0, sy = 0;
-          const end = (closed) => { if (current && current.length >= 4) subpaths.push({ coords: current, closed }); current = null; };
+          const end = (closed) => {
+            if (current && current.length >= 4) subpaths.push({ coords: current, closed });
+            current = null;
+          };
           for (let j = 0; j < buffer.length;) {
             const op = buffer[j++];
             if (op === 0) {
@@ -243,7 +345,8 @@ async function main() {
               const p3 = op === 2 ? tx(buffer[j++], buffer[j++]) : null;
               const last = p3 || p2;
               const hull = Math.hypot(p1[0] - cx, p1[1] - cy) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + (p3 ? Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) : 0);
-              const steps = Math.max(2, Math.min(16, Math.ceil(hull / 2)));
+              // Keep the symbol geometry consistent across paint operators and scales.
+              const steps = input.includeFilledSymbols ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
               for (let k = 1; k <= steps; k++) {
                 const t = k / steps, u = 1 - t;
                 const x = p3 ? u * u * u * cx + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0] : u * u * cx + 2 * u * t * p1[0] + t * t * p2[0];
@@ -258,34 +361,236 @@ async function main() {
             }
           }
           end(false);
-          if (stroked) {
-            counts.strokePaths++;
+          if (stroked || filled) {
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             let layer = null;
             for (let k = marked.length - 1; k >= 0; k--) if (marked[k] !== undefined) { layer = marked[k]; if (layer !== null) break; }
             // Hidden by an outer level (pdfjs's canvas paints only when every open level is shown), and not as an OFF
             // layer's own stroke; or fully transparent (CA 0). Either way the path still clips what follows.
-            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || !(state.strokeAlpha > 0) || state.clear) {
+            if ((shown.includes(false) && (layer === null || !offLayers.has(layer))) || state.clear) {
               if (clipping) { const all = subpaths.flatMap((sub) => sub.coords); if (all.length >= 2) state.clip = intersect(state.clip, boxOf(all)); }
               break;
             }
-            const width = Math.round(state.width * scale * 100) / 100;
-            const color = state.pattern ? "pattern" : state.color;
-            const key = JSON.stringify([layer, color, width, state.dash]);
-            // A group is listed once one of its pieces is printed: a stroke wholly outside the page or its clip makes none.
-            let group = groupIndex.get(key);
-            const emit = (coords, closed) => {
+            const strokeWidth = Math.round(state.width * scale * 100) / 100;
+            const strokeColor = state.pattern ? "pattern" : state.color;
+            // The stroke and either paint of a small compound fill use independent groups.
+            const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null, fillRule = null) => {
               if (coords.length < 4) return;
-              if (group === undefined) { group = groups.length; groupIndex.set(key, group); groups.push({ layer, color, width, dash: state.dash }); }
+              const width = isFill ? 0 : strokeWidth;
+              const color = isFill ? state.fillColor : strokeColor;
+              const dash = isFill ? null : state.dash;
+              const key = JSON.stringify([layer, color, width, dash, isFill ? "fill" : "stroke", knockout, ambiguousFill, compoundFill, fillRule]);
+              let group = groupIndex.get(key);
+              if (group === undefined) {
+                group = groups.length;
+                groupIndex.set(key, group);
+                groups.push({ layer, color, width, dash, ...(isFill ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }), ...(fillRule === null ? {} : { fillRule }) });
+              }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
               paths.push(group, begin, used / 2 - begin, closed ? 1 : 0);
             };
-            for (const sub of subpaths) {
-              for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
+            const insideClip = (own) => {
               const box = state.clip;
-              const own = boxOf(sub.coords);
-              if (own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE) {
+              return own[0] >= box[0] - EDGE && own[1] >= box[1] - EDGE && own[2] <= box[2] + EDGE && own[3] <= box[3] + EDGE;
+            };
+            const isSmallFill = (own) => own[2] - own[0] <= 64 && own[3] - own[1] <= 64 && insideClip(own);
+            const bounded = subpaths.map((sub) => {
+              for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
+              return { ...sub, box: boxOf(sub.coords) };
+            });
+            const strokeSubpaths = stroked ? bounded : [];
+            if (filled) {
+              const det = m[0] * m[3] - m[1] * m[2];
+              const canCover = lightStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
+              const strokeCoversFill = (sub) => {
+                if (!canCover || !sub.strokePath.closed || sub.coords.length !== 10) return false;
+                // The stroke width is in the path's own coordinates. Check closed rectangles there,
+                // where inward strokes from the two long sides meet once width reaches the short side.
+                const coords = [];
+                for (let k = 0; k < sub.coords.length; k += 2) {
+                  const dx = sub.coords[k] - m[4], dy = sub.coords[k + 1] - m[5];
+                  coords.push((m[3] * dx - m[2] * dy) / det, (m[0] * dy - m[1] * dx) / det);
+                }
+                const [x0, y0, x1, y1] = boxOf(coords);
+                const w = x1 - x0, h = y1 - y0, epsilon = 1e-7;
+                if (Math.min(w, h) > state.width + epsilon) return false;
+                for (let k = 2; k < coords.length; k += 2) {
+                  const dx = Math.abs(coords[k] - coords[k - 2]), dy = Math.abs(coords[k + 1] - coords[k - 1]);
+                  const horizontal = dy <= epsilon && Math.abs(dx - w) <= epsilon;
+                  const vertical = dx <= epsilon && Math.abs(dy - h) <= epsilon;
+                  if (!horizontal && !vertical) return false;
+                }
+                return true;
+              };
+              const even = evenOdd.has(paint);
+              let comparisonBudget = 2_000_000;
+              const compare = () => {
+                if (--comparisonBudget < 0) throw new Error("filled contour budget");
+              };
+              const boundedContours = [];
+              for (const sub of bounded) {
+                const coords = sub.closed ? sub.coords : [...sub.coords, sub.coords[0], sub.coords[1]];
+                let area = 0;
+                for (let k = 2; k < coords.length; k += 2) {
+                  area += coords[k - 2] * coords[k + 1] - coords[k] * coords[k - 1];
+                }
+                // A crossed bow-tie can be filled even when the two loops' signed areas cancel.
+                let direction = Math.sign(area);
+                for (let k = 4; k < coords.length && direction === 0; k += 2) {
+                  const dx1 = coords[k - 2] - coords[0], dy1 = coords[k - 1] - coords[1];
+                  const dx2 = coords[k] - coords[0], dy2 = coords[k + 1] - coords[1];
+                  if (dx1 * dy2 !== dx2 * dy1) direction = 1;
+                }
+                if (direction !== 0) boundedContours.push({ ...sub, coords, strokePath: sub, direction });
+                // A line has no fill. Keep the stroke's actual geometry without the fill's implicit closure.
+                else if (visibleStroke && !lightStroke) strokeSubpaths.push(sub);
+              }
+              const { painted: contours, cancelled } = mergeCoincidentContours(boundedContours, even, compare);
+              // The fill rule acts on fills alone. A combined paint still strokes a cancelled outline.
+              if (visibleStroke && !lightStroke) {
+                for (const sub of cancelled) strokeSubpaths.push(sub);
+              }
+              const covered = new Set(contours.filter(strokeCoversFill));
+              const bins = new Map(), large = [], cell = 64;
+              for (const outer of contours) {
+                const b = outer.box;
+                if (b[2] - b[0] > cell || b[3] - b[1] > cell) { large.push(outer); continue; }
+                for (let x = Math.floor(b[0] / cell); x <= Math.floor(b[2] / cell); x++) {
+                  for (let y = Math.floor(b[1] / cell); y <= Math.floor(b[3] / cell); y++) {
+                    const key = x + ":" + y;
+                    const bucket = bins.get(key) || [];
+                    bucket.push(outer);
+                    bins.set(key, bucket);
+                  }
+                }
+              }
+              const cross = (x1, y1, x2, y2) => x1 * y2 - y1 * x2;
+              const selfIntersects = (coords) => {
+                for (let k = 2; k < coords.length; k += 2) {
+                  const dx = coords[k] - coords[k - 2], dy = coords[k + 1] - coords[k - 1];
+                  if (dx === 0 && dy === 0) continue;
+                  for (let j = k + 4; j < coords.length; j += 2) {
+                    if (k === 2 && j === coords.length - 2) continue;
+                    compare();
+                    const ex = coords[j] - coords[j - 2], ey = coords[j + 1] - coords[j - 1];
+                    const x = coords[j - 2] - coords[k - 2], y = coords[j - 1] - coords[k - 1];
+                    const determinant = cross(dx, dy, ex, ey);
+                    if (determinant !== 0) {
+                      const alongFirst = cross(x, y, ex, ey) / determinant;
+                      const alongSecond = cross(x, y, dx, dy) / determinant;
+                      const insideFirst = alongFirst > 0 && alongFirst < 1;
+                      const insideSecond = alongSecond > 0 && alongSecond < 1;
+                      if ((insideFirst && alongSecond >= 0 && alongSecond <= 1)
+                        || (insideSecond && alongFirst >= 0 && alongFirst <= 1)) return true;
+                    } else if (cross(dx, dy, x, y) === 0) {
+                      const useX = Math.abs(dx) >= Math.abs(dy);
+                      const start = useX ? x / dx : y / dy;
+                      const end = start + (useX ? ex / dx : ey / dy);
+                      if (Math.max(0, Math.min(start, end)) < Math.min(1, Math.max(start, end))) return true;
+                    }
+                  }
+                }
+                return false;
+              };
+              const OUTSIDE = 1, ON_BOUNDARY = 2, INSIDE = 4;
+              const pointPosition = (coords, x, y) => {
+                const edgeEpsilon = 1e-7;
+                let inside = false;
+                for (let k = 2; k < coords.length; k += 2) {
+                  compare();
+                  const x1 = coords[k - 2], y1 = coords[k - 1], x2 = coords[k], y2 = coords[k + 1];
+                  const dx = x2 - x1, dy = y2 - y1;
+                  if (x >= Math.min(x1, x2) - edgeEpsilon && x <= Math.max(x1, x2) + edgeEpsilon
+                    && y >= Math.min(y1, y2) - edgeEpsilon && y <= Math.max(y1, y2) + edgeEpsilon
+                    && Math.abs(cross(dx, dy, x - x1, y - y1)) <= edgeEpsilon * Math.hypot(dx, dy)) return ON_BOUNDARY;
+                  if ((y1 > y) !== (y2 > y) && x < x1 + dx * (y - y1) / dy) inside = !inside;
+                }
+                return inside ? INSIDE : OUTSIDE;
+              };
+              const outlinePosition = (candidate, boundary) => {
+                let position = 0;
+                for (let k = 2; k < candidate.length; k += 2) {
+                  const x = candidate[k - 2], y = candidate[k - 1];
+                  const dx = candidate[k] - x, dy = candidate[k + 1] - y;
+                  if (dx === 0 && dy === 0) continue;
+                  const cuts = [0, 1];
+                  // A segment can leave a concave outline even when both its ends are inside.
+                  for (let j = 2; j < boundary.length; j += 2) {
+                    compare();
+                    const bx = boundary[j - 2], by = boundary[j - 1];
+                    const ex = boundary[j] - bx, ey = boundary[j + 1] - by;
+                    const determinant = cross(dx, dy, ex, ey);
+                    if (determinant === 0) continue;
+                    const alongInner = cross(bx - x, by - y, ex, ey) / determinant;
+                    const alongOuter = cross(bx - x, by - y, dx, dy) / determinant;
+                    if (alongInner > 0 && alongInner < 1 && alongOuter >= 0 && alongOuter <= 1) cuts.push(alongInner);
+                  }
+                  cuts.sort((left, right) => left - right);
+                  for (let j = 1; j < cuts.length; j++) {
+                    if (cuts[j] - cuts[j - 1] <= 1e-9) continue;
+                    const middle = (cuts[j - 1] + cuts[j]) / 2;
+                    position |= pointPosition(boundary, x + middle * dx, y + middle * dy);
+                  }
+                  if (position === (OUTSIDE | ON_BOUNDARY | INSIDE)) break;
+                }
+                return position;
+              };
+              const includes = (a, b) => a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3];
+              const ambiguous = new Set(), visible = [];
+              for (const sub of contours) {
+                if (covered.has(sub) || !isSmallFill(sub.box)) continue;
+                const b = sub.box;
+                const candidates = new Set(large);
+                for (let x = Math.floor(b[0] / cell); x <= Math.floor(b[2] / cell); x++) {
+                  for (let y = Math.floor(b[1] / cell); y <= Math.floor(b[3] / cell); y++) {
+                    for (const candidate of bins.get(x + ":" + y) || []) candidates.add(candidate);
+                  }
+                }
+                const parents = [], sharedEdges = [];
+                for (const other of candidates) {
+                  compare();
+                  if (other === sub) continue;
+                  const a = other.box;
+                  const overlapX = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+                  const overlapY = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+                  if (overlapX < 0 || overlapY < 0 || (overlapX === 0 && overlapY === 0)) continue;
+                  const position = outlinePosition(sub.coords, other.coords);
+                  if (includes(a, b) && !(position & OUTSIDE)) {
+                    parents.push(other);
+                    if (position & ON_BOUNDARY) sharedEdges.push(other);
+                  } else if (position & (ON_BOUNDARY | INSIDE)) {
+                    const containsOther = includes(b, a) && !(outlinePosition(other.coords, sub.coords) & OUTSIDE);
+                    if (!containsOther) {
+                      ambiguous.add(sub);
+                      ambiguous.add(other);
+                    }
+                  }
+                }
+                if (parents.some((other) => covered.has(other))) continue;
+                const winding = parents.reduce((total, other) => total + other.direction, 0);
+                const outsideFilled = even ? parents.length % 2 !== 0 : winding !== 0;
+                const insideFilled = even ? !outsideFilled : winding + sub.direction !== 0;
+                if (outsideFilled === insideFilled) continue;
+                // Keep holes of a small symbol as negative geometry; a hole of a large field is never a symbol.
+                if (outsideFilled && !parents.some((other) => isSmallFill(other.box))) continue;
+                // A fill transition along a shared edge changes both original outlines.
+                if (sharedEdges.length) {
+                  ambiguous.add(sub);
+                  for (const parent of sharedEdges) ambiguous.add(parent);
+                }
+                visible.push({ sub, knockout: outsideFilled });
+              }
+              const compoundFill = visible.some(({ knockout }) => knockout) ? i : null;
+              for (const { sub, knockout } of visible) {
+                // Both rules paint the same interior of a simple ring. At crossings they can differ.
+                const fillRule = selfIntersects(sub.coords) ? (even ? "even_odd" : "nonzero") : null;
+                emit(sub.coords, true, true, knockout, ambiguous.has(sub), compoundFill, fillRule);
+              }
+            }
+            for (const sub of strokeSubpaths) {
+              const box = state.clip;
+              if (insideClip(sub.box)) {
                 emit(sub.coords, sub.closed);
                 continue;
               }
@@ -370,6 +675,11 @@ main().catch((error) => write({ ok: false, error: String(error && error.message 
 const LayerSchema = z.object({ id: z.string(), name: z.string(), visible: z.boolean() }).strict();
 const GroupKeySchema = z.object({
   layer: z.string().nullable(), color: z.string().max(16), width: z.number().finite().nonnegative(), dash: z.string().max(200).nullable(),
+  fill: z.literal(true).optional(),
+  knockout: z.literal(true).optional(),
+  ambiguousFill: z.literal(true).optional(),
+  compoundFill: z.number().int().nonnegative().optional(),
+  fillRule: z.enum(["even_odd", "nonzero"]).optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
@@ -454,7 +764,7 @@ function pdfjsLocation() {
 }
 
 /** Extracts one page (1-based) in a child process killed at the deadline; throws VectorExtractionError, never a partial page. */
-export async function extractVectorPage(bytes: Uint8Array, page: number, options: { timeoutMs?: number; clock?: () => number } = {}) {
+export async function extractVectorPage(bytes: Uint8Array, page: number, options: { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean } = {}) {
   if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
     throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
   }
@@ -465,7 +775,8 @@ export async function extractVectorPage(bytes: Uint8Array, page: number, options
   const child = spawn(process.execPath, [
     `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, "-e", VECTOR_EXTRACTION_SCRIPT,
     JSON.stringify({ ...pdfjsLocation(), page, version: VECTOR_EXTRACTION_VERSION,
-      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts }),
+      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts,
+      includeFilledSymbols: options.includeFilledSymbols === true }),
   ], {
     stdio: ["pipe", "pipe", "ignore"],
     cwd: process.cwd(),

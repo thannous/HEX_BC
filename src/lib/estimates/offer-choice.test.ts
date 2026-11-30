@@ -68,7 +68,9 @@ describe("the written reserve in the offer (TI-682)", () => {
     for (const text of [null, undefined, "", "  \n\t", "  ", "​‍﻿"]) {
       expect(hasOfferLimitsText(text), JSON.stringify(text)).toBe(false);
     }
-    expect(hasOfferLimitsText("Néant.")).toBe(true);
+    expect(hasOfferLimitsText("Néant.")).toBe(false);
+    expect(hasOfferLimitsText("  NÉANT… ")).toBe(false);
+    expect(hasOfferLimitsText("Néant pour le matériel. Réseau enterré non chiffré.")).toBe(true);
   });
 
   it("builds an editable paragraph listing the reserved lines, appended after the text already written", () => {

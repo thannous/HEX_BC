@@ -18,6 +18,8 @@ import {
   type EstimateDeletionRecreationOptions,
 } from "@/hooks/estimate-editor-deletion-history";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
+import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
+import { isRecord } from "@/lib/value-guards";
 import {
   createEstimateItem,
   deleteEstimateItem,
@@ -146,9 +148,13 @@ export function useEstimateEditorItemsController({
   });
   const buildItemInsertPayload = v3Writer?.buildInsertPayload ?? buildEstimateItemInsertPayload;
   // v1/v2 : suppression directe (inchangée) ; v3 : un lot `delete`, recalculé et vérifié (D12).
-  const deleteItemRecord = useCallback(async (versionId: string, itemId: string) => {
+  const deleteItemRecord = useCallback(async (versionId: string, itemId: string, creationKeys?: ReadonlyMap<string, string>,
+    restoredSubtree?: readonly EstimateItem[]) => {
     if (!v3Writer) return deleteEstimateItem(versionId, itemId);
-    const versionToken = await v3Writer.deleteItems(versionId, getVersionSnapshot()?.updated_at ?? "", [itemId]);
+    const updatedAt = getVersionSnapshot()?.updated_at ?? "";
+    const versionToken = creationKeys?.size
+      ? await v3Writer.deleteItems(versionId, updatedAt, [itemId], creationKeys, restoredSubtree)
+      : await v3Writer.deleteItems(versionId, updatedAt, [itemId]);
     return { versionToken };
   }, [getVersionSnapshot, v3Writer]);
   const acceptDeletionReceipt = useCallback((operation: ReturnType<typeof beginItemsOperation>, receipt: Awaited<ReturnType<typeof deleteItemRecord>>) => {
@@ -271,13 +277,27 @@ export function useEstimateEditorItemsController({
           title: snapshotItem.title,
         });
         let createdVersionToken: EstimateVersionToken | undefined;
-        const created = await createEstimateItem(versionId, payload, {
-          documentOwnsReceipt: Boolean(document),
-          onVersionToken: (token) => {
-            createdVersionToken = token;
-            if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-          },
-        });
+        let created: EstimateItem;
+        if (options.onCreationReceipt) {
+          const batch = await batchEstimateOperations(versionId, getVersionSnapshot()?.updated_at ?? "", [{ op: "create", data: payload }]);
+          const result = batch.results[0];
+          const row = result?.status === "ok" ? result.data : null;
+          if (!batch.committed || !isRecord(row) || !isRecord(row.item) || !batch.receipt) {
+            throw new Error("Impossible de confirmer la recréation de la ligne.");
+          }
+          created = row.item as EstimateItem;
+          createdVersionToken = batch.versionToken;
+          options.onCreationReceipt(created.id, batch.receipt.operationKey);
+          if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(batch.versionToken);
+        } else {
+          created = await createEstimateItem(versionId, payload, {
+            documentOwnsReceipt: Boolean(document),
+            onVersionToken: (token) => {
+              createdVersionToken = token;
+              if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
+            },
+          });
+        }
         if (!isDocumentCurrent() || !isCurrentVersion(versionId) || options.isCurrentScope?.() === false) break;
         if (document && !document.acceptCreatedItem(null, created, scope, undefined, createdVersionToken)) {
           throw new Error("Une version plus récente du devis a été chargée. Vérifiez les lignes restaurées avant de poursuivre.");
@@ -289,7 +309,7 @@ export function useEstimateEditorItemsController({
 
       return { idMap, createdItems };
     },
-    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, document, isCurrentVersion]
+    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, document, getVersionSnapshot, isCurrentVersion]
   );
 
   const applySiblingOrder = useCallback(
@@ -861,12 +881,14 @@ export function useEstimateEditorItemsController({
         if (!acceptDeletionReceipt(operation, receipt)) return;
 
         let currentDeletedRootId = itemId;
+        const restorationKeys = new Map<string, string>();
         const restorer = createEstimateDeletionRestorer({
           versionId: targetVersionId,
           snapshots: deletedSnapshots,
           siblingOrderByParent,
           itemId,
           plural: deletedSnapshots.length > 1,
+          onCreationReceipt: v3Writer ? (id, operationKey) => restorationKeys.set(id, operationKey) : undefined,
           isCurrentVersion: () => getVersionSnapshot()?.id === targetVersionId,
           recreateItemsFromSnapshots,
           applySiblingOrder,
@@ -899,11 +921,14 @@ export function useEstimateEditorItemsController({
             try {
               const receipt = await deleteItemRecord(
                 versionSnapshot.id,
-                currentDeletedRootId
+                currentDeletedRootId,
+                restorationKeys,
+                redoSnapshot.filter((item) => redoIdsToRemove.has(item.id)),
               );
               if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
               if (getVersionSnapshot()?.id !== targetVersionId) return;
               restorer.reset();
+              restorationKeys.clear();
               if (!acceptDeletionReceipt(redoOperation, receipt)) return false;
               setTotalsOutOfSync(false);
             } catch (error) {
@@ -949,6 +974,7 @@ export function useEstimateEditorItemsController({
       setItems,
       setTotalsOutOfSync,
       version?.id,
+      v3Writer,
     ]
   );
 
