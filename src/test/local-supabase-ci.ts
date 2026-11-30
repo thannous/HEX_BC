@@ -663,7 +663,7 @@ export const DATABASE_INTEGRATION_TEST_FILES = [
  * instead of passing it with nothing proven.
  */
 export function validateDatabaseIntegrationReport(output: string, files: readonly string[] = DATABASE_INTEGRATION_TEST_FILES) {
-  let report: RlsMatrixReport & { testResults?: Array<{ name?: string; assertionResults?: Array<{ status?: string }> }> };
+  let report: Omit<RlsMatrixReport, "testResults"> & { testResults?: Array<{ name?: string; assertionResults?: Array<{ status?: string }> }> };
   try {
     report = JSON.parse(output) as typeof report;
   } catch {
