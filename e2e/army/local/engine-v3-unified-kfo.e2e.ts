@@ -281,8 +281,8 @@ armyTest(
     ).toHaveCount(0);
     await ui.app.screenshot("kfo-profile-table");
     await ui.browser.setViewport({ width: 390, height: 844 });
-    await expect(tubeRow).toContainText("Appliqué 1,15");
-    // Both inputs stay inside the card on a phone: the table never runs wider than its section.
+    await expect(tubeRow).toContainText("K FO de base 1,15");
+    // All coefficient inputs fit inside the card on a phone.
     expect(
       await ui.browser.evaluate(() => {
         const table = document.querySelector(

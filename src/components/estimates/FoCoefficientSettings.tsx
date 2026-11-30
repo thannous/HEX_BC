@@ -171,14 +171,14 @@ export function FoCoefficientSettings() {
           >
             <p>{KFO_HELP}</p>
             <p>
-              La préférence utilisateur remplace la base entreprise. Une
-              modification sur la ligne est prioritaire. Laissez votre
-              préférence vide pour reprendre la base entreprise.
+              Le K FO de base affiché reprend votre préférence si elle est
+              renseignée, puis la base entreprise. Une modification sur la
+              ligne du devis reste prioritaire.
             </p>
             <p>
-              Pour un prix transport compris, le réglage de la famille
-              remplace la base entreprise. Laissez ce réglage vide pour
-              reprendre la base. Votre préférence reste prioritaire.
+              Pour un prix transport compris, le réglage Transport compris
+              remplace la base entreprise s’il est renseigné. Votre préférence
+              reste prioritaire.
             </p>
           </InfoPopover>
         </>
@@ -216,7 +216,7 @@ export function FoCoefficientSettings() {
                   scope="col"
                   className="hidden px-4 py-2 text-right sm:table-cell sm:px-5"
                 >
-                  Appliqué
+                  K FO de base
                 </th>
               </tr>
             </thead>
@@ -250,7 +250,7 @@ export function FoCoefficientSettings() {
                     >
                       {row.name}
                       <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">
-                        Appliqué {formatDecimalInput(applied)} ·{" "}
+                        K FO de base {formatDecimalInput(applied)} ·{" "}
                         {mine ? "ma préférence" : "entreprise"}
                       </span>
                     </th>
