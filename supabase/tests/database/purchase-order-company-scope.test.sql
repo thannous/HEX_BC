@@ -5,7 +5,9 @@
 --  2. replace_purchase_order_draft moves a draft to the supplier, or the site, of that other company;
 --  3. a refusal writes or changes anything;
 --  4. the same member, in the same company, cannot save with that company's own supplier and site;
---  5. (to do, needs a migration) a direct table write moves a draft to another company's supplier or site.
+--  5. a direct table write moves a draft to another company's supplier or site (refused by the composite foreign keys of
+--     20261130093933_purchase_order_company_foreign_keys.sql; purchase-order-company-foreign-keys.test.sql covers the
+--     other references).
 -- Every member statement goes through pg_temp.pls_run (role and JWT switched in a sub-block), so a red assertion fails
 -- on its own reason and the file runs to the end. Fixtures are rolled back.
 begin;
@@ -112,15 +114,18 @@ select is(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
   'ok 1', '4 an edit within the company is saved');
 
 -- ---------------------------------------------------------------------------
--- 5. Direct table writes bypass the functions' check: a plain foreign key and a role-only row policy accept another
---    company's supplier or site. Closing this needs a migration (#620 follow-up); kept here as a to-do.
+-- 5. A direct table write, past the functions' check, is refused by the order's composite foreign keys.
 -- ---------------------------------------------------------------------------
-select todo_start('#620 follow-up: a direct write is not yet checked against the order''s company');
-select isnt(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
+select matches(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
   $$update public.purchase_orders set supplier_id = %L where id = %L$$,
   'c6200000-0000-4000-8000-000000000302', current_setting('test.draft'))),
-  'ok 1', '5 a direct update to the other company''s supplier is refused');
-select todo_end();
+  '^23503 .*purchase_orders_supplier_tenant_fkey', '5 a direct update to the other company''s supplier is refused');
+select matches(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
+  $$update public.purchase_orders set delivery_site_id = %L where id = %L$$,
+  'c6200000-0000-4000-8000-000000000802', current_setting('test.draft'))),
+  '^23503 .*purchase_orders_delivery_site_tenant_fkey', '5 a direct update to the other company''s site is refused');
+select is((select (supplier_id, delivery_site_id)::text from public.purchase_orders where id = current_setting('test.draft')::uuid),
+  '(c6200000-0000-4000-8000-000000000301,c6200000-0000-4000-8000-000000000801)', '5 and the draft keeps its supplier and site');
 
 select * from finish();
 rollback;
