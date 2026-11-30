@@ -9,7 +9,10 @@ export async function register() {
     );
     installProcessErrorHooks();
 
-    if (process.env.NODE_ENV === "development") {
+    // One set of worker loops per process, even if Next registers this hook again (each extra set polls Supabase).
+    const process_ = globalThis as typeof globalThis & { __mergeoneLocalWorkersStarted?: boolean };
+    if (process.env.NODE_ENV === "development" && !process_.__mergeoneLocalWorkersStarted) {
+      process_.__mergeoneLocalWorkersStarted = true;
       const { startLocalIntakeRecovery } = await import("@/lib/workflows/intake-launch-recovery");
       startLocalIntakeRecovery();
       const { startLocalTakeoffRetryRecovery } = await import("@/lib/takeoff/local-retry-recovery");
