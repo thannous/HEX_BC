@@ -1022,18 +1022,13 @@ async function fetchAffaireHubSummaryWithContext(
   let structureMode: EstimateStructureModeSummary | null = null;
   if (currentVersion) {
     const [
-      lineCountResult,
       lineItemsResult,
       intakeResult,
       registerGateSummaryResult,
       dpgfSource,
     ] = await Promise.all([
       // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
-      context.supabase
-        .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: currentVersion.id },
-          { count: "exact", head: true })
-        .eq("item_type", "line")
-        .limit(1),
+      // Read lines once with count:"exact" to derive both lineCount and structureMode.
       readAllRows(() => context.supabase
         .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: currentVersion.id },
           { count: "exact", get: true })
@@ -1052,13 +1047,6 @@ async function fetchAffaireHubSummaryWithContext(
       ),
     ]);
 
-    if (lineCountResult.error) {
-      throw mapSupabaseError(
-        lineCountResult.error,
-        "Impossible de compter les lignes de la version."
-      );
-    }
-
     if (lineItemsResult.error) {
       throw mapSupabaseError(
         lineItemsResult.error,
@@ -1066,7 +1054,9 @@ async function fetchAffaireHubSummaryWithContext(
       );
     }
 
-    lineCount = lineCountResult.count ?? 0;
+    lineCount =
+      lineItemsResult.count ??
+      (Array.isArray(lineItemsResult.data) ? lineItemsResult.data.length : 0);
     structureMode = Array.isArray(lineItemsResult.data)
       ? resolveEstimateStructureModeSummary({
           items: lineItemsResult.data as Array<{
@@ -2241,8 +2231,6 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const items = (itemsData ?? []) as MarginAnalysisItem[];
   if (items.length === 0) return marginEvolutionV3Notice([currentVersion]);
 
-  const laborRateById = await readMarginLaborRates(context, items);
-
   const rootSections = items.filter(
     (item) => item.item_type === "section" && item.parent_id === null
   );
@@ -2280,18 +2268,20 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   // Le flag remplace l'auto-détection du payload split (4e copie divergente
   // supprimée, cf. phase B §4) ; le barème n'est chargé qu'en mode paliers,
   // ignoré jusqu'ici au profit d'un `marginMode: "fixed"` codé en dur.
-  const isLaborSplitEnabled = await isFeatureEnabled(
-    context.tenantId,
-    "EST_031_LABOR_SPLIT",
-    { supabase: context.supabase }
-  );
-  const marginTiers: MarginTier[] =
+  const [laborRateById, isLaborSplitEnabled, marginTiers] = await Promise.all([
+    readMarginLaborRates(context, items),
+    isFeatureEnabled(
+      context.tenantId,
+      "EST_031_LABOR_SPLIT",
+      { supabase: context.supabase }
+    ),
     marginMode === "tiered"
-      ? await loadMarginTiersForTotals({
+      ? loadMarginTiersForTotals({
           supabase: context.supabase,
           tenantId: context.tenantId,
         })
-      : [];
+      : Promise.resolve([] as MarginTier[]),
+  ]);
 
   // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais en v2 supposée.
   const currentEngine = resolveEstimateEngineVersionForDisplay(currentVersion);

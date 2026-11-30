@@ -73,11 +73,10 @@ export async function readAllRows<Row, ErrorType>(
 export async function readAllRowsInChunks<Row, ErrorType>(
   values: readonly string[],
   createQuery: (chunk: string[]) => CompleteRowsQuery<Row, ErrorType>,
-  options: { order?: readonly RowOrder[] } = {},
+  options: { order?: readonly RowOrder[]; concurrency?: number } = {},
 ): Promise<CompleteRowsResult<Row, ErrorType>> {
   const unique = [...new Set(values)];
-  const rows: Row[] = [];
-  let count = 0;
+  const chunks: string[][] = [];
   for (let start = 0; start < unique.length;) {
     const chunk: string[] = [];
     let encodedLength = 0;
@@ -90,10 +89,43 @@ export async function readAllRowsInChunks<Row, ErrorType>(
       encodedLength += length;
       start++;
     }
-    const result = await readAllRows(() => createQuery(chunk));
-    if (result.error) return { data: null, error: result.error, count: null };
-    rows.push(...(result.data ?? []));
-    count += result.count ?? 0;
+    chunks.push(chunk);
+  }
+
+  const rows: Row[] = [];
+  let count = 0;
+  if (chunks.length > 0) {
+    const concurrency = Math.max(1, Math.min(options.concurrency ?? 4, chunks.length));
+    const chunkResults: Array<{ data: Row[]; count: number }> = new Array(chunks.length);
+    let nextIndex = 0;
+    let firstErrorIndex = Number.POSITIVE_INFINITY;
+    let firstError: ErrorType | null = null;
+
+    const worker = async () => {
+      while (true) {
+        if (firstError !== null) return;
+        const chunkIndex = nextIndex;
+        if (chunkIndex >= chunks.length) return;
+        nextIndex += 1;
+        const result = await readAllRows(() => createQuery(chunks[chunkIndex]));
+        if (result.error) {
+          if (chunkIndex < firstErrorIndex) {
+            firstErrorIndex = chunkIndex;
+            firstError = result.error;
+          }
+          return;
+        }
+        chunkResults[chunkIndex] = { data: result.data ?? [], count: result.count ?? 0 };
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    if (firstError !== null) return { data: null, error: firstError, count: null };
+
+    for (const chunkResult of chunkResults) {
+      for (const row of chunkResult.data) rows.push(row);
+      count += chunkResult.count;
+    }
   }
   // Each row must belong to exactly one input bucket (PK or a scalar foreign key).
   if (new Set(rows.map(row => (row as { id: unknown }).id)).size !== rows.length) {

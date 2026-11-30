@@ -6,21 +6,61 @@
  * around 6 KB.
  */
 export const IN_FILTER_CHUNK_SIZE = 150;
+const DEFAULT_CHUNK_CONCURRENCY = 4;
 
 /**
- * Runs `select` once per chunk of `values`, sequentially, and concatenates the
- * rows. The first error stops the read and is returned with no rows, as a
- * single failed request would be.
+ * Runs `select` across chunks of `values` with bounded concurrency (default 4)
+ * and concatenates rows in deterministic chunk order. The first error stops
+ * scheduling further chunks and is returned with no rows, as a single failed
+ * request would be.
  */
 export async function selectInChunks<Row, ErrorType>(
   values: readonly string[],
-  select: (chunk: string[]) => PromiseLike<{ data: Row[] | null; error: ErrorType | null }>
+  select: (chunk: string[]) => PromiseLike<{ data: Row[] | null; error: ErrorType | null }>,
+  options?: { concurrency?: number }
 ): Promise<{ data: Row[]; error: ErrorType | null }> {
-  const rows: Row[] = [];
-  for (let start = 0; start < values.length; start += IN_FILTER_CHUNK_SIZE) {
-    const { data, error } = await select(values.slice(start, start + IN_FILTER_CHUNK_SIZE));
+  if (values.length === 0) return { data: [], error: null };
+  if (values.length <= IN_FILTER_CHUNK_SIZE) {
+    const { data, error } = await select(values.slice());
     if (error) return { data: [], error };
-    rows.push(...(data ?? []));
+    return { data: data ?? [], error: null };
+  }
+
+  const chunks: string[][] = [];
+  for (let start = 0; start < values.length; start += IN_FILTER_CHUNK_SIZE) {
+    chunks.push(values.slice(start, start + IN_FILTER_CHUNK_SIZE));
+  }
+
+  const concurrency = Math.max(1, Math.min(options?.concurrency ?? DEFAULT_CHUNK_CONCURRENCY, chunks.length));
+  const results: Array<Row[]> = new Array(chunks.length);
+  let nextIndex = 0;
+  let firstErrorIndex = Number.POSITIVE_INFINITY;
+  let firstError: ErrorType | null = null;
+
+  async function worker() {
+    while (true) {
+      if (firstError !== null) return;
+      const chunkIndex = nextIndex;
+      if (chunkIndex >= chunks.length) return;
+      nextIndex += 1;
+      const { data, error } = await select(chunks[chunkIndex]);
+      if (error) {
+        if (chunkIndex < firstErrorIndex) {
+          firstErrorIndex = chunkIndex;
+          firstError = error;
+        }
+        return;
+      }
+      results[chunkIndex] = data ?? [];
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  if (firstError !== null) return { data: [], error: firstError };
+
+  const rows: Row[] = [];
+  for (const chunkRows of results) {
+    for (const row of chunkRows) rows.push(row);
   }
   return { data: rows, error: null };
 }

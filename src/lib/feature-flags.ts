@@ -9,6 +9,7 @@ import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import { badRequest, forbidden, mapSupabaseError } from "@/lib/http/api-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -106,6 +107,90 @@ async function getSupabase(inputSupabase?: Supabase) {
   return createSupabaseServerClient();
 }
 
+type TenantFlagEntry = {
+  enabled: boolean;
+  value: string | null;
+};
+
+type TenantFlagsSnapshot =
+  | { status: "ok"; byKey: Map<string, TenantFlagEntry> }
+  | { status: "failed" }
+  | { status: "unsupported" };
+
+// Scoped strictly to a SupabaseClient instance (one per server request via React.cache in
+// src/lib/supabase/server.ts) and keyed by tenantId so it never leaks across requests or tenants.
+// Bypassed whenever scopedSupabaseReadClient() is active (long-lived background pollers).
+const tenantFlagsCache = new WeakMap<object, Map<string, Promise<TenantFlagsSnapshot>>>();
+
+function invalidateTenantFeatureFlagsCache(supabase: Supabase, tenantId: string) {
+  tenantFlagsCache.get(supabase as object)?.delete(tenantId);
+}
+
+async function loadTenantFeatureFlagsSnapshot(
+  supabase: Supabase,
+  tenantId: string
+): Promise<TenantFlagsSnapshot> {
+  try {
+    const query = supabase
+      .from(FEATURE_FLAGS_TABLE)
+      .select("flag_key, enabled, value")
+      .eq("tenant_id", tenantId);
+    // Narrow unit-test mocks only implement `.eq("tenant_id", ...).eq("flag_key", ...).maybeSingle()`.
+    if (typeof (query as { then?: unknown })?.then !== "function") {
+      return { status: "unsupported" };
+    }
+    const { data, error } = await query;
+    if (error) {
+      return { status: "failed" };
+    }
+    if (!Array.isArray(data)) {
+      return { status: "unsupported" };
+    }
+    const byKey = new Map<string, TenantFlagEntry>();
+    for (const rawRow of data as unknown[]) {
+      if (!rawRow || typeof rawRow !== "object") continue;
+      const row = rawRow as { flag_key?: unknown; enabled?: unknown; value?: unknown };
+      if (typeof row.flag_key !== "string") continue;
+      const normalizedKey = normalizeFeatureFlagKey(row.flag_key);
+      if (!normalizedKey) continue;
+      byKey.set(normalizedKey, {
+        enabled: row.enabled === true,
+        value: toNonEmptyString(row.value ?? null),
+      });
+    }
+    return { status: "ok", byKey };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+export async function readTenantFeatureFlags(
+  supabase: Supabase,
+  tenantId: string
+): Promise<TenantFlagsSnapshot> {
+  if (scopedSupabaseReadClient()) {
+    return loadTenantFeatureFlagsSnapshot(supabase, tenantId);
+  }
+  const clientKey = supabase as object;
+  let byTenant = tenantFlagsCache.get(clientKey);
+  if (!byTenant) {
+    byTenant = new Map();
+    tenantFlagsCache.set(clientKey, byTenant);
+  }
+  let pending = byTenant.get(tenantId);
+  if (!pending) {
+    pending = loadTenantFeatureFlagsSnapshot(supabase, tenantId).then((snapshot) => {
+      if (snapshot.status === "failed") {
+        // Never pin a transient failure inside the request cache.
+        byTenant?.delete(tenantId);
+      }
+      return snapshot;
+    });
+    byTenant.set(tenantId, pending);
+  }
+  return pending;
+}
+
 export async function listFeatureFlagsForTenant(
   input: TenantScopedInput
 ): Promise<FeatureFlagRecord[]> {
@@ -178,6 +263,8 @@ export async function toggleFeatureFlagForTenant(
     throw mapSupabaseError(error, "Impossible de mettre à jour le feature flag.");
   }
 
+  invalidateTenantFeatureFlagsCache(supabase, tenantId);
+
   const parsed = parseFeatureFlagRow(data);
   if (parsed) {
     return parsed;
@@ -218,6 +305,15 @@ export async function readFeatureEnabled(
 
   try {
     const supabase = await getSupabase(input?.supabase);
+    const snapshot = await readTenantFeatureFlags(supabase, parsedTenantId.data);
+    if (snapshot.status === "ok") {
+      const entry = snapshot.byKey.get(parsedKey.data);
+      return { enabled: entry?.enabled === true, failed: false };
+    }
+    if (snapshot.status === "failed") {
+      return { enabled: false, failed: true };
+    }
+
     const { data, error } = await supabase
       .from(FEATURE_FLAGS_TABLE)
       .select("enabled")
@@ -254,6 +350,15 @@ export async function getFeatureFlagValueForTenant(
 
   try {
     const supabase = await getSupabase(input?.supabase);
+    const snapshot = await readTenantFeatureFlags(supabase, parsedTenantId.data);
+    if (snapshot.status === "ok") {
+      const entry = snapshot.byKey.get(parsedKey.data);
+      return entry?.enabled === true ? entry.value : null;
+    }
+    if (snapshot.status === "failed") {
+      return null;
+    }
+
     const { data, error } = await supabase
       .from(FEATURE_FLAGS_TABLE)
       .select("enabled, value")

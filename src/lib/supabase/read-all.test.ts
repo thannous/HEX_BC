@@ -110,4 +110,37 @@ describe("complete PostgREST reads", () => {
     expect(requests.every(url => url.href.length < 8000)).toBe(true);
     expect(requests.length).toBeGreaterThan(2);
   });
+
+  it("reads IN chunks concurrently with bounded parallelism and preserves deterministic chunk order", async () => {
+    const rows = Array.from({ length: 900 }, (_, id) => ({ id: String(id).padStart(5, "0"), value: id }));
+    let active = 0;
+    let peak = 0;
+    const waiting: Array<{ firstId: string; resolve: () => void }> = [];
+    let flush: ReturnType<typeof setTimeout> | undefined;
+    const client = createClient("https://example.test", "test-anon", { global: { fetch: async input => {
+      const url = new URL(String(input));
+      const filterIds = url.searchParams.get("id")!.slice(4, -1).split(",");
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise<void>(resolve => {
+        waiting.push({ firstId: filterIds[0], resolve });
+        flush ??= setTimeout(() => {
+          flush = undefined;
+          for (const entry of waiting.splice(0).sort((a, b) => b.firstId.localeCompare(a.firstId))) entry.resolve();
+        }, 0);
+      });
+      active -= 1;
+      const selected = rows.filter(row => filterIds.includes(row.id));
+      return new Response(JSON.stringify(selected), {
+        status: 200,
+        headers: { "content-type": "application/json", "content-range": `0-${selected.length - 1}/${selected.length}` },
+      });
+    } } });
+    const ids = rows.map(row => row.id);
+    const result = await readAllRowsInChunks(ids, chunk => client.from("items").select("id,value", { count: "exact" }).in("id", chunk));
+    expect(result.error).toBeNull();
+    expect(result.count).toBe(900);
+    expect(result.data?.map(row => row.id)).toEqual(ids);
+    expect(peak).toBe(4);
+  });
 });

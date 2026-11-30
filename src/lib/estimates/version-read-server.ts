@@ -43,7 +43,7 @@ import {
   type EstimateVersionRow,
   type EstimateVersionEventAuthor,
 } from "./version-list-server";
-import { toNonEmptyString } from "@/lib/value-guards";
+import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 type Supabase = SupabaseClient<Database>;
@@ -272,6 +272,30 @@ type VersionApplicationReads = {
   generatedOuvrage: ReturnType<typeof readGeneratedOuvrageApplicationsForVersion>;
 };
 
+function mergeEnrichedItemOverlay(
+  base: EstimateItemRow,
+  target: Record<string, unknown>,
+  enriched: Record<string, unknown>
+) {
+  for (const key of Object.keys(enriched)) {
+    const nextValue = enriched[key];
+    const baseValue = (base as Record<string, unknown>)[key];
+    if (nextValue === baseValue) continue;
+    if (key === "source_metadata" && isRecord(target.source_metadata) && isRecord(nextValue)) {
+      const baseMeta = isRecord(baseValue) ? baseValue : null;
+      const mergedMeta: Record<string, unknown> = { ...target.source_metadata };
+      for (const metaKey of Object.keys(nextValue)) {
+        if (!baseMeta || nextValue[metaKey] !== baseMeta[metaKey]) {
+          mergedMeta[metaKey] = nextValue[metaKey];
+        }
+      }
+      target.source_metadata = mergedMeta;
+    } else {
+      target[key] = nextValue;
+    }
+  }
+}
+
 async function enrichEstimateItemsWithSourceMetadata(input: {
   supabase: Supabase;
   tenantId: string;
@@ -279,31 +303,51 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
   items: EstimateItemRow[];
   versionApplications?: VersionApplicationReads;
 }): Promise<EstimateItemWithTruthRow[]> {
-  const withTakeoff = await enrichEstimateItemsWithTakeoffProvenance(input);
-  const withAiStructure = await enrichEstimateItemsWithAiStructureProvenance({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    versionId: input.targetVersionId,
-    items: withTakeoff,
-    versionApplications: input.versionApplications?.aiStructure,
-  });
-  const withGeneratedOuvrage = await enrichEstimateItemsWithGeneratedOuvrageProvenance({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    versionId: input.targetVersionId,
-    items: withAiStructure,
-    versionApplications: input.versionApplications?.generatedOuvrage,
-  });
-  const withVersionZero = await enrichEstimateItemsWithVersionZeroProvenance({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    items: withGeneratedOuvrage,
-  });
+  if (input.items.length === 0) return [];
+  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero] = await Promise.all([
+    enrichEstimateItemsWithTakeoffProvenance(input),
+    enrichEstimateItemsWithAiStructureProvenance({
+      supabase: input.supabase,
+      tenantId: input.tenantId,
+      versionId: input.targetVersionId,
+      items: input.items,
+      versionApplications: input.versionApplications?.aiStructure,
+    }),
+    enrichEstimateItemsWithGeneratedOuvrageProvenance({
+      supabase: input.supabase,
+      tenantId: input.tenantId,
+      versionId: input.targetVersionId,
+      items: input.items,
+      versionApplications: input.versionApplications?.generatedOuvrage,
+    }),
+    enrichEstimateItemsWithVersionZeroProvenance({
+      supabase: input.supabase,
+      tenantId: input.tenantId,
+      items: input.items,
+    }),
+  ]);
 
-  return (withVersionZero as EstimateItemWithProvenanceRow[]).map((item) => ({
-    ...item,
-    line_truth: resolveEstimateLineTruth(item),
-  }));
+  const layers: ReadonlyArray<readonly EstimateItemWithProvenanceRow[]> = [
+    withTakeoff,
+    withAiStructure as EstimateItemWithProvenanceRow[],
+    withGeneratedOuvrage as EstimateItemWithProvenanceRow[],
+    withVersionZero as EstimateItemWithProvenanceRow[],
+  ];
+
+  return input.items.map((baseItem, index) => {
+    let merged: Record<string, unknown> | null = null;
+    for (const layer of layers) {
+      const candidate = layer[index];
+      if (!candidate || candidate === baseItem) continue;
+      if (merged === null) merged = { ...baseItem };
+      mergeEnrichedItemOverlay(baseItem, merged, candidate as Record<string, unknown>);
+    }
+    const finalItem = (merged ?? baseItem) as EstimateItemWithProvenanceRow;
+    return {
+      ...finalItem,
+      line_truth: resolveEstimateLineTruth(finalItem),
+    };
+  });
 }
 
 export async function getEstimateVersionDetails(
@@ -332,10 +376,10 @@ export async function getEstimateVersionDetails(
     exportEngine !== null &&
     !usesSaleCoefficients(exportEngine) &&
     resolveEstimateCostingSheetSource(exportEngine, version) === "frozen";
-  const exportLaborSplitEnabled =
+  const exportLaborSplitPromise =
     options?.includeExportCalculationContext === true && !preserveStoredSnapshot
-      ? await isFeatureEnabled(tenantId, "EST_031_LABOR_SPLIT", { supabase })
-      : null;
+      ? isFeatureEnabled(tenantId, "EST_031_LABOR_SPLIT", { supabase })
+      : Promise.resolve(null);
 
   const categoriesQuery = supabase
     .from("estimate_categories")
@@ -389,6 +433,7 @@ export async function getEstimateVersionDetails(
     marginTiersResult,
     versionZeroSummary,
     taxPolicy,
+    exportLaborSplitEnabled,
   ] =
     await Promise.all([
       options?.includeItems === false ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }).catch(async (error: unknown) => {
@@ -409,6 +454,7 @@ export async function getEstimateVersionDetails(
       options?.includeEditorTaxRates && version.status === "draft" && usesSaleCoefficients(resolveEstimateEngineVersion(version))
         ? readTenantCalcPolicy(supabase, tenantId)
         : null,
+      exportLaborSplitPromise,
     ]);
 
   if (categoriesResult.error) {
@@ -450,18 +496,24 @@ export async function getEstimateVersionDetails(
   // A CSV v3 already loads the version's complete document under the same
   // authorization boundary. Its metadata read needs no duplicate item pages
   // or provenance enrichment; ordinary editor/export callers keep both.
-  const items = options?.includeItems === false ? [] : await enrichEstimateItemsWithSourceMetadata({
-    supabase,
-    tenantId,
-    targetVersionId: versionId,
-    items: rawItems,
-    versionApplications,
-  });
-
-  const selectedSuppliers = options?.includeExportCalculationContext
-    ? new Map<string, SelectedSupplierDetails>()
-    : await readSelectedSupplierDetails(supabase, tenantId,
-        items.flatMap((item) => item.selected_supplier_price_id ? [item.selected_supplier_price_id] : []));
+  const [items, selectedSuppliers] = options?.includeItems === false
+    ? [[] as EstimateItemWithTruthRow[], new Map<string, SelectedSupplierDetails>()]
+    : await Promise.all([
+        enrichEstimateItemsWithSourceMetadata({
+          supabase,
+          tenantId,
+          targetVersionId: versionId,
+          items: rawItems,
+          versionApplications,
+        }),
+        options?.includeExportCalculationContext
+          ? Promise.resolve(new Map<string, SelectedSupplierDetails>())
+          : readSelectedSupplierDetails(
+              supabase,
+              tenantId,
+              rawItems.flatMap((item) => item.selected_supplier_price_id ? [item.selected_supplier_price_id] : [])
+            ),
+      ]);
   const itemsWithSelectedSuppliers = items.map((item) => ({
     ...item,
     selected_supplier_details: item.selected_supplier_price_id
@@ -471,6 +523,9 @@ export async function getEstimateVersionDetails(
 
   await assertEstimateVersionUnchanged({ supabase, version });
 
+  const foCoefficientBySupplyTypeId = new Map(
+    (foPreferencesResult.data ?? []).map((pref) => [pref.supply_type_id, pref.coefficient] as const)
+  );
   const result = {
     version: {
       ...version,
@@ -478,7 +533,10 @@ export async function getEstimateVersionDetails(
     },
     items: itemsWithSelectedSuppliers,
     categories: (categoriesResult.data ?? []) as EstimateCategoryRow[],
-    supply_types: (supplyTypesResult.data ?? []).map(row => ({ ...row, user_fo_coefficient: foPreferencesResult.data?.find(pref => pref.supply_type_id === row.id)?.coefficient ?? null })) as SupplyTypeRow[],
+    supply_types: (supplyTypesResult.data ?? []).map((row) => ({
+      ...row,
+      user_fo_coefficient: foCoefficientBySupplyTypeId.get(row.id) ?? null,
+    })) as SupplyTypeRow[],
     labor_roles: (laborRolesResult.data ?? []) as LaborRoleRow[],
     suggestion_rules: (rulesResult.data ?? []) as SuggestionRuleRow[],
     margin_tiers: (marginTiersResult.data ?? []) as MarginTierRow[],
@@ -515,6 +573,10 @@ export async function listEstimateItems(versionId: string) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
+  const versionApplications: VersionApplicationReads = {
+    aiStructure: startConcurrentRead(readAiStructureApplicationsForVersion({ supabase, tenantId, versionId })),
+    generatedOuvrage: startConcurrentRead(readGeneratedOuvrageApplicationsForVersion({ supabase, tenantId, versionId })),
+  };
   const rawItems = await readAllEstimateItems({ supabase, tenantId, versionId });
 
   const items = await enrichEstimateItemsWithSourceMetadata({
@@ -522,6 +584,7 @@ export async function listEstimateItems(versionId: string) {
     tenantId,
     targetVersionId: versionId,
     items: rawItems,
+    versionApplications,
   });
 
   await assertEstimateVersionUnchanged({

@@ -6,11 +6,22 @@ import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { conflict } from "@/lib/http/api-response";
 import { assertEstimateVersionUnchanged, readAllEstimateItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
-function fixture(options: { size?: number; failAt?: number; changedAt?: number; duplicateAt?: number; cap?: number; origin?: unknown } = {}) {
+function fixture(options: {
+  size?: number;
+  failAt?: number;
+  changedAt?: number;
+  duplicateAt?: number;
+  cap?: number;
+  origin?: unknown;
+  statusReason?: unknown;
+  offerChoice?: unknown;
+} = {}) {
   const rows = Array.from({ length: options.size ?? 2501 }, (_, index) => ({
     id: String(index).padStart(5, "0"), tenant_id: "tenant", version_id: "version",
     position: Math.floor(index / 2), item_type: "line", parent_id: "section",
     ...(Object.hasOwn(options, "origin") ? { fo_price_origin: options.origin } : {}),
+    ...(Object.hasOwn(options, "statusReason") ? { status_reason: options.statusReason } : {}),
+    ...(Object.hasOwn(options, "offerChoice") ? { offer_choice: options.offerChoice } : {}),
   }));
   const requests: URL[] = [];
   const completed: number[] = [];
@@ -74,6 +85,52 @@ describe("complete estimate item transport", () => {
       id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
       updated_at: "2026-10-20T00:00:00Z", content_revision: 1,
     } })).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+  });
+
+  it("validates valid supplier/site origins, status reasons and offer choices via fast structural path and flags unreadable choices", async () => {
+    const selectionId = "11111111-1111-4111-8111-111111111111";
+    const sourceId = "22222222-2222-4222-8222-222222222222";
+    const actorId = "33333333-3333-4333-8333-333333333333";
+    const supplierOrigin = {
+      selection_id: selectionId,
+      kind: "supplier",
+      source_id: sourceId,
+      transport_mode: "included",
+    };
+    const statusReason = { code: "client_supplied", note: "Fourni par le client" };
+    const reserveChoice = {
+      kind: "reserve",
+      basis: "private_estimate",
+      code: "pending_survey",
+      note: null,
+      decided_by: actorId,
+      decided_at: "2026-10-20T00:00:00Z",
+    };
+    const validFixture = fixture({
+      size: 1,
+      origin: supplierOrigin,
+      statusReason,
+      offerChoice: reserveChoice,
+    });
+    const [validRow] = await readAllEstimateItems(validFixture.input);
+    expect(validRow.fo_price_origin).toEqual(supplierOrigin);
+    expect(validRow.status_reason).toEqual(statusReason);
+    expect(validRow.offer_choice).toEqual(reserveChoice);
+
+    const unreadableIds = new Set<string>();
+    const unreadableFixture = fixture({
+      size: 1,
+      offerChoice: { kind: "future_unknown_kind", basis: "private_estimate" },
+    });
+    const [unreadableRow] = await readAllEstimateItems({
+      ...unreadableFixture.input,
+      unreadableOfferChoiceIds: unreadableIds,
+    });
+    expect(unreadableRow.offer_choice).toBeNull();
+    expect(unreadableIds).toEqual(new Set(["00000"]));
+
+    const malformedReason = fixture({ size: 1, statusReason: { code: "not_a_code", note: null } });
+    await expect(readAllEstimateItems(malformedReason.input)).rejects.toThrow();
   });
 });
 

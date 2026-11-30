@@ -32,10 +32,14 @@ export default async function DashboardLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const { userEmail, profile } = await getUserContext();
-  const tenantName = profile?.tenant_id ? await readActiveTenantName(profile.id) : null;
-  // The payer of Mon profil, known to request screens before their own options are read (null: unreadable).
-  const aiDefaultSource = profile?.tenant_id
-    ? await readAiRequestDefaultSource({ userId: profile.id, tenantId: profile.tenant_id }).catch(() => null) : null;
+  // The tenant name (per-request memoized with the active membership) and the local payer
+  // preference are independent: resolve both concurrently once the profile is loaded.
+  const [tenantName, aiDefaultSource] = profile?.tenant_id
+    ? await Promise.all([
+        readActiveTenantName(profile.id),
+        readAiRequestDefaultSource({ userId: profile.id, tenantId: profile.tenant_id }).catch(() => null),
+      ])
+    : [null, null];
   const displayName = profile?.full_name || userEmail || "Compte";
   const appBuildId =
     process.env.VERCEL_GIT_COMMIT_SHA?.trim().slice(0, 7) || null;
