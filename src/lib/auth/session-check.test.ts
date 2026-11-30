@@ -1,0 +1,264 @@
+import { createServerClient } from "@supabase/ssr";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The request being served: its headers object (what the proxy marked) and its cookies.
+const current = vi.hoisted(() => ({ headers: new Headers(), cookies: [] as { name: string; value: string }[] }));
+vi.mock("next/headers", () => ({ headers: async () => current.headers }));
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => {
+    const cookies = current.cookies;
+    return createServerClient("https://session-check.invalid", "synthetic-public-key", {
+      cookies: { getAll: () => cookies, setAll: () => undefined },
+    });
+  },
+}));
+
+import {
+  getAuthenticatedTenantContext,
+  getFreshAuthenticatedTenantContext,
+  readAuthenticatedUser,
+} from "./tenant-context";
+
+const USER_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const USER_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const T0 = Date.parse("2026-11-30T09:00:00.000Z");
+const KID = "session-check-key";
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+let signing: CryptoKeyPair;
+let jwk: JsonWebKey;
+
+// Fake Auth and PostgREST: records every call, accepts only tokens it issued while not rejecting.
+const auth = { userCalls: 0, rejecting: false as false | "revoked" | "down", issued: new Set<string>() };
+const memberships = { reads: [] as string[], role: "admin" };
+
+async function token(sub: string, sessionId: string, options: { symmetric?: boolean; key?: CryptoKey } = {}) {
+  const exp = Math.floor(T0 / 1000) + 3600;
+  const payload = encode({ sub, session_id: sessionId, role: "authenticated", aud: "authenticated", exp });
+  if (options.symmetric) {
+    const signed = `${encode({ alg: "HS256", typ: "JWT" })}.${payload}.c3ludGhldGlj`;
+    auth.issued.add(signed);
+    return signed;
+  }
+  const unsigned = `${encode({ alg: "ES256", typ: "JWT", kid: KID })}.${payload}`;
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, options.key ?? signing.privateKey, new TextEncoder().encode(unsigned)
+  );
+  const signed = `${unsigned}.${Buffer.from(signature).toString("base64url")}`;
+  if (!options.key) auth.issued.add(signed);
+  return signed;
+}
+
+/** Starts a new request carrying this access token; the proxy marks GET and HEAD only. */
+function visit(accessToken: string, method: "GET" | "POST" = "GET") {
+  const session = {
+    access_token: accessToken, refresh_token: "synthetic-refresh", token_type: "bearer",
+    expires_in: 3600, expires_at: Math.floor(T0 / 1000) + 3600, user: { id: "from-cookie" },
+  };
+  current.headers = new Headers(method === "GET" ? { "x-mergeone-read-only": "1" } : {});
+  current.cookies = [{ name: "sb-session-check-auth-token", value: `base64-${encode(session)}` }];
+}
+
+function at(seconds: number) {
+  vi.setSystemTime(T0 + seconds * 1000);
+}
+
+async function userId() {
+  const { user, error } = await readAuthenticatedUser();
+  return error ? null : user?.id ?? null;
+}
+
+beforeAll(async () => {
+  signing = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  jwk = { ...(await crypto.subtle.exportKey("jwk", signing.publicKey)), kid: KID, alg: "ES256", use: "sig" } as JsonWebKey;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.origin !== "https://session-check.invalid") throw new Error("Real network access is forbidden");
+    if (url.pathname === "/auth/v1/.well-known/jwks.json") return Response.json({ keys: [jwk] });
+    if (url.pathname === "/auth/v1/user") {
+      auth.userCalls += 1;
+      const bearer = new Headers(init?.headers).get("authorization")?.replace(/^Bearer /, "") ?? "";
+      if (auth.rejecting === "down") return Response.json({ msg: "unavailable" }, { status: 503 });
+      if (auth.rejecting || !auth.issued.has(bearer)) {
+        return Response.json({ code: "session_not_found", msg: "Session from session_id claim in JWT does not exist" }, { status: 403 });
+      }
+      const sub = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
+      return Response.json({ id: sub, aud: "authenticated", role: "authenticated", email: `${sub.slice(0, 4)}@example.invalid`,
+        app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
+    }
+    if (url.pathname === "/rest/v1/tenant_memberships") {
+      const params = url.searchParams;
+      if (params.get("tenants.is_active") !== "eq.true" || !params.get("user_id")?.startsWith("eq.")) {
+        return Response.json({ message: "unexpected filters" }, { status: 400 });
+      }
+      const user = params.get("user_id")!.slice(3);
+      memberships.reads.push(user);
+      return Response.json([{ id: "membership-id", tenant_id: TENANT_ID, user_id: user, role: memberships.role, is_default: true,
+        created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", tenants: { is_active: true, name: "Fictional Co" } }]);
+    }
+    throw new Error(`Unexpected endpoint ${url.pathname}`);
+  }));
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  auth.userCalls = 0;
+  auth.rejecting = false;
+  memberships.reads = [];
+  memberships.role = "admin";
+  at(0);
+});
+
+describe("session check with Auth", () => {
+  it("asks Auth once a minute for a tab polling every 5 s for ten minutes", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    for (let second = 0; second < 600; second += 5) {
+      at(second);
+      visit(accessToken);
+      expect(await userId()).toBe(USER_A);
+    }
+    expect(auth.userCalls).toBe(10);
+  });
+
+  it("refuses a rejected session at most 60 s after the last positive answer and never reuses a refusal or a failure", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    auth.rejecting = "revoked";
+    at(59.999);
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+    at(60);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
+    at(61);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
+
+    auth.rejecting = "down";
+    at(62);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
+    auth.rejecting = false;
+    at(63);
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(5);
+  });
+
+  it("ends the reuse as soon as any request hears a refusal", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    auth.rejecting = "revoked";
+    at(10);
+    visit(accessToken, "POST");
+    expect(await userId()).toBeNull();
+    at(20);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
+    expect(auth.userCalls).toBe(3);
+  });
+
+  it("keeps the answers of two users and of two sessions of one user apart", async () => {
+    const sessionId = crypto.randomUUID();
+    const first = await token(USER_A, sessionId);
+    visit(first);
+    expect(await userId()).toBe(USER_A);
+
+    at(1);
+    visit(await token(USER_B, sessionId));
+    expect(await userId()).toBe(USER_B);
+    at(2);
+    visit(await token(USER_A, crypto.randomUUID()));
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(3);
+
+    at(3);
+    visit(first);
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(3);
+  });
+
+  it("does not reuse an answer for a token whose signature does not verify", async () => {
+    const sessionId = crypto.randomUUID();
+    visit(await token(USER_A, sessionId));
+    expect(await userId()).toBe(USER_A);
+
+    const other = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    at(1);
+    visit(await token(USER_A, sessionId, { key: other.privateKey }));
+    expect(await userId()).toBeNull();
+    expect(auth.userCalls).toBe(2);
+  });
+
+  it("asks Auth on every write request, every fresh check and every route outside the proxy", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+
+    for (const second of [1, 2, 3]) {
+      at(second);
+      visit(accessToken, "POST");
+      expect(await userId()).toBe(USER_A);
+    }
+    expect(auth.userCalls).toBe(4);
+
+    at(4);
+    visit(accessToken);
+    expect((await getFreshAuthenticatedTenantContext()).userId).toBe(USER_A);
+    at(5);
+    visit(accessToken);
+    expect((await readAuthenticatedUser("route")).user?.id).toBe(USER_A);
+    expect(auth.userCalls).toBe(6);
+  });
+
+  it("asks Auth on every request for a symmetric token, once per request", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID(), { symmetric: true });
+    for (const second of [0, 1, 2]) {
+      at(second);
+      visit(accessToken);
+      expect(await userId()).toBe(USER_A);
+    }
+    expect(auth.userCalls).toBe(3);
+  });
+
+  it("asks Auth at most once per request whatever the cookie mode, and again for a fresh check after a reused answer", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    await readAuthenticatedUser();
+    await readAuthenticatedUser("route");
+    await getAuthenticatedTenantContext();
+    await getFreshAuthenticatedTenantContext();
+    expect(auth.userCalls).toBe(1);
+
+    at(1);
+    visit(accessToken);
+    await readAuthenticatedUser();
+    expect(auth.userCalls).toBe(1);
+    await getFreshAuthenticatedTenantContext();
+    await getFreshAuthenticatedTenantContext();
+    expect(auth.userCalls).toBe(2);
+  });
+
+  it("reads the membership and role on every request while the session answer is reused", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    visit(accessToken);
+    expect((await getAuthenticatedTenantContext()).tenantRole).toBe("admin");
+
+    memberships.role = "viewer";
+    at(1);
+    visit(accessToken);
+    expect((await getAuthenticatedTenantContext()).tenantRole).toBe("viewer");
+    expect(auth.userCalls).toBe(1);
+    expect(memberships.reads).toEqual([USER_A, USER_A]);
+  });
+});
