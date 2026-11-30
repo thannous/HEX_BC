@@ -491,7 +491,9 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                   <td className="px-3 py-2 text-right tabular-nums">
                     {formatCurrency(price.unit_price_cents, price.currency)}
                     {change?.current_cents != null ? (
-                      <div className="text-xs text-muted-foreground">Conservé · {formatCurrency(change.current_cents, price.currency)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Conservé · {formatCurrency(change.current_cents, price.currency)}{change.current_unit ? ` / ${change.current_unit}` : ""}
+                      </div>
                     ) : null}
                   </td>
                   <td className="px-3 py-2">{formatDate(price.valid_from)}</td>

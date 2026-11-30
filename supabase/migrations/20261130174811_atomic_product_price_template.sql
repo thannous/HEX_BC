@@ -5,7 +5,8 @@ create function public.apply_product_price_template(
   product_rows jsonb,
   price_rows jsonb,
   target_tenant_id uuid,
-  expected_created_prices integer default null
+  expected_created_prices integer default null,
+  expected_retained_prices jsonb default '[]'::jsonb
 )
 returns jsonb
 language plpgsql
@@ -17,6 +18,7 @@ declare
   updated_products integer;
   expected_updates integer;
   created_prices integer := 0;
+  retained_prices integer;
 begin
   if auth.uid() is null or target_tenant_id is null
     or target_tenant_id is distinct from public.current_tenant_id()
@@ -27,8 +29,15 @@ begin
 
   if jsonb_typeof(product_rows) is distinct from 'array' or jsonb_typeof(price_rows) is distinct from 'array'
     or jsonb_array_length(product_rows) > 5000 or jsonb_array_length(price_rows) > 5000
+    or jsonb_typeof(expected_retained_prices) is distinct from 'array' or jsonb_array_length(expected_retained_prices) > 5000
   then
     raise invalid_parameter_value using message = 'Invalid catalogue template rows.';
+  end if;
+
+  -- Price triggers also lock articles. Allow a single template write per company so product-only and price-only
+  -- rows cannot lock the same articles in different orders across imports. Other supplier actions keep their order.
+  if not pg_try_advisory_xact_lock(hashtext('product_price_template'), hashtext(target_tenant_id::text)) then
+    raise exception 'TEMPLATE_IMPORT_BUSY';
   end if;
 
   if exists (
@@ -87,6 +96,23 @@ begin
     raise exception 'TEMPLATE_REFERENCE_LOST';
   end if;
 
+  if jsonb_array_length(expected_retained_prices) > 0 then
+    perform price.id from jsonb_to_recordset(expected_retained_prices) as expected(
+      id uuid, supplier_catalog_item_id uuid, currency text, valid_from date,
+      min_quantity numeric, unit_price_cents integer, unit text
+    )
+    join public.supplier_pricebook as price on price.id = expected.id and price.tenant_id = target_tenant_id
+    where (price.supplier_catalog_item_id, price.currency, price.valid_from,
+      price.min_quantity, price.unit_price_cents, price.unit) is not distinct from
+      (expected.supplier_catalog_item_id, expected.currency, expected.valid_from,
+      expected.min_quantity, expected.unit_price_cents, expected.unit)
+    order by price.id for share of price;
+    get diagnostics retained_prices = row_count;
+    if retained_prices <> jsonb_array_length(expected_retained_prices) then
+      raise exception 'TEMPLATE_REFERENCE_LOST';
+    end if;
+  end if;
+
   with rows as materialized (
     select product.*, (source.value->>'expected_updated_at')::timestamptz as expected_updated_at
     from jsonb_array_elements(product_rows) as source(value)
@@ -124,7 +150,7 @@ begin
 end;
 $$;
 
-revoke all on function public.apply_product_price_template(jsonb, jsonb, uuid, integer) from public, anon;
-grant execute on function public.apply_product_price_template(jsonb, jsonb, uuid, integer) to authenticated;
+revoke all on function public.apply_product_price_template(jsonb, jsonb, uuid, integer, jsonb) from public, anon;
+grant execute on function public.apply_product_price_template(jsonb, jsonb, uuid, integer, jsonb) to authenticated;
 
 commit;

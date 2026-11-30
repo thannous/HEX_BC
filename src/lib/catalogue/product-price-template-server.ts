@@ -93,11 +93,13 @@ type SupplierCatalogueItem = {
 };
 
 type StoredSupplierPrice = {
+  id: string;
   supplier_catalog_item_id: string;
   currency: string;
   valid_from: string;
   min_quantity: number;
   unit_price_cents: number;
+  unit: string;
 };
 
 type SupplierPricePlanInput = {
@@ -110,39 +112,51 @@ type SupplierPricePlanInput = {
   valid_from: string;
   min_quantity: number;
   unit_price_cents: number;
+  unit: string;
 };
 
 const pricePlanKey = (price: Pick<SupplierPricePlanInput, "currency" | "valid_from" | "min_quantity">) =>
   JSON.stringify([price.currency, price.valid_from, Number(price.min_quantity)]);
 const productSupplierKey = (product: string, supplier: string) => JSON.stringify([product, supplier]);
+const priceProductKey = (row: SupplierPricePlanInput) => row.product_id ? `id:${row.product_id}` : `reference:${row.product_reference}`;
 const minimumQuantityFormatter = new Intl.NumberFormat("en-US", { useGrouping: false, maximumFractionDigits: 3 });
 
 async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string, rows: SupplierPricePlanInput[]) {
   const productIds = rows.flatMap((row) => row.product_id ? [row.product_id] : []);
-  const chosenPairs = new Set(rows.map((row) => productSupplierKey(row.product_id ?? row.product_reference, row.supplier_id)));
+  const chosenPairs = new Set(rows.map((row) => productSupplierKey(priceProductKey(row), row.supplier_id)));
   const itemsResult = await readAllRowsInChunks(productIds, (ids) => supabase.from("supplier_catalog_items")
     .select("id, product_id, supplier_id, supplier_sku, product_url, reference_needs_review", { count: "exact" })
     .eq("tenant_id", tenantId).in("product_id", ids));
   if (itemsResult.error) throw mapDatabaseError(itemsResult.error, "Impossible de comparer les références fournisseurs.");
   const items = ((itemsResult.data ?? []) as SupplierCatalogueItem[])
-    .filter((item) => chosenPairs.has(productSupplierKey(item.product_id, item.supplier_id)));
-  const itemByPair = new Map(items.map((item) => [productSupplierKey(item.product_id, item.supplier_id), item]));
+    .filter((item) => chosenPairs.has(productSupplierKey(`id:${item.product_id}`, item.supplier_id)));
+  const itemByPair = new Map(items.map((item) => [productSupplierKey(`id:${item.product_id}`, item.supplier_id), item]));
   const pricesResult = await readAllRowsInChunks(items.flatMap((item) => item.id ? [item.id] : []), (ids) =>
     supabase.from("supplier_pricebook")
-      .select("id, supplier_catalog_item_id, currency, valid_from, min_quantity, unit_price_cents", { count: "exact" })
+      .select("id, supplier_catalog_item_id, currency, valid_from, min_quantity, unit_price_cents, unit", { count: "exact" })
       .eq("tenant_id", tenantId).in("supplier_catalog_item_id", ids));
   if (pricesResult.error) throw mapDatabaseError(pricesResult.error, "Impossible de comparer les tarifs fournisseurs.");
   const existingPrices = new Map(((pricesResult.data ?? []) as StoredSupplierPrice[]).map((price) => [
-    productSupplierKey(price.supplier_catalog_item_id, pricePlanKey(price)), price.unit_price_cents,
+    productSupplierKey(price.supplier_catalog_item_id, pricePlanKey(price)), price,
   ]));
-  const pricesAddedInFile = new Map<string, number>();
+  const pricesAddedInFile = new Map<string, SupplierPricePlanInput>();
 
   return rows.map((row) => {
     const productId = row.product_id ?? row.product_reference;
-    const pairKey = productSupplierKey(productId, row.supplier_id);
+    const pairKey = productSupplierKey(priceProductKey(row), row.supplier_id);
     const item = itemByPair.get(pairKey);
-    const preview = (kind: TemplateSupplierPricePreview["kind"], message: string | null, current_cents: number | null = null) =>
-      ({ kind, message, current_cents });
+    const preview = (kind: TemplateSupplierPricePreview["kind"], message: string | null, current?: Pick<StoredSupplierPrice, "unit" | "unit_price_cents">) =>
+      ({ kind, message, current_cents: current?.unit_price_cents ?? null, current_unit: current?.unit ?? null });
+    const key = pricePlanKey(row);
+    const existing = item?.id ? existingPrices.get(productSupplierKey(item.id, key)) : undefined;
+    if (existing) {
+      return { preview: preview("skip", "Cette date et ce seuil ont déjà un tarif. Le tarif enregistré est conservé.", existing), retained: existing };
+    }
+    const fileKey = productSupplierKey(pairKey, key);
+    const earlier = pricesAddedInFile.get(fileKey);
+    if (earlier) {
+      return { preview: preview("skip", "Une ligne précédente du fichier porte déjà ce tarif pour la même date et le même seuil.", earlier) };
+    }
     if (item?.reference_needs_review) {
       return { preview: preview("blocked", "La référence fournisseur attend une validation sur la fiche article."), pendingReference: true };
     }
@@ -155,6 +169,9 @@ async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string
     if (row.min_quantity <= 0 || row.unit_price_cents > 2_147_483_647) {
       return { preview: preview("blocked", "Le prix ou la quantité minimale dépasse les valeurs prises en charge.") };
     }
+    if (row.product_url && !/^https?:\/\/[^\s]+$/i.test(row.product_url)) {
+      return { preview: preview("blocked", "L’adresse du produit doit commencer par http:// ou https://.") };
+    }
 
     itemByPair.set(pairKey, {
       id: item?.id ?? null,
@@ -164,17 +181,7 @@ async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string
       product_url: item?.product_url ?? row.product_url,
       reference_needs_review: false,
     });
-    const key = pricePlanKey(row);
-    const existing = item?.id ? existingPrices.get(productSupplierKey(item.id, key)) : undefined;
-    if (existing !== undefined) {
-      return { preview: preview("skip", "Cette date et ce seuil ont déjà un tarif. Le tarif enregistré est conservé.", existing) };
-    }
-    const fileKey = productSupplierKey(pairKey, key);
-    const earlier = pricesAddedInFile.get(fileKey);
-    if (earlier !== undefined) {
-      return { preview: preview("skip", "Une ligne précédente du fichier porte déjà ce tarif pour la même date et le même seuil.", earlier) };
-    }
-    pricesAddedInFile.set(fileKey, row.unit_price_cents);
+    pricesAddedInFile.set(fileKey, row);
     return { preview: preview("create", null) };
   });
 }
@@ -567,20 +574,29 @@ export async function importProductPriceTemplate(
     if (payload.is_new) newIds.set(normalizedReference(payload.reference), id);
     return [{ ...payload, id }];
   });
-  const prices = plan.priceRows.map((price) => ({
+  const prices = plan.priceRows.filter((_, index) => plan.pricePlans[index].preview.kind === "create").map((price) => ({
     ...price,
     product_id: price.product_id ?? newIds.get(normalizedReference(price.product_reference)),
   }));
+  const retainedPrices = [...new Map(plan.pricePlans.flatMap(({ retained }) => retained ? [[retained.id, retained] as const] : [])).values()];
   const { data, error } = await plan.supabase.rpc("apply_product_price_template", {
     product_rows: products,
     price_rows: prices,
     target_tenant_id: plan.tenantId,
-    expected_created_prices: plan.pricePlans.filter((price) => price.preview.kind === "create").length,
+    expected_created_prices: prices.length,
+    expected_retained_prices: retainedPrices,
   });
 
   if (error?.message === "TEMPLATE_REFERENCE_LOST" || error?.code === "23505" || error?.code === "40P01" ||
       error?.message === "SUPPLIER_CATALOG_REFERENCE_CONFLICT" || error?.message === "SUPPLIER_CATALOG_URL_CONFLICT") {
     throw templateReferenceLost();
+  }
+  if (error?.message === "TEMPLATE_IMPORT_BUSY") {
+    throw new CatalogueApiError({
+      status: 409,
+      code: "TEMPLATE_IMPORT_BUSY",
+      message: "Aucune ligne n’a été enregistrée. Un autre import est en cours pour cette entreprise. Comparez à nouveau le fichier après sa fin.",
+    });
   }
   if (error?.code === "23514" && error.message.includes("supplier_catalog_item_pending_reference_check")) {
     throw new CatalogueApiError({
@@ -612,5 +628,6 @@ export async function importProductPriceTemplate(
       details: mapped.details,
     });
   }
-  return templateImportResultSchema.parse(data);
+  const result = templateImportResultSchema.parse(data);
+  return { ...result, skipped_prices: plan.priceRows.length - result.created_prices };
 }

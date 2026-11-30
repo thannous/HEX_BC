@@ -63065,6 +63065,12 @@
                         }
                       ]
                     },
+                    "current_unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "message": {
                       "type": [
                         "string",
@@ -63075,6 +63081,7 @@
                   "required": [
                     "kind",
                     "current_cents",
+                    "current_unit",
                     "message"
                   ],
                   "additionalProperties": false

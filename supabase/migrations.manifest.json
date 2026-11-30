@@ -424,6 +424,6 @@
     "20261130111522_price_catalogue_lists_active_company.sql": "cab0d6b87c6492744df5c0bcf0c44a467400a4f5434a3c7c19fd9d41bea3bf5b",
     "20261130122750_purchase_order_company_foreign_keys.sql": "aac25fd7539f572206905a0d85cabc0cdbc2456b1a6bfc11af8095ed9ba6d242",
     "20261130171723_purchase_order_related_company_foreign_keys.sql": "a6d8d9072b1e122183c08fc762f1900f210d055ee708ef78da9bc9a75e18a67a",
-    "20261130174811_atomic_product_price_template.sql": "a1be2b3c9bf7284caf885c1f6f3c3ed4c539ef45946e9c6fb452cfad90f7dc21"
+    "20261130174811_atomic_product_price_template.sql": "2962518a6afa5792f189519255018998c97db5754d43fda25984702d103bc654"
   }
 }

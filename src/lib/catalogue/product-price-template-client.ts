@@ -75,6 +75,7 @@ export type TemplateProductChange = {
 export type TemplateSupplierPricePreview = {
   kind: "create" | "skip" | "blocked";
   current_cents: number | null;
+  current_unit: string | null;
   message: string | null;
 };
 

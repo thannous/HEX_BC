@@ -331,6 +331,7 @@ const templateImportPreviewSchema = z.object({
   prices: z.array(z.object({
     kind: z.enum(["create", "skip", "blocked"]),
     current_cents: z.number().int().nullable(),
+    current_unit: z.string().nullable(),
     message: z.string().nullable(),
   })),
 });

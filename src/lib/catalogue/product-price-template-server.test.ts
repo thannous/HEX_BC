@@ -130,6 +130,7 @@ describe("product price template", () => {
       })],
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
+      expected_retained_prices: [],
     });
     expect(filters).toContainEqual(["products", "tenant_id", TENANT_ID]);
     expect(filters).toContainEqual(["suppliers", "tenant_id", TENANT_ID]);
@@ -154,6 +155,7 @@ describe("product price template", () => {
       price_rows: [expect.objectContaining({ product_id: PRODUCT_ID, supplier_id: SUPPLIER_ID })],
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
+      expected_retained_prices: [],
     });
     expect(listSupplyTypes).not.toHaveBeenCalled();
   });
@@ -193,15 +195,15 @@ describe("product price template", () => {
     };
     const tier = {
       id: "tier-1", supplier_catalog_item_id: item.id, tenant_id: TENANT_ID, currency: "EUR",
-      valid_from: price.valid_from, min_quantity: 1, unit_price_cents: 330,
+      valid_from: price.valid_from, min_quantity: 1, unit_price_cents: 330, unit: "barre",
     };
-    const { filters } = catalogue([storedProduct], [storedSupplier], [], [item], [tier]);
+    const { filters, rpc: write } = catalogue([storedProduct], [storedSupplier], [], [item], [tier]);
     const input = { products: [], prices: [price, { ...price, min_quantity: 5 }] };
     const preview = await previewProductPriceTemplate(input);
 
     expect(preview.prices).toEqual([
-      { kind: "skip", current_cents: 330, message: expect.any(String) },
-      { kind: "create", current_cents: null, message: null },
+      { kind: "skip", current_cents: 330, current_unit: "barre", message: expect.any(String) },
+      { kind: "create", current_cents: null, current_unit: null, message: null },
     ]);
     expect(filters).toEqual(expect.arrayContaining([
       ["supplier_catalog_items", "tenant_id", TENANT_ID],
@@ -209,8 +211,16 @@ describe("product price template", () => {
       ["supplier_pricebook", "tenant_id", TENANT_ID],
       ["supplier_pricebook", "supplier_catalog_item_id", [item.id]],
     ]));
+    write.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0 }, error: null });
+    await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toMatchObject({
+      created_prices: 1, skipped_prices: 1,
+    });
+    expect(write).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", expect.objectContaining({
+      price_rows: [expect.objectContaining({ min_quantity: 5 })],
+      expected_retained_prices: [tier],
+    }));
     const { rpc } = catalogue([storedProduct], [storedSupplier], [], [{ ...item, reference_needs_review: true }], [tier]);
-    expect((await previewProductPriceTemplate(input)).prices[0]).toMatchObject({ kind: "blocked" });
+    expect((await previewProductPriceTemplate(input)).prices[1]).toMatchObject({ kind: "blocked" });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint }))
       .rejects.toMatchObject({ status: 409, code: "TEMPLATE_REFERENCE_LOST" });
     expect(rpc).not.toHaveBeenCalled();

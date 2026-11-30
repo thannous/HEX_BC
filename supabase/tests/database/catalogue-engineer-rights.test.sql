@@ -734,5 +734,20 @@ select is((select unit_price_cents from public.supplier_pricebook
     and product_id = 'ce737000-0000-4000-8000-000000000003'), 600,
   'the supplier price is recorded against the product created by the same import');
 
+select is(pg_temp.ce_run('admin_a', format($statement$
+  select public.apply_product_price_template('[]', '[]', %L, 0, (
+    select jsonb_agg(to_jsonb(price)) from public.supplier_pricebook price
+    where price.supplier_id = 'ce737000-0000-4000-8000-000000000001'
+  ))
+$statement$, pg_temp.fx('tenant_a'))), 'ok 1', 'a retained tariff matching the preview can be locked and confirmed');
+
+select is(pg_temp.ce_run('admin_a', format($statement$
+  select public.apply_product_price_template('[]', '[]', %L, 0, (
+    select jsonb_agg(to_jsonb(price) || jsonb_build_object('unit_price_cents', 1)) from public.supplier_pricebook price
+    where price.supplier_id = 'ce737000-0000-4000-8000-000000000001'
+  ))
+$statement$, pg_temp.fx('tenant_a'))), 'P0001 TEMPLATE_REFERENCE_LOST',
+  'an edited retained tariff invalidates the preview even when no new tariff was expected');
+
 select * from finish();
 rollback;
