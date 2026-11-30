@@ -60,6 +60,10 @@ beforeAll(async () => {
 // One hook per wave: each has its own time limit, and the start with every compile does not fit in one.
 for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
 beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
+// LOCAL07 is the first test here to open the launch dialog over the activity center. Cold, the reads that page starts
+// compiled together and held the preparation action behind webpack: in CI the dialog was still on its loading status
+// when the 15 s assertion ended (#723, runs 46255743873 and 46292641948).
+beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));
 
 afterAll(() => server.stop(fixtureStore));
 
