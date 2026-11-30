@@ -21,6 +21,9 @@ type AuthClient = Pick<SupabaseClient, "auth">;
 // Positive answers of this server instance, keyed by user and session. Never a
 // tenant, a membership or a role: those are read per request under RLS.
 const remembered = new Map<string, { user: User; askedAt: number }>();
+// When a refusal was last heard for a session. A positive answer asked for before
+// it is not stored: a slow "yes" must not undo a later "no".
+const refusedAt = new Map<string, number>();
 // One answer per request whatever the cookie mode of its client. React cache()
 // does not memoize in route handlers; the request headers object does identify it.
 const requestAnswers = new WeakMap<object, Promise<RequestAnswer>>();
@@ -72,7 +75,8 @@ async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<Requ
   const { data: { user }, error } = await supabase.auth.getUser();
   if (session) {
     remembered.delete(session.key);
-    if (user && !error && user.id === session.userId) remember(session.key, user, askedAt);
+    if (!user || error || user.id !== session.userId) keep(refusedAt, session.key, Date.now());
+    else if ((refusedAt.get(session.key) ?? -Infinity) < askedAt) keep(remembered, session.key, { user, askedAt });
   }
   return { user, error, fromAuth: true };
 }
@@ -98,8 +102,8 @@ function signedWithPublishedKey(token: string) {
   }
 }
 
-function remember(key: string, user: User, askedAt: number) {
-  // A Map iterates in insertion order, the order Auth was asked: the first entry is the oldest.
-  if (remembered.size >= MAX_REMEMBERED_SESSIONS) remembered.delete(remembered.keys().next().value!);
-  remembered.set(key, { user, askedAt });
+function keep<T>(map: Map<string, T>, key: string, value: T) {
+  // A Map iterates in insertion order, the order Auth answered: the first entry is the oldest.
+  if (map.size >= MAX_REMEMBERED_SESSIONS) map.delete(map.keys().next().value!);
+  map.set(key, value);
 }

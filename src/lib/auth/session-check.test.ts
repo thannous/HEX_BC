@@ -35,7 +35,11 @@ let signing: CryptoKeyPair;
 let jwk: JsonWebKey;
 
 // Fake Auth and PostgREST: records every call, accepts only tokens it issued while not rejecting.
-const auth = { userCalls: 0, rejecting: false as false | "revoked" | "down", issued: new Set<string>() };
+const auth = {
+  userCalls: 0, rejecting: false as false | "revoked" | "down", issued: new Set<string>(),
+  // When set, the next /user answer is decided at once but delivered only once this settles.
+  hold: undefined as Promise<void> | undefined,
+};
 const memberships = { reads: [] as string[], role: "admin" };
 
 async function token(sub: string, sessionId: string, options: { symmetric?: boolean; key?: CryptoKey } = {}) {
@@ -74,6 +78,16 @@ async function userId() {
   return error ? null : user?.id ?? null;
 }
 
+function authUserAnswer(bearer: string) {
+  if (auth.rejecting === "down") return Response.json({ msg: "unavailable" }, { status: 503 });
+  if (auth.rejecting || !auth.issued.has(bearer)) {
+    return Response.json({ code: "session_not_found", msg: "Session from session_id claim in JWT does not exist" }, { status: 403 });
+  }
+  const sub = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
+  return Response.json({ id: sub, aud: "authenticated", role: "authenticated", email: `${sub.slice(0, 4)}@example.invalid`,
+    app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
+}
+
 beforeAll(async () => {
   signing = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   jwk = { ...(await crypto.subtle.exportKey("jwk", signing.publicKey)), kid: KID, alg: "ES256", use: "sig" } as JsonWebKey;
@@ -84,14 +98,11 @@ beforeAll(async () => {
     if (url.pathname === "/auth/v1/.well-known/jwks.json") return Response.json({ keys: [jwk] });
     if (url.pathname === "/auth/v1/user") {
       auth.userCalls += 1;
-      const bearer = new Headers(init?.headers).get("authorization")?.replace(/^Bearer /, "") ?? "";
-      if (auth.rejecting === "down") return Response.json({ msg: "unavailable" }, { status: 503 });
-      if (auth.rejecting || !auth.issued.has(bearer)) {
-        return Response.json({ code: "session_not_found", msg: "Session from session_id claim in JWT does not exist" }, { status: 403 });
-      }
-      const sub = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
-      return Response.json({ id: sub, aud: "authenticated", role: "authenticated", email: `${sub.slice(0, 4)}@example.invalid`,
-        app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
+      const answer = authUserAnswer(new Headers(init?.headers).get("authorization")?.replace(/^Bearer /, "") ?? "");
+      const hold = auth.hold;
+      auth.hold = undefined;
+      await hold;
+      return answer;
     }
     if (url.pathname === "/rest/v1/tenant_memberships") {
       const params = url.searchParams;
@@ -168,6 +179,28 @@ describe("session check with Auth", () => {
     visit(accessToken, "POST");
     expect(await userId()).toBeNull();
     at(20);
+    visit(accessToken);
+    expect(await userId()).toBeNull();
+    expect(auth.userCalls).toBe(3);
+  });
+
+  it("does not store a positive answer that arrives after a refusal heard since it was asked for", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    let deliver!: () => void;
+    auth.hold = new Promise((resolve) => { deliver = resolve; });
+    visit(accessToken, "POST");
+    const slow = userId();
+    await vi.waitFor(() => expect(auth.userCalls).toBe(1));
+
+    auth.rejecting = "revoked";
+    at(1);
+    visit(accessToken, "POST");
+    expect(await userId()).toBeNull();
+    at(2);
+    deliver();
+    expect(await slow).toBe(USER_A);
+
+    at(30);
     visit(accessToken);
     expect(await userId()).toBeNull();
     expect(auth.userCalls).toBe(3);
