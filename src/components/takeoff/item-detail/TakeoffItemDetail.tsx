@@ -478,6 +478,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (load.state === "ready") list.current?.focus({ preventScroll: true });
   }, [load.state]);
 
+  useEffect(() => {
+    if (!analysis || document.activeElement !== list.current) return;
+    document.getElementById(`poste-detail-${itemId}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [analysis, itemId]);
+
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outside && outside.line.itemId === itemId && !found ? [outside.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
@@ -538,7 +543,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", unconfirmed[itemId] ? null : toolView);
 
   return (
-    <div className="flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle" data-testid="poste-detail">
+    <div className={cn("flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle",
+      analysis && "lg:h-[max(36rem,calc(100dvh-14rem))]")} data-testid="poste-detail">
       <header className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5",
         analysis && "gap-x-4 px-4 py-3")}>
         <Button size="xs" variant="outline" onClick={back}><ArrowLeft className="mr-1 size-4" />Revenir aux postes</Button>
@@ -660,7 +666,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
           <div data-testid="poste-detail-evidence-panel" data-narrow-collapsed={String(!panels.evidence)} onKeyDown={onEvidenceKey}
             className={cn("w-[24rem] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t",
-              !panels.evidence && "max-lg:hidden", analysis && "lg:w-72")}>
+              !panels.evidence && "max-lg:hidden", analysis && "lg:flex lg:min-h-0 lg:w-72")}>
             {line ? (
               <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                 entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
@@ -696,7 +702,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </div>
         </div>
       )}
-      {analysis ? <details className="border-t border-border bg-surface px-4 py-3 text-sm">
+      {analysis ? <details className="shrink-0 border-t border-border bg-surface px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">Cadre de cette analyse</summary>
         <p className="mt-2 text-muted-foreground">
           {["Lecture par poste", analysis.method, analysis.listSource,

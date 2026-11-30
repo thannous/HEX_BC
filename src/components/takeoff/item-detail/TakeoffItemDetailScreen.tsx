@@ -140,10 +140,11 @@ export function TakeoffItemDetailScreen({ projectId, viewerKey, analysis }: {
     const params = withItemTableParams(searchParams.toString(), itemTableAddressParams({
       scope: { kind: "plan", planKey: analysis.planKey }, filter: {}, offset: 0, focusItemId: null,
     }, ITEM_TABLE_PARAM_PREFIX));
-    const { itemId, planKey, jobId } = TAKEOFF_ITEM_DETAIL_PARAMS;
+    const { itemId, planKey, jobId, versionId } = TAKEOFF_ITEM_DETAIL_PARAMS;
     if (!params.has(itemId) && initialItemId) params.set(itemId, initialItemId);
     params.set(planKey, analysis.planKey);
     params.set(jobId, analysis.jobId);
+    if (!params.has(versionId) && analysis.versionId) params.set(versionId, analysis.versionId);
     return params.toString();
   }, [analysis, initialItemId, searchParams]);
   const detail = readItemDetailAddress(new URLSearchParams(query));
