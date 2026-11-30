@@ -29,6 +29,8 @@ const server = {
   failing: 0,
   /** How long each read takes. */
   delayMs: 0,
+  /** Reads that never settle, unless their caller aborts them. */
+  hang: false,
   inFlight: 0,
   maxInFlight: 0,
   set(data: AnalysisProgress, cursor: string | null = null) {
@@ -51,7 +53,14 @@ const server = {
       this.inFlight++;
       this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
       try {
-        if (this.delayMs) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+        // As a real fetch, a read the caller aborts rejects at once.
+        if (this.delayMs || this.hang) await new Promise<void>((resolve, reject) => {
+          const timer = this.hang ? undefined : setTimeout(resolve, this.delayMs);
+          init?.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
       } finally {
         this.inFlight--;
       }
@@ -148,6 +157,7 @@ beforeEach(() => {
   server.sent.length = 0;
   server.failing = 0;
   server.delayMs = 0;
+  server.hang = false;
   server.inFlight = 0;
   server.maxInFlight = 0;
   locks = new FakeLocks();
@@ -361,4 +371,86 @@ it("never shows a broadcast state that belongs to another account", async () => 
   await vi.advanceTimersByTimeAsync(0);
   expect(latest(follower)).toEqual(shownBefore);
   intruder.close();
+});
+
+const unavailable = (tab: Tab) => tab.states.filter(({ head }) => head === null).length;
+
+it("does not count a read the tab cancelled when hidden: its next real failure keeps the state and retries in 30 s", async () => {
+  server.set(progress([line("reading")]));
+  server.delayMs = 10 * SECOND;
+  const tab = openTab("A");
+  await vi.advanceTimersByTimeAsync(17 * SECOND);
+  // Hidden during its second read, at 15 s: the read is aborted.
+  setVisibility(tab, "hidden");
+  await vi.advanceTimersByTimeAsync(3 * SECOND);
+  server.delayMs = 0;
+  server.failing = 1;
+  const back = Date.now();
+  setVisibility(tab, "visible");
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  expect(unavailable(tab)).toBe(0);
+  expect(server.sent.filter(({ at }) => at >= back).map(({ status, at }) => `${status}@${(at - back) / SECOND}s`).slice(0, 2))
+    .toEqual(["504@0s", "200@30s"]);
+});
+
+it("starts the failure count clean when a tab takes the poll back", async () => {
+  server.set(progress([line("reading")]));
+  const tab = openTab("A");
+  await vi.advanceTimersByTimeAsync(SECOND);
+  server.failing = 1;
+  await vi.advanceTimersByTimeAsync(5 * SECOND);
+  setVisibility(tab, "hidden");
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  server.failing = 1;
+  const back = Date.now();
+  setVisibility(tab, "visible");
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  // Two failures in a row, but not in one stretch of polling: the second one is a first failure again.
+  expect(unavailable(tab)).toBe(0);
+  expect(server.sent.filter(({ at }) => at >= back).map(({ status, at }) => `${status}@${(at - back) / SECOND}s`).slice(0, 2))
+    .toEqual(["504@0s", "200@30s"]);
+});
+
+it("gives up on a read that never settles after 60 s and treats it as a failed read", async () => {
+  server.set(progress([line("reading")]));
+  const [a, b] = [openTab("A"), openTab("B")];
+  await vi.advanceTimersByTimeAsync(SECOND);
+  server.hang = true;
+  const start = Date.now();
+  await vi.advanceTimersByTimeAsync(4 * MINUTE);
+  // The read at 4 s is given up at 64 s and retried 30 s later; that one at 154 s and retried 60 s later.
+  expect(server.sent.filter(({ at }) => at >= start).map(({ at }) => (at - start) / SECOND)).toEqual([4, 94, 214]);
+  expect(server.maxInFlight).toBe(1);
+  // The first missed deadline keeps the state in every tab; the second shows the progress as unavailable.
+  expect(latest(a)).toEqual({ head: null, shown: null });
+  expect(latest(b)).toEqual({ head: null, shown: null });
+  expect(unavailable(b)).toBe(1);
+});
+
+it("hands the first page's tag to the next polling tab, which reads it conditionally", async () => {
+  const [a] = [openTab("A"), openTab("B")];
+  await vi.advanceTimersByTimeAsync(SECOND);
+  setVisibility(a, "hidden");
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect(server.sent.map(({ tab, ifNoneMatch, status }) => [tab, ifNoneMatch, status])).toEqual([
+    ["A", null, 200],
+    ["B", `"${USER}.v1"`, 304],
+  ]);
+});
+
+it("never blanks the other tabs when the polling tab is hidden during its retry", async () => {
+  server.set(progress([line("reading")]));
+  const [a, b] = [openTab("A"), openTab("B")];
+  await vi.advanceTimersByTimeAsync(SECOND);
+  server.failing = 1;
+  await vi.advanceTimersByTimeAsync(5 * SECOND);
+  // The retry, 30 s after the failure, is slow: the member switches away from A while it runs.
+  server.delayMs = 10 * SECOND;
+  await vi.advanceTimersByTimeAsync(32 * SECOND);
+  setVisibility(a, "hidden");
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  // The cancelled retry is not a second failure: no tab, the hidden one included, shows the progress as unavailable.
+  expect(unavailable(a)).toBe(0);
+  expect(unavailable(b)).toBe(0);
+  expect(latest(b)?.head?.data.affaires[0].lines[0].state).toBe("reading");
 });

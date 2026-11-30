@@ -10,13 +10,22 @@ export const IDLE_INTERVAL_MS = 110_000;
 // A failed read is retried within 30 s, as before the shared poller, then less and less often up to the idle cadence:
 // a slow or failing database is not read every 5 s.
 const retryInterval = (failures: number) => Math.min(WAITING_INTERVAL_MS * 2 ** (failures - 1), IDLE_INTERVAL_MS);
+// A read that has not answered after 60 s counts as failed: on the shared database one poll in twenty takes more than
+// 31 s and still answers, while the platform gives up on a stuck request only after about 300 s. Without a deadline,
+// a request that never settles would hold the lock and freeze the progress in every tab of the browser.
+export const READ_DEADLINE_MS = 60_000;
 const CACHED_PAGES = 8;
 
 export type ProgressPage = { cursor: string | null; data: AnalysisProgress };
 /** The first page, and the page the indicator shows while closed: the first page, or an older page with unread results. */
 export type FeedState = { head: ProgressPage | null; shown: ProgressPage | null };
 export type Seen = ReadonlyMap<string, number>;
-export type ReadProgressPage = (cursor: string | null, signal: AbortSignal) => Promise<ProgressPage>;
+export type ReadProgressPage = ((cursor: string | null, signal: AbortSignal) => Promise<ProgressPage>) & {
+  /** The entity tag of the page this reader holds for the cursor. */
+  tag?: (cursor: string | null) => string | null;
+  /** Holds a page another tab read, with its entity tag, so that this reader can read it conditionally. */
+  adopt?: (page: ProgressPage, etag: string) => void;
+};
 
 export function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen) {
   return data?.affaires.map(({ lines, ...affaire }) => ({
@@ -40,7 +49,12 @@ export function createProgressReader({ tenantId, userId, fetch: fetchPage = (inp
   tenantId: string; userId: string; fetch?: typeof fetch;
 }): ReadProgressPage {
   const pages = new Map<string, { etag: string; page: ProgressPage }>();
-  return async (cursor, signal) => {
+  const remember = (key: string, entry: { etag: string; page: ProgressPage }) => {
+    pages.delete(key);
+    pages.set(key, entry);
+    if (pages.size > CACHED_PAGES) pages.delete(pages.keys().next().value!);
+  };
+  const read = async (cursor: string | null, signal: AbortSignal) => {
     const key = cursor ?? "";
     const cached = pages.get(key);
     const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
@@ -57,10 +71,15 @@ export function createProgressReader({ tenantId, userId, fetch: fetchPage = (inp
     if (data.viewer.tenantId !== tenantId || data.viewer.userId !== userId) throw new Error("Analysis progress scope changed");
     const page = { cursor, data };
     const etag = response.headers.get("etag");
-    if (etag) pages.set(key, { etag, page });
-    if (pages.size > CACHED_PAGES) pages.delete(pages.keys().next().value!);
+    if (etag) remember(key, { etag, page });
     return page;
   };
+  return Object.assign(read, {
+    tag: (cursor: string | null) => pages.get(cursor ?? "")?.etag ?? null,
+    adopt: (page: ProgressPage, etag: string) => {
+      if (page.data.viewer.tenantId === tenantId && page.data.viewer.userId === userId) remember(page.cursor ?? "", { etag, page });
+    },
+  });
 }
 
 type FeedEnvironment = {
@@ -69,7 +88,8 @@ type FeedEnvironment = {
   locks: LockManager | undefined;
   Channel: typeof BroadcastChannel | undefined;
 };
-type Message = { type: "state"; state: FeedState } | { type: "hello" } | { type: "wake"; urgent: boolean };
+/** A state carries the entity tag of its first page: the next tab to poll reads it conditionally. */
+type Message = { type: "state"; state: FeedState; tag: string | null } | { type: "hello" } | { type: "wake"; urgent: boolean };
 
 /**
  * One poller per browser for a member's tenant. The visible tabs queue on a Web Lock: its holder polls and
@@ -115,7 +135,7 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
   function publish(next: FeedState) {
     state = next;
     onState(next);
-    post({ type: "state", state: next });
+    post({ type: "state", state: next, tag: next.head ? read.tag?.(null) ?? null : null });
   }
 
   async function poll() {
@@ -124,12 +144,27 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
     const controller = new AbortController();
     active = controller;
     let interval = IDLE_INTERVAL_MS;
+    let timedOut = false;
+    // Each read has its own deadline; missing it aborts the read like a failure of the server.
+    const within = async (cursor: string | null) => {
+      const deadline = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, READ_DEADLINE_MS);
+      try {
+        return await read(cursor, controller.signal);
+      } finally {
+        clearTimeout(deadline);
+      }
+    };
+    // A read this tab gave up on (hidden, unmounted, the lock handed over) is not a failure.
+    const cancelled = () => controller.signal.aborted && !timedOut;
     try {
-      const head = await read(null, controller.signal);
+      const head = await within(null);
       // Only look behind the first page when it has nothing to show.
       historyCursor = unreadAffaires(head.data, seen()).length > 0 ? null : historyCursor ?? head.data.nextCursor;
       if (historyCursor && (history?.cursor !== historyCursor || Date.now() >= refreshHistoryAt)) {
-        history = await read(historyCursor, controller.signal);
+        history = await within(historyCursor);
         refreshHistoryAt = Date.now() + WAITING_INTERVAL_MS;
       }
       const shown = historyCursor && history ? history : head;
@@ -138,13 +173,15 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
       publish({ head, shown });
       if (shown !== head && unreadAffaires(shown.data, seen()).length === 0) historyCursor = shown.data.nextCursor;
     } catch {
-      failures++;
-      interval = retryInterval(failures);
-      // One failed read keeps what every tab shows; a repeated failure shows the progress as unavailable.
-      if (!controller.signal.aborted && failures > 1) publish({ head: null, shown: null });
+      if (!cancelled()) {
+        failures++;
+        interval = retryInterval(failures);
+        // One failed read keeps what every tab shows; a repeated failure shows the progress as unavailable.
+        if (failures > 1) publish({ head: null, shown: null });
+      }
     } finally {
       if (active === controller) active = null;
-      if (!controller.signal.aborted && leader && visible()) {
+      if (!cancelled() && leader && visible()) {
         if (again) {
           again = false;
           void poll();
@@ -171,6 +208,7 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
     if (disposed || leader || queued || !visible()) return;
     if (!channel) {
       leader = true;
+      failures = 0;
       void poll();
       return;
     }
@@ -180,6 +218,7 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
       queued = null;
       if (disposed || !visible()) return resolve();
       leader = true;
+      failures = 0;
       release = resolve;
       void poll();
     })).catch(() => {
@@ -216,10 +255,11 @@ export function startAnalysisProgressFeed({ tenantId, userId, read, seen, onStat
       if (data.type === "state") {
         // Another account of this browser never shows here, whatever channel its state came through.
         if (leader || !ours(data.state.head) || !ours(data.state.shown)) return;
+        if (data.state.head && data.tag) read.adopt?.(data.state.head, data.tag);
         state = data.state;
         onState(data.state);
       } else if (data.type === "hello") {
-        if (leader && (state.head || state.shown)) post({ type: "state", state });
+        if (leader && (state.head || state.shown)) post({ type: "state", state, tag: state.head ? read.tag?.(null) ?? null : null });
       } else if (leader) {
         wake(data.urgent);
       }
