@@ -14,7 +14,7 @@ import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalErr
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
 } from "@/lib/estimates/estimate-placement-helpers";
-import { OFFER_LINE_DELETE_BLOCKED_MESSAGE, requiresOfferLineDeletionProof } from "@/lib/estimates/offer-choice";
+import { applyOfferChoiceRules, OFFER_LINE_DELETE_BLOCKED_MESSAGE, requiresOfferLineDeletionProof } from "@/lib/estimates/offer-choice";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { isTransportSensitiveFoType, sameFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { projectUnifiedKfo, deriveFoProvision, poseOnlyChanged, supplyTypeChanged, type FoProvisionValue } from "@/lib/estimates/fo-provision";
@@ -400,7 +400,7 @@ export async function prepareEstimateBatch(input: {
           }
           if (perUnitLabor) Object.assign(next, projectUnifiedKfo(next, supplyTypeProvisions, current));
           changedLineIds.add(next.id);
-          Object.assign(next, applyStatusReasonRules(current, next));
+          Object.assign(next, applyOfferChoiceRules(current, applyStatusReasonRules(current, next)));
           assertStatusReasonMatchesStatus(next, current);
         }
         validatePlacement(next);
