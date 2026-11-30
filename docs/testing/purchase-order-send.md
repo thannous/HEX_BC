@@ -27,6 +27,7 @@ d'envoi le dit avant l'envoi, et le bon le dit après : « Envoi de test… redi
 | Situation | Réponse | Le bon |
 | --- | --- | --- |
 | Fournisseur sans adresse et destinataire vide | 422 `PURCHASE_ORDER_SEND_NO_RECIPIENT` : renseigner la fiche ou saisir le destinataire | brouillon |
+| Fournisseur, chantier ou affaire d'une autre société (#620) | 422 `PURCHASE_ORDER_SEND_OTHER_COMPANY` : choisir ceux de la société du bon | brouillon |
 | `RESEND_API_KEY`, `EMAIL_FROM` ou `SUPABASE_SERVICE_ROLE_KEY` absent | 503 `EMAIL_PROVIDER_NOT_CONFIGURED`, la variable nommée | brouillon |
 | Redirection sans `EMAIL_REDIRECT_TO`, ou `EMAIL_DELIVERY_MODE` inconnu | 503 `EMAIL_REDIRECT_NOT_CONFIGURED` ou `EMAIL_DELIVERY_MODE_INVALID`, la variable nommée | brouillon |
 | Bon modifié depuis l'affichage | 409 `PURCHASE_ORDER_REVISION_CONFLICT` | brouillon |

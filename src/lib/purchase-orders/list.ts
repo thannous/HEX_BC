@@ -85,8 +85,8 @@ async function activeCompany(): Promise<CompanyScope> {
 // The legacy `count` embed works with db-aggregates-enabled=false. `count()`
 // requires a different server setting; retain this compatible, bounded form.
 // TI-691: the affaire is named through the order's own foreign key (its lines also reference affaires).
-const LIST_COLUMNS = "id, reference, created_at, status, expected_delivery_date, total_ht_cents, total_tax_cents, total_ttc_cents, edit_revision, suppliers ( id, name ), delivery_sites ( id, name ), delivery_mode, project_id, project:estimate_projects!purchase_orders_project_id_fkey ( id, name ), quote_counts:purchase_order_devis(count)";
-const SELECTION_COLUMNS = "id, edit_revision, suppliers(name), delivery_sites(name)";
+const LIST_COLUMNS = "id, reference, created_at, status, expected_delivery_date, total_ht_cents, total_tax_cents, total_ttc_cents, edit_revision, suppliers!purchase_orders_supplier_id_fkey ( id, name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( id, name ), delivery_mode, project_id, project:estimate_projects!purchase_orders_project_id_fkey ( id, name ), quote_counts:purchase_order_devis(count)";
+const SELECTION_COLUMNS = "id, edit_revision, suppliers!purchase_orders_supplier_id_fkey(name), delivery_sites!purchase_orders_delivery_site_id_fkey(name)";
 
 // Preserve the previous accent-insensitive literal substring search while
 // filtering before pagination. All regex syntax supplied by the user is escaped.
