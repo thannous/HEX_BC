@@ -1183,6 +1183,22 @@
         "Existing data unchanged: tenant and supply type counts identical before and after; no company was created to exercise the trigger on the shared base (the pgTAP suite and the PR journeys did).",
         "Security advisors: 167 findings before and after (42 INFO rls_enabled_no_policy, 124 WARN authenticated_security_definer_function_executable, 1 WARN auth_leaked_password_protection), identical lists."
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Active-company scope for price and catalogue lists (#620, TI-711) · 30 November 2026",
+      "migrations": [
+        "20261130111522_price_catalogue_lists_active_company"
+      ],
+      "checks": [
+        "The SQL on origin/main matched the independently reviewed migration merged as a4f5481bbedf176a78665075e864759cff3c74ab in PR https://github.com/thannous/HEX_BC/pull/753.",
+        "The five function replacements add only the active-company predicate. The migration repeats the existing grants and contains no table or column drop, row write or feature activation.",
+        "The preflight reconciled 421 repository migrations with 475 history entries. It found 235 exact SQL hash matches, 128 after whitespace normalization, 55 historical name or version matches and two migrations represented by 11 verified SQL fragments. Only this migration was pending.",
+        "One apply_migration call applied the exact file SQL and recorded remote version 20261130122206. The stored statement is 19933 bytes and its SHA-256 cab0d6b87c6492744df5c0bcf0c44a467400a4f5434a3c7c19fd9d41bea3bf5b matches the file and manifest.",
+        "History grew from 475 to 476 entries. The original 475 preserve SHA-256 6227ee67dbedca302ec1eabfe3aaefbb67dbad0639232b98f10dbc70d26fd732.",
+        "The stored bodies of supplier_prices_page, supplier_prices_summary, catalogue_products_page, catalogue_products_summary and price_lookup_options match the file and use current_tenant_id(). Identity arguments, defaults, return types, invoker mode, empty search_path, owner and grants match the preflight snapshot. EXECUTE remains available to authenticated and service_role and denied to anon and PUBLIC.",
+        "The same 167 security advisor findings appeared before and after, with 42 rls_enabled_no_policy, 124 authenticated_security_definer_function_executable and 1 auth_leaked_password_protection. Finding details matched after excluding observation timestamps."
+      ]
     }
   ]
 }
