@@ -39,6 +39,8 @@ const auth = {
   userCalls: 0, rejecting: false as false | "revoked" | "down", issued: new Set<string>(),
   // When set, the next /user answer is decided at once but delivered only once this settles.
   hold: undefined as Promise<void> | undefined,
+  // When set, Auth names this user whatever the token says.
+  answerAs: undefined as string | undefined,
 };
 const memberships = { reads: [] as string[], role: "admin" };
 
@@ -83,7 +85,7 @@ function authUserAnswer(bearer: string) {
   if (auth.rejecting || !auth.issued.has(bearer)) {
     return Response.json({ code: "session_not_found", msg: "Session from session_id claim in JWT does not exist" }, { status: 403 });
   }
-  const sub = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
+  const sub = auth.answerAs ?? JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).sub;
   return Response.json({ id: sub, aud: "authenticated", role: "authenticated", email: `${sub.slice(0, 4)}@example.invalid`,
     app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" });
 }
@@ -126,6 +128,7 @@ afterAll(() => {
 beforeEach(() => {
   auth.userCalls = 0;
   auth.rejecting = false;
+  auth.answerAs = undefined;
   memberships.reads = [];
   memberships.role = "admin";
   at(0);
@@ -224,6 +227,29 @@ describe("session check with Auth", () => {
     visit(first);
     expect(await userId()).toBe(USER_A);
     expect(auth.userCalls).toBe(3);
+  });
+
+  it("never serves one user the answer of another whose user and session ids join into the same text", async () => {
+    visit(await token("fictional/user", "session"));
+    expect(await userId()).toBe("fictional/user");
+
+    at(1);
+    visit(await token("fictional", "user/session"));
+    expect(await userId()).toBe("fictional");
+    expect(auth.userCalls).toBe(2);
+  });
+
+  it("does not remember an answer that names another user than the token", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    auth.answerAs = USER_B;
+    visit(accessToken);
+    await userId();
+
+    auth.answerAs = undefined;
+    at(1);
+    visit(accessToken);
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(2);
   });
 
   it("does not reuse an answer for a token whose signature does not verify", async () => {

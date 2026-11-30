@@ -65,9 +65,11 @@ async function currentRequest() {
 
 async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<RequestAnswer> {
   const session = await verifiedSession(supabase);
+  // Stored only when Auth named the token's own user, under a key that cannot be shared
+  // by another user and session: the entry found here always belongs to this pair.
   const kept = session && remembered.get(session.key);
   const age = kept ? Date.now() - kept.askedAt : Infinity;
-  if (mayReuse && kept && kept.user.id === session.userId && age >= 0 && age < SESSION_CHECK_TTL_MS) {
+  if (mayReuse && kept && age >= 0 && age < SESSION_CHECK_TTL_MS) {
     return { user: kept.user, error: null, fromAuth: false };
   }
 
@@ -90,7 +92,7 @@ async function verifiedSession(supabase: AuthClient) {
   const { data: verified, error } = await supabase.auth.getClaims(token);
   const claims = verified?.claims;
   if (error || typeof claims?.sub !== "string" || typeof claims.session_id !== "string") return null;
-  return { key: `${claims.sub}/${claims.session_id}`, userId: claims.sub };
+  return { key: JSON.stringify([claims.sub, claims.session_id]), userId: claims.sub };
 }
 
 function signedWithPublishedKey(token: string) {
