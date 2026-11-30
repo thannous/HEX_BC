@@ -274,8 +274,8 @@ désormais enregistré par le job de build de Full, sur push de `main`.
   concurrence qui n'annule rien. Une campagne tourne, la plus récente attend et
   remplace une plus ancienne en attente, dont elle contient les commits. Le run
   remplacé apparaît « cancelled » ; ce n'est pas un échec.
-- Full lance ses six shards ensemble, plus son job développement ; Calc-v3 en
-  lance deux à la fois (`max-parallel`) : au plus dix des 20 jobs avec les
+- Full lance ses sept shards ensemble, plus son job développement ; Calc-v3 en
+  lance deux à la fois (`max-parallel`) : au plus onze des 20 jobs avec les
   builds, quel que soit le nombre de push, contre douze quand Critical suivait
   aussi les push.
 - Un push de documentation seule (`docs/**`, `**/*.md`, les chemins `docs` de la
@@ -288,7 +288,7 @@ désormais enregistré par le job de build de Full, sur push de `main`.
   concurrence, si bien qu'aucun push plus récent ne l'annule ni ne le remplace.
 
 Le résultat d'un commit se lit donc sur la première campagne terminée qui le
-contient : environ 25 minutes après le push pour Full (un build puis six shards
+contient : environ 25 minutes après le push pour Full (un build puis sept shards
 d'une vingtaine de minutes, lancés ensemble ; 76 minutes en médiane quand ils
 passaient deux par deux), davantage derrière une campagne déjà en cours. Les
 phases calc-v3 tournent en six groupes au plus, deux à la fois sur un push.
@@ -513,7 +513,7 @@ le corps de la PR indiquent la procédure correspondant au jeton utilisé.
 [Déclenchement des workflows par GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
 
 `neverTogether` liste les fichiers qui ne partagent jamais un shard, quelles que
-soient leurs durées : les cinq fichiers des
+soient leurs durées : les sept fichiers des
 [parcours ChatGPT local](chatgpt-local.md#vérification) démarrent chacun un
 serveur de développement. Deux de ces serveurs compileraient à froid en même
 temps sur un seul runner. Le plan réserve un shard à chacun des fichiers
@@ -726,8 +726,8 @@ pgTAP et la matrice RLS prouvent la base migrée, pas les parcours : le même
 résultat dans chacune des piles d'une PR ou d'un push `main`. Sur une pull
 request et sur un push `main`, ils tournent donc une seule fois, dans
 `rls-matrix`, seuls sur leur pile et plafonds compris : environ 2,7 min de
-moins par job Army, soit, sur un push `main`, pour chacun des cinq shards
-Critical, des six shards Full, du job développement et des groupes calc-v3. Ce check, requis sur
+moins par job Army, soit, sur un push `main`, pour chacun des shards
+Critical et Full, du job développement et des groupes calc-v3. Ce check, requis sur
 les PR, tourne en entier sur toute PR, de documentation aussi : le label
 `army-full` ou un diff vide lancent des jobs Army sur une telle PR. Sur `main`,
 il suit chaque push pour lequel les workflows Army tournent (même

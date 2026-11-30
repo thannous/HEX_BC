@@ -316,7 +316,7 @@ npm run verify:pr
 ```
 
 Les parcours TesterArmy démarrent un serveur local dédié contre la base éphémère
-de la campagne. Ils sont répartis en cinq fichiers, chacun avec son serveur, son
+de la campagne. Ils sont répartis en sept fichiers, chacun avec son serveur, son
 compte propriétaire, son port et son dossier d'artefacts
 ([`chatgpt-local-journey-support.ts`](../../e2e/army/local/chatgpt-local-journey-support.ts)) :
 
@@ -325,14 +325,23 @@ compte propriétaire, son port et son dossier d'artefacts
   jeu de plans (LOCAL07), le jeu de plans choisi dans la fenêtre de lancement
   (LOCAL08), les trois parcours « ChatGPT local » et V3C08 ;
 - [`chatgpt-local-decisions.e2e.ts`](../../e2e/army/local/chatgpt-local-decisions.e2e.ts) :
-  assistance Decisions (DEC01, TRI01), écran Vecteurs du labo (VEC01), reprise
-  des prix (PRX02), analyse IA de la photo d’une demande de matériel (MRIA01 :
-  la photo lue devient des lignes en brouillon, ajoutées puis remplacées au
-  choix du bureau), comparaison d’un devis fournisseur et assistant de chiffrage
-  ou de revue du métré.
+  fiabilité du classeur (ASSIST05), révision de plan (LOCALREV01), assistance
+  Decisions (DEC01, TRI01), écran Vecteurs du labo (VEC01) et reprise des prix
+  (PRX02) ;
+- [`chatgpt-local-assistant.e2e.ts`](../../e2e/army/local/chatgpt-local-assistant.e2e.ts) :
+  analyse IA de la photo d’une demande de matériel (MRIA01 : la photo lue
+  devient des lignes en brouillon, ajoutées puis remplacées au choix du
+  bureau), comparaison d’un devis fournisseur (MRIA02) et assistant de
+  chiffrage ou de revue du métré (ASSIST01 à ASSIST03, ASSIST06). Séparé de
+  `chatgpt-local-decisions` le 30/11/2026 : à eux deux ils tenaient un worker
+  onze minutes, ce qui fixait la durée du check Critical.
 - [`chatgpt-local-intake-documents.e2e.ts`](../../e2e/army/local/chatgpt-local-intake-documents.e2e.ts)
-  couvre la lecture des pièces par l’assistant (ASSIST04), leur classement et leur transcription,
-  ainsi que la mise à jour du brief.
+  couvre l’import du DPGF du dossier (INTDPGF01), la lecture des pièces par l’assistant (ASSIST04),
+  leur classement manuel ou relancé (INTRETRY01, INTMAN01) et un second dépôt (INTFRESH01, INTFRESH02).
+- [`chatgpt-local-intake-transcription.e2e.ts`](../../e2e/army/local/chatgpt-local-intake-transcription.e2e.ts)
+  couvre la tenue du brief (INTBRIEF01, INTBRIEF02), la transcription des images, des PDF scannés et
+  des pièces Word (INTOCR01 à INTOCR03, INTSOURCE01, INTWORD01). Séparé de `chatgpt-local-intake-documents`
+  le 30/11/2026, pour la même raison.
 - [`chatgpt-local-intake-confirmation.e2e.ts`](../../e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts)
   couvre le choix des plans et le démarrage du métré après confirmation du brief (AUTO01 à AUTO11).
   AUTO12 exerce l’activation du brief courant avec un seul worker.

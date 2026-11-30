@@ -1,0 +1,564 @@
+import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { PDFDocument } from "pdf-lib";
+import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { expect } from "e2e";
+
+
+import {
+  apiRequest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, restrictCriticalBrowser,
+} from "../critical/fixtures";
+import { hydratedUi, signIn } from "../critical/hydration-support";
+import {
+  chatGptLocalServer,
+  isAbsorbedClientAbort,
+  liveProbePath,
+  localChatGptClient,
+  openProjectAssistant,
+  writeDecisionsControl,
+  writePlanFixture,
+  type ChatGptLiveProbe,
+} from "./chatgpt-local-journey-support";
+import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+
+// Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
+// Each chatgpt-local-intake-* journey file starts its own server.
+const server = chatGptLocalServer();
+let localOrigin: string;
+let fixtureStore: string | undefined;
+let liveProbe: ChatGptLiveProbe | null = null;
+let transportLog: string;
+let decisionsControl: string;
+let fixtureEmail: string;
+// These requests share the CI runner with the other worker and the built application.
+const DEV_SERVER_WORK = { timeout: 60_000 };
+const localClient = () => localChatGptClient(fixtureEmail);
+const setDecisionsControl = (input: Parameters<typeof writeDecisionsControl>[1]) => writeDecisionsControl(decisionsControl, input);
+/** Writes the owner's temporary ChatGPT profile unless a test of this file already left one. */
+async function preparePlanFixture(unsetPreferences = false) {
+  if (fixtureStore) return false;
+  fixtureStore = await writePlanFixture(fixtureEmail, liveProbe, unsetPreferences);
+  return true;
+}
+
+beforeAll(async () => {
+  ({ origin: localOrigin, email: fixtureEmail, liveProbe, transportLog, decisionsControl } = await server.start());
+});
+// ASSIST02 launches a job and reads its review. Warm the takeoff routes in bounded waves.
+for (const wave of TAKEOFF_JOURNEY_WAVES) beforeAll(() => server.compileTakeoffRoutes(wave));
+beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));
+// LOCALREV01 opens the same preparation panel as LOCAL01, including the deferred dashboard poll.
+beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
+
+afterAll(() => server.stop(fixtureStore));
+
+// The AI reading of a material request's photo: the office asks, the photo it sees (turned or not) reaches the member's
+// plan as stored, and what the model read becomes draft lines through the routes of the lines, added or, on the
+// office's choice, in place of the drafts. The provider is the fixture: it proves the chain, the shape of the request
+// and what becomes of a loose answer, not what a real model reads on a sheet.
+if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is read on the ChatGPT plan into draft lines, added then replaced on the office's choice", {
+  tags: ["critical", "local", "chatgpt", "material-requests"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("MRIA01 requires its own temporary ChatGPT fixture.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const prefix = `ARMY-local-mria-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    await restrictCriticalBrowser(browser, ui.app, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Demande photo" }, army);
+    const readTransport = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
+      .map((entry) => JSON.parse(entry) as Record<string, unknown>).filter((entry) => !isAbsorbedClientAbort(entry));
+    const readings = async () => (await readTransport()).filter((entry) => entry.task === "material-request-photo");
+    await setDecisionsControl({ materialPhotoModels: true });
+    const choosePhotoModel = async (modelId: string, reasoningEffort: string) => {
+      const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
+      const settings = original.getByRole("button", "Réglages IA", { exact: true });
+      await settings.click(DEV_SERVER_WORK);
+      const options = screen.getByRole("dialog", "Réglages IA", { exact: true });
+      const model = options.getByRole("combobox", "Modèle d’analyse", { exact: true });
+      const effort = options.getByRole("combobox", "Effort de raisonnement", { exact: true });
+      await model.selectOption({ value: modelId });
+      await expect(model).toHaveValue(modelId);
+      await expect(effort.getByRole("option", "Sans raisonnement", { exact: true })).toHaveCount(0);
+      await effort.selectOption({ value: reasoningEffort });
+      await expect(effort).toHaveValue(reasoningEffort);
+      await settings.click();
+    };
+
+    type RequestLine = { id: string; position: number; original_text: string | null; quantity: number | null; quantity_doubtful: boolean;
+      unit: string | null; dimension: string | null; product_type: string | null; material: string | null; material_precision: string | null;
+      zone: string | null; status: string };
+    type RequestDetail = { request: { id: string }; files: { id: string; rotation: number }[]; lines: RequestLine[];
+      photoAnalysis: { status: string } | null };
+    type Envelope<T> = { ok: boolean; data: T };
+    const base = `/api/affaires/${ids.projectId}/material-requests`;
+    const created = await apiRequest<Envelope<RequestDetail>>(browser, "POST", base, {});
+    expect(created.status).toBe(201);
+    const requestId = created.body.data.request.id;
+    const read = async () => {
+      const response = await apiRequest<Envelope<RequestDetail>>(browser, "GET", `${base}/${requestId}`);
+      expect(response.status).toBe(200);
+      return response.body.data;
+    };
+    // The request says that its screen may offer the reading: the member's plan is connected on this instance.
+    expect((await read()).photoAnalysis).toMatchObject({ status: "available" });
+
+    // On first open the editor starts its background reads while the photo upload needs its own routes.
+    // Compile them together on this server before measuring the upload and reading back its persisted file.
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "material-request-original");
+
+    const openOriginal = async () => {
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}`);
+      await screen.getByRole("button", "Voir l’original", { exact: true }).click(DEV_SERVER_WORK);
+    };
+    await openOriginal();
+    const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
+    // No photo, no reading to offer.
+    await expect(original.getByText("Aucune pièce jointe.", { exact: true })).toBeVisible();
+    await expect(original.getByRole("button", "Analyser la photo avec l’IA", { exact: true })).toHaveCount(0);
+
+    // A 1x1 PNG, generated here: no real photograph in a public repository.
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
+    await mkdir(directory, { recursive: true });
+    const photo = path.join(directory, "demande-papier.png");
+    await writeFile(photo, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+    await browser.locator('input[type="file"][aria-label="Fichiers à ajouter"]').first().setInputFiles([photo]);
+    await expect.poll(async () => (await read()).files.length, DEV_SERVER_WORK).toBe(1);
+    // The office turns the photo: the bytes stay as stored, and the model is told how to read them upright.
+    await original.getByRole("button", "Tourner à droite", { exact: true }).click();
+    await expect.poll(async () => (await read()).files[0].rotation, DEV_SERVER_WORK).toBe(90);
+    expect(await readings()).toEqual([]);
+
+    const analyze = original.getByRole("button", "Analyser la photo avec l’IA", { exact: true });
+    await choosePhotoModel("gpt-6.2-astra", "xhigh");
+    await analyze.click();
+    await expect.poll(async () => (await read()).lines.length, { timeout: 120_000 }).toBe(2);
+    const columns = (line: RequestLine) => [line.position, line.original_text, line.quantity, line.quantity_doubtful, line.unit,
+      line.dimension, line.product_type, line.material, line.material_precision, line.zone, line.status];
+    const READ = [
+      [1, "12 coudes cuivre Ø22 à sertir", 12, false, "u", "Ø 22", "coude", "cuivre", "à sertir", "R+3", "draft"],
+      // A quantity given as text and flagged, a size given as a number, a material the model could not read.
+      [2, "7 vannes [illisible] 20", 7, true, null, "20", "vanne", null, null, null, "draft"],
+    ];
+    const first = await read();
+    expect(first.lines.map(columns)).toEqual(READ);
+    const reading = { provider: "chatgpt-fixture", task: "material-request-photo", detail: "high", turned: true };
+    const astra = { ...reading, model: "gpt-6.2-astra", reasoningEffort: "xhigh" };
+    expect(await readings()).toEqual([astra]);
+    await expect(original.getByRole("status").filter({ hasText: "2 lignes créées en brouillon" })).toBeVisible();
+    const screenshot = await app.screenshot("material-request-photo-analysis");
+
+    // Drafts exist: nothing is read again before the office has chosen, and its choice replaces exactly those drafts.
+    await choosePhotoModel("gpt-6.2-sol", "high");
+    await analyze.click();
+    const replace = original.getByRole("button", "Remplacer les 2 lignes", { exact: true });
+    await expect(replace).toBeVisible();
+    await expect(original.getByRole("button", "Ajouter à la suite", { exact: true })).toBeVisible();
+    expect(await readings()).toHaveLength(1);
+    await replace.click();
+    const firstIds = first.lines.map((line) => line.id);
+    await expect.poll(async () => {
+      const lines = (await read()).lines;
+      return lines.length === 2 && lines.every((line) => !firstIds.includes(line.id));
+    }, { timeout: 120_000 }).toBe(true);
+    expect((await read()).lines.map(columns)).toEqual(READ);
+    expect(await readings()).toEqual([astra, { ...reading, model: "gpt-6.2-sol", reasoningEffort: "high" }]);
+
+    // Adding a PDF original beside the photo: rendered without rotation buttons and read alongside the photo.
+    const pdfOriginal = path.join(directory, "liste-materiel.pdf");
+    const pdfDoc = await PDFDocument.create();
+    pdfDoc.addPage().drawText("4 brides inox DN 50 - Local technique");
+    await writeFile(pdfOriginal, await pdfDoc.save());
+    await browser.locator('input[type="file"][aria-label="Fichiers à ajouter"]').first().setInputFiles([pdfOriginal]);
+    await expect.poll(async () => (await read()).files.length, DEV_SERVER_WORK).toBe(2);
+    await expect(original.getByText("Original 2 sur 2", { exact: true })).toBeVisible();
+    await expect(original.getByRole("button", "Tourner à droite", { exact: true })).toHaveCount(0);
+    await expect(original.getByRole("link", "Télécharger", { exact: true })).toBeVisible();
+    await original.getByRole("button", "Analyser les originaux avec l’IA", { exact: true }).click();
+    await original.getByRole("button", "Remplacer les 2 lignes", { exact: true }).click();
+    await expect.poll(async () => (await read()).lines.length, { timeout: 120_000 }).toBe(3);
+    const WITH_PDF = [
+      ...READ,
+      [3, "4 brides inox DN 50", 4, false, "u", "DN 50", "bride", "inox", null, "Local technique", "draft"],
+    ];
+    expect((await read()).lines.map(columns)).toEqual(WITH_PDF);
+    expect((await readTransport()).filter((entry) => entry.provider === "forbidden")).toEqual([]);
+
+    await recordEvidence(army, "material-request-photo-analysis", {
+      projectId: ids.projectId, requestId, lines: WITH_PDF, readings: await readings(), screenshot, provider: "fixture",
+    });
+  } finally {
+    await setDecisionsControl({});
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+if (!existsSync(liveProbePath)) test("MRIA02 a supplier quote PDF is compared with the sent request without changing the lines or quote", {
+  tags: ["critical", "local", "chatgpt", "material-requests"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("MRIA02 requires its own temporary ChatGPT fixture.");
+  const prefix = `ARMY-local-quote-${Date.now()}`;
+  const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix);
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    await restrictCriticalBrowser(browser, ui.app, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Comparaison de devis" }, army);
+    type Envelope<T> = { ok: boolean; data: T };
+    type Line = { id: string; quantity: number };
+    type Quote = { id: string; status: string; files: unknown[]; lines: { unit_price_ht_cents: number | null }[] };
+    const base = `/api/affaires/${ids.projectId}/material-requests`;
+    const created = await apiRequest<Envelope<{ request: { id: string } }>>(browser, "POST", base, {});
+    expect(created.status).toBe(201);
+    const requestId = created.body.data.request.id;
+    const requestPath = `${base}/${requestId}`;
+    const lines = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "POST", `${requestPath}/lines`, {
+      lines: [
+        { product_type: "Rondelle M8", quantity: 100, unit: "u" },
+        { product_type: "Tube DN 75", quantity: 2, unit: "ml" },
+      ],
+    });
+    expect(lines.status).toBe(201);
+    const [first, second] = lines.body.data.lines;
+    const supplierName = `${prefix} Comptoir fictif`;
+    const supplier = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/suppliers", {
+      action: "create", item: { name: supplierName, is_active: true },
+    });
+    expect(supplier.status).toBe(201);
+    const message = "Bonjour, pouvez-vous me faire un prix :\n- 100 u Rondelle M8\n- 2 ml Tube DN 75\nRetrait au comptoir\nMerci !";
+    const quote = await apiRequest<Envelope<{ item: Quote }>>(browser, "POST", `${requestPath}/quotes`, {
+      supplier_id: supplier.body.data.item.id, line_ids: [first.id, second.id], message, with_references: false,
+    });
+    expect(quote.status).toBe(201);
+    expect((await apiRequest(browser, "PATCH", `${requestPath}/lines/${first.id}`, { quantity: 70 })).status).toBe(200);
+
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}?etape=devis`);
+    const comparisonCard = screen.getByRole("article", `Devis ${supplierName}`, { exact: true });
+    await expect(comparisonCard).toBeVisible(DEV_SERVER_WORK);
+    await mkdir(directory, { recursive: true });
+    const pdfPath = path.join(directory, "devis-fictif.pdf");
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText("ARMY-Q2 - Rondelles M8 - 1 boite de 50 - 4,20 EUR HT");
+    await writeFile(pdfPath, await pdf.save());
+    const picker = browser.locator(`input[type="file"][aria-label="Pièces à joindre au devis ${supplierName}"]`).first();
+    await picker.setInputFiles([pdfPath]);
+
+    const compare = comparisonCard.getByRole("button", "Comparer le devis à la demande", { exact: true });
+    await expect(compare).toBeEnabled(DEV_SERVER_WORK);
+    await compare.click();
+
+    const table = comparisonCard.getByRole("table").filter({ hasText: "Proposé dans la pièce" });
+    await expect(table.getByText("Quantité insuffisante", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(table.getByText("50 u / 100 u (-50)", { exact: true })).toBeVisible();
+    await expect(table.getByText("Absent du devis", { exact: true })).toBeVisible();
+    await expect(table.getByText("· p. 1", { exact: true })).toBeVisible();
+    const after = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "GET", requestPath);
+    expect(after.body.data.lines.map((line) => line.quantity)).toEqual([70, 2]);
+    const saved = await apiRequest<Envelope<{ items: Quote[] }>>(browser, "GET", `${requestPath}/quotes`);
+    expect(saved.body.data.items[0]).toMatchObject({
+      status: "requested", lines: [{ unit_price_ht_cents: null }, { unit_price_ht_cents: null }],
+    });
+    const screenshot = await app.screenshot("material-request-quote-comparison");
+    await recordEvidence(army, "material-request-quote-comparison", {
+      projectId: ids.projectId, requestId, provider: "fixture", requested: 100, offered: 50, difference: -50, screenshot,
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// Assistant (lot 1): a question asked in the estimate editor is answered from what the application's engine computed,
+// streamed with the reads it took, cited by line, and kept in a conversation private to its author. The provider is
+// the fixture: it proves the loop, the rights and the persistence, not the quality of a real model's answer.
+if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the estimate editor from the engine's amounts and keeps the conversation", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST01 requires its own temporary ChatGPT fixture.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const { client } = await localClient();
+    const prefix = `ARMY-local-assistant-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    await restrictCriticalBrowser(browser, ui.app, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Assistant" }, army);
+    const line = await createLineViaApi(browser, ids.versionId, "ARMY tube cuivre assistant", { quantity: 3, unit_price_ht_cents: 1250 });
+    // Independent truth: the totals the estimate API stores for this draft, not what the assistant says.
+    const estimate = await readEstimate(browser, ids.versionId);
+    expect(estimate.version.total_ht_cents).toBeGreaterThan(0);
+    const euros = (cents: number) => `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, "0")} €`;
+    const total = euros(estimate.version.total_ht_cents);
+    const readTransport = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
+      .map((entry) => JSON.parse(entry) as Record<string, unknown>).filter((entry) => !isAbsorbedClientAbort(entry));
+
+    // A conversation cannot be written into by its identifier alone.
+    const unknownThread = await apiRequest(browser, "POST", "/api/assistant/threads/00000000-0000-4000-8000-0000000000a5/messages",
+      { content: "Question sans conversation" });
+    expect(unknownThread.status).toBe(404);
+
+    await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
+    const question = "Quel est le total de ce devis ?";
+    const panel = await openProjectAssistant(screen);
+    const settings = screen.getByRole("region", "Assistant MergeOne", { exact: true })
+      .getByRole("button", "Réglages IA", { exact: true });
+    await settings.click();
+    await expect(screen.getByLabel("Source d’IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
+    await settings.click();
+    const modelOptions = screen.getByRole("button", { name: "Modèle et effort", exact: true });
+    await modelOptions.click();
+    await expect(screen.getByLabel("Modèle", { exact: true })).toHaveValue("army-plan-model");
+    await screen.getByLabel("Effort de raisonnement", { exact: true }).selectOption({ value: "high" });
+    await modelOptions.click();
+    await panel.getByTestId("assistant-input").fill(question);
+    await panel.getByTestId("assistant-send").click();
+    const answer = panel.getByTestId("assistant-message-assistant");
+    await expect(answer).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
+    await expect(answer).toHaveAttribute("data-status", "complete");
+    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture du devis");
+    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture des lignes du devis");
+    await expect(panel.getByTestId("assistant-message-user")).toHaveText(question);
+    // The page behind the docked panel stays usable: the editor's own toolbar still answers.
+    await expect(screen.getByTestId("estimate-page-toolbar-more-actions-button")).toBeEnabled();
+    const screenshot = await app.screenshot("assistant-estimate-answer");
+
+    // Three requests reached the plan: two reads asked by the model, then its answer; nothing else.
+    const sent = (await readTransport()).filter((entry) => entry.task === "assistant");
+    expect(sent.map((entry) => entry.step)).toEqual([0, 1, 2]);
+    expect(sent.every((entry) => entry.question === question && entry.toolChoice === "auto" && entry.model === "army-plan-model")).toBe(true);
+    expect(sent.map((entry) => entry.reasoningEffort)).toEqual(["high", "high", "high"]);
+    expect((await readTransport()).filter((entry) => entry.provider === "forbidden")).toEqual([]);
+
+    // Persistence, as its author: the question, then the complete answer with what it read.
+    const saved = await client.from("assistant_messages").select("role, status, content, activity, model, token_usage").order("created_at");
+    expect(saved.error).toBeNull();
+    expect(saved.data).toEqual([
+      { role: "user", status: "complete", content: question, activity: [], model: null, token_usage: null },
+      { role: "assistant", status: "complete", model: "army-plan-model",
+        token_usage: expect.objectContaining({ reasoningEffort: "high" }),
+        content: `Le total HT du devis est de ${total}. La ligne [[ligne:${ids.versionId}/${line.id}|${line.title}]] vaut ${total}.`,
+        activity: [{ name: "lire_devis", activity: "Lecture du devis", ok: true },
+          { name: "lire_lignes_devis", activity: "Lecture des lignes du devis", ok: true }] },
+    ]);
+
+    // The cited line opens in the editor, and the conversation is found again after a real reload.
+    const citation = answer.getByTestId("assistant-line-link");
+    await expect(citation).toHaveText(line.title);
+    await citation.click();
+    await expect(ui.browser).toHaveURL(new RegExp(`focusItemId=${line.id}`));
+    await ui.browser.reload();
+    await openProjectAssistant(screen);
+    await expect(panel.getByTestId("assistant-empty")).toBeVisible();
+    await panel.getByTestId("assistant-thread-select").selectOption({ label: question });
+    await expect(panel.getByTestId("assistant-message-assistant")).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
+
+    // Its author deletes it, messages included.
+    const remove = panel.getByTestId("assistant-delete-thread");
+    await remove.click();
+    await remove.click();
+    await expect(panel.getByTestId("assistant-empty")).toBeVisible();
+    await expect.poll(async () => (await client.from("assistant_messages").select("id")).data?.length, DEV_SERVER_WORK).toBe(0);
+    expect((await client.from("assistant_threads").select("id")).data).toEqual([]);
+
+    await recordEvidence(army, "assistant-estimate-answer", { ids, lineId: line.id, totalHtCents: estimate.version.total_ht_cents,
+      providerRequests: sent.length, provider: "fixture", liveModel: false, screenshot });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+
+// A finished fictional plan job is read from the review screen, then refused from another affaire.
+if (!existsSync(liveProbePath)) test("ASSIST02 takeoff review reads its job and rejects another affaire", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST02 requires its temporary fixture.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const prefix = `ARMY-assistant-takeoff-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Métré assistant" }, army);
+    const { jobId } = await launchPreparedPlanSet(ui, army, ids);
+    const read = () => apiRequest<{ data: { job: { status: string }; items: { data: Array<{ designation: string; quantity: number; unit: string }> } } }>(browser, "GET", `/api/takeoff/jobs/${jobId}`);
+    await expect.poll(async () => (await read()).body.data.job.status, { timeout: 120_000 }).toBe("completed");
+    const detail = (await read()).body.data;
+    expect(detail.items.data).toEqual(expect.arrayContaining([expect.objectContaining({ designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m" })]));
+    const other = await createEstimateViaWizard(ui, { projectName: `${prefix}-other`, title: "Autre affaire" }, army);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+    const panel = await openProjectAssistant(screen);
+    await panel.getByTestId("assistant-input").fill(`ASSIST02 ${jobId}`);
+    await panel.getByTestId("assistant-send").click();
+    const answer = panel.getByTestId("assistant-message-assistant");
+    await expect(answer).toContainText("Tuyauterie cuivre DN20 : 12.5 m", DEV_SERVER_WORK);
+    await expect(answer).toHaveAttribute("data-status", "complete");
+    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture du métré");
+    const screenshot = await app.screenshot("assistant-takeoff-answer");
+    await ui.app.open(`/dashboard/estimates/${other.versionId}/edit`);
+    await openProjectAssistant(screen);
+    await panel.getByTestId("assistant-input").fill(`ASSIST02 ${jobId}`);
+    await panel.getByTestId("assistant-send").click();
+    await expect(answer).toContainText("Ce métré n’appartient pas à l’affaire de cette conversation.", DEV_SERVER_WORK);
+    await expect(answer).not.toContainText("Tuyauterie cuivre DN20");
+    await recordEvidence(army, "assistant-takeoff-answer", { ids, other, jobId, quantity: 12.5, provider: "fixture", screenshot });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+
+if (!existsSync(liveProbePath)) test("ASSIST03 timeout is explained and retry keeps one question", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 300_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST03 requires its temporary fixture.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const { client } = await localClient();
+    const prefix = `ARMY-assistant-timeout-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Assistant délai" }, army);
+    await createLineViaApi(browser, ids.versionId, "ARMY tube délai", { quantity: 3, unit_price_ht_cents: 1250 });
+    const total = (await readEstimate(browser, ids.versionId)).version.total_ht_cents;
+    const euros = `${Math.trunc(total / 100)},${String(total % 100).padStart(2, "0")} €`;
+    await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
+    const panel = await openProjectAssistant(screen);
+    const question = "Quel est le total après délai ?";
+    await setDecisionsControl({ timeoutWriting: true });
+    await panel.getByTestId("assistant-input").fill(question);
+    await panel.getByTestId("assistant-send").click();
+    await expect(panel.getByTestId("assistant-error")).toHaveText("La réponse a dépassé le délai autorisé. Réessayez avec une question plus ciblée.", DEV_SERVER_WORK);
+    await expect(panel.getByTestId("assistant-message-user")).toHaveText(question);
+    await setDecisionsControl({});
+    await panel.getByTestId("assistant-retry").click();
+    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText(`Le total HT du devis est de ${euros}.`, DEV_SERVER_WORK);
+    const thread = await client.from("assistant_threads").select("id").eq("project_id", ids.projectId).single();
+    expect(thread.error).toBeNull();
+    await expect.poll(async () => (await client.from("assistant_messages").select("role, status, content").eq("thread_id", thread.data!.id).order("created_at")).data, DEV_SERVER_WORK)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ role: "assistant", status: "complete" })]));
+    const saved = await client.from("assistant_messages").select("role, status, content, error_code").eq("thread_id", thread.data!.id).order("created_at");
+    expect(saved.error).toBeNull();
+    expect(saved.data?.filter(message => message.role === "user")).toEqual([
+      { role: "user", status: "complete", content: question, error_code: null },
+    ]);
+    expect(saved.data?.filter(message => message.status === "failed")).toEqual([
+      expect.objectContaining({ role: "assistant", error_code: "AI_TIMEOUT" }),
+    ]);
+    await recordEvidence(army, "assistant-timeout-retry", { ids, questionCount: 1, provider: "fixture", screenshot: await app.screenshot("assistant-timeout-retry") });
+  } finally {
+    await setDecisionsControl({});
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+
+// Assistant (lot 2): a question on the dossier lists the affaire's documents, reads a page range of its fictional PDF and
+// answers with a page citation that opens the dossier's preview; a citation of a page it never read stays plain text;
+// the same document asked from another affaire is refused. The provider is the fixture: it proves the reads, the rights,
+// the framing of the document as data and the citation check, not what a real model understands of a CCTP.
+
+if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, listens, captions and stops with a simulated peer", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST06 requires its own temporary ChatGPT fixture.");
+  await browser.addInitScript(() => {
+    class FakeChannel extends EventTarget {
+      send() { throw new Error("The voice data channel is receive-only"); }
+    }
+    class FakePeer extends EventTarget {
+      channel = new FakeChannel();
+      iceGatheringState = "new";
+      localDescription: { type: string; sdp: string } | null = null;
+      createDataChannel(label: string) {
+        if (label !== "oai-events") throw new Error("Unexpected channel");
+        return this.channel;
+      }
+      createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 without candidates" }); }
+      setLocalDescription() {
+        queueMicrotask(() => {
+          this.iceGatheringState = "complete";
+          this.localDescription = { type: "offer", sdp: "v=0 fake offer with candidates" };
+          this.dispatchEvent(new Event("icegatheringstatechange"));
+        });
+        return Promise.resolve();
+      }
+      setRemoteDescription() {
+        for (const event of [{ type: "session.started" }, { type: "session.output_transcript.delta", delta: "L’écart est de 2 140 euros HT." }]) {
+          this.channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
+        }
+        return Promise.resolve();
+      }
+      close() {}
+    }
+    Object.defineProperty(window, "RTCPeerConnection", { value: FakePeer });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
+  });
+  const endpoint = "**/api/assistant/voice/session";
+  const events = "**/api/assistant/voice/session?id=*";
+  await browser.route(events, (route) => route.fulfill({
+    contentType: "text/event-stream",
+    body: [
+      { type: "activity", label: "Comparaison de deux devis" },
+      { type: "answer", id: "answer-fixture", text: "L’écart est de 2 140,50 € HT." },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+  }));
+  let posts = 0;
+  let stops = 0;
+  const sources: string[] = [];
+  await browser.route(endpoint, async (route) => {
+    if (route.request.method === "DELETE") {
+      stops += 1;
+      await route.fulfill({ json: { ok: true, data: { status: "closed" } } });
+      return;
+    }
+    posts += 1;
+    const request = JSON.parse(route.request.postData ?? "{}");
+    expect(request.sdp).toBe("v=0 fake offer with candidates");
+    sources.push(request.aiSettings?.source);
+    if (posts === 1) {
+      await route.fulfill({ status: 409, json: { ok: false, error: {
+        code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE",
+        message: "Le forfait ChatGPT n’est pas disponible pour la voix. Enregistrez une clé API OpenAI dans Mon profil, puis sélectionnez-la dans Accès IA.",
+      } } });
+      return;
+    }
+    await route.fulfill({ status: 201, json: { ok: true, data: {
+      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", source: "chatgpt_plan", sdp: "v=0 fake answer",
+    } } });
+  });
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    await hydratedUi({ app, screen, browser }, localOrigin).app.open("/dashboard/affaires");
+    await screen.getByTestId("assistant-toggle").click();
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    const start = assistant.getByRole("button", "Démarrer la voix", { exact: true });
+    await expect(start).toBeEnabled(DEV_SERVER_WORK);
+    await start.click();
+    await expect(assistant.getByRole("alert")).toContainText("Enregistrez une clé API OpenAI dans Mon profil");
+    await start.click();
+    await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
+      .toHaveText("L’écart est de 2 140 euros HT.");
+    await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+    await expect(assistant.getByText("Comparaison de deux devis", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("region", "Réponses de l’assistant vocal", { exact: true }))
+      .toHaveText("L’écart est de 2 140,50 € HT.");
+    await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
+    await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
+    expect(sources).toEqual(["chatgpt_plan", "chatgpt_plan"]);
+    expect(stops).toBe(1);
+  } finally {
+    await browser.unroute(events);
+    await browser.unroute(endpoint);
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
