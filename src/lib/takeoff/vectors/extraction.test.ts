@@ -904,6 +904,20 @@ it("keeps visible line components of a combined fill-and-stroke operation", SPAW
   expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 134, 159]);
 });
 
+it("keeps a single visible outline when a compound fill cancels but still strokes", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 166 8 8 re S",
+    "80 80 8 8 re 80 80 8 8 re B*",
+    "110 80 8 8 re 118 88 m 118 80 l 110 80 l 110 88 l h B",
+    "140 80 8 8 re 140 80 8 8 re f*",
+    "170 80 8 8 re 170 80 8 8 re B",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114]);
+  const strokes = page.paths.filter(({ group }) => !page.groups[group].fill);
+  expect(strokes).toHaveLength(3);
+});
+
 it("preserves the same clipped length with and without symbol extraction", SPAWN, async () => {
   const pdf = rawPdf("q 50 50 m 60 50 l W f 10 10 m 150 10 l S Q 15 100 m 90 100 l S");
   const measured = await extractVectorPage(pdf, 1);

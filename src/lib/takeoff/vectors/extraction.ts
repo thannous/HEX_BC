@@ -205,6 +205,7 @@ async function main() {
         if (same) {
           same.winding += relative;
           same.copies += 1;
+          if (!same.strokePath.closed && contour.strokePath.closed) same.strokePath = contour.strokePath;
         } else {
           contour.copies = 1;
           // The signed count is relative to the first contour's traversal.
@@ -214,10 +215,13 @@ async function main() {
           groups.push(contour);
         }
       }
-      return groups.flatMap((contour) => {
+      const painted = [], cancelled = [];
+      for (const contour of groups) {
         const weight = even ? contour.copies % 2 : contour.winding;
-        return weight === 0 ? [] : [{ ...contour, direction: contour.direction * weight }];
-      });
+        if (weight === 0) cancelled.push(contour.strokePath);
+        else painted.push({ ...contour, direction: contour.direction * weight });
+      }
+      return { painted, cancelled };
     };
     const stack = [];
     const marked = [];
@@ -400,7 +404,7 @@ async function main() {
               const det = m[0] * m[3] - m[1] * m[2];
               const canCover = lightStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
               const strokeCoversFill = (sub) => {
-                if (!canCover || !sub.strokeClosed || sub.coords.length !== 10) return false;
+                if (!canCover || !sub.strokePath.closed || sub.coords.length !== 10) return false;
                 // The stroke width is in the path's own coordinates. Check closed rectangles there,
                 // where inward strokes from the two long sides meet once width reaches the short side.
                 const coords = [];
@@ -438,11 +442,15 @@ async function main() {
                   const dx2 = coords[k] - coords[0], dy2 = coords[k + 1] - coords[1];
                   if (dx1 * dy2 !== dx2 * dy1) direction = 1;
                 }
-                if (direction !== 0) boundedContours.push({ ...sub, coords, strokeClosed: sub.closed, direction });
+                if (direction !== 0) boundedContours.push({ ...sub, coords, strokePath: sub, direction });
                 // A line has no fill. Keep the stroke's actual geometry without the fill's implicit closure.
                 else if (visibleStroke && !lightStroke) strokeSubpaths.push(sub);
               }
-              const contours = mergeCoincidentContours(boundedContours, even, compare);
+              const { painted: contours, cancelled } = mergeCoincidentContours(boundedContours, even, compare);
+              // The fill rule acts on fills alone. A combined paint still strokes a cancelled outline.
+              if (visibleStroke && !lightStroke) {
+                for (const sub of cancelled) strokeSubpaths.push(sub);
+              }
               const covered = new Set(contours.filter(strokeCoversFill));
               const bins = new Map(), large = [], cell = 64;
               for (const outer of contours) {
