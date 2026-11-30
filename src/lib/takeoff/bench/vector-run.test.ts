@@ -154,6 +154,20 @@ function baselineItem(designation: string, quantity: number, sourcePage: number)
 }
 
 describe("takeoff bench vector pipeline", () => {
+  it("uses the same measured pipe lengths when symbol extraction samples paths differently", async () => {
+    const measured = plan(1, 1);
+    const symbols = { ...measured, points: Float32Array.from(measured.points) };
+    symbols.points[2] = 900;
+    const result = await runVectorBench({
+      documents: [benchDocument("a-plan-01", 1)], repeat: 1,
+      groups: groupsOf("a-plan-01", { groups: [{ page: 1, group: RED_ID, class: "EF" }], calibrations: [{ page: 1, denominator: 100, source: "Fictional" }] }),
+      symbolExamples: new Map([["a-plan-01", [{ page: 1, legend_boxes: {} }]]]),
+      extract: async (_bytes, _page, options) => options?.includeFilledSymbols ? symbols : measured,
+    });
+    expect(result.run.couples[0].passes[0].documents[0].items)
+      .toMatchObject([{ designation: "EF cuivre DN 22", quantity: 25.4, source_page: 1 }]);
+  });
+
   it("counts a page whose extraction times out as a timeout call, its scope read_failed, at the 15 s floor", async () => {
     let now = 0;
     let extracting = "";

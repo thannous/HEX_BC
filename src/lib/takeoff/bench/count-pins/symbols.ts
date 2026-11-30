@@ -2,7 +2,7 @@
 // Shape identity ignores paint order, stroke style, surrounding clutter and text.
 import { isNearWhite } from "../../vectors/colors";
 import type { VectorPageExtraction } from "../../vectors/extraction";
-import type { Box } from "../../vectors/geometry";
+import { pointInRing, type Box } from "../../vectors/geometry";
 
 const EPS = 0.08; // Sheet points. The extractor rounds vertices to hundredths of a point.
 const CELL = 12;
@@ -26,6 +26,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   const centers = new Float64Array(paths.length * 2);
   const vertices = new Uint32Array(paths.length);
   const buckets = new Map<string, number[]>();
+  const holesByFill = new Map<number, number[]>();
   // A vertex centroid transforms with the drawing, even at non-orthogonal angles.
   const bucket = (count: number, x: number, y: number) => count + "/" + x + "/" + y;
   paths.forEach((p, id) => {
@@ -60,7 +61,30 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const list = buckets.get(key);
     if (list) list.push(id);
     else buckets.set(key, [id]);
+    const { knockout, compoundFill } = page.groups[p.group];
+    if (knockout && compoundFill !== undefined) {
+      const holes = holesByFill.get(compoundFill);
+      if (holes) holes.push(id);
+      else holesByFill.set(compoundFill, [id]);
+    }
   });
+
+  function hasUnmatchedHole(ids: number[]) {
+    return ids.some((id) => {
+      const path = paths[id];
+      const { compoundFill } = page.groups[path.group];
+      if (negative[path.group] || compoundFill === undefined) return false;
+      const left = 4 * id;
+      return (holesByFill.get(compoundFill) ?? []).some((hole) => {
+        if (ids.includes(hole)) return false;
+        const inner = 4 * hole;
+        if (bounds[inner] < bounds[left] || bounds[inner + 1] < bounds[left + 1]
+          || bounds[inner + 2] > bounds[left + 2] || bounds[inner + 3] > bounds[left + 3]) return false;
+        const first = 2 * paths[hole].start;
+        return pointInRing({ x: points[first], y: points[first + 1] }, points, path.start, vertices[id]);
+      });
+    });
+  }
 
   function inside(box: Box) {
     const ids: number[] = [];
@@ -196,7 +220,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
             const t = { a, b, parity, x: points[base], y: points[base + 1] };
             if (!aligned(0, id, t, start, step)) continue;
             const matched = containsRest(id, t);
-            if (!matched) continue;
+            if (!matched || hasUnmatchedHole(matched)) continue;
             let x = mapX(t, px, py), y = mapY(t, px, py);
             if (options.onePerPathSet) {
               const key = matched.join(",");

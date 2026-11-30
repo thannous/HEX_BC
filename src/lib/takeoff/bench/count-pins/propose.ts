@@ -1,4 +1,3 @@
-import { excludeFilledPaths } from "./legend";
 import { readItemKey } from "../item-keys";
 import { indexSymbolPage } from "./symbols";
 import { mergeTextLines } from "../../vectors/labels";
@@ -40,8 +39,9 @@ export function union(lists: Pin[][], radius: number) {
 
 export function readDeterministic(sheet: Sheet) {
   const e = sheet.extraction;
-  const index = indexSymbolPage(e);
-  const reading = readVectorPage(excludeFilledPaths(e));
+  const symbolPage = sheet.symbolExtraction ?? e;
+  const index = indexSymbolPage(symbolPage);
+  const reading = readVectorPage(e);
   const excluded = [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])];
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows
@@ -132,9 +132,9 @@ export function readDeterministic(sheet: Sheet) {
     const box = emptyBox(),
       vertices: Point[] = [];
     for (const id of seed.paths) {
-      const path = e.paths[id];
+      const path = symbolPage.paths[id];
       for (let j = path.start; j < path.start + path.count; j++) {
-        const p = { x: e.points[2 * j], y: e.points[2 * j + 1] };
+        const p = { x: symbolPage.points[2 * j], y: symbolPage.points[2 * j + 1] };
         extendBox(box, p.x, p.y);
         vertices.push(p);
       }

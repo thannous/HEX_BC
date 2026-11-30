@@ -322,7 +322,7 @@ async function main() {
           const subpaths = [];
           let current = null, cx = 0, cy = 0, sx = 0, sy = 0;
           const end = (closed) => {
-            if (current && current.length >= (filled ? 6 : 4)) {
+            if (current && current.length >= 4) {
               if (filled && !closed) current.push(current[0], current[1]);
               subpaths.push({ coords: current, closed: closed || filled, strokeClosed: closed });
             }
@@ -343,8 +343,8 @@ async function main() {
               const p3 = op === 2 ? tx(buffer[j++], buffer[j++]) : null;
               const last = p3 || p2;
               const hull = Math.hypot(p1[0] - cx, p1[1] - cy) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + (p3 ? Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) : 0);
-              // A fill's sampled vertices follow its drawing under uniform scale. Keep the existing stroke measurement.
-              const steps = filled ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
+              // Keep the symbol geometry consistent across paint operators and scales.
+              const steps = input.includeFilledSymbols ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
               for (let k = 1; k <= steps; k++) {
                 const t = k / steps, u = 1 - t;
                 const x = p3 ? u * u * u * cx + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0] : u * u * cx + 2 * u * t * p1[0] + t * t * p2[0];
@@ -373,14 +373,14 @@ async function main() {
             const color = filled ? state.fillColor : state.pattern ? "pattern" : state.color;
             const dash = filled ? null : state.dash;
             // The stroke and either paint of a small compound fill use independent groups.
-            const emit = (coords, closed, knockout = false, ambiguousFill = false) => {
+            const emit = (coords, closed, knockout = false, ambiguousFill = false, compoundFill = null) => {
               if (coords.length < 4) return;
-              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout, ambiguousFill]);
+              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout, ambiguousFill, compoundFill]);
               let group = groupIndex.get(key);
               if (group === undefined) {
                 group = groups.length;
                 groupIndex.set(key, group);
-                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}) });
+                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }) });
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
@@ -542,7 +542,8 @@ async function main() {
                 }
                 visible.push({ sub, knockout: outsideFilled });
               }
-              for (const { sub, knockout } of visible) emit(sub.coords, true, knockout, ambiguous.has(sub));
+              const compoundFill = visible.some(({ knockout }) => knockout) ? i : null;
+              for (const { sub, knockout } of visible) emit(sub.coords, true, knockout, ambiguous.has(sub), compoundFill);
             }
             if (stroked) for (const sub of bounded) {
               const box = state.clip;
@@ -634,6 +635,7 @@ const GroupKeySchema = z.object({
   fill: z.literal(true).optional(),
   knockout: z.literal(true).optional(),
   ambiguousFill: z.literal(true).optional(),
+  compoundFill: z.number().int().nonnegative().optional(),
 }).strict();
 const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),

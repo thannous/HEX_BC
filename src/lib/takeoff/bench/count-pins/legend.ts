@@ -15,20 +15,6 @@ export const legendSymbolExamplesSchema = z.strictObject({
 export type LegendExamples = z.infer<typeof legendSymbolExamplesSchema>;
 export const INTERACTING_FILL_CONTOURS = "interacting_fill_contours";
 
-export function excludeFilledPaths(extraction: VectorPageExtraction): VectorPageExtraction {
-  const groupIndices = new Map<number, number>();
-  const groups = extraction.groups.filter((group, index) => {
-    if (group.fill) return false;
-    groupIndices.set(index, groupIndices.size);
-    return true;
-  });
-  const paths = extraction.paths.flatMap((path) => {
-    const group = groupIndices.get(path.group);
-    return group === undefined ? [] : [{ ...path, group }];
-  });
-  return { ...extraction, groups, paths };
-}
-
 const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0, y0, x1, y1 });
 
 export function countLegendSymbols(page: VectorPageExtraction, examples: LegendExamples) {

@@ -1,4 +1,4 @@
-import { countLegendSymbols, excludeFilledPaths, INTERACTING_FILL_CONTOURS, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
+import { countLegendSymbols, INTERACTING_FILL_CONTOURS, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
 import { ORGAN_CODES, ORGANS } from "@/lib/takeoff/bench/keys";
 import type { BenchPageSelection } from "@/lib/takeoff/bench/pages";
 import type { BenchPass, BenchRunResult, BenchStop, ChunkCall, DocumentRun, StopReason } from "@/lib/takeoff/bench/run";
@@ -142,6 +142,7 @@ export type VectorPageSummary = {
     counts: ReturnType<typeof countLegendSymbols>["counts"];
     ambiguous: number;
     ambiguity_reasons?: { interacting_fill_contours: number };
+    error?: ReturnType<typeof describeError>;
     undecodable: string[];
   };
   /** Null without a Decisions hook (keywords only). */
@@ -425,10 +426,20 @@ export async function runVectorBench(input: {
         try {
           if (input.decisions?.startDrawing && input.decisions.drawWithExtraction) drawing = input.decisions.startDrawing(document, page);
           const examples = input.symbolExamples?.get(document.id)?.find((entry) => entry.page === page);
-          const raw = await extract(document.bytes, page, examples ? { includeFilledSymbols: true } : undefined);
-          const extraction = examples ? excludeFilledPaths(raw) : raw;
+          const extraction = await extract(document.bytes, page);
+          const raster = isRasterExtraction(extraction);
+          let symbolPage: VectorPageExtraction | null = null;
+          let symbolError: ReturnType<typeof describeError> | null = null;
+          if (examples && !raster) {
+            try {
+              symbolPage = await extract(document.bytes, page, { includeFilledSymbols: true });
+            } catch (error) {
+              if (!(error instanceof VectorExtractionError)) throw error;
+              symbolError = describeError(error);
+            }
+          }
           const extracted = clock();
-          if (isRasterExtraction(extraction)) {
+          if (raster) {
             drawing?.cancel();
             drawing = null;
           } else if (input.decisions?.startDrawing && !input.decisions.drawWithExtraction) {
@@ -463,7 +474,7 @@ export async function runVectorBench(input: {
           const data = reading.mode === "raster" ? [] : vectorItemRuleData(reading);
           // vectorItemRuleData follows vectorItems item for item; a mismatch is the bench's own bug.
           assertRuleDataAligned(items, data, `${document.id} p${page}`);
-          const symbols = examples && reading.mode !== "raster" ? countLegendSymbols(raw, examples) : null;
+          const symbols = examples && symbolPage ? countLegendSymbols(symbolPage, examples) : null;
           const interactingFills = symbols?.ambiguities.filter(({ reason }) => reason === INTERACTING_FILL_CONTOURS).length ?? 0;
           const symbolItems = ORGAN_CODES.flatMap((organ): TakeoffItem[] => {
             const quantity = symbols?.counts[organ];
@@ -501,6 +512,8 @@ export async function runVectorBench(input: {
             ...(symbols ? { legend_symbols: {
               counts: symbols.counts, ambiguous: symbols.ambiguities.length, undecodable: symbols.undecodable,
               ...(interactingFills ? { ambiguity_reasons: { interacting_fill_contours: interactingFills } } : {}),
+            } } : symbolError ? { legend_symbols: {
+              counts: {}, ambiguous: 0, undecodable: Object.keys(examples?.legend_boxes ?? {}), error: symbolError,
             } } : {}),
             ...(decided ? { decisions: pageDecisions(decided) } : {}), candidates, durations });
           input.log?.(`[vector pass ${pass}/${input.repeat}] ${document.id} p${page}: ${reading.mode}, scale ${reading.scale.status}, ${items.length} items, ${(duration / 1000).toFixed(1)} s`

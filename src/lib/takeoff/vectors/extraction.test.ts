@@ -853,6 +853,42 @@ it("reports interacting fill outlines and keeps symbols that touch at one point"
     ({ x, y: 116, candidates: ["regard"], reason: "interacting_fill_contours" })));
 });
 
+it("rejects a hollow installed shape for the solid legend but accepts its complete ring", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 166 8 8 re f",
+    "56 166 8 8 re 58 168 4 4 re f*",
+    "80 80 8 8 re 82 82 4 4 re f*",
+    "120 80 8 8 re f",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const solidOnly = countLegendSymbols(page, {
+    page: 1, legend_boxes: { regard: [14, 25, 26, 36] }, legend_regions: [[12, 22, 68, 38]],
+  });
+  expect(solidOnly.proposals).toEqual([{ organ: "regard", x: 124, y: 116 }]);
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: {
+    regard: [14, 25, 26, 36], "tampon-visite": [54, 25, 66, 36],
+  } });
+  expect(result.counts).toEqual({ regard: 1, "tampon-visite": 1 });
+  expect(result.ambiguities).toEqual([]);
+  expect(result.proposals).toContainEqual({ organ: "tampon-visite", x: 84, y: 116 });
+});
+
+it("matches the same curve whether the painter fills it or fills and strokes it", SPAWN, async () => {
+  const curve = "-4 -4 m -4 5 4 5 4 -4 c h";
+  const pdf = rawPdf(`q 1 0 0 1 20 170 cm ${curve} f Q q 1 0 0 1 80 110 cm ${curve} B Q`);
+  const page = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.counts).toEqual({ regard: 1 });
+  expect(result.ambiguities).toEqual([]);
+});
+
+it("preserves the same clipped length with and without symbol extraction", SPAWN, async () => {
+  const pdf = rawPdf("q 50 50 m 60 50 l W f 10 10 m 150 10 l S Q 15 100 m 90 100 l S");
+  const measured = await extractVectorPage(pdf, 1);
+  const symbols = await extractVectorPage(pdf, 1, { includeFilledSymbols: true });
+  expect(buildPageModel(measured).visibleLength_pt).toBe(75);
+  expect(buildPageModel(symbols).visibleLength_pt).toBe(75);
+});
+
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);
