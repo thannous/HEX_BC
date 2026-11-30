@@ -58,6 +58,7 @@ function props(partial: Partial<OrderLifecycleProps> = {}): OrderLifecycleProps 
     editRevision: 4,
     orderDate: "2026-11-13",
     expectedDeliveryDate: "2026-11-20",
+    checkoutPendingDiscountCents: 0,
     lines: [
       { id: ELBOWS, position: 1, designation: "Coude 90° inox DN 50", quantity: 4, unit: "u", unitPriceHtCents: 1234, pricePer: 1, taxRateBp: 2000, kind: "article", fromRequest: true },
       { id: SCREWS, position: 2, designation: "Vis inox M6x20", quantity: 1500, unit: "u", unitPriceHtCents: 340, pricePer: 100, taxRateBp: 2000, kind: "article", fromRequest: true },
@@ -97,9 +98,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function openConfirmation() {
+async function openConfirmation(partial: Partial<OrderLifecycleProps> = {}) {
   const user = userEvent.setup();
-  render(<OrderLifecycle {...props()} />);
+  render(<OrderLifecycle {...props(partial)} />);
   await user.click(screen.getByRole("button", { name: "Confirmer la commande…" }));
   const dialog = await screen.findByRole("dialog", { name: "Confirmer la commande C-2611-007" });
   return { user, dialog };
@@ -124,6 +125,28 @@ describe("OrderLifecycle — confirmation", () => {
     expect(within(dialog).getByTestId(`confirmation-line-total-${SCREWS}`)).toHaveTextContent(euros(5280));
     expect(within(dialog).getByText(`Prix du devis : ${euros(340)} les 100`)).toBeInTheDocument();
     expect(within(dialog).getByText("Total HT au prix réel").nextSibling).toHaveTextContent(euros(4936 + 5280 + 1500));
+  });
+
+  it("includes the deferred checkout discount in the actual total without submitting it as a line", async () => {
+    respond(() => confirmedAnswer);
+    const { user, dialog } = await openConfirmation({
+      checkoutPendingDiscountCents: 12000,
+      lines: [
+        { id: ELBOWS, position: 1, designation: "Coude inox", quantity: 1, unit: "u", unitPriceHtCents: 10000, pricePer: 1, taxRateBp: 2000, kind: "article" },
+        { id: PORT, position: 2, designation: "Port commun du fournisseur", quantity: 1, unit: "u", unitPriceHtCents: 600, pricePer: 1, taxRateBp: 2000, kind: "shipping", checkoutCharge: true },
+      ],
+    });
+    const price = within(dialog).getByLabelText("Prix réel HT, ligne 1");
+    await user.clear(price);
+    await user.type(price, "300");
+    expect(within(dialog).getByText("Total HT au prix réel").nextSibling).toHaveTextContent(euros(18600));
+    expect(within(dialog).getByRole("row", { name: /Remise commune du fournisseur/ })).toHaveTextContent(euros(-12000));
+
+    await user.selectOptions(within(dialog).getByLabelText("Preuve de commande"), JOINED);
+    await user.click(within(dialog).getByRole("button", { name: "Confirmer la commande" }));
+    expect(calls[0]?.body).toMatchObject({
+      lines: [{ id: ELBOWS, unit_price_ht_cents: 30000, price_per: 1 }],
+    });
   });
 
   it("refuses to confirm without a proof, and sends nothing", async () => {

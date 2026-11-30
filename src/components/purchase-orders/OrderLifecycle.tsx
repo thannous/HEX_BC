@@ -69,6 +69,7 @@ export type OrderLifecycleProps = {
   orderDate: string;
   expectedDeliveryDate: string | null;
   lines: OrderLifecycleLine[];
+  checkoutPendingDiscountCents: number;
   /** The documents joined to the order, any of which may be named as the proof. */
   documents: Array<{ id: string; name: string }>;
   confirmation: { documentId: string; documentName: string; supplierReference: string | null } | null;
@@ -145,7 +146,8 @@ type ConfirmationDialogProps = OrderLifecycleProps & {
 };
 
 function ConfirmationDialog({
-  orderId, reference, editRevision, expectedDeliveryDate, lines, documents, today, uploadedProof, onUploaded, onClose,
+  orderId, reference, editRevision, expectedDeliveryDate, lines, checkoutPendingDiscountCents, documents, today,
+  uploadedProof, onUploaded, onClose,
 }: ConfirmationDialogProps) {
   const router = useRouter();
   const fileId = useId();
@@ -184,7 +186,7 @@ function ConfirmationDialog({
     return { line, cents: valid ? cents : null, pricePer: draft.pricePer, totalHt, tooLarge };
   }), [drafts, lines]);
   const totalHt = priced.every((entry) => entry.totalHt !== null)
-    ? priced.reduce((sum, entry) => sum + (entry.totalHt ?? 0), 0)
+    ? priced.reduce((sum, entry) => sum + (entry.totalHt ?? 0), 0) - checkoutPendingDiscountCents
     : null;
 
   async function proofId(): Promise<string | null> {
@@ -332,6 +334,12 @@ function ConfirmationDialog({
                 </td>
               </tr>
             ))}
+            {checkoutPendingDiscountCents > 0 ? (
+              <tr className="border-t border-border">
+                <td colSpan={4} className="py-2 font-medium">Remise commune du fournisseur</td>
+                <td className="py-2 text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
         <dl className="flex justify-end gap-3 text-sm">

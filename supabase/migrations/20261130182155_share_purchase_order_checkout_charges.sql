@@ -78,8 +78,14 @@ begin
     end if;
   end if;
   if tg_op = 'DELETE' and current_setting('app.purchase_order_checkout_reset', true) = old.tenant_id::text then return old; end if;
-  if tg_op <> 'DELETE' and new.checkout_group_id is null and new.line_kind in ('shipping', 'discount')
-    and exists (
+  if group_id is not null and writer is distinct from group_id::text then
+    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_GROUPED';
+  end if;
+  if tg_op <> 'DELETE' and group_id is null and new.line_kind in ('shipping', 'discount') then
+    -- Share and manual edits serialize on this order. Read the group after waiting for the lock.
+    perform 1 from public.purchase_orders parent
+      where parent.id = new.purchase_order_id and parent.tenant_id = new.tenant_id for update;
+    if exists (
       select 1 from public.purchase_orders parent
       join public.purchase_orders peer on peer.tenant_id = parent.tenant_id and peer.checkout_group_id = parent.checkout_group_id
       left join public.purchase_order_items share on share.tenant_id = peer.tenant_id and share.purchase_order_id = peer.id
@@ -87,10 +93,8 @@ begin
       where parent.id = new.purchase_order_id and parent.tenant_id = new.tenant_id
         and (share.id is not null or (new.line_kind = 'discount' and peer.checkout_pending_discount_cents > 0))
     ) then
-    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_HAS_CHARGES';
-  end if;
-  if group_id is not null and writer is distinct from group_id::text then
-    raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_GROUPED';
+      raise check_violation using message = 'PURCHASE_ORDER_CHECKOUT_HAS_CHARGES';
+    end if;
   end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
