@@ -153,7 +153,14 @@ describe("Aperçu des postes à mesurer", () => {
     await expect(takeoff).toHaveAttribute("aria-current", "page");
     await expect(navigation.getByRole("button", "Dossier", { exact: true })).toBeVisible();
     await expect(navigation.getByRole("button", "Chiffrage", { exact: true })).toBeVisible();
+    const details = screen.getByRole("link", "Détails du métré", { exact: true });
+    await expect(details).toBeVisible();
     const table = screen.getByRole("table", "Postes à mesurer", { exact: true });
+    await expect(table).toHaveCount(0);
+    await details.click();
+    await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}\\?view=takeoff&metreDetails=1$`));
+    await expect(takeoff).toHaveAttribute("aria-current", "page");
+    await expect(screen.getByRole("link", "Retour aux métrés", { exact: true })).toBeVisible();
 
     await expect(screen.getByText("Gabarit indicatif de plomberie · 23 postes, non enregistrée", { exact: true })).toBeVisible();
     await expect(screen.getByText("Gabarit Plomberie · version 1 livrée avec l’application", { exact: true })).toBeVisible();

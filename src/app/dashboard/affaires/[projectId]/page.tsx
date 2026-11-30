@@ -413,6 +413,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       liveDossier={devHubScenario === null}
       viewerProfileId={profile?.id ?? null}
       takeoffZone={takeoffZone}
+      takeoffDetails={search.metreDetails === "1"}
       takeoffContent={search.view === "takeoff" && takeoffEnabled ? (
         <Suspense fallback={<p className="text-sm text-muted-foreground" role="status">Chargement des métrés…</p>}>
           <AffaireTakeoffContent projectId={projectId} tenantId={tenantId} profileId={profile?.id ?? null}

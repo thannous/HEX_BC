@@ -268,7 +268,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
  * executions below. Readers see the states and open the reviews; only the member a decision allows sees an action. The
  * latest execution is the page's one poll; the older ones are read again only when it moves.
  */
-export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onShowLatest, onChanged, overview, afterOverview }: {
+export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onShowLatest, onChanged, overview, overviewOnly = false, afterOverview }: {
   projectId: string;
   viewerKey: string;
   /** The page's one poll of the latest execution (or of the request a link names). */
@@ -287,6 +287,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   /** After a member's action: every list of the page is read again. */
   onChanged: () => void;
   overview?: Pick<ComponentProps<typeof TakeoffAnalysisOverview>, "canManageTemplate" | "standaloneJobs">;
+  overviewOnly?: boolean;
   afterOverview?: ReactNode;
 }) {
   const [historyOffset, setHistoryOffset] = useState(0);
@@ -354,6 +355,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
       history={olders} describeStatus={describeRequestState} loading={live.isLoading || (!linked && history.isLoading)}
       pageControls={historyControls} {...overview} />
   ) : null;
+  if (overviewOnly) return overviewPanel;
+
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
   if (!current && olders.length === 0) {

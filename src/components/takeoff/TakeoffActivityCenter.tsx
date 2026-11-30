@@ -70,7 +70,8 @@ type Props = {
   /** The page heading, above the next step. */
   header?: ReactNode;
   /** The entry page uses the selected execution and its saved settings above the operating details. */
-  analysisOverview?: { canManageTemplate: boolean; itemList: ReactNode };
+  analysisOverview?: { canManageTemplate: boolean; only?: boolean };
+  itemList?: ReactNode;
   /** Folded explanations, at the foot of the « Repères ». */
   help?: ReactNode;
   /** Beside the table of items: the affaire's analyses not read against its list (« Analyse antérieure »). */
@@ -165,6 +166,7 @@ function TakeoffActivityCenterView({
   initialHasAnalyses = false,
   header,
   analysisOverview,
+  itemList,
   help,
   earlier,
 }: Props) {
@@ -485,10 +487,8 @@ function TakeoffActivityCenterView({
         standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
           .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
       } : undefined}
-      afterOverview={analysisOverview ? <>
-        {itemTable}
-        {analysisOverview.itemList}
-      </> : undefined}
+      overviewOnly={analysisOverview?.only}
+      afterOverview={analysisOverview && !analysisOverview.only ? <>{itemTable}{itemList}</> : undefined}
       linked={linked}
       onShowLatest={() => updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
@@ -496,6 +496,10 @@ function TakeoffActivityCenterView({
       onChanged={refreshEverything}
     />
   );
+
+  if (analysisOverview?.only) {
+    return <div className="journey-page">{header}{requestPanel}</div>;
+  }
 
   return (
     <div className="journey-page">
@@ -550,7 +554,7 @@ function TakeoffActivityCenterView({
       </div>
 
       {!analysisOverview ? requestPanel : null}
-      {!analysisOverview && !refused ? itemTable : null}
+      {!analysisOverview && !refused ? <>{itemTable}{itemList}</> : null}
       {/* Back from an item's detail by the browser: the keyboard on the « Détail » it was opened from. */}
       {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
       {refused ? null : earlier}

@@ -162,6 +162,7 @@ type AffaireHubProps = {
   /** The takeoff's zone as the server read it for this member; null when that read failed. */
   takeoffZone?: AffaireTakeoffZoneData | null;
   takeoffContent?: ReactNode;
+  takeoffDetails?: boolean;
   /** A link asked for the takeoff's options (`metreOptions=1`, former launch links), and the plan set it named. */
   takeoffOptionsRequested?: boolean;
   takeoffOptionsPlanSetId?: string | null;
@@ -480,6 +481,7 @@ export function AffaireHub({
   liveDossier = true,
   takeoffZone = null,
   takeoffContent,
+  takeoffDetails = false,
   takeoffOptionsRequested = false,
   takeoffOptionsPlanSetId = null,
 }: AffaireHubProps) {
@@ -536,7 +538,7 @@ export function AffaireHub({
     setDetailsOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set("view", section);
-    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet"]) {
+    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet", "metreDetails"]) {
       url.searchParams.delete(key);
     }
     url.hash = "";
@@ -544,10 +546,12 @@ export function AffaireHub({
     window.history.pushState(null, "", url);
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
-  // A refresh streams the Métrés content into the workbench after its local tab change.
+  const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
+  const needsTakeoffContent = !takeoffContent || takeoffDetailsRequested !== takeoffDetails;
+  // A refresh streams the requested Métrés content into the workbench after its local tab change.
   useEffect(() => {
-    if (takeoffTabRequested && takeoffEnabled && !takeoffContent) router.refresh();
-  }, [router, takeoffTabRequested, takeoffEnabled, takeoffContent]);
+    if (takeoffTabRequested && takeoffEnabled && needsTakeoffContent) router.refresh();
+  }, [router, takeoffTabRequested, takeoffEnabled, needsTakeoffContent]);
   const openDocuments = useCallback(() => {
     if (document.activeElement instanceof HTMLElement && !document.activeElement.closest(".affaire-documents-drawer")) {
       documentsReturnFocus.current = document.activeElement;
@@ -1175,7 +1179,7 @@ export function AffaireHub({
         purchasingHref={materialRequestsHref(summary.project.id)}
       >
         {activeSection === "takeoff" ? (
-          takeoffContent ?? <p className="text-sm text-muted-foreground" role="status">
+          !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
         ) : null}

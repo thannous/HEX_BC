@@ -34,6 +34,8 @@ type Props = {
 
 export async function AffaireTakeoffContent({ projectId, tenantId, profileId, viewerRole, query,
   launchRequestsActive: knownLaunchActivation, embedded = false }: Props) {
+  const details = embedded && query.metreDetails === "1";
+  const overviewOnly = embedded && !details;
   const launchRequestsActive = knownLaunchActivation ?? await isTakeoffLaunchActive().catch(() => true);
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
@@ -48,12 +50,12 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     planDispatchResult,
   ] = await Promise.allSettled([
     fetchAffaireProjectBasic(projectId),
-    fetchProjectVersionList(projectId),
-    fetchPlanSetsForProject(projectId),
+    overviewOnly ? [] : fetchProjectVersionList(projectId),
+    overviewOnly ? [] : fetchPlanSetsForProject(projectId),
     // Lot 3.2 : le métré n'affiche pas la marge, il ne recalcule pas un brouillon v3 pour elle.
-    launchRequestsActive ? null : fetchAffaireHubSummary(projectId, { liveV3Margin: false }),
+    launchRequestsActive || overviewOnly ? null : fetchAffaireHubSummary(projectId, { liveV3Margin: false }),
     fetchAffaireHubPlansSummary(projectId),
-    launchRequestsActive && isTakeoffPlanDispatchActive(),
+    !overviewOnly && launchRequestsActive && isTakeoffPlanDispatchActive(),
   ]);
 
   if (projectResult.status === "rejected") notFoundOrRethrow(projectResult.reason);
@@ -68,7 +70,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     hubSummaryResult.status === "fulfilled" ? hubSummaryResult.value : null;
   const plansSummary =
     plansSummaryResult.status === "fulfilled" ? plansSummaryResult.value : null;
-  const launchContext = launchRequestsActive ? null : buildTakeoffLaunchContext({
+  const launchContext = launchRequestsActive || overviewOnly ? null : buildTakeoffLaunchContext({
     currentVersion: hubSummary?.currentVersion
       ? {
           id: hubSummary.currentVersion.id,
@@ -84,12 +86,26 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffZoneHref = `${affairePath}?view=overview`;
-  const actions = launchRequestsActive ? (
+  const overviewAddress = new URLSearchParams(search);
+  overviewAddress.delete("metreDetails");
+  const detailsAddress = new URLSearchParams(overviewAddress);
+  detailsAddress.set("metreDetails", "1");
+  const parameters = launchRequestsActive ? (
     <Link href={`${takeoffZoneHref}${viewerRole === "director" ? "" : "&metreOptions=1"}#metre`}
       className={buttonVariants({ variant: "outline", size: "sm" })}>
       {viewerRole === "director" ? "État du métré" : <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</>}
     </Link>
   ) : null;
+
+  const actions = embedded ? (
+    <div className="journey-page-actions">
+      <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
+        className={buttonVariants({ variant: "link", size: "sm" })}>
+        {details ? "Retour aux métrés" : "Détails du métré"}
+      </Link>
+      {parameters}
+    </div>
+  ) : parameters;
 
   return (
     <TakeoffActivityCenter
@@ -101,8 +117,10 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
           {embedded ? (
             <header className="journey-page-heading items-end! gap-3!">
               <div>
-                <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">Métrés</h2>
-                <p className="journey-page-context">{description}</p>
+                <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">
+                  {details ? "Détails du métré" : "Métrés"}
+                </h2>
+                {details ? null : <p className="journey-page-context">{description}</p>}
               </div>
               {actions}
             </header>
@@ -119,22 +137,21 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
               actions={actions}
             />
           )}
-          <Suspense>
-            {/* Why the table opened as it did, after a link to the review of an analysis read against the list. */}
-            <TakeoffLinkNotice projectId={projectId} query={search} pathname={pathname} />
-          </Suspense>
+          {overviewOnly ? null : (
+            <Suspense>
+              <TakeoffLinkNotice projectId={projectId} query={search} pathname={pathname} />
+            </Suspense>
+          )}
         </>
       }
-      analysisOverview={{
-        canManageTemplate: viewerRole === "admin",
-        itemList: versionsResult.status === "fulfilled" ? (
-          <Suspense>
-            <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname} />
-          </Suspense>
-        ) : null,
-      }}
-      help={<TakeoffFlowHierarchyPanel />}
-      earlier={(
+      analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly }}
+      itemList={!overviewOnly && versionsResult.status === "fulfilled" ? (
+        <Suspense>
+          <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname} />
+        </Suspense>
+      ) : null}
+      help={overviewOnly ? null : <TakeoffFlowHierarchyPanel />}
+      earlier={overviewOnly ? null : (
         <Suspense>
           {/* Beside the table, once the affaire has a list: its analyses that were not read against it. */}
           <TakeoffEarlierAnalysesPanel projectId={projectId} query={search} />
