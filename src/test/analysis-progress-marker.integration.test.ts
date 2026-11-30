@@ -110,7 +110,8 @@ async function signIn(viewer: Viewer) {
 function as(viewer: Viewer) {
   context = { supabase: viewer.client!, tenantId: ids.tenant, userId: viewer.userId, tenantRole: viewer.role };
 }
-const shown = ({ observedAt: _observedAt, ...payload }: AnalysisProgress) => payload;
+/** The payload without the instant of its read. */
+const shown = (payload: AnalysisProgress) => ({ ...payload, observedAt: null });
 
 beforeAll(async () => {
   if (!enabled) return;
