@@ -296,17 +296,18 @@ describe("CI and local quality guardrails", () => {
   it.each([
     { event: "pull_request", job: "static", status: "skipped" },
     { event: "pull_request", job: "tests", status: "skipped" },
+    { event: "pull_request", job: "node-tests", status: "skipped" },
     { event: "pull_request", job: "build", status: "skipped" },
     { event: "push", job: "static", status: "skipped" },
     { event: "push", job: "tests", status: "skipped" },
     { event: "push", job: "build", status: "skipped" },
     { event: "workflow_dispatch", job: "build", status: "skipped" },
-    ...["static", "tests", "build"].flatMap((job) =>
+    ...["static", "tests", "node-tests", "build"].flatMap((job) =>
       ["failure", "cancelled", "", "unknown"].map((status) => ({ event: "pull_request", job, status }))
     ),
   ])("refuses $job=$status in the quality aggregate for $event", ({ event, job, status }) => {
     let script = runScript(stepNamed(read(".github/workflows/quality-gate.yml"), "Aggregate results"));
-    for (const name of ["static", "tests", "build"]) {
+    for (const name of ["static", "tests", "node-tests", "build"]) {
       script = script.replaceAll(`\${{ needs.${name}.result }}`, name === job ? status : "success");
     }
     const result = spawnSync("bash", ["-c", script], {
@@ -380,10 +381,14 @@ describe("CI and local quality guardrails", () => {
   };
   const everyCheckOnce = QUALITY_COMMANDS.map((command) => `run ${command}`).sort();
 
+  function localChecks(calls: string[]) {
+    return calls.map((call) => call === "run lint -- --concurrency 4" ? "run lint" : call).sort();
+  }
+
   it("runs every check of the local gate exactly once and passes when all pass", () => {
     const { result, calls } = runGate(localGate(), "");
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
-    expect([...calls].sort()).toEqual(everyCheckOnce);
+    expect(localChecks(calls)).toEqual(everyCheckOnce);
   });
 
   it.each(QUALITY_COMMANDS)("fails the local gate with the exit code of a red %s, names it and still runs every other check", (command) => {
@@ -391,7 +396,7 @@ describe("CI and local quality guardrails", () => {
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(31);
     expect(`${result.stdout}${result.stderr}`).toContain(`échec : ${command} (code 31)`);
     // One pass shows every problem: no check is skipped or repeated because another one is red.
-    expect([...calls].sort()).toEqual(everyCheckOnce);
+    expect(localChecks(calls)).toEqual(everyCheckOnce);
   });
 
   it("runs the offline RMO admission check with the platform interpreter and refuses its absence", () => {
