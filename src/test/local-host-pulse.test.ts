@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database";
@@ -33,7 +35,56 @@ function database(flags: Flags, pulse?: () => Response | Promise<Response> | und
   };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const now = () => new Date(Date.now()).toISOString();
+
+/**
+ * What the worker may send this database, each with the arguments or the filters it must carry, read on the virtual
+ * clock at the moment of the request: the RPCs by their body, the two table reads by their PostgREST query string
+ * (table, host ids, statuses, outcome, due time, tenant activity, order and page size). Anything else is a defect of
+ * the worker, not a request to answer.
+ */
+function expectedRequest(method: string, name: string, args: Record<string, unknown>): Record<string, unknown> | null {
+  const moduleDefault = { p_module_default: false };
+  if (method === "POST") {
+    switch (name) {
+      case "local_takeoff_host_pulse": return { p_host_id: HOST, p_payment_host_id: PAYMENT_HOST };
+      case "record_local_takeoff_host_activity": return { p_host_id: HOST };
+      case "recover_takeoff_payment_jobs": return { p_now: now(), p_host_id: PAYMENT_HOST };
+      case "takeoff_plan_dispatch_is_active": case "takeoff_local_retry_floor": return {};
+      case "dispatch_next_takeoff_host_job": return { p_host_id: HOST, ...moduleDefault };
+      case "dispatch_next_takeoff_payment_job": return { p_host_id: PAYMENT_HOST, ...moduleDefault };
+      case "claim_takeoff_launch_evaluations":
+        // Both queues of this Mac, each with a fresh lease token.
+        return [HOST, PAYMENT_HOST].includes(String(args.p_host_id)) && UUID.test(String(args.p_token))
+          ? { p_host_id: args.p_host_id, p_token: args.p_token, p_limit: 5, ...moduleDefault } : { p_host_id: [HOST, PAYMENT_HOST] };
+      default: return null;
+    }
+  }
+  if (method !== "GET") return null;
+  const cursor = typeof args.id === "string" && /^gt\./.test(args.id) ? { id: args.id } : {};
+  switch (name) {
+    // The former page of the retry loop, with no retry floor: this Mac's two queues, its open pending jobs and its due
+    // retries under three attempts, of active tenants, five at a time in identifier order.
+    case "takeoff_jobs": return {
+      select: "id,tenant_id,status,created_at,launch_unit_key,tenants!inner(is_active)", "tenants.is_active": "eq.true",
+      execution_provider: "eq.chatgpt_local", execution_host_id: `in.(${HOST},${PAYMENT_HOST})`, analysis_outcome: "is.null",
+      or: `(status.eq.pending,and(status.eq.failed,retry_count.lt.3,next_retry_at.lte.${now()}))`,
+      order: "id.asc", limit: "5", ...cursor,
+    };
+    // The paid lane of the intake loop: launches queued and due, or processing past their lease, twenty at a time.
+    case "affaire_intake_uploads": return {
+      select: "id,project_id,tenant_id,created_by", status: "in.(launch_queued,launch_processing)",
+      or: `(and(status.eq.launch_queued,or(next_retry_at.is.null,next_retry_at.lte.${now()})),`
+        + `and(status.eq.launch_processing,processing_lease_expires_at.lte.${now()}))`,
+      order: "id.asc", limit: "20", launch_read_scans: "eq.true", created_by: "not.is.null", ...cursor,
+    };
+    default: return null;
+  }
+}
+
 let startedAt = 0;
+let unexpected: string[] = [];
 
 async function boot(answer: Answer) {
   vi.resetModules();
@@ -44,9 +95,15 @@ async function boot(answer: Answer) {
     global: { fetch: async (input, init) => {
       const url = new URL(String(input));
       const name = url.pathname.split("/").at(-1)!;
+      const method = init?.method ?? "GET";
       const args = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : Object.fromEntries(url.searchParams);
       const call: Call = { at: Date.now() - startedAt, name, args, ok: false };
       calls.push(call);
+      const wanted = expectedRequest(method, name, args);
+      if (!wanted || !isDeepStrictEqual(args, wanted)) {
+        unexpected.push(`${method} ${name} ${JSON.stringify(args)} (expected ${JSON.stringify(wanted)})`);
+        return Response.json({ code: "PGRST100", message: "unexpected request", details: null, hint: null }, { status: 400 });
+      }
       const response = await answer(name, args);
       call.ok = response.ok;
       return response;
@@ -70,12 +127,15 @@ async function boot(answer: Answer) {
 const advanceTo = (at: number) => vi.advanceTimersByTimeAsync(at - (Date.now() - startedAt));
 
 beforeEach(() => {
+  unexpected = [];
   vi.useFakeTimers();
   vi.stubEnv("E2E_ARMY_BLOCK_WORKERS", "0");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  // Every request the worker sent was one it should send, with the filters and arguments it should carry.
+  expect(unexpected).toEqual([]);
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
