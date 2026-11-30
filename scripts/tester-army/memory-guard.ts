@@ -24,10 +24,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { scrubDiagnosticText } from "./hang-diagnostic";
+import { MEMORY_PEAK_FILE, MEMORY_SAMPLES_FILE, scrubDiagnosticText } from "./hang-diagnostic";
 
-export const MEMORY_SAMPLES_FILE = "memory-samples.tsv";
-export const MEMORY_PEAK_FILE = "memory-peak-processes.txt";
+export { MEMORY_PEAK_FILE, MEMORY_SAMPLES_FILE };
 const CGROUP_ROOT = "/sys/fs/cgroup";
 const SAMPLE_MS = 5_000;
 const TOP_LABELS = 12;
