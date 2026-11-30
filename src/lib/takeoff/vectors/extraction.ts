@@ -323,10 +323,7 @@ async function main() {
           const subpaths = [];
           let current = null, cx = 0, cy = 0, sx = 0, sy = 0;
           const end = (closed) => {
-            if (current && current.length >= 4) {
-              if (filled && !closed) current.push(current[0], current[1]);
-              subpaths.push({ coords: current, closed: closed || filled, strokeClosed: closed });
-            }
+            if (current && current.length >= 4) subpaths.push({ coords: current, closed });
             current = null;
           };
           for (let j = 0; j < buffer.length;) {
@@ -370,18 +367,20 @@ async function main() {
               if (clipping) { const all = subpaths.flatMap((sub) => sub.coords); if (all.length >= 2) state.clip = intersect(state.clip, boxOf(all)); }
               break;
             }
-            const width = filled ? 0 : Math.round(state.width * scale * 100) / 100;
-            const color = filled ? state.fillColor : state.pattern ? "pattern" : state.color;
-            const dash = filled ? null : state.dash;
+            const strokeWidth = Math.round(state.width * scale * 100) / 100;
+            const strokeColor = state.pattern ? "pattern" : state.color;
             // The stroke and either paint of a small compound fill use independent groups.
-            const emit = (coords, closed, knockout = false, ambiguousFill = false, compoundFill = null) => {
+            const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null) => {
               if (coords.length < 4) return;
-              const key = JSON.stringify([layer, color, width, dash, filled ? "fill" : "stroke", knockout, ambiguousFill, compoundFill]);
+              const width = isFill ? 0 : strokeWidth;
+              const color = isFill ? state.fillColor : strokeColor;
+              const dash = isFill ? null : state.dash;
+              const key = JSON.stringify([layer, color, width, dash, isFill ? "fill" : "stroke", knockout, ambiguousFill, compoundFill]);
               let group = groupIndex.get(key);
               if (group === undefined) {
                 group = groups.length;
                 groupIndex.set(key, group);
-                groups.push({ layer, color, width, dash, ...(filled ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }) });
+                groups.push({ layer, color, width, dash, ...(isFill ? { fill: true } : {}), ...(knockout ? { knockout: true } : {}), ...(ambiguousFill ? { ambiguousFill: true } : {}), ...(compoundFill === null ? {} : { compoundFill }) });
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
@@ -396,6 +395,7 @@ async function main() {
               for (let k = 0; k < sub.coords.length; k += 2) inRange(sub.coords[k], sub.coords[k + 1]);
               return { ...sub, box: boxOf(sub.coords) };
             });
+            const strokeSubpaths = stroked ? bounded : [];
             if (filled) {
               const det = m[0] * m[3] - m[1] * m[2];
               const canCover = lightStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
@@ -424,21 +424,24 @@ async function main() {
               const compare = () => {
                 if (--comparisonBudget < 0) throw new Error("filled contour budget");
               };
-              const boundedContours = bounded.map((sub) => {
+              const boundedContours = [];
+              for (const sub of bounded) {
+                const coords = sub.closed ? sub.coords : [...sub.coords, sub.coords[0], sub.coords[1]];
                 let area = 0;
-                for (let k = 2; k < sub.coords.length; k += 2) {
-                  area += sub.coords[k - 2] * sub.coords[k + 1] - sub.coords[k] * sub.coords[k - 1];
+                for (let k = 2; k < coords.length; k += 2) {
+                  area += coords[k - 2] * coords[k + 1] - coords[k] * coords[k - 1];
                 }
-                if (area !== 0) return { ...sub, direction: Math.sign(area) };
                 // A crossed bow-tie can be filled even when the two loops' signed areas cancel.
-                let nonCollinear = false;
-                for (let k = 4; k < sub.coords.length && !nonCollinear; k += 2) {
-                  const dx1 = sub.coords[k - 2] - sub.coords[0], dy1 = sub.coords[k - 1] - sub.coords[1];
-                  const dx2 = sub.coords[k] - sub.coords[0], dy2 = sub.coords[k + 1] - sub.coords[1];
-                  nonCollinear = dx1 * dy2 !== dx2 * dy1;
+                let direction = Math.sign(area);
+                for (let k = 4; k < coords.length && direction === 0; k += 2) {
+                  const dx1 = coords[k - 2] - coords[0], dy1 = coords[k - 1] - coords[1];
+                  const dx2 = coords[k] - coords[0], dy2 = coords[k + 1] - coords[1];
+                  if (dx1 * dy2 !== dx2 * dy1) direction = 1;
                 }
-                return { ...sub, direction: nonCollinear ? 1 : 0 };
-              }).filter((sub) => sub.direction !== 0);
+                if (direction !== 0) boundedContours.push({ ...sub, coords, strokeClosed: sub.closed, direction });
+                // A line has no fill. Keep the stroke's actual geometry without the fill's implicit closure.
+                else if (visibleStroke && !lightStroke) strokeSubpaths.push(sub);
+              }
               const contours = mergeCoincidentContours(boundedContours, even, compare);
               const covered = new Set(contours.filter(strokeCoversFill));
               const bins = new Map(), large = [], cell = 64;
@@ -544,9 +547,9 @@ async function main() {
                 visible.push({ sub, knockout: outsideFilled });
               }
               const compoundFill = visible.some(({ knockout }) => knockout) ? i : null;
-              for (const { sub, knockout } of visible) emit(sub.coords, true, knockout, ambiguous.has(sub), compoundFill);
+              for (const { sub, knockout } of visible) emit(sub.coords, true, true, knockout, ambiguous.has(sub), compoundFill);
             }
-            if (stroked) for (const sub of bounded) {
+            for (const sub of strokeSubpaths) {
               const box = state.clip;
               if (insideClip(sub.box)) {
                 emit(sub.coords, sub.closed);

@@ -893,6 +893,17 @@ it("counts filled interiors with either paint operator and excludes stroke-only 
   expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114]);
 });
 
+it("keeps visible line components of a combined fill-and-stroke operation", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 170 m 24 170 l S",
+    "80 80 m 88 80 l B",
+    "110 80 8 8 re 130 80 m 138 80 l B",
+    "155 80 m 163 80 l S",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 134, 159]);
+});
+
 it("preserves the same clipped length with and without symbol extraction", SPAWN, async () => {
   const pdf = rawPdf("q 50 50 m 60 50 l W f 10 10 m 150 10 l S Q 15 100 m 90 100 l S");
   const measured = await extractVectorPage(pdf, 1);
