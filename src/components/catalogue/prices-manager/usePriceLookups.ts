@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchApi } from "@/components/catalogue/api";
 import type { PriceBookLookupsStatus } from "@/components/catalogue/price-book-csv-import/types";
 import type { ComboboxOption } from "@/components/ui/combobox";
+import { useUserContext } from "@/lib/auth/user-context";
 import type { PriceBookLookups } from "@/lib/catalogue/csv-import";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -62,6 +63,9 @@ export function usePriceLookups({
   selectedProductId?: string | null;
 }) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  // The import matches names to the active company's suppliers and articles. Row policies show a member of several
+  // companies the rows of all of them (#620): another company's homonym would make a match ambiguous or become it.
+  const { tenantId } = useUserContext();
   const [lookups, setLookups] = useState<PriceBookLookups>({ suppliers: [], products: [] });
   const [supplierOptions, setSupplierOptions] = useState<ComboboxOption[]>([]);
   const [productOptions, setProductOptions] = useState<ComboboxOption[]>([]);
@@ -139,12 +143,14 @@ export function usePriceLookups({
     const load = new AbortController();
     setImportLookupsStatus("loading");
     try {
+      if (!tenantId) throw new Error("Aucune entreprise active : les référentiels ne peuvent pas être chargés.");
       const [suppliers, products] = await Promise.all([
         fetchAllLookupRows<{ id: string; name: string }>(
           (from, to) =>
             supabase
               .from("suppliers")
               .select("id, name")
+              .eq("tenant_id", tenantId)
               .order("name")
               .range(from, to)
               .abortSignal(load.signal),
@@ -155,6 +161,7 @@ export function usePriceLookups({
             supabase
               .from("products")
               .select("id, designation, reference")
+              .eq("tenant_id", tenantId)
               .order("designation")
               .range(from, to)
               .abortSignal(load.signal),
@@ -173,7 +180,7 @@ export function usePriceLookups({
       if (importSequence.current === sequence) setImportLookupsStatus("error");
       throw error;
     }
-  }, [supabase]);
+  }, [supabase, tenantId]);
 
   // Opening the import and its retry action: the outcome is shown by the status.
   const loadImportLookups = useCallback(() => {

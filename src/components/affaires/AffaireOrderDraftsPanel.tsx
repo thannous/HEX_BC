@@ -23,6 +23,7 @@ import type {
   EstimatePurchaseOrderStatus,
 } from "@/lib/estimates/purchase-order-draft-contracts";
 import { formatEUR } from "@/lib/money";
+import { useUserContext } from "@/lib/auth/user-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -227,13 +228,20 @@ function toSafeErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-async function fetchDeliverySites(): Promise<DeliverySiteOption[]> {
+/**
+ * The sites a draft may name: the active company's. create_estimate_purchase_order_drafts writes the orders in the
+ * active company and refuses another company's site; its preparation (private.estimate_purchase_access) refuses an
+ * affaire of any other company, so the picker only shows for an affaire of the active company. Row policies show a
+ * member of several companies the sites of all of them (#620).
+ */
+async function fetchDeliverySites(tenantId: string): Promise<DeliverySiteOption[]> {
   const supabase = createSupabaseBrowserClient();
   const { data, error } = await supabase
     .from("delivery_sites")
     .select(
       "id, name, project_code, address, postal_code, city, contact_name, contact_phone, updated_at",
     )
+    .eq("tenant_id", tenantId)
     .eq("is_active", true)
     .order("name", { ascending: true });
 
@@ -261,6 +269,7 @@ export function AffaireOrderDraftsPanel({
   refreshSignal,
 }: Readonly<AffaireOrderDraftsPanelProps>) {
   const router = useRouter();
+  const { tenantId } = useUserContext();
   const toast = useToast();
   const versionId = currentVersion?.id ?? null;
   const activeVersionRef = useRef(versionId);
@@ -318,7 +327,7 @@ export function AffaireOrderDraftsPanel({
     try {
       const [preparationResult, siteOptions] = await Promise.all([
         fetchEstimatePurchaseOrderDraftPreparation(versionId),
-        fetchDeliverySites(),
+        tenantId ? fetchDeliverySites(tenantId) : Promise.resolve([]),
       ]);
 
       if (
@@ -375,7 +384,7 @@ export function AffaireOrderDraftsPanel({
         setIsLoading(false);
       }
     }
-  }, [versionId]);
+  }, [tenantId, versionId]);
 
   useEffect(() => {
     viewEpochRef.current += 1;

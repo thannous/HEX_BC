@@ -25858,7 +25858,7 @@
           "Achats"
         ],
         "summary": "Lister les bons de commande",
-        "description": "Vue page paginee avec filtres et tri globaux, lookups complets, inventaire compatible (list) ou export integral filtre (export, limite explicite de 10000 lignes).",
+        "description": "Vue page paginee avec filtres et tri globaux, lookups complets, inventaire compatible (list) ou export integral filtre (export, limite explicite de 10000 lignes). Les vues page, lookups, list et export portent sur l’entreprise active : ses commandes, ses fournisseurs et ses chantiers. La vue items lit les commandes demandées par identifiant.",
         "parameters": [
           {
             "name": "view",
