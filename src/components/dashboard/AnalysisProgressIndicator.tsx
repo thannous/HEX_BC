@@ -66,14 +66,19 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
     const cursor = pinnedCursor;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // One read at a time: a read still pending when the tab returns schedules the next one when it ends.
+    let reading = false;
     async function refresh() {
-      if (controller.signal.aborted || document.visibilityState !== "visible") return;
+      if (reading || controller.signal.aborted || document.visibilityState !== "visible") return;
       clearTimeout(timer);
+      reading = true;
       let page: ProgressPage | null = null;
       try {
         page = await read(cursor, controller.signal);
       } catch {
         if (controller.signal.aborted) return;
+      } finally {
+        reading = false;
       }
       setPinned((current) => current?.cursor === cursor ? { cursor, page } : current);
       timer = setTimeout(refresh, WAITING_INTERVAL_MS);
