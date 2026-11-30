@@ -21,8 +21,12 @@ Shared Supabase serves production. Run writing campaigns on owned stacks.
 A shared test requires an explicit request and the designated account and
 tenant « ARMY TesterArmy QA ». Shared ad hoc SQL writes require approval for
 the specific statement.
-Start the full production mode (`dev:prod:full` or `--supabase=production-full`)
-only when the owner explicitly asks for it in the current request.
+
+When the owner asks to start the local development server, use full production
+Supabase with the assistant and all configured development features enabled.
+Run `MERGEONE_ASSISTANT=1 npm run dev:prod:full -- --port 4200`, using the port
+the owner specifies if different. The launch request authorizes this mode.
+Get scope-specific approval for new providers, spending, or access changes.
 
 ## UI components and web standards
 
