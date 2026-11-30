@@ -14,6 +14,15 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select plan(5);
 
+-- Before either company exists: what the other companies hold.
+select set_config(
+  'test.other_families',
+  (select coalesce(string_agg(supply_type.id::text || ':' || supply_type.name || ':' || supply_type.default_fo_provision::text,
+      ',' order by supply_type.id), '')
+    from public.supply_types supply_type),
+  true
+);
+
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -30,15 +39,6 @@ select set_config(
   'test.signup_tenant',
   (select membership.tenant_id::text from public.tenant_memberships membership
     where membership.user_id = 'f7390000-0000-4000-8000-000000000001' limit 1),
-  true
-);
-
-select set_config(
-  'test.other_families',
-  (select coalesce(string_agg(supply_type.id::text || ':' || supply_type.name || ':' || supply_type.default_fo_provision::text,
-      ',' order by supply_type.id), '')
-    from public.supply_types supply_type
-    where supply_type.tenant_id <> current_setting('test.signup_tenant')::uuid),
   true
 );
 

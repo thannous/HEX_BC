@@ -35,9 +35,7 @@ armyTest(
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const draft = await prepareV3Draft(ui, ui.army, "FO534UNIFIED");
-    const typeId = await querySql(
-      `insert into public.supply_types(tenant_id,code,name) values ('${draft.owner.tenantId}','tube','Tube') on conflict (tenant_id,code) do nothing returning id;`,
-    );
+    // The dedicated owner's company received its seven families, « Tube » among them, when it was created.
     const details = await connectedApi<{
       supply_types: Array<{ id: string; code: string }>;
     }>(ui, "GET", `/api/estimates/${draft.versionId}`);
@@ -155,7 +153,7 @@ armyTest(
       "d’autres éléments prévus dans votre chiffrage",
     );
     await recordEvidence(ui.army, "fo534-unified-precision-and-help", {
-      typeId,
+      typeId: tube,
       created,
       stored,
     });
@@ -168,9 +166,7 @@ armyTest(
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const draft = await prepareV3Draft(ui, ui.army, "FO534PREF");
-    await querySql(
-      `insert into public.supply_types(tenant_id,code,name) values ('${draft.owner.tenantId}','tube','Tube') on conflict (tenant_id,code) do nothing;`,
-    );
+    // The company's « Tube » family dates from its creation.
     const details = await connectedApi<{
       supply_types: Array<{ id: string; code: string }>;
     }>(ui, "GET", `/api/estimates/${draft.versionId}`);
@@ -337,9 +333,7 @@ armyTest(
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const draft = await prepareV3Draft(ui, ui.army, "FO534KIT");
-    await querySql(
-      `insert into public.supply_types(tenant_id,code,name) values ('${draft.owner.tenantId}','tube','Tube'),('${draft.owner.tenantId}','raccord','Raccord') on conflict (tenant_id,code) do nothing;`,
-    );
+    // The company's « Tube » and « Raccord » families date from its creation.
     const details = await connectedApi<{
       supply_types: Array<{ id: string; code: string }>;
     }>(ui, "GET", `/api/estimates/${draft.versionId}`);
@@ -549,7 +543,7 @@ armyTest("FO53414 an unrelated draft edit preserves an unknown historical coeffi
 armyTest("FO53416 POSE SEULE keeps a neutral editable K FO and its site source through a saved template", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const draft = await prepareV3Draft(ui, ui.army, "FO534POSE");
-  await querySql(`insert into public.supply_types(tenant_id,code,name) values ('${draft.owner.tenantId}','tube','Tube') on conflict (tenant_id,code) do nothing;`);
+  // The company's « Tube » family dates from its creation.
   const types = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>(ui, "GET", `/api/estimates/${draft.versionId}`);
   const selectionId = randomUUID();
   const origin = { selection_id: selectionId, source_id: selectionId, kind: "site", transport_mode: null,
@@ -601,9 +595,7 @@ armyTest("FO53416 POSE SEULE keeps a neutral editable K FO and its site source t
 armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its preview announced", { ...options, timeout: 300_000 }, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const draft = await prepareV3Draft(ui, ui.army, "FO534LIB");
-  await querySql(
-    `insert into public.supply_types(tenant_id,code,name) values ('${draft.owner.tenantId}','tube','Tube'),('${draft.owner.tenantId}','raccord','Raccord') on conflict (tenant_id,code) do nothing;`,
-  );
+  // The company's « Tube » and « Raccord » families date from its creation.
   const details = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>(ui, "GET", `/api/estimates/${draft.versionId}`);
   const family = (code: string) => details.supply_types.find((row) => row.code === code)!.id;
   const anchorTitle = `${ui.army.runPrefix} ligne voisine`;
