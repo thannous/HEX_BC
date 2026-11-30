@@ -82,6 +82,23 @@ it("costs one PostgREST request per unchanged poll while a piece is read, and re
   expect(costs.at(-1)).toBeGreaterThan(1);
 });
 
+it("reads another member's change at the next idle read, without focus or gesture", async () => {
+  const view = render(<AnalysisProgressIndicator tenantId={TENANT} userId={USER} />);
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE));
+  expect(costs).toEqual([8]);
+  // Another member queues a piece: nothing in this tab tells the indicator.
+  const queued = { id: uuid(5), classification_status: "queued", classified_at: null, updated_at: new Date().toISOString(),
+    created_at: new Date().toISOString(), issues: [], created_by: uuid(9), proposal_at: null, project: { id: PROJECT, name: "Affaire fictive" } };
+  state.documents.live = [queued];
+  state.markerRow.documentLive = [queued];
+  await act(() => vi.advanceTimersByTimeAsync(110 * SECOND - MINUTE - SECOND));
+  expect(costs).toEqual([8]);
+  await act(() => vi.advanceTimersByTimeAsync(SECOND));
+  view.unmount();
+  // The 110 s read finds the marker changed and reads the payload again.
+  expect(costs).toEqual([8, 8]);
+});
+
 it("does not poll a hidden tab", async () => {
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   const view = render(<AnalysisProgressIndicator tenantId={TENANT} userId={USER} />);

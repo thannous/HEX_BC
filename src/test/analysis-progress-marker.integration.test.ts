@@ -13,7 +13,8 @@ import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 // The marker of the analysis progress poll on a real PostgREST and PostgreSQL under RLS: for each kind of change that
 // alters a member's payload, the conditional read answers with the new payload, never 304. Every change is written
 // with triggers off and its own updated_at, so the marker is proven on the rows' columns, not on a trigger.
-// Run by src/test/run-analysis-progress-parity.ts. Fictional fixtures only.
+// Run by `npm run db:ci:local` after the RLS matrix (E2E RLS Matrix workflow); a quicker local run:
+// `npm run db:ci:local -- --files takeoff-progress-poll-indexes.test.sql`. Fictional fixtures only.
 
 const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
 type Context = { supabase: SupabaseClient<Database>; tenantId: string; userId: string; tenantRole: TenantRole };
@@ -32,7 +33,7 @@ const id = () => randomUUID();
 const ids = {
   tenant: id(), own: id(), other: id(), ownVersion: id(), otherVersion: id(), ownUpload: id(), otherUpload: id(),
   reading: id(), classified: id(), leaving: id(), request: id(), requestJob: id(), standalone: id(), host: `urn:uuid:${id()}`,
-  item: id(),
+  item: id(), requestsOnly: id(), requestsOnlyRequest: id(),
 };
 type Viewer = { label: string; email: string; password: string; userId: string; role: TenantRole; client?: SupabaseClient<Database> };
 const viewers: Record<"admin" | "engineer" | "colleague", Viewer> = {
@@ -77,7 +78,8 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
 update public.feature_flags set enabled = true where tenant_id = '${ids.tenant}' and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('${ids.own}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive du membre'),
-  ('${ids.other}', '${ids.tenant}', '${colleague.userId}', 'Affaire fictive de la collègue');
+  ('${ids.other}', '${ids.tenant}', '${colleague.userId}', 'Affaire fictive de la collègue'),
+  ('${ids.requestsOnly}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive au seul métré');
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version) values
   ('${ids.ownVersion}', '${ids.tenant}', '${ids.own}', 1, 2), ('${ids.otherVersion}', '${ids.tenant}', '${ids.other}', 1, 2);
 set local session_replication_role = replica;
@@ -87,7 +89,10 @@ insert into public.affaire_intake_uploads (id, tenant_id, project_id, created_by
 ${document(ids.reading, "own", "processing")};
 ${document(ids.classified, "own", "classified", { classifiedAt: at(-HOUR), updatedAt: at(-HOUR) })};
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state, created_at, updated_at)
-  values ('${ids.request}', '${ids.tenant}', '${ids.own}', 'automatic', 'initial', '${ids.request}', 'evaluating', ${at(-HOUR)}, ${at(-HOUR)});
+  values ('${ids.request}', '${ids.tenant}', '${ids.own}', 'automatic', 'initial', '${ids.request}', 'evaluating', ${at(-HOUR)}, ${at(-HOUR)}),
+  -- An affaire whose only rows in the poll are its launch request: its name reaches the marker through that request.
+    ('${ids.requestsOnlyRequest}', '${ids.tenant}', '${ids.requestsOnly}', 'automatic', 'initial', '${ids.requestsOnlyRequest}', 'evaluating',
+      ${at(-HOUR)}, ${at(-HOUR)});
 insert into public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, created_by, level, status, created_at, updated_at)
   values ('${ids.standalone}', '${ids.tenant}', '${ids.own}', '${ids.ownVersion}', '${engineer.userId}', 'B', 'pending', ${at(-HOUR)}, ${at(-MINUTE)});
 -- Eighteen ends of standalone jobs: the completed lane has a second page.
@@ -179,6 +184,8 @@ it.runIf(enabled)("answers a changed payload, never 304, for each kind of change
   await expectSeen("the affaire is renamed", engineer, () => write(`update public.estimate_projects
     set name = 'Affaire fictive renommée', updated_at = ${now()} where id = '${ids.own}'`));
 
+  await expectSeen("an affaire with launch requests only is renamed", engineer, () => write(`update public.estimate_projects
+    set name = 'Affaire fictive au seul métré renommée', updated_at = ${now()} where id = '${ids.requestsOnly}'`));
   await expectSeen("the launch request is admitted with its job", engineer, () => write(`update public.takeoff_launch_requests
     set state = 'admitted', confirmed_by = '${engineer.userId}', payer_id = '${engineer.userId}', mandate_kind = 'confirmation',
       mandated_at = ${now()}, execution_host_id = '${ids.host}', mandate_selection = '{"hostId":"${ids.host}"}',
