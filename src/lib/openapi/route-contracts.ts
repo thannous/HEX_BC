@@ -43,7 +43,7 @@ import type {
   OpenApiSchemaDefinition,
 } from "@/lib/openapi/registry";
 import { DATE_ONLY_PATTERN } from "@/lib/date-only";
-import { jsonResponse } from "@/lib/openapi/registry-helpers";
+import { jsonResponse, successResponseSchemaDefinition } from "@/lib/openapi/registry-helpers";
 
 export const routeContractUuidSchema = z.string().uuid();
 const uuidSchema = routeContractUuidSchema;
@@ -290,8 +290,8 @@ const productTemplateRowSchema = z.object({
   grade: z.string().trim().max(255).nullable(),
   dimensions: z.string().trim().max(255).nullable(),
   standard: z.string().trim().max(255).nullable(),
-  unit: z.string().trim().min(1).max(50),
-  unit_price_cents: z.number().int().min(0).max(2_147_483_647),
+  unit: z.string().trim().min(1).max(50).nullable(),
+  unit_price_cents: z.number().int().min(0).max(2_147_483_647).nullable(),
   is_active: z.literal(true),
 });
 const supplierPriceTemplateRowSchema = z.object({
@@ -309,6 +309,25 @@ const supplierPriceTemplateRowSchema = z.object({
 const productPriceTemplateImportSchema = z.object({
   products: z.array(productTemplateRowSchema).max(5000),
   prices: z.array(supplierPriceTemplateRowSchema).max(5000),
+  preview_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+});
+const templateImportSummarySchema = z.object({
+  created_products: z.number().int().nonnegative(),
+  updated_products: z.number().int().nonnegative(),
+  created_prices: z.number().int().nonnegative(),
+  skipped_prices: z.number().int().nonnegative(),
+});
+const templateDiffValue = z.union([z.string(), z.number()]).nullable();
+const templateImportPreviewSchema = z.object({
+  fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+  products: z.array(z.object({
+    reference: z.string(),
+    designation: z.string(),
+    kind: z.enum(["create", "update", "unchanged"]),
+    changes: z.array(z.object({ field: z.string(), before: templateDiffValue, after: templateDiffValue })),
+    price_proposal: z.object({ current_cents: z.number().int(), proposed_cents: z.number().int() }).nullable(),
+  })),
+  price_count: z.number().int().nonnegative(),
 });
 
 const currencyRateCreateSchema = z.object({
@@ -756,10 +775,24 @@ const administrationContracts: RouteContract[] = [
     method: "post",
     path: "/api/catalogue/template-import",
     summary: "Importer un template produits et prix",
-    description: "Cree ou actualise les produits et leurs prix depuis un template valide.",
+    description: "Applique ensemble les produits et les tarifs fournisseurs. Un échec annule toutes les écritures.",
     tags: ["Catalogue"],
     body: { schema: productPriceTemplateImportSchema, description: "Lignes produits et tarifs fournisseurs." },
-    success: [{ status: "201", description: "Template importe." }],
+    success: [{ status: "201", description: "Gabarit importé.",
+      schema: successResponseSchemaDefinition("ApiProductPriceTemplateImport", templateImportSummarySchema),
+    }],
+  },
+  {
+    id: "preview-catalogue-template",
+    method: "post",
+    path: "/api/catalogue/template-import/preview",
+    summary: "Comparer un gabarit de produits et tarifs au catalogue",
+    description: "Lit les différences dans l’entreprise active et retourne une empreinte de l’aperçu avant confirmation.",
+    tags: ["Catalogue"],
+    body: { schema: productPriceTemplateImportSchema, description: "Lignes produits et tarifs fournisseurs sélectionnées." },
+    success: [{ status: "200", description: "Aperçu calculé.",
+      schema: successResponseSchemaDefinition("ApiProductPriceTemplatePreview", templateImportPreviewSchema),
+    }],
   },
   {
     id: "list-currency-rates",

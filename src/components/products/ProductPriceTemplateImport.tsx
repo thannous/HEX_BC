@@ -18,9 +18,11 @@ import {
 import { controlSurface } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
+  normalizedReference,
   TEMPLATE_FILE_URL,
   type ProductPriceTemplateIssue,
   type ProductPriceTemplateParseResult,
+  type ProductPriceTemplatePreview,
   type ProductTemplateRow,
   type SupplierPriceTemplateRow,
 } from "@/lib/catalogue/product-price-template-client";
@@ -38,8 +40,8 @@ type TemplateImportSummary = {
   skipped_prices: number;
 };
 
-type TemplateImportResponse = {
-  data?: TemplateImportSummary;
+type TemplateImportResponse<T> = {
+  data?: T;
   error?: {
     message?: string;
     details?: unknown;
@@ -47,7 +49,7 @@ type TemplateImportResponse = {
 };
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const PREVIEW_ROWS_COUNT = 5;
+const PREVIEW_ROWS_COUNT = 40;
 
 const currencyFormatter = new Intl.NumberFormat("fr-FR", {
   style: "currency",
@@ -66,18 +68,32 @@ export function ProductPriceTemplateImport({
   const [success, setSuccess] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [preview, setPreview] = useState<ProductPriceTemplatePreview | null>(null);
+  const [excludedProducts, setExcludedProducts] = useState<Set<number>>(new Set());
+  const [excludedPrices, setExcludedPrices] = useState<Set<number>>(new Set());
+  const [ignoreInvalidRows, setIgnoreInvalidRows] = useState(false);
 
   const isBusy = isReading || isImporting;
-  const canImport =
-    result !== null &&
-    !result.hasBlockingIssues &&
-    (result.products.length > 0 || result.prices.length > 0) &&
-    !isBusy;
+  const products = result?.products.filter((_, index) => !excludedProducts.has(index)) ?? [];
+  const prices = result?.prices.filter((_, index) => !excludedPrices.has(index)) ?? [];
+  const canIgnoreInvalidRows = result?.hasBlockingIssues &&
+    result.issues.every((issue) => !issue.blocking || issue.row !== null && issue.row > 1);
+  const excludedInvalidCount = ignoreInvalidRows
+    ? new Set(result?.issues.filter((issue) => issue.blocking).map((issue) => `${issue.sheet}:${issue.row}`)).size
+    : 0;
+  const excludedCount = excludedProducts.size + excludedPrices.size + excludedInvalidCount;
+  const canPreview = Boolean(result && (!result.hasBlockingIssues || canIgnoreInvalidRows && ignoreInvalidRows) &&
+    products.length + prices.length > 0 && !isBusy);
+  const canImport = canPreview && preview !== null;
 
   useEffect(() => {
     if (!open) return;
     setFileName(null);
     setResult(null);
+    setPreview(null);
+    setExcludedProducts(new Set());
+    setExcludedPrices(new Set());
+    setIgnoreInvalidRows(false);
     setError(null);
     setSuccess(null);
     setIsReading(false);
@@ -88,6 +104,10 @@ export function ProductPriceTemplateImport({
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     setResult(null);
+    setPreview(null);
+    setExcludedProducts(new Set());
+    setExcludedPrices(new Set());
+    setIgnoreInvalidRows(false);
     setSuccess(null);
     setError(null);
 
@@ -113,6 +133,9 @@ export function ProductPriceTemplateImport({
       );
       const nextResult = await parseProductPriceTemplateWorkbook(await file.arrayBuffer());
       setResult(nextResult);
+      if (!nextResult.hasBlockingIssues && nextResult.products.length + nextResult.prices.length > 0) {
+        setPreview(await postTemplate<ProductPriceTemplatePreview>("/preview", nextResult.products, nextResult.prices));
+      }
     } catch (readError) {
       setError(
         readError instanceof Error
@@ -124,32 +147,46 @@ export function ProductPriceTemplateImport({
     }
   }
 
+  function toggleRow(index: number, setExcluded: typeof setExcludedProducts) {
+    setPreview(null);
+    setError(null);
+    setExcluded((previous) => {
+      const next = new Set(previous);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
+
+  async function compareSelection() {
+    if (!canPreview) return;
+    setIsReading(true);
+    setError(null);
+    try {
+      setPreview(await postTemplate<ProductPriceTemplatePreview>("/preview", products, prices));
+    } catch (previewError) {
+      setError(previewError instanceof Error ? previewError.message : "Impossible de comparer le fichier au catalogue.");
+    } finally {
+      setIsReading(false);
+    }
+  }
+
   async function importTemplate() {
-    if (!canImport || !result) return;
+    if (!canImport || !preview) return;
 
     setError(null);
     setSuccess(null);
     setIsImporting(true);
 
     try {
-      const response = await fetch("/api/catalogue/template-import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ products: result.products, prices: result.prices }),
-      });
-      const payload = (await response.json().catch(() => null)) as TemplateImportResponse | null;
-
-      if (!response.ok || !payload?.data) {
-        throw new Error(formatApiError(payload));
-      }
-
-      const summary = payload.data;
+      const summary = await postTemplate<TemplateImportSummary>("", products, prices, preview.fingerprint);
       setSuccess(
         [
           `${summary.created_products} produit(s) créé(s)`,
           `${summary.updated_products} actualisé(s)`,
           `${summary.created_prices} tarif(s) créé(s)`,
           `${summary.skipped_prices} tarif(s) ignoré(s)`,
+          ...(excludedCount > 0 ? [`${excludedCount} ligne(s) exclue(s)`] : []),
         ].join(" · ")
       );
 
@@ -163,6 +200,7 @@ export function ProductPriceTemplateImport({
         );
       }
     } catch (importError) {
+      setPreview(null);
       setError(
         importError instanceof Error
           ? importError.message
@@ -243,7 +281,27 @@ export function ProductPriceTemplateImport({
             {success ? <Alert variant="success">Import terminé : {success}.</Alert> : null}
           </div>
 
-          {result ? <TemplatePreview result={result} /> : null}
+          {result ? (
+            <div className="space-y-5">
+              <TemplatePreview result={result} selectedProducts={products.length} selectedPrices={prices.length}
+                invalidRowsExcluded={ignoreInvalidRows} />
+              {canIgnoreInvalidRows ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={ignoreInvalidRows} disabled={isBusy || Boolean(success)}
+                    onChange={(event) => { setIgnoreInvalidRows(event.target.checked); setPreview(null); }} />
+                  Exclure les lignes en anomalie
+                </label>
+              ) : null}
+              {result.products.length > 0 ? (
+                <ProductsPreview products={result.products} preview={preview} excluded={excludedProducts}
+                  disabled={isBusy || Boolean(success)} onToggle={(index) => toggleRow(index, setExcludedProducts)} />
+              ) : null}
+              {result.prices.length > 0 ? (
+                <PricesPreview prices={result.prices} excluded={excludedPrices}
+                  disabled={isBusy || Boolean(success)} onToggle={(index) => toggleRow(index, setExcludedPrices)} />
+              ) : null}
+            </div>
+          ) : null}
         </DialogBody>
 
         <DialogFooter className="border-t border-border pt-4">
@@ -251,9 +309,16 @@ export function ProductPriceTemplateImport({
             {success ? "Fermer" : "Annuler"}
           </Button>
           {!success ? (
-            <Button size="lg" loading={isImporting} disabled={!canImport} onClick={importTemplate}>
-              {"Confirmer l'import"}
-            </Button>
+            <>
+              {result && preview === null ? (
+                <Button variant="outline" size="lg" disabled={!canPreview} onClick={compareSelection}>
+                  Comparer au catalogue
+                </Button>
+              ) : null}
+              <Button size="lg" loading={isImporting} disabled={!canImport} onClick={importTemplate}>
+                {"Confirmer l'import"}
+              </Button>
+            </>
           ) : null}
         </DialogFooter>
       </DialogContent>
@@ -261,12 +326,17 @@ export function ProductPriceTemplateImport({
   );
 }
 
-function TemplatePreview({ result }: Readonly<{ result: ProductPriceTemplateParseResult }>) {
+function TemplatePreview({ result, selectedProducts, selectedPrices, invalidRowsExcluded }: Readonly<{
+  result: ProductPriceTemplateParseResult;
+  selectedProducts: number;
+  selectedPrices: number;
+  invalidRowsExcluded: boolean;
+}>) {
   return (
     <div className="space-y-5">
       <dl className="grid gap-3 sm:grid-cols-3">
-        <SummaryCard label="Produits prêts" value={result.products.length} tone="success" />
-        <SummaryCard label="Tarifs prêts" value={result.prices.length} tone="success" />
+        <SummaryCard label="Produits sélectionnés" value={selectedProducts} tone="success" />
+        <SummaryCard label="Tarifs sélectionnés" value={selectedPrices} tone="success" />
         <SummaryCard
           label="Anomalies"
           value={result.issues.length}
@@ -285,108 +355,157 @@ function TemplatePreview({ result }: Readonly<{ result: ProductPriceTemplatePars
         </p>
       ) : null}
 
-      {result.products.length > 0 ? <ProductsPreview products={result.products} /> : null}
-      {result.prices.length > 0 ? <PricesPreview prices={result.prices} /> : null}
-      {result.issues.length > 0 ? <IssuesPreview issues={result.issues} /> : null}
-
-      {result.hasBlockingIssues ? (
-        <p className="text-sm font-medium text-danger" role="status">
-          {"Corrigez les anomalies bloquantes dans le fichier avant de confirmer l'import."}
-        </p>
-      ) : null}
+      {result.issues.length > 0 ? <IssuesPreview issues={result.issues} excluded={invalidRowsExcluded} /> : null}
     </div>
   );
 }
 
-function ProductsPreview({ products }: Readonly<{ products: ProductTemplateRow[] }>) {
+type RowSelection = {
+  excluded: ReadonlySet<number>;
+  disabled: boolean;
+  onToggle: (index: number) => void;
+};
+
+function ProductsPreview({
+  products,
+  preview,
+  excluded,
+  disabled,
+  onToggle,
+}: Readonly<RowSelection & {
+  products: ProductTemplateRow[];
+  preview: ProductPriceTemplatePreview | null;
+}>) {
+  const [page, setPage] = useState(0);
+  const start = page * PREVIEW_ROWS_COUNT;
+  const changes = new Map(preview?.products.map((product) => [normalizedReference(product.reference), product]));
   return (
-    <section aria-labelledby="template-products-preview-title">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 id="template-products-preview-title" className="text-sm font-semibold text-foreground">
-          Aperçu des produits
-        </h3>
-        <span className="text-xs text-muted-foreground">5 premières lignes</span>
-      </div>
-      <div className="relative overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0} aria-labelledby="template-products-preview-title">
-        <table
-          aria-labelledby="template-products-preview-title"
-          className="sheet-table w-full min-w-[780px] text-left text-sm"
-        >
+    <section aria-labelledby="template-products-preview-title" className="space-y-2">
+      <h3 id="template-products-preview-title" className="text-sm font-semibold">Aperçu des produits</h3>
+      <div className="overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0}
+        aria-labelledby="template-products-preview-title">
+        <table aria-labelledby="template-products-preview-title"
+          className="sheet-table w-full min-w-[600px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2 font-semibold">Référence</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Désignation</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Famille</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Type</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Unité</th>
-              <th scope="col" className="px-3 py-2 text-right font-semibold">Prix HT</th>
+              <th scope="col" className="px-3 py-2">Inclure</th>
+              <th scope="col" className="px-3 py-2">Produit</th>
+              <th scope="col" className="px-3 py-2">Changements</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
-            {products.slice(0, PREVIEW_ROWS_COUNT).map((product) => (
-              <tr key={product.reference}>
-                <td className="px-3 py-2 font-mono text-xs text-foreground-secondary">{product.reference}</td>
-                <td className="px-3 py-2 font-medium text-foreground">{product.designation}</td>
-                <td className="px-3 py-2 text-foreground-secondary">{product.family ?? "—"}</td>
-                <td className="px-3 py-2 text-foreground-secondary">{product.product_type ?? "—"}</td>
-                <td className="px-3 py-2 text-foreground-secondary">{product.unit}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-foreground-secondary">
-                  {formatEuro(product.unit_price_cents)}
-                </td>
-              </tr>
-            ))}
+            {products.slice(start, start + PREVIEW_ROWS_COUNT).map((product, index) => {
+              const rowIndex = start + index;
+              const change = changes.get(normalizedReference(product.reference));
+              return (
+                <tr key={product.reference}>
+                  <td className="px-3 py-2 align-top">
+                    <input type="checkbox" aria-label={`Inclure le produit ${product.reference}`}
+                      checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
+                  </td>
+                  <td className="px-3 py-2 align-top">
+                    <div className="font-mono text-xs">{product.reference}</div>
+                    <div>{product.designation}</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    {change?.kind === "create" ? (
+                      <span>Création · {product.unit ?? "u"} · {formatEuro(product.unit_price_cents ?? 0)}</span>
+                    ) : null}
+                    {change?.kind === "unchanged" ? <span>Aucune modification de l’article</span> : null}
+                    {change && change.changes.length > 0 ? (
+                      <dl className="grid grid-cols-[max-content_1fr] gap-x-3">
+                        {change.changes.map(({ field, before, after }) => (
+                          <div key={field} className="contents">
+                            <dt className="font-medium">{field}</dt>
+                            <dd>{before ?? "—"} → {after ?? "—"}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {change?.price_proposal ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Prix de référence proposé {formatEuro(change.price_proposal.proposed_cents)}.
+                        {" "}Prix actuel {formatEuro(change.price_proposal.current_cents)}.
+                        {" "}À valider depuis la fiche article.
+                      </p>
+                    ) : null}
+                    {!change ? <span>{excluded.has(rowIndex) ? "Exclu" : "En attente de comparaison"}</span> : null}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <PreviewPages total={products.length} page={page} setPage={setPage} />
     </section>
   );
 }
 
-function PricesPreview({ prices }: Readonly<{ prices: SupplierPriceTemplateRow[] }>) {
+function PricesPreview({ prices, excluded, disabled, onToggle }: Readonly<RowSelection & {
+  prices: SupplierPriceTemplateRow[];
+}>) {
+  const [page, setPage] = useState(0);
+  const start = page * PREVIEW_ROWS_COUNT;
   return (
-    <section aria-labelledby="template-prices-preview-title">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 id="template-prices-preview-title" className="text-sm font-semibold text-foreground">
-          Aperçu des tarifs fournisseurs
-        </h3>
-        <span className="text-xs text-muted-foreground">5 premières lignes</span>
-      </div>
-      <div className="relative overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0} aria-labelledby="template-prices-preview-title">
-        <table
-          aria-labelledby="template-prices-preview-title"
-          className="sheet-table w-full min-w-[820px] text-left text-sm"
-        >
+    <section aria-labelledby="template-prices-preview-title" className="space-y-2">
+      <h3 id="template-prices-preview-title" className="text-sm font-semibold">Aperçu des tarifs fournisseurs</h3>
+      <div className="overflow-x-auto rounded-lg border border-border" role="region" tabIndex={0}
+        aria-labelledby="template-prices-preview-title">
+        <table aria-labelledby="template-prices-preview-title"
+          className="sheet-table w-full min-w-[700px] text-left text-sm">
           <thead className="bg-surface-subtle text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2 font-semibold">Produit</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Fournisseur</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Réf. fournisseur</th>
-              <th scope="col" className="px-3 py-2 text-right font-semibold">Prix HT</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Date du prix</th>
+              <th scope="col" className="px-3 py-2">Inclure</th>
+              <th scope="col" className="px-3 py-2">Produit</th>
+              <th scope="col" className="px-3 py-2">Fournisseur</th>
+              <th scope="col" className="px-3 py-2">Réf. fournisseur</th>
+              <th scope="col" className="px-3 py-2 text-right">Prix HT</th>
+              <th scope="col" className="px-3 py-2">Date du prix</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
-            {prices.slice(0, PREVIEW_ROWS_COUNT).map((price, index) => (
-              <tr key={`${price.product_reference}-${price.supplier_name}-${price.supplier_sku ?? index}`}>
-                <td className="px-3 py-2 font-mono text-xs text-foreground-secondary">
-                  {price.product_reference}
-                </td>
-                <td className="px-3 py-2 font-medium text-foreground">{price.supplier_name}</td>
-                <td className="px-3 py-2 text-foreground-secondary">{price.supplier_sku ?? "—"}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-foreground-secondary">
-                  {formatCurrency(price.unit_price_cents, price.currency)}
-                </td>
-                <td className="px-3 py-2 text-foreground-secondary">{formatDate(price.valid_from)}</td>
-              </tr>
-            ))}
+            {prices.slice(start, start + PREVIEW_ROWS_COUNT).map((price, index) => {
+              const rowIndex = start + index;
+              return (
+                <tr key={`${price.product_reference}-${price.supplier_name}-${rowIndex}`}>
+                  <td className="px-3 py-2">
+                    <input type="checkbox" aria-label={`Inclure le tarif ${rowIndex + 1} pour ${price.product_reference}`}
+                      checked={!excluded.has(rowIndex)} disabled={disabled} onChange={() => onToggle(rowIndex)} />
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs">{price.product_reference}</td>
+                  <td className="px-3 py-2">{price.supplier_name}</td>
+                  <td className="px-3 py-2">{price.supplier_sku ?? "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(price.unit_price_cents, price.currency)}</td>
+                  <td className="px-3 py-2">{formatDate(price.valid_from)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <PreviewPages total={prices.length} page={page} setPage={setPage} />
     </section>
   );
 }
 
-function IssuesPreview({ issues }: Readonly<{ issues: ProductPriceTemplateIssue[] }>) {
+function PreviewPages({ total, page, setPage }: Readonly<{
+  total: number;
+  page: number;
+  setPage: (page: number) => void;
+}>) {
+  const pages = Math.ceil(total / PREVIEW_ROWS_COUNT);
+  if (pages < 2) return null;
+  return (
+    <div className="flex items-center gap-3">
+      <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</Button>
+      <span className="text-sm text-muted-foreground">Page {page + 1} sur {pages}</span>
+      <Button variant="outline" size="sm" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>Suivant</Button>
+    </div>
+  );
+}
+
+function IssuesPreview({ issues, excluded }: Readonly<{ issues: ProductPriceTemplateIssue[]; excluded: boolean }>) {
   return (
     <section aria-labelledby="template-issues-title">
       <h3 id="template-issues-title" className="mb-2 text-sm font-semibold text-danger">
@@ -412,7 +531,7 @@ function IssuesPreview({ issues }: Readonly<{ issues: ProductPriceTemplateIssue[
                 <td className="px-3 py-2 tabular-nums text-foreground-secondary">{issue.row ?? "—"}</td>
                 <td className="px-3 py-2 text-danger">{issue.message}</td>
                 <td className="px-3 py-2 font-medium text-danger">
-                  {issue.blocking ? "Bloquante" : "À vérifier"}
+                  {issue.blocking ? (excluded ? "Ligne exclue" : "Bloquante") : "À vérifier"}
                 </td>
               </tr>
             ))}
@@ -486,7 +605,23 @@ function formatDate(value: string) {
   return `${day}/${month}/${year}`;
 }
 
-function formatApiError(payload: TemplateImportResponse | null) {
+async function postTemplate<T>(
+  path: "" | "/preview",
+  products: ProductTemplateRow[],
+  prices: SupplierPriceTemplateRow[],
+  previewFingerprint?: string,
+): Promise<T> {
+  const response = await fetch(`/api/catalogue/template-import${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ products, prices, preview_fingerprint: previewFingerprint }),
+  });
+  const payload = (await response.json().catch(() => null)) as TemplateImportResponse<T> | null;
+  if (!response.ok || !payload?.data) throw new Error(formatApiError(payload));
+  return payload.data;
+}
+
+function formatApiError(payload: TemplateImportResponse<unknown> | null) {
   const message = payload?.error?.message ?? "Impossible d’importer les produits et les tarifs.";
   const details = payload?.error?.details;
   if (typeof details === "string" && details.trim()) return `${message} ${details}`;

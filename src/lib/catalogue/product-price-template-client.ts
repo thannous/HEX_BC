@@ -29,8 +29,8 @@ export type ProductTemplateRow = {
   grade: string | null;
   dimensions: string | null;
   standard: string | null;
-  unit: string;
-  unit_price_cents: number;
+  unit: string | null;
+  unit_price_cents: number | null;
   is_active: true;
 };
 
@@ -64,6 +64,24 @@ export type ProductPriceTemplateParseResult = {
   version: string | null;
   /** Lignes d'exemple du gabarit laissees dans le fichier, ignorees. */
   ignoredExampleRows: number;
+};
+
+export type TemplateProductChange = {
+  field: string;
+  before: string | number | null;
+  after: string | number | null;
+};
+
+export type ProductPriceTemplatePreview = {
+  fingerprint: string;
+  products: Array<{
+    reference: string;
+    designation: string;
+    kind: "create" | "update" | "unchanged";
+    changes: TemplateProductChange[];
+    price_proposal: { current_cents: number; proposed_cents: number } | null;
+  }>;
+  price_count: number;
 };
 
 /** The key that matches a product reference of the template with a catalogue product: trimmed, lower case (fr-FR). */

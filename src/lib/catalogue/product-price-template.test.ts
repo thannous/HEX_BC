@@ -289,8 +289,8 @@ describe("parseProductPriceTemplateWorkbook", () => {
         grade: null,
         dimensions: null,
         standard: null,
-        unit: "u",
-        unit_price_cents: 0,
+        unit: null,
+        unit_price_cents: null,
         is_active: true,
       },
     ]);

@@ -18,7 +18,7 @@ type ParsedResult = {
   products: Array<{
     reference: string;
     designation: string;
-    category: string | null;
+    family: string | null;
     product_type: string | null;
     material: string | null;
     grade: string | null;
@@ -58,7 +58,7 @@ function buildResult(overrides: Partial<ParsedResult> = {}): ParsedResult {
       {
         reference: "TUBE-001",
         designation: "Tube inox 15 mm",
-        category: "Tuyauterie",
+        family: "Tuyauterie",
         product_type: "Tube",
         material: "Inox",
         grade: "316L",
@@ -151,5 +151,43 @@ describe("ProductPriceTemplateImport", () => {
     expect(within(issuesTable).getByText("La référence TUBE-001 est présente deux fois.")).toBeInTheDocument();
     expect(within(issuesTable).getByText("Bloquante")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
+  });
+
+  it("demande une nouvelle comparaison après une exclusion et envoie uniquement les lignes confirmées", async () => {
+    const user = userEvent.setup();
+    const initial = buildResult();
+    const secondPrice = { ...initial.prices[0], supplier_sku: "AUTRE-15" };
+    mocks.parseWorkbook.mockResolvedValue({ ...initial, prices: [...initial.prices, secondPrice] });
+    const request = vi.mocked(fetch).mockImplementation(async (url, options) => {
+      const { prices } = JSON.parse(String(options?.body));
+      const data = String(url).endsWith("/preview")
+        ? {
+          fingerprint: `aperçu-${prices.length}`,
+          products: [{ reference: "TUBE-001", designation: "Tube inox 15 mm", kind: "update", changes: [
+            { field: "Matière", before: "Acier", after: "Inox" },
+          ], price_proposal: null }],
+          price_count: prices.length,
+        }
+        : { created_products: 0, updated_products: 1, created_prices: 1, skipped_prices: 0 };
+      return Response.json({ data });
+    });
+
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await screen.findByText("Acier → Inox");
+    await user.click(screen.getByRole("checkbox", { name: "Inclure le tarif 2 pour TUBE-001" }));
+    expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Comparer au catalogue" }));
+    await screen.findByText("Acier → Inox");
+    await user.click(screen.getByRole("button", { name: "Confirmer l'import" }));
+    await screen.findByText(/1 ligne\(s\) exclue\(s\)/);
+
+    const [url, options] = request.mock.calls[2];
+    expect(url).toBe("/api/catalogue/template-import");
+    expect(JSON.parse(String(options?.body))).toEqual({
+      products: initial.products,
+      prices: initial.prices,
+      preview_fingerprint: "aperçu-1",
+    });
   });
 });
