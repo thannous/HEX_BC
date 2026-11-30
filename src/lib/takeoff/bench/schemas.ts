@@ -118,6 +118,7 @@ export const ManifestDocumentSchema = z.strictObject({
    */
   columns: z.array(Text).min(1).optional(),
   role: z.enum(DOCUMENT_ROLES),
+  reserve_stratum: z.enum(["raster", "vector"]).optional(),
   duplicate_of: DocumentIdSchema.nullable(),
   notes: NullableText,
 }).superRefine((document, ctx) => {
@@ -142,6 +143,10 @@ export const ManifestDocumentSchema = z.strictObject({
   }
   if (document.raw_status === "failed" && document.notes === null) {
     addIssue(ctx, ["notes"], "a failed download says what failed in notes");
+  }
+  if (document.reserve_stratum && (document.role !== "reserve" || document.file_type !== "pdf" || document.raw_status !== "binary" ||
+    document.vector !== (document.reserve_stratum === "vector"))) {
+    addIssue(ctx, ["reserve_stratum"], "the stratum describes a verified reserve PDF and matches its vector classification");
   }
   if (document.role === "reserve" && document.kind !== "plan" && document.kind !== "schema") {
     addIssue(ctx, ["role"], "only a plan or a schema is held in reserve");
@@ -172,6 +177,7 @@ export const ManifestDocumentSchema = z.strictObject({
 
 export const ManifestSchema = z.strictObject({
   schema_version: z.literal(1),
+  reserve_version: z.literal(2).optional(),
   notes: NullableText.optional(),
   documents: z.array(ManifestDocumentSchema),
 });

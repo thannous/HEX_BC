@@ -64,14 +64,17 @@ const familyOf = (pin: JudgedPin) => pin.organ !== null && KNOWN_FAMILIES.has(pi
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 async function measurePage(fixture: Awaited<ReturnType<typeof fictionalSheets>>[number], methods: Method[]) {
   const extraction = await extractVectorPage(fixture.bytes, fixture.page);
+  const symbolExtraction = fixture.support === "vector"
+    ? await extractVectorPage(fixture.bytes, fixture.page, { includeFilledSymbols: true })
+    : extraction;
   const { width, height, page } = extraction;
   if (width !== fixture.size.width || height !== fixture.size.height || page !== fixture.page) {
     throw new Error("Fictional page metadata and extracted page differ");
   }
   const generation = sha256(fixture.bytes);
   const frame = { width, height, sheet: fixture.id, page, generation };
-  const input = { id: fixture.id, generation, extraction };
-  const index = indexSymbolPage(extraction);
+  const input = { id: fixture.id, generation, extraction, symbolExtraction };
+  const index = indexSymbolPage(symbolExtraction);
   const examples = fixture.examples.map((example) => ({ organ: example.organ, paths: index.inside(example.box) }));
   const vector = fixture.support === "vector" ? readDeterministic({ ...input, examples }) : null;
   const pinsByMethod = { ...vector, "pipe-unseeded": vector ? readDeterministic({ ...input, examples: [] }).pipe : [] };

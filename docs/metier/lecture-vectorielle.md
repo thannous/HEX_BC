@@ -865,3 +865,42 @@ y compris des zones vides. L'exactitude d'un poste entier exige la vérification
 de toute sa portée. Les totaux de référence seuls ne permettent pas de
 mesurer la précision ou le rappel des repères. L'accord de deux lecteurs
 ne remplace pas une vérification indépendante.
+
+## Compter à partir d'une légende vectorielle
+
+`npm run takeoff:count-symbols -- --pdf plan.pdf --examples legende.json`
+lit une page avec les petites formes remplies et les traits existants. Le
+fichier de légende indique `page` (numéro à partir de 1), puis `legend_boxes`
+(code d'organe et rectangle `[x0, y0, x1, y1]` en points, depuis le coin
+supérieur gauche). `legend_regions` peut exclure d'autres panneaux. Les
+exemplaires de légende sont exclus des quantités. Deux familles compatibles
+avec un même symbole sont signalées comme ambiguës pour validation. Le motif
+`interacting_fill_contours` indique que des contours d’une même opération de
+remplissage se recouvrent ou partagent un côté et que la silhouette d’origine
+ne peut pas être confirmée. Pour un contour qui se croise, la règle de
+remplissage fait partie de la forme comparée.
+
+La méthode s'essaie sur la vanne d'arrêt, le compteur, le circulateur, le
+siphon de sol, le tampon de visite et le regard de visite. Elle conserve
+les propositions sous forme de coordonnées et de comptages à vérifier. Les
+longueurs continuent à être mesurées à partir des tracés. Le compteur
+vectoriel s’abstient sur les pages raster.
+
+Pour comparer les quantités au métré de référence, passer
+`--symbol-examples <json>` au banc `--pipeline vector`. Le fichier contient
+un objet qui associe l’identifiant d’un plan du manifeste à la liste de ses
+exemples par page. Les comptages alimentent les lignes en unité du rapport
+et la comparaison par tranche. Ni le code ni le rapport ne retiennent une
+proposition ambiguë comme quantité, et aucune ligne n’est présélectionnée
+dans le chiffrage. Le rapport enregistre l’empreinte des exemples.
+Si la lecture des symboles échoue, les familles demandées sur la page sont
+hors score là où cette page peut contribuer. Les longueurs et les autres
+familles restent évaluées.
+
+Le banc accepte un manifeste portant `reserve_version: 2` si les PDF de
+réserve déclarent `reserve_stratum` et comprennent au moins cinq plans
+`raster` et un plan `vector`. Le contrôle vérifie les pages avec le même
+classement que le banc, refuse les copies et exige une longueur de référence
+exploitable sur chaque plan réservé. Les empreintes des fichiers et leurs métrés
+au trait sont fixés avant l'exécution. Les résultats d'un jeu synthétique
+caractérisent les cas qu'il contient.

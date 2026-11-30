@@ -15,6 +15,7 @@ export type Seed = { organ: OrganCode; paths: number[] };
 export type Sheet = {
   id: string;
   extraction: VectorPageExtraction;
+  symbolExtraction?: VectorPageExtraction;
   generation: string;
   examples: Seed[];
 };

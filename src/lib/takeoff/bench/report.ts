@@ -35,6 +35,7 @@ import {
   type KeyScore,
   type ScopeCounts,
   type ScopeScore,
+  type ScoreReadings,
   type ScoreScope,
 } from "@/lib/takeoff/bench/score";
 import { TAKEOFF_C_TIMEOUT_MS_DEFAULT } from "@/lib/takeoff/constants";
@@ -367,7 +368,7 @@ function confidenceSummary(scopes: readonly ScopeScore[]): ConfidenceSummary {
  * documents of its lot) or, without them, from its lines' designations (level C answers).
  */
 function passRules(read: readonly DocumentRun[], scopes: readonly ScoreScope[], items: ReadonlyMap<string, readonly TakeoffItem[]>,
-  readings: { failures: Map<string, Array<{ start_page: number; end_page: number; status: string }>>; chunks: Map<string, number[][]> },
+  readings: ScoreReadings,
   threshold: number) {
   const before = new Map<string, GuardTier[]>();
   const after = new Map<string, GuardTier[]>();
@@ -470,6 +471,7 @@ export function buildBenchReport(input: {
       vector: input.vectorRules ?? {},
       ...common,
       read_failures: "a scope whose document lost a page (timeout, too large, invalid output) is not scored",
+      symbol_read_failures: "an optional symbol read failure leaves the requested organ families out of score where the failed page can contribute",
       latency: "nearest-rank p50 / p95 of page duration (extraction in its process, then reading); a timeout counts max(duration, 15 s)",
     } : {
       prompt: { level: "C", version: promptVersion, schema_version: "v1", schema: "TakeoffExchangeSchema" },
@@ -492,8 +494,9 @@ export function buildBenchReport(input: {
         const failures = new Map(read.map((document) => [document.id, document.calls.filter((entry) => entry.status !== "ok")
           .map((entry) => ({ start_page: entry.start_page, end_page: entry.end_page, status: entry.status }))]));
         const chunks = new Map(read.map((document) => [document.id, document.item_chunks]));
+        const symbolFailures = new Map(read.map((document) => [document.id, document.symbol_read_failures ?? []]));
         // Scored with each line's tier after the rules; the same scopes before them give the « before » counts only.
-        const { after: scores, rules } = passRules(read, input.scopes, items, { failures, chunks }, input.threshold ?? DEFAULT_LOW_CONFIDENCE_THRESHOLD);
+        const { after: scores, rules } = passRules(read, input.scopes, items, { failures, symbolFailures, chunks }, input.threshold ?? DEFAULT_LOW_CONFIDENCE_THRESHOLD);
         const byRole = (role: "truth" | "reserve") => summarizeGroup(
           pass.documents.filter((document) => document.role === role), scores.filter((scope) => scope.role === role), floorMs);
         return {
@@ -537,6 +540,7 @@ const STATUS_LABELS: Record<KeyScore["status"], string> = {
 };
 const OUT_OF_SCORE_LABELS: Record<NonNullable<KeyScore["reason"]>, string> = {
   not_observable: "non observable", partly_observable: "partiellement observable", ambiguous: "ambiguë", unit: "unité",
+  symbol_unread: "lecture des symboles indisponible",
 };
 
 function cell(value: string | number | null) {
@@ -738,6 +742,9 @@ export function renderBenchReportMarkdown(report: BenchReport) {
       const unread = pass.scopes.filter((scope) => scope.status === "read_failed").flatMap((scope) => scope.unread_pages)
         .map((entry) => `${entry.document} pages ${entry.start_page}-${entry.end_page} (${entry.status})`);
       if (unread.length > 0) lines.push(`Non notés (lecture en échec, leurs clés ne sont pas imputées au modèle) : ${unread.join(", ")}`, "");
+      const unavailableSymbols = pass.scopes.flatMap((scope) => scope.symbol_read_failures ?? [])
+        .map((entry) => `${entry.document} page ${entry.page} (${entry.organs.join(", ")} ; ${entry.status})`);
+      if (unavailableSymbols.length > 0) lines.push(`Familles de symboles non évaluées : ${unavailableSymbols.join(" ; ")}`, "");
     }
     if (couple.passes.length === 0) lines.push(`## ${couple.model} / ${couple.reasoning_effort ?? "auto"} : aucune passe`, "");
   }
