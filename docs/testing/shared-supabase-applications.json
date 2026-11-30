@@ -1186,7 +1186,7 @@
     },
     {
       "date": "2026-11-30",
-      "title": "Active-company scope for price and catalogue lists (TI-620) · 30 November 2026",
+      "title": "Active-company scope for price and catalogue lists (#620, TI-711) · 30 November 2026",
       "migrations": [
         "20261130111522_price_catalogue_lists_active_company"
       ],
