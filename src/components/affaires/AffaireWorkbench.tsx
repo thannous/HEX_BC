@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { Fragment, useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Calculator, Check, FileText, Folder, House, Info, Plus, Ruler, Send, ShoppingCart, TriangleAlert } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
@@ -53,18 +53,20 @@ export function AffaireWorkbench({ active, onSelect, criticalCount, takeoffHref,
     <div className="affaire-workbench-layout">
       <nav className="affaire-workbench-nav" aria-label="Navigation de l'affaire">
         {sections.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-current={active === id ? "page" : undefined} onClick={() => onSelect(id)}>
-            <Icon size={20} aria-hidden="true" />
-            <span>{label}</span>
-            {id === "register" && criticalCount > 0 ? <span className="affaire-workbench-count" aria-label={`${criticalCount} points critiques`}>{criticalCount}</span> : null}
-          </button>
+          <Fragment key={id}>
+            {id === "estimate" && takeoffHref ? (
+              <NavigationLink href={takeoffHref} className="affaire-workbench-nav-link">
+                <Ruler size={20} aria-hidden="true" />
+                <span>Métrés</span>
+              </NavigationLink>
+            ) : null}
+            <button type="button" aria-current={active === id ? "page" : undefined} onClick={() => onSelect(id)}>
+              <Icon size={20} aria-hidden="true" />
+              <span>{label}</span>
+              {id === "register" && criticalCount > 0 ? <span className="affaire-workbench-count" aria-label={`${criticalCount} points critiques`}>{criticalCount}</span> : null}
+            </button>
+          </Fragment>
         ))}
-        {takeoffHref && (
-          <NavigationLink href={takeoffHref} className="affaire-workbench-nav-link">
-            <Ruler size={20} aria-hidden="true" />
-            <span>Ouvrir les métrés</span>
-          </NavigationLink>
-        )}
         {purchasingHref ? (
           <>
             <span className="affaire-workbench-nav-divider" aria-hidden="true" />

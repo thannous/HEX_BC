@@ -887,11 +887,15 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
-    await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
-      .getByRole("button", { name: "Chiffrage", exact: true }).click();
+    const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
+    await navigation.getByRole("button", { name: "Chiffrage", exact: true }).click();
     const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
     await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
+
+    // A project that already has an estimate still links to its takeoff page from the navigation.
+    await navigation.getByRole("link", { name: "Métrés", exact: true }).click();
+    await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}/takeoff`);
     const copy = await page.request.post(`/api/estimates/${versionId}/duplicate`, { failOnStatusCode: false });
     expect(copy.status()).toBe(201);
     const bookmark = `/dashboard/estimates/${versionId}/takeoff/new?plan_set_id=${planSetId}`;

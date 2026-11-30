@@ -146,7 +146,8 @@ describe("Aperçu des postes à mesurer", () => {
     const { app, screen, army } = ui;
     const { client, projectId } = await bareAffaire(`${army.runPrefix}-POSTE-gabarit`);
     await app.open(`/dashboard/affaires/${projectId}`);
-    await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
+    await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
+      .getByRole("link", "Métrés", { exact: true }).click();
     const table = screen.getByRole("table", "Postes à mesurer", { exact: true });
 
     await expect(screen.getByText("Gabarit indicatif de plomberie · 23 postes, non enregistrée", { exact: true })).toBeVisible();
