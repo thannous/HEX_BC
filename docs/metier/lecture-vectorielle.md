@@ -892,6 +892,9 @@ exemples par page. Les comptages alimentent les lignes en unité du rapport
 et la comparaison par tranche. Ni le code ni le rapport ne retiennent une
 proposition ambiguë comme quantité, et aucune ligne n’est présélectionnée
 dans le chiffrage. Le rapport enregistre l’empreinte des exemples.
+Si la lecture des symboles échoue, les familles demandées sur la page sont
+hors score là où cette page peut contribuer. Les longueurs et les autres
+familles restent évaluées.
 
 Le banc accepte un manifeste portant `reserve_version: 2` si les PDF de
 réserve déclarent `reserve_stratum` et comprennent au moins cinq plans

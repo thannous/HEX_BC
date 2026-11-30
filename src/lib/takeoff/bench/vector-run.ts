@@ -436,6 +436,10 @@ export async function runVectorBench(input: {
             } catch (error) {
               if (!(error instanceof VectorExtractionError)) throw error;
               symbolError = describeError(error);
+              const organs = ORGAN_CODES.filter((organ) => examples.legend_boxes[organ] !== undefined);
+              if (organs.length) (run.symbol_read_failures ??= []).push({
+                page, organs, status: error.reason === "timeout" ? "timeout" : "provider_failed",
+              });
             }
           }
           const extracted = clock();

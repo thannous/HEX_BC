@@ -310,9 +310,10 @@ async function main() {
           if (strokeOperation) counts.strokePaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
           const visibleStroke = strokeOperation && state.strokeAlpha > 0;
-          // The symbol index passes over near-white strokes, so use their visible fill instead.
+          const lightStroke = input.includeFilledSymbols && visibleStroke && !state.pattern && nearWhite(state.color);
+          // Symbol matching uses filled interiors for both f and B. A light interior with a dark border is still an outline.
           const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
-            && (!visibleStroke || (!state.pattern && nearWhite(state.color)));
+            && (!nearWhite(state.fillColor) || !visibleStroke || lightStroke);
           const stroked = visibleStroke && !filled;
           const buffer = args[1] && args[1][0];
           if (!buffer || (!stroked && !filled && !clipping)) break;
@@ -397,7 +398,7 @@ async function main() {
             });
             if (filled) {
               const det = m[0] * m[3] - m[1] * m[2];
-              const canCover = visibleStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
+              const canCover = lightStroke && state.strokeAlpha === 1 && state.dash === null && det !== 0;
               const strokeCoversFill = (sub) => {
                 if (!canCover || !sub.strokeClosed || sub.coords.length !== 10) return false;
                 // The stroke width is in the path's own coordinates. Check closed rectangles there,

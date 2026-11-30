@@ -168,6 +168,33 @@ describe("takeoff bench vector pipeline", () => {
       .toMatchObject([{ designation: "EF cuivre DN 22", quantity: 25.4, source_page: 1 }]);
   });
 
+  it("leaves timed-out symbol families unscored and keeps measured lengths in the same scope", async () => {
+    const id = "a-plan-01";
+    const result = await runVectorBench({
+      documents: [benchDocument(id, 1)], repeat: 1,
+      groups: groupsOf(id, { groups: [{ page: 1, group: RED_ID, class: "EF" }], calibrations: [{ page: 1, denominator: 100, source: "Fictional" }] }),
+      symbolExamples: new Map([[id, [{ page: 1, legend_boxes: { regard: [10, 10, 20, 20] } }]]]),
+      extract: async (_bytes, _page, options) => {
+        if (options?.includeFilledSymbols) throw new VectorExtractionError("timeout", "Fictional symbol deadline.");
+        return plan(1, 1);
+      },
+    });
+    const organLine = { kind: "count", network: null, material: null, dn: null, unit: "u", quantity: 1 };
+    const scopes = buildScoreScopes([
+      truthOf(id, [{ quantity: 25.4 }, { ...organLine, organ: "regard" }, { ...organLine, organ: "vanne" }]),
+    ], [manifestDocument(id, 1)]);
+    const report = buildBenchReport({ metadata, run: result.run, scopes, noise: null, pipeline: "vector" });
+    const [scope] = report.couples[0].passes[0].scopes;
+    expect(scope.status).toBe("scored");
+    expect(scope.keys).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: expect.objectContaining({ kind: "network" }), status: "ok", actual: 25.4 }),
+      expect.objectContaining({ key: expect.objectContaining({ organ: "regard" }), status: "out_of_score", reason: "symbol_unread" }),
+      expect.objectContaining({ key: expect.objectContaining({ organ: "vanne" }), status: "missed" }),
+    ]));
+    expect(scope.counts).toMatchObject({ keys_scored: 2, keys_missed: 1, keys_out_of_score: 1 });
+    expect(renderBenchReportMarkdown(report)).toContain("lecture des symboles indisponible");
+  });
+
   it("counts a page whose extraction times out as a timeout call, its scope read_failed, at the 15 s floor", async () => {
     let now = 0;
     let extracting = "";

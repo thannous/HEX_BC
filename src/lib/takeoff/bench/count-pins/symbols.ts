@@ -123,6 +123,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       y0 = points[2 * ref + 1];
     const shapes = [anchor, ...seed.filter((i) => i !== anchor)].map((id) => ({
       closed: paths[id].closed,
+      filled: page.groups[paths[id].group].fill === true,
       negative: negative[paths[id].group],
       n: vertices[id],
       cx: centers[2 * id] - x0,
@@ -165,7 +166,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
     function fits(k: number, id: number, t: Pose) {
       const s = shapes[k];
-      if (s.closed !== paths[id].closed || s.negative !== negative[paths[id].group]) return false;
+      const { group, closed } = paths[id];
+      if (s.closed !== closed || s.filled !== (page.groups[group].fill === true) || s.negative !== negative[group]) return false;
       for (let j = 0; j < (s.closed ? s.n : 1); j++) {
         if (aligned(k, id, t, j, 1) || aligned(k, id, t, s.n - 1 - j, -1)) return true;
       }
@@ -204,7 +206,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
         ? [anchorId, ...assigned.keys()].sort((a, b) => a - b) : null;
     }
     paths.forEach((p, id) => {
-      if (vertices[id] !== first.n || p.closed !== first.closed || first.negative !== negative[p.group]) return;
+      if (vertices[id] !== first.n || p.closed !== first.closed
+        || first.filled !== (page.groups[p.group].fill === true) || first.negative !== negative[p.group]) return;
       for (let j = 0; j < (first.closed ? first.n : 1); j++)
         for (const step of [1, -1]) {
           const start = step === 1 ? j : first.n - 1 - j;

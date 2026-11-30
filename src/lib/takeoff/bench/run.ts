@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { OrganCode } from "@/lib/takeoff/bench/keys";
 import type { ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
@@ -85,6 +86,8 @@ export type ChunkCall = {
   error: CallError | null;
 };
 
+export type SymbolReadFailure = { page: number; organs: OrganCode[]; status: "timeout" | "provider_failed" };
+
 export type DocumentRun = {
   id: string;
   lot: string;
@@ -96,6 +99,7 @@ export type DocumentRun = {
   complete: boolean;
   calls: ChunkCall[];
   failed_chunks: number;
+  symbol_read_failures?: SymbolReadFailure[];
   items: TakeoffItem[];
   /** The chunks (1-based) that read each item, in the order of `items`. */
   item_chunks: number[][];
