@@ -1216,6 +1216,21 @@
         "All nine new unique indexes on (id, tenant_id) are valid and ready. material_request_order_summary matches the reviewed body and retains its identity arguments, security definer mode, empty search_path, owner and grants.",
         "The same 167 security advisor findings appeared before and after, with 42 rls_enabled_no_policy, 124 authenticated_security_definer_function_executable and 1 auth_leaked_password_protection. Finding details matched after excluding observation timestamps."
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Company-scoped references to purchase orders and lines (#620) · 30 November 2026",
+      "migrations": [
+        "20261130171723_purchase_order_related_company_foreign_keys"
+      ],
+      "checks": [
+        "The SQL on origin/main matched the independently reviewed migration merged as 2c666851d67fc1f5087c74e2fdbd688feff1e240 in PR https://github.com/thannous/HEX_BC/pull/761.",
+        "The read-only preflight found zero cross-company references for the two product price sources, attached quotes, sends and material allocations. It verified the 477-entry history and the SQL hash of its latest migration for #752.",
+        "Supabase recorded remote version 20261130175729 after one application of the exact SQL. The stored statement is 3858 bytes with SHA-256 a6d8d9072b1e122183c08fc762f1900f210d055ee708ef78da9bc9a75e18a67a, matching the file and manifest.",
+        "History grew from 477 to 478 entries. The preceding 477 retain SHA-256 4481f66b471ee389d12c52fc9271f1faf44314d39d4b6e91c7684a6c9603c5c3.",
+        "All five keys are validated and retain their original names and delete actions. The three order child references cascade on delete. The two product provenance references set only the source field to null. The unique order-item index on (id, tenant_id) is valid and ready.",
+        "The row counts matched before and after across products, orders, order items, attached quotes, sends and material allocations. Supabase reported ACTIVE_HEALTHY after application. The same 167 security advisor findings were present before and after, with matching details after excluding observation timestamps."
+      ]
     }
   ]
 }
