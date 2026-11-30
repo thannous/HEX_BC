@@ -425,6 +425,6 @@
     "20261130122750_purchase_order_company_foreign_keys.sql": "aac25fd7539f572206905a0d85cabc0cdbc2456b1a6bfc11af8095ed9ba6d242",
     "20261130171723_purchase_order_related_company_foreign_keys.sql": "a6d8d9072b1e122183c08fc762f1900f210d055ee708ef78da9bc9a75e18a67a",
     "20261130174811_atomic_product_price_template.sql": "2962518a6afa5792f189519255018998c97db5754d43fda25984702d103bc654",
-    "20261130180839_enforce_draft_offer_classification.sql": "053d42117082b0c3429611aae33a21641a7a0468c58a94eaca75dfc4347b80ff"
+    "20261130180839_enforce_draft_offer_classification.sql": "1276858b50c57e50146e064e625bbe84648841470e4631b135aafdb4cff4e71b"
   }
 }

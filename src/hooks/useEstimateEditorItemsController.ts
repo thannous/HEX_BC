@@ -148,11 +148,12 @@ export function useEstimateEditorItemsController({
   });
   const buildItemInsertPayload = v3Writer?.buildInsertPayload ?? buildEstimateItemInsertPayload;
   // v1/v2 : suppression directe (inchangée) ; v3 : un lot `delete`, recalculé et vérifié (D12).
-  const deleteItemRecord = useCallback(async (versionId: string, itemId: string, creationKeys?: ReadonlyMap<string, string>) => {
+  const deleteItemRecord = useCallback(async (versionId: string, itemId: string, creationKeys?: ReadonlyMap<string, string>,
+    restoredSubtree?: readonly EstimateItem[]) => {
     if (!v3Writer) return deleteEstimateItem(versionId, itemId);
     const updatedAt = getVersionSnapshot()?.updated_at ?? "";
     const versionToken = creationKeys?.size
-      ? await v3Writer.deleteItems(versionId, updatedAt, [itemId], creationKeys, true)
+      ? await v3Writer.deleteItems(versionId, updatedAt, [itemId], creationKeys, restoredSubtree)
       : await v3Writer.deleteItems(versionId, updatedAt, [itemId]);
     return { versionToken };
   }, [getVersionSnapshot, v3Writer]);
@@ -922,6 +923,7 @@ export function useEstimateEditorItemsController({
                 versionSnapshot.id,
                 currentDeletedRootId,
                 restorationKeys,
+                redoSnapshot.filter((item) => redoIdsToRemove.has(item.id)),
               );
               if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
               if (getVersionSnapshot()?.id !== targetVersionId) return;

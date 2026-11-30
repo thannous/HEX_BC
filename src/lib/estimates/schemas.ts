@@ -672,8 +672,8 @@ export const batchDeleteEstimateOperationSchema = z.object({
   op: z.literal("delete"),
   id: uuidSchema,
   undo_creation_operation_key: uuidSchema.optional(),
-  undo_creation_proofs: z.record(uuidSchema, uuidSchema)
-    .refine((proofs) => Object.keys(proofs).length <= 1000, "Too many creation receipts").optional(),
+  // The byte limit of the batch bounds this map. One section can contain more than 1,000 restored lines.
+  undo_creation_proofs: z.record(uuidSchema, uuidSchema).optional(),
 });
 
 export const batchReorderEstimateOperationSchema = z.object({

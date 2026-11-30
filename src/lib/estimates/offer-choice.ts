@@ -6,6 +6,7 @@ import {
   PROVISIONAL_QUANTITY_TEXT,
   provisionalTextError,
 } from "@/lib/estimates/provisional-quantity";
+import { requiresStatusReason } from "@/lib/estimates/status-reason";
 import { noteLength, noteText } from "@/lib/takeoff/rules/acceptance-note";
 import { ESTIMATE_LINE_PRICING_STATUSES, type EstimateLinePricingStatus } from "@/lib/units/normalize";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
@@ -327,6 +328,24 @@ export function hasOfferLineLabourInput(item: { h_mo?: number | null; h_mo_ateli
   h_mo_chantier?: number | null; h_mo_per_unit?: number | null; h_mo_atelier_per_unit?: number | null; h_mo_chantier_per_unit?: number | null }) {
   return [item.h_mo, item.h_mo_atelier, item.h_mo_chantier, item.h_mo_per_unit, item.h_mo_atelier_per_unit,
     item.h_mo_chantier_per_unit].some((value) => Number(value ?? 0) > 0);
+}
+
+export type OfferLineForDeletion = OfferChoiceLine & Parameters<typeof hasOfferLineLabourInput>[0] & {
+  was_not_priced?: boolean | null;
+  status_reason?: unknown;
+  unit_price_ht_cents?: number | null;
+};
+
+/** A restored row needs its creation receipt only when the offer classification guard applies. */
+export function requiresOfferLineDeletionProof(line: OfferLineForDeletion): boolean {
+  if (line.item_type !== "line") return false;
+  if (line.pricing_status === "not_priced") return !readOfferReserve(line);
+  if (requiresStatusReason(line)) return true;
+  if (line.was_not_priced && line.pricing_status === "priced" &&
+      (line.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(line)) return true;
+  if (line.offer_choice == null) return false;
+  const choice = readEstimateOfferChoice(line.offer_choice);
+  return !choice || ESTIMATE_OFFER_CHOICE_LINE_STATUS[choice.kind] !== line.pricing_status;
 }
 
 export const OFFER_LINE_DELETE_BLOCKED_MESSAGE = "Classez la ligne non chiffrée avant de la supprimer. Un changement de statut peut demander un motif.";

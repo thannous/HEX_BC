@@ -719,9 +719,13 @@ begin
   ));
   perform set_config('role', 'none', true);
   perform set_config('request.jwt.claim.sub', '', true);
-  if can_undo is distinct from (p_change in ('none', 'proof')) then return 'preview mismatch'; end if;
+  if can_undo is distinct from (p_change in ('none', 'proof', 'large_proof')) then return 'preview mismatch'; end if;
   undo_result := pg_temp.oc_batch(jsonb_build_array(jsonb_build_object('op','delete','id',pasted_id) ||
-    case when p_change = 'proof' then jsonb_build_object('undo_creation_proofs',jsonb_build_object(pasted_id::text,created_key))
+    case p_change
+      when 'proof' then jsonb_build_object('undo_creation_proofs',jsonb_build_object(pasted_id::text,created_key))
+      when 'large_proof' then jsonb_build_object('undo_creation_proofs',jsonb_build_object(pasted_id::text,created_key) || (
+        select jsonb_object_agg(md5('unrelated-line-' || n)::uuid::text,created_key) from generate_series(1,1000) n
+      ))
       else jsonb_build_object('undo_creation_operation_key',created_key) end));
   return case when exists(select 1 from public.estimate_items item where item.id=pasted_id)
     then coalesce(undo_result #>> '{results,0,code}', undo_result::text) else 'removed' end;
@@ -732,6 +736,8 @@ select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''none'')'), 
   'undo of an unchanged pasted line removes it using its creation receipt');
 select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''proof'')'), 'ok:removed',
   'redo can delete an intact restored line with a proof specific to that line');
+select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''large_proof'')'), 'ok:removed',
+  'an atomic delete accepts over 1,000 proof entries within the batch size limit');
 select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''title'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',
   'a creation receipt cannot delete a pasted line whose inputs changed');
 select is(pg_temp.oc_probe('{}', 'select pg_temp.oc_paste_and_undo(''source'')'), 'ok:ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION',

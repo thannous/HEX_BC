@@ -137,7 +137,7 @@ begin
     end if;
     if name = 'delete' and op ? 'undo_creation_proofs' then
       if jsonb_typeof(op->'undo_creation_proofs') is distinct from 'object' then perform private.estimate_batch_error('INVALID_INPUT'); end if;
-      if (select count(*) from jsonb_each(op->'undo_creation_proofs')) > 1000 then perform private.estimate_batch_error('INVALID_INPUT'); end if;
+      -- The canonicalizer already bounds operations::text to 1 MiB, including these receipts.
       op := jsonb_set(op, '{undo_creation_proofs}', coalesce((
         select jsonb_object_agg(proof.item_id::uuid::text, (proof.creation_key #>> '{}')::uuid)
         from jsonb_each(op->'undo_creation_proofs') proof(item_id, creation_key)

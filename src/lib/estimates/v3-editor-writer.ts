@@ -13,6 +13,7 @@ import {
   batchEstimateOperations,
   type EstimateBatchOperation,
 } from "@/lib/estimates/batch-operations-client";
+import { requiresOfferLineDeletionProof, type OfferLineForDeletion } from "@/lib/estimates/offer-choice";
 import type { EstimateVersionToken } from "@/lib/estimates/client-version";
 import type { EstimateItem, EstimateItemInsertPayload, EstimateItemUpdatePayload } from "@/lib/estimates/editor-items";
 import {
@@ -40,12 +41,21 @@ export async function commitEstimateV3Operations(
     : result.versionToken;
 }
 
+type RestoredEstimateItem = OfferLineForDeletion & { id: string };
+
 /** Suppression de lignes ou de sections (une section emporte ses enfants) en un seul lot, atomique. */
 export function deleteEstimateV3Items(versionId: string, updatedAt: string, itemIds: readonly string[],
-  creationKeys?: ReadonlyMap<string, string>, includeDescendantProofs = false) {
-  const proofs = includeDescendantProofs && creationKeys ? Object.fromEntries(creationKeys) : undefined;
+  creationKeys?: ReadonlyMap<string, string>, restoredSubtree?: readonly RestoredEstimateItem[]) {
+  const proofs = new Map<string, string>();
+  if (restoredSubtree && creationKeys) {
+    for (const item of restoredSubtree) {
+      const key = creationKeys.get(item.id);
+      if (key && requiresOfferLineDeletionProof(item)) proofs.set(item.id, key);
+    }
+  }
   return commitEstimateV3Operations(versionId, updatedAt, itemIds.map((id) => ({ op: "delete" as const, id,
-    ...(proofs ? { undo_creation_proofs: proofs } : creationKeys?.has(id) ? { undo_creation_operation_key: creationKeys.get(id) } : {}),
+    ...(proofs.size ? { undo_creation_proofs: Object.fromEntries(proofs) }
+      : !restoredSubtree && creationKeys?.has(id) ? { undo_creation_operation_key: creationKeys.get(id) } : {}),
   })),
     itemIds.length > 1 ? "Impossible de supprimer les lignes sélectionnées." : "Impossible de supprimer la ligne.");
 }
@@ -99,7 +109,7 @@ export function recomputeEstimateV3AfterLaborRate(
 
 /** Écritures déléguées par les contrôleurs de l'éditeur quand la version est au moteur 3. */
 export type EstimateV3EditorWriter = {
-  deleteItems: (versionId: string, updatedAt: string, itemIds: readonly string[], creationKeys?: ReadonlyMap<string, string>, includeDescendantProofs?: boolean) => Promise<EstimateVersionToken>;
+  deleteItems: (versionId: string, updatedAt: string, itemIds: readonly string[], creationKeys?: ReadonlyMap<string, string>, restoredSubtree?: readonly RestoredEstimateItem[]) => Promise<EstimateVersionToken>;
   updateItems: (
     versionId: string,
     updatedAt: string,
