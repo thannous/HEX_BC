@@ -68,7 +68,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     server = spawn(process.execPath, ["scripts/dev-chatgpt-local.mjs", "--port", String(address.port), "--webpack"], {
       cwd: process.cwd(), env: { ...process.env, CI: "", VERCEL: "", NODE_ENV: "development", E2E_ARMY_SERVER_MODE: "development", ...workspace.environment,
         MERGEONE_OPENAI_DECISIONS: "0", OPENAI_DECISIONS_API_KEY: "", NEXT_TELEMETRY_DISABLED: "1",
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(path.resolve("e2e/army/local/profile-provider-fixture.mjs")).href}`,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${workspace.memoryImport} --import=${pathToFileURL(path.resolve("e2e/army/local/profile-provider-fixture.mjs")).href}`,
         ARMY_PROFILE_PROVIDER_CONTROL: control, ARMY_PROFILE_PROVIDER_LOG: transportPath },
       stdio: ["ignore", "pipe", "pipe"],
     });

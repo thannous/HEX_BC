@@ -40,13 +40,24 @@ const nextConfig: NextConfig = {
   // INTWORD01 (TI-724). Next's own memory cache of development compiles stays, and the resolvers, whose cache webpack
   // derives from `cache`, keep theirs in it. Only a restart of this server, which the pack would have spared, now
   // compiles its routes again.
+  // Nor does that server carry Next's eval-source-map: each module of every chunk then holds its whole source map,
+  // inline in base64, so its server chunks reach 10 to 85 MB. The server kept their text twice over, as the source of
+  // the scripts it loaded and in webpack's cached sources, and reached 6 to 7 GiB in every critical shard, two such
+  // servers 9.2 GiB at once on shard 3/7 before the kernel killed both (issue #742). Without it, the same compiles
+  // held 2.4 GB instead of 4.7 GB in V8 on a workstation. No journey reads a source map; only stack traces of this
+  // server's errors lose their original lines.
   ...(armyDevServer ? {
     onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000 },
-    webpack: (config: { cache?: unknown; resolve?: object; resolveLoader?: object }, { dev }: { dev: boolean }) => {
+    webpack: (config: { cache?: unknown; resolve?: object; resolveLoader?: object; plugins?: object[] }, { dev }: { dev: boolean }) => {
       if (!dev) return config;
       config.cache = false;
       config.resolve = { ...config.resolve, cache: true };
       config.resolveLoader = { ...config.resolveLoader, cache: true };
+      const plugins = config.plugins ?? [];
+      config.plugins = plugins.filter(plugin => plugin?.constructor.name !== "EvalSourceMapDevToolPlugin");
+      if (config.plugins.length === plugins.length) {
+        throw new Error("Next's eval-source-map plugin was not found: check the journey development server's memory (issue #742).");
+      }
       return config;
     },
   } : {}),
