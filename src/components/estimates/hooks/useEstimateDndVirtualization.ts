@@ -55,6 +55,7 @@ type EstimateVirtualizationConfig = {
 const DEFAULT_VIRTUAL_MAX_HEIGHT = 640;
 const EMPTY_ITEMS: EstimateItem[] = [];
 const EMPTY_QUALITY_FLAGS: EstimateQualityFlagKey[] = [];
+const EMPTY_SORTABLE_IDS: string[] = [];
 // Module constants on purpose: `useSensor` memoises on the identity of its
 // options. Written inline they were new at every render of the table, the
 // drag-and-drop context changed with them, and every mounted row rendered again
@@ -209,6 +210,7 @@ export function useEstimateDndVirtualization({
     enabled: shouldVirtualize && hasVisibleRows,
     estimateSize: virtualization?.rowEstimate ?? ESTIMATE_EDITOR_VIRTUALIZATION_DEFAULT_ROW_ESTIMATE,
     overscan: virtualization?.overscan ?? ESTIMATE_EDITOR_VIRTUALIZATION_DEFAULT_OVERSCAN,
+    measure: "layout",
     getPinnedIndex,
   });
 
@@ -396,10 +398,13 @@ export function useEstimateDndVirtualization({
 
   // Every row of the list, not only the mounted window, as dnd-kit does for its
   // own virtualized lists: the sortable context then keeps the same value while
-  // the grid scrolls. Listing the window handed a new context to every mounted
-  // row at each scroll step, which rendered them all for one line coming in.
+  // the grid scrolls or while an existing row is edited without changing order.
+  const previousSortableIdsRef = useRef<string[]>(EMPTY_SORTABLE_IDS);
   const virtualizedSortableIds = useMemo(() => {
-    if (!canReorder || !isVirtualized) return [] as string[];
+    if (!canReorder || !isVirtualized) {
+      previousSortableIdsRef.current = EMPTY_SORTABLE_IDS;
+      return EMPTY_SORTABLE_IDS;
+    }
 
     const ids: string[] = [];
     flattenedRows.forEach((row) => {
@@ -407,6 +412,16 @@ export function useEstimateDndVirtualization({
         ids.push(row.item.id);
       }
     });
+
+    const previous = previousSortableIdsRef.current;
+    if (
+      previous.length === ids.length &&
+      previous.every((id, index) => id === ids[index])
+    ) {
+      return previous;
+    }
+
+    previousSortableIdsRef.current = ids;
     return ids;
   }, [canReorder, flattenedRows, isVirtualized]);
 

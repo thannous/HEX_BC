@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type MutableRefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 
 import {
   TRACKED_SUGGESTION_CORRECTION_FIELDS,
@@ -93,6 +93,12 @@ export function useSuggestionCorrectionTracking({
   onApplyCellPatches?: (entries: CellPatchEntries) => Promise<boolean | void>;
   onTrackSuggestionCorrections?: (corrections: SuggestionCorrectionPayload[]) => Promise<void>;
 }) {
+  const itemByIdRef = useRef(itemById);
+  itemByIdRef.current = itemById;
+  useLayoutEffect(() => {
+    itemByIdRef.current = itemById;
+  }, [itemById]);
+
   const collectSuggestionCorrections = useCallback(
     (itemId: string, patch: ItemPatch): SuggestionCorrectionPayload[] => {
       if (!isEnabled) return [];
@@ -101,7 +107,7 @@ export function useSuggestionCorrectionTracking({
       const appliedContext = appliedContextByItemIdRef.current[itemId];
       if (!appliedContext) return [];
 
-      const item = itemById.get(itemId);
+      const item = itemByIdRef.current.get(itemId);
       if (!item || item.item_type !== "line") return [];
 
       const corrections: SuggestionCorrectionPayload[] = [];
@@ -133,7 +139,7 @@ export function useSuggestionCorrectionTracking({
 
       return corrections;
     },
-    [appliedContextByItemIdRef, isEnabled, itemById, onTrackSuggestionCorrections]
+    [appliedContextByItemIdRef, isEnabled, onTrackSuggestionCorrections]
   );
 
   const sendSuggestionCorrections = useCallback(

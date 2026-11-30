@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 
 import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
@@ -7,7 +9,7 @@ import { EstimateOrderedCells } from "@/components/estimates/context/EstimateCol
 import { EstimateTypeCombobox } from "@/components/estimates/EstimateTypeCombobox";
 import { formatCurrency } from "@/lib/money";
 import { resolveLaborRoleHourlyRate } from "@/lib/estimates/editor-items";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { parseHoursPerUnit } from "@/lib/numeric-input/parsers";
 
 import {
@@ -111,7 +113,27 @@ export function LaborSplitCells({
 }: LaborSplitCellsProps) {
   const hasIncompleteSplit = qualityFlags.includes("labor_split_incomplete");
   // Lot 2, sous-lot 2.6 : sur une v3, l'atelier et le chantier se saisissent aussi par unité (D4).
-  const perUnit = useEstimateV3Grid() !== null;
+  const perUnit = useEstimateV3IsActive();
+  const atelierRoleOptions = useMemo(
+    () =>
+      laborRoles.map((role) => ({
+        id: role.id,
+        label: role.name,
+        detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "atelier"), "EUR")} / h`,
+        disabled: !role.is_active,
+      })),
+    [laborRoles]
+  );
+  const chantierRoleOptions = useMemo(
+    () =>
+      laborRoles.map((role) => ({
+        id: role.id,
+        label: role.name,
+        detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "chantier"), "EUR")} / h`,
+        disabled: !role.is_active,
+      })),
+    [laborRoles]
+  );
   const hours = (scope: "atelier" | "chantier") => perUnit
     ? { value: item[`h_mo_${scope}_per_unit`] ?? null, parseValue: parseHoursPerUnit, suffix: " par unité",
         patch: (value: number) => ({ [`h_mo_${scope}_per_unit`]: value }) }
@@ -146,7 +168,6 @@ export function LaborSplitCells({
           aria-label={`Majoration de main-d’œuvre en pourcentage pour ${item.title || "sans titre"}`}
           onFocus={hMoMajorationEditorProps.onFocus}
           onKeyDown={hMoMajorationEditorProps.onKeyDown}
-          onValueChange={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: false })}
           onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
           onBlur={hMoMajorationEditorProps.onBlur}
           placeholder="100"
@@ -177,7 +198,6 @@ export function LaborSplitCells({
           aria-label={`Heures de main-d’œuvre en atelier${atelierHours.suffix} pour ${item.title || "sans titre"}`}
           onFocus={hMoAtelierEditorProps.onFocus}
           onKeyDown={hMoAtelierEditorProps.onKeyDown}
-          onValueChange={(value) => onPatchItem(item.id, atelierHours.patch(value), { persist: false })}
           onValueCommit={(value) => onPatchItem(item.id, atelierHours.patch(value), { persist: true })}
           onBlur={hMoAtelierEditorProps.onBlur}
           placeholder="0.0"
@@ -197,7 +217,7 @@ export function LaborSplitCells({
       >
         <EstimateTypeCombobox
           value={splitFields.labor_role_atelier_id ?? null}
-          options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "atelier"), "EUR")} / h`, disabled: !role.is_active }))}
+          options={atelierRoleOptions}
           label={`Rôle de main-d’œuvre en atelier pour ${item.title || "sans titre"}`}
           emptyLabel="Aucun rôle"
           editorProps={laborRoleAtelierEditorProps}
@@ -227,7 +247,6 @@ export function LaborSplitCells({
           aria-label={`Coefficient de main-d’œuvre en atelier pour ${item.title || "sans titre"}`}
           onFocus={kMoAtelierEditorProps.onFocus}
           onKeyDown={kMoAtelierEditorProps.onKeyDown}
-          onValueChange={(value) => onPatchItem(item.id, { k_mo_atelier: value }, { persist: false })}
           onValueCommit={(value) => onPatchItem(item.id, { k_mo_atelier: value }, { persist: true })}
           onBlur={kMoAtelierEditorProps.onBlur}
           placeholder="1.00"
@@ -258,7 +277,6 @@ export function LaborSplitCells({
           aria-label={`Heures de main-d’œuvre sur chantier${chantierHours.suffix} pour ${item.title || "sans titre"}`}
           onFocus={hMoChantierEditorProps.onFocus}
           onKeyDown={hMoChantierEditorProps.onKeyDown}
-          onValueChange={(value) => onPatchItem(item.id, chantierHours.patch(value), { persist: false })}
           onValueCommit={(value) => onPatchItem(item.id, chantierHours.patch(value), { persist: true })}
           onBlur={hMoChantierEditorProps.onBlur}
           placeholder="0.0"
@@ -278,7 +296,7 @@ export function LaborSplitCells({
       >
         <EstimateTypeCombobox
           value={splitFields.labor_role_chantier_id ?? null}
-          options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(resolveLaborRoleHourlyRate(role, "chantier"), "EUR")} / h`, disabled: !role.is_active }))}
+          options={chantierRoleOptions}
           label={`Rôle de main-d’œuvre sur chantier pour ${item.title || "sans titre"}`}
           emptyLabel="Aucun rôle"
           editorProps={laborRoleChantierEditorProps}
@@ -308,7 +326,6 @@ export function LaborSplitCells({
           aria-label={`Coefficient de main-d’œuvre sur chantier pour ${item.title || "sans titre"}`}
           onFocus={kMoChantierEditorProps.onFocus}
           onKeyDown={kMoChantierEditorProps.onKeyDown}
-          onValueChange={(value) => onPatchItem(item.id, { k_mo_chantier: value }, { persist: false })}
           onValueCommit={(value) => onPatchItem(item.id, { k_mo_chantier: value }, { persist: true })}
           onBlur={kMoChantierEditorProps.onBlur}
           placeholder="1.00"

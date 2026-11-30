@@ -77,8 +77,9 @@ export function useEstimateVisibility({
   }, [reorderSourceItems]);
 
   const visibleSourceItemsByParent = useMemo(() => {
+    if (items === reorderSourceItems) return itemsByParent;
     return buildItemsByParentMap(items);
-  }, [items]);
+  }, [items, itemsByParent, reorderSourceItems]);
 
   const depthMap = useMemo(() => {
     const depth = new Map<string, number>();

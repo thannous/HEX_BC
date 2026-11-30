@@ -36,12 +36,17 @@ import {
   type SuggestionPreview,
 } from "@/components/estimates/components/EstimateSuggestionRow";
 import { EstimateEditorTableChrome } from "@/components/estimates/components/estimate-editor-table/EstimateEditorTableChrome";
-import {
-  MobileEstimateList,
-  type MobileEstimateListRow,
-} from "@/components/estimates/components/estimate-editor-table/MobileEstimateList";
+import type { MobileEstimateListRow } from "@/components/estimates/components/estimate-editor-table/MobileEstimateList";
 import { EstimateEditorCommandBar } from "@/components/estimates/components/EstimateEditorCommandBar";
-import { ConfirmModal } from "@/components/ui-legacy/ConfirmModal";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/components/feedback/toast-provider";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
@@ -49,7 +54,10 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { ESTIMATE_V3_LINE_TO_SECTION_NOTICE, ESTIMATE_V3_SECTION_TO_LINE_NOTICE, resolveEstimateArticleSheetUnit, resolveEstimateRuleUnitPatch, resolveEstimateV3ArticleAssociation, resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
-import { useEstimateV3Grid, useEstimateV3UnitDrafts } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive, useEstimateV3UnitDrafts } from "@/components/estimates/v3/V3LineCells";
+import type { EstimateTypeOption } from "@/lib/estimates/type-search";
+import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
+import type { MultiSelectItemInteraction } from "@/hooks/useMultiSelect";
 import { EstimateEditorProvider } from "@/components/estimates/context/EstimateEditorContext";
 import {
   EstimateEditorRowActionsProvider,
@@ -135,6 +143,13 @@ import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
+const MobileEstimateList = dynamic(
+  () =>
+    import(
+      "@/components/estimates/components/estimate-editor-table/MobileEstimateList"
+    ).then((module) => module.MobileEstimateList),
+  { ssr: false }
+);
 const PastePreviewDialog = dynamic(() =>
   import("@/components/estimates/PastePreviewDialog").then(
     (module) => module.PastePreviewDialog
@@ -207,6 +222,8 @@ type ItemPatch = EstimateEditorItemPatch;
 
 const DEFAULT_UNITS = ["u", "ml", "m2", "ens"];
 const EMPTY_QUALITY_FLAGS: EstimateQualityFlagKey[] = [];
+const EMPTY_OUTLIER_FLAGS: EstimateOutlierFlagKey[] = [];
+const EMPTY_MOBILE_LIST_ROWS: MobileEstimateListRow[] = [];
 const EMPTY_SECTION_DUPLICATE_TARGETS: EstimateSectionDuplicateTarget[] = [];
 const EMPTY_HIGHLIGHTED_ITEM_IDS = new Set<string>();
 
@@ -747,9 +764,13 @@ export function EstimateEditorTable({
   const { mode: uiMode, isSimplified } = useUiMode();
   const isMobileViewport = useIsMobileViewport();
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
-  const viewportVisibleColumns = resolveEstimateViewportColumns(
-    columnVisibility.visibleColumns,
-    isMobileViewport && !showFullTableOnMobile
+  const viewportVisibleColumns = useMemo(
+    () =>
+      resolveEstimateViewportColumns(
+        columnVisibility.visibleColumns,
+        isMobileViewport && !showFullTableOnMobile
+      ),
+    [columnVisibility.visibleColumns, isMobileViewport, showFullTableOnMobile]
   );
   const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({});
   const [supplyTypeDrafts, setSupplyTypeDrafts] = useState<Record<string, string>>({});
@@ -892,8 +913,7 @@ export function EstimateEditorTable({
   );
   const hasVisibleRowsForRender = getVisibleItemsForRender(null).length > 0;
   // Lot 2, sous-lot 2.6 (revue) : une ligne v3 a son unité dans unit_code (copie, association d'article).
-  const v3Grid = useEstimateV3Grid();
-  const isV3Grid = v3Grid !== null;
+  const isV3Grid = useEstimateV3IsActive();
   const kfoRefresh = useEstimateAutomaticKfo({ enabled: isV3Grid, isReadOnly, items, supplyTypes, onPatchItem });
   const dynamicGridStyle = useMemo(
     () =>
@@ -1078,6 +1098,16 @@ export function EstimateEditorTable({
     return map;
   }, [supplyTypes]);
 
+  const supplyTypeOptions = useMemo<readonly EstimateTypeOption[]>(
+    () =>
+      supplyTypes.map((type) => ({
+        id: type.id,
+        code: type.code,
+        label: type.name,
+      })),
+    [supplyTypes]
+  );
+
   const supplyTypeByLowerName = useMemo(() => {
     const map = new Map<string, SupplyType>();
     supplyTypes.forEach((supplyType) => {
@@ -1171,17 +1201,22 @@ export function EstimateEditorTable({
       onTrackSuggestionCorrections,
     });
 
+  const mergedUnitDraftsRef = useRef(mergedUnitDrafts);
+  useLayoutEffect(() => {
+    mergedUnitDraftsRef.current = mergedUnitDrafts;
+  }, [mergedUnitDrafts]);
+
   const handleUnitCommit = useCallback(
     (itemId: string) => {
       if (isReadOnly) return;
-      const value = (mergedUnitDrafts[itemId] ?? "").trim();
+      const value = (mergedUnitDraftsRef.current[itemId] ?? "").trim();
       patchItemWithSuggestionTracking(
         itemId,
         { description: value || null },
         { persist: true }
       );
     },
-    [isReadOnly, mergedUnitDrafts, patchItemWithSuggestionTracking]
+    [isReadOnly, patchItemWithSuggestionTracking]
   );
 
   const {
@@ -1228,44 +1263,74 @@ export function EstimateEditorTable({
     });
   }, [selectedLineCount]);
 
-  const requestDeleteItem = useCallback(
-    (itemId: string) => {
-      const item = items.find((candidate) => candidate.id === itemId);
-      if (!item) return;
+  const itemsRef = useRef(items);
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
-      const childrenByParentId = new Map<string, EstimateItem[]>();
-      items.forEach((candidate) => {
-        if (!candidate.parent_id) return;
-        const children = childrenByParentId.get(candidate.parent_id) ?? [];
-        children.push(candidate);
-        childrenByParentId.set(candidate.parent_id, children);
-      });
+  const itemByIdRef = useRef(itemById);
+  useLayoutEffect(() => {
+    itemByIdRef.current = itemById;
+  }, [itemById]);
 
-      let impactedCount = 0;
-      const pendingIds = [itemId];
-      const visitedIds = new Set<string>();
-      while (pendingIds.length > 0) {
-        const currentId = pendingIds.pop();
-        if (!currentId || visitedIds.has(currentId)) continue;
-        visitedIds.add(currentId);
-        impactedCount += 1;
-        (childrenByParentId.get(currentId) ?? []).forEach((child) => {
-          pendingIds.push(child.id);
-        });
-      }
+  const selectedLineIdListRef = useRef(selectedLineIdList);
+  useLayoutEffect(() => {
+    selectedLineIdListRef.current = selectedLineIdList;
+  }, [selectedLineIdList]);
 
-      const title = item.title.trim() || (item.item_type === "section" ? "Sans titre" : "Nouvelle ligne");
-      const message =
-        item.item_type === "section"
-          ? impactedCount > 1
-            ? `Supprimer la section « ${title} » et ses ${impactedCount - 1} élément${impactedCount - 1 > 1 ? "s" : ""} ?`
-            : `Supprimer la section « ${title} » ?`
-          : `Supprimer la ligne « ${title} » ?`;
+  const isItemConversionPendingRef = useRef(isItemConversionPending);
+  useLayoutEffect(() => {
+    isItemConversionPendingRef.current = isItemConversionPending;
+  }, [isItemConversionPending]);
 
-      setDeleteConfirmation({ kind: "item", itemId, message });
+  const handleLineSelectionInteractionRef = useRef(handleLineSelectionInteraction);
+  useLayoutEffect(() => {
+    handleLineSelectionInteractionRef.current = handleLineSelectionInteraction;
+  }, [handleLineSelectionInteraction]);
+
+  const stableHandleLineSelectionInteraction = useCallback(
+    (interaction: MultiSelectItemInteraction) => {
+      handleLineSelectionInteractionRef.current(interaction);
     },
-    [items]
+    []
   );
+
+  const requestDeleteItem = useCallback((itemId: string) => {
+    const currentItems = itemsRef.current;
+    const item = currentItems.find((candidate) => candidate.id === itemId);
+    if (!item) return;
+
+    const childrenByParentId = new Map<string, EstimateItem[]>();
+    currentItems.forEach((candidate) => {
+      if (!candidate.parent_id) return;
+      const children = childrenByParentId.get(candidate.parent_id) ?? [];
+      children.push(candidate);
+      childrenByParentId.set(candidate.parent_id, children);
+    });
+
+    let impactedCount = 0;
+    const pendingIds = [itemId];
+    const visitedIds = new Set<string>();
+    while (pendingIds.length > 0) {
+      const currentId = pendingIds.pop();
+      if (!currentId || visitedIds.has(currentId)) continue;
+      visitedIds.add(currentId);
+      impactedCount += 1;
+      (childrenByParentId.get(currentId) ?? []).forEach((child) => {
+        pendingIds.push(child.id);
+      });
+    }
+
+    const title = item.title.trim() || (item.item_type === "section" ? "Sans titre" : "Nouvelle ligne");
+    const message =
+      item.item_type === "section"
+        ? impactedCount > 1
+          ? `Supprimer la section « ${title} » et ses ${impactedCount - 1} élément${impactedCount - 1 > 1 ? "s" : ""} ?`
+          : `Supprimer la section « ${title} » ?`
+        : `Supprimer la ligne « ${title} » ?`;
+
+    setDeleteConfirmation({ kind: "item", itemId, message });
+  }, []);
 
   const confirmDelete = useCallback(async () => {
     if (!deleteConfirmation || isDeletePending) return;
@@ -1305,7 +1370,7 @@ export function EstimateEditorTable({
     hasSelectedLines,
     mergedUnitDrafts: clipboardUnitDrafts,
     supplyTypeById,
-    v3LaborRoles: v3Grid ? laborRoles : null,
+    v3LaborRoles: isV3Grid ? laborRoles : null,
     onPasteRows,
     cellPasteHandlerRef,
   });
@@ -1351,20 +1416,30 @@ export function EstimateEditorTable({
 
   const openArticleSheet = useCallback(
     (itemId: string, mode: "view" | "associate") => {
-      const item = itemById.get(itemId);
+      const item = itemByIdRef.current.get(itemId);
       if (!item || item.item_type !== "line") return;
       if (mode === "view" && !item.product_id) return;
       if (mode === "associate" && isReadOnly) return;
       setArticleSheet({ itemId, mode });
       closeSupplierComparisonContextMenu();
     },
-    [closeSupplierComparisonContextMenu, isReadOnly, itemById]
+    [closeSupplierComparisonContextMenu, isReadOnly]
+  );
+
+  const handleOpenArticle = useCallback(
+    (itemId: string) => openArticleSheet(itemId, "view"),
+    [openArticleSheet]
+  );
+
+  const handleAssociateArticleSheet = useCallback(
+    (itemId: string) => openArticleSheet(itemId, "associate"),
+    [openArticleSheet]
   );
 
   const handleAssociateArticle = useCallback(
     (suggestion: CataloguePriceSuggestion) => {
       if (!articleSheet || isReadOnly) return;
-      if (v3Grid) {
+      if (isV3Grid) {
         // v3 (F26-26) : offre jugée dans unit_code, description jamais écrite ; refus nommé dans la fiche.
         const v3 = resolveEstimateV3ArticleAssociation(suggestion, itemById.get(articleSheet.itemId)?.unit_code);
         if (v3.ok) { patchItemWithSuggestionTracking(articleSheet.itemId, { ...v3.patch, fo_price_origin: selectedFoPriceOrigin(suggestion) }, { persist: true }); setArticleSheet(null); }
@@ -1396,7 +1471,7 @@ export function EstimateEditorTable({
       );
       setArticleSheet(null);
     },
-    [articleSheet, isReadOnly, itemById, mergedUnitDrafts, patchItemWithSuggestionTracking, v3Grid]
+    [articleSheet, isReadOnly, isV3Grid, itemById, mergedUnitDrafts, patchItemWithSuggestionTracking]
   );
 
   const handleDetachArticle = useCallback(() => {
@@ -1475,15 +1550,17 @@ export function EstimateEditorTable({
 
   const handleConvertLineToSection = useCallback(
     async (lineId: string) => {
-      if (isReadOnly || isItemConversionPending) return;
+      if (isReadOnly || isItemConversionPendingRef.current) return;
 
-      const item = itemById.get(lineId);
+      const currentItemById = itemByIdRef.current;
+      const item = currentItemById.get(lineId);
       if (!item || item.item_type !== "line") return;
 
+      const currentSelectedIds = selectedLineIdListRef.current;
       const targetLineIds =
-        selectedLineIdList.length > 1 && selectedLineIdList.includes(lineId)
-          ? selectedLineIdList.filter((candidateId) => {
-              const candidate = itemById.get(candidateId);
+        currentSelectedIds.length > 1 && currentSelectedIds.includes(lineId)
+          ? currentSelectedIds.filter((candidateId) => {
+              const candidate = currentItemById.get(candidateId);
               return candidate?.item_type === "line";
             })
           : [lineId];
@@ -1520,11 +1597,8 @@ export function EstimateEditorTable({
       closeSupplierComparisonContextMenu,
       confirm,
       convertItemsInPlace,
-      isItemConversionPending,
       isReadOnly,
-      itemById,
       onConvertItems,
-      selectedLineIdList,
       toast,
     ]
   );
@@ -1712,7 +1786,7 @@ export function EstimateEditorTable({
       if (isReadOnly || item.item_type !== "line") return;
 
       // Sous-lot 2.6b (A15) : v3, unit_code du référentiel sans remplacer une unité choisie ; unité inconnue refusée.
-      const unitPatch = resolveEstimateRuleUnitPatch(suggestion.rule.unit, item, Boolean(v3Grid));
+      const unitPatch = resolveEstimateRuleUnitPatch(suggestion.rule.unit, item, isV3Grid);
       if (!unitPatch.ok) { toast.error({ title: "Suggestion non appliquée", description: unitPatch.message }); return; }
       const patch: ItemPatch = { ...unitPatch.patch };
       const explicitSupplyTypeId = toNonEmptyString(
@@ -1736,10 +1810,10 @@ export function EstimateEditorTable({
           }
         }
       }
-      const kfo = resolveSuggestedKfo(suggestion.rule, Boolean(v3Grid), item.k_fo_manual === false);
+      const kfo = resolveSuggestedKfo(suggestion.rule, isV3Grid, item.k_fo_manual === false);
       if (kfo !== null) {
         patch.k_fo = kfo;
-        if (v3Grid) patch.k_fo_manual = true;
+        if (isV3Grid) patch.k_fo_manual = true;
       }
       if (suggestion.rule.k_mo !== null) patch.k_mo = suggestion.rule.k_mo;
       if (suggestion.rule.labor_role_id) {
@@ -1768,7 +1842,7 @@ export function EstimateEditorTable({
       patchItemWithSuggestionTracking,
       sendSuggestionFeedback,
       supplyTypeByLowerName,
-      toast, v3Grid,
+      toast, isV3Grid,
     ]
   );
 
@@ -1916,7 +1990,7 @@ export function EstimateEditorTable({
   );
   const gridCellActions = useEstimateGridCellActions({
     isReadOnly,
-    isV3: Boolean(v3Grid),
+    isV3: isV3Grid,
     currency,
     supplyTypes,
     laborRoles,
@@ -1993,8 +2067,8 @@ export function EstimateEditorTable({
       onInsertOuvrage: openAssemblyPicker,
       onResizeOuvrage,
       onDeleteItem: requestDeleteItem,
-      onOpenArticle: (itemId) => openArticleSheet(itemId, "view"),
-      onAssociateArticle: (itemId) => openArticleSheet(itemId, "associate"),
+      onOpenArticle: handleOpenArticle,
+      onAssociateArticle: handleAssociateArticleSheet,
       onOpenSupplierComparisonPanel: openSupplierComparisonPanel,
       onOpenSupplierComparisonContextMenu: handleOpenSupplierComparisonContextMenu,
       onOpenSectionContextMenu: openSectionContextMenuForRow,
@@ -2005,13 +2079,14 @@ export function EstimateEditorTable({
       onAddSection,
       onConvertLineToSection: handleConvertLineToSection,
       onToggleOutlierDismiss,
-      onLineSelectionInteraction: handleLineSelectionInteraction,
+      onLineSelectionInteraction: stableHandleLineSelectionInteraction,
     }),
     [
       openAssemblyPicker,
       onResizeOuvrage,
+      handleAssociateArticleSheet,
       handleConvertLineToSection,
-      handleLineSelectionInteraction,
+      handleOpenArticle,
       handleOpenSupplierComparisonContextMenu,
       handleUnitCommit,
       handleUnitDraftChange,
@@ -2019,10 +2094,10 @@ export function EstimateEditorTable({
       onAddSection,
       requestDeleteItem,
       onToggleOutlierDismiss,
-      openArticleSheet,
       openSectionContextMenuForRow,
       openSupplierComparisonPanel,
       patchItemWithSuggestionTracking,
+      stableHandleLineSelectionInteraction,
     ]
   );
 
@@ -2072,9 +2147,10 @@ export function EstimateEditorTable({
           unitValue={unitValue}
           supplyTypeValue={supplyTypeValue}
           qualityFlags={qualityFlags}
-          detectedOutlierFlags={detectedOutlierFlagsByItemId[item.id] ?? []}
-          dismissedOutlierFlags={dismissedOutlierFlagsByItemId[item.id] ?? []}
+          detectedOutlierFlags={detectedOutlierFlagsByItemId[item.id] ?? EMPTY_OUTLIER_FLAGS}
+          dismissedOutlierFlags={dismissedOutlierFlagsByItemId[item.id] ?? EMPTY_OUTLIER_FLAGS}
           supplyTypeById={supplyTypeById}
+          supplyTypeOptions={supplyTypeOptions}
           laborRoles={laborRoles}
           isLineSelected={item.item_type === "line" && isLineSelected(item.id)}
           hasSupplierComparisonMismatch={hasSupplierComparisonMismatch}
@@ -2126,6 +2202,7 @@ export function EstimateEditorTable({
       outlierActionPendingByItemId,
       normalizedSearchTerm,
       supplyTypeById,
+      supplyTypeOptions,
       currency,
       versionId,
       projectId,
@@ -2156,6 +2233,25 @@ export function EstimateEditorTable({
     [getSectionTotals, renderSortableRow, renderSuggestionRow]
   );
 
+  const listSortableIdsCacheRef = useRef<Map<string, string[]>>(new Map());
+  const getStableListSortableIds = (
+    parentId: string | null,
+    list: EstimateItem[]
+  ) => {
+    const cacheKey = getParentKey(parentId);
+    const previous = listSortableIdsCacheRef.current.get(cacheKey);
+    if (
+      previous &&
+      previous.length === list.length &&
+      list.every((item, index) => previous[index] === item.id)
+    ) {
+      return previous;
+    }
+    const next = list.map((item) => item.id);
+    listSortableIdsCacheRef.current.set(cacheKey, next);
+    return next;
+  };
+
   function renderList(
     parentId: string | null,
     ancestorLastChildFlags: boolean[] = []
@@ -2166,7 +2262,7 @@ export function EstimateEditorTable({
     return (
       <div className="estimate-group">
         <SortableContext
-          items={list.map((item) => item.id)}
+          items={getStableListSortableIds(parentId, list)}
           strategy={verticalListSortingStrategy}
         >
           {list.map((item, index) => {
@@ -2260,8 +2356,11 @@ export function EstimateEditorTable({
   });
 
   const mobileListRows = useMemo<MobileEstimateListRow[]>(
-    () =>
-      visibleItemsInOrderForRender.map((item) => {
+    () => {
+      if (!isMobileViewport) {
+        return EMPTY_MOBILE_LIST_ROWS;
+      }
+      return visibleItemsInOrderForRender.map((item) => {
         const depth = depthMap.get(item.id) ?? 0;
         const sectionLevel =
           item.item_type === "section"
@@ -2272,7 +2371,7 @@ export function EstimateEditorTable({
           item,
           depth,
           itemNumber: itemNumberById[item.id] ?? null,
-          ...(v3Grid ? resolveEstimateV3MobileLineMeta(item) : { unitValue: mergedUnitDrafts[item.id] ?? "" }), // 2.6b : v3
+          ...(isV3Grid ? resolveEstimateV3MobileLineMeta(item) : { unitValue: mergedUnitDrafts[item.id] ?? "" }), // 2.6b : v3
           qualityFlags: qualityFlagsByItemId[item.id] ?? EMPTY_QUALITY_FLAGS,
           sectionTotalCents:
             item.item_type === "section"
@@ -2292,13 +2391,16 @@ export function EstimateEditorTable({
               ? formatAddSectionLabelForLevel(sectionLevel + 1)
               : "+ Section",
         };
-      }),
+      });
+    },
     [
       collapsedSectionIds,
       depthMap,
       getSectionTotals,
+      isMobileViewport,
+      isV3Grid,
       itemNumberById,
-      mergedUnitDrafts, v3Grid,
+      mergedUnitDrafts,
       qualityFlagsByItemId,
       resolvedMaxSectionDepth,
       sectionLevelById,
@@ -2628,7 +2730,7 @@ export function EstimateEditorTable({
           mode={articleSheet.mode}
           versionId={versionId}
           lineTitle={activeArticleItem.title}
-          {...resolveEstimateArticleSheetUnit(Boolean(v3Grid), activeArticleItem, mergedUnitDrafts[activeArticleItem.id])}
+          {...resolveEstimateArticleSheetUnit(isV3Grid, activeArticleItem, mergedUnitDrafts[activeArticleItem.id])}
           productId={activeArticleItem.product_id ?? null}
           supplyTypeById={supplyTypeById}
           currency={currency}
@@ -2639,17 +2741,41 @@ export function EstimateEditorTable({
         />
       ) : null}
 
-      <ConfirmModal
-        open={deleteConfirmation !== null}
-        title="Confirmer la suppression"
-        message={deleteConfirmation?.message ?? ""}
-        confirmLabel={isDeletePending ? "Suppression..." : "Supprimer"}
-        variant="danger"
-        confirmDisabled={isDeletePending}
-        cancelDisabled={isDeletePending}
-        onConfirm={() => void confirmDelete()}
-        onCancel={() => setDeleteConfirmation(null)}
-      />
+      {deleteConfirmation !== null ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !isDeletePending) {
+              setDeleteConfirmation(null);
+            }
+          }}
+        >
+          <DialogContent size="sm" showCloseButton={!isDeletePending}>
+            <DialogHeader>
+              <DialogTitle>Confirmer la suppression</DialogTitle>
+              <DialogDescription>{deleteConfirmation.message}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isDeletePending}
+                onClick={() => setDeleteConfirmation(null)}
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                variant="danger-solid"
+                disabled={isDeletePending}
+                onClick={() => void confirmDelete()}
+              >
+                {isDeletePending ? "Suppression..." : "Supprimer"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       {activeSupplierComparisonItem ? (
         <SupplierComparisonPanel

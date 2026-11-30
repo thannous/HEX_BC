@@ -275,7 +275,7 @@ export function EstimateEditorPage({
     () =>
       drawerProps ? (
         <div data-testid="estimate-editor-drawer-region">
-          <MemoizedEstimateEditorDrawer {...drawerProps} />
+          {drawerProps.isOpen ? <MemoizedEstimateEditorDrawer {...drawerProps} /> : null}
         </div>
       ) : null,
     [drawerProps]
@@ -343,10 +343,14 @@ export function EstimateEditorPage({
 
       {drawerRegion}
       <div data-testid="estimate-editor-bulk-suggest-dialog-region">
-        <BulkSuggestDialog {...readyMeta.bulkSuggestDialogProps} />
+        {readyMeta.bulkSuggestDialogProps.isOpen ? (
+          <BulkSuggestDialog {...readyMeta.bulkSuggestDialogProps} />
+        ) : null}
       </div>
       <div data-testid="estimate-editor-supplier-preselection-dialog-region">
-        <SupplierPreselectionDialog {...readyMeta.supplierPreselectionDialogProps} />
+        {readyMeta.supplierPreselectionDialogProps.isOpen ? (
+          <SupplierPreselectionDialog {...readyMeta.supplierPreselectionDialogProps} />
+        ) : null}
       </div>
       {readyMeta.importFromEstimateDialogProps ? (
         <div data-testid="estimate-editor-import-from-estimate-dialog-region">
@@ -378,7 +382,9 @@ export function EstimateEditorPage({
         </div>
       ) : null}
       <div data-testid="estimate-editor-send-gating-dialog-region">
-        <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} />
+        {readyMeta.sendGatingDialogProps.isOpen ? (
+          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} />
+        ) : null}
       </div>
     </div>
   );

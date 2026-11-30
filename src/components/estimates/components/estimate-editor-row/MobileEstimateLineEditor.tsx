@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui-legacy/Modal";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 import {
   formatEstimateV3Hours,
-  useEstimateV3Grid,
+  useEstimateV3IsActive,
   useEstimateV3LineTotalHours,
   V3LineStateControls,
   V3UnitField,
@@ -106,7 +106,7 @@ export function MobileEstimateLineEditor({
   // Lot 2, sous-lot 2.6b (A13, D-c) : sur une v3, l’unité vient du référentiel (`unit_code`) et les heures se
   // saisissent par unité ; les heures totales Q × h/u sont celles du moteur, en lecture seule. Jamais `description`
   // ni `h_mo`.
-  const isV3 = useEstimateV3Grid() !== null;
+  const isV3 = useEstimateV3IsActive();
   const v3TotalHours = useEstimateV3LineTotalHours(item);
   const v3HoursPerUnit = (
     field: "h_mo_per_unit" | "h_mo_atelier_per_unit" | "h_mo_chantier_per_unit",
