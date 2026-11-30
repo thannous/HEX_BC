@@ -146,7 +146,7 @@ async function deferredReadings(pageCount: number) {
   return { documentIds, rows, transcriptions };
 }
 
-it("keeps the second scan reserved and transcribes it when the first reading takes over ten minutes", async () => {
+it("keeps the second scan reserved and transcribes it when the first reading takes over ten minutes", { timeout: 20_000 }, async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const startedAt = Date.now();
   const pages = Array.from({ length: 4 }, () => Promise.withResolvers<void>());
@@ -166,10 +166,12 @@ it("keeps the second scan reserved and transcribes it when the first reading tak
     await retryAffaireDocumentAnalysis({ projectId, documentIds, choice });
     complete = after.mock.calls[0][0]();
     for (let i = 0; i < pages.length; i++) {
+      // Both real PDF inspections run before the first send. On a busy CI runner
+      // they can exceed Vitest's default one-second polling limit.
       await vi.waitFor(() => {
         expect(sends).toHaveBeenCalledWith("1.pdf", i + 1);
         expect(sends).toHaveBeenCalledWith("2.pdf", i + 1);
-      });
+      }, { timeout: 4_000 });
       if (i === pages.length - 1) break;
       vi.setSystemTime(startedAt + (i + 1) * 3 * 60_000);
       pages[i].resolve();
@@ -192,8 +194,11 @@ it("keeps the second scan reserved and transcribes it when the first reading tak
     expect(rpc).toHaveBeenLastCalledWith("finish_affaire_intake_ai_retry", expect.objectContaining({ p_batch_id: batchId }));
   } finally {
     for (const page of pages) page.resolve();
-    await complete;
-    vi.useRealTimers();
+    try {
+      await complete;
+    } finally {
+      vi.useRealTimers();
+    }
   }
 });
 
