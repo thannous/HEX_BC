@@ -1,8 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/types/database";
-import { assertEstimateVersionUnchanged, readAllEstimateItems } from "./read-all-items-server";
+import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
+import { conflict, forbidden } from "@/lib/http/api-response";
+import { assertEstimateVersionUnchanged, readAllEstimateItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
 function fixture(options: { size?: number; failAt?: number; changedAt?: number; duplicateAt?: number; cap?: number; origin?: unknown } = {}) {
   const rows = Array.from({ length: options.size ?? 2501 }, (_, index) => ({
@@ -72,5 +74,31 @@ describe("complete estimate item transport", () => {
       id: "version", tenant_id: "tenant", project_id: "project", status: "draft",
       updated_at: "2026-10-20T00:00:00Z", content_revision: 1,
     } })).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+  });
+});
+
+describe("a snapshot read that a write crossed", () => {
+  const crossed = () => conflict(ESTIMATE_VERSION_CONFLICT_MESSAGE, undefined, "VERSION_CONFLICT");
+
+  it("is read again and answers the later, unchanged snapshot", async () => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValueOnce(crossed()).mockResolvedValueOnce("after the write");
+    await expect(readUnchangedEstimateVersion(read)).resolves.toBe("after the write");
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers the conflict once three reads in a row were crossed", async () => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValue(crossed());
+    await expect(readUnchangedEstimateVersion(read)).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["a refusal", forbidden("Accès refusé.")],
+    ["another conflict", conflict("Nom déjà utilisé.")],
+    ["an unexpected failure", new Error("unexpected")],
+  ])("leaves %s to its caller after one read", async (_label, failure) => {
+    const read = vi.fn<() => Promise<string>>().mockRejectedValue(failure);
+    await expect(readUnchangedEstimateVersion(read)).rejects.toBe(failure);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

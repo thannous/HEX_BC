@@ -4,7 +4,7 @@ import { estimateStatusReasonSchema } from "@/lib/estimates/status-reason";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
-import { conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { ApiError, conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
 
 type Supabase = SupabaseClient<Database>;
@@ -142,5 +142,21 @@ export async function assertEstimateVersionUnchanged(input: {
   const keys = ["id", "tenant_id", "project_id", "status", "updated_at", "content_revision"] as const;
   if (keys.some((key) => data[key] !== input.version[key])) {
     throw conflict(ESTIMATE_VERSION_CONFLICT_MESSAGE, undefined, "VERSION_CONFLICT");
+  }
+}
+
+/**
+ * A snapshot read that a write crossed answers VERSION_CONFLICT (assertEstimateVersionUnchanged). Nothing is wrong with
+ * the version: the read only has to start again, after the write it met. Runs `read` again, three times in all; a
+ * version that changes under each of them still answers the conflict. For a read that returns the snapshot to its
+ * reader; a caller that compares the version with a token it was given keeps its conflict.
+ */
+export async function readUnchangedEstimateVersion<T>(read: () => Promise<T>): Promise<T> {
+  for (let reads = 1; ; reads += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      if (reads >= 3 || !(error instanceof ApiError) || error.code !== "VERSION_CONFLICT") throw error;
+    }
   }
 }
