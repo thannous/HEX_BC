@@ -140,6 +140,31 @@ describe("EstimateExplanationPanel", () => {
     });
   });
 
+  it("shows a generation that finishes after the panel was closed and reopened, without a second request", async () => {
+    vi.mocked(fetchEstimateLineExplanation).mockResolvedValue({ status: "missing", explanation: null, revision: "initial", settings });
+    const generation = Promise.withResolvers<Awaited<ReturnType<typeof generateEstimateLineExplanation>>>();
+    vi.mocked(generateEstimateLineExplanation)
+      .mockReturnValueOnce(generation.promise)
+      .mockResolvedValueOnce({ explanation: { ...summaryFixture, summary_short: "Résumé régénéré." }, revision: "regenerated" });
+    const { rerender } = render(<EstimateExplanationPanel {...panel} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Générer l’explication" }));
+
+    rerender(<EstimateExplanationPanel {...panel} open={false} />);
+    rerender(<EstimateExplanationPanel {...panel} />);
+    expect(await screen.findByRole("button", { name: "Générer l’explication" })).toBeDisabled();
+    expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
+
+    generation.resolve({ explanation: { ...summaryFixture, summary_short: "Résumé généré." }, revision: "generated" });
+    expect(await screen.findByText("Résumé généré.")).toBeInTheDocument();
+    expect(fetchEstimateLineExplanation).toHaveBeenCalledTimes(2);
+    expect(generateEstimateLineExplanation).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Régénérer l’explication" }));
+    expect(generateEstimateLineExplanation).toHaveBeenLastCalledWith(panel.versionId, panel.lineId, expect.objectContaining({ revision: "generated" }));
+    expect(await screen.findByText("Résumé régénéré.")).toBeInTheDocument();
+  });
+
   it("loads plan models on request while keeping the selected key and its effort", async () => {
     vi.mocked(fetchEstimateLineExplanation).mockResolvedValue({
       status: "missing", explanation: null, revision: "initial", settings: { ...settings, canRefreshPlanModels: true },

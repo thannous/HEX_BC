@@ -425,18 +425,26 @@ select is(
   'U every foreign key to an article, a reference or a batch, and every one of the new tables, is indexed'
 );
 -- Splinter lint 0001 compares the full foreign key with the leading columns of a valid index.
+-- Driven by the expected names: a dropped or renamed key fails its assertion instead of removing it.
 select ok(
   exists (
-    select 1 from pg_index idx
-    where idx.indrelid = con.conrelid and idx.indisvalid
+    select 1
+    from pg_constraint con
+    join pg_index idx on idx.indrelid = con.conrelid and idx.indisvalid
+    where con.conname = expected.conname
+      and con.conrelid = expected.relation
+      and con.contype = 'f'
+      and con.confrelid = 'public.catalogue_import_batches'::regclass
+      and cardinality(con.conkey) = 2
       and (string_to_array(idx.indkey::text, ' ')::smallint[])[1:cardinality(con.conkey)] = con.conkey
   ),
-  format('U %s has a covering index for both foreign key columns', con.conname)
+  format('U %s has a covering index for both foreign key columns', expected.conname)
 )
-from pg_constraint con
-where con.contype = 'f' and con.confrelid = 'public.catalogue_import_batches'::regclass
-  and con.conrelid in ('public.products'::regclass, 'public.supplier_catalog_items'::regclass)
-order by con.conname;
+from (values
+  ('products_import_batch_fkey', 'public.products'::regclass),
+  ('supplier_catalog_items_import_batch_fkey', 'public.supplier_catalog_items'::regclass)
+) as expected(conname, relation)
+order by expected.conname;
 select is(
   (select string_agg(trigger_definition.tgname::text, ', ' order by trigger_definition.tgname)
    from pg_trigger trigger_definition
