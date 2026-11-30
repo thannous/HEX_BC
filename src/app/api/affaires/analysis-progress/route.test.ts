@@ -9,11 +9,12 @@ const TENANT = uuid(1), USER = uuid(2), PROJECT = uuid(3), DOCUMENT = uuid(4);
 const T0 = new Date("2026-11-30T09:00:00.000Z");
 const MINUTE = 60_000;
 
-const { supabase, state } = createAnalysisProgressSupabaseFake({ tenantId: TENANT, projectId: PROJECT });
-const { sent } = state;
-
 /** The signed-in viewer; the tests change it to show that one viewer's tag never answers another. */
 const viewer = { tenantId: TENANT, userId: USER, tenantRole: "engineer" };
+const { supabase, state } = createAnalysisProgressSupabaseFake({
+  projectId: PROJECT, viewer: () => ({ tenantId: viewer.tenantId, owner: viewer.tenantRole === "engineer" ? viewer.userId : null }),
+});
+const { sent } = state;
 vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, ...viewer, isTenantAdmin: false, membership: null }),
 }));
@@ -34,6 +35,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Every read carried the tenant, the owner scope, the deletion and archive filters and the date windows.
+  expect(state.violations).toEqual([]);
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });

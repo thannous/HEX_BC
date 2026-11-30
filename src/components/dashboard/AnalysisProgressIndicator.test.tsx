@@ -13,7 +13,7 @@ const TENANT = uuid(1), USER = uuid(2), PROJECT = uuid(3);
 const T0 = new Date("2026-11-30T09:00:00.000Z");
 const SECOND = 1_000, MINUTE = 60 * SECOND;
 
-const { supabase, state } = createAnalysisProgressSupabaseFake({ tenantId: TENANT, projectId: PROJECT });
+const { supabase, state } = createAnalysisProgressSupabaseFake({ projectId: PROJECT, viewer: () => ({ tenantId: TENANT, owner: USER }) });
 vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, tenantId: TENANT, userId: USER, tenantRole: "engineer", isTenantAdmin: false, membership: null }),
 }));
@@ -39,6 +39,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Every read carried the tenant, the owner scope, the deletion and archive filters and the date windows.
+  expect(state.violations).toEqual([]);
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
