@@ -33,11 +33,21 @@ describe("Army build storage", () => {
     };
     const journey = await webpackHook("development", "1", "chatgpt-unit");
     expect(journey).toBeTypeOf("function");
-    const compiled = journey!({ cache: { type: "filesystem" }, resolve: { alias: {} }, resolveLoader: {} }, { dev: true } as never);
+    // Named as Next names them: the hook recognizes its eval-source-map plugin by its class name (issue #742).
+    class EvalSourceMapDevToolPlugin {}
+    class ReactRefreshWebpackPlugin {}
+    const kept = new ReactRefreshWebpackPlugin();
+    const compiled = journey!({ cache: { type: "filesystem" }, resolve: { alias: {} }, resolveLoader: {},
+      plugins: [new EvalSourceMapDevToolPlugin(), kept] }, { dev: true } as never);
     expect(compiled.cache).toBe(false);
     // Webpack derives the resolvers' cache from `cache`: they keep theirs, in Next's memory cache.
     expect(compiled.resolve).toEqual({ alias: {}, cache: true });
     expect(compiled.resolveLoader).toEqual({ cache: true });
+    // Inline source maps for every module doubled this server's memory: it keeps every other plugin.
+    expect(compiled.plugins).toEqual([kept]);
+    // A Next that renames the plugin fails the server's start instead of silently bringing the memory back.
+    expect(() => journey!({ plugins: [new ReactRefreshWebpackPlugin()] }, { dev: true } as never))
+      .toThrow("Next's eval-source-map plugin was not found");
     // Without a webpack hook, Next keeps its build worker and its own cache everywhere else.
     expect(await webpackHook("production", "1", "")).toBeUndefined();
     expect(await webpackHook("production", "1", "chatgpt-unit")).toBeUndefined();

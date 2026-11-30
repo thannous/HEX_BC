@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { pathToFileURL } from "node:url";
 import { createServerClient } from "@supabase/ssr";
 
 /** Each realm owns its account; parallel fixtures must never share its private profile. */
@@ -113,7 +114,11 @@ export async function prepareChatGptServerWorkspace() {
     include: ["../../next-env.d.ts", "../../src/**/*.ts", "../../src/**/*.tsx", `next-${id}/types/**/*.ts`, `next-${id}/dev/types/**/*.ts`],
     exclude: ["../../node_modules", "../../src/**/*.test.ts", "../../src/**/*.test.tsx"] }), { flag: "wx" });
   let watcher: ReturnType<typeof watchResources> | undefined;
-  return { id, environment: { E2E_ARMY: "1", E2E_ARMY_DEV_SERVER_ID: id }, assertReady: () => access(distDir),
+  const memoryLog = path.resolve(`.build/tester-army/memory-${id}.jsonl`);
+  return { id, environment: { E2E_ARMY: "1", E2E_ARMY_DEV_SERVER_ID: id, ARMY_DEV_SERVER_MEMORY_LOG: memoryLog },
+    /** For the server's NODE_OPTIONS: the sampler of its heap and of the memory outside it (`heap` of the resources). */
+    memoryImport: `--import=${pathToFileURL(path.resolve("e2e/army/local/dev-server-memory-fixture.mjs")).href}`,
+    assertReady: () => access(distDir),
     /** Samples the machine and the server's processes until cleanup (`resources` of `${id}-resources.json`). */
     watch: (serverPid: number) => { watcher ??= watchResources(serverPid); },
     cleanup: async () => {
@@ -140,12 +145,23 @@ export async function prepareChatGptServerWorkspace() {
           }
         }
       }
+      // The server's own samples every 2 s (dev-server-memory-fixture.mjs): [epoch ms, rss, heap total, heap used,
+      // external, array buffers], MiB.
+      const heap = (await readFile(memoryLog, "utf8").catch(() => "")).split("\n").flatMap(line => {
+        try {
+          const { at, rss, heapTotal, heapUsed, external, arrayBuffers } = JSON.parse(line);
+          return [[at, rss, heapTotal, heapUsed, external, arrayBuffers].map(Number)];
+        } catch {
+          return [];
+        }
+      });
       const artifacts = path.resolve(".e2e/army/critical/artifacts");
       await mkdir(artifacts, { recursive: true });
       await writeFile(path.join(artifacts, `${id}-resources.json`), JSON.stringify({ events: memory,
-        requests: requests.sort((left, right) => left[0] - right[0]), resources: watcher?.samples ?? [] }));
+        requests: requests.sort((left, right) => left[0] - right[0]), heap, resources: watcher?.samples ?? [] }));
       await rm(distDir, { recursive: true, force: true });
       await rm(tsconfig, { force: true });
+      await rm(memoryLog, { force: true });
     } };
 }
 
