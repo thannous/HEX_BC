@@ -648,12 +648,15 @@ describe("TesterArmy shard plans", () => {
     const setup = map.suite.setup;
     const weight = (file: string) => durations.seconds[file] ?? durations.defaultSeconds;
     const anonymous = new Set(map.suite.anonymous);
-    const business = criticalSuite.filter((file) => file !== setup).sort();
+    // Two workers per shard: a file that switches a database-wide setting has a shard of its own, after the others.
+    const alone = criticalSuite.filter((file) => durations.aloneInShard?.includes(file)).sort((a, b) => weight(b) - weight(a));
+    const business = criticalSuite.filter((file) => file !== setup && !alone.includes(file)).sort();
     const total = business.reduce((sum, file) => sum + weight(file), 0);
     const groups = (durations.neverTogether ?? []).map((group) => group.filter((file) => business.includes(file)));
-    const count = Math.min(settings.maxShards, business.filter((file) => !anonymous.has(file)).length,
+    const shared = Math.min(settings.maxShards - alone.length, business.filter((file) => !anonymous.has(file)).length,
       Math.max(1, Math.ceil(total / settings.secondsPerShard), ...groups.map((group) => group.length)));
-    const expected = Array.from({ length: count }, () => ({ files: [setup], seconds: 0 }));
+    const count = shared + alone.length;
+    const expected = Array.from({ length: shared }, () => ({ files: [setup], seconds: 0 }));
     for (const file of business.toSorted((a, b) => Number(anonymous.has(a)) - Number(anonymous.has(b)) || weight(b) - weight(a))) {
       const group = groups.find((entries) => entries.includes(file));
       const eligible = expected.filter((shard) => !group?.some((member) => shard.files.includes(member)));
@@ -661,6 +664,7 @@ describe("TesterArmy shard plans", () => {
       lightest.files.push(file);
       lightest.seconds += weight(file);
     }
+    for (const file of alone) expected.push({ files: [setup, file], seconds: weight(file) });
     const matrix = expected.map((entry, index) => ({ shard: index + 1, total: count, files: count === 1 ? "" : entry.files.sort().join(",") }));
     const actual = selectFromRepository(root, { event: "push", forceFull: "whole Critical suite", repositoryFiles: files }).shards;
     expect(JSON.stringify(shardMatrix(actual))).toBe(JSON.stringify(matrix));
@@ -774,6 +778,61 @@ describe("TesterArmy shard plans", () => {
       [[CHATGPT_TAKEOFF, CHATGPT_DECISIONS], [CHATGPT_TAKEOFF, heavier]], [CHATGPT_TAKEOFF, CHATGPT_DECISIONS], "all",
       [map.suite.journeys.filter((journey) => journey !== setup).slice(0, durations.suites.critical.maxShards + 1)]]) {
       expect(problems(refused), JSON.stringify(refused).slice(0, 120)).not.toEqual([]);
+    }
+  }, 30_000);
+
+  it("gives a shard of its own to a file that switches a database-wide setting, where shards run several workers", () => {
+    // The registry: the journeys of the critical suite, run two files at a time, that reach an activation statement.
+    const switches = /insert into private\.takeoff_(?:launch|plan_dispatch)_activation/u;
+    const owners = new Set(files.filter((file) => file.startsWith("e2e/army/") && /\.[cm]?[jt]s$/u.test(file) &&
+      switches.test(fs.readFileSync(path.join(root, file), "utf8"))));
+    expect(owners).toContain("e2e/army/takeoff/plan-dispatch-support.ts");
+    for (const owner of owners) {
+      for (const importer of graph.importers.get(owner) ?? []) if (importer.startsWith("e2e/army/")) owners.add(importer);
+    }
+    expect(durations.suites.critical.workers).toBeGreaterThan(1);
+    expect([durations.suites.full.workers, durations.suites.takeoff.workers]).toEqual([1, 1]);
+    expect([...(durations.aloneInShard ?? [])].sort()).toEqual(criticalSuite.filter((file) => owners.has(file)).sort());
+
+    // The plans of this tree: alone beside the login in Critical, placed as any other file by the one-worker Full.
+    const critical = selectFromRepository(root, { event: "push", forceFull: "whole Critical suite", repositoryFiles: files }).shards;
+    const setup = map.suite.setup;
+    for (const file of durations.aloneInShard ?? []) {
+      expect(critical.shards.filter((shard) => shard.files.includes(file)).map((shard) => shard.files)).toEqual([[setup, file].sort()]);
+    }
+    expect(critical.reason).toContain(`${durations.aloneInShard?.length} journey file(s) alone in their shard`);
+    expectPartition(critical, criticalSuite, "critical suite");
+    const full = planFullSuite(root, { repositoryFiles: files });
+    expect(full.shards.every((shard) => shard.files.length > 2)).toBe(true);
+
+    const seconds = { A: 300, B: 200, C: 100, D: 100, S: 50, T: 40 };
+    const plan = (list: string[], workers: number, maxShards = 4, aloneInShard = ["S", "T"]) => planShards({
+      suite: "critical", files: [setup, ...list], setup, anonymous: [], wholeSuite: false, accepts: /./,
+      durations: { ...durations, seconds, neverTogether: [], coldServers: [], aloneInShard,
+        suites: { ...durations.suites, critical: { workers, secondsPerShard: 400, maxShards } } },
+    });
+    const all = Object.keys(seconds);
+    // 700 s of shared files make two shards; the two switching files follow, each alone.
+    expect(shardMatrix(plan(all, 2)).map((shard) => shard.files)).toEqual(
+      [`A,D,${setup}`, `B,C,${setup}`, `S,${setup}`, `T,${setup}`].map((entry) => entry.split(",").sort().join(",")));
+    expect(shardMatrix(plan(all, 2))).toEqual(shardMatrix(plan([...all].reverse(), 2)));
+    // One worker runs one file after another: nothing to keep apart, and the plan of a list without them is unchanged.
+    expect(shardMatrix(plan(all, 1))).toEqual(shardMatrix(plan(all, 1, 4, [])));
+    expect(shardMatrix(plan(["A", "B", "C", "D"], 2))).toEqual(shardMatrix(plan(["A", "B", "C", "D"], 2, 4, [])));
+    // Only switching files, or one of them with a single other file: no shard is shared.
+    expect(shardMatrix(plan(["S", "T"], 2)).map((shard) => shard.files)).toEqual([[setup, "S"].sort().join(","), [setup, "T"].sort().join(",")]);
+    expect(plan(["A", "S"], 2).shards.map((shard) => shard.files)).toEqual([[setup, "A"].sort(), [setup, "S"].sort()]);
+    // The shards left are fewer than the measure asks for: the shared files pack into them.
+    expect(plan(all, 2, 3).shards.map((shard) => shard.seconds)).toEqual([700, 50, 40]);
+    expect(() => plan(all, 2, 2)).toThrow("No shard is left beside the 2 file(s) alone in their shard.");
+
+    const journeys = [...map.suite.journeys, ...map.fullOnly.journeys, ...fullSelection];
+    const problems = (aloneInShard: unknown) => validateShardDurations({ ...durations, aloneInShard } as ShardDurations, journeys);
+    expect(problems(undefined)).toEqual([]);
+    expect(problems([CHATGPT_TAKEOFF])).toEqual([]);
+    for (const refused of ["all", [7], [CHATGPT_TAKEOFF, CHATGPT_TAKEOFF], ["e2e/army/local/zz-absent.e2e.ts"],
+      map.suite.journeys.filter((journey) => journey !== setup).slice(0, durations.suites.critical.maxShards)]) {
+      expect(problems(refused).some((problem) => problem.includes("aloneInShard")), JSON.stringify(refused).slice(0, 120)).toBe(true);
     }
   }, 30_000);
 

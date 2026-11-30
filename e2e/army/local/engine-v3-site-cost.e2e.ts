@@ -310,6 +310,10 @@ armyTest("SC54103 deleting then undoing a site-cost line preserves its source, m
     await expect(undo).toBeEnabled();
     await undo.click();
     await expect.poll(async () => (await readEstimate(browser, draft.versionId)).items.some(row => row.title === title)).toBe(true);
+    // Undoing a deletion is two writes: the line is recreated, then its siblings are reordered. The line is back after the
+    // first; a reload sent before the second is acknowledged reads a version that changes under it, and the editor refuses
+    // to open (409 VERSION_CONFLICT, PR #751's Critical campaign). The editor's notice follows the whole undo.
+    await expect(screen.getByRole("status", "Historique des modifications", { exact: true }).filter({ hasText: "Suppression annulée." })).toBeVisible();
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const after = await readEstimate(browser, draft.versionId);

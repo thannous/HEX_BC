@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Partition des parcours TesterArmy en jobs parallèles (docs/testing/tester-army-ci.md, « Jobs parallèles »), lue par select-journeys.ts. seconds : durée mesurée de chaque fichier (somme de ses tests), voir measured pour les campagnes et la méthode de mesure les plus récentes ; elle ne sert qu'à équilibrer les shards, jamais à choisir les parcours. Un fichier absent compte defaultSeconds. Un fichier n'est jamais coupé entre deux shards. workers : celui de chaque shard, contrôlé par l'agrégation. takeoff : les parcours du métré qu'une PR atteint (job army-takeoff de e2e-army-critical.yml), exécutés par la suite full à 1 worker, où ils sont qualifiés. secondsPerShard : charge de parcours mesurée qu'un job porte avant qu'un autre vaille sa pile et son build ; ce seuil reste le même pour une sélection partielle.",
+  "note": "Partition des parcours TesterArmy en jobs parallèles (docs/testing/tester-army-ci.md, « Jobs parallèles »), lue par select-journeys.ts. seconds : durée mesurée de chaque fichier (somme de ses tests), voir measured pour les campagnes et la méthode de mesure les plus récentes ; elle ne sert qu'à équilibrer les shards, jamais à choisir les parcours. Un fichier absent compte defaultSeconds. Un fichier n'est jamais coupé entre deux shards. aloneInShard : fichiers qui activent un réglage global de la base de leur shard le temps d'un parcours ; là où un shard tourne à plusieurs workers, chacun a son shard. workers : celui de chaque shard, contrôlé par l'agrégation. takeoff : les parcours du métré qu'une PR atteint (job army-takeoff de e2e-army-critical.yml), exécutés par la suite full à 1 worker, où ils sont qualifiés. secondsPerShard : charge de parcours mesurée qu'un job porte avant qu'un autre vaille sa pile et son build ; ce seuil reste le même pour une sélection partielle.",
   "measured": [
     "30/11/2026 : les durées relevées par #736 reviennent (campagne Critical 46326023829 et Full 46373643854, détail dans les deux entrées suivantes). Les six dépôts fictifs « processing » d'analysis-progress portent désormais le bail de leur worker : le worker de reprise ne les prend plus pour des dépôts abandonnés, ce qui avait fait échouer INTFRESH01 et INTFRESH02 avec cette répartition (entrée du 30/11/2026 plus bas).",
     "Green Critical campaign 46326023829 of pull request #730 (seven shards, two workers, merge c93d24e0, the tree of main e5d8c5c44; Critical no longer follows pushes to main), selected tests in seconds: e2e/army/critical/bulk-edit-sync-sources.e2e.ts, e2e/army/critical/catalogue-workbook-import.e2e.ts, e2e/army/critical/dashboard-ux.e2e.ts, e2e/army/critical/hub-launch-metre.e2e.ts, e2e/army/critical/material-requests.e2e.ts, e2e/army/critical/team-a-hub.e2e.ts, e2e/army/local/affaire-hub-fresh-start.e2e.ts, e2e/army/local/chatgpt-local-assistant.e2e.ts, e2e/army/local/chatgpt-local-decisions.e2e.ts, e2e/army/local/chatgpt-local-intake-documents.e2e.ts, e2e/army/local/chatgpt-local-takeoff.e2e.ts, e2e/army/local/engine-v3-creators.e2e.ts, e2e/army/local/engine-v3-editor-actions.e2e.ts, e2e/army/local/engine-v3-editor.e2e.ts, e2e/army/local/engine-v3-import-optima.e2e.ts, e2e/army/local/estimate-copy-row-limit.e2e.ts, e2e/army/local/purchase-decimals.e2e.ts, e2e/army/local/purchase-preparation.e2e.ts, e2e/army/local/takeoff-lab.e2e.ts.",
@@ -50,6 +50,10 @@
       "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
       "e2e/army/local/chatgpt-local-takeoff.e2e.ts"
     ]
+  ],
+  "aloneInShard": [
+    "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+    "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts"
   ],
   "defaultSeconds": 20,
   "suites": {

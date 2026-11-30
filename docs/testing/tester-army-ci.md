@@ -447,7 +447,9 @@ durées ne choisissent pas la couverture.
 
 Le sélecteur divise les secondes cumulées par `secondsPerShard` et arrondit
 au supérieur. Il réserve assez de shards pour les groupes `neverTogether`,
-dans la limite des jobs autorisés et du nombre de parcours authentifiés.
+dans la limite des jobs autorisés et du nombre de parcours authentifiés. À
+plusieurs workers, chaque fichier de `aloneInShard` prend d'abord un shard
+pour lui seul, et les autres fichiers se partagent les shards restants.
 Il place les fichiers authentifiés puis les anonymes, par durée décroissante,
 sur le shard admissible le moins chargé en secondes cumulées. En cas d'égalité,
 il choisit le premier shard. Une fois les fichiers répartis, le plan et le résumé
@@ -468,22 +470,35 @@ par charge cumulée reste celui des campagnes vertes de main.
 [Campagne expérimentale](https://github.com/thannous/HEX_BC/actions/runs/45619096033) ·
 [Campagne de main](https://github.com/thannous/HEX_BC/actions/runs/45617465771).
 
-Dans un shard, les deux workers prennent les fichiers dans l'ordre des
-chemins : un checkout neuf n'a pas l'historique `timings.json` dont l'outil se
-sert pour démarrer les plus longs en premier. Le fichier ChatGPT d'un shard,
-exécuté en série derrière son serveur, lance donc son premier test 142 à 287 s
-après le début et termine seul le shard
+Dans un shard à 2 workers, un checkout neuf n'a pas l'historique
+`timings.json` dont l'outil se sert pour démarrer les plus longs fichiers en
+premier. Les workers prenaient donc les fichiers dans l'ordre des chemins : le
+fichier ChatGPT d'un shard, exécuté en série derrière son serveur, lançait son
+premier test 142 à 287 s après le début et terminait seul le shard
 ([campagne 46326023829](https://github.com/thannous/HEX_BC/actions/runs/46326023829)).
-Cet ordre protège des parcours. Les fichiers d'intake ChatGPT activent le
-temps d'un parcours des réglages globaux de la base du shard (démarrage
-automatique du métré, répartition des plans), et les fichiers `critical/`,
-qui passent avant eux, supposent ces réglages éteints. Un historique écrit
-depuis `army-shards.json` pour démarrer d'abord les fichiers à serveur a
-ramené ce premier test vers 110 s, mais HUB09 a tourné pendant AUTO02 et
-AUTO03 et a échoué deux fois
+Le lanceur écrit maintenant cet historique depuis `army-shards.json` avant
+les parcours. Le plus long fichier à serveur du shard démarre d'abord et
+compile avant qu'un parcours tourne, puis les fichiers suivent par durée
+décroissante. Un second fichier à serveur garde sa place par durée : les deux
+workers ne lancent pas deux compilations ensemble. Un historique laissé par
+une exécution précédente du même checkout est conservé.
+
+Cet ordre met côte à côte des parcours qui se suivaient. Les fichiers
+`chatgpt-local-intake-confirmation` et `chatgpt-local-intake-recovery`
+activent, le temps d'un parcours, des réglages globaux de la base du shard
+(démarrage automatique du métré, répartition des plans). À côté d'eux, HUB09
+a lu le démarrage automatique allumé pendant AUTO02 et AUTO03 et a échoué
+deux fois
 ([campagne 46378624739](https://github.com/thannous/HEX_BC/actions/runs/46378624739)).
-Réordonner les fichiers d'un shard demande d'abord de séparer ceux qui
-activent ces réglages de ceux qui les lisent.
+Le serveur de `takeoff-lab`, qui répond comme le même Mac, a pris la demande
+d'AUTO01 et lu son plan à sa place
+([campagne 46388931176](https://github.com/thannous/HEX_BC/actions/runs/46388931176)).
+`aloneInShard` liste ces fichiers. Là où un shard tourne à plusieurs workers,
+chacun a son shard, avec le seul login ; Full et le métré, à 1 worker, les
+placent comme les autres. Un test vérifie que la liste contient chaque
+fichier de la suite Critical qui atteint une instruction d'activation. Avec
+plus d'un worker, le lanceur refuse avant de créer la pile une exécution
+filtrée (`--files`, `--grep`) qui mêle l'un d'eux à un autre fichier.
 
 Changer les durées redistribue aussi les fichiers entre les shards, donc
 entre les bases. Le relevé du 30/11/2026 a placé

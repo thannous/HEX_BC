@@ -161,6 +161,22 @@ describe("selection preflight", () => {
     expect(selectionPreflightProblems({ pairs, files: [SETUP, takeoff, decisions], workers: 2 })).toEqual([]);
   });
 
+  it("refuses a run of several workers that puts a journey beside a file switching a database-wide setting", () => {
+    const confirmation = "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts";
+    const hub = "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts";
+    const aloneInShard = [confirmation];
+    const pairs = [setup, pair(confirmation, "AUTO01 choosing one of two plans reads it once on the confirmer’s subscription"),
+      pair(hub, "HUB09 intake-synced plans retain provenance and analysis choices in the zone's options")];
+    const refusal = `E2E_ARMY_WORKERS=2 would run ${confirmation}, which switches a database-wide setting on for its journeys, beside ` +
+      "1 other file(s): run it with one worker or in a run of its own.";
+    expect(selectionPreflightProblems({ pairs, files: [SETUP, confirmation, hub], workers: 2, aloneInShard })).toEqual([refusal]);
+    expect(selectionPreflightProblems({ pairs, grep: "^(AUTO01|HUB09) ", workers: 2, aloneInShard })).toEqual([refusal]);
+    // One worker runs the files one after the other; alone beside the login, the file has no neighbour.
+    expect(selectionPreflightProblems({ pairs, files: [SETUP, confirmation, hub], workers: 1, aloneInShard })).toEqual([]);
+    expect(selectionPreflightProblems({ pairs: pairs.slice(0, 2), files: [SETUP, confirmation], workers: 2, aloneInShard })).toEqual([]);
+    expect(selectionPreflightProblems({ pairs: [setup, pairs[2]], files: [SETUP, hub], workers: 2, aloneInShard })).toEqual([]);
+  });
+
   it("refuses a selection without an authenticated business test", () => {
     const anonymous = pair("e2e/army/critical/access-boundaries.e2e.ts", "ANON01 refuses", { tags: ["critical", "anonymous"] });
     expect(selectionPreflightProblems({ pairs: [setup, anonymous], grep: "^ANON01 ", files: [] }))
