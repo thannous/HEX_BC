@@ -20,7 +20,7 @@ type Product = { id: string; designation: string; reference: string };
 type Supplier = { id: string; name: string };
 type Offer = { id: string; product_id: string; supplier_id: string; unit_price_cents: number };
 type Rule = {
-  id: string; name: string; unit: string; category_id: string; labor_role_id: string; k_fo: number; k_mo: number; position: number;
+  id: string; name: string; unit: string; category_id: string; labor_role_id: string; k_fo: number; apply_kfo_manually: boolean; k_mo: number; position: number;
   created_at: string; updated_at: string; usage_count: number; last_used_at: string | null;
 };
 type EditorData = {
@@ -232,7 +232,7 @@ armyTest("LEGCAT03 settings create a real labor role and suggestion rule; explic
     expect(rulePayload.ok).toBe(true);
     const created = await connectedApi<EditorData>(ui, "GET", `/api/estimates/${ids.versionId}`);
     const rule = created.suggestion_rules.find((item) => item.name === ruleName);
-    expect(rule).toMatchObject({ unit: "m2", category_id: category!.id, labor_role_id: role.id, k_fo: 1.2, k_mo: 0.5, position: 1 });
+    expect(rule).toMatchObject({ unit: "m2", category_id: category!.id, labor_role_id: role.id, k_fo: 1.2, apply_kfo_manually: false, k_mo: 0.5, position: 1 });
     expect(rule!.usage_count).toBe(0);
     expect(rule!.last_used_at).toBe(null);
     await drawer.getByTestId("estimate-editor-drawer-close-button").click();
@@ -242,7 +242,8 @@ armyTest("LEGCAT03 settings create a real labor role and suggestion rule; explic
     // Creating a rule must not silently change existing line inputs.
     expect((await readEstimate(ui.browser, ids.versionId)).items.find((item) => item.id === line.id)).toMatchObject({ unit_code: null, category_id: null, k_fo: 1.02, k_fo_manual: false, k_mo: 1, labor_role_id: null });
     await suggestion.getByRole("button", "Appliquer", { exact: true }).click();
-    const expected = { unit_code: "m2", category_id: category!.id, labor_role_id: role.id, k_fo: 1.2, k_mo: 0.5 };
+    // A legacy K FO value is saved on the rule, but the line keeps its automatic coefficient without the opt-in.
+    const expected = { unit_code: "m2", category_id: category!.id, labor_role_id: role.id, k_fo: 1.02, k_fo_manual: false, k_mo: 0.5 };
     // The applied rule is saved with Ctrl+S: the 60 s automatic save is LEP03's subject, not this journey's.
     await expect.poll(async () => {
       await saveEditorNowIfPending(ui);

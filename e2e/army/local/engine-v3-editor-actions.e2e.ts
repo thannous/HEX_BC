@@ -1020,7 +1020,7 @@ armyTest("V3E12 bulk suggestions are applied to v3 lines and undone through the 
     const suggested: Totals = [45896, 9179, 55075];
     await lockVersion(browser, draft.versionId);
     const rule = await apiRequest<Envelope<Record<string, { id: string }>>>(browser, "POST", `/api/estimates/${draft.versionId}/suggestion-rules`,
-      { name: `${army.runPrefix} K FO B`, match_value: "robinetterie", k_fo: 1.3, is_active: true });
+      { name: `${army.runPrefix} K FO B`, match_value: "robinetterie", k_fo: 1.3, apply_kfo_manually: true, is_active: true });
     await releaseVersion(browser, draft.versionId);
     await recordEvidence(army, "v3e12-rule", { versionId: draft.versionId, lineId: lineB.id, response: rule });
     expect([200, 201]).toContain(rule.status);
@@ -1037,20 +1037,22 @@ armyTest("V3E12 bulk suggestions are applied to v3 lines and undone through the 
     const suggestions = screen.getByRole("dialog", "Application en masse des suggestions", { exact: true });
     await expect(suggestions).toBeVisible({ timeout: 30_000 });
     await suggestions.getByRole("button", "Appliquer", { exact: true }).tap();
-    const kFo = (state: ArmyEstimate) => Number(state.items.find(item => item.id === lineB.id)?.k_fo);
+    const lineBOf = (state: ArmyEstimate) => state.items.find(item => item.id === lineB.id);
+    const kFo = (state: ArmyEstimate) => Number(lineBOf(state)?.k_fo);
     const applied = await waitState(ui, draft.versionId, (state) => kFo(state) === 1.3 && sameTotals(state, suggested));
-    const appliedView = { kFo: kFo(applied), totals: totalsOf(applied), lineB: pickLine(applied.items.find(item => item.id === lineB.id) ?? null, ["pu", "net"]),
+    const appliedView = { kFo: kFo(applied), manual: lineBOf(applied)?.k_fo_manual,
+      totals: totalsOf(applied), lineB: pickLine(lineBOf(applied) ?? null, ["pu", "net"]),
       dialogText: (await suggestions.isVisible()) ? apostrophes(normalized(await suggestions.textContent())) : null, genericRefusal: await genericRefusalShown(ui) };
     await recordEvidence(army, "v3e12-applied", { versionId: draft.versionId, actual: appliedView });
     expect({ ...appliedView, dialogText: undefined }, "bulk suggestions are written to v3 lines by the v3 writer").toEqual({
-      kFo: 1.3, totals: suggested, lineB: { pu: 8450, net: 8450 }, dialogText: undefined, genericRefusal: false,
+      kFo: 1.3, manual: true, totals: suggested, lineB: { pu: 8450, net: 8450 }, dialogText: undefined, genericRefusal: false,
     });
 
     await screen.getByTestId("estimate-editor-alert-undo-bulk-suggest-button").tap();
     const undone = await waitState(ui, draft.versionId, (state) => kFo(state) === 1.02 && sameTotals(state, initial));
-    const undoneView = { kFo: kFo(undone), totals: totalsOf(undone), genericRefusal: await genericRefusalShown(ui) };
+    const undoneView = { kFo: kFo(undone), manual: lineBOf(undone)?.k_fo_manual, totals: totalsOf(undone), genericRefusal: await genericRefusalShown(ui) };
     await recordEvidence(army, "v3e12-undone", { versionId: draft.versionId, actual: undoneView, nativeDialogs: dialogs });
-    expect(undoneView, "undoing bulk suggestions on v3 lines goes through the v3 writer").toEqual({ kFo: 1.02, totals: initial, genericRefusal: false });
+    expect(undoneView, "undoing bulk suggestions on v3 lines goes through the v3 writer").toEqual({ kFo: 1.02, manual: false, totals: initial, genericRefusal: false });
     await checkpoint(ui, army, "v3e12-undone", draft.versionId, {
       api: { version: { totals: initial }, lines: { [lineA.id]: { net: 36120 }, [lineB.id]: { net: 6630 }, [lineC.id]: { net: 1326 } } },
       screen: { chips: chips(initial) },
@@ -1136,7 +1138,7 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     const atTenPercent: Totals = [50696, 5070, 55766];
     await lockVersion(browser, draft.versionId);
     const rule = await apiRequest<Envelope<Record<string, { id: string }>>>(browser, "POST", `/api/estimates/${draft.versionId}/suggestion-rules`,
-      { name: `${army.runPrefix} K FO B`, match_value: "robinetterie", k_fo: 1.3, is_active: true });
+      { name: `${army.runPrefix} K FO B`, match_value: "robinetterie", k_fo: 1.3, apply_kfo_manually: true, is_active: true });
     await releaseVersion(browser, draft.versionId);
     await recordEvidence(army, "v3e14-rule", { versionId: draft.versionId, lineId: lineB.id, response: rule });
     expect([200, 201]).toContain(rule.status);
@@ -1630,7 +1632,7 @@ armyTest("V3E19 a suggestion rule's unit is written to unit_code on a v3 in bulk
     await lockVersion(browser, draft.versionId);
     const rules: unknown[] = [];
     for (const [name, keyword, unit, extra] of [["G", "gaine", "ML", {}], ["T", "fourreau", "boite", {}], ["H", "chemin", "M2", {}],
-      ["K", "corniere", "M2", { k_fo: 1.25 }]] as const) {
+      ["K", "corniere", "M2", { k_fo: 1.25, apply_kfo_manually: true }]] as const) {
       const rule = await apiRequest<Envelope<Record<string, { id: string }>>>(browser, "POST", `/api/estimates/${draft.versionId}/suggestion-rules`,
         { name: `${army.runPrefix} unite ${name}`, match_value: keyword, unit, is_active: true, ...extra });
       rules.push(rule);
