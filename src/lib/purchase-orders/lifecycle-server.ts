@@ -69,6 +69,8 @@ function lifecycleRefusal(error: SupabaseErrorLike, action: Action): ApiError {
         "Joignez la confirmation du fournisseur (bon, e-mail ou capture) pour confirmer la commande.", undefined, error.message);
     case "PURCHASE_ORDER_ITEMS_INVALID":
       return conflict("Une ligne n’appartient plus à ce bon : rechargez la page.", undefined, error.message);
+    case "PURCHASE_ORDER_CHECKOUT_BASIS_CHANGED":
+      return conflict("Le montant réel des articles diffère de la base de répartition. Corrigez-la dans Panier en ligne. Si un autre bon est déjà confirmé, retirez ce brouillon de la répartition puis saisissez ses frais réels.", undefined, error.message);
     case "PURCHASE_ORDER_CONFIRMATION_EMPTY":
       return unprocessableEntity("Ce bon n’a aucun article à commander.", undefined, error.message);
     case "PURCHASE_ORDER_TOTAL_NEGATIVE":

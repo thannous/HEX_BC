@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { checkoutOffsetSchema, checkoutRevisionSchema, purchaseOrderCheckoutSchema, sharedCheckoutChargesSchema, shareCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
+
 import type { MaterialRequestLineAlertCode } from "@/lib/material-requests/alerts";
 import { affaireSupplyCostSchema } from "@/lib/material-requests/supply-cost-contracts";
 import {
@@ -936,6 +938,42 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
       "200": success("ApiMaterialRequestTechnicianHistory", "Demandes du technicien, la plus récente d'abord.", z.object({
         items: z.array(z.object({ request: z.object({ ...summaryShape, project_name: z.string() }), lines: z.array(line) })),
       })),
+    },
+  },
+  {
+    tags: lifecycleTags, method: "get", path: "/api/purchase-orders/{id}/checkout", summary: "Préparer le panier fournisseur d’un bon d’affaire",
+    description: "Lit les articles du brouillon, de la sélection visible ou d’une répartition existante. Les autres brouillons du même fournisseur sont proposés page par page.",
+    parameters: [purchaseOrderId,
+      queryParameter({ name: "orders", description: "Identifiants des bons sélectionnés séparés par des virgules, 20 au plus.", schemaName: "PurchaseOrderCheckoutSelection", schema: z.string() }),
+      queryParameter({ name: "offset", description: "Index du premier brouillon de la page, 0 par défaut.", schemaName: "PurchaseOrderCheckoutOffset", schema: checkoutOffsetSchema }),
+    ],
+    responses: {
+      "200": success("ApiPurchaseOrderCheckout", "Panier et bons disponibles.", purchaseOrderCheckoutSchema),
+      "403": lifecycleRights,
+      "404": lifecycleNotFound,
+    },
+  },
+  {
+    tags: lifecycleTags, method: "post", path: "/api/purchase-orders/{id}/checkout", summary: "Répartir le port et la remise communs",
+    description: "Applique atomiquement le prorata au centime entre des bons brouillons distincts, du même fournisseur, sur la base de leurs montants articles HT. Une nouvelle répartition remplace les lignes générées de la même sélection.",
+    parameters: [purchaseOrderId],
+    requestBody: jsonBody({ name: "SharePurchaseOrderCheckoutCharges", description: "Bons, révisions et montants HT en centimes.", schema: shareCheckoutChargesSchema }),
+    responses: {
+      "200": success("ApiPurchaseOrderCheckoutShared", "Répartition enregistrée, avec ses montants par bon.", sharedCheckoutChargesSchema),
+      "403": lifecycleRights,
+      "409": refusal("Un bon a changé, appartient à une autre sélection ou contient déjà un port ou une remise de ce type."),
+      "422": refusal("Aucun montant d’article HT sur les bons sélectionnés, ou remise commune excessive."),
+    },
+  },
+  {
+    tags: lifecycleTags, method: "delete", path: "/api/purchase-orders/{id}/checkout", summary: "Retirer le brouillon de la répartition",
+    description: "Retire les frais répartis du brouillon identifié. Les autres bons conservent leurs montants enregistrés.",
+    parameters: [purchaseOrderId],
+    requestBody: jsonBody({ name: "DetachPurchaseOrderCheckout", description: "Révision du brouillon relu.", schema: checkoutRevisionSchema }),
+    responses: {
+      "200": success("ApiPurchaseOrderCheckoutDetached", "État du retrait.", z.object({ detached: z.boolean() })),
+      "403": lifecycleRights,
+      "409": refusal("Le bon a changé depuis sa lecture."),
     },
   },
   {

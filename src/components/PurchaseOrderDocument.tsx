@@ -64,6 +64,7 @@ export type OrderItemData = {
   imputation?: string | null;
   /** TI-691: the retained quote's price, which the edit screen does not change. */
   priceReadOnly?: boolean;
+  checkoutCharge?: boolean;
 };
 
 export type SupplierOption = { id: string; name: string };
@@ -513,7 +514,8 @@ export function PurchaseOrderDocument({
             {items.map((item, index) => {
               const amountKind = amountKindOf(item);
               const pricePer = item.pricePer && item.pricePer > 1 ? item.pricePer : 1;
-              const priceEditable = editable && !item.priceReadOnly;
+              const lineEditable = editable && !item.checkoutCharge;
+              const priceEditable = lineEditable && !item.priceReadOnly;
               return (
               <tr
                 key={item.key}
@@ -525,7 +527,7 @@ export function PurchaseOrderDocument({
                       {PURCHASE_ORDER_AMOUNT_LINE_DESIGNATIONS[amountKind]}
                     </span>
                   ) : null}
-                  {editable ? (
+                  {lineEditable ? (
                     <input
                       type="text"
                       className="doc-input w-full"
@@ -540,6 +542,9 @@ export function PurchaseOrderDocument({
                   ) : (
                     resolveItemDesignation(item)
                   )}
+                  {editable && item.checkoutCharge ? (
+                    <p className="mt-1 text-xs font-normal text-muted-foreground">Montant réparti dans Panier en ligne</p>
+                  ) : null}
                   {item.reference?.trim() && item.designation?.trim() ? (
                     <p className="mt-1 text-xs font-normal text-muted-foreground">Réf. {item.reference}</p>
                   ) : null}
@@ -632,7 +637,8 @@ export function PurchaseOrderDocument({
                   <td className="px-4 py-4">
                     <button
                       type="button"
-                      className="doc-remove-btn text-danger hover:text-danger"
+                      disabled={!lineEditable}
+                      className="doc-remove-btn text-danger hover:text-danger disabled:invisible"
                       onClick={() => onItemRemove?.(item.key)}
                       aria-label={`Supprimer la ligne ${index + 1}`}
                     >
