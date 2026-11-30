@@ -421,6 +421,7 @@
     "20261127133759_reduce_affaires_page_version_reads.sql": "afacd6fe4703174376ea048562a3cb7e33bb1375429d877dea7746ac60716cca",
     "20261129173454_catalogue_undo_validation_lock.sql": "ed3e6e404381ac6f77c3545b1fc2b396dccb408a186f81cc80b05dcf4656e9b2",
     "20261130082628_seed_supply_types_on_company_creation.sql": "91f24b44290464e9dc1967590749c2901f6e2a60b021c0702b66e78d305cbc95",
+    "20261130093933_purchase_order_company_foreign_keys.sql": "f44ccc1c7fc12faa9b6c256c322360889c160156860a48248e77e9913d60bead",
     "20261130111522_price_catalogue_lists_active_company.sql": "cab0d6b87c6492744df5c0bcf0c44a467400a4f5434a3c7c19fd9d41bea3bf5b"
   }
 }
