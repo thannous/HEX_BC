@@ -1165,6 +1165,24 @@
         "20261127120151_catalogue_family_is_supply_type",
         "20261129173454_catalogue_undo_validation_lock"
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Seven supply families for a new company (TI-739) · 30 November 2026",
+      "migrations": [
+        "20261130082628_seed_supply_types_on_company_creation"
+      ],
+      "checks": [
+        "Source: origin/main 8bc581ce932f036502ba3248f39343e0b1ccd629 (PR https://github.com/thannous/HEX_BC/pull/741), reviewed and merged before the application.",
+        "Boundaries: the SQL creates one function and one trigger; no data DML, no grant to anon or authenticated, no access widened.",
+        "Preflight (read-only): history 474 rows, sha256 35773a7b23beb41fedefb41b86d8274f55aa2eabc4b4abd2fbcfbef3f248fa27; 20261129173454 already applied; function and trigger absent; private.initialize_kfo_company_default and unique (tenant_id, code) present; file ASCII only, no backslash, tab or CR.",
+        "Application: apply_migration named by the file stem with the exact file SQL; remote version 20261130092625.",
+        "SQL fingerprint: 1 statement, 1604 octets, sha256 91f24b44290464e9dc1967590749c2901f6e2a60b021c0702b66e78d305cbc95, equal to the file and to the manifest.",
+        "History: 475 rows; the other 474 rows keep sha256 35773a7b23beb41fedefb41b86d8274f55aa2eabc4b4abd2fbcfbef3f248fa27.",
+        "Objects: private.seed_default_supply_types() is security definer, search_path empty, owned by postgres, EXECUTE held by postgres and service_role only; trigger seed_default_supply_types AFTER INSERT ON public.tenants, enabled.",
+        "Existing data unchanged: tenant and supply type counts identical before and after; no company was created to exercise the trigger on the shared base (the pgTAP suite and the PR journeys did).",
+        "Security advisors: 167 findings before and after (42 INFO rls_enabled_no_policy, 124 WARN authenticated_security_definer_function_executable, 1 WARN auth_leaked_password_protection), identical lists."
+      ]
     }
   ]
 }
