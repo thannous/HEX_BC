@@ -6,6 +6,7 @@
 
 .takeoff-overview-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   align-content: start;
   justify-items: start;
@@ -16,7 +17,12 @@
   background: var(--surface);
 }
 
-.takeoff-overview-card > :is(header, ul, dl, div) { width: 100%; }
+.takeoff-overview-card > :is(header, ul, dl, div) {
+  min-width: 0;
+  width: 100%;
+}
+
+.takeoff-overview-card :is(h2, dt, dd, th, td) { overflow-wrap: anywhere; }
 
 .takeoff-overview-card-heading {
   display: flex;
@@ -34,6 +40,8 @@
 
 .takeoff-history-entry {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   min-height: 52px;
   padding: 10px 12px;
   border-radius: 7px;
@@ -62,6 +70,7 @@
 
 .takeoff-reading-facts > div {
   display: grid;
+  min-width: 0;
   grid-template-columns: minmax(5.5rem, 0.9fr) minmax(0, 1.5fr);
   align-items: baseline;
   gap: 5px 12px;

@@ -208,7 +208,13 @@ commit;`);
   await latestA.getByText("1 tentative précédente", { exact: true }).click();
   await ui.browser.setViewport({ width: 390, height: 844 });
   await expect(latestA).toContainText(`${NAMES.a} · pages 2, 7`);
-  expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const mobileWidth = await ui.browser.evaluate(() => {
+    const { clientWidth, scrollWidth } = document.documentElement;
+    const visibleOverflow = scrollWidth > clientWidth ? [...document.querySelectorAll(".takeoff-overview-card")]
+      .map((card) => ({ heading: card.querySelector("h2")?.textContent, width: card.clientWidth, content: card.scrollWidth })) : [];
+    return { clientWidth, scrollWidth, visibleOverflow };
+  });
+  expect(mobileWidth, JSON.stringify(mobileWidth.visibleOverflow)).toEqual({ clientWidth: 390, scrollWidth: 390, visibleOverflow: [] });
   await ui.browser.setViewport({ width: 1280, height: 800 });
   const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);
