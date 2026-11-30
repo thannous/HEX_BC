@@ -276,9 +276,10 @@ restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
 transcription, et la session OpenAI utilise `store: false`. Les pièces trop
 volumineuses restent consultables avec l’assistant écrit.
 
-La voix reprend la source choisie dans « Accès IA ». Si OpenAI refuse le
-forfait pour la voix ou son canal de contrôle, enregistrez une clé API
-OpenAI dans Mon profil, puis sélectionnez-la. Avec la clé, OpenAI facture
+La voix utilise la clé API OpenAI de **Mon profil → Accès IA**. Le bouton
+**Démarrer la voix** est grisé tant qu’aucune clé utilisable n’est disponible.
+Le choix de source pour les messages écrits se règle dans **Réglages IA**.
+OpenAI facture
 la voix séparément à 0,05 $ US par minute active, à la seconde. OpenAI
 facture 15 secondes au démarrage WebRTC, créditées sur la durée de la session.
 La délégation

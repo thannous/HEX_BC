@@ -452,12 +452,10 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         ) : (
           <Spinner aria-label="Chargement des réglages IA" />
         )}
-        {voiceContext !== null && owner && (settings?.source === "chatgpt_plan" || settings?.source === "personal_api_key") && settings.preferences ? (
-          <AssistantVoice key={JSON.stringify([voiceContext, screen, activeThreadId, settings.source, options?.keyConnectionId])}
-            blocked={!canSend || sending || loading} input={{
+        {voiceContext !== null && owner ? (
+          <AssistantVoice key={JSON.stringify([voiceContext, screen, activeThreadId, options?.keyConnectionId])} options={options}
+            blocked={ai.isValidating || sending || loading} input={{
               ...owner, scope: { kind: "affaire", projectId, threadId: activeThreadId, screen }, history: [],
-              aiSettings: { source: settings.source, model: settings.preferences.model, effort: settings.preferences.reasoningEffort,
-                ...(settings.source === "personal_api_key" && options?.keyConnectionId ? { connectionId: options.keyConnectionId } : {}) },
             }} />
         ) : null}
         <div className="flex items-end gap-2">

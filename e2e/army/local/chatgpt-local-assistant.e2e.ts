@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, test } from "@e2e-dev/web";
-import { expect } from "e2e";
+import { expect, secrets } from "e2e";
 
 
 import {
@@ -25,7 +25,7 @@ import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-su
 
 // Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
 // Each chatgpt-local-intake-* journey file starts its own server.
-const server = chatGptLocalServer();
+const server = chatGptLocalServer({ apiKeyFixture: !existsSync(liveProbePath) });
 let localOrigin: string;
 let fixtureStore: string | undefined;
 let liveProbe: ChatGptLiveProbe | null = null;
@@ -466,7 +466,7 @@ if (!existsSync(liveProbePath)) test("ASSIST03 timeout is explained and retry ke
 // the same document asked from another affaire is refused. The provider is the fixture: it proves the reads, the rights,
 // the framing of the document as data and the citation check, not what a real model understands of a CCTP.
 
-if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, listens, captions and stops with a simulated peer", {
+if (!existsSync(liveProbePath)) test("ASSIST06 voice needs an API key, listens, captions and stops with a simulated peer", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("ASSIST06 requires its own temporary ChatGPT fixture.");
@@ -511,7 +511,6 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
       { type: "answer", id: "answer-fixture", text: "L’écart est de 2 140,50 € HT." },
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
   }));
-  let posts = 0;
   let stops = 0;
   const sources: string[] = [];
   await browser.route(endpoint, async (route) => {
@@ -520,30 +519,36 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
       await route.fulfill({ json: { ok: true, data: { status: "closed" } } });
       return;
     }
-    posts += 1;
     const request = JSON.parse(route.request.postData ?? "{}");
     expect(request.sdp).toBe("v=0 fake offer with candidates");
+    expect(request.aiSettings?.connectionId).toMatch(/^[a-f0-9-]{36}$/i);
     sources.push(request.aiSettings?.source);
-    if (posts === 1) {
-      await route.fulfill({ status: 409, json: { ok: false, error: {
-        code: "ASSISTANT_VOICE_PLAN_UNAVAILABLE",
-        message: "Le forfait ChatGPT n’est pas disponible pour la voix. Enregistrez une clé API OpenAI dans Mon profil, puis sélectionnez-la dans Accès IA.",
-      } } });
-      return;
-    }
     await route.fulfill({ status: 201, json: { ok: true, data: {
-      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", source: "chatgpt_plan", sdp: "v=0 fake answer",
+      id: "68608032-1822-4d7d-b561-c5f01bec7ae1", source: "personal_api_key", sdp: "v=0 fake answer",
     } } });
   });
   try {
     await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
-    await hydratedUi({ app, screen, browser }, localOrigin).app.open("/dashboard/affaires");
-    await screen.getByTestId("assistant-toggle").click();
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     const start = assistant.getByRole("button", "Démarrer la voix", { exact: true });
+    await ui.app.open("/dashboard/affaires");
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(start).toBeDisabled();
+    await assistant.getByTestId("assistant-voice-unavailable").hover();
+    await expect(screen.getByRole("tooltip")).toHaveText("La voix est disponible uniquement avec une clé API OpenAI.");
+    expect(sources).toEqual([]);
+
+    await ui.app.open("/dashboard/profile");
+    const keyEntry = screen.getByRole("region", "Accès IA").getByRole("region", "Clé API");
+    await keyEntry.getByLabel("Clé API OpenAI", { exact: true }).fill(secrets.get("lab-api-key"));
+    await keyEntry.getByRole("button", "Vérifier et enregistrer", { exact: true }).click();
+    await expect(keyEntry.getByText("Clé reconnue", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await ui.app.open("/dashboard/affaires");
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(start).toBeEnabled(DEV_SERVER_WORK);
-    await start.click();
-    await expect(assistant.getByRole("alert")).toContainText("Enregistrez une clé API OpenAI dans Mon profil");
     await start.click();
     await expect(assistant.getByRole("region", "Transcription de la réponse vocale", { exact: true }))
       .toHaveText("L’écart est de 2 140 euros HT.");
@@ -553,7 +558,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice shows a plan refusal, liste
       .toHaveText("L’écart est de 2 140,50 € HT.");
     await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
-    expect(sources).toEqual(["chatgpt_plan", "chatgpt_plan"]);
+    expect(sources).toEqual(["personal_api_key"]);
     expect(stops).toBe(1);
   } finally {
     await browser.unroute(events);
