@@ -6,10 +6,11 @@ import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The request being served: its headers object (what the proxy marked) and its cookies.
-const current = vi.hoisted(() => ({ headers: new Headers() as Headers | null, cookies: [] as { name: string; value: string }[] }));
+const current = vi.hoisted(() => ({ headers: new Headers() as Headers | Error | null, cookies: [] as { name: string; value: string }[] }));
 vi.mock("next/headers", () => ({
   headers: async () => {
     if (!current.headers) throw new Error("`headers` was called outside a request scope");
+    if (current.headers instanceof Error) throw current.headers;
     return current.headers;
   },
 }));
@@ -437,6 +438,14 @@ describe("session check with Auth", () => {
       expect(await userId()).toBe(USER_A);
     }
     expect(auth.userCalls).toBe(5);
+  });
+
+  it("lets any other error of the request headers through instead of treating it as no request", async () => {
+    visit(await token(USER_A, crypto.randomUUID()));
+    const nextOwn = new Error("Route /fictional used `headers()` inside `after()` while rendering.");
+    current.headers = nextOwn;
+    await expect(readAuthenticatedUser()).rejects.toBe(nextOwn);
+    expect(auth.userCalls).toBe(0);
   });
 
   it("remembers at most 1000 sessions, dropping the oldest answer first", async () => {
