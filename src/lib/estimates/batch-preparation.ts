@@ -122,17 +122,20 @@ export async function prepareEstimateBatch(input: {
   if (!sameEstimateBatchTimestamp(version.updated_at, input.expectedUpdatedAt)) {
     throw conflict("Le devis a changé. Rechargez avant de réessayer.", undefined, "VERSION_CONFLICT");
   }
-  const undoProofs = perUnitLabor ? input.operations.flatMap((operation) =>
-    operation.op === "delete" && operation.undo_creation_operation_key
-      ? [{ id: operation.id, creation_key: operation.undo_creation_operation_key }] : [],
-  ) : [];
+  const undoProofs = perUnitLabor ? input.operations.flatMap((operation) => {
+    if (operation.op !== "delete") return [];
+    return Object.entries({
+      ...(operation.undo_creation_operation_key ? { [operation.id]: operation.undo_creation_operation_key } : {}),
+      ...operation.undo_creation_proofs,
+    }).map(([id, creation_key]) => ({ id, creation_key }));
+  }) : [];
   const undoEligible = new Set<string>();
-  if (undoProofs.length) {
+  for (let offset = 0; offset < undoProofs.length; offset += 1000) {
     const { data, error } = await supabase.rpc("read_estimate_batch_undo_eligible", {
-      p_version_id: versionId, p_proofs: undoProofs,
+      p_version_id: versionId, p_proofs: undoProofs.slice(offset, offset + 1000),
     });
     if (error || !data) throw unavailable();
-    data.forEach((id) => undoEligible.add(id));
+    data.forEach((key) => undoEligible.add(key));
   }
   const items = new Map<string, Item>();
   if (input.targetItems) {
@@ -410,7 +413,8 @@ export async function prepareEstimateBatch(input: {
           const item = items.get(id)!;
           const missingRealPrice = item.was_not_priced && item.pricing_status === "priced" &&
             (item.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(item);
-          const canUndoCreation = id === operation.id && undoEligible.has(id) && !changedLineIds.has(id);
+          const key = operation.undo_creation_proofs?.[id] ?? (id === operation.id ? operation.undo_creation_operation_key : undefined);
+          const canUndoCreation = key && undoEligible.has(`${id.toLowerCase()}:${key.toLowerCase()}`) && !changedLineIds.has(id);
           if (perUnitLabor && item.item_type === "line" && !canUndoCreation &&
               (item.pricing_status === "not_priced" && !readOfferReserve(item) || requiresStatusReason(item) || missingRealPrice)) {
             throw conflict(OFFER_LINE_DELETE_BLOCKED_MESSAGE, { item_id: id }, "ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION");

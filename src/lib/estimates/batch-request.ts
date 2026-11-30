@@ -90,7 +90,10 @@ export function canonicalizeEstimateBatchOperations(
         };
       case "delete":
         return { op: "delete", id: operation.id.toLowerCase(),
-          ...(operation.undo_creation_operation_key ? { undo_creation_operation_key: operation.undo_creation_operation_key.toLowerCase() } : {}) };
+          ...(operation.undo_creation_operation_key ? { undo_creation_operation_key: operation.undo_creation_operation_key.toLowerCase() } : {}),
+          ...(operation.undo_creation_proofs ? { undo_creation_proofs: Object.fromEntries(
+            Object.entries(operation.undo_creation_proofs).map(([id, key]) => [id.toLowerCase(), key.toLowerCase()])
+          ) } : {}) };
       case "reorder":
         return {
           op: "reorder",

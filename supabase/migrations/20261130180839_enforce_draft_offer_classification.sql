@@ -94,10 +94,10 @@ $$;
 revoke all on function private.estimate_batch_can_undo_creation(public.estimate_items, uuid, uuid)
   from public, anon, authenticated, service_role;
 
--- Dry runs and the transactional writer use the same receipt check. Only eligible IDs from the caller's own
+-- Dry runs and the transactional writer use the same receipt check. Only eligible pairs from the caller's own
 -- receipt are returned, never saved items from the receipt.
 create function public.read_estimate_batch_undo_eligible(p_version_id uuid, p_proofs jsonb)
-returns uuid[] language plpgsql stable security definer set search_path = '' as $$
+returns text[] language plpgsql stable security definer set search_path = '' as $$
 declare
   ctx jsonb := private.estimate_batch_context(p_version_id, true);
 begin
@@ -105,7 +105,7 @@ begin
     raise invalid_parameter_value using message = 'INVALID_INPUT';
   end if;
   return array(
-    select item.id from jsonb_to_recordset(p_proofs) proof(id uuid, creation_key uuid)
+    select item.id::text || ':' || proof.creation_key::text from jsonb_to_recordset(p_proofs) proof(id uuid, creation_key uuid)
     join public.estimate_items item on item.id = proof.id and item.version_id = p_version_id
       and item.tenant_id = (ctx->>'tenant_id')::uuid
     where private.estimate_batch_can_undo_creation(item, proof.creation_key, (ctx->>'actor_id')::uuid)
@@ -129,11 +129,19 @@ begin
     or cardinality(string_to_array(definition, canonical_id)) <> 2 then
     raise exception 'TI698_CANONICAL_BATCH_ANCHORS_CHANGED';
   end if;
-  definition := replace(definition, canonical_delete, $guard$when 'delete' then array['op','id','undo_creation_operation_key']$guard$);
+  definition := replace(definition, canonical_delete, $guard$when 'delete' then array['op','id','undo_creation_operation_key','undo_creation_proofs']$guard$);
   definition := replace(definition, canonical_id, $guard$
     if name = 'delete' and op ? 'undo_creation_operation_key' then
       if jsonb_typeof(op->'undo_creation_operation_key') is distinct from 'string' then perform private.estimate_batch_error('INVALID_INPUT'); end if;
       op := jsonb_set(op, '{undo_creation_operation_key}', to_jsonb((op->>'undo_creation_operation_key')::uuid));
+    end if;
+    if name = 'delete' and op ? 'undo_creation_proofs' then
+      if jsonb_typeof(op->'undo_creation_proofs') is distinct from 'object' then perform private.estimate_batch_error('INVALID_INPUT'); end if;
+      if (select count(*) from jsonb_each(op->'undo_creation_proofs')) > 1000 then perform private.estimate_batch_error('INVALID_INPUT'); end if;
+      op := jsonb_set(op, '{undo_creation_proofs}', coalesce((
+        select jsonb_object_agg(proof.item_id::uuid::text, (proof.creation_key #>> '{}')::uuid)
+        from jsonb_each(op->'undo_creation_proofs') proof(item_id, creation_key)
+      ), '{}'::jsonb));
     end if;
     if name in('update','delete') then$guard$);
   execute definition;
@@ -150,7 +158,10 @@ begin
             where removed.id = any(deleted_ids) and removed.version_id = p_version_id
               and removed.tenant_id = target_tenant and removed.item_type = 'line'
               and private.offer_line_classification_error(removed) is not null
-              and not private.estimate_batch_can_undo_creation(removed, (op->>'undo_creation_operation_key')::uuid, actor)
+              and not private.estimate_batch_can_undo_creation(removed, coalesce(
+                (op->'undo_creation_proofs'->>removed.id::text)::uuid,
+                case when removed.id = item_id then (op->>'undo_creation_operation_key')::uuid end
+              ), actor)
           ) then
             raise check_violation using message = 'ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION';
           end if;

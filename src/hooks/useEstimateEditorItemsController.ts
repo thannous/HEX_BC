@@ -148,9 +148,12 @@ export function useEstimateEditorItemsController({
   });
   const buildItemInsertPayload = v3Writer?.buildInsertPayload ?? buildEstimateItemInsertPayload;
   // v1/v2 : suppression directe (inchangée) ; v3 : un lot `delete`, recalculé et vérifié (D12).
-  const deleteItemRecord = useCallback(async (versionId: string, itemId: string) => {
+  const deleteItemRecord = useCallback(async (versionId: string, itemId: string, creationKeys?: ReadonlyMap<string, string>) => {
     if (!v3Writer) return deleteEstimateItem(versionId, itemId);
-    const versionToken = await v3Writer.deleteItems(versionId, getVersionSnapshot()?.updated_at ?? "", [itemId]);
+    const updatedAt = getVersionSnapshot()?.updated_at ?? "";
+    const versionToken = creationKeys?.size
+      ? await v3Writer.deleteItems(versionId, updatedAt, [itemId], creationKeys, true)
+      : await v3Writer.deleteItems(versionId, updatedAt, [itemId]);
     return { versionToken };
   }, [getVersionSnapshot, v3Writer]);
   const acceptDeletionReceipt = useCallback((operation: ReturnType<typeof beginItemsOperation>, receipt: Awaited<ReturnType<typeof deleteItemRecord>>) => {
@@ -279,7 +282,7 @@ export function useEstimateEditorItemsController({
           const result = batch.results[0];
           const row = result?.status === "ok" ? result.data : null;
           if (!batch.committed || !isRecord(row) || !isRecord(row.item) || !batch.receipt) {
-            throw new Error("Impossible de rétablir la ligne collée.");
+            throw new Error("Impossible de confirmer la recréation de la ligne.");
           }
           created = row.item as EstimateItem;
           createdVersionToken = batch.versionToken;
@@ -877,12 +880,14 @@ export function useEstimateEditorItemsController({
         if (!acceptDeletionReceipt(operation, receipt)) return;
 
         let currentDeletedRootId = itemId;
+        const restorationKeys = new Map<string, string>();
         const restorer = createEstimateDeletionRestorer({
           versionId: targetVersionId,
           snapshots: deletedSnapshots,
           siblingOrderByParent,
           itemId,
           plural: deletedSnapshots.length > 1,
+          onCreationReceipt: v3Writer ? (id, operationKey) => restorationKeys.set(id, operationKey) : undefined,
           isCurrentVersion: () => getVersionSnapshot()?.id === targetVersionId,
           recreateItemsFromSnapshots,
           applySiblingOrder,
@@ -915,11 +920,13 @@ export function useEstimateEditorItemsController({
             try {
               const receipt = await deleteItemRecord(
                 versionSnapshot.id,
-                currentDeletedRootId
+                currentDeletedRootId,
+                restorationKeys,
               );
               if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
               if (getVersionSnapshot()?.id !== targetVersionId) return;
               restorer.reset();
+              restorationKeys.clear();
               if (!acceptDeletionReceipt(redoOperation, receipt)) return false;
               setTotalsOutOfSync(false);
             } catch (error) {
@@ -965,6 +972,7 @@ export function useEstimateEditorItemsController({
       setItems,
       setTotalsOutOfSync,
       version?.id,
+      v3Writer,
     ]
   );
 

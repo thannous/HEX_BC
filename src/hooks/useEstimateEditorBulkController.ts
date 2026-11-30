@@ -451,12 +451,14 @@ export function useEstimateEditorBulkController({
         if (!v3Writer) releaseItemsOperation(operation);
         setTotalsOutOfSync(false);
         let currentDeletedLineIds = selectedLines.map((line) => line.id);
+        const restorationKeys = new Map<string, string>();
         const restorer = createEstimateDeletionRestorer({
           versionId: targetVersionId,
           snapshots: selectedLines,
           siblingOrderByParent,
           itemId: selectedLines[0]?.id ?? null,
           plural: selectedLines.length > 1,
+          onCreationReceipt: v3Writer ? (id, operationKey) => restorationKeys.set(id, operationKey) : undefined,
           isCurrentVersion: () => isItemsOperationCurrent(operation) && getVersionSnapshot()?.id === targetVersionId,
           recreateItemsFromSnapshots,
           applySiblingOrder,
@@ -484,7 +486,8 @@ export function useEstimateEditorBulkController({
             if (!isItemsOperationCurrent(redoOperation)) return false;
             try {
               if (v3Writer) {
-                const versionToken = await v3Writer.deleteItems(currentVersion.id, currentVersion.updated_at, currentDeletedLineIds);
+                const versionToken = await v3Writer.deleteItems(currentVersion.id, currentVersion.updated_at, currentDeletedLineIds,
+                  ...(restorationKeys.size ? [restorationKeys] as const : []));
                 if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope()) ||
                     getVersionSnapshot()?.id !== targetVersionId) return false;
                 if (!acceptItemsReceipt(redoOperation, { version: versionToken })) return false;
@@ -505,6 +508,7 @@ export function useEstimateEditorBulkController({
               if (getVersionSnapshot()?.id !== targetVersionId) return false;
               if (!v3Writer) releaseItemsOperation(redoOperation);
               restorer.reset();
+              restorationKeys.clear();
               setTotalsOutOfSync(false);
             } catch (error) {
               if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;

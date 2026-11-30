@@ -41,9 +41,11 @@ export async function commitEstimateV3Operations(
 }
 
 /** Suppression de lignes ou de sections (une section emporte ses enfants) en un seul lot, atomique. */
-export function deleteEstimateV3Items(versionId: string, updatedAt: string, itemIds: readonly string[], creationKeys?: ReadonlyMap<string, string>) {
+export function deleteEstimateV3Items(versionId: string, updatedAt: string, itemIds: readonly string[],
+  creationKeys?: ReadonlyMap<string, string>, includeDescendantProofs = false) {
+  const proofs = includeDescendantProofs && creationKeys ? Object.fromEntries(creationKeys) : undefined;
   return commitEstimateV3Operations(versionId, updatedAt, itemIds.map((id) => ({ op: "delete" as const, id,
-    ...(creationKeys?.has(id) ? { undo_creation_operation_key: creationKeys.get(id) } : {}),
+    ...(proofs ? { undo_creation_proofs: proofs } : creationKeys?.has(id) ? { undo_creation_operation_key: creationKeys.get(id) } : {}),
   })),
     itemIds.length > 1 ? "Impossible de supprimer les lignes sélectionnées." : "Impossible de supprimer la ligne.");
 }
@@ -97,7 +99,7 @@ export function recomputeEstimateV3AfterLaborRate(
 
 /** Écritures déléguées par les contrôleurs de l'éditeur quand la version est au moteur 3. */
 export type EstimateV3EditorWriter = {
-  deleteItems: (versionId: string, updatedAt: string, itemIds: readonly string[], creationKeys?: ReadonlyMap<string, string>) => Promise<EstimateVersionToken>;
+  deleteItems: (versionId: string, updatedAt: string, itemIds: readonly string[], creationKeys?: ReadonlyMap<string, string>, includeDescendantProofs?: boolean) => Promise<EstimateVersionToken>;
   updateItems: (
     versionId: string,
     updatedAt: string,

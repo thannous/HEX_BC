@@ -46,6 +46,7 @@ type DeletionRestorerOptions = {
   ) => Promise<void | boolean>;
   setItems: Dispatch<SetStateAction<EditorEstimateItem[]>>;
   onRestored: (idMap: Map<string, string>) => void;
+  onCreationReceipt?: EstimateDeletionRecreationOptions["onCreationReceipt"];
 };
 
 /** A failed order resumes after the acknowledged creates, never by repeating them. */
@@ -95,6 +96,7 @@ export function createEstimateDeletionRestorer(options: DeletionRestorerOptions)
         try {
           remember(await options.recreateItemsFromSnapshots(options.versionId, options.snapshots, {
             isCurrentScope,
+            ...(options.onCreationReceipt ? { onCreationReceipt: options.onCreationReceipt } : {}),
             onProgress: (progress) => {
               remember(progress);
               if (isCurrentScope()) options.onRestored(new Map(recreated.idMap));

@@ -23,6 +23,7 @@ export type EstimateBatchOperation =
       op: "delete";
       id: string;
       undo_creation_operation_key?: string;
+      undo_creation_proofs?: Record<string, string>;
     }
   | {
       op: "reorder";
