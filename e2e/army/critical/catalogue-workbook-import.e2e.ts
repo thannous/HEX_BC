@@ -975,7 +975,10 @@ armyTest(
       await screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true }).tap();
       await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
       const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
-      await importPage.getByRole("tab", "Références fournisseur", { exact: true }).tap();
+      const referencesTab = importPage.getByRole("tab", "Références fournisseur", { exact: true });
+      await referencesTab.tap();
+      // The file is read in the mode the tab shows: a click lost on the screen is said here, not by the preview (#738).
+      await expect(referencesTab).toHaveAttribute("aria-selected", "true");
       await importPage.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
       return importPage;
     };
@@ -1316,7 +1319,9 @@ armyTest(
     await screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true }).tap();
     await screen.getByRole("menuitem", "Importer des articles depuis Excel", { exact: true }).tap();
     const importPage = screen.getByRole("region", "Importer des articles depuis Excel", { exact: true });
-    await importPage.getByRole("tab", "Références fournisseur", { exact: true }).tap();
+    const referencesTab = importPage.getByRole("tab", "Références fournisseur", { exact: true });
+    await referencesTab.tap();
+    await expect(referencesTab).toHaveAttribute("aria-selected", "true");
     await importPage.getByRole("button", "Choisir un fichier Excel", { exact: true }).setInputFiles(workbookPath);
 
     // The abbreviated name is one decision: the catalogue supplier it looks like is proposed, and remembered.

@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
@@ -103,6 +104,11 @@ export type CostingWorkbookImportProps = {
    * page after (`last`).
    */
   recentImports?: (placement: "first" | "last") => ReactNode;
+  /**
+   * The recent imports are being read. Drawn above the tabs and the file picker, the list arriving would push them
+   * down under the office's click: they wait for it (#738).
+   */
+  recentImportsPending?: boolean;
 };
 
 const ENDPOINT = "/api/catalogue/workbook-import";
@@ -166,6 +172,7 @@ export function CostingWorkbookImport({
   onImported,
   onImportRecorded,
   recentImports,
+  recentImportsPending = false,
   visible = true,
 }: Readonly<CostingWorkbookImportProps>) {
   // With the dashboard assistant, the shell keeps this page mounted while the office is elsewhere.
@@ -881,7 +888,13 @@ export function CostingWorkbookImport({
       />
       {/* Before any file, the imports already made come first: the office may come back to one of them. */}
       {!baseRows && recentImports ? <div className="mb-6">{recentImports("first")}</div> : null}
-      {canImport ? (
+      {canImport && !baseRows && recentImportsPending ? (
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Chargement des imports récents…</span>
+          <Skeleton aria-hidden="true" className="h-9 w-80 max-w-full" />
+          <Skeleton aria-hidden="true" className="h-24 w-full" />
+        </div>
+      ) : canImport ? (
       <>
       <input
         ref={fileInputRef}
