@@ -93,6 +93,8 @@ l'envoi est refusé ; aucun réglage du tenant ne rétrograde ce blocage, et un
 administrateur ne peut pas le forcer. Une ligne « chiffrée » sans prix ni
 heures, qui partirait à 0 €, bloque aussi l'envoi par défaut : pour offrir une
 prestation, on lui donne le statut « Inclus ».
+Un prix unitaire de 0,01 € sans heures bloque aussi l’envoi si la ligne
+était auparavant « Non chiffrée ».
 
 Réserve écrite dans l'offre (TI-682, lot C) : une ligne qu'on ne peut pas
 chiffrer aujourd'hui part « Non chiffrée » si l'offre le dit par écrit. Un
@@ -106,12 +108,13 @@ un avertissement le rappelle au moment du choix (en marché public à prix globa
 et forfaitaire, une réserve peut rendre l'offre irrégulière). La ligne réservée
 sort de « Lignes non chiffrées à classer » et passe dans « Réserves écrites dans
 l'offre », un avertissement qui liste chaque réserve et sa base. Dès qu'une
-réserve existe, le texte « Précisions et limites de prestation » ne peut pas
-être vide (blancs et caractères invisibles ne comptent pas) :
-`offer_limits_required` bloque, aucun réglage du tenant ne le rétrograde, aucun
+réserve existe, le texte « Précisions et limites de prestation » doit
+contenir un texte. Les blancs, les caractères invisibles, la ponctuation seule
+et « Néant. » ne suffisent pas. Le contrôle `offer_limits_required` bloque
+l’envoi. Aucun réglage du tenant ne le rétrograde et aucun
 administrateur ne le force, pour l'émission manuelle comme pour l'email. Un
 bouton insère dans ce texte un paragraphe éditable qui liste les lignes
-réservées ; l'envoi vérifie que le texte n'est pas vide, pas qu'il les nomme. Le
+réservées. L’envoi exige un texte, et la liste des lignes reste éditable. Le
 client lit « Non chiffrée » sur la ligne et ce texte, déjà portés par la copie
 client et scellés : la base, le motif et la précision n'entrent ni dans le
 contrat client, ni dans le sceau, ni dans le PDF, le portail, les classeurs

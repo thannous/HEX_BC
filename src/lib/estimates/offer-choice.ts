@@ -6,6 +6,7 @@ import {
   PROVISIONAL_QUANTITY_TEXT,
   provisionalTextError,
 } from "@/lib/estimates/provisional-quantity";
+import { requiresStatusReason } from "@/lib/estimates/status-reason";
 import { noteLength, noteText } from "@/lib/takeoff/rules/acceptance-note";
 import { ESTIMATE_LINE_PRICING_STATUSES, type EstimateLinePricingStatus } from "@/lib/units/normalize";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
@@ -281,13 +282,10 @@ export function applyOfferChoiceRules<T extends OfferChoiceLine>(previous: Offer
   return { ...next, offer_choice: null };
 }
 
-/**
- * Whether the « Précisions et limites de prestation » text says anything: something left once the blanks and the
- * invisible format characters (zero-width spaces, joiners) are removed. Not whether it says the right thing (D28,
- * decision 6): the line itself prints « Non chiffrée ».
- */
+/** Whether the limits contain text other than the « Néant » placeholder for an offer with reservations. */
 export function hasOfferLimitsText(exclusions: string | null | undefined): boolean {
-  return (exclusions ?? "").replace(/[\s\p{Cf}]+/gu, "").length > 0;
+  const content = (exclusions ?? "").normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
+  return content.length > 0 && content.toLowerCase() !== "neant";
 }
 
 export const OFFER_RESERVE_PARAGRAPH_INTRO = "Les prestations suivantes ne sont pas chiffrées dans la présente offre :";
@@ -325,3 +323,34 @@ export function formatOfferProvisionalQuantity(line: OfferChoiceLine): string {
   const provisional = readOfferProvisionalQuantity(line);
   return provisional ? `Quantité provisionnelle — ${describeOfferChoice(provisional)}` : "";
 }
+
+export function hasOfferLineLabourInput(item: { h_mo?: number | null; h_mo_atelier?: number | null;
+  h_mo_chantier?: number | null; h_mo_per_unit?: number | null; h_mo_atelier_per_unit?: number | null; h_mo_chantier_per_unit?: number | null }) {
+  return [item.h_mo, item.h_mo_atelier, item.h_mo_chantier, item.h_mo_per_unit, item.h_mo_atelier_per_unit,
+    item.h_mo_chantier_per_unit].some((value) => Number(value ?? 0) > 0);
+}
+
+export type OfferLineForDeletion = OfferChoiceLine & Parameters<typeof hasOfferLineLabourInput>[0] & {
+  was_not_priced?: boolean | null;
+  status_reason?: unknown;
+  unit_price_ht_cents?: number | null;
+};
+
+/** A restored row needs its creation receipt only when the offer classification guard applies. */
+export function requiresOfferLineDeletionProof(line: OfferLineForDeletion): boolean {
+  if (line.item_type !== "line") return false;
+  if (line.pricing_status === "not_priced") return !readOfferReserve(line);
+  if (requiresStatusReason(line)) return true;
+  if (line.was_not_priced && line.pricing_status === "priced" &&
+      (line.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(line)) return true;
+  if (line.offer_choice == null) return false;
+  const choice = readEstimateOfferChoice(line.offer_choice);
+  return !choice || ESTIMATE_OFFER_CHOICE_LINE_STATUS[choice.kind] !== line.pricing_status;
+}
+
+export const OFFER_LINE_DELETE_BLOCKED_MESSAGE = "Classez la ligne non chiffrée avant de la supprimer. Un changement de statut peut demander un motif.";
+
+export const OFFER_DATABASE_ERRORS: Readonly<Record<string, string>> = {
+  ESTIMATE_OFFER_CLASSIFICATION_REQUIRED: "Complétez le classement et le chiffrage des lignes signalées avant l’envoi.",
+  ESTIMATE_OFFER_LIMITS_REQUIRED: "Renseignez les précisions et limites de prestation avant l’envoi.",
+};

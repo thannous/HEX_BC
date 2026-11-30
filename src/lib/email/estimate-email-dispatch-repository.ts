@@ -1,3 +1,4 @@
+import { OFFER_DATABASE_ERRORS } from "@/lib/estimates/offer-choice";
 import "server-only";
 
 import {
@@ -35,6 +36,8 @@ function throwDispatchRpcError(
   fallbackMessage: string
 ): never {
   const message = error.message ?? "";
+  const offerError = OFFER_DATABASE_ERRORS[message];
+  if (offerError) throw conflict(offerError, undefined, message);
 
   if (message.includes("ESTIMATE_DRAFT_LOCK_REQUIRED")) {
     throw conflict(

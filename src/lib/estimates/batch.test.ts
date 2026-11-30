@@ -412,6 +412,23 @@ describe("executeEstimateBatch", () => {
       expect(db.commit).not.toHaveBeenCalled();
     });
 
+    it("can price a reserved line before deleting it in the same v3 batch", async () => {
+      asV3();
+      db.rows.estimate_items[1].offer_choice = { kind: "reserve", basis: "private_estimate", code: "pending_survey",
+        note: null, decided_by: ACTOR_ID, decided_at: UPDATED_AT };
+      const operations: BatchOperationInput[] = [
+        { op: "update", id: ITEM_ID, data: { pricing_status: "priced", unit_price_ht_cents: 500 } },
+        { op: "delete", id: ITEM_ID },
+      ];
+      await expect(executeEstimateBatch(VERSION_ID, operations, { ...OPTIONS, dryRun: true })).resolves.toMatchObject({
+        committed: false, results: [{ op: "update", status: "ok", data: { dry_run: true } },
+          { op: "delete", status: "ok", data: { dry_run: true } }],
+      });
+      expect(db.commit).not.toHaveBeenCalled();
+      await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+      expect(sentOperations()).toEqual(operations);
+    });
+
     it("refuses « was not priced » at creation too", async () => {
       asV3();
       await expect(executeEstimateBatch(VERSION_ID, [{ op: "create", data: {

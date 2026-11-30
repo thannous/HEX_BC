@@ -23,6 +23,7 @@ import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 import { commitEstimateV3Operations, type EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { interpretClipboardRowForV3 } from "@/lib/estimates/v3-paste";
+import type { EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
 import { isRecord } from "@/lib/value-guards";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
 
@@ -86,7 +87,8 @@ type EstimateEditorPasteControllerInput = {
   pushHistoryCommand: (command: EstimateEditorHistoryCommand) => void;
   recreateItemsFromSnapshots: (
     versionId: string,
-    snapshots: EstimateItem[]
+    snapshots: EstimateItem[],
+    options?: EstimateDeletionRecreationOptions
   ) => Promise<RecreatedItems>;
   reloadItems: () => Promise<void>;
   /**
@@ -147,7 +149,8 @@ export function useEstimateEditorPasteController({
     [acceptItemsReceipt, beginItemsOperation, getVersionSnapshot, isItemsOperationCurrent, rollbackItems, v3Writer]
   );
   const deletePastedItems = useCallback(
-    async (versionId: string, itemIds: string[], operation: ReturnType<typeof beginItemsOperation>) => {
+    async (versionId: string, itemIds: string[], operation: ReturnType<typeof beginItemsOperation>,
+      creationKeys: ReadonlyMap<string, string>, acknowledgeDeletions: (ids: string[]) => void) => {
       let latestReceipt: { versionToken: { id: string; updated_at: string; content_revision?: number } } | null = null;
       const chunkSize = v3Writer ? PASTE_CREATE_BATCH_MAX_OPERATIONS : 1;
       for (let start = 0; start < itemIds.length; start += chunkSize) {
@@ -155,7 +158,9 @@ export function useEstimateEditorPasteController({
         const ids = itemIds.slice(start, start + chunkSize);
         const receipt = !v3Writer
           ? await deleteEstimateItem(versionId, ids[0])
-          : { versionToken: await v3Writer.deleteItems(versionId, getVersionSnapshot()?.updated_at ?? "", ids), deletedIds: ids };
+          : { versionToken: await v3Writer.deleteItems(versionId, getVersionSnapshot()?.updated_at ?? "", ids,
+            ...(creationKeys.size ? [creationKeys] as const : [])), deletedIds: ids };
+        acknowledgeDeletions(receipt.deletedIds);
         if (!isItemsOperationCurrent(operation)) return null;
         if (!acceptDeletedItems(operation, { version: receipt.versionToken, deletedIds: receipt.deletedIds })) {
           rollbackItems(operation);
@@ -235,6 +240,7 @@ export function useEstimateEditorPasteController({
       }
       reportError(null);
       const createdItems: EstimateItem[] = [];
+      const creationKeys = new Map<string, string>();
       let nextVersionToken = versionSnapshot.updated_at;
       try {
         for (
@@ -281,6 +287,7 @@ export function useEstimateEditorPasteController({
               throw new Error("Impossible de récupérer les lignes collees.");
             }
             createdItems.push(createdItem);
+            if (v3Writer && batchResult.receipt) creationKeys.set(createdItem.id, batchResult.receipt.operationKey);
           }
           if (document) {
             let accepted = false;
@@ -381,7 +388,7 @@ export function useEstimateEditorPasteController({
       }
       setTotalsOutOfSync(false);
 
-      let currentInsertedIds = [...insertedIds];
+      let pendingUndoIds = [...insertedIds];
       pushHistoryCommand({
         label: historyLabel,
         undo: async (context) => {
@@ -389,16 +396,23 @@ export function useEstimateEditorPasteController({
           const currentVersion = getVersionSnapshot();
           if (!currentVersion) throw new Error("Version introuvable.");
           const undoSnapshot = getItemsSnapshot();
-          const idsToDelete = new Set(currentInsertedIds);
+          const idsToDelete = new Set(pendingUndoIds);
           const undoOperation = beginItemsOperation((previous) =>
             previous.filter((item) => !idsToDelete.has(item.id))
           );
           if (!isItemsOperationCurrent(undoOperation)) return false;
           try {
-            const receipt = await deletePastedItems(currentVersion.id, currentInsertedIds, undoOperation);
-            if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-            if (!receipt) { releaseItemsOperation(undoOperation); return false; }
-            if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
+            if (pendingUndoIds.length) {
+              const receipt = await deletePastedItems(currentVersion.id, pendingUndoIds, undoOperation, creationKeys, (ids) => {
+                const deleted = new Set(ids);
+                pendingUndoIds = pendingUndoIds.filter((id) => !deleted.has(id));
+              });
+              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
+              if (!receipt) { releaseItemsOperation(undoOperation); return false; }
+              if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
+            } else {
+              releaseItemsOperation(undoOperation);
+            }
             const survivingIds = new Set(
               undoSnapshot
                 .filter((item) => !idsToDelete.has(item.id))
@@ -446,10 +460,11 @@ export function useEstimateEditorPasteController({
           if (!currentVersion) throw new Error("Version introuvable.");
           const redoScope = document?.captureScope();
           const redoSnapshot = getItemsSnapshot();
-          const recreated = await recreateItemsFromSnapshots(
-            currentVersion.id,
-            createdItems
-          );
+          const recreated = v3Writer
+            ? await recreateItemsFromSnapshots(currentVersion.id, createdItems, {
+                onCreationReceipt: (itemId, operationKey) => creationKeys.set(itemId, operationKey),
+              })
+            : await recreateItemsFromSnapshots(currentVersion.id, createdItems);
           if ((document && redoScope && !document.isCurrent(redoScope)) || (context && !context.isCurrentScope())) return false;
           const remappedAfterOrder = afterOrderedIds.map(
             (itemId) => recreated.idMap.get(itemId) ?? itemId
@@ -459,7 +474,7 @@ export function useEstimateEditorPasteController({
           const redoOperation = beginItemsOperation((previous) => previous.map((item) =>
             nextPositionById.has(item.id) ? { ...item, position: nextPositionById.get(item.id)! } : item));
           if (!isItemsOperationCurrent(redoOperation)) return false;
-          currentInsertedIds = createdItems.map(
+          pendingUndoIds = createdItems.map(
             (item) => recreated.idMap.get(item.id) ?? item.id
           );
           try {

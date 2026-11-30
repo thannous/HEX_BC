@@ -1,3 +1,4 @@
+import { OFFER_DATABASE_ERRORS } from "@/lib/estimates/offer-choice";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -108,6 +109,8 @@ export async function transitionEstimateVersionStatusAtomically(input: {
     : await rpcClient.rpc("transition_estimate_version_status", parameters);
 
   if (error) {
+    const offerError = OFFER_DATABASE_ERRORS[error.message];
+    if (offerError) throw conflict(offerError, undefined, error.message);
     if (error.message.includes("ESTIMATE_DRAFT_LOCK_REQUIRED")) {
       throw conflict(
         "Le verrou de cette page n’est plus actif. Réessayez depuis cette page.",

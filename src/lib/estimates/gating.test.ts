@@ -960,8 +960,29 @@ describe("estimate send gating", () => {
           exclusions === undefined ? {} : { exclusions });
         expect(keys(result).blocking, JSON.stringify(exclusions)).toEqual(["offer_limits_required"]);
       }
-      const written = await evaluate([unpriced("line-reserved", { offer_choice: reserve() })], { exclusions: " Néant. " });
-      expect(keys(written).blocking).toEqual([]);
+      const placeholder = await evaluate([unpriced("line-reserved", { offer_choice: reserve() })], { exclusions: " Néant. " });
+      expect(keys(placeholder).blocking).toEqual(["offer_limits_required"]);
+      expect(() => resolveEstimateSendOverride(placeholder, true)).toThrow(expect.objectContaining({
+        code: "ESTIMATE_GATING_NOT_FORCEABLE",
+      }));
+      const ordinaryOffer = await evaluate([priced], { exclusions: " Néant. " });
+      expect(keys(ordinaryOffer).blocking).toEqual([]);
+    });
+
+    it("refuses zero and token prices only on previously unpriced lines without labour", async () => {
+      const placeholder = unpriced("placeholder", { pricing_status: "priced", unit_price_ht_cents: 1 });
+      const ordinary = { ...placeholder, id: "ordinary", was_not_priced: false };
+      const realPrice = { ...placeholder, id: "real-price", unit_price_ht_cents: 45 };
+      const withLabour = { ...placeholder, id: "with-labour", h_mo_per_unit: 1 };
+      const zero = { ...placeholder, id: "zero", unit_price_ht_cents: 0 };
+      const result = await evaluate([placeholder, zero, ordinary, realPrice, withLabour]);
+      expect(result.blockingFlags).toContainEqual(expect.objectContaining({
+        key: "priced_line_placeholder_amount",
+        item_ids: ["placeholder", "zero"],
+      }));
+      expect(() => resolveEstimateSendOverride(result, true)).toThrow(expect.objectContaining({
+        code: "ESTIMATE_GATING_NOT_FORCEABLE",
+      }));
     });
 
     it("keeps a line to classify when its reserve is unreadable, and never asks limits without a reserve", async () => {

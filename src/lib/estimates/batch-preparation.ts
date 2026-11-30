@@ -14,6 +14,7 @@ import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalErr
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
 } from "@/lib/estimates/estimate-placement-helpers";
+import { applyOfferChoiceRules, OFFER_LINE_DELETE_BLOCKED_MESSAGE, requiresOfferLineDeletionProof } from "@/lib/estimates/offer-choice";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { isTransportSensitiveFoType, sameFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { projectUnifiedKfo, deriveFoProvision, poseOnlyChanged, supplyTypeChanged, type FoProvisionValue } from "@/lib/estimates/fo-provision";
@@ -120,6 +121,21 @@ export async function prepareEstimateBatch(input: {
   };
   if (!sameEstimateBatchTimestamp(version.updated_at, input.expectedUpdatedAt)) {
     throw conflict("Le devis a changé. Rechargez avant de réessayer.", undefined, "VERSION_CONFLICT");
+  }
+  const undoProofs = perUnitLabor ? input.operations.flatMap((operation) => {
+    if (operation.op !== "delete") return [];
+    return Object.entries({
+      ...(operation.undo_creation_operation_key ? { [operation.id]: operation.undo_creation_operation_key } : {}),
+      ...operation.undo_creation_proofs,
+    }).map(([id, creation_key]) => ({ id, creation_key }));
+  }) : [];
+  const undoEligible = new Set<string>();
+  for (let offset = 0; offset < undoProofs.length; offset += 1000) {
+    const { data, error } = await supabase.rpc("read_estimate_batch_undo_eligible", {
+      p_version_id: versionId, p_proofs: undoProofs.slice(offset, offset + 1000),
+    });
+    if (error || !data) throw unavailable();
+    data.forEach((key) => undoEligible.add(key));
   }
   const items = new Map<string, Item>();
   if (input.targetItems) {
@@ -384,7 +400,7 @@ export async function prepareEstimateBatch(input: {
           }
           if (perUnitLabor) Object.assign(next, projectUnifiedKfo(next, supplyTypeProvisions, current));
           changedLineIds.add(next.id);
-          Object.assign(next, applyStatusReasonRules(current, next));
+          Object.assign(next, applyOfferChoiceRules(current, applyStatusReasonRules(current, next)));
           assertStatusReasonMatchesStatus(next, current);
         }
         validatePlacement(next);
@@ -394,6 +410,12 @@ export async function prepareEstimateBatch(input: {
         const pending = [operation.id];
         while (pending.length) {
           const id = pending.pop()!;
+          const item = items.get(id)!;
+          const key = operation.undo_creation_proofs?.[id] ?? (id === operation.id ? operation.undo_creation_operation_key : undefined);
+          const canUndoCreation = key && undoEligible.has(`${id.toLowerCase()}:${key.toLowerCase()}`) && !changedLineIds.has(id);
+          if (perUnitLabor && !canUndoCreation && requiresOfferLineDeletionProof(item)) {
+            throw conflict(OFFER_LINE_DELETE_BLOCKED_MESSAGE, { item_id: id }, "ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION");
+          }
           for (const child of items.values()) if (child.parent_id === id) pending.push(child.id);
           items.delete(id);
         }
