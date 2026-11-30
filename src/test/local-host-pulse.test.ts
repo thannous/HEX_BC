@@ -157,4 +157,17 @@ it("records the Mac's activity at least once a minute while one analysis runs fo
   expect(signals[0]).toBe(0);
   expect(signals.at(-1)).toBeGreaterThan(19 * MINUTE);
   expect(Math.max(...signals.slice(1).map((at, index) => at - signals[index]))).toBeLessThanOrEqual(MINUTE);
+  // The hosted recovery reads the installation's own id: a sign under the payment alias leaves this Mac looking dead.
+  const signed = backend.calls.filter((call) => call.name === "local_takeoff_host_pulse"
+    || call.name === "record_local_takeoff_host_activity").map((call) => call.args.p_host_id);
+  expect(new Set(signed)).toEqual(new Set([HOST]));
+  expect(backend.calls.filter((call) => call.name === "record_local_takeoff_host_activity").length).toBeGreaterThan(5);
+});
+
+it("leaves a process whose workers are blocked with the launch consumer alone, and no sign of life", async () => {
+  vi.stubEnv("E2E_ARMY_BLOCK_WORKERS", "1");
+  const backend = await boot(database({ takeoff: true, launch: true, intake: true }));
+  await advanceTo(10 * MINUTE);
+  // As before the pulse: the consumer at its own cadence (first pass at 15 s, then every minute), nothing else.
+  expect(backend.counts(0, 10 * MINUTE)).toEqual({ claim_takeoff_launch_evaluations: 20 });
 });
