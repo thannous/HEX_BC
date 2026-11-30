@@ -41,7 +41,7 @@
     "db:upgrade-check": "node --import tsx scripts/engine-v3/upgrade-check.ts",
     "units:sql": "node --import tsx scripts/units/generate-units-sql.ts",
     "audit:dependencies": "node --import tsx scripts/check-dependency-audit.ts",
-    "audit:signatures": "npm audit signatures",
+    "audit:signatures": "node scripts/audit-signatures.mjs",
     "check:repository-hygiene": "node scripts/check-repository-hygiene.mjs",
     "check:architecture": "node --import tsx scripts/check-architecture-budgets.ts",
     "check:installed-dependencies": "node scripts/tester-army/installed-dependencies.mjs",
