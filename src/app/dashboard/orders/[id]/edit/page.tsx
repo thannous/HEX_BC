@@ -215,7 +215,7 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects(name, site_address), purchase_order_items(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 

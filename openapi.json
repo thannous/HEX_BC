@@ -29242,7 +29242,7 @@
             }
           },
           "422": {
-            "description": "PURCHASE_ORDER_SEND_NO_RECIPIENT : fournisseur sans adresse valide et destinataire vide. PURCHASE_ORDER_SEND_EMPTY : aucun article. Rien n'est écrit.",
+            "description": "PURCHASE_ORDER_SEND_NO_RECIPIENT : fournisseur sans adresse valide et destinataire vide. PURCHASE_ORDER_SEND_OTHER_COMPANY : le bon nomme un fournisseur, un chantier ou une affaire d'une autre société. PURCHASE_ORDER_SEND_EMPTY : aucun article. Rien n'est écrit.",
             "content": {
               "application/json": {
                 "schema": {

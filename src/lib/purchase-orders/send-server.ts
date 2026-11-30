@@ -18,6 +18,7 @@ import {
   unprocessableEntity,
 } from "@/lib/http/api-response";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
+import { orderPartiesOutsideCompany, type OrderCompanyRead } from "@/lib/purchase-orders/order-company";
 import { deliveryModeOf, lineKindOf, storedOrderAffaire } from "@/lib/purchase-orders/order-lines";
 import { createServiceRoleClient, hasServiceRoleConfig } from "@/lib/supabase/service-role";
 
@@ -46,9 +47,9 @@ import { renderPurchaseOrderPdf, type PurchaseOrderPdfData } from "./send-docume
  */
 
 const ORDER_SELECT =
-  "id, edit_revision, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects ( name, site_address ), suppliers ( name, address, city, postal_code, email, phone, contact_name ), delivery_sites ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items(id, designation, reference, quantity, unit, unit_price_ht_cents, line_total_ht_cents, position, line_kind, price_per)";
+  "id, tenant_id, supplier_id, delivery_site_id, edit_revision, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, unit_price_ht_cents, line_total_ht_cents, position, line_kind, price_per)";
 
-type OrderForSend = {
+type OrderForSend = OrderCompanyRead & {
   id: string;
   edit_revision: number;
   reference: string;
@@ -61,13 +62,13 @@ type OrderForSend = {
   total_ttc_cents: number;
   project_id: string | null;
   delivery_mode: string | null;
-  estimate_projects: { name: string; site_address: string | null } | null;
+  estimate_projects: { tenant_id: string; name: string; site_address: string | null } | null;
   suppliers: {
-    name: string; address: string | null; city: string | null; postal_code: string | null; email: string | null;
+    tenant_id: string; name: string; address: string | null; city: string | null; postal_code: string | null; email: string | null;
     phone: string | null; contact_name: string | null;
   } | null;
   delivery_sites: {
-    name: string; project_code: string | null; address: string | null; city: string | null; postal_code: string | null;
+    tenant_id: string; name: string; project_code: string | null; address: string | null; city: string | null; postal_code: string | null;
     contact_name: string | null; contact_phone: string | null;
   } | null;
   profiles: { full_name: string | null; job_title: string | null; phone: string | null; work_email: string | null } | null;
@@ -274,6 +275,12 @@ export async function sendPurchaseOrder(orderId: string, input: SendPurchaseOrde
     .from("purchase_orders").select(ORDER_SELECT).eq("id", orderId).single();
   if (orderError || !orderData) throw notFound(NOT_FOUND);
   const order = orderData as unknown as OrderForSend;
+  // #620: never to another company's supplier, nor with another company's site or affaire on it.
+  if (orderPartiesOutsideCompany(order).length > 0) {
+    throw unprocessableEntity(
+      `Ce bon nomme un fournisseur, un chantier ou une affaire d’une autre société : il n’est pas envoyé. Choisissez ceux de sa société. ${STAYS_DRAFT}`,
+      undefined, "PURCHASE_ORDER_SEND_OTHER_COMPANY");
+  }
 
   const { apiKey, from, routing } = readEmailConfiguration();
   const recipient = input.recipient || order.suppliers?.email?.trim() || "";

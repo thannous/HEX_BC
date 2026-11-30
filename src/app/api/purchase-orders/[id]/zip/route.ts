@@ -302,7 +302,7 @@ export async function GET(
   const order = await getAccessiblePurchaseOrderOrNull<OrderRow>(
     supabase,
     id,
-    "id, reference, order_number, edit_revision, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, suppliers ( name ), delivery_sites ( name ), delivery_mode, project:estimate_projects!purchase_orders_project_id_fkey ( name ), purchase_order_items ( designation, reference, position, quantity, unit, price_unit, price_per, unit_price_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents )"
+    "id, reference, order_number, edit_revision, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, suppliers!purchase_orders_supplier_id_fkey ( name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name ), delivery_mode, project:estimate_projects!purchase_orders_project_id_fkey ( name ), purchase_order_items!purchase_order_items_purchase_order_id_fkey ( designation, reference, position, quantity, unit, price_unit, price_per, unit_price_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents )"
   );
 
   if (!order) {

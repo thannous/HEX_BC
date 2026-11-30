@@ -961,7 +961,7 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
       "403": lifecycleRights,
       "404": lifecycleNotFound,
       "409": refusal("PURCHASE_ORDER_SEND_NOT_DRAFT : le bon n'est plus un brouillon. PURCHASE_ORDER_REVISION_CONFLICT : le bon a changé depuis sa lecture. PURCHASE_ORDER_SEND_IN_PROGRESS : un envoi de ce bon est en cours. PURCHASE_ORDER_SEND_UNCONFIRMED : un envoi précédent, demandé il y a plus de cinq minutes, n'a jamais été confirmé ; il est noté comme tel et rien n'est envoyé cette fois-ci. PURCHASE_ORDER_SEND_KEY_SPENT : cette demande a déjà reçu sa réponse."),
-      "422": refusal("PURCHASE_ORDER_SEND_NO_RECIPIENT : fournisseur sans adresse valide et destinataire vide. PURCHASE_ORDER_SEND_EMPTY : aucun article. Rien n'est écrit."),
+      "422": refusal("PURCHASE_ORDER_SEND_NO_RECIPIENT : fournisseur sans adresse valide et destinataire vide. PURCHASE_ORDER_SEND_OTHER_COMPANY : le bon nomme un fournisseur, un chantier ou une affaire d'une autre société. PURCHASE_ORDER_SEND_EMPTY : aucun article. Rien n'est écrit."),
       "500": refusal("PURCHASE_ORDER_SEND_RECORD_FAILED : le message est parti mais son enregistrement a échoué ; ne pas renvoyer. PURCHASE_ORDER_SEND_RENDER_FAILED : le PDF n'a pas pu être produit, rien n'est écrit."),
       "503": refusal("EMAIL_PROVIDER_NOT_CONFIGURED, EMAIL_REDIRECT_NOT_CONFIGURED, EMAIL_DELIVERY_MODE_INVALID : configuration du serveur, rien n'est écrit. PURCHASE_ORDER_SEND_REFUSED : le service d'e-mail a refusé le message, rien n'est parti. PURCHASE_ORDER_SEND_UNCONFIRMED : le service n'a pas répondu, le message est peut-être parti. Dans tous les cas le bon reste en brouillon."),
     },

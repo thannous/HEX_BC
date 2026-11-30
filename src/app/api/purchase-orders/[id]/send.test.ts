@@ -27,7 +27,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
  *  2. Scope: an order the caller cannot read is reached instead of answering 404; a signed-out call is not 401.
  *  3. Configuration: without a provider key, a sender, a readable routing or a test mailbox, something is claimed or
  *     sent, or the refusal does not say what to fix.
- *  4. Recipient: a supplier without address and no recipient typed is sent somewhere, or refused without saying why.
+ *  4. Recipient: a supplier without address and no recipient typed is sent somewhere, or refused without saying why;
+ *     an order naming another company's supplier, site or affaire (#620) is sent, or claims anything.
  *  5. A screen older than the order sends the newer content, or claims anything.
  *  6. Redirect mode (the default): the supplier receives the message; the test mailbox does not, or without the
  *     supplier named in its subject; the send is not recorded as written and as redirected; the test mailbox is
@@ -49,17 +50,20 @@ const ADMIN = "20000000-0000-4000-8000-000000000002";
 const ORDER = "50000000-0000-4000-8000-000000000001";
 const NO_EMAIL_ORDER = "50000000-0000-4000-8000-000000000003";
 const HIDDEN_ORDER = "50000000-0000-4000-8000-000000000002";
+const OTHER_COMPANY_ORDER = "50000000-0000-4000-8000-000000000004";
+const OTHER_TENANT = "10000000-0000-4000-8000-000000000002";
 const KEY = "60000000-0000-4000-8000-000000000001";
 const VARIABLES = ["RESEND_API_KEY", "EMAIL_FROM", "EMAIL_DELIVERY_MODE", "EMAIL_REDIRECT_TO", "SUPABASE_SERVICE_ROLE_KEY", "NEXT_PUBLIC_SUPABASE_URL"] as const;
 
-function order(id: string, supplierEmail: string | null) {
+function order(id: string, supplierEmail: string | null, supplierTenant = TENANT) {
   return {
     id, tenant_id: TENANT, user_id: AUTHOR, status: "draft", edit_revision: 4, reference: "C-2611-007", order_number: 7,
+    supplier_id: "40000000-0000-4000-8000-000000000001", delivery_site_id: null,
     order_date: "2026-11-14", expected_delivery_date: "2026-11-20", notes: "Livrer avant 10 h.",
     total_ht_cents: 4936, total_tax_cents: 987, total_ttc_cents: 5923, currency: "EUR",
     project_id: "30000000-0000-4000-8000-000000000001", delivery_mode: "site",
-    estimate_projects: { name: "Affaire inventée", site_address: "1 rue de l'Essai, 75000 Paris" },
-    suppliers: { name: "Fournisseur Alpha", address: "2 rue du Test", city: "Lyon", postal_code: "69000", email: supplierEmail,
+    estimate_projects: { tenant_id: TENANT, name: "Affaire inventée", site_address: "1 rue de l'Essai, 75000 Paris" },
+    suppliers: { tenant_id: supplierTenant, name: "Fournisseur Alpha", address: "2 rue du Test", city: "Lyon", postal_code: "69000", email: supplierEmail,
       phone: null, contact_name: "Camille Essai" },
     delivery_sites: null,
     profiles: { full_name: "Dominique Auteur", job_title: "Chargé d'affaires", phone: null, work_email: "auteur@entreprise.invalid" },
@@ -78,7 +82,8 @@ function tables(): FakeTables {
       { id: AUTHOR, full_name: "Dominique Auteur", work_email: "auteur@entreprise.invalid" },
       { id: ADMIN, full_name: "Claude Admin", work_email: "admin@entreprise.invalid" },
     ],
-    purchase_orders: [order(ORDER, "commandes@alpha.invalid"), order(NO_EMAIL_ORDER, null)],
+    purchase_orders: [order(ORDER, "commandes@alpha.invalid"), order(NO_EMAIL_ORDER, null),
+      order(OTHER_COMPANY_ORDER, "commandes@ailleurs.invalid", OTHER_TENANT)],
     purchase_order_items: [
       { id: "52000000-0000-4000-8000-000000000001", purchase_order_id: ORDER },
       { id: "52000000-0000-4000-8000-000000000002", purchase_order_id: NO_EMAIL_ORDER },
@@ -204,6 +209,16 @@ describe("POST /api/purchase-orders/{id}/send", () => {
     expect(answer.message).toContain("Fournisseur Alpha");
     expect(answer.message).toContain("adresse e-mail");
     expect(member.rpcCalls).toEqual([]);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("4 sends nothing for an order whose supplier is another company's (#620)", async () => {
+    const { member, server } = signIn(AUTHOR);
+    const answer = await refusal(await post(OTHER_COMPANY_ORDER, request));
+    expect(answer).toMatchObject({ status: 422, code: "PURCHASE_ORDER_SEND_OTHER_COMPANY" });
+    expect(answer.message).toContain("autre société");
+    expect(member.rpcCalls).toEqual([]);
+    expect(server.rpcCalls).toEqual([]);
     expect(provider).not.toHaveBeenCalled();
   });
 
