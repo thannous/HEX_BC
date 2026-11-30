@@ -13,6 +13,13 @@
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "computedHash": ""
     },
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "commit": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+      "sourceType": "github",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f"
+    },
     "grilling": {
       "source": "mattpocock/skills",
       "sourceType": "github",
