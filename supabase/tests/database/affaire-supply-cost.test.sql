@@ -468,8 +468,15 @@ insert into public.estimate_versions (id, tenant_id, project_id, version_number,
   sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
 values ('a9340000-0000-4000-8000-000000000231', 'a9340000-0000-4000-8000-000000000102',
   'a9340000-0000-4000-8000-000000000203', 1, 'sent', 3, 'TI714 Source autre tenant', 1, 1, 0, 0, 0);
+-- #620: purchase_orders_source_estimate_version_tenant_fkey now refuses such a link; a row written before it is set up
+-- with triggers and keys off (this transaction only), to keep proving the cost's own defence.
+select throws_ok(format($$update public.purchase_orders set source_estimate_version_id = %L where id = %L$$,
+  'a9340000-0000-4000-8000-000000000231', current_setting('test.order_beta')), '23503', null,
+  '8 the database refuses an order linked to another tenant''s version');
+set local session_replication_role = replica;
 update public.purchase_orders set source_estimate_version_id = 'a9340000-0000-4000-8000-000000000231'
 where id = current_setting('test.order_beta')::uuid;
+set local session_replication_role = origin;
 select is(pg_temp.cost('a9340000-0000-4000-8000-000000000001') #>> '{totals,pending_cents}', '1500',
   '8 a foreign version makes the dual-origin order unusable for the direct affaire');
 select is(pg_temp.cost('a9340000-0000-4000-8000-000000000004', 'a9340000-0000-4000-8000-000000000203')

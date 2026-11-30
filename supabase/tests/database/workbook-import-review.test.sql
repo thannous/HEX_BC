@@ -1296,6 +1296,8 @@ select is(
     'product_reference_price_validations.product_reference_price_validations_product_id_fkey',
     'product_reference_price_withdrawals.product_reference_price_withdrawals_product_id_fkey',
     'purchase_order_items.purchase_order_items_product_id_fkey',
+    -- #620: the same column as the key above, in the line's company; an ordered article is kept either way.
+    'purchase_order_items.purchase_order_items_product_tenant_fkey',
     'supplier_catalog_items.supplier_catalog_items_product_id_fkey',
     'supplier_pricebook.supplier_pricebook_product_id_fkey'
   ],
