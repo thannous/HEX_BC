@@ -17,9 +17,7 @@ import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/ta
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import {
   JourneyHelp,
-  JourneyNext,
   JourneyPageHeader,
-  JourneyPanel,
   JourneyTextLink,
 } from "@/components/journey/JourneyPage";
 import { useDelayedLoadingIndicator } from "@/hooks/useDelayedLoadingIndicator";
@@ -52,6 +50,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { TakeoffPriorityItems, takeoffPriorityHref, useTakeoffPriorityItems } from "./TakeoffPriorityItems";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 
 type Props = {
   projectId: string;
@@ -496,7 +495,8 @@ function TakeoffActivityCenterView({
   const locations = [...new Set((priorities.error ? [] : priorities.data?.plans ?? [])
     .filter(({ key }) => scopePlanKeys.has(key))
     .flatMap(({ location }) => location ? [location.label] : []))];
-  const scope = [scopeJob?.lotLabel, scopeJob?.planSetLabel, ...locations,
+  const scope = [scopeJob?.lotLabel, scopeJob?.planSetLabel, ...locations.slice(0, 3),
+    locations.length > 3 ? `+${locations.length - 3}` : null,
     planCount > 0 ? formatItemCount(planCount, "plan", "plans") : null].filter(Boolean).join(" · ");
   const analysisStatus = requestLeads
     ? currentRequest.state === "closed" && currentRequest.outcome === "success" ? "Analyse terminée"
@@ -537,36 +537,36 @@ function TakeoffActivityCenterView({
           ]}
           title="Métrés"
           context={scope || undefined}
-          actions={analysisStatus ? <Badge variant={analysisInProgress ? "info" : "outline"} dot>{analysisStatus}</Badge> : undefined}
+          actions={analysisStatus ? (
+            <Badge variant={analysisInProgress ? "info" : analysisStatus === "Analyse terminée" ? "success" : "outline"}
+              dot={!analysisInProgress}>
+              {analysisInProgress ? <Spinner aria-hidden="true" /> : null}
+              {analysisStatus}
+            </Badge>
+          ) : undefined}
         />
       ) : null}
       {!refused ? notices : null}
       {detailed ? <JourneyTextLink href={pathname}>Retour à la vue d’ensemble du métré</JourneyTextLink> : null}
 
-      <JourneyPanel headingId="takeoff-next-heading" title="Prochaine action">
+      <section aria-labelledby="takeoff-next-heading"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border border-l-4 border-l-primary bg-surface px-4 py-4 sm:px-5">
         <p className="sr-only" role="status">{announcement}</p>
+        <div className="min-w-0">
+          <h2 id="takeoff-next-heading" className="wrap-anywhere text-lg font-semibold tracking-tight sm:text-xl">
+            {pageError ? resolveErrorTitle(errorStatus) : nextStep?.title
+              ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "Chargement des analyses…")}
+          </h2>
+          {pageError || nextStep ? (
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">{pageError ? errorMessage : nextStep?.description}</p>
+          ) : null}
+        </div>
         {pageError ? (
-          <JourneyNext
-            title={resolveErrorTitle(errorStatus)}
-            description={errorMessage}
-            action={
-              <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
-                Réessayer
-              </Button>
-            }
-          />
-        ) : nextStep ? (
-          <JourneyNext
-            title={nextStep.title}
-            description={nextStep.description}
-            action={renderNextAction(nextAction)}
-          />
-        ) : (
-          <p className="journey-panel-body text-sm text-muted-foreground">
-            {isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "Chargement des analyses…"}
-          </p>
-        )}
-      </JourneyPanel>
+          <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
+            Réessayer
+          </Button>
+        ) : renderNextAction(nextAction)}
+      </section>
 
       {detailed || refused ? (
         <TakeoffRequestActivity
