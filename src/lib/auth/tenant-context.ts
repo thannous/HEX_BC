@@ -12,6 +12,7 @@ import {
   mapSupabaseError,
   unauthorized,
 } from "@/lib/http/api-response";
+import { checkSessionWithAuth, type SessionCheck } from "@/lib/auth/session-check";
 import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -53,25 +54,33 @@ type ActiveTenantMembershipLookup = {
 /**
  * Low-level authentication lookup for modules that still own their HTTP error
  * contract. Authentication policy lives here; error presentation stays local.
+ *
+ * Auth is asked whether the session is still live (not signed out, banned or
+ * deleted) at most once per request. A GET or HEAD request, marked by the proxy,
+ * may reuse a positive answer given less than 60 s ago on this server instance
+ * to the same user and session, after its own access token is verified locally
+ * (signature, expiry). Every other request, a route outside the proxy ("route"
+ * cookie mode), a symmetric token and getFreshAuthenticatedTenantContext() ask
+ * Auth. Tenant, membership and role are never kept across requests; see
+ * src/lib/auth/session-check.ts.
  */
-// React clears this memoization for every server request. Repeated RSC readers
-// share the authenticated lookup; there is no process-wide user/tenant cache.
-async function loadAuthenticatedUser(cookieMode?: "route"): Promise<AuthenticatedUserLookup> {
+async function loadAuthenticatedUser(cookieMode?: "route", check: SessionCheck = "reuse-on-read"): Promise<AuthenticatedUserLookup> {
+  const scoped = scopedSupabaseReadClient();
+  if (scoped) {
+    // A background read outside any request asks Auth on every read, as before.
+    const { data, error } = await scoped.auth.getUser();
+    return { supabase: scoped, user: data?.user ?? null, error };
+  }
   const supabase = cookieMode
     ? await createSupabaseServerClient(cookieMode)
     : await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { user, error } = await checkSessionWithAuth(supabase, cookieMode === "route" ? "fresh" : check);
 
   return { supabase, user, error };
 }
 
-const readRequestUser = cache(loadAuthenticatedUser);
 export function readAuthenticatedUser(cookieMode?: "route") {
-  if (scopedSupabaseReadClient()) return loadAuthenticatedUser();
-  return cookieMode ? readRequestUser(cookieMode) : readRequestUser();
+  return loadAuthenticatedUser(cookieMode);
 }
 
 /**
@@ -108,8 +117,8 @@ export const readActiveTenantMembership = cache(loadActiveTenantMembership);
 /**
  * Canonical strict boundary for authenticated tenant-scoped server workflows.
  */
-async function loadAuthenticatedTenantContext(): Promise<AuthenticatedTenantContext> {
-  const { supabase, user, error: userError } = await readAuthenticatedUser();
+async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<AuthenticatedTenantContext> {
+  const { supabase, user, error: userError } = await loadAuthenticatedUser(undefined, check);
 
   if (userError || !user) {
     throw unauthorized();
@@ -141,7 +150,16 @@ async function loadAuthenticatedTenantContext(): Promise<AuthenticatedTenantCont
 
 const readRequestTenantContext = cache(loadAuthenticatedTenantContext);
 export function getAuthenticatedTenantContext() {
-  return scopedSupabaseReadClient() ? loadAuthenticatedTenantContext() : readRequestTenantContext();
+  return scopedSupabaseReadClient() ? loadAuthenticatedTenantContext("reuse-on-read") : readRequestTenantContext("reuse-on-read");
+}
+
+/**
+ * Same boundary, but Auth is asked on this call even in a GET request. Required
+ * where a GET changes membership, roles, collaborators, keys, credentials or
+ * money; any other method already asks Auth.
+ */
+export function getFreshAuthenticatedTenantContext() {
+  return loadAuthenticatedTenantContext("fresh");
 }
 
 export { getAuthenticatedTenantContext as getAuthenticatedContext };

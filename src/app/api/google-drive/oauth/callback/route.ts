@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { withPrivateNoStore } from "@/lib/http/response";
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
   readDriveAuthorizationGeneration,
   saveDriveConnection,
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
   if (!code || code.length > 2048) return finish("failed");
   try {
     // The member who comes back must be the one who started, in the same active tenant.
-    const member = await getAuthenticatedContext();
+    const member = await getFreshAuthenticatedTenantContext();
     if (
       member.userId !== authorization.userId ||
       member.tenantId !== authorization.tenantId

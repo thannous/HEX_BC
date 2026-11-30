@@ -15,3 +15,15 @@ describe("import body admission at the HTTP entry point", () => {
       expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
     });
 });
+
+describe("public files", () => {
+  it.each(["/file.svg", "/logo-hydro-express.jpg", "/exemple-dpgf.xlsx", "/templates/hex-bc-produits-tarifs-v3.xlsx"])(
+    "are served without the session proxy at %s", (url) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
+    });
+
+  it.each(["/", "/dashboard/affaires/x.svg", "/api/docs/swagger-ui/swagger-ui.css", "/api/affaires/analysis-progress"])(
+    "do not hide a page or API route from the session proxy at %s", (url) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+    });
+});

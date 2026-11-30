@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(),
 }));
+// A new headers object per call: every call is its own request.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
 import { ApiError } from "@/lib/http/api-response";
 import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
@@ -58,6 +60,7 @@ function createSupabaseMock(input?: {
   const select = vi.fn(() => membershipBuilder);
   const supabase = {
     auth: {
+      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: { user: input?.user === undefined ? { id: USER_ID } : input.user },
         error: input?.userError ?? null,
