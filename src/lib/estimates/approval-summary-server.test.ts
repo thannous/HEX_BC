@@ -11,12 +11,20 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+
 vi.mock("@/lib/affaires/register-gate-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/affaires/register-gate-server")>()),
   fetchAffaireRegisterGateSummary: vi.fn(),
 }));
 
+import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
 import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { runInRequestScope } from "@/test/react-request-cache";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -164,14 +172,14 @@ function expectedPanel(evaluatedAt: string) {
   };
 }
 
-function setup(input: { version?: Row; serviceRole?: boolean } = {}) {
+function setup(input: { version?: Row; serviceRole?: boolean; otherVersions?: Row[] } = {}) {
   const tables: Record<string, Row[]> = {
     tenant_memberships: [membership(USER_ID, "admin", true), membership(REVIEWER_ID, "director", false)],
     profiles: [
       { id: USER_ID, full_name: "Nadia Martin", work_email: "nadia@example.com" },
       { id: REVIEWER_ID, full_name: "Camille Reviewer", work_email: "reviewer@example.com" },
     ],
-    estimate_versions: [versionRow(input.version)],
+    estimate_versions: [versionRow(input.version), ...(input.otherVersions ?? [])],
     estimate_items: [],
     estimate_rules: [RULE_ROW],
     estimate_approvals: [],
@@ -196,7 +204,13 @@ function setup(input: { version?: Row; serviceRole?: boolean } = {}) {
     api.requests
       .filter((request: InMemoryRestRequest) => request.method !== "GET" && request.method !== "HEAD")
       .map((request) => ({ to: `${request.method} ${request.table}`, body: request.body }));
-  return { writes };
+  /** The version access reads with the approval columns, per version id. */
+  const approvalVersionReads = () =>
+    api.requests
+      .filter((request) => request.table === "estimate_versions" && request.method === "GET" &&
+        (request.url.searchParams.get("select") ?? "").includes("approval_summary"))
+      .map((request) => request.url.searchParams.get("id"));
+  return { writes, approvalVersionReads, client: api.client };
 }
 
 beforeEach(() => {
@@ -327,5 +341,47 @@ describe("getEstimateApprovalSummary", () => {
         },
       },
     ]);
+  });
+});
+
+describe("the approval reads in one server request", () => {
+  const OTHER_VERSION_ID = "35353535-3535-4353-8353-353535353535";
+
+  it("reads the version once for the summary and its decision journal, and projects the summary once", async () => {
+    const harness = setup();
+
+    const [summary, journal, again] = await runInRequestScope(() => Promise.all([
+      getEstimateApprovalSummary(VERSION_ID),
+      listEstimateApprovalDecisionJournal({ versionId: VERSION_ID }),
+      getEstimateApprovalSummary(VERSION_ID),
+    ]));
+
+    expect(summary).toEqual(expectedPanel(NOW));
+    expect(again).toEqual(summary);
+    expect(journal.events).toEqual([]);
+    expect(harness.approvalVersionReads()).toEqual([`eq.${VERSION_ID}`]);
+    // The row read before the projection is never projected from again after it.
+    expect(harness.writes().map((write) => write.to)).toEqual([
+      "PATCH estimate_versions",
+      "POST rpc/log_estimate_version_event",
+      "POST rpc/log_estimate_version_event",
+    ]);
+  });
+
+  it("shares no approval read between versions or with a background client", async () => {
+    const harness = setup({ otherVersions: [versionRow({ id: OTHER_VERSION_ID })] });
+
+    await runInRequestScope(() => Promise.all([
+      getEstimateApprovalSummary(VERSION_ID),
+      listEstimateApprovalDecisionJournal({ versionId: OTHER_VERSION_ID }),
+    ]));
+    expect(harness.approvalVersionReads().sort()).toEqual([`eq.${VERSION_ID}`, `eq.${OTHER_VERSION_ID}`].sort());
+
+    const before = harness.approvalVersionReads().length;
+    await runInRequestScope(() => withSupabaseReadClient(harness.client as never, async () => {
+      await listEstimateApprovalDecisionJournal({ versionId: VERSION_ID });
+      await listEstimateApprovalDecisionJournal({ versionId: VERSION_ID });
+    }));
+    expect(harness.approvalVersionReads().length - before).toBe(2);
   });
 });
