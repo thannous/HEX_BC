@@ -119,11 +119,11 @@ select is(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
 select matches(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
   $$update public.purchase_orders set supplier_id = %L where id = %L$$,
   'c6200000-0000-4000-8000-000000000302', current_setting('test.draft'))),
-  '^23503 .*purchase_orders_supplier_tenant_fkey', '5 a direct update to the other company''s supplier is refused');
+  '^23503 .*purchase_orders_supplier_id_fkey', '5 a direct update to the other company''s supplier is refused');
 select matches(pg_temp.pls_run('c6200000-0000-4000-8000-000000000001', format(
   $$update public.purchase_orders set delivery_site_id = %L where id = %L$$,
   'c6200000-0000-4000-8000-000000000802', current_setting('test.draft'))),
-  '^23503 .*purchase_orders_delivery_site_tenant_fkey', '5 a direct update to the other company''s site is refused');
+  '^23503 .*purchase_orders_delivery_site_id_fkey', '5 a direct update to the other company''s site is refused');
 select is((select (supplier_id, delivery_site_id)::text from public.purchase_orders where id = current_setting('test.draft')::uuid),
   '(c6200000-0000-4000-8000-000000000301,c6200000-0000-4000-8000-000000000801)', '5 and the draft keeps its supplier and site');
 

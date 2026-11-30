@@ -4,28 +4,29 @@
 -- foreign key, and the row policies of both tables check the role and the author only: a member of two companies
 -- could, with a direct Data API write, point an order of company A at a supplier, a site, an affaire, an estimate, an
 -- article, a price or a material request line of company B (create_purchase_order_draft and
--- replace_purchase_order_draft check the header; nothing checked a direct write). Here each of those eleven references
--- gets a composite foreign key (tenant_id, <reference>) to (tenant_id, id) of its table: the database refuses a row
--- whose reference belongs to another company, whoever writes it, and refuses moving a referenced row to another
--- company.
+-- replace_purchase_order_draft check the header; nothing checked a direct write). Here each of those eleven foreign
+-- keys becomes a composite key (tenant_id, <reference>) to (tenant_id, id) of its table, under its own name: the
+-- database refuses a row whose reference belongs to another company, whoever writes it, and refuses moving a
+-- referenced row to another company.
 --
--- Nothing is dropped and no row is changed. The single-column foreign keys stay; each composite key repeats its
--- delete action, ON DELETE SET NULL naming the reference only, so that tenant_id is never set to null. The composite
--- keys are added NOT VALID and validated here: the shared database had no row pointing at another company (pre-apply
--- check in the pull request).
+-- One key per pair of tables, under the name it had: an embedding of the Data API with or without a hint
+-- (estimate_projects!purchase_orders_project_id_fkey) resolves the same before and after, so the application deployed
+-- before this migration and the one after it both read their orders. Each key keeps its delete action; ON DELETE SET
+-- NULL names the reference only, so that tenant_id is never set to null. No row is changed: the composite keys are
+-- validated before the single-column ones are dropped, and the shared database had no row pointing at another company
+-- (pre-apply check in the pull request).
 --
--- The referenced tables get a unique index on (id, tenant_id) where they had none; estimate_projects already has
--- estimate_projects_id_tenant_key. A unique index, not a constraint: ADD CONSTRAINT ... USING INDEX would take an
--- ACCESS EXCLUSIVE lock, kept to the commit. Locks taken, all held to the commit: SHARE on each indexed table (reads
--- go on, writes wait for the index builds), SHARE ROW EXCLUSIVE on both order tables and the referenced tables for the
--- foreign keys (the same: reads go on, writes wait).
---
--- A second foreign key between two tables makes an embedding without a hint ambiguous for the Data API (PGRST201): the
--- application names the single-column key in each embedding of these tables (same pull request), and this migration
--- is applied only once that code is deployed.
---
--- public.material_request_order_summary, security definer, read the supplier of an order without its company: its
--- supplier and its ordered lines are now read in the request's company only.
+-- Order, so that the strongest locks come last and are held for milliseconds:
+--  1. the referenced tables get a unique index on (id, tenant_id) where they had none (estimate_projects has
+--     estimate_projects_id_tenant_key): SHARE on each, reads go on, writes wait. A unique index, not a constraint:
+--     ADD CONSTRAINT ... USING INDEX would take an ACCESS EXCLUSIVE lock;
+--  2. the composite keys are added NOT VALID under a temporary name, then validated: SHARE ROW EXCLUSIVE on both order
+--     tables and the referenced tables (reads go on), SHARE UPDATE EXCLUSIVE on the order tables;
+--  3. public.material_request_order_summary, security definer, read the supplier of an order without its company: its
+--     supplier and its ordered lines are now read in the request's company only;
+--  4. last, each single-column key is dropped and its composite key takes its name: ACCESS EXCLUSIVE on both order
+--     tables and the referenced tables, from there to the commit.
+-- Every lock is held to the commit; lock_timeout makes the migration fail, and change nothing, rather than queue.
 
 begin;
 
@@ -45,7 +46,7 @@ create unique index material_request_lines_id_tenant_key on public.material_requ
 create unique index supply_types_id_tenant_key on public.supply_types (id, tenant_id);
 
 -- ---------------------------------------------------------------------------
--- 2. An order's references: its supplier, its delivery site, its affaire and its estimate.
+-- 2a. An order's references: its supplier, its delivery site, its affaire and its estimate (temporary names).
 -- ---------------------------------------------------------------------------
 alter table public.purchase_orders
   add constraint purchase_orders_supplier_tenant_fkey
@@ -62,8 +63,8 @@ alter table public.purchase_orders
     on delete set null (source_estimate_version_id) not valid;
 
 -- ---------------------------------------------------------------------------
--- 3. A line's references: its order, its article, its estimate line, its supplier price, its material request line,
---    its affaire and its supply family.
+-- 2b. A line's references: its order, its article, its estimate line, its supplier price, its material request line,
+--    its affaire and its supply family (temporary names).
 -- ---------------------------------------------------------------------------
 alter table public.purchase_order_items
   add constraint purchase_order_items_purchase_order_tenant_fkey
@@ -89,7 +90,7 @@ alter table public.purchase_order_items
     on delete set null (supply_type_id) not valid;
 
 -- ---------------------------------------------------------------------------
--- 4. Every existing row is checked (no row is changed: a row of another company fails the migration).
+-- 2c. Every existing row is checked (no row is changed: a row of another company fails the migration).
 -- ---------------------------------------------------------------------------
 alter table public.purchase_orders validate constraint purchase_orders_supplier_tenant_fkey;
 alter table public.purchase_orders validate constraint purchase_orders_delivery_site_tenant_fkey;
@@ -104,7 +105,7 @@ alter table public.purchase_order_items validate constraint purchase_order_items
 alter table public.purchase_order_items validate constraint purchase_order_items_supply_type_tenant_fkey;
 
 -- ---------------------------------------------------------------------------
--- 5. The order summary of a material request reads its company's orders and suppliers only.
+-- 3. The order summary of a material request reads its company's orders and suppliers only.
 -- ---------------------------------------------------------------------------
 -- Copied from its latest definition (20261122175145) with only the two lines marked « #620 » changed. CREATE OR
 -- REPLACE keeps the signature, the owner and the grants.
@@ -181,5 +182,33 @@ $$;
 
 comment on function public.material_request_order_summary(uuid) is
   'TI-691: where each line of a material request stands for ordering (ready; not ready and why; waiting for the other lines of its discounted quote, waiting_quote_line_ids; ordered, in which order), the orders holding its lines (canceled included: reference, supplier, status, total HT, lines of the request, and whether the caller may open it: its author or an admin, can_open, also on each ordered line) and whether the caller may create orders (can_create). For the readers of the request (owner of the affaire, admin, director): MATERIAL_REQUEST_ORDER_NOT_FOUND, _ACCESS_DENIED. Security definer: an order is otherwise visible to its author and the admins only.';
+
+-- ---------------------------------------------------------------------------
+-- 4. One key per reference, under its name: the single-column keys go, the composite keys take their names.
+-- ---------------------------------------------------------------------------
+alter table public.purchase_orders
+  drop constraint purchase_orders_supplier_id_fkey,
+  drop constraint purchase_orders_delivery_site_id_fkey,
+  drop constraint purchase_orders_project_id_fkey,
+  drop constraint purchase_orders_source_estimate_version_id_fkey;
+alter table public.purchase_order_items
+  drop constraint purchase_order_items_purchase_order_id_fkey,
+  drop constraint purchase_order_items_product_id_fkey,
+  drop constraint purchase_order_items_source_estimate_item_id_fkey,
+  drop constraint purchase_order_items_source_selected_supplier_price_id_fkey,
+  drop constraint purchase_order_items_material_request_line_id_fkey,
+  drop constraint purchase_order_items_project_id_fkey,
+  drop constraint purchase_order_items_supply_type_id_fkey;
+alter table public.purchase_orders rename constraint purchase_orders_supplier_tenant_fkey to purchase_orders_supplier_id_fkey;
+alter table public.purchase_orders rename constraint purchase_orders_delivery_site_tenant_fkey to purchase_orders_delivery_site_id_fkey;
+alter table public.purchase_orders rename constraint purchase_orders_project_tenant_fkey to purchase_orders_project_id_fkey;
+alter table public.purchase_orders rename constraint purchase_orders_source_estimate_version_tenant_fkey to purchase_orders_source_estimate_version_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_purchase_order_tenant_fkey to purchase_order_items_purchase_order_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_product_tenant_fkey to purchase_order_items_product_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_source_estimate_item_tenant_fkey to purchase_order_items_source_estimate_item_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_source_selected_supplier_price_tenant_fkey to purchase_order_items_source_selected_supplier_price_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_material_request_line_tenant_fkey to purchase_order_items_material_request_line_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_project_tenant_fkey to purchase_order_items_project_id_fkey;
+alter table public.purchase_order_items rename constraint purchase_order_items_supply_type_tenant_fkey to purchase_order_items_supply_type_id_fkey;
 
 commit;

@@ -8,6 +8,9 @@
 --     company's order, affaire, estimate line, supplier price, material request line or supply family;
 --  3. one of the eleven composite keys, on its own (the triggers of both order tables set aside), accepts another
 --     company's row on insert or on update, or refuses the same company's;
+--  3b. a reference keeps its single-column key beside the composite one (two keys between two tables make an
+--     embedding of the Data API without a hint ambiguous, PGRST201), or its key loses its name or its delete action
+--     (an embedding hinted by the name, estimate_projects!purchase_orders_project_id_fkey, would no longer resolve);
 --  4. a deletion changes behaviour: a reference set to null loses its company (a composite SET NULL without its column
 --     list), a restricted deletion goes through, or an order's lines outlive it;
 --  5. the order summary of a material request names another company's supplier, or shows another company's order on
@@ -168,22 +171,22 @@ $line$;
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$insert into public.purchase_orders (user_id, reference, supplier_id, delivery_site_id) values (%L, 'BC-620-1', %L, %L)$$,
   pg_temp.id('1'), pg_temp.id('302'), pg_temp.id('801'))),
-  '23503 purchase_orders_supplier_tenant_fkey', '1 a new order of company A with company B''s supplier is refused');
+  '23503 purchase_orders_supplier_id_fkey', '1 a new order of company A with company B''s supplier is refused');
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$update public.purchase_orders set supplier_id = %L where id = %L$$, pg_temp.id('302'), pg_temp.id('901'))),
-  '23503 purchase_orders_supplier_tenant_fkey', '1 moving a draft of A to B''s supplier is refused');
+  '23503 purchase_orders_supplier_id_fkey', '1 moving a draft of A to B''s supplier is refused');
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$insert into public.purchase_orders (user_id, reference, supplier_id, delivery_site_id) values (%L, 'BC-620-2', %L, %L)$$,
   pg_temp.id('1'), pg_temp.id('301'), pg_temp.id('802'))),
-  '23503 purchase_orders_delivery_site_tenant_fkey', '1 a new order of A with B''s delivery site is refused');
+  '23503 purchase_orders_delivery_site_id_fkey', '1 a new order of A with B''s delivery site is refused');
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$update public.purchase_orders set delivery_site_id = %L where id = %L$$, pg_temp.id('802'), pg_temp.id('901'))),
-  '23503 purchase_orders_delivery_site_tenant_fkey', '1 moving a draft of A to B''s delivery site is refused');
+  '23503 purchase_orders_delivery_site_id_fkey', '1 moving a draft of A to B''s delivery site is refused');
 select is(pg_temp.pls_run(pg_temp.id('1'), pg_temp.new_line(2, 'product_id', pg_temp.id('502'))),
-  '23503 purchase_order_items_product_tenant_fkey', '1 a new line of A with B''s article is refused');
+  '23503 purchase_order_items_product_id_fkey', '1 a new line of A with B''s article is refused');
 select is(pg_temp.pls_run(pg_temp.id('1'), format(
   $$update public.purchase_order_items set product_id = %L where id = %L$$, pg_temp.id('502'), pg_temp.id('911'))),
-  '23503 purchase_order_items_product_tenant_fkey', '1 moving a line of A to B''s article is refused');
+  '23503 purchase_order_items_product_id_fkey', '1 moving a line of A to B''s article is refused');
 select is((select (o.supplier_id, o.delivery_site_id, i.product_id)::text from public.purchase_orders o
   join public.purchase_order_items i on i.purchase_order_id = o.id where o.id = pg_temp.id('901')),
   format('(%s,%s,%s)', pg_temp.id('301'), pg_temp.id('801'), pg_temp.id('501')), '1 and draft 901 is unchanged');
@@ -284,22 +287,22 @@ update public.purchase_order_items set imputation = 'project', project_id = pg_t
 create temporary table key_case (position integer, table_name text, column_name text, other_company uuid, same_company uuid,
   key_name text, same_company_new uuid) on commit drop;
 insert into key_case (position, table_name, column_name, other_company, same_company, key_name) values
-  (1, 'purchase_orders', 'supplier_id', pg_temp.id('302'), pg_temp.id('303'), 'purchase_orders_supplier_tenant_fkey'),
-  (2, 'purchase_orders', 'delivery_site_id', pg_temp.id('802'), pg_temp.id('801'), 'purchase_orders_delivery_site_tenant_fkey'),
-  (3, 'purchase_orders', 'project_id', pg_temp.id('202'), pg_temp.id('201'), 'purchase_orders_project_tenant_fkey'),
+  (1, 'purchase_orders', 'supplier_id', pg_temp.id('302'), pg_temp.id('303'), 'purchase_orders_supplier_id_fkey'),
+  (2, 'purchase_orders', 'delivery_site_id', pg_temp.id('802'), pg_temp.id('801'), 'purchase_orders_delivery_site_id_fkey'),
+  (3, 'purchase_orders', 'project_id', pg_temp.id('202'), pg_temp.id('201'), 'purchase_orders_project_id_fkey'),
   (4, 'purchase_orders', 'source_estimate_version_id', pg_temp.id('212'), pg_temp.id('211'),
-    'purchase_orders_source_estimate_version_tenant_fkey'),
+    'purchase_orders_source_estimate_version_id_fkey'),
   (5, 'purchase_order_items', 'purchase_order_id', pg_temp.id('902'), pg_temp.id('901'),
-    'purchase_order_items_purchase_order_tenant_fkey'),
-  (6, 'purchase_order_items', 'product_id', pg_temp.id('502'), pg_temp.id('501'), 'purchase_order_items_product_tenant_fkey'),
+    'purchase_order_items_purchase_order_id_fkey'),
+  (6, 'purchase_order_items', 'product_id', pg_temp.id('502'), pg_temp.id('501'), 'purchase_order_items_product_id_fkey'),
   (7, 'purchase_order_items', 'source_estimate_item_id', pg_temp.id('222'), pg_temp.id('221'),
-    'purchase_order_items_source_estimate_item_tenant_fkey'),
+    'purchase_order_items_source_estimate_item_id_fkey'),
   (8, 'purchase_order_items', 'source_selected_supplier_price_id', pg_temp.id('532'), pg_temp.id('531'),
-    'purchase_order_items_source_selected_supplier_price_tenant_fkey'),
+    'purchase_order_items_source_selected_supplier_price_id_fkey'),
   (9, 'purchase_order_items', 'material_request_line_id', pg_temp.id('702'), pg_temp.id('701'),
-    'purchase_order_items_material_request_line_tenant_fkey'),
-  (10, 'purchase_order_items', 'project_id', pg_temp.id('202'), pg_temp.id('201'), 'purchase_order_items_project_tenant_fkey'),
-  (11, 'purchase_order_items', 'supply_type_id', pg_temp.id('402'), pg_temp.id('401'), 'purchase_order_items_supply_type_tenant_fkey');
+    'purchase_order_items_material_request_line_id_fkey'),
+  (10, 'purchase_order_items', 'project_id', pg_temp.id('202'), pg_temp.id('201'), 'purchase_order_items_project_id_fkey'),
+  (11, 'purchase_order_items', 'supply_type_id', pg_temp.id('402'), pg_temp.id('401'), 'purchase_order_items_supply_type_id_fkey');
 -- An estimate line is transferred to one order line only: the new line of A takes A's other estimate line.
 update key_case set same_company_new = pg_temp.id('223') where column_name = 'source_estimate_item_id';
 
@@ -344,6 +347,33 @@ from key_case c order by c.position;
 
 alter table public.purchase_orders enable trigger user;
 alter table public.purchase_order_items enable trigger user;
+
+-- 3b. One key per reference, under the name it had, composite, with its delete action.
+select is(
+  (select array_agg(format('%s %s', con.conname, pg_get_constraintdef(con.oid)) order by con.conname)
+   from pg_constraint con
+   where con.contype = 'f' and con.conrelid in ('public.purchase_orders'::regclass, 'public.purchase_order_items'::regclass)
+     and con.confrelid not in ('public.tenants'::regclass, 'public.profiles'::regclass)),
+  array[
+    'purchase_order_items_material_request_line_id_fkey FOREIGN KEY (tenant_id, material_request_line_id) REFERENCES material_request_lines(tenant_id, id) ON DELETE SET NULL (material_request_line_id)',
+    'purchase_order_items_product_id_fkey FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id) ON DELETE SET NULL (product_id)',
+    'purchase_order_items_project_id_fkey FOREIGN KEY (tenant_id, project_id) REFERENCES estimate_projects(tenant_id, id) ON DELETE RESTRICT',
+    'purchase_order_items_purchase_order_id_fkey FOREIGN KEY (tenant_id, purchase_order_id) REFERENCES purchase_orders(tenant_id, id) ON DELETE CASCADE',
+    'purchase_order_items_source_estimate_item_id_fkey FOREIGN KEY (tenant_id, source_estimate_item_id) REFERENCES estimate_items(tenant_id, id) ON DELETE SET NULL (source_estimate_item_id)',
+    'purchase_order_items_source_selected_supplier_price_id_fkey FOREIGN KEY (tenant_id, source_selected_supplier_price_id) REFERENCES supplier_pricebook(tenant_id, id) ON DELETE SET NULL (source_selected_supplier_price_id)',
+    'purchase_order_items_supply_type_id_fkey FOREIGN KEY (tenant_id, supply_type_id) REFERENCES supply_types(tenant_id, id) ON DELETE SET NULL (supply_type_id)',
+    'purchase_orders_delivery_site_id_fkey FOREIGN KEY (tenant_id, delivery_site_id) REFERENCES delivery_sites(tenant_id, id) ON DELETE RESTRICT',
+    'purchase_orders_project_id_fkey FOREIGN KEY (tenant_id, project_id) REFERENCES estimate_projects(tenant_id, id) ON DELETE RESTRICT',
+    'purchase_orders_source_estimate_version_id_fkey FOREIGN KEY (tenant_id, source_estimate_version_id) REFERENCES estimate_versions(tenant_id, id) ON DELETE SET NULL (source_estimate_version_id)',
+    'purchase_orders_supplier_id_fkey FOREIGN KEY (tenant_id, supplier_id) REFERENCES suppliers(tenant_id, id) ON DELETE RESTRICT'
+  ],
+  '3b each reference has one key, under its name, composite, with its delete action');
+select is(
+  (select count(*) from (
+     select con.conrelid, con.confrelid from pg_constraint con
+     where con.contype = 'f' and con.conrelid in ('public.purchase_orders'::regclass, 'public.purchase_order_items'::regclass)
+     group by con.conrelid, con.confrelid having count(*) > 1) pair),
+  0::bigint, '3b no two keys link the same two tables');
 
 -- Draft 901 now names A's supplier 303, site 801, affaire 201 and estimate 211; its line 911 A's article 501, estimate
 -- line 221, price 531, request line 701, affaire 201 and family 401.
