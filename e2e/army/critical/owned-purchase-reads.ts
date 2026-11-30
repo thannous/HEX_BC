@@ -7,8 +7,12 @@ export type OwnedPurchaseOrder = {
 };
 
 // The purchase editor's own read (src/app/dashboard/orders/[id]/edit/page.tsx), as supabase-js sends it: since
-// TI-691 it also reads the affaire, the delivery mode and, per line, its kind, lot, imputation and request line.
-const ORDER_COLUMNS = "id,reference,order_date,expected_delivery_date,notes,supplier_id,delivery_site_id,status,source_estimate_version_id,edit_revision,project_id,delivery_mode,estimate_projects(name,site_address),purchase_order_items(id,product_id,reference,source_estimate_item_id,source_selected_supplier_price_id,is_source_linked,designation,quantity,unit,price_unit,unit_price_ht_cents,tax_rate_bp,position,line_kind,price_per,imputation,overhead_category,material_request_line_id,material_request_lines(position,request_id,material_requests(project_id,requested_on)))";
+// TI-691 it also reads the affaire, the delivery mode and, per line, its kind, lot, imputation and request line; since
+// #620 its company, whose suppliers and sites alone its pickers read (src/app/dashboard/orders/_components/order-pickers.ts).
+const ORDER_COLUMNS = "id,tenant_id,reference,order_date,expected_delivery_date,notes,supplier_id,delivery_site_id,status,source_estimate_version_id,edit_revision,project_id,delivery_mode,estimate_projects(name,site_address),purchase_order_items(id,product_id,reference,source_estimate_item_id,source_selected_supplier_price_id,is_source_linked,designation,quantity,unit,price_unit,unit_price_ht_cents,tax_rate_bp,position,line_kind,price_per,imputation,overhead_category,material_request_line_id,material_request_lines(position,request_id,material_requests(project_id,requested_on)))";
+
+// The pickers' company filter: one company, whichever (it only narrows what row policies already show).
+const COMPANY_FILTER = /^eq\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function exactQuery(url: URL, expected: Record<string, string>) {
   const entries = [...url.searchParams];
@@ -40,13 +44,15 @@ export function allowsOwnedPurchaseRead(
     return owned.some(order => [ORDER_COLUMNS, "edit_revision"].some(select =>
       exactQuery(url, { select, id: `eq.${order.orderId}` })));
   }
+  const company = url.searchParams.get("tenant_id") ?? "";
+  if (!COMPANY_FILTER.test(company)) return false;
   if (url.pathname === "/rest/v1/suppliers") {
     return exactQuery(url, { select: "id,name,address,postal_code,city,contact_name,phone,email",
-      is_active: "eq.true", order: "name.asc" });
+      tenant_id: company, is_active: "eq.true", order: "name.asc" });
   }
   if (url.pathname === "/rest/v1/delivery_sites") {
     return exactQuery(url, { select: "id,name,project_code,address,postal_code,city,contact_name,contact_phone",
-      is_active: "eq.true", order: "name.asc" });
+      tenant_id: company, is_active: "eq.true", order: "name.asc" });
   }
   return false;
 }

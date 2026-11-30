@@ -38,6 +38,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { OrderDocumentViewport } from "../../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../../_components/OrderFormActions";
 import { useDeliveryDateState } from "../../_components/use-delivery-date-state";
+import { orderSitesKey, orderSuppliersKey, readOrderSites, readOrderSuppliers } from "../../_components/order-pickers";
 
 type SupplierOption = {
   id: string;
@@ -88,6 +89,8 @@ type DraftItem = {
 
 type ExistingOrder = {
   id: string;
+  /** The order's company: its pickers offer that company's suppliers and sites (#620). */
+  tenant_id: string;
   reference: string;
   order_date: string;
   expected_delivery_date: string | null;
@@ -212,7 +215,7 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects(name, site_address), purchase_order_items(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects(name, site_address), purchase_order_items(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, imputation, overhead_category, material_request_line_id, material_request_lines(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 
@@ -262,33 +265,21 @@ export default function EditOrderPage() {
     order?.source_estimate_version_id || order?.purchase_order_items.some((item) => item.is_source_linked) || fromRequestOrder
   );
 
-  const fetchSuppliers = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("suppliers")
-      .select("id, name, address, postal_code, city, contact_name, phone, email")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
+  const fetchSuppliers = useCallback(
+    ([, company]: readonly [string, string]) => readOrderSuppliers(supabase, company),
+    [supabase],
+  );
 
-    if (error) throw error;
-    return (data ?? []) as SupplierOption[];
-  }, [supabase]);
-
-  const fetchSites = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("delivery_sites")
-      .select("id, name, project_code, address, postal_code, city, contact_name, contact_phone")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
-
-    if (error) throw error;
-    return (data ?? []) as SiteOption[];
-  }, [supabase]);
+  const fetchSites = useCallback(
+    ([, company]: readonly [string, string]) => readOrderSites(supabase, company),
+    [supabase],
+  );
 
   const {
     data: suppliers = [],
     error: suppliersError,
     isLoading: isSuppliersLoading,
-  } = useSWR<SupplierOption[]>("po-suppliers-full", fetchSuppliers, {
+  } = useSWR<SupplierOption[]>(orderSuppliersKey(order?.tenant_id), fetchSuppliers, {
     refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
@@ -298,7 +289,7 @@ export default function EditOrderPage() {
     data: sites = [],
     error: sitesError,
     isLoading: isSitesLoading,
-  } = useSWR<SiteOption[]>("po-sites-full", fetchSites, {
+  } = useSWR<SiteOption[]>(orderSitesKey(order?.tenant_id), fetchSites, {
     refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,

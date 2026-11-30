@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 
 
-vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: vi.fn(),
+vi.mock("@/lib/auth/tenant-context", () => ({
+  getAuthenticatedTenantContext: vi.fn(),
 }));
 // The families of the active company, read through the tenant-scoped list.
 vi.mock("@/lib/catalogue/supply-types-server", () => ({
@@ -15,9 +15,12 @@ vi.mock("@/lib/catalogue/supply-types-server", () => ({
 
 import { importProductPriceTemplate } from "@/lib/catalogue/product-price-template-server";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
+// The active company of the member, and another company they also belong to.
+const TENANT_ID = "66666666-6666-4666-8666-666666666666";
+const OTHER_TENANT_ID = "77777777-7777-4777-8777-777777777777";
 const PRODUCT_ID = "22222222-2222-4222-8222-222222222222";
 const SUPPLIER_ID = "33333333-3333-4333-8333-333333333333";
 
@@ -48,15 +51,34 @@ const priceRow = {
   comment: "Tarif catalogue",
 };
 
-function authenticatedClient() {
-  return {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: USER_ID } },
-        error: null,
-      }),
+type Row = Record<string, unknown>;
+
+/**
+ * A read as row policies answer it to a member of both companies: every row of both, narrowed only by the filters the
+ * code adds. A row without tenant_id is one of the active company.
+ */
+function rowsQuery(rows: Row[]) {
+  const filters: Array<(row: Row) => boolean> = [];
+  const query = {
+    eq(column: string, value: unknown) {
+      filters.push((row) => (column === "tenant_id" ? (row.tenant_id ?? TENANT_ID) : row[column] ?? true) === value);
+      return query;
+    },
+    in(column: string, values: unknown[]) {
+      filters.push((row) => values.includes(row[column]));
+      return query;
+    },
+    then<T>(resolve: (value: { data: Row[]; error: null }) => T) {
+      return Promise.resolve({ data: rows.filter((row) => filters.every((keep) => keep(row))), error: null }).then(resolve);
     },
   };
+  return query;
+}
+
+function signInWith(client: unknown) {
+  vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+    supabase: client, userId: USER_ID, tenantId: TENANT_ID,
+  } as never);
 }
 
 const TUBE_ID = "44444444-4444-4444-8444-444444444444";
@@ -65,19 +87,15 @@ const RACCORD_ID = "55555555-5555-4555-8555-555555555555";
 /** A catalogue with one article and no supplier. */
 function catalogueClient(writes: { upsert: ReturnType<typeof vi.fn>; insert: ReturnType<typeof vi.fn> }) {
   return {
-    ...authenticatedClient(),
     from: vi.fn((table: string) => {
       if (table === "products") {
         return {
-          select: vi.fn().mockResolvedValue({
-            data: [{ id: PRODUCT_ID, reference: "COU-15", unit: "u" }],
-            error: null,
-          }),
+          select: vi.fn(() => rowsQuery([{ id: PRODUCT_ID, reference: "COU-15", unit: "u" }])),
           ...writes,
         };
       }
       if (table === "suppliers") {
-        return { select: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) })) };
+        return { select: vi.fn(() => rowsQuery([])) };
       }
       throw new Error(`Unexpected table: ${table}`);
     }),
@@ -98,7 +116,7 @@ describe("product price template server", () => {
 
   it("files an article under the family its row names, and leaves the family of an article whose row names none untouched", async () => {
     const writes = { upsert: vi.fn().mockResolvedValue({ error: null }), insert: vi.fn().mockResolvedValue({ error: null }) };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(catalogueClient(writes) as never);
+    signInWith(catalogueClient(writes) as never);
 
     await importProductPriceTemplate({
       products: [
@@ -121,7 +139,7 @@ describe("product price template server", () => {
 
   it("gives an existing article the family its row names, in a statement of its own", async () => {
     const writes = { upsert: vi.fn().mockResolvedValue({ error: null }), insert: vi.fn().mockResolvedValue({ error: null }) };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(catalogueClient(writes) as never);
+    signInWith(catalogueClient(writes) as never);
 
     await importProductPriceTemplate({
       products: [{ ...productRow, reference: "COU-15", designation: "Coude 90° DN15", unit: "u", family: "Raccord" }],
@@ -137,7 +155,7 @@ describe("product price template server", () => {
 
   it("refuses a price the database cannot hold before any write, so that no part of the file is applied", async () => {
     const writes = { upsert: vi.fn(), insert: vi.fn() };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(catalogueClient(writes) as never);
+    signInWith(catalogueClient(writes) as never);
 
     await expect(
       importProductPriceTemplate({
@@ -154,7 +172,7 @@ describe("product price template server", () => {
 
   it("refuses the whole file, before any write, when a row names a family the catalogue does not have", async () => {
     const writes = { upsert: vi.fn(), insert: vi.fn() };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(catalogueClient(writes) as never);
+    signInWith(catalogueClient(writes) as never);
 
     await expect(
       importProductPriceTemplate({ products: [{ ...productRow, family: "Pompes" }], prices: [] }),
@@ -169,7 +187,7 @@ describe("product price template server", () => {
 
   it("does not read the families when no row names one", async () => {
     const writes = { upsert: vi.fn().mockResolvedValue({ error: null }), insert: vi.fn().mockResolvedValue({ error: null }) };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(catalogueClient(writes) as never);
+    signInWith(catalogueClient(writes) as never);
 
     await importProductPriceTemplate({ products: [productRow], prices: [] });
 
@@ -183,20 +201,16 @@ describe("product price template server", () => {
     const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
 
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
         if (table === "products") {
           return {
-            select: vi.fn().mockResolvedValue({
-              data: [
+            select: vi.fn(() => rowsQuery([
                 {
                   id: PRODUCT_ID,
                   reference: "TUB-I4L-SOUDE-15",
                   unit: "ml",
                 },
-              ],
-              error: null,
-            }),
+              ])),
             upsert,
             insert,
           };
@@ -204,12 +218,7 @@ describe("product price template server", () => {
 
         if (table === "suppliers") {
           return {
-            select: vi.fn(() => ({
-              eq: vi.fn().mockResolvedValue({
-                data: [{ id: SUPPLIER_ID, name: "Arcus" }],
-                error: null,
-              }),
-            })),
+            select: vi.fn(() => rowsQuery([{ id: SUPPLIER_ID, name: "Arcus" }])),
           };
         }
 
@@ -218,7 +227,7 @@ describe("product price template server", () => {
       rpc,
     };
 
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     const result = await importProductPriceTemplate({
       products: [{ ...productRow, reference: "tub-i4l-soude-15" }],
@@ -248,6 +257,7 @@ describe("product price template server", () => {
           notes: "Tarif catalogue",
         }),
       ],
+      target_tenant_id: TENANT_ID,
     });
     expect(result).toEqual({
       created_products: 0,
@@ -271,17 +281,16 @@ describe("product price template server", () => {
     });
     const insert = vi.fn().mockResolvedValue({ error: null });
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
         if (table === "products") {
           return {
-            select: vi.fn().mockResolvedValue({ data: [{ id: PRODUCT_ID, reference: "TUB-I4L-SOUDE-15", unit: "ml" }], error: null }),
+            select: vi.fn(() => rowsQuery([{ id: PRODUCT_ID, reference: "TUB-I4L-SOUDE-15", unit: "ml" }])),
             upsert,
             insert,
           };
         }
         if (table === "suppliers") {
-          return { select: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) })) };
+          return { select: vi.fn(() => rowsQuery([])) };
         }
         if (table === "product_packagings") {
           return { select: vi.fn(() => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) })) };
@@ -290,7 +299,7 @@ describe("product price template server", () => {
       }),
       rpc: vi.fn(),
     };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     await expect(importProductPriceTemplate({ products: [{ ...productRow, unit: "kg" }], prices: [] })).rejects.toMatchObject({
       status: 409,
@@ -315,18 +324,17 @@ describe("product price template server", () => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
     const insert = vi.fn().mockResolvedValue({ error: null });
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
-        if (table === "products") return { select: vi.fn().mockResolvedValue({ data: stored, error: null }), upsert, insert };
+        if (table === "products") return { select: vi.fn(() => rowsQuery(stored)), upsert, insert };
         if (table === "suppliers") {
-          return { select: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: [], error: null }) })) };
+          return { select: vi.fn(() => rowsQuery([])) };
         }
         if (table === "product_packagings") return { select: vi.fn(() => ({ in: packagingsIn })) };
         throw new Error(`Unexpected table: ${table}`);
       }),
       rpc: vi.fn(),
     };
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     await expect(importProductPriceTemplate({
       // TUB-G changes unit without packagings; a product whose unit stays is not checked.
@@ -348,19 +356,12 @@ describe("product price template server", () => {
     const upsert = vi.fn();
     let productSelectCount = 0;
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
         if (table === "products") {
           return {
             select: vi.fn(() => {
               productSelectCount += 1;
-              return Promise.resolve({
-                data:
-                  productSelectCount === 1
-                    ? []
-                    : [{ id: PRODUCT_ID, reference: productRow.reference }],
-                error: null,
-              });
+              return rowsQuery(productSelectCount === 1 ? [] : [{ id: PRODUCT_ID, reference: productRow.reference }]);
             }),
             insert,
             upsert,
@@ -369,9 +370,7 @@ describe("product price template server", () => {
 
         if (table === "suppliers") {
           return {
-            select: vi.fn(() => ({
-              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-            })),
+            select: vi.fn(() => rowsQuery([])),
           };
         }
 
@@ -380,7 +379,7 @@ describe("product price template server", () => {
       rpc: vi.fn(),
     };
 
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     const result = await importProductPriceTemplate({
       products: [productRow],
@@ -406,20 +405,17 @@ describe("product price template server", () => {
     const upsert = vi.fn();
     const rpc = vi.fn();
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
         if (table === "products") {
           return {
-            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+            select: vi.fn(() => rowsQuery([])),
             upsert,
           };
         }
 
         if (table === "suppliers") {
           return {
-            select: vi.fn(() => ({
-              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-            })),
+            select: vi.fn(() => rowsQuery([])),
           };
         }
 
@@ -428,7 +424,7 @@ describe("product price template server", () => {
       rpc,
     };
 
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     await expect(
       importProductPriceTemplate({
@@ -445,23 +441,88 @@ describe("product price template server", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  // #620: row policies show a member of two companies the articles and suppliers of both. Failure mode: a homonym in
+  // the other company makes a unique match ambiguous, or becomes the match, and the price lands on its row.
+  describe("for a member of two companies", () => {
+    const OTHER_PRODUCT_ID = "88888888-8888-4888-8888-888888888888";
+    const OTHER_SUPPLIER_ID = "99999999-9999-4999-8999-999999999999";
+
+    function twoCompanies(suppliers: Row[]) {
+      const upsert = vi.fn().mockResolvedValue({ error: null });
+      const insert = vi.fn().mockResolvedValue({ error: null });
+      const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+      const products = [
+        { id: PRODUCT_ID, tenant_id: TENANT_ID, reference: "TUB-I4L-SOUDE-15", unit: "ml" },
+        { id: OTHER_PRODUCT_ID, tenant_id: OTHER_TENANT_ID, reference: "tub-i4l-soude-15", unit: "ml" },
+      ];
+      const client = {
+        from: vi.fn((table: string) => {
+          if (table === "products") return { select: vi.fn(() => rowsQuery(products)), upsert, insert };
+          if (table === "suppliers") return { select: vi.fn(() => rowsQuery(suppliers)) };
+          throw new Error(`Unexpected table: ${table}`);
+        }),
+        rpc,
+      };
+      signInWith(client);
+      return { upsert, insert, rpc };
+    }
+
+    it("matches the article and the supplier of the active company only, and writes them in it", async () => {
+      const { upsert, insert, rpc } = twoCompanies([
+        { id: SUPPLIER_ID, tenant_id: TENANT_ID, name: "Arcus", is_active: true },
+        { id: OTHER_SUPPLIER_ID, tenant_id: OTHER_TENANT_ID, name: "ARCUS", is_active: true },
+      ]);
+
+      const result = await importProductPriceTemplate({
+        products: [{ ...productRow, reference: "tub-i4l-soude-15" }, { ...productRow, reference: "NEW-1" }],
+        prices: [priceRow],
+      });
+
+      expect(upsert).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: PRODUCT_ID, tenant_id: TENANT_ID, reference: "TUB-I4L-SOUDE-15" })],
+        { onConflict: "id" },
+      );
+      expect(insert).toHaveBeenCalledWith([expect.objectContaining({ tenant_id: TENANT_ID, reference: "NEW-1" })]);
+      const written = [...upsert.mock.calls, ...insert.mock.calls].flatMap(([rows]) => rows as Row[]);
+      expect(written.map((row) => row.tenant_id)).toEqual([TENANT_ID, TENANT_ID]);
+      expect(written.some((row) => row.id === OTHER_PRODUCT_ID)).toBe(false);
+      expect(rpc).toHaveBeenCalledWith("bulk_create_supplier_prices", {
+        price_rows: [expect.objectContaining({ product_id: PRODUCT_ID, supplier_id: SUPPLIER_ID })],
+        target_tenant_id: TENANT_ID,
+      });
+      expect(result).toMatchObject({ created_products: 1, updated_products: 1, created_prices: 1 });
+    });
+
+    it("does not find a supplier that only the other company has", async () => {
+      const { upsert, insert, rpc } = twoCompanies([
+        { id: OTHER_SUPPLIER_ID, tenant_id: OTHER_TENANT_ID, name: "Arcus", is_active: true },
+      ]);
+
+      await expect(importProductPriceTemplate({ products: [], prices: [priceRow] })).rejects.toMatchObject({
+        status: 400,
+        code: "TEMPLATE_REFERENCES_UNRESOLVED",
+        message: "Fournisseurs inconnus: arcus",
+      });
+      expect(upsert).not.toHaveBeenCalled();
+      expect(insert).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
+    });
+  });
+
   it("blocks case-insensitive product collisions even without prices", async () => {
     const upsert = vi.fn();
     const supabase = {
-      ...authenticatedClient(),
       from: vi.fn((table: string) => {
         if (table === "products") {
           return {
-            select: vi.fn().mockResolvedValue({ data: [], error: null }),
+            select: vi.fn(() => rowsQuery([])),
             upsert,
           };
         }
 
         if (table === "suppliers") {
           return {
-            select: vi.fn(() => ({
-              eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-            })),
+            select: vi.fn(() => rowsQuery([])),
           };
         }
 
@@ -469,7 +530,7 @@ describe("product price template server", () => {
       }),
     };
 
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    signInWith(supabase as never);
 
     await expect(
       importProductPriceTemplate({

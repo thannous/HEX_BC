@@ -31,6 +31,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
+import { orderSitesKey, orderSuppliersKey, readOrderSites, readOrderSuppliers } from "../_components/order-pickers";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
 
 type SupplierOption = SupplierCreateResult;
@@ -60,7 +61,8 @@ function newDraftItem(): DraftItem {
 export default function NewOrderPage() {
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const { profile: userProfile } = useUserContext();
+  // A new order is made in the active company (create_purchase_order_draft): its pickers offer that company's rows.
+  const { profile: userProfile, tenantId } = useUserContext();
 
   const [supplierId, setSupplierId] = useState<string>("");
   const [deliverySiteId, setDeliverySiteId] = useState<string>("");
@@ -72,34 +74,22 @@ export default function NewOrderPage() {
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [isDeliverySiteModalOpen, setIsDeliverySiteModalOpen] = useState(false);
 
-  const fetchSuppliers = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("suppliers")
-      .select("id, name, address, postal_code, city, contact_name, phone, email")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
+  const fetchSuppliers = useCallback(
+    ([, company]: readonly [string, string]) => readOrderSuppliers(supabase, company),
+    [supabase],
+  );
 
-    if (error) throw error;
-    return (data ?? []) as SupplierOption[];
-  }, [supabase]);
-
-  const fetchSites = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("delivery_sites")
-      .select("id, name, project_code, address, postal_code, city, contact_name, contact_phone")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
-
-    if (error) throw error;
-    return (data ?? []) as SiteOption[];
-  }, [supabase]);
+  const fetchSites = useCallback(
+    ([, company]: readonly [string, string]) => readOrderSites(supabase, company),
+    [supabase],
+  );
 
   const {
     data: suppliers = [],
     error: suppliersError,
     isLoading: isSuppliersLoading,
     mutate: mutateSuppliers,
-  } = useSWR<SupplierOption[]>("po-suppliers-full", fetchSuppliers, {
+  } = useSWR<SupplierOption[]>(orderSuppliersKey(tenantId), fetchSuppliers, {
     refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
@@ -110,7 +100,7 @@ export default function NewOrderPage() {
     error: sitesError,
     isLoading: isSitesLoading,
     mutate: mutateSites,
-  } = useSWR<SiteOption[]>("po-sites-full", fetchSites, {
+  } = useSWR<SiteOption[]>(orderSitesKey(tenantId), fetchSites, {
     refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
