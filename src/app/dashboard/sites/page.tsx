@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useUserContext } from "@/lib/auth/user-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type DeliverySite = {
@@ -71,6 +72,8 @@ const TABLE_COLUMNS = 6;
 export default function SitesPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const confirm = useConfirm();
+  // The directory of the active company. Row policies show a member of several companies the sites of all of them (#620).
+  const { tenantId } = useUserContext();
 
   const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -82,10 +85,11 @@ export default function SitesPage() {
 
   const [displayedSites, setDisplayedSites] = useState<DeliverySite[]>([]);
 
-  const fetchSites = useCallback(async () => {
+  const fetchSites = useCallback(async ([, company]: readonly [string, string]) => {
     const { data, error } = await supabase
       .from("delivery_sites")
       .select("*")
+      .eq("tenant_id", company)
       .order("name", { ascending: true });
 
     if (error) {
@@ -95,13 +99,14 @@ export default function SitesPage() {
     return (data ?? []) as DeliverySite[];
   }, [supabase]);
 
+  // One cache entry per company; no read while the company is unknown.
   const {
     data: sites = [],
     error: loadError,
     isLoading,
     isValidating,
     mutate,
-  } = useSWR<DeliverySite[]>("delivery-sites", fetchSites, {
+  } = useSWR<DeliverySite[]>(tenantId ? (["delivery-sites", tenantId] as const) : null, fetchSites, {
     refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,

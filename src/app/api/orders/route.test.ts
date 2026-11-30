@@ -146,3 +146,152 @@ describe("GET /api/orders", () => {
     expect(response.status).toBe(400);
   });
 });
+
+/**
+ * #620: row policies show a member of several companies the orders, suppliers and sites of all of them. The order
+ * list, its lookups, its export and the compatible inventory show the active company only, as GET /api/suppliers.
+ * This fake applies every `.eq()` filter it is given, so a read without the company filter returns the other one's rows.
+ */
+describe("GET /api/orders for a member of two companies", () => {
+  const ACTIVE = "33333333-3333-4333-8333-333333333333";
+  const OTHER = "33333333-3333-4333-8333-333333333334";
+  const OTHER_ORDER = "22222222-2222-4222-8222-222222222223";
+  const OTHER_SUPPLIER = "44444444-4444-4444-8444-444444444445";
+  const OTHER_SITE = "55555555-5555-4555-8555-555555555556";
+
+  type Row = Record<string, unknown>;
+
+  function membership(tenantId: string, isDefault: boolean) {
+    return {
+      id: `membership-${tenantId}`, tenant_id: tenantId, user_id: USER_ID, role: "admin", is_default: isDefault,
+      created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
+      tenants: { is_active: true, name: "Entreprise fictive" },
+    };
+  }
+
+  function twoCompanies(memberships: Row[]) {
+    const tables: Record<string, Row[]> = {
+      tenant_memberships: memberships,
+      purchase_orders: [
+        { ...ORDER_ROW, tenant_id: OTHER, id: OTHER_ORDER, reference: "C-2608-900", quote_counts: [{ count: 0 }],
+          suppliers: { id: OTHER_SUPPLIER, name: "Borée" }, delivery_sites: { id: OTHER_SITE, name: "Chantier Sud" } },
+        { ...ORDER_ROW, tenant_id: ACTIVE, quote_counts: [{ count: 1 }] },
+      ],
+      suppliers: [
+        { id: OTHER_SUPPLIER, tenant_id: OTHER, name: "Borée" },
+        { id: SUPPLIER_ID, tenant_id: ACTIVE, name: "Arcus" },
+      ],
+      delivery_sites: [
+        { id: OTHER_SITE, tenant_id: OTHER, name: "Chantier Sud" },
+        { id: SITE_ID, tenant_id: ACTIVE, name: "Chantier Nord" },
+      ],
+    };
+    const rpc = vi.fn(async (_name: string, args: { p_order_ids: string[] }) => ({
+      data: { orders: args.p_order_ids.map((id) => ({
+        ...ORDER_ROW, id, project_id: null, project: null, delivery_mode: "site", items: [],
+      })) },
+      error: null,
+    }));
+
+    function from(table: string) {
+      if (!tables[table]) throw new Error(`Unexpected table: ${table}`);
+      const filters: Array<[string, unknown]> = [];
+      let head = false;
+      let window: [number, number] | null = null;
+      const builder = {
+        select(_columns?: string, options?: { head?: boolean }) { head = options?.head === true; return builder; },
+        eq(column: string, value: unknown) { filters.push([column, value]); return builder; },
+        order() { return builder; },
+        limit() { return builder; },
+        range(start: number, end: number) { window = [start, end]; return builder; },
+        then<T>(resolve: (value: { data: Row[] | null; error: null; count: number }) => T) {
+          // The membership read also filters on its joined tenant (`tenants.is_active`): every fictive company is active.
+          const matching = tables[table].filter((row) => filters.every(([key, value]) =>
+            key.includes(".") || row[key] === value));
+          const rows = window ? matching.slice(window[0], window[1] + 1) : matching;
+          return Promise.resolve({ data: head ? null : rows, error: null, count: matching.length }).then(resolve);
+        },
+      };
+      return builder;
+    }
+
+    const supabase = {
+      rpc,
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: USER_ID } }, error: null }) },
+      from: vi.fn(from),
+    };
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    return { rpc };
+  }
+
+  const activeFirst = [membership(ACTIVE, true), membership(OTHER, false)];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("pages and counts the active company's orders only (view=page)", async () => {
+    twoCompanies(activeFirst);
+
+    const response = await GET(new Request("http://localhost/api/orders?view=page"));
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.items.map((order: { id: string }) => order.id)).toEqual([ORDER_ID]);
+    expect(data.pagination.totalItems).toBe(1);
+  });
+
+  it("offers the active company's suppliers and sites and counts its orders (view=lookups)", async () => {
+    twoCompanies(activeFirst);
+
+    const response = await GET(new Request("http://localhost/api/orders?view=lookups"));
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data).toEqual({
+      suppliers: [{ id: SUPPLIER_ID, tenant_id: ACTIVE, name: "Arcus" }],
+      delivery_sites: [{ id: SITE_ID, tenant_id: ACTIVE, name: "Chantier Nord" }],
+      totalOrders: 1,
+    });
+  });
+
+  it("exports the active company's selection only (view=export)", async () => {
+    const { rpc } = twoCompanies(activeFirst);
+
+    const response = await GET(new Request("http://localhost/api/orders?view=export"));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.selection_count).toBe(1);
+    expect(rpc).toHaveBeenCalledWith("get_purchase_order_documents", { p_order_ids: [ORDER_ID] });
+  });
+
+  it("keeps the compatible inventory to the active company (no view)", async () => {
+    twoCompanies(activeFirst);
+
+    const response = await GET(new Request("http://localhost/api/orders"));
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.items.map((order: { id: string }) => order.id)).toEqual([ORDER_ID]);
+    expect(data.suppliers.map((supplier: { id: string }) => supplier.id)).toEqual([SUPPLIER_ID]);
+    expect(data.delivery_sites.map((site: { id: string }) => site.id)).toEqual([SITE_ID]);
+    expect(data.totalOrders).toBe(1);
+  });
+
+  it("follows the active company when it is the other one", async () => {
+    // The fake keeps the rows in the order given: the default membership comes first, as the real read sorts them.
+    twoCompanies([membership(OTHER, true), membership(ACTIVE, false)]);
+
+    const response = await GET(new Request("http://localhost/api/orders?view=page"));
+
+    expect((await response.json()).data.items.map((order: { id: string }) => order.id)).toEqual([OTHER_ORDER]);
+  });
+
+  it("answers 403 to a user without an active company", async () => {
+    twoCompanies([]);
+
+    const response = await GET(new Request("http://localhost/api/orders?view=page"));
+
+    expect(response.status).toBe(403);
+  });
+});

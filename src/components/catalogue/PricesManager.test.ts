@@ -20,14 +20,20 @@ vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({
     from: (table: string) => ({
       select: () => ({
-        order: () => ({
-          range: (from: number, to: number) => ({
-            abortSignal: () => (table === "suppliers" ? supplierRangeMock : productRangeMock)(from, to),
+        eq: () => ({
+          order: () => ({
+            range: (from: number, to: number) => ({
+              abortSignal: () => (table === "suppliers" ? supplierRangeMock : productRangeMock)(from, to),
+            }),
           }),
         }),
       }),
     }),
   }),
+}));
+vi.mock("@/lib/auth/user-context", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/auth/user-context")>(),
+  useUserContext: () => ({ tenantId: "44444444-4444-4444-8444-444444444444" }),
 }));
 
 const swrMock = vi.hoisted(() => vi.fn());

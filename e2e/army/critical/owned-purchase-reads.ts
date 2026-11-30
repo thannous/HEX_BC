@@ -28,11 +28,14 @@ export function allowsOwnedPurchaseRead(
   estimates: Array<{ projectId: string; versionId: string }>,
   orders: OwnedPurchaseOrder[],
 ) {
+  const company = url.searchParams.get("tenant_id") ?? "";
   // The hub needs this exact lookup before creating the order. Keep its older
   // exception bounded too, so it cannot admit another purchase-editor query.
+  // Since #620 it reads the active company's sites only (src/components/affaires/AffaireOrderDraftsPanel.tsx).
   if (method === "GET" && url.pathname === "/rest/v1/delivery_sites" && estimates.length > 0 &&
+      COMPANY_FILTER.test(company) &&
       exactQuery(url, { select: "id,name,project_code,address,postal_code,city,contact_name,contact_phone,updated_at",
-        is_active: "eq.true", order: "name.asc" })) return true;
+        tenant_id: company, is_active: "eq.true", order: "name.asc" })) return true;
   const owned = orders.filter(order => estimates.some(estimate =>
     estimate.projectId === order.projectId && estimate.versionId === order.versionId));
   if (!owned.length) return false;
@@ -44,7 +47,6 @@ export function allowsOwnedPurchaseRead(
     return owned.some(order => [ORDER_COLUMNS, "edit_revision"].some(select =>
       exactQuery(url, { select, id: `eq.${order.orderId}` })));
   }
-  const company = url.searchParams.get("tenant_id") ?? "";
   if (!COMPANY_FILTER.test(company)) return false;
   if (url.pathname === "/rest/v1/suppliers") {
     return exactQuery(url, { select: "id,name,address,postal_code,city,contact_name,phone,email",

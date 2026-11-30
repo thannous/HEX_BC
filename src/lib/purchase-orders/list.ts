@@ -1,5 +1,5 @@
 import { readAllRows } from "@/lib/supabase/read-all";
-import { readAuthenticatedUser, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { getAuthenticatedTenantContext, readAuthenticatedUser, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError, badRequest, conflict, internalError, payloadTooLarge, unauthorized } from "@/lib/http/api-response";
 
 import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
@@ -71,6 +71,17 @@ async function getAuthenticatedClient() {
   return supabase;
 }
 type Client = Awaited<ReturnType<typeof getAuthenticatedClient>>;
+type CompanyScope = Pick<AuthenticatedTenantContext, "supabase" | "tenantId">;
+
+/**
+ * The order list, its lookups, its export and the compatible inventory show the active company only, as
+ * GET /api/suppliers does since #634. Row policies show a member of several companies the orders, suppliers and sites
+ * of all of them (#620). A member of a single company sees what they saw before.
+ */
+async function activeCompany(): Promise<CompanyScope> {
+  const { supabase, tenantId } = await getAuthenticatedTenantContext();
+  return { supabase, tenantId };
+}
 // The legacy `count` embed works with db-aggregates-enabled=false. `count()`
 // requires a different server setting; retain this compatible, bounded form.
 // TI-691: the affaire is named through the order's own foreign key (its lines also reference affaires).
@@ -88,12 +99,12 @@ function referenceSearchPattern(value: string) {
     .join("");
 }
 
-function filteredOrders(supabase: Client, query: OrdersListQueryInput, columns: string, tenantId?: string) {
+function filteredOrders({ supabase, tenantId }: CompanyScope, query: OrdersListQueryInput, columns: string) {
   // An empty embed is used only for EXISTS/NOT EXISTS. Keeping it separate
   // from the count embed also handles orders with zero children correctly.
   let request = supabase.from("purchase_orders")
-    .select(columns + (query.has_devis ? ",devis_filter:purchase_order_devis()" : ""), { count: "exact" });
-  if (tenantId) request = request.eq("tenant_id", tenantId);
+    .select(columns + (query.has_devis ? ",devis_filter:purchase_order_devis()" : ""), { count: "exact" })
+    .eq("tenant_id", tenantId);
   if (query.q) request = request.regexIMatch("reference", referenceSearchPattern(query.q));
   if (query.status.length) request = request.in("status", query.status);
   if (query.supplier_id) request = request.eq("supplier_id", query.supplier_id);
@@ -119,10 +130,10 @@ function orderListRows(data: unknown): PurchaseOrderListItem[] {
   });
 }
 
-export async function listOrdersPage(query: OrdersListQueryInput, scope?: AuthenticatedTenantContext): Promise<OrdersListResponse> {
-  const supabase = scope?.supabase ?? await getAuthenticatedClient();
+export async function listOrdersPage(query: OrdersListQueryInput, scope?: CompanyScope): Promise<OrdersListResponse> {
+  const company = scope ?? await activeCompany();
   const offset = (query.page - 1) * query.size;
-  const { data, error, count } = await filteredOrders(supabase, query, LIST_COLUMNS, scope?.tenantId).range(offset, offset + query.size - 1);
+  const { data, error, count } = await filteredOrders(company, query, LIST_COLUMNS).range(offset, offset + query.size - 1);
   if (error) throw badRequest(error.message);
   if (count === null || !Number.isSafeInteger(count) || count < 0) throw internalError("Le nombre de commandes est indisponible.");
   const rows = orderListRows(data);
@@ -134,12 +145,12 @@ export async function listOrdersPage(query: OrdersListQueryInput, scope?: Authen
   };
 }
 
-async function listOrdersLookups(supabase = getAuthenticatedClient()) {
-  const client = await supabase;
+async function listOrdersLookups(company = activeCompany()) {
+  const { supabase: client, tenantId } = await company;
   const [suppliers, sites, orders] = await Promise.all([
-    readAllRows(() => client.from("suppliers").select("id, name", { count: "exact" })),
-    readAllRows(() => client.from("delivery_sites").select("id, name", { count: "exact" })),
-    client.from("purchase_orders").select("id", { count: "exact", head: true }),
+    readAllRows(() => client.from("suppliers").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => client.from("delivery_sites").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
+    client.from("purchase_orders").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId),
   ]);
   for (const result of [suppliers, sites, orders]) if (result.error) throw badRequest(result.error.message);
   if (orders.count === null || !Number.isSafeInteger(orders.count)) throw internalError("Le nombre de commandes est indisponible.");
@@ -148,10 +159,10 @@ async function listOrdersLookups(supabase = getAuthenticatedClient()) {
 }
 
 async function listOrdersLegacy(query: OrdersListQueryInput) {
-  const supabase = getAuthenticatedClient();
+  const company = activeCompany();
   const [orders, lookups] = await Promise.all([
-    supabase.then(client => readAllRows(() => filteredOrders(client, query, LIST_COLUMNS))),
-    listOrdersLookups(supabase),
+    company.then(scope => readAllRows(() => filteredOrders(scope, query, LIST_COLUMNS))),
+    listOrdersLookups(company),
   ]);
   if (orders.error) throw badRequest(orders.error.message);
   // Existing API consumers retain their complete inventory. The UI opts into
@@ -190,9 +201,10 @@ export async function listOrderItems(orderIds: string[]): Promise<OrderItemsResp
 }
 
 async function exportOrders(query: OrdersListQueryInput) {
-  const supabase = await getAuthenticatedClient();
+  const company = await activeCompany();
+  const { supabase } = company;
   const selection = async () => {
-    const result = await readAllRows(() => filteredOrders(supabase, query, SELECTION_COLUMNS));
+    const result = await readAllRows(() => filteredOrders(company, query, SELECTION_COLUMNS));
     if (result.error) throw badRequest(result.error.message);
     return result.data ?? [];
   };
