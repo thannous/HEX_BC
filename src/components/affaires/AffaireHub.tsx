@@ -541,7 +541,7 @@ export function AffaireHub({
     }
     url.hash = "";
     if (section === "takeoff") setShowImportFlow(false);
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    window.history.pushState(null, "", url);
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   // A refresh streams the Métrés content into the workbench after its local tab change.

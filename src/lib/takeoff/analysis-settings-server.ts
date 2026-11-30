@@ -3,6 +3,7 @@ import "server-only";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
+import { readTakeoffAnalysisReview } from "./analysis-review-server";
 import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings } from "./analysis-settings-contract";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
@@ -57,7 +58,7 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
 
   const requests = () => supabase.from("takeoff_launch_requests").select("item_list_revision_id")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
-  const jobs = () => supabase.from("takeoff_jobs").select("level, model, preparation_snapshot, launch_request_id")
+  const jobs = () => supabase.from("takeoff_jobs").select("id, status, level, model, execution_provider, preparation_snapshot, launch_request_id")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
   const [requestRead, jobsRead] = await Promise.all([
     target.kind === "request" ? requests().eq("id", target.id).maybeSingle() : null,
@@ -77,8 +78,13 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
 
   const methods = new Map<string, TakeoffAnalysisSettings["methods"][number]>();
   const models = new Set<string>();
+  const engines = new Set<string>();
   for (const job of visibleJobs) {
-    const preparation = asRecord(asRecord(job.preparation_snapshot)?.preparation);
+    const snapshot = asRecord(job.preparation_snapshot);
+    const preparation = asRecord(snapshot?.preparation);
+    const source = asRecord(snapshot?.execution_selection)?.source;
+    if (source === "personal_api_key") engines.add("Clé API OpenAI");
+    else if (source === "chatgpt_plan" || job.execution_provider === "chatgpt_local") engines.add("Forfait ChatGPT");
     const conventions = asRecord(preparation?.conventions);
     const method = takeoffAnalysisMethodSchema.parse({
       objective: takeoffAnalysisMethodSchema.shape.objective.catch(null).parse(preparation?.objective),
@@ -90,9 +96,20 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
     if (job.model) models.add(job.model);
   }
 
+  const scope = { tenantId, projectId };
+  const jobIds = visibleJobs.filter((job) => job.status === "completed" || job.status === "applied").map(({ id }) => id);
+  const [list, reviewResult] = await Promise.allSettled([
+    revisionId ? readSealedList(supabase, scope, revisionId) : null,
+    readTakeoffAnalysisReview(supabase, { ...scope, jobIds }, revisionId ?? null),
+  ]);
+
+  if (list.status === "rejected") throw list.reason;
   return {
     methods: [...methods.values()],
     models: [...models],
-    list: revisionId ? await readSealedList(supabase, { tenantId, projectId }, revisionId) : null,
+    engines: [...engines],
+    list: list.value,
+    review: reviewResult.status === "fulfilled" ? reviewResult.value : null,
+    reviewUnavailable: reviewResult.status === "rejected",
   };
 }

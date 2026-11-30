@@ -80,7 +80,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     plansSummary,
   });
 
-  const description = "Consultez les lectures de plans et les quantités à vérifier avant de les reporter au devis.";
+  const description = "Comparez les lectures et traitez les postes qui restent à vérifier.";
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffZoneHref = `${affairePath}?view=overview`;
@@ -99,9 +99,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <header className="journey-page-heading">
+            <header className="journey-page-heading items-end! gap-3!">
               <div>
-                <h2 className="journey-page-title">Métrés</h2>
+                <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">Métrés</h2>
                 <p className="journey-page-context">{description}</p>
               </div>
               {actions}
