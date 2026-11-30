@@ -800,6 +800,19 @@ it("counts a crossed filled valve even when it shares a paint operation with hun
   expect(result.undecodable).toEqual([]);
 });
 
+it("counts the printed fill after coincident contours cancel under their paint rule", SPAWN, async () => {
+  const page = await extractVectorPage(rawPdf([
+    "16 166 8 8 re f",
+    "80 80 8 8 re 84 88 m 80 88 l 80 80 l 88 80 l 88 88 l h f*",
+    "110 80 8 8 re 118 88 m 118 80 l 110 80 l 110 88 l h f",
+    "140 80 8 8 re 140 80 8 8 re f",
+    "170 80 8 8 re 170 80 8 8 re 170 80 8 8 re f*",
+  ].join("\n")), 1, { includeFilledSymbols: true });
+  const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
+  expect(result.counts).toEqual({ regard: 2 });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([144, 174]);
+});
+
 describe("malformed pages", () => {
   it("fails a page whose content pdfjs would only read in part, and a page with out-of-range coordinates", SPAWN, async () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);

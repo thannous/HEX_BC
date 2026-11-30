@@ -26,6 +26,7 @@ import { buildScoreScopes, scopeLengthKeys, type ScoreTruthFile } from "@/lib/ta
 import { pdfStructureError, xlsxStructureError } from "@/lib/takeoff/bench/structure";
 import { TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES } from "@/lib/takeoff/page-triage";
 import { isVectorClass } from "@/lib/takeoff/vectors/classify";
+import { isNearWhite } from "@/lib/takeoff/vectors/colors";
 import { isRasterExtraction } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -206,7 +207,15 @@ async function checkBinary(check: DatasetCheck, { index, document }: KnownDocume
         const extraction = await extractVectorPage(bytes, page, { includeFilledSymbols: stratum === "vector" });
         const raster = isRasterExtraction(extraction);
         if (raster !== (stratum === "raster")) { matchesStratum = false; break; }
-        hasDrawing ||= raster || extraction.paths.length > 0;
+        if (hasDrawing || raster) {
+          hasDrawing = true;
+          continue;
+        }
+        const hiddenLayers = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+        hasDrawing = extraction.paths.some(({ group }) => {
+          const { layer, color, knockout } = extraction.groups[group];
+          return !knockout && !isNearWhite(color) && (layer === null || !hiddenLayers.has(layer));
+        });
       }
     } catch (error) {
       check.error(file, [], `cannot verify the reserve stratum: ${error instanceof Error ? error.message : String(error)}`);

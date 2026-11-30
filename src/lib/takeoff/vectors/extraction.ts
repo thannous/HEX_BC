@@ -134,6 +134,81 @@ async function main() {
       }
       return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, t0 > 0, t1 < 1];
     };
+    // A fill rule acts on a whole paint operation. Merge matching closed outlines first so
+    // they contribute their net parity or winding to both their own edge and nested contours.
+    const mergeCoincidentContours = (contours, even, compare) => {
+      const byBounds = new Map();
+      const groups = [];
+      const snap = (value) => Math.round(value * 1e6);
+      const samePoint = (a, b) => a && a[0] === b[0] && a[1] === b[1];
+      const isSubdivision = (a, b, c) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const nextX = c[0] - b[0], nextY = c[1] - b[1];
+        return dx * nextY === dy * nextX && dx * nextX + dy * nextY > 0;
+      };
+      const outline = (coords) => {
+        const vertices = [];
+        for (let k = 0; k < coords.length; k += 2) {
+          const point = [snap(coords[k]), snap(coords[k + 1])];
+          if (samePoint(vertices.at(-1), point)) continue;
+          while (vertices.length >= 2 && isSubdivision(vertices.at(-2), vertices.at(-1), point)) vertices.pop();
+          vertices.push(point);
+        }
+        if (samePoint(vertices.at(-1), vertices[0])) vertices.pop();
+        // The contour can start in the middle of an edge, wherever the PDF moved first.
+        let start = 0;
+        while (vertices.length - start > 2) {
+          if (isSubdivision(vertices.at(-2), vertices.at(-1), vertices[start])) vertices.pop();
+          else if (isSubdivision(vertices.at(-1), vertices[start], vertices[start + 1])) start++;
+          else break;
+        }
+        return vertices.slice(start).map(([x, y]) => x + ":" + y);
+      };
+      const orientation = (a, b) => {
+        const length = a.length;
+        if (length !== b.length) return 0;
+        for (let start = 0; start < length; start++) {
+          compare();
+          if (a[0] !== b[start]) continue;
+          for (const step of [1, -1]) {
+            let at = 1;
+            for (; at < length; at++) {
+              compare();
+              if (a[at] !== b[(start + step * at + length) % length]) break;
+            }
+            if (at === length) return step;
+          }
+        }
+        return 0;
+      };
+      for (const contour of contours) {
+        const key = contour.box.map(snap).join(":");
+        const bucket = byBounds.get(key) || [];
+        let relative = 0;
+        const same = bucket.find((other) => {
+          compare();
+          contour.outline ??= outline(contour.coords);
+          other.outline ??= outline(other.coords);
+          relative = orientation(other.outline, contour.outline);
+          return relative !== 0;
+        });
+        if (same) {
+          same.winding += relative;
+          same.copies += 1;
+        } else {
+          contour.copies = 1;
+          // The signed count is relative to the first contour's traversal.
+          contour.winding = 1;
+          bucket.push(contour);
+          byBounds.set(key, bucket);
+          groups.push(contour);
+        }
+      }
+      return groups.flatMap((contour) => {
+        const weight = even ? contour.copies % 2 : contour.winding;
+        return weight === 0 ? [] : [{ ...contour, direction: contour.direction * weight }];
+      });
+    };
     const stack = [];
     const marked = [];
     // Whether each open marked content is shown: an OC as the default configuration says (an OCMD by its policy or
@@ -308,7 +383,12 @@ async function main() {
               return { ...sub, box: boxOf(sub.coords) };
             });
             if (filled) {
-              const contours = bounded.map((sub) => {
+              const even = evenOdd.has(paint);
+              let comparisonBudget = 2_000_000;
+              const compare = () => {
+                if (--comparisonBudget < 0) throw new Error("filled contour budget");
+              };
+              const boundedContours = bounded.map((sub) => {
                 let area = 0;
                 for (let k = 2; k < sub.coords.length; k += 2) {
                   area += sub.coords[k - 2] * sub.coords[k + 1] - sub.coords[k] * sub.coords[k - 1];
@@ -323,6 +403,7 @@ async function main() {
                 }
                 return { ...sub, direction: nonCollinear ? 1 : 0 };
               }).filter((sub) => sub.direction !== 0);
+              const contours = mergeCoincidentContours(boundedContours, even, compare);
               const bins = new Map(), large = [], cell = 64;
               for (const outer of contours) {
                 const b = outer.box;
@@ -336,7 +417,6 @@ async function main() {
                   }
                 }
               }
-              let comparisonBudget = 2_000_000;
               const encloses = (outer, inner) => {
                 const a = outer.box, b = inner.box;
                 if (a[0] >= b[0] || a[1] >= b[1] || a[2] <= b[2] || a[3] <= b[3]) return false;
@@ -353,13 +433,12 @@ async function main() {
                 const key = Math.floor(sub.coords[0] / cell) + ":" + Math.floor(sub.coords[1] / cell);
                 const candidates = [...(bins.get(key) || []), ...large];
                 const parents = candidates.filter((other) => {
-                  comparisonBudget -= 1;
-                  if (comparisonBudget < 0) throw new Error("filled contour budget");
+                  compare();
                   return other !== sub && encloses(other, sub);
                 });
                 const winding = parents.reduce((total, other) => total + other.direction, 0);
-                const outsideFilled = evenOdd.has(paint) ? parents.length % 2 !== 0 : winding !== 0;
-                const insideFilled = evenOdd.has(paint) ? !outsideFilled : winding + sub.direction !== 0;
+                const outsideFilled = even ? parents.length % 2 !== 0 : winding !== 0;
+                const insideFilled = even ? !outsideFilled : winding + sub.direction !== 0;
                 if (outsideFilled === insideFilled) continue;
                 // Keep holes of a small symbol as negative geometry; a hole of a large field is never a symbol.
                 if (outsideFilled && !parents.some((other) => isSmallFill(other.box))) continue;
