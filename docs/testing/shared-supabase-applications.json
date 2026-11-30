@@ -1199,6 +1199,23 @@
         "The stored bodies of supplier_prices_page, supplier_prices_summary, catalogue_products_page, catalogue_products_summary and price_lookup_options match the file and use current_tenant_id(). Identity arguments, defaults, return types, invoker mode, empty search_path, owner and grants match the preflight snapshot. EXECUTE remains available to authenticated and service_role and denied to anon and PUBLIC.",
         "The same 167 security advisor findings appeared before and after, with 42 rls_enabled_no_policy, 124 authenticated_security_definer_function_executable and 1 auth_leaked_password_protection. Finding details matched after excluding observation timestamps."
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Company-scoped purchase order foreign keys (#620) · 30 November 2026",
+      "migrations": [
+        "20261130122750_purchase_order_company_foreign_keys"
+      ],
+      "checks": [
+        "The SQL on origin/main matched the independently reviewed migration merged as 29b7717144db554bc5465047f5a2e59b2913e81d in PR https://github.com/thannous/HEX_BC/pull/752.",
+        "The transaction uses a 2-second lock timeout and locks 11 tables in one ACCESS EXCLUSIVE statement. It replaces 11 foreign keys and the material request order summary and creates nine unique indexes. The file contains no row writes, table or column drops, grant changes or feature activation.",
+        "The read-only preflight reconciled 422 repository migrations with 476 history entries. It found 238 exact SQL hash matches, 128 normalized SQL hash matches, 53 historical name or version matches and two migrations represented by 11 hash-verified fragments. The prior latest entry was 20261130122206 (20261130111522_price_catalogue_lists_active_company). Only the purchase order migration was pending.",
+        "The 11 cross-company reference counts were all zero. Locked table row counts before application and after verification were suppliers 84, delivery_sites 5, estimate_projects 24, estimate_versions 27, estimate_items 2802, products 1308, supply_types 10, supplier_pricebook 184, material_request_lines 222, purchase_orders 18, purchase_order_items 1017.",
+        "One apply_migration call succeeded in 4.423 seconds of tool time. Shared history grew from 476 to 477 entries with the preceding 476 unchanged. Supabase recorded remote version 20261130130922. The stored SQL is one 17066-byte statement with SHA-256 aac25fd7539f572206905a0d85cabc0cdbc2456b1a6bfc11af8095ed9ba6d242, matching the file and manifest.",
+        "All 11 foreign keys are validated, retain their names and use (tenant_id, reference) to (tenant_id, id). The actions are four RESTRICT, one CASCADE and six SET NULL on the reference column only. The catalog shows one outbound key per expected pair. The pre-existing reverse key products_reference_price_source_item_id_fkey has the same definition and remains the documented unhinted embedding exception.",
+        "All nine new unique indexes on (id, tenant_id) are valid and ready. material_request_order_summary matches the reviewed body and retains its identity arguments, security definer mode, empty search_path, owner and grants.",
+        "The same 167 security advisor findings appeared before and after, with 42 rls_enabled_no_policy, 124 authenticated_security_definer_function_executable and 1 auth_leaked_password_protection. Finding details matched after excluding observation timestamps."
+      ]
     }
   ]
 }
