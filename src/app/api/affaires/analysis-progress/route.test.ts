@@ -1,40 +1,16 @@
-import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { Database } from "@/types/database";
+import { createAnalysisProgressSupabaseFake } from "@/test/analysis-progress-supabase-fake";
 
 // The poll's conditional read through the route, on a real supabase-js client whose fetch records each PostgREST
 // request and answers it from fictional rows. Fictional identifiers only.
-const HOST = "http://127.0.0.1:54321";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const TENANT = uuid(1), USER = uuid(2), PROJECT = uuid(3), DOCUMENT = uuid(4);
 const T0 = new Date("2026-11-30T09:00:00.000Z");
 const MINUTE = 60_000;
 
-type Sent = { table: string; params: URLSearchParams };
-const sent: Sent[] = [];
-let markerRow: Record<string, unknown>;
-let documentRows: Record<string, unknown>[];
-
-function answer(table: string, params: URLSearchParams): unknown[] {
-  if (table === "tenants") return [params.get("select")?.includes("documentLive:") ? markerRow : { id: TENANT }];
-  if (table === "feature_flags") return [{ enabled: true }];
-  if (table === "estimate_projects") return [{ id: PROJECT }];
-  if (table === "affaire_intake_documents") return params.get("or")?.includes("classification_status.in.") ? documentRows : [];
-  return [];
-}
-
-const supabase = createClient<Database>(HOST, "fixture-public-key", {
-  auth: { persistSession: false, autoRefreshToken: false },
-  global: {
-    fetch: async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      const table = url.pathname.replace("/rest/v1/", "");
-      sent.push({ table, params: url.searchParams });
-      return new Response(JSON.stringify(answer(table, url.searchParams)), { status: 200, headers: { "content-type": "application/json" } });
-    },
-  },
-});
+const { supabase, state } = createAnalysisProgressSupabaseFake({ tenantId: TENANT, projectId: PROJECT });
+const { sent } = state;
 
 vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, tenantId: TENANT, userId: USER, tenantRole: "engineer", isTenantAdmin: false, membership: null }),
@@ -51,9 +27,7 @@ beforeEach(() => {
   vi.stubEnv("TAKEOFF_MODULE_ENABLED_BY_DEFAULT", "");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
-  sent.length = 0;
-  markerRow = { id: TENANT, documentLive: [], documentEnd: [], requests: [], jobLive: [], flag: [{ enabled: true }] };
-  documentRows = [];
+  state.reset();
 });
 
 afterEach(() => {
@@ -101,7 +75,7 @@ it("answers an unchanged poll with 304 after a single PostgREST request carrying
 
 it("reads the payload again when a row of the marker changed", async () => {
   const etag = (await poll()).headers.get("etag");
-  markerRow.jobLive = [{ id: uuid(9), status: "processing", exceptions: [] }];
+  state.markerRow.jobLive = [{ id: uuid(9), status: "processing", exceptions: [] }];
   sent.length = 0;
   const response = await poll(etag);
   expect(response.status).toBe(200);
@@ -112,7 +86,7 @@ it("reads the payload again when a row of the marker changed", async () => {
 it("reads the payload again once the clock alone changes it", async () => {
   // A piece classified 23 h 50 min ago is shown for 10 more minutes; its row does not change when it leaves.
   const classifiedAt = new Date(T0.getTime() - 24 * 60 * MINUTE + 10 * MINUTE).toISOString();
-  documentRows = [{ id: DOCUMENT, classification_status: "classified", classified_at: classifiedAt, updated_at: classifiedAt,
+  state.documents.ended = [{ id: DOCUMENT, classification_status: "classified", classified_at: classifiedAt, updated_at: classifiedAt,
     created_at: classifiedAt, issues: [], created_by: USER, proposal_at: null, project: { id: PROJECT, name: "Affaire fictive" } }];
   const first = await poll();
   const { data } = await first.json() as { data: { affaires: Array<{ lines: Array<{ status: string }> }> } };
@@ -137,7 +111,7 @@ it("reads the full payload at least every 30 minutes even when the marker never 
 });
 
 it("never answers 304 when the marker cannot vouch for every affaire with launch requests", async () => {
-  markerRow.requests = Array.from({ length: 65 }, (_, index) => ({ id: uuid(100 + index), name: "Affaire fictive", launches: [] }));
+  state.markerRow.requests = Array.from({ length: 65 }, (_, index) => ({ id: uuid(100 + index), name: "Affaire fictive", launches: [] }));
   const first = await poll();
   expect(first.status).toBe(200);
   expect(first.headers.get("etag")).toBeNull();
