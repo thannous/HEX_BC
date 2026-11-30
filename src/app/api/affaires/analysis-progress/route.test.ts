@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ANALYSIS_PROGRESS_MARKER_LARGEST_EMBED } from "@/lib/affaires/analysis-progress-marker";
 
 import { createAnalysisProgressSupabaseFake } from "@/test/analysis-progress-supabase-fake";
 
@@ -129,6 +132,22 @@ it.each([
   const response = await poll(etag);
   expect(response.status).toBe(200);
   expect(response.headers.get("etag")).not.toBe(etag);
+});
+
+it.each([
+  ["vouches for 50 launch requests of one affaire", 50, true],
+  ["cannot vouch for 51, the collection that may be cut short", 51, false],
+])("%s", async (_label, launches, marked) => {
+  state.markerRow.requests = [{ id: PROJECT, name: "Affaire fictive", launches: Array.from({ length: launches }, (_, index) => ({ id: uuid(200 + index), jobs: [] })) }];
+  const first = await poll();
+  expect(first.status).toBe(200);
+  expect(sent[0].params.get("requests.launches.limit")).toBe("51");
+  expect(first.headers.get("etag")).toMatch(marked ? /^"ap1\.[A-Za-z0-9_-]{43}\./ : /^"ap1\.none\./);
+});
+
+it("asks the database for fewer rows per collection than its row limit", () => {
+  const maxRows = Number(readFileSync("supabase/config.toml", "utf8").match(/^max_rows\s*=\s*(\d+)/m)?.[1]);
+  expect(maxRows).toBeGreaterThan(ANALYSIS_PROGRESS_MARKER_LARGEST_EMBED);
 });
 
 it("skips the marker while it cannot vouch for every affaire with launch requests, at most one marker per 30 minutes", async () => {

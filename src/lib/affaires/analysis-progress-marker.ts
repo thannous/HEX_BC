@@ -26,6 +26,15 @@ export const ANALYSIS_PROGRESS_SAFETY_MS = 30 * 60_000;
 const VERSION = "ap1";
 /** Beyond this many affaires with launch requests in the window, the marker cannot vouch for all of them. */
 const REQUEST_AFFAIRE_LIMIT = 64;
+/**
+ * Beyond this many launch requests of one affaire in the window, the marker cannot vouch for them: they are read in
+ * another order than the payload's pages. Each embedded collection asks for one row more than it can account for,
+ * so a collection cut short by PostgREST's row limit (1,000 here, unknown elsewhere but never set this low) or by
+ * these limits is recognised and the page gets no tag.
+ */
+const LAUNCHES_PER_AFFAIRE_LIMIT = 50;
+/** The largest collection the marker asks for: the database's row limit must exceed it. */
+export const ANALYSIS_PROGRESS_MARKER_LARGEST_EMBED = Math.max(REQUEST_AFFAIRE_LIMIT, LAUNCHES_PER_AFFAIRE_LIMIT) + 1;
 const ETAG = /"ap1\.([A-Za-z0-9_-]{43})\.([0-9a-z]{1,9})"/g;
 const UNMARKED_ETAG = /"ap1\.none\.([0-9a-z]{1,9})"/g;
 const DOCUMENT_LANES = [{ lane: "documentLive", live: true }, { lane: "documentEnd", live: false }] as const;
@@ -88,6 +97,7 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
       .or(requestLaneFilter("both", windows), { referencedTable: "requests.launches" })
       .order("id", { referencedTable: "requests" }).limit(REQUEST_AFFAIRE_LIMIT + 1, { referencedTable: "requests" })
       .order("id", { referencedTable: "requests.launches" })
+      .limit(LAUNCHES_PER_AFFAIRE_LIMIT + 1, { referencedTable: "requests.launches" })
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
       .order("id", { referencedTable: "requests.launches.jobs" }).limit(20, { referencedTable: "requests.launches.jobs" })
       .limit(1, { referencedTable: "requests.launches.jobs.exceptions" });
@@ -99,7 +109,9 @@ export async function readAnalysisProgressMarker(scope: AnalysisProgressMarkerSc
   const { data, error } = await request.maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
   const row = data as Record<string, unknown> | null;
-  if (Array.isArray(row?.requests) && row.requests.length > REQUEST_AFFAIRE_LIMIT) return null;
+  const affaires = Array.isArray(row?.requests) ? row.requests as Array<{ launches?: unknown[] }> : [];
+  if (affaires.length > REQUEST_AFFAIRE_LIMIT
+    || affaires.some(({ launches }) => (launches?.length ?? 0) > LAUNCHES_PER_AFFAIRE_LIMIT)) return null;
   return createHash("sha256")
     .update(JSON.stringify([VERSION, tenantId, userId, owner, cursor ?? null, takeoffDefault, canonical(row)]))
     .digest("base64url");
