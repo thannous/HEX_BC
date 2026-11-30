@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { randomUUID } from "node:crypto";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { EstimateEngineUnavailableError, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
@@ -1015,11 +1017,11 @@ async function buildDraftSummary(input: {
   } satisfies VersionZeroDraftSummary;
 }
 
-export async function fetchVersionZeroDraftSummary(input: { versionId: string }) {
+async function loadVersionZeroDraftSummary(versionId: string) {
   const context = await getAuthenticatedContext();
   const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
     context.supabase,
-    input.versionId,
+    versionId,
     context,
     VERSION_ZERO_VERSION_ACCESS
   );
@@ -1029,6 +1031,16 @@ export async function fetchVersionZeroDraftSummary(input: { versionId: string })
     version,
     project,
   });
+}
+
+// Per request and member, on the version id. The approval projection between its two readers writes only approval
+// columns (never status, which canGenerate reads) and the draft-status refresh runs inside this call, whose answer
+// already carries the refreshed status.
+const readRequestVersionZeroDraftSummary = cache(loadVersionZeroDraftSummary);
+
+/** The version's V0 summary, read once per server request (approval and send gating both ask for it). */
+export function fetchVersionZeroDraftSummary(input: { versionId: string }) {
+  return (scopedSupabaseReadClient() ? loadVersionZeroDraftSummary : readRequestVersionZeroDraftSummary)(input.versionId);
 }
 
 export async function generateVersionZeroDraft(input: {

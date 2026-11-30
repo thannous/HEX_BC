@@ -1,3 +1,4 @@
+import { cache, cacheSignal } from "react";
 import { z } from "zod";
 
 import { getTenantMembershipOrThrow } from "@/lib/auth/tenant-context";
@@ -9,6 +10,8 @@ import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import { badRequest, forbidden, mapSupabaseError } from "@/lib/http/api-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
+import { readAllRows } from "@/lib/supabase/read-all";
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -104,6 +107,32 @@ function parseFeatureFlagRow(value: unknown): FeatureFlagRecord | null {
 async function getSupabase(inputSupabase?: Supabase) {
   if (inputSupabase) return inputSupabase;
   return createSupabaseServerClient();
+}
+
+type StoredFlag = { enabled?: unknown; value?: unknown };
+
+async function readTenantFlags(supabase: Supabase, tenantId: string): Promise<Map<string, StoredFlag> | null> {
+  const { data, error } = await readAllRows(() => supabase
+    .from(FEATURE_FLAGS_TABLE)
+    .select("id, flag_key, enabled, value", { count: "exact" })
+    .eq("tenant_id", tenantId));
+  if (error) return null;
+  return new Map((data ?? []).map((row) => [row.flag_key, row]));
+}
+
+// Per request, on the member's client and the tenant. Safe for the whole render: a page render never writes
+// feature_flags (only the administrators' setter does, from its own route).
+const readRequestTenantFlags = cache(readTenantFlags);
+
+/**
+ * Inside a server render (React memoizes there: cacheSignal is set), the stored flag comes from every flag of the
+ * tenant, read once for the request instead of one request per key; null when that read failed. Elsewhere, and
+ * under a background client, undefined: the caller reads its own row as before.
+ */
+async function readRequestStoredFlag(supabase: Supabase, tenantId: string, key: string) {
+  if (!cacheSignal() || scopedSupabaseReadClient()) return undefined;
+  const flags = await readRequestTenantFlags(supabase, tenantId);
+  return flags ? { row: flags.get(key) ?? null } : null;
 }
 
 export async function listFeatureFlagsForTenant(
@@ -218,12 +247,15 @@ export async function readFeatureEnabled(
 
   try {
     const supabase = await getSupabase(input?.supabase);
-    const { data, error } = await supabase
-      .from(FEATURE_FLAGS_TABLE)
-      .select("enabled")
-      .eq("tenant_id", parsedTenantId.data)
-      .eq("flag_key", parsedKey.data)
-      .maybeSingle();
+    const stored = await readRequestStoredFlag(supabase, parsedTenantId.data, parsedKey.data);
+    const { data, error } = stored !== undefined
+      ? { data: stored?.row ?? null, error: stored === null }
+      : await supabase
+        .from(FEATURE_FLAGS_TABLE)
+        .select("enabled")
+        .eq("tenant_id", parsedTenantId.data)
+        .eq("flag_key", parsedKey.data)
+        .maybeSingle();
 
     if (error) {
       return { enabled: false, failed: true };
@@ -254,12 +286,15 @@ export async function getFeatureFlagValueForTenant(
 
   try {
     const supabase = await getSupabase(input?.supabase);
-    const { data, error } = await supabase
-      .from(FEATURE_FLAGS_TABLE)
-      .select("enabled, value")
-      .eq("tenant_id", parsedTenantId.data)
-      .eq("flag_key", parsedKey.data)
-      .maybeSingle();
+    const stored = await readRequestStoredFlag(supabase, parsedTenantId.data, parsedKey.data);
+    const { data, error } = stored !== undefined
+      ? { data: stored?.row ?? null, error: stored === null }
+      : await supabase
+        .from(FEATURE_FLAGS_TABLE)
+        .select("enabled, value")
+        .eq("tenant_id", parsedTenantId.data)
+        .eq("flag_key", parsedKey.data)
+        .maybeSingle();
 
     if (error || !data || typeof data !== "object") {
       return null;

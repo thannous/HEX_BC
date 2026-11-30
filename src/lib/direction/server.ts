@@ -966,9 +966,6 @@ export const fetchDirectionProjectSignals = cache(
 
     if (!version) return { latestJobId: null, marginBp: null, alerts: [] };
 
-    const ownerOptionsPromise = listDirectionOwnerOptions();
-    void ownerOptionsPromise;
-
     const [context, latestJobsByVersionId, alertsByVersionId, workspace] =
       await Promise.all([
         getAuthenticatedContext(),

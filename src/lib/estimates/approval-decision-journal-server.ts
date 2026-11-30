@@ -1,14 +1,11 @@
-import type { EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateApprovalDecisionEventRow, NormalizedDecisionComment } from "@/lib/estimates/approval-types";
+import type { EstimateApprovalDecisionEventRow, NormalizedDecisionComment } from "@/lib/estimates/approval-types";
 import { normalizeThresholdValue } from "@/lib/estimates/rule-evaluation";
 import { normalizeEstimateApprovalDecision, resolveApprovalDecisionOutcome, type EstimateApprovalDecisionComment, type EstimateApprovalDecisionEvent, type EstimateApprovalDecisionFilter, type EstimateApprovalDecisionJournal, type EstimateApprovalDecisionRule, type EstimateApprovalDecisionScope } from "@/lib/estimates/approval-decision-journal";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
-import {
-  getAuthenticatedContext,
-  getVersionAccessOrThrow,
-} from "@/lib/estimates/server-context";
-import { APPROVAL_VERSION_ACCESS } from "@/lib/estimates/approval-version-access";
+import { getAuthenticatedContext } from "@/lib/estimates/server-context";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
 
 function toDecisionAuditScopeSnapshots(
   comments: NormalizedDecisionComment[]
@@ -346,9 +343,8 @@ export async function listEstimateApprovalDecisionJournal(input: {
   decision?: EstimateApprovalDecisionFilter | null;
 }): Promise<EstimateApprovalDecisionJournal> {
   const context = await getAuthenticatedContext();
-  await getVersionAccessOrThrow<VersionAccessRow, EmbeddedApprovalProjectAccess>(
-    context.supabase, input.versionId, context, APPROVAL_VERSION_ACCESS
-  );
+  // The access check of the approval summary, read once per request: the journal keeps only its outcome.
+  await readApprovalVersionAccess(input.versionId);
 
   const baseEventsQuery = context.supabase
     .from("estimate_version_events")
