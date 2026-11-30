@@ -1,6 +1,7 @@
 import type { ExtendedEstimateRuleType, EstimateRuleRow, EstimateApprovalRow, Supabase, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EvaluateRulesResult, RuleSignalContext, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
 import { evaluateLoadedRules, resolveLatestApprovalByRule, normalizeThresholdValue } from "@/lib/estimates/rule-evaluation";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { V3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import type { CanonicalFixedDiscountEvidence } from "@/lib/estimates/effective-discount";
@@ -178,18 +179,15 @@ async function loadCurrentEstimateContentRevision(input: {
   return revision;
 }
 
-/** The tenant's active rules and the version's current approvals for them: no item is needed. */
-export async function loadEstimateRulesWithApprovals(input: {
-  supabase: SupabaseClient<Database> | Supabase;
-  tenantId: string;
-  versionId: string;
-}): Promise<EstimateRulesWithApprovals> {
-  const supabase = input.supabase;
-
+async function readEstimateRulesWithApprovals(
+  supabase: SupabaseClient<Database> | Supabase,
+  tenantId: string,
+  versionId: string
+): Promise<EstimateRulesWithApprovals> {
   const { data: rulesData, error: rulesError } = await readAllRows(() => supabase
     .from("estimate_rules")
     .select(ESTIMATE_RULE_COLUMNS, { count: "exact" })
-    .eq("tenant_id", input.tenantId)
+    .eq("tenant_id", tenantId)
     .eq("is_active", true)
     .order("created_at", { ascending: true }));
 
@@ -213,8 +211,8 @@ export async function loadEstimateRulesWithApprovals(input: {
   const { data: approvalsData, error: approvalsError } = await readAllRowsInChunks(relevantRuleIds, (pageIds) => supabase
     .from("estimate_approvals")
     .select(ESTIMATE_APPROVAL_COLUMNS, { count: "exact" })
-    .eq("tenant_id", input.tenantId)
-    .eq("version_id", input.versionId)
+    .eq("tenant_id", tenantId)
+    .eq("version_id", versionId)
     .in("rule_id", pageIds)
     .is("superseded_at", null)
     .order("created_at", { ascending: false }), { order: [{ column: "created_at", ascending: false }] });
@@ -227,6 +225,22 @@ export async function loadEstimateRulesWithApprovals(input: {
   }
 
   return { rules, approvals: (approvalsData ?? []) as EstimateApprovalRow[] };
+}
+
+// Per request, on the member's client, tenant and version. Safe for the whole render: a page render writes neither
+// estimate_rules nor estimate_approvals (its only writes are the approval projection and the V0 status refresh).
+const readRequestEstimateRulesWithApprovals = requestMemo(readEstimateRulesWithApprovals);
+
+/**
+ * The tenant's active rules and the version's current approvals for them: no item is needed. Read once per server
+ * request (the approval summary and the send gating both evaluate the rules); never shared under a background client.
+ */
+export function loadEstimateRulesWithApprovals(input: {
+  supabase: SupabaseClient<Database> | Supabase;
+  tenantId: string;
+  versionId: string;
+}): Promise<EstimateRulesWithApprovals> {
+  return readRequestEstimateRulesWithApprovals(input.supabase, input.tenantId, input.versionId);
 }
 
 export async function evaluateRules(input: {

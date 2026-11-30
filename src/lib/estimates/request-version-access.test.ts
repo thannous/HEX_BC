@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/tenant-context")>()),
+  getAuthenticatedTenantContext: vi.fn(),
+}));
+vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/estimates/gating")>()),
+  evaluateEstimateSendGating: vi.fn(),
+}));
+
+import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
+import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
+import { listEstimateItemRows } from "@/lib/estimates/version-read-server";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
+import { runInRequestScope } from "@/test/react-request-cache";
+
+// The affaire page's finish line runs the send gating and the order readiness once the approval projection settled:
+// both check the editor's access to the same version.
+
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const OWNER_ID = "11111111-1111-4111-8111-111111111111";
+const PROJECT_ID = "44444444-4444-4444-8444-444444444444";
+const VERSION_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_VERSION_ID = "34343434-3434-4343-8343-343434343434";
+
+function version(id: string) {
+  return {
+    id, tenant_id: TENANT_ID, project_id: PROJECT_ID, status: "draft", updated_at: "2026-03-01T09:00:00.000Z",
+    content_revision: 4, margin_mode: "global", calc_engine_version: 1, approval_summary: null,
+    estimate_projects: {
+      id: PROJECT_ID, tenant_id: TENANT_ID, user_id: OWNER_ID, is_archived: false, name: "Affaire fictive",
+      client_name: null,
+    },
+  };
+}
+
+function finishLineApi(options: { storedUpdatedAt?: string } = {}) {
+  const api = createInMemoryRestApi(
+    { estimate_versions: [version(VERSION_ID), version(OTHER_VERSION_ID)] },
+    {
+      "rpc/read_estimate_version_items": () => [],
+      // The order readiness's unchanged check reads the stored version without its affaire.
+      ...(options.storedUpdatedAt ? { estimate_versions: (url: URL, rows: Array<Record<string, unknown>>) => rows
+        .filter((row) => `eq.${row.id}` === url.searchParams.get("id"))
+        .map((row) => (url.searchParams.get("select") ?? "").includes("estimate_projects!inner")
+          ? row : { ...row, updated_at: options.storedUpdatedAt }) } : {}),
+    },
+  );
+  vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+    supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+  } as never);
+  vi.mocked(evaluateEstimateSendGating).mockResolvedValue({ blockingFlags: [], warningFlags: [] } as never);
+  /** The version access reads (the version with its affaire embedded), per version id and column list. */
+  const accessReads = () => api.requests
+    .filter((request) => request.table === "estimate_versions" &&
+      (request.url.searchParams.get("select") ?? "").includes("estimate_projects!inner"))
+    .map((request) => ({
+      id: request.url.searchParams.get("id"),
+      columns: (request.url.searchParams.get("select") ?? "").includes("approval_summary") ? "approval" : "editor",
+    }));
+  return { ...api, accessReads };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("the finish line's version access in one server request", () => {
+  it("checks the version once for the send gating and the order readiness", async () => {
+    const { accessReads } = finishLineApi();
+
+    await runInRequestScope(() => Promise.all([
+      getEstimateSendGating(VERSION_ID),
+      listEstimateItemRows(VERSION_ID),
+    ]));
+
+    expect(accessReads()).toEqual([{ id: `eq.${VERSION_ID}`, columns: "editor" }]);
+    expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({
+      tenantId: TENANT_ID,
+      version: { id: VERSION_ID, content_revision: 4 },
+      project: { id: PROJECT_ID, user_id: OWNER_ID },
+    });
+  });
+
+  it("keeps the order readiness refusing a version that changed since the read it shares", async () => {
+    finishLineApi({ storedUpdatedAt: "2026-03-01T09:05:00.000Z" });
+
+    await expect(runInRequestScope(() => listEstimateItemRows(VERSION_ID)))
+      .rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+  });
+
+  it("shares no access between versions, with the approval side or with a background client", async () => {
+    const { client, accessReads } = finishLineApi();
+
+    await runInRequestScope(() => Promise.all([
+      getEstimateSendGating(VERSION_ID),
+      listEstimateItemRows(OTHER_VERSION_ID),
+      readApprovalVersionAccess(VERSION_ID),
+    ]));
+    expect(accessReads()).toHaveLength(3);
+    expect(accessReads()).toEqual(expect.arrayContaining([
+      { id: `eq.${VERSION_ID}`, columns: "editor" },
+      { id: `eq.${OTHER_VERSION_ID}`, columns: "editor" },
+      { id: `eq.${VERSION_ID}`, columns: "approval" },
+    ]));
+
+    const before = accessReads().length;
+    await runInRequestScope(() => withSupabaseReadClient(client as never, () => Promise.all([
+      getEstimateSendGating(VERSION_ID),
+      listEstimateItemRows(VERSION_ID),
+    ])));
+    expect(accessReads().length - before).toBe(2);
+  });
+});

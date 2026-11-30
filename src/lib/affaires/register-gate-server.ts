@@ -1,4 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import { z } from "zod";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -91,18 +92,18 @@ const GATE_ENTRY_SELECT = [
   "metadata",
 ].join(", ");
 
-export async function fetchAffaireRegisterGateSummary(input: {
-  supabase: Supabase;
-  projectId: string;
-  versionId?: string | null;
-}): Promise<AffaireRegisterGateSummary> {
-  let query = input.supabase
+async function loadAffaireRegisterGateSummary(
+  supabase: Supabase,
+  projectId: string,
+  versionId: string | null
+): Promise<AffaireRegisterGateSummary> {
+  let query = supabase
     .from("affaire_register_entries" as never)
     .select(GATE_ENTRY_SELECT as never, { count: "exact" })
-    .eq("project_id", input.projectId as never)
+    .eq("project_id", projectId as never)
     .eq("is_active", true as never);
 
-  query = applyVersionScopeFilter(query as never, input.versionId ?? null) as never;
+  query = applyVersionScopeFilter(query as never, versionId) as never;
 
   const { data, error } = await readAllRows(() => query.order("updated_at", { ascending: false }));
 
@@ -111,6 +112,23 @@ export async function fetchAffaireRegisterGateSummary(input: {
   }
 
   return buildAffaireRegisterGateSummary((data ?? []) as Array<Record<string, unknown>>);
+}
+
+// Per request, on the member's client and the scope ids. Safe for the whole render: no write of a page render touches
+// affaire_register_entries (the approval projection writes estimate_versions, the V0 refresh its own drafts).
+const readRequestAffaireRegisterGateSummary = requestMemo(loadAffaireRegisterGateSummary);
+
+/**
+ * The register's gate summary of an affaire: with a version, the entries of that version and those tied to none;
+ * without one, every active entry. Read once per server request for the same client and scope (the affaire page asks
+ * for it five times); a background read under its own client is never shared.
+ */
+export function fetchAffaireRegisterGateSummary(input: {
+  supabase: Supabase;
+  projectId: string;
+  versionId?: string | null;
+}): Promise<AffaireRegisterGateSummary> {
+  return readRequestAffaireRegisterGateSummary(input.supabase, input.projectId, input.versionId ?? null);
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { EstimateReviewDecision, EstimateVersionApprovalStatus, EstimateReviewCorrectionItemRow, EstimateRiskAlertTargetRow, Supabase, AuthenticatedContext, EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateReviewCycleWithProfilesRow, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EstimateRuleViolation, EvaluateRulesResult, EstimateApprovalCorrectionEvent, EstimateApprovalCorrectionItem, EstimateApprovalReviewComment, EstimateApprovalSubmissionSignal, EstimateApprovalSummaryCore, EstimateApprovalSummary, ApprovalAuditTrigger, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { buildAffaireRegisterHubHref } from "@/lib/affaires/register";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
@@ -15,7 +15,6 @@ import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import {
   canAccessOwnerResource,
   getAuthenticatedContext,
-  getVersionAccessOrThrow,
   hasEstimateApprovalRole,
 } from "@/lib/estimates/server-context";
 import { isApprovalWorkflowSignal, resolveApprovalSummaryLabel } from "@/lib/estimates/rule-evaluation";
@@ -23,7 +22,8 @@ import { evaluateRules, loadEstimateRulesWithApprovals } from "@/lib/estimates/r
 import { buildSubmissionReadinessFromRulesEvaluation, loadSubmissionReadinessRegisterContext, applySubmissionReadinessRegisterContext } from "@/lib/estimates/approval-submission-readiness-server";
 import { listEstimateReviewCycles, loadApprovalCommentTargetContext, listAvailableEstimateApprovalReviewers, listEstimateReviewComments, listEstimateReviewCorrectionItems, listEstimateReviewCorrectionEvents, normalizeReviewComment, normalizeReviewCorrectionEvent, normalizeReviewCorrectionItem, listPendingApprovalsForVersion, normalizeReviewCycle, listRuleIdsForReviewCycle, normalizeAssignedReviewer, resolveApprovalStatusFromReviewDecision, buildEstimateReviewCommentTargets } from "@/lib/estimates/approval-review-server";
 import { buildChangesSinceLastCycle } from "@/lib/estimates/approval-cycle-changes-server";
-import { APPROVAL_VERSION_ACCESS } from "@/lib/estimates/approval-version-access";
+import { readApprovalVersionAccess, recordVersionWrite } from "@/lib/estimates/request-version-access";
+import { requestMemo } from "@/lib/supabase/request-memo";
 
 function sortJsonValue(value: Json | null): Json | null {
   if (value === null) {
@@ -756,15 +756,21 @@ export async function syncEstimateApprovalSummary(input: {
   if (summaryChanged && input.version.status === "draft") {
     const serviceRoleClient = requireApprovalProjectionClient();
     if (serviceRoleClient) {
-      const { error: updateError } = await serviceRoleClient
-        .from("estimate_versions")
-        .update({
-          approval_status: coreSummary.approvalStatus,
-          approval_summary: nextSummary,
-          approval_evaluated_at: coreSummary.evaluatedAt,
-        })
-        .eq("tenant_id", input.context.tenantId)
-        .eq("id", input.version.id);
+      let updateError: PostgrestError | null;
+      try {
+        ({ error: updateError } = await serviceRoleClient
+          .from("estimate_versions")
+          .update({
+            approval_status: coreSummary.approvalStatus,
+            approval_summary: nextSummary,
+            approval_evaluated_at: coreSummary.evaluatedAt,
+          })
+          .eq("tenant_id", input.context.tenantId)
+          .eq("id", input.version.id));
+      } finally {
+        // Whatever its outcome, no version read memoized before this write is served after it in the request.
+        recordVersionWrite(input.version.id);
+      }
 
       if (updateError) {
         throw mapSupabaseError(
@@ -822,13 +828,11 @@ export async function syncEstimateApprovalSummary(input: {
   });
 }
 
-export async function getEstimateApprovalSummary(
+async function loadEstimateApprovalSummary(
   versionId: string
 ): Promise<EstimateApprovalSummary> {
   const context = await getAuthenticatedContext();
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedApprovalProjectAccess>(
-    context.supabase, versionId, context, APPROVAL_VERSION_ACCESS
-  );
+  const { version, project } = await readApprovalVersionAccess(versionId);
 
   return syncEstimateApprovalSummary({
     context,
@@ -836,4 +840,12 @@ export async function getEstimateApprovalSummary(
     project,
     trigger: "read",
   });
+}
+
+// Per request and member, on the version id: the projection is computed and written once, so the version row it
+// read before its write (shared with the decision journal) is never projected from again after it.
+const readRequestEstimateApprovalSummary = requestMemo(loadEstimateApprovalSummary);
+
+export function getEstimateApprovalSummary(versionId: string): Promise<EstimateApprovalSummary> {
+  return readRequestEstimateApprovalSummary(versionId);
 }
