@@ -1,8 +1,7 @@
 import type { ExtendedEstimateRuleType, EstimateRuleRow, EstimateApprovalRow, Supabase, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EvaluateRulesResult, RuleSignalContext, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
 import { evaluateLoadedRules, resolveLatestApprovalByRule, normalizeThresholdValue } from "@/lib/estimates/rule-evaluation";
-import { cache } from "react";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { V3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import type { CanonicalFixedDiscountEvidence } from "@/lib/estimates/effective-discount";
@@ -230,7 +229,7 @@ async function readEstimateRulesWithApprovals(
 
 // Per request, on the member's client, tenant and version. Safe for the whole render: a page render writes neither
 // estimate_rules nor estimate_approvals (its only writes are the approval projection and the V0 status refresh).
-const readRequestEstimateRulesWithApprovals = cache(readEstimateRulesWithApprovals);
+const readRequestEstimateRulesWithApprovals = requestMemo(readEstimateRulesWithApprovals);
 
 /**
  * The tenant's active rules and the version's current approvals for them: no item is needed. Read once per server
@@ -241,8 +240,7 @@ export function loadEstimateRulesWithApprovals(input: {
   tenantId: string;
   versionId: string;
 }): Promise<EstimateRulesWithApprovals> {
-  const read = scopedSupabaseReadClient() ? readEstimateRulesWithApprovals : readRequestEstimateRulesWithApprovals;
-  return read(input.supabase, input.tenantId, input.versionId);
+  return readRequestEstimateRulesWithApprovals(input.supabase, input.tenantId, input.versionId);
 }
 
 export async function evaluateRules(input: {

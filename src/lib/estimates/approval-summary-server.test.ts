@@ -16,6 +16,11 @@ vi.mock("react", async (importOriginal) => ({
   ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
 }));
 
+vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/estimates/gating")>()),
+  evaluateEstimateSendGating: vi.fn(),
+}));
+
 vi.mock("@/lib/affaires/register-gate-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/affaires/register-gate-server")>()),
   fetchAffaireRegisterGateSummary: vi.fn(),
@@ -23,6 +28,10 @@ vi.mock("@/lib/affaires/register-gate-server", async (importOriginal) => ({
 
 import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
 import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
+import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
+import { listEstimateItemRows } from "@/lib/estimates/version-read-server";
 import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { runInRequestScope } from "@/test/react-request-cache";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
@@ -173,13 +182,14 @@ function expectedPanel(evaluatedAt: string) {
 }
 
 function setup(input: { version?: Row; serviceRole?: boolean; otherVersions?: Row[] } = {}) {
+  const storedVersion = versionRow(input.version);
   const tables: Record<string, Row[]> = {
     tenant_memberships: [membership(USER_ID, "admin", true), membership(REVIEWER_ID, "director", false)],
     profiles: [
       { id: USER_ID, full_name: "Nadia Martin", work_email: "nadia@example.com" },
       { id: REVIEWER_ID, full_name: "Camille Reviewer", work_email: "reviewer@example.com" },
     ],
-    estimate_versions: [versionRow(input.version), ...(input.otherVersions ?? [])],
+    estimate_versions: [storedVersion, ...(input.otherVersions ?? [])],
     estimate_items: [],
     estimate_rules: [RULE_ROW],
     estimate_approvals: [],
@@ -210,7 +220,7 @@ function setup(input: { version?: Row; serviceRole?: boolean; otherVersions?: Ro
       .filter((request) => request.table === "estimate_versions" && request.method === "GET" &&
         (request.url.searchParams.get("select") ?? "").includes("approval_summary"))
       .map((request) => request.url.searchParams.get("id"));
-  return { writes, approvalVersionReads, client: api.client };
+  return { writes, approvalVersionReads, client: api.client, storedVersion };
 }
 
 beforeEach(() => {
@@ -383,5 +393,31 @@ describe("the approval reads in one server request", () => {
       await getEstimateApprovalSummary(VERSION_ID);
     }));
     expect(harness.approvalVersionReads().length - before).toBe(2);
+  });
+});
+
+describe("the finish line after the approval projection, in one server request", () => {
+  const PROJECTED_AT = "2026-03-07T08:00:01.000Z";
+
+  it("serves every version read after the projection write the row that write left, whatever the call order", async () => {
+    const harness = setup();
+    vi.mocked(evaluateEstimateSendGating).mockResolvedValue({ blockingFlags: [], warningFlags: [] } as never);
+
+    const [orderItems, approvalAccess] = await runInRequestScope(async () => {
+      // A page that starts the send gating before the approval step reads the version first.
+      await getEstimateSendGating(VERSION_ID);
+      await getEstimateApprovalSummary(VERSION_ID);
+      // The projection's update fires set_estimate_versions_updated_at.
+      harness.storedVersion.updated_at = PROJECTED_AT;
+      await getEstimateSendGating(VERSION_ID);
+      return Promise.all([listEstimateItemRows(VERSION_ID), readApprovalVersionAccess(VERSION_ID)]);
+    });
+
+    expect(harness.writes()[0]?.to).toBe("PATCH estimate_versions");
+    // No VERSION_CONFLICT: the order readiness compares the stored row with one read after the write.
+    expect(orderItems).toEqual({ items: [] });
+    expect(vi.mocked(evaluateEstimateSendGating).mock.calls.map(([input]) => input.version.updated_at))
+      .toEqual(["2026-03-01T09:00:00.000Z", PROJECTED_AT]);
+    expect(approvalAccess.version.updated_at).toBe(PROJECTED_AT);
   });
 });

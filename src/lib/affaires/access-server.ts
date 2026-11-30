@@ -1,11 +1,8 @@
 import "server-only";
 
-import type { PostgrestError } from "@supabase/supabase-js";
-import { cache } from "react";
-
 import { getAuthenticatedContext, type AuthenticatedTenantContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
-import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { requestMemo } from "@/lib/supabase/request-memo";
 
 export type AffaireAccessMode = "read" | "write";
 
@@ -55,7 +52,6 @@ export function affaireOwnerFilter(member: Member, mode: AffaireAccessMode): str
 type AffaireAccessCheck = {
   context: AuthenticatedTenantContext;
   project: AffaireAccessProject | null;
-  error: PostgrestError | null;
   allowed: boolean;
 };
 
@@ -68,17 +64,18 @@ async function checkAffaireAccess(projectId: string, mode: AffaireAccessMode): P
     .eq("tenant_id", context.tenantId)
     .maybeSingle();
 
+  // A failed read rejects, so the request memo never holds it.
+  if (error) throw mapSupabaseError(error, "Impossible de charger l'affaire.");
   return {
     context,
     project: project ?? null,
-    error,
     allowed: Boolean(project && canAccessAffaire(context, project.user_id, mode)),
   };
 }
 
 // Per request and member, for one affaire and one mode only. Safe for the whole render: no write of a page render
 // touches estimate_projects, so its tenant, owner and archive state cannot change between two checks.
-const checkRequestAffaireAccess = cache(checkAffaireAccess);
+const checkRequestAffaireAccess = requestMemo(checkAffaireAccess);
 
 /**
  * The affaire, when the signed-in member may read or write it: it is in their active tenant, it is
@@ -93,10 +90,8 @@ export async function requireAffaireAccess(
     forbiddenMessage?: string;
   } = {}
 ): Promise<AffaireAccess> {
-  const check = scopedSupabaseReadClient() ? checkAffaireAccess : checkRequestAffaireAccess;
-  const { context, project, error, allowed } = await check(projectId, mode);
+  const { context, project, allowed } = await checkRequestAffaireAccess(projectId, mode);
 
-  if (error) throw mapSupabaseError(error, "Impossible de charger l'affaire.");
   if (!project || project.is_archived) throw notFound("Affaire introuvable.");
   if (!allowed) {
     throw forbidden(options.forbiddenMessage ?? "Accès refusé à cette affaire.");

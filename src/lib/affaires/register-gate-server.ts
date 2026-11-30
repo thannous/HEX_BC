@@ -1,6 +1,5 @@
-import { cache } from "react";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import { z } from "zod";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -117,7 +116,7 @@ async function loadAffaireRegisterGateSummary(
 
 // Per request, on the member's client and the scope ids. Safe for the whole render: no write of a page render touches
 // affaire_register_entries (the approval projection writes estimate_versions, the V0 refresh its own drafts).
-const readRequestAffaireRegisterGateSummary = cache(loadAffaireRegisterGateSummary);
+const readRequestAffaireRegisterGateSummary = requestMemo(loadAffaireRegisterGateSummary);
 
 /**
  * The register's gate summary of an affaire: with a version, the entries of that version and those tied to none;
@@ -129,8 +128,7 @@ export function fetchAffaireRegisterGateSummary(input: {
   projectId: string;
   versionId?: string | null;
 }): Promise<AffaireRegisterGateSummary> {
-  const read = scopedSupabaseReadClient() ? loadAffaireRegisterGateSummary : readRequestAffaireRegisterGateSummary;
-  return read(input.supabase, input.projectId, input.versionId ?? null);
+  return readRequestAffaireRegisterGateSummary(input.supabase, input.projectId, input.versionId ?? null);
 }
 
 /**

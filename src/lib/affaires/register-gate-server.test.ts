@@ -128,3 +128,33 @@ describe("fetchAffaireRegisterGateSummary in one server request", () => {
     expect(requests).toHaveLength(2);
   });
 });
+
+describe("a failed gate summary read in one server request", () => {
+  it("fails only its own reader: the next reader reads again, and later readers share that answer", async () => {
+    let reads = 0;
+    const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows }, {
+      affaire_register_entries: (url, source) => {
+        reads += 1;
+        if (reads === 1) {
+          // A timeout answered without retry.
+          const refusal = new Error("statement timeout");
+          refusal.name = "AbortError";
+          throw refusal;
+        }
+        return source.filter((row) => `eq.${row.project_id}` === url.searchParams.get("project_id") && row.is_active);
+      },
+    });
+    const scope = { supabase: client as never, projectId: project(2), versionId: null };
+
+    const [first, second, third] = await runInRequestScope(() => Promise.allSettled([
+      fetchAffaireRegisterGateSummary({ ...scope }),
+      fetchAffaireRegisterGateSummary({ ...scope }),
+      fetchAffaireRegisterGateSummary({ ...scope }),
+    ]));
+
+    expect(first.status).toBe("rejected");
+    expect(second).toMatchObject({ status: "fulfilled", value: { openQuestionsCount: 2 } });
+    expect(third).toEqual(second);
+    expect(requests).toHaveLength(2);
+  });
+});

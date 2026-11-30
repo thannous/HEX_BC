@@ -1,4 +1,4 @@
-import { cache, cacheSignal } from "react";
+import { cacheSignal } from "react";
 import { z } from "zod";
 
 import { getTenantMembershipOrThrow } from "@/lib/auth/tenant-context";
@@ -12,6 +12,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -111,18 +112,19 @@ async function getSupabase(inputSupabase?: Supabase) {
 
 type StoredFlag = { enabled?: unknown; value?: unknown };
 
-async function readTenantFlags(supabase: Supabase, tenantId: string): Promise<Map<string, StoredFlag> | null> {
+async function readTenantFlags(supabase: Supabase, tenantId: string): Promise<Map<string, StoredFlag>> {
   const { data, error } = await readAllRows(() => supabase
     .from(FEATURE_FLAGS_TABLE)
     .select("id, flag_key, enabled, value", { count: "exact" })
     .eq("tenant_id", tenantId));
-  if (error) return null;
+  // A failed read rejects, so the request memo never holds it.
+  if (error) throw error;
   return new Map((data ?? []).map((row) => [row.flag_key, row]));
 }
 
 // Per request, on the member's client and the tenant. Safe for the whole render: a page render never writes
 // feature_flags (only the administrators' setter does, from its own route).
-const readRequestTenantFlags = cache(readTenantFlags);
+const readRequestTenantFlags = requestMemo(readTenantFlags);
 
 /**
  * Inside a server render (React memoizes there: cacheSignal is set), the stored flag comes from every flag of the
@@ -131,7 +133,7 @@ const readRequestTenantFlags = cache(readTenantFlags);
  */
 async function readRequestStoredFlag(supabase: Supabase, tenantId: string, key: string) {
   if (!cacheSignal() || scopedSupabaseReadClient()) return undefined;
-  const flags = await readRequestTenantFlags(supabase, tenantId);
+  const flags = await readRequestTenantFlags(supabase, tenantId).catch(() => null);
   return flags ? { row: flags.get(key) ?? null } : null;
 }
 
