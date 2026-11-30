@@ -54,6 +54,10 @@ A test that no command or workflow runs is deleted or wired in the same PR.
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
 
+When a run fails on an unchanged commit, rerun only its failed jobs
+(`gh run rerun <run-id> --failed`); their dependents, such as the final
+`quality-gate` job, rerun with them. A new commit runs every job again.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
