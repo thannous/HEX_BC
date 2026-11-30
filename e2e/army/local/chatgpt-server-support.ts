@@ -155,7 +155,7 @@ export async function prepareChatGptServerWorkspace() {
  * other page and API route the ChatGPT local journeys use, so that no test waits for a compile.
  * "intake" warms the affaire's intake desk in each of the three chatgpt-local-intake-* journey files.
  * "intake-dpgf" is only needed by the dossier spreadsheet import journey.
- * "takeoff-activity" warms the browser reads that start when the decisions journeys open the activity center.
+ * "takeoff-activity" warms the browser reads that start when the decisions journeys and LOCAL07 open the activity center.
  * "takeoff-launch-panel" warms the dashboard's deferred poll and the dev error bundle before LOCAL01.
  */
 export type ChatGptCompileWave = "profile" | "journeys" | "intake" | "intake-dpgf" | "takeoff-activity" | "takeoff-launch-panel"
@@ -249,7 +249,7 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
   }
   if (wave === "takeoff-activity") {
     // ASSIST02 opens the preparation dialog over the activity center. Compiling its background reads can
-    // queue the preparation action behind webpack before it can populate the dialog (run 45689030934).
+    // queue the preparation action behind webpack before it can populate the dialog (run 45689030934; LOCAL07, #723).
     return ["/api/takeoff/activity-center/requests", `/api/affaires/${absent}/takeoff/items`].map(route);
   }
   return [`/api/affaires/${absent}/dpgf-source`, "/api/takeoff/plan-sets", "/api/takeoff/activity-center",

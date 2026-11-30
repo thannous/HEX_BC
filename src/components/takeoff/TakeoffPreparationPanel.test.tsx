@@ -8,6 +8,7 @@ import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { UserProvider, useUserContext } from "@/lib/auth/user-context";
 import type { UserProfile } from "@/lib/auth/user-context";
 import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparationPanel";
+import { PREPARATION_LOAD_TIMEOUT_MESSAGE, PREPARATION_LOAD_TIMEOUT_MS } from "@/components/takeoff/useTakeoffPreparation";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
@@ -659,5 +660,96 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     expect(pages).toHaveAttribute("aria-invalid", "true");
     await user.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
     expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
+  });
+});
+
+describe("TakeoffPreparationPanel first load bound (#723)", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function heldLoads() {
+    const answers: Array<(value: unknown) => void> = [];
+    actions.load.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    return answers;
+  }
+
+  async function passBound() {
+    await act(async () => { vi.advanceTimersByTime(PREPARATION_LOAD_TIMEOUT_MS); });
+  }
+
+  it("offers its retry instead of loading forever when the first load does not answer", async () => {
+    heldLoads();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(screen.getByText("Chargement de la préparation…")).toBeInTheDocument();
+    // A margin of one second: the fake clock also follows real time (shouldAdvanceTime).
+    await act(async () => { vi.advanceTimersByTime(PREPARATION_LOAD_TIMEOUT_MS - 1_000); });
+    expect(screen.getByText("Chargement de la préparation…")).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    expect(screen.queryByText("Chargement de la préparation…")).not.toBeInTheDocument();
+    expect(screen.getByText(PREPARATION_LOAD_TIMEOUT_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Réessayer le chargement" })).toBeInTheDocument();
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
+  it("fills the panel with a first answer that arrives after the bound", async () => {
+    const answers = heldLoads();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await passBound();
+    expect(screen.getByText(PREPARATION_LOAD_TIMEOUT_MESSAGE)).toBeInTheDocument();
+    answers[0](success(state()));
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeInTheDocument();
+    expect(screen.queryByText(PREPARATION_LOAD_TIMEOUT_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("waits on retry for the first load still on its way rather than sending another", async () => {
+    const answers = heldLoads();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await passBound();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer le chargement" }));
+    expect(screen.getByText("Chargement de la préparation…")).toBeInTheDocument();
+    answers[0](success(state()));
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeInTheDocument();
+    expect(actions.load).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a new load on retry once the timed-out first one has answered with an error", async () => {
+    const answers = heldLoads();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await passBound();
+    answers[0]({ ok: false, error: { status: 500, code: "LATE", message: "Réponse tardive du premier chargement.", retryable: true } });
+    expect(await screen.findByText("Réponse tardive du premier chargement.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer le chargement" }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1](success(state()));
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeInTheDocument();
+  });
+
+  it("never bounds a reload of a panel that already shows a draft", async () => {
+    actions.save.mockRejectedValueOnce(new Error("Save failed"));
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeEnabled();
+    await openOptions();
+    fireEvent.click(screen.getByRole("button", { name: /Ce que je veux mesurer/ }));
+    fireEvent.change(screen.getByLabelText("Exclusions"), { target: { value: "RDC, Zone 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
+    await screen.findByText(/L.enregistrement a échoué/);
+    const answers = heldLoads();
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre la dernière préparation" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await passBound();
+    expect(screen.queryByText(PREPARATION_LOAD_TIMEOUT_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Exclusions")).toBeInTheDocument();
+  });
+
+  it("leaves a loaded panel alone past the bound", async () => {
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeInTheDocument();
+    await passBound();
+    await passBound();
+    expect(screen.queryByText(PREPARATION_LOAD_TIMEOUT_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeInTheDocument();
   });
 });

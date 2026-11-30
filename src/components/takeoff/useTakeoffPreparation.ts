@@ -11,6 +11,11 @@ import {
 } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
+import { TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
+
+/** How long a first load may take before the panel offers its retry: the limit of the takeoff screens' reads. */
+export const PREPARATION_LOAD_TIMEOUT_MS = TAKEOFF_READ_REQUEST_TIMEOUT_MS;
+export const PREPARATION_LOAD_TIMEOUT_MESSAGE = "Le chargement de la préparation prend trop de temps. Vos réponses enregistrées sont conservées.";
 
 type PanelLoad = Awaited<ReturnType<typeof loadTakeoffPreparationPanelAction>>;
 type PreparationRecord = Extract<PanelLoad["preparation"], { ok: true }>["data"];
@@ -50,6 +55,10 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
   const mounted = useRef(true);
   const loadSequence = useRef(0);
 
+  // A first load that passed its bound and is still on its way: the retry waits for it, as a new action would only
+  // leave after it (server actions go one at a time, #723).
+  const overdueFirstLoad = useRef<{ key: string; request: Promise<PanelLoad> } | null>(null);
+
   const reload = useCallback(async (mode: "replace" | "if-saved" = "replace") => {
     if (mode === "if-saved") {
       await queue.current.catch(() => undefined);
@@ -59,9 +68,24 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     const draftAtStart = currentDraft.current;
     setSaveState("loading");
     setError(null);
-    try {
-      const loaded = await loadTakeoffPreparationPanelAction(projectId, planSetId ?? undefined);
+    // Before a first draft the panel shows only its loading status, and the browser sends server actions one at a
+    // time: a load held behind another request would leave it there with no way out. After the takeoff reads' limit,
+    // its retry appears; an answer that arrives later still fills the panel (#723).
+    const key = `${projectId}:${planSetId ?? ""}`;
+    const overdue = draftAtStart ? null : overdueFirstLoad.current;
+    const request = overdue?.key === key ? overdue.request : loadTakeoffPreparationPanelAction(projectId, planSetId ?? undefined);
+    const timer = draftAtStart ? undefined : window.setTimeout(() => {
       if (!mounted.current || sequence !== loadSequence.current) return;
+      const entry = { key, request };
+      overdueFirstLoad.current = entry;
+      void request.catch(() => undefined).finally(() => { if (overdueFirstLoad.current === entry) overdueFirstLoad.current = null; });
+      setError(PREPARATION_LOAD_TIMEOUT_MESSAGE);
+      setSaveState("error");
+    }, PREPARATION_LOAD_TIMEOUT_MS);
+    try {
+      const loaded = await request;
+      if (!mounted.current || sequence !== loadSequence.current) return;
+      setError(null);
       setSupport(toSupport(loaded));
       const result = unwrapTakeoffActionResult(loaded.preparation);
       if (currentDraft.current !== draftAtStart) {
@@ -80,6 +104,8 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
       if (!mounted.current || sequence !== loadSequence.current) return;
       setError(cause instanceof TakeoffActionError ? cause.message : "Impossible de retrouver la préparation.");
       setSaveState("error");
+    } finally {
+      window.clearTimeout(timer);
     }
   }, [projectId, planSetId]);
 

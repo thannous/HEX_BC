@@ -28,15 +28,18 @@ describe("ChatGPT local compile waves", () => {
     expect(hook).toBeLessThan(source.indexOf('test("LOCAL01'));
   });
 
-  it("warms the activity-center reads before the decisions journeys open the takeoff dialog", () => {
+  it("warms the activity-center reads before the decisions journeys and LOCAL07 open the takeoff dialog", () => {
     expect(chatGptCompileRequests("takeoff-activity")).toEqual([
       { path: "/api/takeoff/activity-center/requests", method: "OPTIONS", expected: [204] },
       { path: `/api/affaires/${absent}/takeoff/items`, method: "OPTIONS", expected: [204] },
     ]);
-    const source = fs.readFileSync(path.join(root, "e2e/army/local/chatgpt-local-decisions.e2e.ts"), "utf8");
-    const hook = source.indexOf('beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));');
-    expect(hook).toBeGreaterThan(source.indexOf("await server.start()"));
-    expect(hook).toBeLessThan(source.search(/^(?:if \([^\n]*\) )?test\(/m));
+    // LOCAL07 opens the same dialog over the activity center (#723).
+    for (const file of ["chatgpt-local-decisions.e2e.ts", "chatgpt-local-takeoff.e2e.ts"]) {
+      const source = fs.readFileSync(path.join(root, "e2e/army/local", file), "utf8");
+      const hook = source.indexOf('beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activity"));');
+      expect(hook, file).toBeGreaterThan(source.indexOf("await server.start()"));
+      expect(hook, file).toBeLessThan(source.search(/^(?:if \([^\n]*\) )?test\(/m));
+    }
   });
 
   it("compiles every intake route a cold affaire intake desk asks for, without running a handler", () => {
