@@ -369,6 +369,56 @@ select is((select (s.tenant_id, p.tenant_id)::text from public.suppliers s, publ
   where s.id = pg_temp.id('303') and p.id = pg_temp.id('501')),
   format('(%s,%s)', pg_temp.id('101'), pg_temp.id('101')), '3c both stay in company A');
 
+-- The rows that point back to a purchase order or its line keep the same company too. Check the keys directly
+-- while the product and quote triggers that normalize their data are set aside in this transaction.
+alter table public.products disable trigger user;
+alter table public.purchase_order_devis disable trigger user;
+
+update public.products
+set reference_price_source_order_id = pg_temp.id('902'), reference_price_source_item_id = pg_temp.id('912')
+where id = pg_temp.id('502');
+
+insert into public.purchase_order_devis (id, tenant_id, purchase_order_id, user_id, name, original_filename, storage_path,
+  file_size_bytes, mime_type)
+values (pg_temp.id('920'), pg_temp.id('102'), pg_temp.id('902'), pg_temp.id('1'), 'Devis fictif', 'devis.pdf',
+  'fixture/other-company-keys/devis.pdf', 8, 'application/pdf');
+insert into public.purchase_order_sends (id, tenant_id, purchase_order_id, order_revision, recipient, subject, message,
+  redirected, requested_by)
+values (pg_temp.id('921'), pg_temp.id('102'), pg_temp.id('902'), 0, 'supplier@example.test', 'Commande fictive',
+  'Message fictif', true, pg_temp.id('1'));
+insert into public.purchase_order_items (id, tenant_id, purchase_order_id, position, designation, quantity, unit,
+  unit_price_ht_cents, tax_rate_bp)
+values (pg_temp.id('915'), pg_temp.id('102'), pg_temp.id('902'), 915, 'Ligne fictive de demande', 1, 'u', 1000, 2000);
+insert into private.material_request_line_orders (line_id, tenant_id, purchase_order_id, item_id)
+values (pg_temp.id('702'), pg_temp.id('102'), pg_temp.id('902'), pg_temp.id('915'));
+
+select is(pg_temp.key_run(format('update public.products set reference_price_source_order_id = %L where id = %L',
+  pg_temp.id('901'), pg_temp.id('502'))), '23503 products_reference_price_source_order_id_fkey',
+  'an article cannot cite an order of another company as its price source');
+select is(pg_temp.key_run(format('update public.products set reference_price_source_item_id = %L where id = %L',
+  pg_temp.id('911'), pg_temp.id('502'))), '23503 products_reference_price_source_item_id_fkey',
+  'an article cannot cite an order line of another company as its price source');
+select is(pg_temp.key_run(format('update public.purchase_order_devis set purchase_order_id = %L where id = %L',
+  pg_temp.id('901'), pg_temp.id('920'))), '23503 purchase_order_devis_purchase_order_id_fkey',
+  'a quote cannot point to an order of another company');
+select is(pg_temp.key_run(format('update public.purchase_order_sends set purchase_order_id = %L where id = %L',
+  pg_temp.id('901'), pg_temp.id('921'))), '23503 purchase_order_sends_purchase_order_id_fkey',
+  'a send cannot point to an order of another company');
+select is(pg_temp.key_run(format('update private.material_request_line_orders set purchase_order_id = %L where line_id = %L',
+  pg_temp.id('901'), pg_temp.id('702'))), '23503 material_request_line_orders_purchase_order_id_fkey',
+  'a material allocation cannot point to an order of another company');
+
+-- Restore the fixtures if the mismatched write was accepted, so subsequent assertions still run.
+update public.products
+set reference_price_source_order_id = pg_temp.id('902'), reference_price_source_item_id = pg_temp.id('912')
+where id = pg_temp.id('502');
+update public.purchase_order_devis set purchase_order_id = pg_temp.id('902') where id = pg_temp.id('920');
+update public.purchase_order_sends set purchase_order_id = pg_temp.id('902') where id = pg_temp.id('921');
+update private.material_request_line_orders set purchase_order_id = pg_temp.id('902') where line_id = pg_temp.id('702');
+
+alter table public.products enable trigger user;
+alter table public.purchase_order_devis enable trigger user;
+
 -- ---------------------------------------------------------------------------
 -- 4. Deletions keep their behaviour.
 -- ---------------------------------------------------------------------------
@@ -398,10 +448,28 @@ select is((select (o.tenant_id, o.source_estimate_version_id, i.tenant_id, i.pro
   where o.id = pg_temp.id('901') and i.id = pg_temp.id('911')),
   format('(%s,,%s,,,,,)', pg_temp.id('101'), pg_temp.id('101')),
   '4 the order and its line lose these references and keep their company');
+select is(pg_temp.key_run(format('delete from public.purchase_order_items where id = %L', pg_temp.id('912'))), 'ok 1',
+  'a source order line can be deleted on its own');
+select results_eq(
+  $$select tenant_id, reference_price_source_order_id, reference_price_source_item_id
+    from public.products where id = pg_temp.id('502')$$,
+  $$values (pg_temp.id('102'), pg_temp.id('902'), null::uuid)$$,
+  'a deleted source line clears its reference and keeps the article in its company');
 select is(pg_temp.key_run(format('delete from public.purchase_orders where id = %L', pg_temp.id('902'))), 'ok 1',
   '4 a draft is deleted ...');
 select is((select count(*) from public.purchase_order_items where purchase_order_id = pg_temp.id('902')), 0::bigint,
   '4 ... with its lines');
+select results_eq(
+  $$select tenant_id, reference_price_source_order_id, reference_price_source_item_id
+    from public.products where id = pg_temp.id('502')$$,
+  $$values (pg_temp.id('102'), null::uuid, null::uuid)$$,
+  'a deleted order and its line clear the article price sources and keep its company');
+select is_empty($$select id from public.purchase_order_devis where id = pg_temp.id('920')$$,
+  'deleting the order deletes its quote');
+select is_empty($$select id from public.purchase_order_sends where id = pg_temp.id('921')$$,
+  'deleting the order deletes its send');
+select is_empty($$select line_id from private.material_request_line_orders where line_id = pg_temp.id('702')$$,
+  'deleting the order deletes its material allocation');
 
 -- ---------------------------------------------------------------------------
 -- 5. The order summary of a material request: its company's supplier and orders only. The rows a key now refuses
