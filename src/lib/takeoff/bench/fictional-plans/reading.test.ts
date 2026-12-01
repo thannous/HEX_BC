@@ -15,9 +15,10 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the graduated scale bar (TI-750), the band drawn as a closed outline over a fill, the
-// dashes drawn one by one, the two scales on one sheet, the existing pipe in a lighter tint, the legend whose sample
-// comes before its label, and the return loop in the tint of its hot water.
+// its fix. On 1 Dec 2026: the graduated scale bar (TI-750), the band drawn as a closed outline over a fill (TI-751),
+// the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing pipe in a lighter tint
+// (TI-754), the legend whose sample comes before its label (TI-755), and the return loop in the tint of its hot
+// water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;

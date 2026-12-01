@@ -177,7 +177,7 @@ function drawControlDimension(sheet: Sheet) {
   drawDimension(sheet, PLAN_VIEW, [0, -1.6], [BUILDING.width, -1.6], "26,00");
 }
 
-/** A sheet that is the witness but for its pipes, its legend layout, and what `extras` draws over the plan. */
+/** A sheet that is the witness but for its pipes, its legend layout, and what `before` and `after` draw under and over the plan. */
 function witnessSheet(input: {
   slug: string; sheet: string; title: string; level: string; isolates: string; pipes: Pipe[];
   legend?: "code_first" | "sample_first"; before?: (sheet: Sheet) => void; after?: (sheet: Sheet) => void;
