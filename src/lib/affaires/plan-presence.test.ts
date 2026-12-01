@@ -1,57 +1,189 @@
-import { describe, expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
 
 import { hasStoredIntakePlan, hasStoredStandalonePlan, readStandalonePlanRowsByProject } from "@/lib/affaires/plan-presence";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 
-type Copy = { file_path: string; file_size_bytes: number; project_id: string; metadata: Record<string, unknown> };
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
+type PlanFile = { id: string; file_path: string; file_size_bytes: number; metadata: Record<string, unknown> | null; project_id: string };
 
-// A plan linked from Google Drive has no bytes in the dossier: it counts through its métré working copy.
-function backend(copies: Copy[], stored: Record<string, number>) {
-  let projectId = "";
-  const contains = vi.fn(async (_column: string, filter: Record<string, unknown>) => ({
-    data: copies.filter((copy) => copy.project_id === projectId
-      && Object.entries(filter).every(([key, value]) => copy.metadata[key] === value)), error: null }));
-  const eq = vi.fn((_column: string, value: string) => { projectId = value; return { contains }; });
-  return {
-    contains,
-    eq,
-    supabase: {
-      from: vi.fn(() => ({ select: vi.fn(() => ({ eq })) })),
-      storage: { from: vi.fn(() => ({ info: vi.fn(async (path: string) => path in stored
-        ? { data: { size: stored[path] }, error: null } : { data: null, error: { statusCode: "404" } }) })) },
-    } as never,
-  };
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+/**
+ * A real supabase-js client over a strict fake: the plan_files reads of the presence checks (each with exactly its
+ * filters), `stored_object_sizes` and Storage `info`, answered from `stored` (bucket → name → size). Any other request,
+ * or a known one with another filter, fails the test. Every request is logged as one line.
+ */
+function backend(input: { planFiles?: PlanFile[]; stored?: Record<string, Record<string, number>>; rpc?: "deployed" | "missing" | "failing" }) {
+  const planFiles = input.planFiles ?? [];
+  const stored = input.stored ?? {};
+  const log: string[] = [];
+  const params = (url: URL) => Object.fromEntries([...url.searchParams].filter(([key]) => !["offset", "limit"].includes(key)));
+  const client = createClient("https://example.test", "test-key", { global: { fetch: async (request, init) => {
+    const url = new URL(String(request));
+    const method = init?.method ?? "GET";
+    if (method === "GET" && url.pathname === "/rest/v1/plan_files") {
+      const filters = params(url);
+      const standalone = { select: "id,file_path,file_size_bytes,metadata,plan_sets!inner(project_id)", tenant_id: `eq.${TENANT_ID}`,
+        "plan_sets.project_id": `eq.${PROJECT_ID}`, order: "id.asc" };
+      if (JSON.stringify(filters) === JSON.stringify(standalone)) {
+        log.push("read plan files of the affaire");
+        const rows = planFiles.filter((row) => row.project_id === PROJECT_ID);
+        return json(rows, 200, { "content-range": `0-${rows.length - 1}/${rows.length}` });
+      }
+      const ids = /^in\.\((.*)\)$/.exec(filters["metadata->>intake_document_id"] ?? "")?.[1].split(",") ?? [];
+      const copies = { select: "file_path,file_size_bytes,metadata,plan_sets!inner(project_id)", "plan_sets.project_id": `eq.${PROJECT_ID}`,
+        metadata: 'cs.{"source":"affaire-intake"}', "metadata->>intake_document_id": `in.(${ids.join(",")})` };
+      if (ids.length > 0 && JSON.stringify(filters) === JSON.stringify(copies)) {
+        log.push(`read working copies of ${ids.join(",")}`);
+        return json(planFiles.filter((row) => row.project_id === PROJECT_ID && row.metadata?.source === "affaire-intake"
+          && ids.includes(String(row.metadata?.intake_document_id))));
+      }
+    }
+    if (method === "POST" && url.pathname === "/rest/v1/rpc/stored_object_sizes") {
+      const body = JSON.parse(String(init?.body)) as { p_bucket: string; p_names: string[] };
+      expect(Object.keys(body).sort()).toEqual(["p_bucket", "p_names"]);
+      log.push(`sizes in ${body.p_bucket} of ${body.p_names.join(",")}`);
+      if (input.rpc === "missing") return json({ code: "PGRST202", message: "Could not find the function", details: null, hint: null }, 404);
+      if (input.rpc === "failing") return json({ code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null }, 500);
+      return json(body.p_names.filter((name) => name in (stored[body.p_bucket] ?? {}))
+        .map((name) => ({ name, size: stored[body.p_bucket][name] })));
+    }
+    const info = /^\/storage\/v1\/object\/info\/([^/]+)\/(.+)$/.exec(url.pathname);
+    if (method === "GET" && info) {
+      const [bucket, name] = [info[1], decodeURIComponent(info[2])];
+      log.push(`info ${bucket} ${name}`);
+      return name in (stored[bucket] ?? {}) ? json({ name, size: stored[bucket][name] })
+        : json({ statusCode: "404", error: "not_found", message: "Object not found" }, 400);
+    }
+    throw new Error(`Unexpected request: ${method} ${url.pathname}${url.search}`);
+  } } });
+  return { client: client as never, log };
 }
 
-const PROJECT_ID = "project-1";
-const drivePlan = { id: "doc-drive", storage_path: null, size_bytes: 5, source_provider: "google_drive",
-  drive_file_id: "drive_plan", plan_copy_generation: "generation-1" };
-const copy = (overrides: Partial<Copy> = {}): Copy => ({ file_path: "tenant/set/file/plan-drive.pdf", file_size_bytes: 9, project_id: PROJECT_ID,
-  metadata: { source: "affaire-intake", intake_document_id: "doc-drive", intake_drive_file_id: "drive_plan", intake_generation: "generation-1" }, ...overrides });
-// The caller may read the dossier without takeoff rights: its client sees no plan copy.
-const reader = { from: vi.fn(() => { throw new Error("the caller's client cannot read plan copies"); }) } as never;
-const present = async (copies: Copy[], stored: Record<string, number>, document = drivePlan) => {
-  const server = backend(copies, stored).supabase;
-  return hasStoredIntakePlan({ supabase: reader, serverClient: () => server, projectId: PROJECT_ID, documents: [document] });
-};
+const file = (index: number, overrides: Partial<PlanFile> = {}): PlanFile => ({ id: `file-${index}`,
+  file_path: `${TENANT_ID}/set/file-${index}/plan-${index}.pdf`, file_size_bytes: 9, metadata: null, project_id: PROJECT_ID, ...overrides });
+const standalone = (fake: ReturnType<typeof backend>, rows?: PlanFile[]) =>
+  hasStoredStandalonePlan({ supabase: fake.client, projectId: PROJECT_ID, tenantId: TENANT_ID, rows });
 
-describe("hasStoredIntakePlan for plans linked from Google Drive", () => {
-  it("counts a Drive plan whose working copy in this affaire holds complete bytes, for any reader of the dossier", async () => {
-    const { supabase, contains, eq } = backend([copy()], { "tenant/set/file/plan-drive.pdf": 9 });
-    expect(await hasStoredIntakePlan({ supabase: reader, serverClient: () => supabase, projectId: PROJECT_ID, documents: [drivePlan] })).toBe(true);
-    expect(eq).toHaveBeenCalledWith("plan_sets.project_id", PROJECT_ID);
-    expect(contains).toHaveBeenCalledWith("metadata", { source: "affaire-intake", intake_document_id: "doc-drive",
-      intake_drive_file_id: "drive_plan", intake_generation: "generation-1" });
+describe("hasStoredStandalonePlan", () => {
+  it("asks the database once for every plan file of the affaire, and never Storage", async () => {
+    for (const count of [1, 8, 40]) {
+      const files = Array.from({ length: count }, (_, index) => file(index));
+      const absent = backend({ planFiles: files });
+      expect(await standalone(absent)).toBe(false);
+      expect(absent.log).toEqual(["read plan files of the affaire", `sizes in plan-files of ${files.map((row) => row.file_path).join(",")}`]);
+      const lastStored = backend({ planFiles: files, stored: { "plan-files": { [files[count - 1].file_path]: 9 } } });
+      expect(await standalone(lastStored)).toBe(true);
+      expect(lastStored.log).toHaveLength(2);
+    }
   });
 
-  it("does not count a Drive plan without a complete copy of its current generation in this affaire", async () => {
-    const complete = { "tenant/set/file/plan-drive.pdf": 9 };
-    expect(await present([], {})).toBe(false);
-    expect(await present([copy()], { "tenant/set/file/plan-drive.pdf": 4 })).toBe(false);
-    expect(await present([copy()], {})).toBe(false);
-    expect(await present([copy({ metadata: { ...copy().metadata, intake_cleanup_pending: true } })], complete)).toBe(false);
-    expect(await present([copy()], complete, { ...drivePlan, plan_copy_generation: "generation-2" })).toBe(false);
-    expect(await present([copy({ project_id: "project-2" })], complete)).toBe(false);
+  it("counts only a file stored with its declared size, outside intake copies and pending cleanups", async () => {
+    const files = [
+      file(1, { metadata: { source: "affaire-intake" } }),
+      file(2, { metadata: { intake_cleanup_pending: true } }),
+      file(3, { file_size_bytes: 0 }),
+      file(4),
+      file(5),
+    ];
+    const stored = Object.fromEntries(files.map((row) => [row.file_path, row.id === "file-5" ? 9 : row.file_size_bytes || 0]));
+    stored[files[3].file_path] = 4;
+    const truncated = backend({ planFiles: files.slice(0, 4), stored: { "plan-files": stored } });
+    expect(await standalone(truncated)).toBe(false);
+    expect(truncated.log).toEqual(["read plan files of the affaire", `sizes in plan-files of ${files[3].file_path}`]);
+    expect(await standalone(backend({ planFiles: files, stored: { "plan-files": stored } }))).toBe(true);
+  });
+
+  it("uses the rows of a portfolio read without reading them again", async () => {
+    const rows = [file(1), file(2)];
+    const fake = backend({ stored: { "plan-files": { [rows[1].file_path]: 9 } } });
+    expect(await standalone(fake, rows)).toBe(true);
+    expect(fake.log).toEqual([`sizes in plan-files of ${rows[0].file_path},${rows[1].file_path}`]);
+    const none = backend({});
+    expect(await standalone(none, [])).toBe(false);
+    expect(none.log).toEqual([]);
+  });
+
+  it("splits a long list of files into requests of 200 names", async () => {
+    const rows = Array.from({ length: 450 }, (_, index) => file(index));
+    const fake = backend({ stored: { "plan-files": { [rows[449].file_path]: 9 } } });
+    expect(await standalone(fake, rows)).toBe(true);
+    expect(fake.log.map((line) => line.split(",").length)).toEqual([200, 200, 50]);
+  });
+
+  it("asks Storage file by file while the database function is not deployed", async () => {
+    const rows = [file(1), file(2), file(3)];
+    const fake = backend({ rpc: "missing", stored: { "plan-files": { [rows[0].file_path]: 4, [rows[2].file_path]: 9 } } });
+    expect(await standalone(fake, rows)).toBe(true);
+    expect(fake.log).toEqual([`sizes in plan-files of ${rows.map((row) => row.file_path).join(",")}`,
+      ...rows.map((row) => `info plan-files ${row.file_path}`)]);
+    expect(await standalone(backend({ rpc: "missing", stored: { "plan-files": { [rows[0].file_path]: 4 } } }), rows)).toBe(false);
+  });
+
+  it("fails on any other database error rather than reporting no plan", async () => {
+    await expect(standalone(backend({ rpc: "failing" }), [file(1)])).rejects
+      .toMatchObject({ status: 500, message: "Impossible de vérifier le stockage des plans." });
+  });
+
+  it("keeps a Storage call for a name the info URL would rewrite", async () => {
+    const plain = file(1);
+    const rewritten = [file(2, { file_path: `${TENANT_ID}/set/file-2/plan #2.pdf` }), file(3, { file_path: `/${TENANT_ID}/set/file-3/plan.pdf` }),
+      file(4, { file_path: `${TENANT_ID}/set/../file-4/plan.pdf` }), file(5, { file_path: `${TENANT_ID}/set/file-5/plané.pdf` })];
+    const fake = backend({ stored: { "plan-files": { [rewritten[3].file_path]: 9 } } });
+    expect(await standalone(fake, [plain, ...rewritten])).toBe(true);
+    // The log shows the key Storage receives: the URL rewrote three of these names, which is why they keep `info`.
+    expect(fake.log[0]).toBe(`sizes in plan-files of ${plain.file_path}`);
+    expect(fake.log.slice(1).map((line) => line.startsWith("info plan-files "))).toEqual([true, true, true, true]);
+  });
+});
+
+describe("hasStoredIntakePlan", () => {
+  const piece = (index: number, size = 9) => ({ id: `doc-${index}`, storage_path: `${TENANT_ID}/${PROJECT_ID}/upload/doc-${index}/plan.pdf`,
+    size_bytes: size });
+  const drive = (index: number, generation = "generation-1") => ({ id: `drive-doc-${index}`, storage_path: null, size_bytes: 5,
+    source_provider: "google_drive", drive_file_id: `drive-file-${index}`, plan_copy_generation: generation });
+  const copy = (index: number, overrides: { size?: number; generation?: string; pending?: boolean; projectId?: string } = {}): PlanFile => ({
+    id: `copy-${index}`, file_path: `${TENANT_ID}/set/copy-${index}/plan.pdf`, file_size_bytes: overrides.size ?? 9,
+    project_id: overrides.projectId ?? PROJECT_ID, metadata: { source: "affaire-intake", intake_document_id: `drive-doc-${index}`,
+      intake_drive_file_id: `drive-file-${index}`, intake_generation: overrides.generation ?? "generation-1",
+      ...(overrides.pending ? { intake_cleanup_pending: true } : {}) } });
+  // The caller may read the dossier without takeoff rights: its client never reads plan copies.
+  const check = (reader: ReturnType<typeof backend>, server: ReturnType<typeof backend>, documents: Parameters<typeof hasStoredIntakePlan>[0]["documents"]) =>
+    hasStoredIntakePlan({ supabase: reader.client, serverClient: () => server.client, projectId: PROJECT_ID, documents });
+
+  it("asks the database once for the dossier's stored plans, with the caller's client", async () => {
+    const documents = [piece(1), piece(2, 0), piece(3), piece(4)];
+    const reader = backend({ stored: { "affaire-intake": { [documents[0].storage_path]: 4, [documents[3].storage_path]: 9 } } });
+    const server = backend({});
+    expect(await check(reader, server, documents)).toBe(true);
+    expect(reader.log).toEqual([`sizes in affaire-intake of ${[documents[0], documents[2], documents[3]].map((row) => row.storage_path).join(",")}`]);
+    expect(server.log).toEqual([]);
+    const truncated = backend({ stored: { "affaire-intake": { [documents[0].storage_path]: 4 } } });
+    expect(await check(truncated, backend({}), documents)).toBe(false);
+  });
+
+  it("counts a Drive plan through its complete working copy of the current generation, in one read and one size request", async () => {
+    const documents = [drive(1), drive(2), drive(3), drive(4, "generation-2"), drive(5), drive(6)];
+    const copies = [copy(1, { size: 9 }), copy(2, { pending: true }), copy(3, { projectId: "another-affaire" }), copy(4), copy(5, { size: 9 }),
+      copy(6)];
+    const stored = { "plan-files": { [copies[0].file_path]: 4, [copies[1].file_path]: 9, [copies[2].file_path]: 9, [copies[3].file_path]: 9,
+      [copies[4].file_path]: 9 } };
+    const server = backend({ planFiles: copies, stored });
+    expect(await check(backend({}), server, documents)).toBe(true);
+    expect(server.log).toEqual([`read working copies of ${documents.map((row) => row.id).join(",")}`,
+      `sizes in plan-files of ${[copies[0], copies[4], copies[5]].map((row) => row.file_path).join(",")}`]);
+    // Without the complete copy of document 5: a truncated copy, a pending cleanup, another affaire, another generation, no bytes.
+    expect(await check(backend({}), backend({ planFiles: copies.filter((row) => row.id !== "copy-5"), stored }), documents)).toBe(false);
+  });
+
+  it("does not read Drive copies once a stored plan answers", async () => {
+    const documents = [drive(1), piece(2)];
+    const server = backend({ planFiles: [copy(1)] });
+    expect(await check(backend({ stored: { "affaire-intake": { [documents[1].storage_path!]: 9 } } }), server, documents)).toBe(true);
+    expect(server.log).toEqual([]);
   });
 });
 
@@ -75,8 +207,6 @@ describe("standalone plan files of a portfolio", () => {
     return rows.filter((row) => `eq.${row.tenant_id}` === url.searchParams.get("tenant_id")
       && wanted.includes((row.plan_sets as { project_id: string }).project_id));
   } });
-  const storage = (stored: Record<string, number>) => ({ from: () => ({ info: async (path: string) => path in stored
-    ? { data: { size: stored[path] }, error: null } : { data: null, error: { statusCode: "404" } } }) });
 
   it("reads the plan files of every requested affaire of the tenant in one request, grouped by affaire", async () => {
     const { client, requests } = api();
@@ -88,33 +218,5 @@ describe("standalone plan files of a portfolio", () => {
     expect(requests).toHaveLength(1);
     expect(Object.fromEntries([...rows].map(([projectId, group]) => [projectId, group.map((row) => row.id)])))
       .toEqual({ "project-a": ["file-a1"], "project-b": ["file-b1", "file-b2"] });
-  });
-
-  it("answers from the rows of a portfolio read as it does from its own read, without reading again", async () => {
-    const stored = { "project-a/file-a1.pdf": 9, "project-b/file-b1.pdf": 9, "project-b/file-b2.pdf": 4 };
-    for (const projectId of ["project-a", "project-b", "project-e"]) {
-      const own = api();
-      Object.assign(own.client, { storage: storage(stored) });
-      const expected = await hasStoredStandalonePlan({ supabase: own.client as never, projectId, tenantId: TENANT_ID });
-
-      const portfolio = api();
-      Object.assign(portfolio.client, { storage: storage(stored) });
-      const rows = await readStandalonePlanRowsByProject({
-        supabase: portfolio.client as never, tenantId: TENANT_ID, projectIds: ["project-a", "project-b", "project-e"],
-      });
-      const answer = await hasStoredStandalonePlan({
-        supabase: portfolio.client as never, projectId, tenantId: TENANT_ID, rows: rows.get(projectId) ?? [],
-      });
-
-      expect(answer, projectId).toBe(expected);
-      expect(portfolio.requests).toHaveLength(1);
-    }
-    // Complete bytes count; an intake-sourced copy and a truncated file do not; no file, no plan.
-    const present = async (projectId: string) => {
-      const { client } = api();
-      Object.assign(client, { storage: storage(stored) });
-      return hasStoredStandalonePlan({ supabase: client as never, projectId, tenantId: TENANT_ID });
-    };
-    expect([await present("project-a"), await present("project-b"), await present("project-e")]).toEqual([true, false, false]);
   });
 });
