@@ -23,7 +23,7 @@ import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-c
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
-import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, type SendBlockerTarget } from "@/lib/estimates/send-blockers";
+import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, sendBlockerLineIds, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import {
   ESTIMATE_STATUS_REASON_CODE_VALUES,
   ESTIMATE_STATUS_REASON_CODES,
@@ -85,7 +85,17 @@ function parseRegisterEntries(flag: EstimateSendGatingFlag) {
 
 const INLINE_LINE_DETAILS = new Set(["excluded_without_reason", "offer_reserve_declared",
   "provisional_quantity_mention_missing", "takeoff_hypothesis_without_mention", "offer_choice_unreadable"]);
-type LineTarget = Extract<SendBlockerTarget, { kind: "lines" }>;
+/** These flags describe actions on each server-checked row, including rows the editor has yet to load. */
+function resolveInlineLines(
+  flag: EstimateSendGatingFlag, versionId: string, lines: readonly SendBlockerLine[],
+): SendBlockerLine[] {
+  const remaining = new Set(sendBlockerLineIds(flag.itemIds, versionId));
+  const known = lines.filter(({ id }) => remaining.delete(id));
+  return [
+    ...known.map(({ id, title }) => ({ id, title: title.trim() || "Ligne sans titre" })),
+    ...Array.from(remaining, (id) => ({ id, title: "Ligne sans titre" })),
+  ];
+}
 
 function renderFlagDetails(flag: EstimateSendGatingFlag) {
   const details = flag.details ?? {};
@@ -230,7 +240,8 @@ function StatusReasonEntry({
     setError(null);
     setIsSaving(true);
     try {
-      await onSave(line.id, normalizeStatusReason({ code, note }));
+      const saved = await onSave(line.id, normalizeStatusReason({ code, note }));
+      if (saved === false) setError("Impossible d’enregistrer le motif. Réessayez après avoir actualisé le devis.");
     } finally {
       setIsSaving(false);
     }
@@ -284,12 +295,12 @@ function StatusReasonEntry({
 }
 
 function renderStatusReasonEntries(
-  target: LineTarget | null,
+  orderedLines: readonly SendBlockerLine[],
   lines: readonly EstimateSendGatingLine[],
   disabled: boolean,
   onSave?: (itemId: string, reason: EstimateStatusReason) => Promise<unknown> | void,
 ) {
-  if (!target) return null;
+  if (orderedLines.length === 0) return null;
   const byId = new Map(lines.map((line) => [line.id, line]));
   return (
     <div className="mt-2">
@@ -297,7 +308,7 @@ function renderStatusReasonEntries(
         Ce motif est interne : il n&apos;est jamais transmis au client.
       </p>
       <ul className="space-y-2">
-        {target.lines.map((line) => (
+        {orderedLines.map((line) => (
           <StatusReasonEntry
             key={line.id}
             line={{ ...line, statusLabel: byId.get(line.id)?.statusLabel ?? "" }}
@@ -316,7 +327,7 @@ function renderStatusReasonEntries(
  */
 function renderReserveEntries(
   flag: EstimateSendGatingFlag,
-  target: LineTarget | null,
+  orderedLines: readonly SendBlockerLine[],
   lines: readonly EstimateSendGatingReserveLine[],
   disabled: boolean,
   onInsert?: () => void,
@@ -336,7 +347,7 @@ function renderReserveEntries(
   if (flag.key === "offer_choice_unreadable") {
     return (
       <ul className="mt-2 space-y-2">
-        {target?.lines.map((line) => (
+        {orderedLines.map((line) => (
           <li key={line.id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
             <span className="block text-xs font-medium text-foreground">{line.title}</span>
           </li>
@@ -358,7 +369,7 @@ function renderReserveEntries(
         ) : null}
         {missing ? <p className="mb-2 text-xs text-warning">{OFFER_PROVISIONAL_QUANTITY_WARNING}</p> : null}
         <ul className="space-y-2">
-          {target?.lines.map(({ id, title }) => {
+          {orderedLines.map(({ id, title }) => {
             const description = byId.get(id)?.description;
             return (
               <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid={missing
@@ -391,7 +402,7 @@ function renderReserveEntries(
     <div className="mt-2">
       <p className="mb-2 text-xs text-warning">{OFFER_RESERVE_WARNING}</p>
       <ul className="space-y-2">
-        {target?.lines.map(({ id, title }) => {
+        {orderedLines.map(({ id, title }) => {
           const description = byId.get(id)?.description;
           return (
             <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-reserve-line">
@@ -441,6 +452,8 @@ function renderFlags(
 
           const target = presented[index]?.target;
           const lineTarget = target?.kind === "lines" ? target : null;
+          const hasInlineTitles = INLINE_LINE_DETAILS.has(flag.key);
+          const inlineLines = hasInlineTitles ? resolveInlineLines(flag, versionId, scope.lines) : [];
           return (
             <li
               key={`${flag.key}-${flag.severity}-${index}`}
@@ -464,16 +477,16 @@ function renderFlags(
               </p>
               {renderFlagDetails(flag)}
               {statusReason && flag.key === "excluded_without_reason"
-                ? renderStatusReasonEntries(lineTarget, statusReason.lines, statusReason.disabled, statusReason.onSave)
+                ? renderStatusReasonEntries(inlineLines, statusReason.lines, statusReason.disabled, statusReason.onSave)
                 : null}
-              {reserves ? renderReserveEntries(flag, lineTarget, reserves.lines, reserves.disabled, reserves.onInsert) : null}
+              {reserves ? renderReserveEntries(flag, inlineLines, reserves.lines, reserves.disabled, reserves.onInsert) : null}
               {lineTarget ? (
                 <EstimateSendBlockerLines
                   target={lineTarget}
                   versionId={versionId}
                   onShowLine={onShowLine}
                   disabled={isSubmitting}
-                  hasInlineTitles={INLINE_LINE_DETAILS.has(flag.key)}
+                  hasInlineTitles={hasInlineTitles}
                 />
               ) : null}
               {registerAction ? (

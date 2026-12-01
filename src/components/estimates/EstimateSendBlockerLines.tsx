@@ -39,15 +39,15 @@ export function EstimateSendBlockerLines({ target, versionId, onShowLine, disabl
   if (!firstLine) return null;
   return (
     <div className="mt-2 space-y-1 text-xs text-foreground-secondary">
-      {!hasInlineTitles || target.more > 0 ? (
+      {!hasInlineTitles ? (
         <p>
-          {!hasInlineTitles ? target.lines.map((line, index) => (
+          {target.lines.map((line, index) => (
             <span key={line.id}>
               {index > 0 ? ", " : null}
               <LineLink line={line} versionId={versionId} onShowLine={onShowLine} disabled={disabled} />
             </span>
-          )) : null}
-          {target.more > 0 ? `${hasInlineTitles ? "" : " "}et ${target.more} ${target.more > 1 ? "autres" : "autre"}` : null}
+          ))}
+          {target.more > 0 ? ` et ${target.more} ${target.more > 1 ? "autres" : "autre"}` : null}
         </p>
       ) : null}
       <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} disabled={disabled}>Corriger dans l’éditeur</LineLink>

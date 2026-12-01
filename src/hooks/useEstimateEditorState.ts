@@ -1763,6 +1763,7 @@ export function useEstimateEditorState({
     sendGating,
     flushBufferedItemUpdates,
     handlePatchItem,
+    reloadItems: reloadItemsForStructuralMutation,
     recheckSend,
     closeSendGatingDialog,
     handleOpenSettingsDrawer,
