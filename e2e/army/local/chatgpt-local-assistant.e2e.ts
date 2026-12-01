@@ -450,7 +450,6 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     });
     const sendChip = actions.getByRole("button", `Ce qui bloque l’envoi ${blockingFlags.length}`, { exact: true });
     await sendChip.click();
-    await sendChip.click();
     const sendCard = assistant.getByRole("article", "Contrôle d’envoi", { exact: true });
     await expect(sendCard).toBeVisible(DEV_SERVER_WORK);
     await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Qu’est-ce qui bloque l’envoi ?");
