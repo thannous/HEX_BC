@@ -1,13 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { reuseVerifiedTrustRoot } from "../../scripts/audit-signature-trust.mjs";
 import { runSignatureAudit } from "../../scripts/audit-signatures.mjs";
 
 const unreadableAttestation = (pkg: string) =>
@@ -48,6 +49,45 @@ async function audit(runs: Run[]) {
 const retry = ["--prefer-online"];
 
 describe("npm signature audit", () => {
+  it("uses fresh TUF inputs after the trust bytes change or the timestamp expires", async () => {
+    const cachePath = realpathSync(mkdtempSync(join(tmpdir(), "mergeone-tuf-inputs-")));
+    const mirror = join(cachePath, "tuf-repo-cdn.sigstore.dev");
+    const timestamp = join(mirror, "timestamp.json");
+    const target = join(mirror, "targets", "trusted_root.json");
+    const now = Date.parse("2026-01-01T00:00:00Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      mkdirSync(join(mirror, "targets"), { recursive: true });
+      const expires = new Date(now + 1_000).toISOString();
+      const roles = JSON.stringify({ signed: { expires, targets: { "trusted_root.json": {} } } });
+      for (const role of ["root", "timestamp", "snapshot", "targets"]) writeFileSync(join(mirror, `${role}.json`), roles);
+      writeFileSync(target, "first trust root");
+      let verified = 0;
+      const check = reuseVerifiedTrustRoot(async () => {
+        verified += 1;
+        const signed = JSON.parse(readFileSync(timestamp, "utf8")).signed;
+        if (Date.now() >= Date.parse(signed.expires)) throw new Error("TUF timestamp expired");
+        return { root: readFileSync(target) };
+      });
+      const options = { cachePath, forceCache: true };
+
+      const first = await check(options);
+      first.root.fill(0);
+      expect((await check(options)).root).toEqual(Buffer.from("first trust root"));
+      expect(verified).toBe(1);
+
+      writeFileSync(target, "changed trust root");
+      expect((await check(options)).root).toEqual(Buffer.from("changed trust root"));
+      expect(verified).toBe(2);
+
+      clock.mockReturnValue(Date.parse(expires));
+      await expect(check(options)).rejects.toThrow("TUF timestamp expired");
+    } finally {
+      clock.mockRestore();
+      rmSync(cachePath, { recursive: true, force: true });
+    }
+  });
+
   it("passes on a readable first answer without waiting", async () => {
     const result = await audit([ok]);
     expect(result).toEqual({ calls: [[]], waits: [], stderr: "", exit: 0 });

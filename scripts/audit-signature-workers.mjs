@@ -6,6 +6,8 @@ import { dirname, resolve } from "node:path";
 import { format, isDeepStrictEqual } from "node:util";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
+import { installTrustRootReuse } from "./audit-signature-trust.mjs";
+
 const loadNpmVerifier = createRequire(import.meta.url);
 
 // The adapter only knows the call contract of the verifier bundled in npm
@@ -132,6 +134,7 @@ if (isMainThread) {
     catch { parentPort.postMessage({ log: [level, format(...args)] }); }
   });
   process.on("time", (...args) => parentPort.postMessage({ time: args }));
+  installTrustRootReuse(workerData.source);
   const VerifySignatures = loadNpmVerifier(workerData.source);
   parentPort.on("message", async ({ id, name, version, registry, options, registryConfig }) => {
     try {
