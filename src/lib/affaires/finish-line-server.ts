@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import { ESTIMATE_READINESS_CATEGORY_ORDER } from "@/lib/estimates/readiness";
 import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
@@ -98,7 +98,7 @@ async function computeAffaireOrderReadiness(versionId: string) {
   });
 }
 
-export const fetchAffaireHubFinishLineSummary = cache(
+export const fetchAffaireHubFinishLineSummary = requestCache(
   async (versionId: string): Promise<AffaireHubFinishLineSummaryResult> => {
     const [sendResult, orderResult] = await Promise.allSettled([
       getEstimateSendGating(versionId),

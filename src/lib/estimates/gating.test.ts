@@ -1102,7 +1102,7 @@ describe("estimate send gating", () => {
       }));
       // Another engine carries no choice: nothing is read there.
       expect(keys(await evaluate([pricedLine("line-unreadable", { offer_choice: provisional({ established_on: 12 }) })],
-        { engine: 2, exclusions: "Réseaux enterrés non compris." })).blocking).not.toContain("offer_choice_unreadable");
+        { engine: 1, exclusions: "Réseaux enterrés non compris." })).blocking).not.toContain("offer_choice_unreadable");
     });
 
     it("lists the priced hypotheses nobody declared, as a warning only", async () => {

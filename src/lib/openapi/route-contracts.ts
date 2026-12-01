@@ -14,6 +14,7 @@ import { driveIdSchema,driveRequestSchema,driveConnectionRequestSchema,driveConn
 import { purchaseOrderItemsResponseSchema } from "@/lib/purchase-orders/schemas";
 import { createSupplyTypeSchema } from "@/lib/catalogue/supply-types";
 import { catalogueImportContracts } from "@/lib/openapi/route-contracts-catalogue-import";
+import { affaireHubContracts } from "@/lib/openapi/route-contracts-affaire-hub";
 
 import {
   productActionSchema,
@@ -1189,5 +1190,6 @@ export const baseAdditionalOpenApiOperationsRegistry: OpenApiOperationDefinition
   ...importAndMembershipContracts,
   ...directoryAndOrdersContracts,
   ...catalogueImportContracts,
+  ...affaireHubContracts,
   ...estimateEmailDispatchContracts,
 ].map(buildOpenApiRouteOperation);
