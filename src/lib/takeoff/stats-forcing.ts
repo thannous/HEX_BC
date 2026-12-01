@@ -123,10 +123,16 @@ export function buildRuleForcingStats(input: {
     }
   }
 
+  return formatRuleForcingStats(forcedLines, Object.fromEntries(counts));
+}
+
+export type RuleForcingCounts = Record<string, { failed: number; forced: number; declared: number }>;
+
+export function formatRuleForcingStats(forcedLines: number, counts: RuleForcingCounts): TakeoffRuleForcingMetrics {
   return {
     forcedLines,
     rows: TAKEOFF_RULE_IDS.map((rule) => {
-      const { failed, forced, declared } = counts.get(rule)!;
+      const { failed, forced, declared } = counts[rule] ?? { failed: 0, forced: 0, declared: 0 };
       const canBlock = RULES_THAT_BLOCK.has(rule) || forced > 0;
       return { rule, label: TAKEOFF_RULE_LABELS[rule], failedLines: failed, forcedLines: forced,
         falsePositiveLines: declared, falsePositiveRate: canBlock ? rate(declared, failed) : null, canBlock };

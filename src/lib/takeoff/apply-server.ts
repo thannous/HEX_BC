@@ -10,7 +10,7 @@ import {
   type AuthenticatedTakeoffContext,
 } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffAtomicMappingPlan, normalizeTakeoffApplySummary } from "@/lib/takeoff/apply-preparation";
-import { mapApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
+import { mapApplyTakeoffRpcError, takeoffOverrideLimitError } from "@/lib/takeoff/apply-errors";
 import {
   invokeApplyTakeoffRpc,
   issueTakeoffDpgfApplyAuthorization,
@@ -181,7 +181,16 @@ export async function applyTakeoffJob(
       tenantId,
       jobId: normalizedJobId,
       request: payload,
+      forApply: true,
     });
+
+    if (payload.override === true) {
+      const limitError = takeoffOverrideLimitError(mappingPreview.summary.total_count, normalizedJobId);
+      if (limitError) {
+        auditContext = undefined;
+        throw limitError;
+      }
+    }
 
     // Guard, on every level (TI-664): the fixed rules' results, computed again first so that a line edited without
     // the review holds its current results; on level C also low confidence, proof and page. The lines the mapping

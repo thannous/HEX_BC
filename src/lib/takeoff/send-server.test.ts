@@ -44,6 +44,8 @@ import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-util
 vi.mock("@/lib/takeoff/job-read-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/job-read-server")>(),
   getAuthenticatedTakeoffContext: vi.fn(),
+  readTakeoffApplyItems: ({ supabase }: Parameters<typeof import("@/lib/takeoff/job-read-server").readTakeoffApplyItems>[0]) =>
+    supabase.from("takeoff_items").select("*", { count: "exact" }),
 }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/estimates/calc-policy-server", async (importOriginal) => ({
@@ -72,7 +74,7 @@ vi.mock("@/lib/takeoff/audit", async (importOriginal) => ({
 import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { ensureDefaultEstimateCategories, ensureDefaultLaborRoles } from "@/lib/estimates/version-creation-repository";
-import { logTakeoffMappingApplyAuditEvents } from "@/lib/takeoff/apply-repository";
+import { listTakeoffApplyGuardItems, logTakeoffMappingApplyAuditEvents } from "@/lib/takeoff/apply-repository";
 import { logTakeoffAuditEvent } from "@/lib/takeoff/audit";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
@@ -485,6 +487,26 @@ describe("previewTakeoffSend — destinations read in full", () => {
 });
 
 describe("previewTakeoffSend — what its dry run answers", () => {
+  it("refuses an oversized blocked send before staging its dry run", async () => {
+    const fake = setUp([]);
+    const context = await getAuthenticatedTakeoffContext();
+    vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ ...context, tenantRole: "admin" });
+    const preview = await buildTakeoffMappingPreviewForJob({} as never);
+    vi.mocked(buildTakeoffMappingPreviewForJob).mockResolvedValueOnce({
+      ...preview,
+      items: Array.from({ length: 501 }, () => preview.items[0]),
+    });
+    vi.mocked(listTakeoffApplyGuardItems).mockResolvedValueOnce([{
+      id: ITEM, designation: "Lavabo", confidence: null, is_excluded: false,
+      is_verified: false, evidence: null, source_page: 1,
+    } as never]);
+
+    await expect(previewTakeoffSend(JOB, {})).rejects.toMatchObject({
+      status: 422, details: { guard: "override_line_limit", limit: 500, line_count: 501 },
+    });
+    expect(fake.staged()).toEqual([]);
+  });
+
   it("says the estimate is being modified, with a retry, when a lock the preview needs stayed busy", async () => {
     setUp([], { dryRun: () => ({ dry_run: true, error: { code: "TAKEOFF_SEND_BUSY", reason: null } }) });
 

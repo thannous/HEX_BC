@@ -545,21 +545,34 @@ async function getTakeoffResultByJobId(input: {
   return normalizeTakeoffResultRow(data);
 }
 
+export function readTakeoffApplyItems(input: {
+  supabase: AuthenticatedTakeoffContext["supabase"];
+  tenantId: string;
+  jobId: string;
+}) {
+  return input.supabase.rpc("read_takeoff_apply_items", {
+    p_tenant_id: input.tenantId,
+    p_job_id: input.jobId,
+  }, { count: "exact" });
+}
+
 export async function listTakeoffItemsByJobId(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   jobId: string;
   limit: number;
   offset: number;
+  forApply?: boolean;
 }): Promise<{ data: TakeoffJobItem[]; total: number }> {
   const rangeStart = input.offset;
   const rangeEnd = input.offset + input.limit - 1;
 
-  const { data, count, error } = await input.supabase
+  const query = input.forApply ? readTakeoffApplyItems(input).select(TAKEOFF_ITEMS_SELECT) : input.supabase
     .from("takeoff_items" as never)
     .select(TAKEOFF_ITEMS_SELECT as never, { count: "exact" })
     .eq("tenant_id" as never, input.tenantId as never)
-    .eq("job_id" as never, input.jobId as never)
+    .eq("job_id" as never, input.jobId as never);
+  const { data, count, error } = await query
     .order("created_at" as never, { ascending: true })
     .order("id" as never, { ascending: true })
     .range(rangeStart as never, rangeEnd as never);
@@ -974,6 +987,7 @@ export async function listAllTakeoffItemsByJobId(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   jobId: string;
+  forApply?: boolean;
 }): Promise<TakeoffJobItem[]> {
   const items: TakeoffJobItem[] = [];
   let offset = 0;
