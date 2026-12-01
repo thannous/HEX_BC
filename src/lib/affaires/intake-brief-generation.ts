@@ -29,7 +29,7 @@ const affaireBriefEntrySchema = z
   })
   .strict();
 
-const affaireBriefGenerationSchema = z
+const affaireBriefModelSchema = z
   .object({
     summary: affaireBriefEntrySchema,
     projectObject: affaireBriefEntrySchema,
@@ -41,6 +41,11 @@ const affaireBriefGenerationSchema = z
     missingElements: z.array(affaireBriefEntrySchema).max(12),
   })
   .strict();
+
+// The inventory is deterministic and covers the whole dossier, beyond the model’s output budget.
+const affaireBriefGenerationSchema = affaireBriefModelSchema.extend({
+  receivedPieces: z.array(affaireBriefEntrySchema),
+});
 
 type AffaireBriefEntry = z.infer<typeof affaireBriefEntrySchema>;
 type AffaireBriefGeneration = z.infer<typeof affaireBriefGenerationSchema>;
@@ -108,7 +113,7 @@ function buildReceivedPiecesEntries(
 ) {
   return documents.map((document) =>
     createBriefEntry(
-      `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} · ${document.file_name}`,
+      `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} · ${document.file_name}`.slice(0, 255),
       [document.id]
     )
   );
@@ -230,7 +235,7 @@ function buildFallbackAffaireBrief(input: {
     missingEntries.push(createBriefEntry(issue, [document.id]));
   }
 
-  const receivedPieces = buildReceivedPiecesEntries(input.documents).slice(0, 20);
+  const receivedPieces = buildReceivedPiecesEntries(input.documents);
   const projectSourceIds = pickDocumentIdsForBrief(
     input.documents,
     (document) =>
@@ -414,6 +419,7 @@ export function mergeGeneratedAffaireBriefWithFallback(input: {
       validDocumentIds
     )
       .slice(0, 20),
+    // Keep the model response contract stable; the dossier inventory owns this list.
     receivedPieces: sanitizeBriefEntryArray(null, input.fallback.receivedPieces, validDocumentIds),
     assumptions: sanitizeBriefEntryArray(
       generated?.assumptions,
@@ -538,7 +544,7 @@ export async function generateAffaireBriefDraft(input: {
           documents: aiDocuments,
           missingPieces: input.missingPieces,
         }),
-        schema: affaireBriefGenerationSchema,
+        schema: affaireBriefModelSchema,
         beforeSend: input.renewLease,
         context: { model: AFFAIRE_BRIEF_MODEL, promptVersion: AFFAIRE_BRIEF_PROMPT_VERSION },
       };

@@ -8,6 +8,7 @@ vi.mock("@/lib/affaires/access-server", () => ({
 vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: () => backendRef.current!.supabase,
 }));
+import { POST as postDriveRequest } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import {
   saveDriveConnection as saveConnection,
@@ -297,6 +298,55 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
         }),
       }),
     ]);
+  });
+  it("records 45 Drive files over HTTP, including an isolated retry and a replay", async () => {
+    const projectId = "9dfe9e26-bf14-4af6-b60a-b4fcbfc4d805";
+    const origin = "http://localhost:3000";
+    const folderId = "folder_demo";
+    const files = Array.from({ length: 45 }, (_, index) => {
+      const fileId = `qualif_${index}`;
+      google.files.set(fileId, {
+        id: fileId, name: `${fileId}.txt`, mimeType: "text/plain", size: "5", version: "2", parents: [folderId],
+      });
+      return { id: fileId, folderId };
+    });
+    const retry = [files[7], files[22], files[41]];
+    for (const { id } of retry) google.responses.set(id, 404);
+    async function post(selection: typeof files) {
+      const response = await postDriveRequest(
+        new Request(`${origin}/api/affaires/${projectId}/intake/google-drive`, {
+          method: "POST",
+          headers: { host: "localhost:3000", origin, "content-type": "application/json" },
+          body: JSON.stringify({ action: "link_files", connectionId, files: selection }),
+        }),
+        { params: Promise.resolve({ projectId }) },
+      );
+      expect(response.status).toBe(200);
+      const body = await response.json() as { data: Awaited<ReturnType<typeof link>> };
+      return body.data;
+    }
+
+    const first = await post(files);
+    expect(first.uploads).toHaveLength(1);
+    expect(first.results.filter(({ status }) => status === "failed").map(({ fileId }) => fileId))
+      .toEqual(retry.map(({ id }) => id));
+    expect(backend.rows("affaire_intake_documents").size).toBe(42);
+    for (const { id } of retry) google.responses.delete(id);
+    google.fetchMock.mockClear();
+
+    const second = await post(retry);
+    expect(second.uploads).toHaveLength(1);
+    expect(second.results.map(({ fileId, status }) => [fileId, status]))
+      .toEqual(retry.map(({ id }) => [id, "linked"]));
+    expect(google.fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname.split("/").at(-1)).sort())
+      .toEqual([folderId, ...retry.map(({ id }) => id)].sort());
+
+    const replay = await post(files);
+    expect(replay.uploads).toEqual([]);
+    expect(replay.results.map(({ status }) => status)).toEqual(files.map(() => "already_linked"));
+    const persisted = [...backend.rows("affaire_intake_documents").values()];
+    expect(persisted.map((row) => [row.drive_file_id, row.drive_revision]).sort())
+      .toEqual(files.map(({ id }) => [id, "2"]).sort());
   });
   it("fails only the pieces that cannot be linked", async () => {
     google.files.set("native_demo", {
