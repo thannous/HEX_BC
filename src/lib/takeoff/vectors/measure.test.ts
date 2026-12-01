@@ -9,6 +9,7 @@ import { distanceToSegment, pointsToMetres, type Point } from "@/lib/takeoff/vec
 import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -309,6 +310,83 @@ function classOf(reading: VectorPageReading, color: string) {
   const group = reading.groups.find((entry) => entry.layer === null && entry.colors.includes(color) && entry.dash === null && entry.width === 0.5);
   return group ? { class: group.class, source: group.source, candidates: group.candidates } : null;
 }
+
+describe("a mapped pipe with outlines shared by another network", () => {
+  const TINT = "#ffc080";
+  const mappedLabel = "E-M. – multicouche DN 16 + calo";
+  const drainLabel = "EU - PVC DN 40";
+
+  function readMapped({ outlineStart = 120, tintEnd = 620, tintY = 300, separateLayer = false, tintLabel }: {
+    outlineStart?: number; tintEnd?: number; tintY?: number; separateLayer?: boolean; tintLabel?: string;
+  } = {}) {
+    const extraction = page([
+      { strokes: [
+        line(ORANGE, outlineStart, 299, 620, 299), line(ORANGE, outlineStart, 301, 620, 301),
+        line(TINT, 120, tintY, tintEnd, tintY, { width: 1.5 }), line(ORANGE, 120, 480, 420, 480),
+      ] },
+      leaderLabel(mappedLabel, 190, 260, { x: 280, y: 299 }),
+      leaderLabel(drainLabel, 190, 440, { x: 280, y: 480 }),
+      ...(separateLayer ? [{ strokes: [line(TINT, 120, 300.75, 620, 300.75, { width: 1.5, layer: "other" })] }] : []),
+      ...(tintLabel ? [{ texts: [text(tintLabel, 420, 305)] }] : []),
+    ], separateLayer ? [{ id: "other", name: "FICTIF_ECS" }] : []);
+    const ids = buildPageModel(extraction).groups.filter((group) => group.colors.includes(ORANGE) || group.colors.includes(TINT));
+    return read(extraction, new Map(ids.map(({ id }) => [id, "ECS"])));
+  }
+
+  it("measures the mapped 500 pt band once and retains the EU pipe in the same outline ink", () => {
+    const reading = readMapped();
+    expect(classOf(reading, ORANGE)).toMatchObject({ class: null, candidates: expect.arrayContaining(["EU", "ECS"]) });
+    expect(reading.groups.find((group) => group.colors.includes(TINT))).toMatchObject({ class: "ECS", source: "document" });
+    const { runs, totals } = reading.networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({
+      length_pt: 500, length_m: 8.819, runs: 1, dn: 16, notation: "DN", material: "multicouche", insulated_pt: 500,
+    });
+    expect(totals.find((total) => total.network === "EU")).toMatchObject({ length_pt: 300, length_m: 5.292, runs: 1, dn: 40, material: "pvc" });
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([{
+      segment: { x0: 120, y0: 300, x1: 620, y1: 300 }, dn: 16, label: mappedLabel, attached: "label", insulated: true,
+    }]);
+    expect(runs.filter((run) => run.network === "EU")).toMatchObject([{
+      segment: { x0: 120, y0: 480, x1: 420, y1: 480 }, dn: 40, label: drainLabel, attached: "label", insulated: false,
+    }]);
+
+    const records = vectorItemRecords(reading, { level: null, zone: null, source: null });
+    expect(records.map(({ item, geometry }) => [item.designation, item.quantity, geometry.length_m, geometry.segments_m])).toEqual([
+      ["ECS multicouche DN 16", 8.82, 8.819, [[2.1167, 5.2917, 10.9361, 5.2917]]],
+      ["ECS calorifuge DN 16", 8.82, 8.819, [[2.1167, 5.2917, 10.9361, 5.2917]]],
+      ["EU PVC DN 40", 5.29, 5.292, [[2.1167, 8.4667, 7.4083, 8.4667]]],
+    ]);
+  });
+
+  it("keeps the outline and tint extensions on either side of the common interval", () => {
+    const reading = readMapped({ outlineStart: 80, tintEnd: 650, tintY: 300.5 });
+    const { runs, totals } = reading.networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({ length_pt: 570, length_m: 10.054, dn: 16, insulated_pt: 570 });
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([
+      { segment: { x0: 80, y0: 300, x1: 620, y1: 300 }, dn: 16, insulated: true },
+      { segment: { x0: 620, y0: 300.5, x1: 650, y1: 300.5 }, dn: 16, insulated: true },
+    ]);
+    expect(totals.find((total) => total.network === "EU")).toMatchObject({ length_pt: 300, dn: 40 });
+  });
+
+  it("keeps an overlapping ECS pipe in a separate layer", () => {
+    const { runs, totals } = readMapped({ separateLayer: true }).networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({ length_pt: 1000, runs: 2 });
+    expect(runs.filter((run) => run.network === "ECS").map(({ segment }) => segment.y0)).toEqual([300, 300.75]);
+  });
+
+  it.each([
+    { attribute: "DN", label: "ECS - multicouche DN 22 + calo", dn: 22, notation: "DN", material: "multicouche", insulated: true },
+    { attribute: "notation", label: "ECS - multicouche Ø 16 + calo", dn: 16, notation: "Ø", material: "multicouche", insulated: true },
+    { attribute: "material", label: "ECS - cuivre DN 16 + calo", dn: 16, notation: "DN", material: "cuivre", insulated: true },
+    { attribute: "insulation", label: "ECS - multicouche DN 16", dn: 16, notation: "DN", material: "multicouche", insulated: false },
+  ])("retains the two ECS pipes when their printed $attribute differs", ({ label, dn, notation, material, insulated }) => {
+    const { runs } = readMapped({ tintY: 300.5, tintLabel: label }).networks!;
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([
+      { segment: { y0: 300 }, length_pt: 500, dn: 16, notation: "DN", material: "multicouche", insulated: true, label: mappedLabel },
+      { segment: { y0: 300.5 }, length_pt: 500, dn, notation, material, insulated, label },
+    ]);
+  });
+});
 
 describe("network centrelines (measure.ts)", () => {
   it("follows a rotated label's own leader when another starts in the empty corner of its bounds", () => {

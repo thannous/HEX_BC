@@ -18,7 +18,7 @@ import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { removeRepeatedPipeStrokes, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
 import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // Network lengths of a page (TI-662 step 4). A pipe is drawn as a band: two
@@ -51,7 +51,7 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // - labels (labels.ts) attach to a run of their network: by a leader (a dark
 //   stroke starting at the label's box, along it as an underline or away from
 //   it, never a wall that only passes under the label, followed over up to
-//   5 joined strokes, whose far end lies within LEADER_REACH of the run), else
+//   5 joins of its PDF subpath, whose far end lies within LEADER_REACH of the run), else
 //   inline (the nearest run parallel to the label within 10°, 2.5 label heights away);
 //   a label without network attaches to none (« à revoir »), a label without
 //   DN only decides the network of a shared colour;
@@ -418,21 +418,61 @@ export function dropParentDoubles(runs: readonly Run[], width: number): Run[] {
   });
 }
 
-function darkLeaderSegments(model: PageModel, classes: readonly GroupClass[], correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false) {
-  const leaders: Segment[] = [];
-  const dark = model.extraction.groups.map((key) => isDark(key.color) && (!neutralOnly || isGrey(key.color)));
-  model.segments.forEach((segment, id) => {
-    const groupIndex = model.segmentGroup[id];
+type LeaderIndex = {
+  index: SegmentIndex;
+  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[] };
+};
+
+function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width: number,
+  correspondences?: ReadonlyMap<string, VectorClass>, neutralOnly = false): LeaderIndex {
+  const segments: Segment[] = [];
+  const pathJoins = new Set<number>();
+  const neutralStyles: number[] = [];
+  const grey = model.extraction.groups.map((key) => isGrey(key.color));
+  const dark = model.extraction.groups.map((key, style) => isDark(key.color) && (!neutralOnly || grey[style]));
+  // Match buildPageModel's segment order. A layer may combine source styles;
+  // the PDF subpath and extraction style preserve the origin of each segment.
+  let end = 0;
+  for (const path of model.extraction.paths) {
+    const groupIndex = model.groupOf[path.group];
+    if (model.groups[groupIndex].hidden) continue;
+    const start = end;
+    end += path.count - 1;
     if (isMeasuredNetwork(classes[groupIndex]) || classes[groupIndex].candidates.length > 0
-      || isNetworkClass(correspondences?.get(model.groups[groupIndex].id) ?? null)) return;
-    if (!dark[model.segmentStyle[id]]) return;
-    leaders.push(segment);
-  });
-  return leaders;
+      || isNetworkClass(correspondences?.get(model.groups[groupIndex].id) ?? null) || !dark[path.group]) continue;
+    for (let id = start; id < end; id += 1) {
+      if (id + 1 < end) pathJoins.add(segments.length);
+      neutralStyles.push(grey[path.group] ? path.group : -1);
+      segments.push(model.segments[id]);
+    }
+  }
+  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles } };
 }
 
-export function leaderTips(block: LabelBlock, leaders: SegmentIndex, scope: "group" | "size" = "group"): Point[] {
-  const tips: Point[] = [];
+type LeaderTrace = { tip: Point; segments: readonly Segment[] };
+
+function nextLeaderLeg({ index, paths }: LeaderIndex, id: number, step: number, tip: Point, visited: readonly Segment[]) {
+  const neighbour = id + step;
+  if (paths?.joins.has(Math.min(id, neighbour))) return { id: neighbour, step };
+  // A coloured stroke ending against another subpath may have reached the pipe.
+  // A split black/grey elbow can continue only in a single stroke of the same source style.
+  const style = paths?.neutralStyles[id];
+  if (style === -1) return null;
+  let continuation: { id: number; step: number } | null = null;
+  for (const other of index.near(tip, 0.6)) {
+    const segment = index.segments[other];
+    if (other === id || (paths && (paths.neutralStyles[other] !== style || visited.includes(segment)))) continue;
+    const atStart = Math.hypot(segment.x0 - tip.x, segment.y0 - tip.y) <= 0.5;
+    if (!atStart && Math.hypot(segment.x1 - tip.x, segment.y1 - tip.y) > 0.5) continue;
+    if (continuation) return null;
+    continuation = { id: other, step: atStart ? 1 : -1 };
+    if (!paths) break; // Geometry-only callers retain their first endpoint match.
+  }
+  return continuation;
+}
+
+function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group" | "size"): LeaderTrace[] {
+  const traces: LeaderTrace[] = [];
   const h = block.height;
   const box = { x0: block.box.x0 - 1.2 * h, y0: block.box.y0 - 1.2 * h, x1: block.box.x1 + 1.2 * h, y1: block.box.y1 + 1.2 * h };
   const radius = Math.max(box.x1 - box.x0, box.y1 - box.y0);
@@ -444,8 +484,8 @@ export function leaderTips(block: LabelBlock, leaders: SegmentIndex, scope: "gro
     const margin = 1.2 * line.height;
     return along >= -margin && along <= line.width + margin && above >= -margin && above <= line.height + margin;
   });
-  for (const id of leaders.near(block.centre, radius)) {
-    const segment = leaders.segments[id];
+  for (const id of leaders.index.near(block.centre, radius)) {
+    const segment = leaders.index.segments[id];
     const ends = [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }];
     const inBox = scope === "size" ? ends.map(touchesText) : ends.map(end => boxContains(box, end));
     // An underline starts or ends at its label: a wall that only passes under it is not one.
@@ -454,18 +494,28 @@ export function leaderTips(block: LabelBlock, leaders: SegmentIndex, scope: "gro
     if (!under && !inBox.some(Boolean)) continue;
     for (const [endIndex, end] of ends.entries()) {
       if (!under && inBox[endIndex]) continue;
-      let tip = end, previous = segment;
-      for (let hop = 0; hop < 5; hop += 1) {
-        const next = leaders.near(tip, 0.6).map((other) => leaders.segments[other]).find((other) => other !== previous
-          && (Math.hypot(other.x0 - tip.x, other.y0 - tip.y) <= 0.5 || Math.hypot(other.x1 - tip.x, other.y1 - tip.y) <= 0.5));
-        if (!next) break;
-        tip = Math.hypot(next.x0 - tip.x, next.y0 - tip.y) <= 0.5 ? { x: next.x1, y: next.y1 } : { x: next.x0, y: next.y0 };
-        previous = next;
+      let tip = end, currentId = id, step = endIndex === 0 ? -1 : 1;
+      const segments = [segment];
+      let leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
+      while (leg && segments.length <= 5) {
+        currentId = leg.id;
+        step = leg.step;
+        const next = leaders.index.segments[currentId];
+        tip = step > 0 ? { x: next.x1, y: next.y1 } : { x: next.x0, y: next.y0 };
+        segments.push(next);
+        leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
       }
-      tips.push(tip);
+      if (leaders.paths && leg) continue; // Exploring only part of a leader does not establish its tip.
+      if (leaders.paths && currentId === id && inBox[endIndex]) continue;
+      traces.push({ tip, segments });
     }
   }
-  return tips;
+  return traces;
+}
+
+export function leaderTips(block: LabelBlock, leaders: SegmentIndex, scope: "group" | "size" = "group"): Point[] {
+  // The group-evidence caller supplies a geometry-only index.
+  return traceLeaderTips(block, { index: leaders }, scope).map(({ tip }) => tip);
 }
 
 /** Votes needed, and agreement among them, for a label vote to classify a colour group. */
@@ -480,7 +530,7 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
   return { network, count, total };
 }
 
-type LeaderHit = { id: number; distance: number; tip: Point };
+type LeaderHit = LeaderTrace & { id: number; distance: number };
 
 /** The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. */
 function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHit) {
@@ -492,7 +542,7 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
   const competing = new Set<number>();
   for (const id of candidates.near(hit.tip, BAND_GAP_PT)) {
     const group = model.segmentGroup[id];
-    if (group === first) continue;
+    if (group === first || hit.segments.includes(model.segments[id])) continue;
     const distance = distanceToSegment(hit.tip, model.segments[id]);
     if (distance > BAND_GAP_PT) continue;
     const otherColor = model.extraction.groups[model.segmentStyle[id]].color;
@@ -525,11 +575,10 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
 export function classifyByLabels(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[],
   correspondences?: ReadonlyMap<string, VectorClass>) {
   const width = Math.max(model.extraction.width, 1);
-  const leaders = new SegmentIndex(darkLeaderSegments(model, classes, correspondences), width);
-  // A black leader may end exactly at the end of a dark-coloured pipe. Following the pipe as another
-  // leader would move the physical target to its opposite end. Prefer the actual neutral strokes when present.
+  const leaders = darkLeaderIndex(model, classes, width, correspondences);
+  // Prefer neutral strokes anchored at the label of an unlisted fluid when present.
   const neutralLeaders = labels.some((block) => block.label.unlistedFluid)
-    ? new SegmentIndex(darkLeaderSegments(model, classes, correspondences, true), width) : null;
+    ? darkLeaderIndex(model, classes, width, correspondences, true) : null;
   // A leader lands on the closest visible pipe, including a pipe already named by the legend.
   // Looking only at unclassified colours would redirect a drain's labels onto its neighbour.
   const pipeInk = model.extraction.groups.map((key) => !isGrey(key.color));
@@ -544,11 +593,14 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
     let best: LeaderHit | null = null;
-    const neutralTips = unlistedFluid && neutralLeaders ? leaderTips(block, neutralLeaders) : [];
-    for (const tip of neutralTips.length > 0 ? neutralTips : leaderTips(block, leaders)) {
-      for (const id of candidates.near(tip, LEADER_REACH_PT)) {
-        const distance = distanceToSegment(tip, model.segments[id]);
-        if (distance <= LEADER_REACH_PT && (!best || distance < best.distance)) best = { id, distance, tip };
+    const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
+    for (const trace of neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group")) {
+      for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
+        const segment = model.segments[id];
+        // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
+        if (trace.segments.includes(segment)) continue;
+        const distance = distanceToSegment(trace.tip, segment);
+        if (distance <= LEADER_REACH_PT && (!best || distance < best.distance)) best = { ...trace, id, distance };
       }
     }
     if (!best) return;
@@ -654,7 +706,7 @@ type Attachment = { block: LabelBlock; t: number; ambiguousLeader: boolean };
  * else inline, on the nearest parallel run within 2.5 label heights. Each attachment keeps its position
  * along the run (t, in the run's direction), where a change of DN is looked for.
  */
-function attachLabels(runs: readonly Run[], leaders: SegmentIndex, labels: readonly LabelBlock[], width: number,
+function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readonly LabelBlock[], width: number,
   groupOf: PageModel["groupOf"], leadersOnly = false) {
   const segments = runs.map(runSegment);
   const index = new SegmentIndex(segments, width);
@@ -664,7 +716,7 @@ function attachLabels(runs: readonly Run[], leaders: SegmentIndex, labels: reado
     const target = block.unlistedTarget;
     if (block.label.network === null && !target) continue;
     let best: { id: number; distance: number; at: Point } | null = null;
-    const tips = target ? [target.tip] : leaderTips(block, leaders, "size");
+    const tips = target ? [target.tip] : traceLeaderTips(block, leaders, "size").map(({ tip }) => tip);
     for (const tip of tips) {
       for (const id of index.near(tip, LEADER_REACH_PT)) {
         if (target && !runs[id].styles.some((style) => target.groups.includes(groupOf[style]))) continue;
@@ -806,7 +858,7 @@ export function measureNetworks(input: {
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundle(byNetwork.get(key) ?? [])));
-  const leaders = new SegmentIndex(darkLeaderSegments(model, classes), width);
+  const leaders = darkLeaderIndex(model, classes, width);
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.
   const described = input.labels.filter(block => block.label.dn !== null || block.label.material !== null || block.label.insulated);
@@ -827,8 +879,8 @@ export function measureNetworks(input: {
       || (l.material !== null && r.material !== null && l.material !== r.material)
       || l.insulated !== r.insulated));
   };
-  const distinct = removeRepeatedPipeStrokes(bands, model.extraction.groups, width,
-    { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT }, bundle, independentlyLabelled);
+  const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
+  const distinct = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
   const bundled = dropParentDoubles(distinct, width);
   const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels);
@@ -908,8 +960,10 @@ export function measureNetworks(input: {
   // (breadth first, one join at a time; of the DN reaching a run at once, one of the run's own network first).
   // Each network carried goes its own way: a run another network's DN reached first still lets this one pass on.
   // A conflict run keeps DN null but lets the DN pass on to the runs beyond it.
+  type MappedBand = { component: number; groups: readonly number[] };
   type Carried = { network: NetworkCode | null; dn: number; notation: SizeNotation | null; material: MaterialCode | null; insulated: boolean;
-    label: string; sizeKey: string };
+    label: string; sizeKey: string; mappedBand?: MappedBand };
+  const mappedBands = new Map<number, MappedBand>();
   const permitsSize = (run: Run, sizeKey: string) => {
     const widths = run.labelledWidths?.get(sizeKey);
     return !widths || [...widths].some(width => passesProfile(width, run.profileWidth));
@@ -935,8 +989,10 @@ export function measureNetworks(input: {
       labelledWidths.set(sizeKey, widths);
     }
     passed.add(pass(id, network));
+    const mappedBand = runs[id].network === null && block.unlistedTarget && run.network === block.label.network
+      ? { component: component[id], groups: block.unlistedTarget.groups } : undefined;
     frontier.push({ id, carried: { network, dn: run.dn, notation: run.notation ?? null, material: run.material, insulated: run.insulated,
-      label: block.text, sizeKey } });
+      label: block.text, sizeKey, mappedBand } });
   }
   while (frontier.length > 0) {
     // Of each network carried to a run at once, the first; the run's DN: of its own network first.
@@ -985,10 +1041,32 @@ export function measureNetworks(input: {
       run.insulated = carried.insulated;
       run.label = carried.label;
       run.attached = "propagated";
+      if (carried.mappedBand) mappedBands.set(next, carried.mappedBand);
     }
   }
+  // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
+  // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
+  const measuredRuns = mappedBands.size === 0 ? result : result.flatMap((run, id) => {
+    const mappedBand = mappedBands.get(id);
+    const tint = runs[id];
+    if (!mappedBand || tint.network === null || tint.styles.length !== 1 || tint.width > RUN_GAP_PT) return [run];
+    const tintGroup = model.groupOf[tint.styles[0]];
+    const { source } = classes[tintGroup];
+    if ((source !== "document" && source !== "user") || !mappedBand.groups.includes(tintGroup)) return [run];
+    const outlines = neighbours[id].filter((other) => {
+      const outline = result[other];
+      return component[other] === mappedBand.component && outline.network === run.network && outline.width_pt > 0
+        && outline.dn === run.dn && outline.notation === run.notation && outline.material === run.material && outline.insulated === run.insulated;
+    }).map((other) => runs[other]);
+    const isMappedOutline = (style: number) => {
+      const group = model.groupOf[style];
+      return classes[group].sharedLabelStyle === true && mappedBand.groups.includes(group);
+    };
+    return trimEnclosedTint(tint, outlines, model.extraction.groups, tolerance, isMappedOutline)
+      .map((part) => part === tint ? run : { ...run, segment: runSegment(part), length_pt: part.b - part.a });
+  });
   const totals = new Map<string, MeasuredNetwork>();
-  for (const run of result) {
+  for (const run of measuredRuns) {
     if (run.network === null) continue;
     const key = JSON.stringify([run.network, run.material, run.dn, run.notation ?? null]);
     const total = totals.get(key) ?? { network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
@@ -1004,7 +1082,7 @@ export function measureNetworks(input: {
     insulated_m: input.denominator === null ? null : Math.round(pointsToMetres(total.insulated_pt, input.denominator) * 1000) / 1000,
   })).sort((left, right) => right.length_pt - left.length_pt);
   return {
-    rule_version: MEASURE_RULE_VERSION, runs: result, totals: measured,
+    rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
     excluded: { legend_boxes: [...input.legendBoxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,
       superposed: input.labels.filter((block) => block.superposed).length, incomplete },

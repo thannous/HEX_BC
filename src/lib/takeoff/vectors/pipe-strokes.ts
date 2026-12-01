@@ -17,7 +17,7 @@ export function runSegment(run: Run): Segment {
 }
 
 /** Project a shorter mark onto the axis. Keep the actual interval on BOTH runs, including for a reversed mark. */
-function overlap(axis: Run, mark: Run, segment: Segment, id: number): Overlap | null {
+function overlap(axis: Run, mark: Run, segment: Segment): Omit<Overlap, "id"> | null {
   const t0 = segment.x0 * axis.u.x + segment.y0 * axis.u.y;
   const t1 = segment.x1 * axis.u.x + segment.y1 * axis.u.y;
   const lo = Math.max(axis.a, Math.min(t0, t1)), hi = Math.min(axis.b, Math.max(t0, t1));
@@ -27,7 +27,7 @@ function overlap(axis: Run, mark: Run, segment: Segment, id: number): Overlap | 
   const delta = (segment.x1 - segment.x0) * axis.n.x + (segment.y1 - segment.y0) * axis.n.y;
   const n0 = d0 + f0 * delta, n1 = d0 + f1 * delta;
   const length = mark.b - mark.a;
-  return { id, onAxis: [lo, hi], onMark: [mark.a + Math.min(f0, f1) * length, mark.a + Math.max(f0, f1) * length],
+  return { onAxis: [lo, hi], onMark: [mark.a + Math.min(f0, f1) * length, mark.a + Math.max(f0, f1) * length],
     offset: (n0 + n1) / 2, deviation: Math.max(Math.abs(n0), Math.abs(n1)) };
 }
 
@@ -47,6 +47,60 @@ function along(run: Run, s: Segment): [number, number] {
 
 function across(run: Run, s: Segment): [number, number] {
   return [s.x0 * run.n.x + s.y0 * run.n.y - run.offset, s.x1 * run.n.x + s.y1 * run.n.y - run.offset];
+}
+
+/** Cut a mapped tint only where two printed rails of the same pen enclose it. */
+export function trimEnclosedTint(tint: Run, outlines: readonly Run[], styles: readonly VectorGroupKey[], tolerance: Tolerance,
+  isMappedOutline: (style: number) => boolean): Run[] {
+  const ink = styles[tint.styles[0]];
+  const theta = orientation(runSegment(tint));
+  const covered: Interval[] = [];
+  for (const outline of outlines) {
+    const axis = runSegment(outline);
+    if (orientationGap(theta, orientation(axis)) > tolerance.angle) continue;
+    const hit = overlap(tint, outline, axis);
+    if (!hit || hit.deviation > tolerance.gap) continue;
+    const rails = new Map<number, [Interval[], Interval[]]>();
+    for (const { style, segment } of outline.printed) {
+      const pen = styles[style];
+      if (pen.layer !== ink.layer || pen.color === ink.color || !isMappedOutline(style)) continue;
+      if (!isTintOrShade(ink.color, pen.color) && !isTintOrShade(pen.color, ink.color)) continue;
+      if (orientationGap(theta, orientation(segment)) > tolerance.angle) continue;
+      const [a, b] = along(tint, segment);
+      const lo = Math.max(hit.onAxis[0], Math.min(a, b)), hi = Math.min(hit.onAxis[1], Math.max(a, b));
+      if (hi <= lo) continue;
+      const [n0, n1] = across(tint, segment);
+      const start = n0 + (n1 - n0) * (lo - a) / (b - a);
+      const end = n0 + (n1 - n0) * (hi - a) / (b - a);
+      if (Math.max(Math.abs(start), Math.abs(end)) > tolerance.band / 2 || start * end <= 0) continue;
+      const sides = rails.get(style) ?? [[], []];
+      sides[start < 0 ? 0 : 1].push([lo, hi]);
+      rails.set(style, sides);
+    }
+    for (const [negative, positive] of rails.values()) {
+      const left = union(negative), right = union(positive);
+      let leftIndex = 0, rightIndex = 0;
+      while (leftIndex < left.length && rightIndex < right.length) {
+        const [leftStart, leftEnd] = left[leftIndex], [rightStart, rightEnd] = right[rightIndex];
+        const lo = Math.max(leftStart, rightStart), hi = Math.min(leftEnd, rightEnd);
+        if (hi > lo) covered.push([lo, hi]);
+        if (leftEnd <= rightEnd) leftIndex += 1;
+        else rightIndex += 1;
+      }
+    }
+  }
+  if (covered.length === 0) return [tint];
+  const kept: Run[] = [];
+  const keep = (a: number, b: number) => {
+    if (b - a > 1e-6) kept.push({ ...tint, a, b, breaks: tint.breaks.filter((point) => point > a && point < b) });
+  };
+  let cursor = tint.a;
+  for (const [lo, hi] of union(covered)) {
+    keep(cursor, lo);
+    cursor = hi;
+  }
+  keep(cursor, tint.b);
+  return kept;
 }
 
 /** Source geometry is clipped to its own section of the pipe before a surviving fitting is drawn again. */
@@ -148,7 +202,7 @@ export function removeRepeatedPipeStrokes(runs: readonly Run[], styles: readonly
       if (axis.network === null || axis.b - axis.a < 2 * (mark.b - mark.a)) continue;
       if (axis.network !== mark.network && PARENT_NETWORK[axis.network] !== mark.network && PARENT_NETWORK[mark.network] !== axis.network) continue;
       if (orientationGap(directions[id], directions[other]) > tolerance.angle) continue;
-      const hit = overlap(axis, mark, segment, id);
+      const hit = overlap(axis, mark, segment);
       if (!hit || hit.deviation > tolerance.band / 2) continue;
       if (mark.styles.length > 1) {
         if (axis.network === mark.network && axis.width > 0 && hit.deviation <= tolerance.gap && !independentlyLabelled(id, other)) {
@@ -168,7 +222,7 @@ export function removeRepeatedPipeStrokes(runs: readonly Run[], styles: readonly
       if (!axis.styles.some(s => relatedInk(style, s) && (axis.network !== mark.network || styles[s].layer === ink.layer))) continue;
       const groups = marksByAxis.get(other) ?? new Map<number, Overlap[]>();
       const group = groups.get(style) ?? [];
-      group.push(hit);
+      group.push({ id, ...hit });
       groups.set(style, group);
       marksByAxis.set(other, groups);
     }
