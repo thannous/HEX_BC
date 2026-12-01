@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { suggestAssistantCctpTreatment } from "@/lib/assistant/cctp-suggestion-server";
 import { estimateLineDetail } from "@/lib/assistant/estimate-reading";
 import { loadEstimateReading, resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
@@ -54,6 +55,15 @@ export async function readEstimateSendBlockersFromPage(owner: AssistantWorkflowO
 export async function readAssistantCctpFromPage(owner: AssistantWorkflowOwner, versionId: string, input: unknown) {
   return workflowAction(owner, (member) =>
     readAssistantCctpReview(member, z.uuid().parse(versionId), assistantCctpReviewTool.input.parse(input)));
+}
+
+/**
+ * The suggested treatment of the requirement a CCTP card shows: one request when the card shows it. The server reads
+ * the requirement again; nothing is written.
+ */
+export async function suggestAssistantCctpFromPage(owner: AssistantWorkflowOwner, versionId: string, requirementId: string) {
+  return workflowAction(owner, (member) =>
+    suggestAssistantCctpTreatment(member, z.uuid().parse(versionId), z.uuid().parse(requirementId)));
 }
 
 export async function prepareAssistantMaterialFromPage(owner: AssistantWorkflowOwner, projectId: string, input: unknown) {

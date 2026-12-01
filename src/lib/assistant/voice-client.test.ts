@@ -207,7 +207,7 @@ it("accepts a trusted workflow once even when the display stream repeats it", as
   const showWorkflow = vi.fn(() => false);
   const fixture = await connection(undefined, { showWorkflow });
   const workflow = {
-    kind: "cctp", versionId: crypto.randomUUID(), openFirst: true, report: { items: [], nextAfterId: null },
+    kind: "cctp", versionId: crypto.randomUUID(), openFirst: true, report: { items: [], nextAfterId: null, canDecide: true },
   };
   const event = { type: "workflow", id: crypto.randomUUID(), workflow };
   fixture.server({ ...event, workflow: { ...workflow, versionId: "invalid" } });

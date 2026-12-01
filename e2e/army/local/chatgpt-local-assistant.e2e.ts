@@ -8,6 +8,7 @@ import { afterAll, beforeAll, test } from "@e2e-dev/web";
 import { expect, secrets } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import type { CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
 
 
 import {
@@ -56,6 +57,71 @@ beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activit
 beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
 
 afterAll(() => server.stop(fixtureStore));
+
+type Envelope<T> = { ok: boolean; data: T };
+type LocalClient = Awaited<ReturnType<typeof localChatGptClient>>["client"];
+
+/**
+ * A classified fictional CCTP of two pages for the owned affaire, kept as the estimate's verified reference copy, and
+ * a writer of its requirements, each cited on page 2. A requirement is created « Non arbitré ».
+ */
+async function provisionCctpReference(browser: Parameters<typeof apiRequest>[0], client: LocalClient, userId: string,
+  projectId: string, versionId: string, prefix: string) {
+  const project = await client.from("estimate_projects").select("tenant_id")
+    .eq("id", projectId).eq("name", prefix).eq("user_id", userId).single();
+  expect(project.error).toBeNull();
+  const tenantId = project.data!.tenant_id;
+  const fileName = "CCTP-assistant.pdf";
+  const uploadId = randomUUID(), documentId = randomUUID();
+  const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName });
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("ARMY - CCTP fictif");
+  pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
+  const bytes = await pdf.save();
+  const scope = { project_id: projectId, tenant_id: tenantId, created_by: userId };
+  const upload = await client.from("affaire_intake_uploads").insert({
+    ...scope, id: uploadId, status: "ready", completed_at: new Date().toISOString(),
+  });
+  expect(upload.error).toBeNull();
+  const document = await client.from("affaire_intake_documents").insert({
+    ...scope, id: documentId, upload_id: uploadId, storage_path: storagePath, file_name: fileName,
+    mime_type: "application/pdf", size_bytes: bytes.length, upload_status: "uploaded",
+    classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
+    classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+  });
+  expect(document.error).toBeNull();
+  const stored = await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" });
+  expect(stored.error).toBeNull();
+
+  const sourcePath = `/api/estimates/${versionId}/source-review`;
+  const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
+    documentId, expectedRevision: 0, preparationKey: randomUUID(),
+  });
+  expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
+  const copy = prepared.body.data.copy;
+  const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
+    copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
+    reason: "Copie du CCTP fictif de recette.",
+  });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+
+  const requirement = async (prescription: string, options: { id?: string; line?: string; wholeProject?: boolean } = {}) => {
+    const requirementId = options.id ?? randomUUID();
+    const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
+      operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
+      payload: {
+        prescription, expectedService: prescription,
+        scope: { mode: options.wholeProject ? "whole_project" : "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
+        completeness: "partial", completenessReason: null,
+        citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
+        links: options.line ? [{ id: randomUUID(), kind: "line", itemId: options.line, justification: "Repris dans la ligne du devis." }] : [],
+      },
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    return requirementId;
+  };
+  return { copy, fileName, requirement };
+}
 
 // The AI reading of a material request's photo: the office asks, the photo it sees (turned or not) reaches the member's
 // plan as stored, and what the model read becomes draft lines through the routes of the lines, added or, on the
@@ -746,7 +812,6 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const run = (window as Window & { __assistantWorkflowTool?: (name: string, input: object) => Promise<object> }).__assistantWorkflowTool;
     return JSON.stringify(await run?.(args.name, args.input) ?? null);
   }, JSON.stringify({ name, input })));
-  type Envelope<T> = { ok: boolean; data: T };
   const prefix = `ARMY-assistant-parcours-${Date.now()}`;
   const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
@@ -757,61 +822,10 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const second = await createLineViaApi(browser, versionId, "Repère ARMY", { description: "u", quantity: 2, unit_price_ht_cents: 2000 });
 
   // Give the owned affaire a classified fictional CCTP. The assistant journey starts once the dossier exists.
-  const project = await client.from("estimate_projects").select("tenant_id")
-    .eq("id", projectId).eq("name", prefix).eq("user_id", userId).single();
-  expect(project.error).toBeNull();
-  const tenantId = project.data!.tenant_id;
-  const fileName = "CCTP-assistant.pdf";
-  const uploadId = randomUUID(), documentId = randomUUID();
-  const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName });
-  const pdf = await PDFDocument.create();
-  pdf.addPage().drawText("ARMY - CCTP fictif");
-  pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
-  const bytes = await pdf.save();
-  const scope = { project_id: projectId, tenant_id: tenantId, created_by: userId };
-  const upload = await client.from("affaire_intake_uploads").insert({
-    ...scope, id: uploadId, status: "ready", completed_at: new Date().toISOString(),
-  });
-  expect(upload.error).toBeNull();
-  const document = await client.from("affaire_intake_documents").insert({
-    ...scope, id: documentId, upload_id: uploadId, storage_path: storagePath, file_name: fileName,
-    mime_type: "application/pdf", size_bytes: bytes.length, upload_status: "uploaded",
-    classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
-    classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
-  });
-  expect(document.error).toBeNull();
-  const stored = await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" });
-  expect(stored.error).toBeNull();
-
-  const sourcePath = `/api/estimates/${versionId}/source-review`;
-  const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
-    documentId, expectedRevision: 0, preparationKey: randomUUID(),
-  });
-  expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
-  const copy = prepared.body.data.copy;
-  const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
-    copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
-    reason: "Copie du CCTP fictif de recette.",
-  });
-  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
-
-  const coverage = async (prescription: string, linked: boolean) => {
-    const requirementId = randomUUID();
-    const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
-      operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
-      payload: {
-        prescription, expectedService: prescription,
-        scope: { mode: "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
-        completeness: "partial", completenessReason: null,
-        citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
-        links: linked ? [{ id: randomUUID(), kind: "line", itemId: first.id, justification: "Repris dans la ligne du devis." }] : [],
-      },
-    });
-    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
-    return requirementId;
-  };
-  const unlinked = await coverage("Calfeutrement ARMY", false);
-  await coverage("Support déjà lié ARMY", true);
+  const { copy, requirement } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
+  const unlinked = await requirement("Calfeutrement ARMY");
+  // Linked to a line but never arbitrated: still to arbitrate (TI-743).
+  const linkedOnly = await requirement("Support déjà lié ARMY", { line: first.id });
 
   await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
   const lineTool = () => call("lire_ligne_selectionnee");
@@ -834,13 +848,15 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.porte_sur).toBe("devis entier");
   const beforeReview = await readEstimate(browser, versionId);
   const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
-  expect(report).toMatchObject({
-    items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: { copyId: copy.copyId, page: 2 } }],
-    nextAfterId: null, aperçu_affiché: true,
+  const cited = { copyId: copy.copyId, page: 2, excerpt: "Calfeutrer les réservations.", fileName: "CCTP-assistant.pdf" };
+  expect(report).toEqual({
+    items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: cited },
+      { id: linkedOnly, prescription: "Support déjà lié ARMY", citation: cited }].sort((a, b) => a.id < b.id ? -1 : 1),
+    nextAfterId: null, canDecide: true, aperçu_affiché: true,
   });
   const sheet = screen.getByRole("dialog", "Revue du CCTP", { exact: true });
   await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-  await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
+  await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toBeVisible();
   const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf · page PDF 2"]');
   await expect(pdfFrame).toHaveAttribute("src", /^blob:.*#page=2$/, DEV_SERVER_WORK);
   const unchanged = await readEstimate(browser, versionId);
@@ -919,10 +935,10 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await write(lineQuestion);
     await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);
 
-    await write("ASSIST07-CCTP Que reste-t-il à couvrir du CCTP ?");
+    await write("ASSIST07-CCTP Que reste-t-il à arbitrer dans le CCTP ?");
     await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
-    await expect(conversation).toContainText("1 exigence sans lien : Calfeutrement ARMY.", DEV_SERVER_WORK);
+    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toBeVisible();
+    await expect(conversation).toContainText("2 exigences à arbitrer : ", DEV_SERVER_WORK);
     const writtenReview = await app.screenshot("assistant-written-cctp-review");
     await sheet.getByRole("button", "Fermer", { exact: true }).click();
 
@@ -967,5 +983,116 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
 
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
+  });
+});
+
+// TI-743: from the estimate's chatbox, the chip counts the CCTP requirements still to arbitrate and draws them as a
+// card with the suggestion of the fictional Decisions provider. Its button opens the coverage review on that
+// requirement with the treatment and line preselected; the member links, verifies, prepares and confirms there with
+// the review's own controls. Back on the estimate, one requirement is left. No amount of the estimate changes.
+if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP treatment and the review arbitrates it with the existing gestures", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  const prefix = `ARMY-assistant-cctp-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client, userId } = await localClient();
+  const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Arbitrage CCTP" }, army);
+  const calorifuge = await createLineViaApi(browser, versionId, "Calorifuge ECS DN 50 ARMY", { description: "m", quantity: 40, unit_price_ht_cents: 3250 });
+  await createLineViaApi(browser, versionId, "Tube cuivre ARMY", { description: "m", quantity: 25, unit_price_ht_cents: 1875 });
+  const { requirement } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
+  // The card goes through the requirements in the order of their identity: the calorifuge first.
+  const [firstId, secondId] = [randomUUID(), randomUUID()].sort();
+  await requirement("Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", { id: firstId, wholeProject: true });
+  await requirement("Repérage des réseaux ARMY.", { id: secondId });
+  const before = await readEstimate(browser, versionId);
+
+  const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+  const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+  const openChatbox = async () => {
+    await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    await assistant.getByRole("tab", "Ce devis", { exact: true }).click(DEV_SERVER_WORK);
+  };
+  await openChatbox();
+  await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const card = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
+  await expect(card.getByText("« Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3. »", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(card.getByRole("button", "CCTP-assistant.pdf, p. 2", { exact: true })).toBeVisible();
+  const meter = card.getByRole("status", { name: "Traitement suggéré" });
+  // French percentages carry a no-break space.
+  await expect(meter.getByText(/^Chiffré · ligne « Calorifuge ECS DN 50 ARMY »/)).toBeVisible(DEV_SERVER_WORK);
+  await expect(meter.getByText(/^86\s%$/)).toBeVisible();
+  const cardShot = await app.screenshot("assistant-cctp-card");
+
+  // One Decisions call for the requirement shown: its prescription, its excerpt and the line titles, no price.
+  const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+    .filter((entry) => entry.task === "cctp-arbitrage");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].questionNames).toEqual(["traitement", "ligne"]);
+  const evidence = sent[0].evidence as { exigence: unknown; lignes: { designation: string }[] };
+  expect(evidence.exigence).toEqual({ prescription: "Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", extrait: "Calfeutrer les réservations." });
+  expect(evidence.lignes.map(({ designation }) => designation).sort()).toEqual(["Calorifuge ECS DN 50 ARMY", "Tube cuivre ARMY"]);
+  const keys = JSON.stringify(evidence).match(/"[^"]+":/g) ?? [];
+  expect(keys.filter((key) => /prix|price|montant|amount|total|quantit|heure|hour/i.test(key))).toEqual([]);
+  expect(JSON.stringify(evidence)).not.toMatch(/3250|1875|32,50|18,75/);
+
+  // « Autre traitement » opens the review without a preselection; there, the chip draws the page's own card, whose
+  // « Arbitrer dans la revue » preselects on the page already mounted.
+  await card.getByRole("link", "Autre traitement", { exact: true }).click();
+  await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
+    .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}`);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("unresolved", DEV_SERVER_WORK);
+  await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const reviewCard = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
+  await expect(reviewCard.getByRole("status", { name: "Traitement suggéré" }).getByText(/^Chiffré · ligne/)).toBeVisible(DEV_SERVER_WORK);
+  await reviewCard.getByRole("link", "Arbitrer dans la revue", { exact: true }).click();
+  await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
+    .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}&treatment=priced&targetKind=line&targetId=${calorifuge.id}`);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
+  const proposal = screen.getByRole("region", "Cible proposée", { exact: true });
+  await expect(proposal.getByText("Calorifuge ECS DN 50 ARMY", { exact: true })).toBeVisible();
+  const sourcePath = `/api/estimates/${versionId}/source-review/requirements`;
+  const selected = async () => {
+    const read = await apiRequest<Envelope<CoverageWorkspace>>(browser, "GET", `${sourcePath}?requirementId=${firstId}`);
+    expect(read.status).toBe(200);
+    return read.body.data.selectedRequirement!;
+  };
+  expect((await selected()).links).toEqual([]);
+
+  // The review's own gestures: the link and its justification, the completeness, the citation, the preview, the confirmation.
+  await screen.getByLabel("Justification du lien", { exact: true }).fill("La ligne de calorifuge porte l’épaisseur demandée.");
+  await proposal.getByRole("button", "Lier cette cible", { exact: true }).click();
+  await screen.getByLabel("Prestation entièrement traitée", { exact: true }).check();
+  await screen.getByLabel("Motif de complétude", { exact: true }).fill("Le calorifuge des réseaux ECS est entièrement chiffré.");
+  await screen.getByRole("button", "Enregistrer les modifications", { exact: true }).click();
+  await expect.poll(async () => (await selected()).links.map((link) => link.kind === "line" ? link.itemId : null), DEV_SERVER_WORK).toEqual([calorifuge.id]);
+  const [citation] = (await selected()).citations;
+  await screen.getByTestId(`coverage-citation-${citation.id}`).getByRole("button", "Consulter le passage", { exact: true }).click(DEV_SERVER_WORK);
+  const consultation = screen.getByRole("region", "Consultation du passage cité", { exact: true });
+  await consultation.getByLabel("J’ai vérifié ce passage dans cette copie", { exact: true }).check(DEV_SERVER_WORK);
+  await consultation.getByRole("button", "Vérifier la citation", { exact: true }).click();
+  await expect.poll(async () => Boolean((await selected()).citations[0].verification), DEV_SERVER_WORK).toBe(true);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
+  await screen.getByRole("button", "Préparer la décision", { exact: true }).click(DEV_SERVER_WORK);
+  await screen.getByLabel("Motif de décision", { exact: true }).fill("Chiffré par la ligne de calorifuge du devis.");
+  await screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check(DEV_SERVER_WORK);
+  await screen.getByRole("button", "Confirmer le traitement", { exact: true }).click();
+  await expect.poll(async () => (await selected()).treatment, DEV_SERVER_WORK).toBe("priced");
+
+  // Back on the estimate, the list is read again: one requirement is left, and the card shows it.
+  await openChatbox();
+  await assistant.getByRole("button", "1 exigence CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const next = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 1" });
+  await expect(next.getByText("« Repérage des réseaux ARMY. »", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(next.getByText("Aucune autre exigence à arbitrer.", { exact: true })).toBeVisible();
+  const after = await readEstimate(browser, versionId);
+  expect(after.version.total_ht_cents).toBe(before.version.total_ht_cents);
+  expect(after.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]))
+    .toEqual(before.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
+  await recordEvidence(army, "assistant-cctp-arbitration", {
+    projectId, versionId, requirements: [firstId, secondId], decided: await selected(), decisionsCalls: sent.length,
+    provider: "fixture", liveModel: false, screenshot: cardShot,
   });
 });

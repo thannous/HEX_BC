@@ -15,17 +15,23 @@ const citationSchema = z.strictObject({
   copyId: z.uuid(),
   page: z.number().int().min(1).max(200),
   excerpt: z.string().max(500),
+  /** The kept copy's file name, as the coverage review shows it. */
+  fileName: z.string().max(180).nullable(),
 });
+/** One page of the open estimate's CCTP requirements still to arbitrate (current treatment « Non arbitré »). */
 export const assistantCctpReportSchema = z.strictObject({
   items: z.array(z.strictObject({
     id: z.uuid(), prescription: z.string().max(600), citation: citationSchema.nullable(),
   })).max(10),
   nextAfterId: z.uuid().nullable(),
+  /** The coverage review's write rule for this member: the screen offers arbitration only with it. */
+  canDecide: z.boolean(),
 });
+export type AssistantCctpReport = z.infer<typeof assistantCctpReportSchema>;
 
 export const assistantCctpReviewTool = {
   name: "revoir_exigences_cctp",
-  description: "Liste les exigences du CCTP sans lien avec une ligne ou un composant du devis ouvert. Ouvre la première citation consultable si l’utilisateur le demande.",
+  description: "Liste les exigences du CCTP encore à arbitrer (traitement « Non arbitré ») pour le devis ouvert. Ouvre la première citation consultable si l’utilisateur le demande.",
   input: z.strictObject({
     ouvrirPremiere: z.boolean().optional().describe("Vrai seulement si l’utilisateur demande d’ouvrir une citation."),
     apres: z.uuid().optional().describe("Curseur nextAfterId d’une lecture précédente, pour les exigences suivantes."),
@@ -59,6 +65,8 @@ const cctpWorkflowSchema = z.strictObject({
   versionId: z.uuid(),
   report: assistantCctpReportSchema,
   openFirst: z.boolean(),
+  /** A requirement of the report whose citation opens first (a card's link), instead of the first one. */
+  focus: z.uuid().optional(),
 });
 const materialWorkflowSchema = z.strictObject({
   kind: z.literal("material"),
