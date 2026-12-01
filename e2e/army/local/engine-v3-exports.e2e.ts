@@ -126,9 +126,9 @@ const ROUND_TRIP = [
   { ref: "N3", status: "for_memory", unit: "u", quantity: 1, prFo: 9900, hPerUnit: 1, pu: null, gross: 0 },
 ] as const;
 const ROUND_TRIP_TOTALS = [18137, 3627, 21764];
-// Réimport dans un devis aux coefficients neutres (vente 1, K 1, rôle choisi 40 €/h) : PR FO × Q + h/u × Q × 40 € par ligne chiffrée,
-// soit 20,00 + 15,00 + (30,00 + 2 h × 40,00) = 145,00 € ; TVA 20 % 29,00 ; TTC 174,00.
-const IMPORTED_TOTALS = [14500, 2900, 17400];
+// Le réimport applique les coefficients de l’entreprise (FO 1,30 et MO 1,20)
+// et le K FO de 1,02 sans famille. HT 26,52 + 19,89 + 135,78 = 182,19 €.
+const IMPORTED_TOTALS = [18219, 3644, 21863];
 // Taux du rôle « Tuyauteur » de prepareV3Draft (engine-v3-editor-support.ts).
 const TUYAUTEUR_RATE_CENTS = 4000;
 // Colonnes de saisie et de contrôle du DPGF v3 et leur cible attendue dans la correspondance proposée (V3X-07).
@@ -384,7 +384,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
         };
         // Après réimport, seules les lignes chiffrées portent un montant, calculé à partir des prix et des heures importés :
         // PR FO en prix de fourniture, h/u × Q en heures de ligne au rôle choisi, majoration 100 % (V3X-07, §13.9). Leur PU
-        // de vente v3 (« PU vente HT », contrôle) diffère du PU recalculé, sans coefficient de vente : trois écarts
+        // de vente v3 (« PU vente HT », contrôle) diffère du PU recalculé avec le K FO actuel : trois écarts
         // signalés. Chaque ligne non chiffrée est refusée par l'import, son prix portant le libellé de son statut (§13.8).
         const expected = {
           exported: {
@@ -397,7 +397,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
           imported: { engine: 3, totals: IMPORTED_TOTALS, lines: ROUND_TRIP.filter((line) => line.status === "priced").map((line) => ({
             title: title(line.ref), unit: line.unit, quantity: line.quantity, unit_price_ht_cents: line.prFo,
             h_mo: line.hPerUnit * line.quantity, labor_role_id: line.hPerUnit > 0 ? draft.tuyauteurId : null,
-            line_total_ht_cents: line.quantity * (line.prFo + line.hPerUnit * TUYAUTEUR_RATE_CENTS) })) },
+            line_total_ht_cents: line.quantity * Math.round(line.prFo * 1.02 * 1.30 + line.hPerUnit * TUYAUTEUR_RATE_CENTS * 1.20) })) },
         };
         await record("round-trip", { ...ids, expected, actual, importedItems: imported.items });
         expect(actual).toEqual(expected);

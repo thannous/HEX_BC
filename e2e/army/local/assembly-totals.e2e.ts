@@ -5,7 +5,8 @@ import { numericField, persistNumeric, retainNumeric, type NumericContext, type 
 
 // Current contract: docs/metier/regles-de-calcul.md and EstimateSettingsPanel.
 // The added 12.50 EUR supply uses the automatic K FO of 1.02. The gross grows
-// from 20 to 32.75 EUR and the fixed 2 EUR discount stays 2 EUR.
+// from 20 to 32.75 EUR and the fixed 2 EUR discount stays 2 EUR. The grid
+// shows the gross price per line and the footer shows the net total.
 if (process.env.E2E_GENERATED_COMPONENTS_SELECTION !== "assembly-totals") throw new Error("Explicit assembly-totals selection required.");
 const options = { session: "army", trace: "off" as const, tags: ["source-coverage", "generated-components", "assembly-totals"], timeout: 420000 };
 const sourceOracle: NumericOracle = { retainedIndices: [0], components: [{ index: 0, costType: "material", quantity: 1, unit: "u", unitCostHtCents: 1250,
@@ -16,9 +17,9 @@ const lineTotals = (row: ArmyItem) => [row.line_total_ht_cents, row.line_tax_cen
 
 for (const specification of [
   { caseId: "AT01", fixture: "GC01", title: "AT01 assembly insertion persists nonempty fixed footer before any save", discountAmountCents: 0,
-    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], oldRow: /20[,.]00\s*€/, added: [1275, 255, 1530], totals: [3275, 655, 3930], footer: /32[,.]75\s*€/ },
+    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], added: [1275, 255, 1530], totals: [3275, 655, 3930], footer: /32[,.]75\s*€/ },
   { caseId: "AT02", fixture: "GC02", title: "AT02 assembly insertion preserves the fixed euro discount and reallocates exact lines before any save", discountAmountCents: 200,
-    old: [1800, 360, 2160], existingAfter: [1878, 376, 2254], oldRow: /18[,.]78\s*€/,
+    old: [1800, 360, 2160], existingAfter: [1878, 376, 2254],
     added: [1197, 239, 1436], totals: [3075, 615, 3690], footer: /30[,.]75\s*€/ },
 ]) armyTest(specification.title, options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
@@ -152,7 +153,7 @@ for (const specification of [
       await observe("discount-synchronized", { fixedAmountInput: await discount.inputValue(), expectedAmountCents: specification.discountAmountCents });
       await ui.screen.getByTestId("estimate-editor-drawer-close-button").click();
     }
-    const oldUi = ui.browser.locator(`[data-estimate-item-id="${old[0].id}"] [data-estimate-column="total_price"]`); await expect(oldUi).toHaveText(specification.oldRow);
+    const oldUi = ui.browser.locator(`[data-estimate-item-id="${old[0].id}"] [data-estimate-column="total_price"]`); await expect(oldUi).toHaveText(/20[,.]00\s*€/);
     const immediateStatus = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
     await expect(immediateStatus).toHaveText(/^(À jour|Sauvegardé)$/);
     await observe("ui", { footerText: await footer.textContent(), oldRowText: await oldUi.textContent(), statusText: await immediateStatus.textContent(), requests: [...requests] });
@@ -166,7 +167,7 @@ for (const specification of [
     }
     expect(reload.items).toEqual(immediate.items); expect(reloadedOrdinary.items).toEqual(ordinary.items); expect(requests).toEqual(["POST"]);
     await expect(footer).toHaveText(specification.footer);
-    await expect(oldUi).toHaveText(specification.oldRow);
+    await expect(oldUi).toHaveText(/20[,.]00\s*€/);
     let reloadedDiscount: string | null = null;
     if (specification.discountAmountCents) {
       await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();

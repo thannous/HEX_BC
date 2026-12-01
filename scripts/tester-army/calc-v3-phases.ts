@@ -141,7 +141,7 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
       /ARMY-OFFER-/u,
       /Désignation\s+Qté\s+Unité\s+PU\s+HT\s+Total\s+HT/u,
       /\s1\s+u\s+20,00\s*€\s+20,00\s*€/u,
-      /Total\s+HT\s+20,00\s*€\s+TVA\s+4,00\s*€\s+Total\s+TTC\s+24,00\s*€/u,
+      /Total\s+HT\s+net\s+20,00\s*€\s+TVA\s+20\s*%\s+sur\s+20,00\s*€\s+4,00\s*€\s+Total\s+TTC\s+24,00\s*€/u,
     ],
     maxDuration: 3_600_000,
   },

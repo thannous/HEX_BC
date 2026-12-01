@@ -807,7 +807,7 @@ armyTest("IO08 an AI structure preview applies to a v3: a section renamed, secti
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     const { projectId, roleId } = await prepareV3Owner(ui, army, "p14");
-    const versionId = await blankV3(ui, army, projectId, "p14");
+    const versionId = await blankV3(ui, army, projectId, "p14", 3);
     const sectionId = await seedV3Section(browser, army, versionId, roleId);
     const before = await readEstimate(browser, versionId);
     const subSectionId = before.items.find((item) => item.item_type === "section" && item.parent_id === sectionId)!.id;
@@ -1124,7 +1124,7 @@ armyTest("IO11 a v3 section is duplicated in place and to another v3 with the sa
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     const { projectId, anchorId, roleId } = await prepareV3Owner(ui, army, "duplication");
-    const versionId = await blankV3(ui, army, projectId, "duplication");
+    const versionId = await blankV3(ui, army, projectId, "duplication", 2);
     const sectionId = await seedV3Section(browser, army, versionId, roleId);
     const documentId = randomUUID();
     await seedV3LineProvenance(versionId, `${army.runPrefix} tube`, documentId);
@@ -1156,7 +1156,7 @@ armyTest("IO11 a v3 section is duplicated in place and to another v3 with the sa
     const copyId = afterInPlace.items.find((item) => item.title === copyTitle)!.id;
     await recordEvidence(army, "io-duplicate-in-place", { versionId, copyId, items: afterInPlace.items.length });
 
-    const otherId = await blankV3(ui, army, projectId, "duplication-b");
+    const otherId = await blankV3(ui, army, projectId, "duplication-b", 2);
     await retakeLease(browser, otherId);
     const toOther = await apiRequest<Envelope<Duplicated>>(browser, "POST",
       `/api/estimates/${versionId}/sections/${sectionId}/duplicate`, { target_version_id: otherId }, await leaseSession(browser, otherId));
@@ -1224,7 +1224,7 @@ armyTest("IO12 line ↔ section conversion on a v3 runs as one batch in place wi
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
     const { projectId, roleId } = await prepareV3Owner(ui, army, "conversion");
-    const versionId = await blankV3(ui, army, projectId, "conversion");
+    const versionId = await blankV3(ui, army, projectId, "conversion", 2);
     const sectionId = await seedV3Section(browser, army, versionId, roleId);
     let state = await readEstimate(browser, versionId);
     const empty = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${versionId}/items`,

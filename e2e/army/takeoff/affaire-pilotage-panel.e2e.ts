@@ -2,6 +2,7 @@ import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstim
 import type { Locator } from "e2e";
 import { randomUUID } from "node:crypto";
 import { waitForHydration } from "../critical/hydration-support";
+import { createLineViaApi } from "../critical/fixtures";
 import { localTakeoffWorkerClient, seedOwnedSupplyType } from "./fixtures";
 
 
@@ -750,19 +751,14 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
   test("regroupe PDF, email et BDC dans une seule zone de sortie affaire", async ({ ui: page }) => {
     const projectName = buildEstimateName("US52-SORTIE");
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
+    const { versionId, projectId } = await createEstimateViaApi(page, {
       projectName,
       title: "US-5.2 Sortie finish line",
     });
-    const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
-      unitPriceHtCents: 2_500,
-      puHtCents: 2_500,
+    await createLineViaApi(page.browser, versionId, `${page.army.runPrefix} fournitures`, {
+      supply_type_id: supplyTypeId, unit_code: "u", unit_price_ht_cents: 2_500,
     });
     await ensureEstimatePdfReady(page, versionId);
 

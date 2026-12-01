@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import ExcelJS from "exceljs";
 import { expect } from "e2e";
+import { MEASUREMENT_UNITS, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 import {
   apiRequest,
@@ -24,7 +25,8 @@ type Ui = Parameters<typeof createEstimateViaWizard>[0];
 type LineOracle = { title: string; quantity: number; price: number; ht: number; tax: number; ttc: number };
 
 // Failure modes and independent centime oracles precede this suite in the runbook.
-// In particular, aggregate TVA rounding would incorrectly produce 4 001 cents.
+// The two 2-cent lines together add one cent of VAT at the document rate.
+// The tied remainder belongs to the lower persisted UUID, including on a copy.
 function oracle(army: ArmyState, mainQuantity: 2 | 3 = 2): LineOracle[] {
   return [
     { title: `${army.runPrefix} Principale`, quantity: mainQuantity, price: 10000, ht: mainQuantity === 2 ? 20000 : 30000, tax: mainQuantity === 2 ? 4000 : 6000, ttc: mainQuantity === 2 ? 24000 : 36000 },
@@ -34,14 +36,17 @@ function oracle(army: ArmyState, mainQuantity: 2 | 3 = 2): LineOracle[] {
 }
 
 function hasSavedInputs(snapshot: ArmyEstimate, expected: LineOracle[]) {
+  const remainderLine = snapshot.items
+    .filter((item) => expected.some((line) => line.price === 2 && line.title === item.title))
+    .sort((left, right) => left.id.localeCompare(right.id))[0]?.id;
   return expected.every((line) => snapshot.items.some((item) =>
     item.item_type === "line" && item.title === line.title &&
     item.quantity === line.quantity && item.unit_price_ht_cents === line.price &&
-    item.line_total_ht_cents === line.ht && item.line_tax_cents === line.tax &&
-    item.line_total_ttc_cents === line.ttc
+    item.line_total_ht_cents === line.ht && item.line_tax_cents === line.tax + Number(item.id === remainderLine) &&
+    item.line_total_ttc_cents === line.ttc + Number(item.id === remainderLine)
   )) && snapshot.version.total_ht_cents === expected.reduce((sum, line) => sum + line.ht, 0) &&
-    snapshot.version.total_tax_cents === expected.reduce((sum, line) => sum + line.tax, 0) &&
-    snapshot.version.total_ttc_cents === expected.reduce((sum, line) => sum + line.ttc, 0);
+    snapshot.version.total_tax_cents === expected.reduce((sum, line) => sum + line.tax, 1) &&
+    snapshot.version.total_ttc_cents === expected.reduce((sum, line) => sum + line.ttc, 1);
 }
 
 function settings(snapshot: ArmyEstimate) {
@@ -106,15 +111,16 @@ function evidence(snapshot: ArmyEstimate) {
 
 function assertFinancialSnapshot(snapshot: ArmyEstimate, expected: LineOracle[], copied = false) {
   expect(settings(snapshot)).toEqual({
-    calc_engine_version: 1, currency: "EUR", margin_mode: "fixed", margin_multiplier: 1,
+    calc_engine_version: 3, currency: "EUR", margin_mode: "fixed", margin_multiplier: 1,
     discount_bp: 0, discount_mode: "simple", global_coefficient: 1, tax_rate_bp: 2000,
     rounding_mode: "none", contractor_role: "principal",
   });
   expect(snapshot.version.status).toBe("draft");
   expect(snapshot.version.seal_hash).toBeNull();
   expect(snapshot.version.total_ht_cents).toBe(copied ? 30004 : 20004);
-  expect(snapshot.version.total_tax_cents).toBe(copied ? 6000 : 4000);
-  expect(snapshot.version.total_ttc_cents).toBe(copied ? 36004 : 24004);
+  expect(snapshot.version.total_tax_cents).toBe(copied ? 6001 : 4001);
+  expect(snapshot.version.total_ttc_cents).toBe(copied ? 36005 : 24005);
+  expect(hasSavedInputs(snapshot, expected)).toBe(true);
   const lines = snapshot.items.filter((item) => item.item_type === "line");
   expect(lines).toHaveLength(3);
   for (const line of expected) {
@@ -123,10 +129,6 @@ function assertFinancialSnapshot(snapshot: ArmyEstimate, expected: LineOracle[],
     const item = matches[0];
     expect(item.parent_id).not.toBeNull();
     expect(snapshot.items.some((parent) => parent.id === item.parent_id && parent.item_type === "section")).toBe(true);
-    expect({
-      quantity: item.quantity, price: item.unit_price_ht_cents,
-      ht: item.line_total_ht_cents, tax: item.line_tax_cents, ttc: item.line_total_ttc_cents,
-    }).toEqual({ quantity: line.quantity, price: line.price, ht: line.ht, tax: line.tax, ttc: line.ttc });
     expect(item.line_nature).toBe("supply_only");
     expect(item.k_fo).toBe(1);
     expect(item.h_mo).toBe(0);
@@ -213,7 +215,8 @@ async function findCatalogueArticleWithUnit(browser: Ui["browser"], versionId: s
     const candidate = response.body.data.suggestions.find((suggestion) => {
       const unit = suggestion.unit?.trim() ?? "";
       const designation = suggestion.product_designation.trim();
-      return unit.length > 0 && designation.length >= 2 && unit !== designation;
+      const { unitCode } = normalizeMeasurementUnit(unit);
+      return unitCode && designation.length >= 2 && unit !== designation;
     });
     if (candidate) return candidate;
   }
@@ -353,20 +356,21 @@ armyTest(
       () => screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap(), { timeout: 60_000 }
     ));
     const sheet = worksheet(standard.workbook, "Devis");
-    expect(sheet.getRow(1).values).toEqual([undefined, "Poste", "Désignation", "Unité", "Quantité", "PU HT", "Total HT", "TVA", "Total TTC"]);
+    expect(sheet.getRow(1).values).toEqual([undefined, "Poste", "Désignation", "Unité", "Quantité", "Statut", "TVA (%)", "PU HT", "Total HT"]);
     const standardRows = expected.map((line) => {
       const row = matchingRows(sheet, 2, line.title);
       return { title: row.getCell(2).text.trim(), values: [4, 5, 6, 7, 8].map((column) => row.getCell(column).value) };
     });
     const summary = worksheet(standard.workbook, "Resume");
-    const standardFooter = Object.fromEntries(["Version ID", "Projet", "Total HT", "Total TVA", "Total TTC"].map((label) =>
+    const taxLabel = "TVA 20 % sur 200,04 €";
+    const standardFooter = Object.fromEntries(["Version ID", "Projet", "Total HT net", taxLabel, "Total TTC"].map((label) =>
       [label, matchingRows(summary, 1, label).getCell(2).value]
     ));
     await recordEvidence(army, "standard-xlsx", { artifact: standard.artifact, rows: standardRows, summary: standardFooter });
     expect(standardRows).toEqual(expected.map((line) => ({
-      title: line.title, values: [line.quantity, line.price / 100, line.ht / 100, line.tax / 100, line.ttc / 100],
+      title: line.title, values: [line.quantity, "Chiffrée", 20, line.price / 100, line.ht / 100],
     })));
-    expect(standardFooter).toEqual({ "Version ID": ids.versionId, "Projet": army.projectName, "Total HT": 200.04, "Total TVA": 40, "Total TTC": 240.04 });
+    expect(standardFooter).toEqual({ "Version ID": ids.versionId, "Projet": army.projectName, "Total HT net": 200.04, [taxLabel]: 40.01, "Total TTC": 240.05 });
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
     const dpgf = await downloadedWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 }
@@ -376,7 +380,7 @@ armyTest(
       const row = matchingRows(dpgfSheet, 3, line.title);
       return {
         type: row.getCell(1).value, title: row.getCell(3).text.trim(),
-        values: [4, 6, 8, 9, 10].map((column) => row.getCell(column).value),
+        values: [4, 8, 10, 11, 12].map((column) => row.getCell(column).value),
       };
     });
     const versionMetadata = matchingRows(worksheet(dpgf.workbook, "Metadata"), 1, "Version").getCell(2).value;
@@ -400,18 +404,19 @@ armyTest(
         rows: Array.from(document.querySelectorAll("table tbody tr")).map((row) =>
           Array.from(row.querySelectorAll("td")).map((cell) => normalize(cell.textContent))
         ),
-        footer: Array.from(document.querySelectorAll("span"))
-          .filter((span) => ["Total HT", "TVA", "Total TTC"].includes(normalize(span.textContent)))
-          .map((span) => ({ label: normalize(span.textContent), value: normalize(span.parentElement?.children[1]?.textContent ?? null) })),
+        footer: Array.from(document.querySelectorAll('[data-testid="estimate-v3-document-totals"] dt'))
+          .filter((term) => term.getClientRects().length > 0)
+          .map((term) => ({ label: normalize(term.textContent), value: normalize(term.nextElementSibling?.textContent ?? null) })),
       };
     });
     await recordEvidence(army, "printed-content", { versionId: ids.versionId, url: await browser.url(), ...print });
     expect(print.footer).toEqual([
-      { label: "Total HT", value: "200,04 €" }, { label: "TVA", value: "40,00 €" }, { label: "Total TTC", value: "240,04 €" },
+      { label: "Total HT brut", value: "200,04 €" }, { label: "Total HT net", value: "200,04 €" },
+      { label: taxLabel, value: "40,01 €" }, { label: "Total TTC", value: "240,05 €" },
     ]);
     for (const line of expected) {
       const printed = print.rows.filter((row) => row[0] === line.title);
-      expect(printed).toEqual([[line.title, String(line.quantity), "-", line.price === 2 ? "0,02 €" : "100,00 €", line.ht === 2 ? "0,02 €" : "200,00 €"]]);
+      expect(printed).toEqual([[line.title, String(line.quantity), "u", line.price === 2 ? "0,02 €" : "100,00 €", line.ht === 2 ? "0,02 €" : "200,00 €"]]);
     }
   }
 );
@@ -439,9 +444,8 @@ armyTest("LIF01 an empty estimate exposes blocking checks and remains a draft", 
   await recordEvidence(army, "empty-estimate-gating", { ids, status: snapshot.version.status, lineCount: 0 });
 });
 
-// Failure modes: associating a catalogue article must not write the article designation
-// into the line unit (stored in estimate_items.description), and the DPGF "Unité" column
-// must carry the article unit, never its designation.
+// An article whose unit matches the selected unit can update the designation.
+// The canonical unit remains intact on the saved line and in the DPGF.
 armyTest(
   "associating a catalogue article keeps a unit, not the designation, in the line and the DPGF",
   { session: "army", tags: ["critical"], timeout: 240_000 },
@@ -453,12 +457,14 @@ armyTest(
     }, army);
     ownEstimate(army, ids);
     const lineTitle = `${army.runPrefix} Ligne article`;
-    const line = await createLineViaApi(browser, ids.versionId, lineTitle, { description: "ens" });
     const article = await findCatalogueArticleWithUnit(browser, ids.versionId);
     const designation = article.product_designation.trim();
-    const expectedUnit = article.unit!.trim();
+    const { unitCode: expectedUnit } = normalizeMeasurementUnit(article.unit);
+    const unit = MEASUREMENT_UNITS.find((entry) => entry.code === expectedUnit);
+    if (!expectedUnit || !unit) throw new Error("A catalogue article with a known unit is required.");
+    const line = await createLineViaApi(browser, ids.versionId, lineTitle, { unit_code: expectedUnit });
     await recordEvidence(army, "article-unit-fixture", {
-      versionId: ids.versionId, lineId: line.id, initialUnit: "ens",
+      versionId: ids.versionId, lineId: line.id, initialUnit: expectedUnit,
       article: { productId: article.product_id, reference: article.product_reference, designation, unit: expectedUnit },
     });
 
@@ -482,14 +488,14 @@ armyTest(
       snapshot.items.some((item) => item.id === line.id && item.product_id === article.product_id), army);
     const associated = saved.items.find((item) => item.id === line.id)!;
     await recordEvidence(army, "article-unit-persisted", {
-      lineId: line.id, productId: associated.product_id, title: associated.title, unit: associated.description,
+      lineId: line.id, productId: associated.product_id, title: associated.title, unit: associated.unit_code,
     });
     expect(associated.title).toBe(designation);
-    expect(associated.description, "The line unit must be the article unit").toBe(expectedUnit);
+    expect(associated.unit_code, "The line unit must be the article unit").toBe(expectedUnit);
 
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    expect(await screen.getByLabel(`Unité pour ${designation}`, { exact: true }).inputValue()).toBe(expectedUnit);
+    expect(await screen.getByLabel(`Unité pour ${designation}`, { exact: true }).inputValue()).toBe(`${expectedUnit} — ${unit.label.toLocaleLowerCase("fr-FR")}`);
 
     await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
     const dpgf = await downloadedWorkbook(await browser.waitForDownload(

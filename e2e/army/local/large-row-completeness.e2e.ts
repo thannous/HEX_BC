@@ -56,7 +56,9 @@ armyTest("PG1000 a 2501-row DPGF keeps late duplicates, every item, exact money 
   expect(template.status).toBe(200); expect(template.body.data.template.items.filter(item => item.item_type === "line")).toHaveLength(2501);
   const instantiated = await apiRequest<Envelope<{ projectId: string; versionId: string }>>(browser, "POST", `/api/estimates/templates/${templateId}/instantiate`, {
     project_name: `${army.runPrefix}-modele-instancie`,
+    expected_calc_engine_version: 3,
   });
+  await recordEvidence(army, "pg1000-instantiated", instantiated);
   expect(instantiated.status).toBe(201);
   ownEstimate(army, { projectId: instantiated.body.data.projectId, versionId: instantiated.body.data.versionId });
   const copy = await readEstimate(browser, instantiated.body.data.versionId);

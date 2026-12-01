@@ -135,15 +135,15 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
       .toEqual([3148, 630, 3778]);
     await expect(screen.getByTestId("estimate-section-title-input")).toHaveValue(name);
     await expect(screen.getByTestId("estimate-line-title-input")).toHaveCount(0);
-    // The actual stored contract-1 PDF must retain the same hidden-kit presentation.
+    // The stored PDF shows the current price of the kit and hides its components.
     await app.open("/dashboard/affaires");
     await generatePdf(browser, (label, data) => recordEvidence(army, label, data), "legacy-kit", ids.versionId,
       { ...ESTIMATE_PDF_PRESETS.client_detailed, showSectionSubtotals: false, includeTerms: false });
     const downloaded = await pdfText(await storedPdfBytes(browser, ids.versionId));
+    await recordEvidence(army, "legacy-kit-pdf", downloaded);
     expect(downloaded.text).toContain(name);
     expect(downloaded.text).not.toContain(lineTitle);
-    expect(downloaded.text).toContain("30,85 €");
-    await recordEvidence(army, "legacy-kit-pdf", downloaded);
+    expect(downloaded.text).toMatch(/Total\s+HT\s+net\s+31,48\s*€\s+TVA\s+20\s*%\s+sur\s+31,48\s*€\s+6,30\s*€\s+Total\s+TTC\s+37,78\s*€/u);
     await recordEvidence(army, "legacy-assembly-created-searched-inserted", {
       ...ids, tenantId: owner.tenantId, assembly, creationRequests, receipt: receipt.data, inserted, reloaded,
       expected: { quantity: 2.5, unit: "ml", unitCostCents: 1234, totals: [3148, 630, 3778] },

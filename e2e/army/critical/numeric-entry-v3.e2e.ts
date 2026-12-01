@@ -44,7 +44,7 @@ armyTest(
     await expect(grid).toBeVisible();
     expect((await lineOf())?.unit_price_ht_cents).toBe(1000);
 
-    // 2. Settings panel: the same refusal for "1.250"; "1 000" is 1 000 € after reload (C-11).
+    // 2. The settings panel also rejects "1.250". "1 000" remains 1 000 € after reload (C-11).
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     // Precondition, as in numeric-entry.e2e.ts: the shared account keeps its default Simplifié mode,
     // without which the Expert-only « Contrôles avancés » push the settings button out of the viewport.
@@ -58,7 +58,8 @@ armyTest(
     await discount.fill("1.250");
     await discount.press("Tab");
     await expect(discount).toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => describedReason("#estimate-v3-discount-amount")).toBe(refusal);
+    await expect.poll(() => describedReason("#estimate-v3-discount-amount"))
+      .toBe("Remise invalide : montant positif en euros, 2 décimales au plus. Aucune remise enregistrée dans le brouillon.");
     await discount.fill("1 000");
     await discount.press("Tab");
     await expect(discount).not.toHaveAttribute("aria-invalid", "true");

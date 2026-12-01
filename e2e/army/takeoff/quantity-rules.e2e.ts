@@ -742,8 +742,8 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
       { operation_key: randomUUID(), operations: Array.from({ length: 40 }, (_, index) => ({ op: "create", data: {
         item_type: "line", line_nature: "supply_only", parent_id: target.parent_id, position: index + 2,
         title: `${army.runPrefix} poste existant ${index + 1}`, quantity: 1, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
-        k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1 } })) }, { "if-match": filled.version.updated_at });
-    expect([filler.status, filler.body.ok]).toEqual([200, true]);
+        unit_code: "u", k_fo: 1, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1 } })) }, { "if-match": filled.version.updated_at });
+    expect([filler.status, filler.body.ok, filler.body.data?.committed]).toEqual([200, true, true]);
     const estimated = `${army.runPrefix} Supports estimés`;
     const measured = `${army.runPrefix} Vannes relevées`;
     const seed = await (await localTakeoffFixture(army, ids)).seed("B", [

@@ -222,7 +222,7 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
       sql: { base: 600, variant: 500 },
-      table: [["Version 1", "600"], ["Variante A · V1", "500"]],
+      table: [["Version 1", "600"], ["Variante A · V2", "500"]],
     });
   });
 
@@ -372,8 +372,10 @@ armyTest("LR05 the import dialog offers every version of the tenant past 1 000, 
     // A tenant of its own: the list spans the tenant, which the campaign's two workers share.
     const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LR05" });
     await app.open("/dashboard/affaires");
-    const { projectId, versionId, owner } = await legacyDraft(app, browser, army, "sources");
-    expect({ tenantId: owner.tenantId, userId: owner.userId }).toEqual({ tenantId: dedicated.tenantId, userId: dedicated.userId });
+    const owner = dedicated;
+    const { projectId, versionId } = await seedLegacyAffaire(army, owner, `ARMY-LR-sources-${army.runPrefix}`, {
+      title: `${army.runPrefix} sources`, max_section_depth: 3,
+    });
     const label = `${army.runPrefix} source`;
     if (!LABEL.test(label)) throw new Error("Invalid source version label.");
     // 1 001 empty v1 drafts beside the current one, updated in 2001 one minute apart: the dialog must offer all of
