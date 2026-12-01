@@ -11,7 +11,7 @@ import type { Database } from "@/types/database";
 
 /**
  * Lot 2, sous-lot 2.7 - gel du document d'émission d'une v3 (conception D15, M5) par
- * `public.freeze_estimate_v3_document_snapshot`, jumelle de `freeze_estimate_v2_document_snapshot`
+ * `public.freeze_estimate_v3_document_snapshot`
  * (même signature, même bail exact de la page). Le TS calcule par le moteur pur (calcul commun au
  * gel d'approbation) ; PostgreSQL recalcule le devis complet, refuse tout écart d'un centime et
  * ouvre la session de document que la publication du PDF et l'émission exigent fraîche.

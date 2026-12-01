@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/auth/tenant-context", () => ({
-  getAuthenticatedContext: vi.fn(),
+  getFreshAuthenticatedTenantContext: vi.fn(),
 }));
 vi.mock("@/lib/affaires/google-drive/connections", () => ({
   saveDriveConnection: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("next/server", async (importOriginal) => ({
   after: vi.fn(),
 }));
 import { after } from "next/server";
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
   saveDriveConnection,
   readDriveAuthorizationGeneration,
@@ -68,7 +68,7 @@ beforeEach(() => {
   vi.stubEnv("MERGEONE_GOOGLE_DRIVE_TOKEN_KEY", key.toString("base64"));
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fictitious-service-role");
-  vi.mocked(getAuthenticatedContext).mockResolvedValue({
+  vi.mocked(getFreshAuthenticatedTenantContext).mockResolvedValue({
     userId: "user_demo",
     tenantId: "tenant_demo",
   } as never);
@@ -201,7 +201,7 @@ describe("Google Drive OAuth routes", () => {
         await callback({ state: url.searchParams.get("state")!, code: "c" }),
       ),
     ).toBe("expired");
-    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+    vi.mocked(getFreshAuthenticatedTenantContext).mockResolvedValue({
       userId: "someone_else",
       tenantId: "tenant_demo",
     } as never);

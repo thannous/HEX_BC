@@ -38,7 +38,7 @@ async function createBasisLaborRole(browser: Ui["browser"], anchorVersionId: str
 }
 
 // A dedicated owner (tag: the journey id), then an owned project made by the ordinary creation path
-// (its V2 draft stays version 1), then the legacy V1 draft inserted as its version 2.
+// (its current draft stays version 1), then the legacy V1 draft inserted as its version 2.
 async function seedLegacyV1Line(ui: Ui, army: ArmyState, label: string, tag: string) {
   const { browser } = ui;
   assertOwnedLocalBackend();
@@ -48,7 +48,8 @@ async function seedLegacyV1Line(ui: Ui, army: ArmyState, label: string, tag: str
     browser, "POST", "/api/estimates", {
       project: { name: army.projectName },
       version: {
-        title: `${army.runPrefix} v2 anchor`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
+        expected_calc_engine_version: 3,
+        title: `${army.runPrefix} anchor`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
         rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR",
       },
     }));

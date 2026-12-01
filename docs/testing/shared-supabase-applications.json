@@ -1283,6 +1283,20 @@
         "The new SQL function is SECURITY DEFINER and volatile with an empty search_path. Its signature, return types and body match the file. EXECUTE is held directly by the owner and service_role, with no access for PUBLIC, anon or authenticated. Security advisors reported zero findings for the function.",
         "One schema cache reload completed after application. PostgREST logged a 1103.8 ms schema query and a 30.0 ms load. There were zero PGRST002/PGRST003 messages or Data API 5xx responses in the five minutes after the load. A live RPC would write a worker activity row and was skipped."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Assistant voice and WebMCP workflows (#801) · 1 December 2026",
+      "migrations": [
+        "20261201001721_assistant_workflow_reads_and_material_draft"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/801 passed all six required checks and merged into protected main as b94161fbf2cf1115df2979148321d9df3be7a40b. The SQL in main matches the reviewed head and its manifest.",
+        "The shared project was ACTIVE_HEALTHY before application. History contained 483 entries and both target functions were absent. The existing CCTP access function and nine referenced relations were present. The migration inventory was reconciled with the prior recorded applications.",
+        "One apply_migration call used the exact file and filename stem. The shared database recorded 20261201022815 at 2026-12-01T02:28:15Z. Its one stored statement matches all 5923 bytes and SHA-256 0c1cc9e2d80a7cf5d59fdf74b8f81555bd31c0b637ef27fac008f2a3b2cabc5d. The 483 earlier name and version pairs remain present.",
+        "The two function bodies, parameter types and empty search_path match the file. The CCTP reader is stable and SECURITY DEFINER with the existing CCTP access check. The draft writer is volatile and SECURITY INVOKER. Among the API roles, authenticated has EXECUTE. PUBLIC, anon and service_role are denied.",
+        "The nine relation ACL and row-policy fingerprints match before and after application. Security advisors retained all 171 earlier findings and added one authenticated SECURITY DEFINER notice for read_assistant_unlinked_cctp_requirements. The project is ACTIVE_HEALTHY after application. The shared checks used metadata and the transactional journeys used an owned local stack."
+      ]
     }
   ]
 }

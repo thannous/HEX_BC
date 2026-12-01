@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withPrivateNoStore } from "@/lib/http/response";
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
   beginDriveAuthorization,
   DRIVE_OAUTH_CALLBACK_PATH,
@@ -28,9 +28,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(
       driveOAuthReturn(request.nextUrl.origin, returnTo, "disabled"),
     );
-  let member: Awaited<ReturnType<typeof getAuthenticatedContext>>;
+  let member: Awaited<ReturnType<typeof getFreshAuthenticatedTenantContext>>;
   try {
-    member = await getAuthenticatedContext();
+    member = await getFreshAuthenticatedTenantContext();
   } catch {
     return NextResponse.redirect(new URL("/login", request.nextUrl.origin));
   }

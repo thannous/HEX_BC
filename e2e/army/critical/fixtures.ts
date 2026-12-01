@@ -345,11 +345,24 @@ export async function createLineViaApi(
       parentId = response.body.data.item.id;
     }
   }
-  const response = await apiRequest<ApiEnvelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${versionId}/items`, {
+  const line = {
     item_type: "line", parent_id: parentId, title, line_nature: "supply_only",
     quantity: 1, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
     k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, ...options,
-  });
+  };
+  const quantity = line.quantity ?? 0;
+  const perUnit = (hours: unknown) => quantity > 0 && typeof hours === "number" ? hours / quantity : 0;
+  const payload = snapshot.version.calc_engine_version === 3 ? {
+    ...line,
+    unit_code: options.unit_code ?? (typeof options.description === "string" ? options.description : "u"),
+    pricing_status: options.pricing_status ?? "priced",
+    k_fo_manual: options.k_fo_manual ?? true,
+    h_mo: undefined, h_mo_atelier: undefined, h_mo_chantier: undefined,
+    h_mo_per_unit: options.h_mo_per_unit ?? perUnit(line.h_mo),
+    ...(options.h_mo_atelier !== undefined ? { h_mo_atelier_per_unit: perUnit(options.h_mo_atelier) } : {}),
+    ...(options.h_mo_chantier !== undefined ? { h_mo_chantier_per_unit: perUnit(options.h_mo_chantier) } : {}),
+  } : line;
+  const response = await apiRequest<ApiEnvelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${versionId}/items`, payload);
   expect(response.status, refusal(response)).toBe(201);
   return response.body.data.item;
 }

@@ -83,7 +83,10 @@ const { routerPushMock, splitSourceTextMock, storageFromMock, uploadToSignedUrlM
   storageFromMock: vi.fn(),
   uploadToSignedUrlMock: vi.fn(),
 }));
-vi.mock("@/lib/material-requests/source-text", () => ({ splitSourceText: splitSourceTextMock }));
+vi.mock("@/lib/material-requests/source-text", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/material-requests/source-text")>(),
+  splitSourceText: splitSourceTextMock,
+}));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({ storage: { from: storageFromMock } }),
 }));
@@ -370,9 +373,17 @@ describe("MaterialRequestEditor", () => {
     await waitFor(() => expect(screen.getAllByText("Validée")).toHaveLength(3));
   });
 
-  it("says a possible duplicate, which no cell carries, by a mark that unfolds the line (26)", async () => {
+  it("unfolds a possible duplicate and reads the new description when the acknowledgement conflicts", async () => {
+    let lines = [line(), line({ id: LINE_B, position: 2 })];
     const user = await openEditor({
-      [`GET ${BASE}`]: { data: detail({ lines: [line(), line({ id: LINE_B, position: 2 })] }) },
+      [`GET ${BASE}`]: () => ({ data: detail({ lines }) }),
+      [`PATCH ${BASE}/lines/${LINE_A}`]: () => {
+        lines = [line({ dimension: "DN 50" }), lines[1]];
+        return {
+          status: 409,
+          error: { code: "MATERIAL_REQUEST_LINE_CHANGED", message: "La description de la ligne a changé. Vérifiez le doublon à nouveau." },
+        };
+      },
     });
 
     // Folded, each row holds a mark for what its cells cannot say.
@@ -392,6 +403,17 @@ describe("MaterialRequestEditor", () => {
     await user.click(screen.getByRole("button", { name: "Voir ce qui retient la ligne 2" }));
     expect(screen.getByRole("button", { name: "Détails de la ligne 2" })).toHaveAttribute("aria-expanded", "true");
     expect(writes()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Doublon : garder la ligne 1" }));
+    await waitFor(() => expect(screen.getByLabelText("DN / dimension, ligne 1")).toHaveValue("DN 50"));
+    expect(writes()).toEqual([{
+      method: "PATCH", path: `${BASE}/lines/${LINE_A}`,
+      body: {
+        duplicate_acknowledged: true,
+        expected_duplicate: { product_type: "Raccord union", dimension: "DN 32", material: "Laiton brut", zone: null, imputation: "project" },
+      },
+    }]);
+    expect(screen.queryByRole("button", { name: "Doublon : garder la ligne 1" })).not.toBeInTheDocument();
   });
 
   it("validates nothing and names the blocked lines when the server refuses (3)", async () => {
@@ -580,14 +602,14 @@ describe("MaterialRequestEditor", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("creates the lines the pre-reading of the pasted message returned (8)", async () => {
+  it("cancels the proposal and saves only the corrected drafts (8)", async () => {
     const drafts: MaterialRequestLineInput[] = [
       { original_text: "6 raccords DN 32", quantity: 6, unit: "u", dimension: "DN 32", product_type: "raccords" },
       { original_text: "un rouleau de filasse" },
     ];
     splitSourceTextMock.mockReturnValue(drafts);
     const created = [
-      line({ original_text: "6 raccords DN 32", quantity: 6, dimension: "DN 32", product_type: "raccords", material: null }),
+      line({ original_text: "6 raccords DN 32", quantity: 7, dimension: "DN 32", product_type: "raccords", material: null }),
       line({
         id: LINE_B,
         position: 2,
@@ -606,15 +628,47 @@ describe("MaterialRequestEditor", () => {
 
     const original = await openOriginal(user);
     await user.click(within(original).getByRole("button", { name: "Découper le texte en lignes" }));
+    expect(writes()).toEqual([]);
+    await user.click(within(original).getByRole("button", { name: "Annuler l’aperçu" }));
+    expect(writes()).toEqual([]);
+    await user.click(within(original).getByRole("button", { name: "Découper le texte en lignes" }));
+    const preview = within(original).getByRole("region", { name: "Lignes proposées" });
+    const quantity = within(preview).getByLabelText("Quantité", { exact: true });
+    await user.clear(quantity);
+    await user.type(quantity, "7");
+    expect(writes()).toEqual([]);
+    await user.click(within(preview).getByRole("button", { name: "Ajouter les lignes" }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(splitSourceTextMock).toHaveBeenCalledWith("6 raccords DN 32\nun rouleau de filasse");
-    expect(writes()[0]).toEqual({ method: "POST", path: `${BASE}/lines`, body: { lines: drafts } });
+    expect(writes()[0]).toEqual({ method: "POST", path: `${BASE}/lines`, body: { lines: [{ ...drafts[0], quantity: 7 }, drafts[1]] } });
     await waitFor(() => expect(within(original).queryByRole("button", { name: "Découper le texte en lignes" })).not.toBeInTheDocument());
     await user.click(within(original).getByRole("button", { name: "Fermer" }));
     expect(await screen.findByLabelText("Type, ligne 1")).toHaveValue("raccords");
     // In the lines step: the consultation step names the same line by these words too.
     expect(within(screen.getByRole("region", { name: "Lignes" })).getByText("« un rouleau de filasse »")).toBeVisible();
+  });
+
+  it("retains corrected drafts after an unconfirmed append and prevents a blind retry", async () => {
+    const source_text = "6 raccords DN 32";
+    splitSourceTextMock.mockReturnValue([{ original_text: source_text, product_type: "raccords", quantity: 6, dimension: "DN 32", unit: "u" }]);
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({}) },
+      [`PATCH ${BASE}`]: { data: { request: request({ source_text }), reopened_line_ids: [] } },
+      [`POST ${BASE}/lines`]: { status: 503, error: { code: "UNAVAILABLE", message: "Enregistrement non confirmé." } },
+    });
+    const original = await openOriginal(user);
+    await user.click(within(original).getByRole("button", { name: "Coller un message" }));
+    await user.type(within(original).getByLabelText("Message reçu, tel quel"), source_text);
+    const preview = within(original).getByRole("region", { name: "Lignes proposées" });
+    const quantity = within(preview).getByLabelText("Quantité", { exact: true });
+    await user.clear(quantity);
+    await user.type(quantity, "8");
+    await user.click(within(preview).getByRole("button", { name: "Enregistrer le message et ajouter les lignes" }));
+    expect(await within(original).findByText(/L’ajout n’a pas pu être confirmé/)).toBeVisible();
+    expect(within(preview).getByLabelText("Quantité", { exact: true })).toHaveValue("8");
+    expect(within(preview).getByRole("button", { name: "Ajouter les lignes" })).toBeDisabled();
+    expect(writes().map(({ method }) => method)).toEqual(["PATCH", "POST"]);
   });
 
   it("shows the message built by the shared rules and copies it (9)", async () => {
@@ -1122,6 +1176,7 @@ describe("MaterialRequestEditor", () => {
 
     const original = await openOriginal(user);
     await user.click(within(original).getByRole("button", { name: "Découper le texte en lignes" }));
+    await user.click(within(original).getByRole("button", { name: "Ajouter les lignes" }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect((writes()[0].body as { lines: unknown[] }).lines).toEqual(read.slice(0, 300));

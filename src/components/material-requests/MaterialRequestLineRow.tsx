@@ -10,12 +10,13 @@ import type { MaterialRequestOrderLink, MaterialRequestSupplierOption } from "@/
 import {
   MATERIAL_REQUEST_IMPUTATION_LABELS,
   MATERIAL_REQUEST_IMPUTATIONS,
+  duplicateIdentityOf,
   type MaterialRequest,
   type MaterialRequestArticleCandidate,
   type MaterialRequestArticleSummary,
   type MaterialRequestImputation,
   type MaterialRequestLine,
-  type MaterialRequestLineInput,
+  type UpdateMaterialRequestLineInput,
 } from "@/lib/material-requests/contracts";
 import type { LineSupplierProposal, LineSupplierReference } from "@/lib/material-requests/supplier-contracts";
 import {
@@ -70,7 +71,7 @@ export type LineRowProps = Readonly<{
   onUnfoldedChange: (unfolded: boolean) => void;
   /** A change of this line is on its way, or could not be saved and is still on screen. */
   change: LineChangeState | undefined;
-  onSave: (patch: MaterialRequestLineInput) => Promise<SaveResult>;
+  onSave: (patch: UpdateMaterialRequestLineInput) => Promise<SaveResult>;
   /** The operator dropped a value that could not be saved in these columns. */
   onForget: (fields: readonly string[]) => void;
   onDelete: () => Promise<SaveResult>;
@@ -318,7 +319,7 @@ function UsualPackaging({
   article: MaterialRequestArticleSummary | null;
   locked: boolean;
   change: LineChangeState | undefined;
-  onSave: (patch: MaterialRequestLineInput) => Promise<SaveResult>;
+  onSave: (patch: UpdateMaterialRequestLineInput) => Promise<SaveResult>;
 }>) {
   const [roundedFrom, setRoundedFrom] = useState<{ from: number; to: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -649,7 +650,10 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               size="xs"
               data-line-alert="possible_duplicate"
               aria-label={`Doublon : garder la ligne ${n}`}
-              onClick={() => void act(() => onSave({ duplicate_acknowledged: true }))}
+              onClick={() => void act(() => onSave({
+                duplicate_acknowledged: true,
+                expected_duplicate: duplicateIdentityOf(line),
+              }))}
             >
               Doublon : garder cette ligne
             </Button>

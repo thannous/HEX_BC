@@ -1,6 +1,6 @@
 # Règles de calcul
 
-Contrat relu sur le code le 24 octobre 2026. Le moteur est épinglé sur chaque
+Contrat relu sur le code le 1er décembre 2026. Le moteur est épinglé sur chaque
 version de devis. Toute modification doit préserver les résultats des versions
 historiques et les montants déjà émis. Les migrations ordonnées définissent le
 schéma ; `supabase/schema.sql` est seulement un pointeur.
@@ -16,7 +16,7 @@ Les coefficients par défaut sont de 1,30 pour la fourniture et 1,20 pour la
 main-d’œuvre. Les taux autorisés par défaut sont 20 %, 10 %, 5,5 % et 2,1 %.
 La transaction de création relit les réglages de l’entreprise et exige une
 attente client à 3. Elle renvoie `409 CONTEXT_CHANGED` si l’attente est absente ou différente.
-La duplication d’un devis accessible conserve le moteur de la source.
+La duplication d’un devis accessible conserve le moteur de la source. Les versions archivées par le retrait de l’ancien moteur restent conservées en base. L’application et le portail les traitent comme indisponibles.
 
 Un administrateur de l’entreprise règle les coefficients FO et MO par défaut et
 les taux de TVA autorisés dans Administration › Calcul des devis. Le motif du

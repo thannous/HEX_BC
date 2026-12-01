@@ -56,11 +56,14 @@ select dblink_exec('editor',$prepare$
   end; $$;
 $prepare$);
 select dblink_exec('publisher',$prepare$
-  create function pg_temp.publish_held() returns text language plpgsql as $$
-  declare batch uuid:='ae570000-0000-4000-8000-000000000030'; project uuid:='ae570000-0000-4000-8000-000000000020';
+  create function pg_temp.publish_held(
+    batch uuid default 'ae570000-0000-4000-8000-000000000030',
+    lease uuid default 'ae570000-0000-4000-8000-000000000060'
+  ) returns text language plpgsql as $$
+  declare project uuid:='ae570000-0000-4000-8000-000000000020';
   snapshot jsonb:=public.read_affaire_intake_brief_inputs(project);
   begin
-    perform public.publish_affaire_intake_brief(batch,'ae570000-0000-4000-8000-000000000060',null,
+    perform public.publish_affaire_intake_brief(batch,lease,null,
       snapshot->>'revision',(snapshot->>'brief_updated_at')::timestamptz,
       '{"summary":"Réponse","project_object":"Fixture"}','[]');
     return 'published';
@@ -92,28 +95,44 @@ select dblink_exec('editor','commit');
 select is((select result from dblink_get_result('publisher') as t(result text)),
   '40001 INTAKE_BRIEF_INPUT_CHANGED','the same waiting publication observes the confirmed revision');
 select * from dblink_get_result('publisher') as t(result text);
--- Before the first brief exists both publishers expect NULL. Keep the winner
--- open so the competing call actually waits, then release that same call.
-select dblink_exec('editor','delete from public.affaire_briefs where project_id=pg_temp.f(20)');
+-- Two uploads finish classification at the same time. Keep the first publication
+-- open until the second worker actually waits on it, then finish the first.
+select dblink_exec('editor',$lots$
+  delete from public.affaire_briefs where project_id=pg_temp.f(20);
+  insert into public.affaire_intake_uploads(id,project_id,created_by,status,processing_lease_token,processing_lease_expires_at)
+    values(pg_temp.f(32),pg_temp.f(20),pg_temp.f(1),'processing',pg_temp.f(62),now()+interval '10 minutes');
+  insert into public.affaire_intake_documents(id,upload_id,file_name,upload_status,classification_status,document_kind)
+    values(pg_temp.f(42),pg_temp.f(32),'Second.pdf','uploaded','classified','cctp');
+$lots$);
 select dblink_exec('editor',$first$
   begin;
   set local role service_role;
-  do $$begin
-    perform public.publish_affaire_intake_brief(pg_temp.f(30),pg_temp.f(60),null,
-      public.read_affaire_intake_brief_inputs(pg_temp.f(20))->>'revision',null,
-      '{"summary":"Premier","project_object":"Fixture"}',jsonb_build_array(jsonb_build_object(
-        'blockKey','summary','entryIndex',0,'sourceDocumentId',pg_temp.f(40),'sourceFileName','Exemple.pdf')));
+  do $$declare snapshot jsonb;
+  begin
+    snapshot:=public.read_affaire_intake_brief_inputs(pg_temp.f(20));
+    perform public.publish_affaire_intake_brief(pg_temp.f(30),pg_temp.f(60),null,snapshot->>'revision',null,
+      jsonb_build_object('summary','Premier','project_object','Fixture','received_pieces',
+        (select jsonb_agg(d->>'file_name' order by d->>'file_name') from jsonb_array_elements(snapshot->'documents') d)),
+      (select jsonb_agg(jsonb_build_object('blockKey','received_pieces','entryIndex',n-1,
+        'sourceDocumentId',d->>'id','sourceFileName',d->>'file_name') order by n)
+        from jsonb_array_elements(snapshot->'documents') with ordinality as i(d,n)));
   end$$;
 $first$);
-select dblink_send_query('publisher','select pg_temp.publish_held()');
-select ok(pg_temp.publisher_blocked(),'the competing first publication waits on the first brief');
+select dblink_send_query('publisher',$second$select pg_temp.publish_held(
+  'ae570000-0000-4000-8000-000000000032','ae570000-0000-4000-8000-000000000062')$second$);
+select ok(pg_temp.publisher_blocked(),'the competing upload waits on the first brief');
 select dblink_exec('editor','commit');
 select is((select result from dblink_get_result('publisher') as t(result text)),
-  '40001 INTAKE_BRIEF_INPUT_CHANGED','the second first-generation response loses its empty-brief revision');
+  '40001 INTAKE_BRIEF_INPUT_CHANGED','the second upload cannot replace the winning current brief');
 select results_eq($$select b.summary,l.source_file_name from public.affaire_briefs b join public.affaire_brief_source_links l on l.brief_id=b.id
-  where b.project_id='ae570000-0000-4000-8000-000000000020'$$,$$values ('Premier'::text,'Exemple.pdf'::text)$$,
-  'only the winning first brief and its source are visible');
+  where b.project_id='ae570000-0000-4000-8000-000000000020' order by l.source_file_name$$,
+  $$values ('Premier'::text,'Exemple.pdf'::text),('Premier'::text,'Second.pdf'::text)$$,
+  'one brief keeps the sources of both uploads');
 select * from dblink_get_result('publisher') as t(result text);
+select dblink_exec('editor',$cleanup$
+  delete from public.affaire_intake_documents where id=pg_temp.f(42);
+  delete from public.affaire_intake_uploads where id=pg_temp.f(32);
+$cleanup$);
 -- A first deposit may add its upload and the waiting piece in one transaction.
 -- Only the kept piece enters the contract. Confirmation can race its transaction.
 select dblink_exec('publisher',$prepare$

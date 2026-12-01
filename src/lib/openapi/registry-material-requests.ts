@@ -582,11 +582,11 @@ export const materialRequestOperations: OpenApiOperationDefinition[] = [
   },
   {
     tags, method: "patch", path: `${one}/lines/{lineId}`, summary: "Modifier une ligne",
-    description: `Seuls les champs envoyés changent. ${draftRule} Changer le type, la dimension, la matière, la zone ou l'imputation d'une ligne retire son « doublon vu », sauf si la même requête le redonne. Statut, position et validation ne se modifient pas ici.`,
+    description: `Seuls les champs envoyés changent. ${draftRule} Changer le type, la dimension, la matière, la zone ou l'imputation retire le « doublon vu » de l’ancienne description. Pour acquitter, expected_duplicate peut indiquer la description affichée. Une requête qui modifie et acquitte une ligne enregistre d’abord la modification, puis applique la confirmation à la description écrite. Statut, position et validation ne se modifient pas ici.`,
     parameters: [project, requestId, lineId],
-    requestBody: jsonBody({ name: "MaterialRequestLineUpdate", description: "Au moins un champ.", schema: updateMaterialRequestLineSchema }),
+    requestBody: jsonBody({ name: "MaterialRequestLineUpdate", description: "Au moins un champ à modifier.", schema: updateMaterialRequestLineSchema }),
     responses: { "200": success("ApiMaterialRequestLineUpdated", "Ligne enregistrée.", z.object({ line })), ...writeRefusals,
-      "409": refusal(`${linePriced.description} ${lineOrdered}`) },
+      "409": refusal(`${linePriced.description} ${lineOrdered} MATERIAL_REQUEST_LINE_CHANGED indique que la description a changé avant l’acquittement. Relire la ligne. Si le conflit survient après l’édition de la ligne, l’édition a déjà été enregistrée.`) },
   },
   {
     tags, method: "delete", path: `${one}/lines/{lineId}`, summary: "Supprimer une ligne",

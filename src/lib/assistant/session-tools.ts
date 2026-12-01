@@ -15,7 +15,7 @@ import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-pric
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { listMaterialRequests } from "@/lib/material-requests/server";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
-import { PURCHASE_ORDER_STATUSES, PURCHASE_ORDER_STATUS_LABELS } from "@/lib/purchase-orders/lifecycle";
+import { parisToday, PURCHASE_ORDER_STATUSES, PURCHASE_ORDER_STATUS_LABELS } from "@/lib/purchase-orders/lifecycle";
 import { listOrderItems, listOrdersPage } from "@/lib/purchase-orders/list";
 import { ordersListQuerySchema } from "@/lib/purchase-orders/schemas";
 
@@ -24,6 +24,7 @@ import { AssistantToolError, withUserFacingRefusals, type AssistantTool } from "
 import { assistantPageInfo } from "./page-context";
 import { buildAssistantInstructions } from "./prompt";
 import { ASSISTANT_CONTEXT_LABELS, type AssistantSessionContext, type AssistantSourceLink } from "./session-context";
+import { resolveAssistantEstimateProjectId } from "./estimate-reading-server";
 import { buildAssistantTools } from "./tools";
 
 const noInput = z.object({}).strict();
@@ -68,6 +69,7 @@ export async function prepareSessionTools(
   screenContext: AssistantSessionContext, member: AuthenticatedTenantContext, documents: AssistantDocumentLedger,
   addSource: (link: AssistantSourceLink) => void,
   proposeWorkbookExclusion?: (criterion: string) => void,
+  output?: "voice",
 ): Promise<{ tools: AssistantTool[]; instructions: string; projectId?: string }> {
   const tool = <Schema extends z.ZodType>(
     name: string, activity: string, description: string, input: Schema,
@@ -100,11 +102,8 @@ export async function prepareSessionTools(
   }
   let projectScope = screenContext.kind === "project" ? screenContext : null;
   if (screenContext.kind === "estimate") {
-    const { data, error } = await member.supabase.from("estimate_versions").select("project_id")
-      .eq("tenant_id", member.tenantId).eq("id", screenContext.versionId).maybeSingle();
-    if (error) throw mapSupabaseError(error, "Le devis n’a pas pu être lu.");
-    if (!data?.project_id) throw notFound("Devis introuvable.");
-    projectScope = { kind: "project", projectId: data.project_id, screen: { screen: "estimate_editor", versionId: screenContext.versionId } };
+    const projectId = await resolveAssistantEstimateProjectId(member, screenContext.versionId);
+    projectScope = { kind: "project", projectId, screen: { screen: "estimate_editor", versionId: screenContext.versionId } };
   }
   if (projectScope) {
     const { context, project } = await requireAffaireAccess(projectScope.projectId, "read");
@@ -115,7 +114,7 @@ export async function prepareSessionTools(
       tools: [...tools, ...buildAssistantTools({ context, projectId: project.id, documents })],
       instructions: buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
-        screen: projectScope.screen, today: new Date().toISOString().slice(0, 10),
+        screen: projectScope.screen, today: output === "voice" ? parisToday() : new Date().toISOString().slice(0, 10), output,
       }) + "\nPour les questions de navigation, appelle aide_mergeone et réponds à partir de son résultat.",
     };
   }

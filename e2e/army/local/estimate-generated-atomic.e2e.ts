@@ -57,7 +57,7 @@ for (const label of ["existing", "fallback"]) {
     try {
       const empty = await readEstimate(browser, s.versionId);
       expect(empty.items.map((item) => item.id)).toEqual([s.sectionId]);
-      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([2, 1667, 0, 0, 0]);
+      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([3, 1667, 0, 0, 0]);
       for (const [index, name] of ["A", "B"].entries()) {
         const before = await readEstimate(browser, s.versionId);
         const body = { item_type: "line", line_nature: "supply_only", parent_id: s.sectionId, position: index + 1,

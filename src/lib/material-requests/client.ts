@@ -19,6 +19,7 @@ import {
   type MaterialRequestFileUploads,
   type MaterialRequestLine,
   type MaterialRequestLineInput,
+  type UpdateMaterialRequestLineInput,
   type MaterialRequestListItem,
   type MaterialRequestSummary,
   type MaterialRequestTechnician,
@@ -408,7 +409,7 @@ export async function updateMaterialRequestLine(
   projectId: string,
   requestId: string,
   lineId: string,
-  patch: MaterialRequestLineInput,
+  patch: UpdateMaterialRequestLineInput,
 ): Promise<MaterialRequestLine> {
   const { line } = await write<{ line: MaterialRequestLine }>(
     requestsPath(projectId, requestId, "lines", lineId),

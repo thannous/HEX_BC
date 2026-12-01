@@ -8,6 +8,7 @@ import { loadV3MarginEvidence, type V3MarginEvidence } from "@/lib/estimates/v3-
 import type { CanonicalFixedDiscountEvidence } from "@/lib/estimates/effective-discount";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import type { Database, Json } from "@/types/database";
+import { confirmSessionWithAuth } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { readAllEstimateItems } from "./read-all-items-server";
@@ -756,6 +757,10 @@ export async function syncEstimateApprovalSummary(input: {
   if (summaryChanged && input.version.status === "draft") {
     const serviceRoleClient = requireApprovalProjectionClient();
     if (serviceRoleClient) {
+      // A service-role write past RLS, logged under this member: Auth confirms the session
+      // here, even for a GET that reused its answer; a 401 stops the write and the events
+      // before anything is written, so a refusal records no version write either.
+      await confirmSessionWithAuth();
       let updateError: PostgrestError | null;
       try {
         ({ error: updateError } = await serviceRoleClient

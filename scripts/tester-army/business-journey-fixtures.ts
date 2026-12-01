@@ -299,7 +299,7 @@ export async function prepareBusinessJourneyFixtures(context: CalcV3FixtureConte
     env.E2E_BRIEF_EVIDENCE_PROJECT_ID = fixture.projectId; env.E2E_BRIEF_EVIDENCE_DOCUMENT_ID = fixture.documents.A;
     identities.brief = fixture;
   }
-  if (selected.has("source-reference.e2e.ts")) {
+  if (selected.has("source-reference.e2e.ts") || selected.has("chatgpt-local-assistant.e2e.ts")) {
     identities.sourceReferenceBucket = await ensureSourceReferenceBucket(context);
   }
   for (const [file, kind, variable] of [

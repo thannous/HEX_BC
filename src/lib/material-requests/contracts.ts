@@ -383,10 +383,33 @@ export const MATERIAL_REQUEST_LINES_CHANGED = "MATERIAL_REQUEST_LINES_CHANGED";
 /** 409: a line to replace is validated, priced by a retained quote or asked in a quote. */
 export const MATERIAL_REQUEST_LINES_KEPT = "MATERIAL_REQUEST_LINES_KEPT";
 
-export const updateMaterialRequestLineSchema = materialRequestLineInputSchema.refine(
-  (payload) => Object.values(payload).some((value) => value !== undefined),
-  { message: "Aucun champ à mettre à jour." },
-);
+const seenText = z.union([z.string().max(500), z.null()]);
+
+const duplicateIdentitySchema = z.object({
+  product_type: seenText,
+  dimension: seenText,
+  material: seenText,
+  zone: seenText,
+  imputation: z.enum(MATERIAL_REQUEST_IMPUTATIONS),
+}).strict();
+export type MaterialRequestDuplicateIdentity = z.output<typeof duplicateIdentitySchema>;
+
+export function duplicateIdentityOf(line: MaterialRequestDuplicateIdentity): MaterialRequestDuplicateIdentity {
+  const { product_type, dimension, material, zone, imputation } = line;
+  return { product_type, dimension, material, zone, imputation };
+}
+
+export const updateMaterialRequestLineSchema = materialRequestLineInputSchema
+  .extend({ expected_duplicate: duplicateIdentitySchema.optional() })
+  .refine(
+    (payload) => Object.entries(payload).some(([key, value]) => key !== "expected_duplicate" && value !== undefined),
+    { message: "Aucun champ à mettre à jour." },
+  )
+  .refine((payload) => payload.expected_duplicate === undefined || payload.duplicate_acknowledged === true, {
+    message: "La description attendue accompagne l’acquittement du doublon.", path: ["expected_duplicate"],
+  });
+export type UpdateMaterialRequestLineInput = z.input<typeof updateMaterialRequestLineSchema>;
+export type UpdateMaterialRequestLineData = z.output<typeof updateMaterialRequestLineSchema>;
 
 /** What may be applied to a selection at once: often one material or one zone holds for a whole sheet. */
 export const bulkUpdateMaterialRequestLinesSchema = z
@@ -414,9 +437,6 @@ export type BulkUpdateMaterialRequestLinesData = z.output<typeof bulkUpdateMater
 export const materialRequestLineIdsSchema = z
   .object({ ids: z.array(uuid).min(1).max(MATERIAL_REQUEST_MAX_LINES) })
   .strict();
-
-/** Links a line to an existing article: a proposal (`via` as it was proposed) or one chosen by hand. */
-const seenText = z.union([z.string().max(500), z.null()]);
 
 /**
  * The columns the matcher reads, as the office saw them when it chose the article. The server links only

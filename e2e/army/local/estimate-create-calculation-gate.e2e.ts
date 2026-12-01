@@ -25,7 +25,7 @@ type Created = { project: { id: string }; version: { id: string } };
 type Response = { status: number; body: Envelope<Created> };
 const options = { session: "army", tags: ["critical", "local", "calculation-gate"], timeout: 240_000 } as const;
 const versionPayload = (title: string) => ({
-  title, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
+  expected_calc_engine_version: 3, title, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
   rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR",
 });
 const summary = (response: { status: number; body: Envelope<unknown> }) =>

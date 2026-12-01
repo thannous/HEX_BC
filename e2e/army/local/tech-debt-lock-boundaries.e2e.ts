@@ -67,7 +67,7 @@ armyTest("LOCK01 secondary estimate writes require the owning page session", {
   await app.open("/dashboard/affaires");
   const created = await apiRequest<Envelope<{ project: { id: string }; version: { id: string } }>>(browser, "POST", "/api/estimates", {
     project: { name: army.projectName },
-    version: { title: "ARMY page lock boundaries", margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
+    version: { expected_calc_engine_version: 3, title: "ARMY page lock boundaries", margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
       tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR" },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
@@ -325,7 +325,7 @@ armyTest("LOCK02 a forced takeover wins over a lease acquisition still in flight
   await app.open("/dashboard/affaires");
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
     project: { name: army.projectName },
-    version: { title: `${army.runPrefix} lease race`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
+    version: { expected_calc_engine_version: 3, title: `${army.runPrefix} lease race`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
       tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR" },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
