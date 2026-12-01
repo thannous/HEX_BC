@@ -7,7 +7,6 @@ import {
   DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS,
   DRAFT_LOCK_HEARTBEAT_INTERVAL_MS,
   DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS,
-  DRAFT_LOCK_HEARTBEAT_STALL_MS,
   useDraftLock,
 } from "@/hooks/useDraftLock";
 import type { EstimateDraftLock } from "@/lib/estimates/client-locks";
@@ -105,7 +104,7 @@ function recordCalls<T>(
   const startedAt: number[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
-  mock.mockImplementation(() => {
+  mock.mockImplementation((_versionId: string, options?: { signal?: AbortSignal }) => {
     const callIndex = startedAt.length;
     startedAt.push(Date.now());
     inFlight += 1;
@@ -115,7 +114,15 @@ function recordCalls<T>(
       inFlight -= 1;
       return answer(callIndex);
     };
-    if (delay === Infinity) return new Promise<T>(() => undefined);
+    if (delay === Infinity) {
+      // A request that never answers, until its fetch is aborted.
+      return new Promise<T>((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => {
+          inFlight -= 1;
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      });
+    }
     if (delay === 0) return Promise.resolve().then(settle);
     return new Promise<T>((resolve, reject) => {
       setTimeout(() => {
@@ -256,6 +263,7 @@ describe("useDraftLock", () => {
     });
     mocks.renewDraftLock
       .mockRejectedValueOnce(createApiError("Renouvellement impossible."))
+      .mockRejectedValueOnce(createApiError("Renouvellement impossible."))
       .mockResolvedValueOnce({
         renewed: false,
         lock: otherLock,
@@ -275,15 +283,15 @@ describe("useDraftLock", () => {
       await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL_MS);
     });
 
-    expect(mocks.renewDraftLock).toHaveBeenCalledTimes(1);
+    expect(mocks.renewDraftLock).toHaveBeenCalledTimes(2);
     expect(result.current.error).toBe("Renouvellement impossible.");
     expect(result.current.isOwnedByCurrentUser).toBe(true);
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS);
     });
 
-    expect(mocks.renewDraftLock).toHaveBeenCalledTimes(2);
+    expect(mocks.renewDraftLock).toHaveBeenCalledTimes(3);
     expect(result.current.lock).toEqual(otherLock);
     expect(result.current.isOwnedByCurrentUser).toBe(false);
     expect(result.current.isLockedByOther).toBe(true);
@@ -524,7 +532,9 @@ describe("useDraftLock", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL_MS);
     });
-    expect(mocks.renewDraftLock).toHaveBeenCalledWith("version-1");
+    expect(mocks.renewDraftLock).toHaveBeenCalledWith("version-1", {
+      signal: expect.any(AbortSignal),
+    });
 
     rerender({ versionId: "version-2" });
     await flushAsyncWork();
@@ -739,25 +749,60 @@ describe("useDraftLock", () => {
       expect(result.current.isOwnedByCurrentUser).toBe(true);
     });
 
-    it("retries a failed heartbeat 10 s later and keeps the lock", async () => {
+    it("retries a failed heartbeat at once and keeps the lock", async () => {
       const renewals = recordCalls(mocks.renewDraftLock, (callIndex) => {
         if (callIndex === 0) throw createApiError("Service indisponible.", 503);
         return ownLock();
       });
       const { result } = await renderDraftLock();
 
-      await advanceVirtualTime(40 * 1000);
-      expect(result.current.error).toBe("Service indisponible.");
-      await advanceVirtualTime(60 * 1000);
+      await advanceVirtualTime(100 * 1000);
 
-      expect(renewals.startedAt).toEqual([40 * 1000, 50 * 1000, 90 * 1000]);
+      expect(renewals.startedAt).toEqual([40 * 1000, 40 * 1000, 80 * 1000]);
       expect(result.current.isOwnedByCurrentUser).toBe(true);
       expect(result.current.error).toBeNull();
     });
 
+    it("starts nine renewals before the lease ends when every one fails after 8 s", async () => {
+      const renewals = recordCalls(
+        mocks.renewDraftLock,
+        () => {
+          throw createApiError("Délai de requête dépassé.", 500);
+        },
+        () => 8 * 1000
+      );
+      const { result } = await renderDraftLock();
+
+      await advanceVirtualTime(LEASE_MS);
+
+      expect(renewals.startedAt.map((time) => time / 1000)).toEqual([
+        40, 48, 58, 68, 78, 88, 98, 108, 118,
+      ]);
+      expect(renewals.maxInFlight).toBe(1);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+    });
+
+    it("keeps a hidden owner's lease through one failed renewal with timers fired once a minute", async () => {
+      const writtenAt: number[] = [0];
+      recordCalls(mocks.renewDraftLock, (callIndex) => {
+        if (callIndex === 1) throw createApiError("Service indisponible.", 503);
+        writtenAt.push(Date.now());
+        return ownLock();
+      });
+      const { result } = await renderDraftLock();
+      setDocumentVisibility("hidden");
+      throttleTimersToOneMinute();
+
+      await advanceVirtualTime(10 * MINUTE_MS);
+
+      expect(writtenAt.length).toBeGreaterThanOrEqual(9);
+      expect(Math.max(...gapsBetween(writtenAt.slice(1), 0))).toBeLessThan(LEASE_MS);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
+    });
+
     it("sends no heartbeat while a slow one is pending and schedules the next from its answer", async () => {
       const renewals = recordCalls(mocks.renewDraftLock, ownLock, (callIndex) =>
-        callIndex === 0 ? 20 * 1000 : 0
+        callIndex === 0 ? 19 * 1000 : 0
       );
       const { result } = await renderDraftLock();
 
@@ -767,25 +812,20 @@ describe("useDraftLock", () => {
       });
       await advanceVirtualTime(100 * 1000);
 
-      expect(renewals.startedAt).toEqual([40 * 1000, 100 * 1000, 140 * 1000]);
+      expect(renewals.startedAt).toEqual([40 * 1000, 99 * 1000, 139 * 1000]);
       expect(renewals.maxInFlight).toBe(1);
       expect(result.current.isOwnedByCurrentUser).toBe(true);
     });
 
-    it("sends the next heartbeat when one is still unanswered after 30 s", async () => {
-      const renewals = recordCalls(mocks.renewDraftLock, ownLock, (callIndex) =>
-        callIndex === 0 ? Infinity : 0
-      );
-      await renderDraftLock();
+    it("aborts a renewal unanswered after 20 s and starts four before the lease ends when every one hangs", async () => {
+      const renewals = recordCalls(mocks.renewDraftLock, ownLock, () => Infinity);
+      const { result } = await renderDraftLock();
 
-      await advanceVirtualTime(2 * MINUTE_MS);
+      await advanceVirtualTime(LEASE_MS - 1);
 
-      expect(renewals.startedAt).toEqual([
-        40 * 1000,
-        40 * 1000 + DRAFT_LOCK_HEARTBEAT_STALL_MS + DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS,
-        120 * 1000,
-      ]);
-      expect(renewals.startedAt[1]).toBeLessThan(LEASE_MS);
+      expect(renewals.startedAt.map((time) => time / 1000)).toEqual([40, 60, 80, 100]);
+      expect(renewals.maxInFlight).toBe(1);
+      expect(result.current.isOwnedByCurrentUser).toBe(true);
     });
 
     it("asks a visible page waiting for another holder four times a minute", async () => {

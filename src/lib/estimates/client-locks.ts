@@ -220,10 +220,11 @@ export function takeoverEstimateDraftLock(
 }
 
 export function renewEstimateDraftLock(
-  versionId: string
+  versionId: string,
+  options: { signal?: AbortSignal } = {}
 ): Promise<RenewEstimateDraftLockResult> {
   holdEstimateDraftLockSessionLiveness(getEstimateDraftLockSessionId(versionId));
-  return requestEstimateDraftLockRenewal(versionId);
+  return requestEstimateDraftLockRenewal(versionId, options);
 }
 
 export async function releaseEstimateDraftLock(
@@ -296,13 +297,15 @@ export async function requestEstimateDraftLockAcquisition(
 }
 
 export async function requestEstimateDraftLockRenewal(
-  versionId: string
+  versionId: string,
+  options: { signal?: AbortSignal } = {}
 ): Promise<RenewEstimateDraftLockResult> {
   try {
     const payload = await requestJson<unknown>(
       buildEstimateDraftLockPath(versionId),
       {
         method: "PATCH",
+        ...(options.signal ? { signal: options.signal } : {}),
       },
       "Impossible de renouveler le verrou de brouillon."
     );

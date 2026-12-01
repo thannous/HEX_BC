@@ -19,12 +19,23 @@ import { releaseOrphanedTabDraftLock } from "@/lib/estimates/release-orphaned-dr
  * renouvellement, ou au retour sur la page, qu'une page apprend qu'un admin a
  * force le deverrouillage, donc l'intervalle borne la duree pendant laquelle la
  * page evincee croit encore pouvoir editer.
+ *
+ * Apres un echec, la premiere relance part tout de suite, sans minuterie (une
+ * page cachee dont les minuteries ne battent qu'une fois par minute la relance
+ * donc aussi) ; les suivantes partent RETRY apres le debut de la tentative
+ * precedente, ou tout de suite si ce delai est passe. Un renouvellement sans
+ * reponse est abandonne apres STALL. Departs au pire apres le dernier succes,
+ * bail perdu a +120 s :
+ * - chaque requete reste sans reponse : +40, +60, +80, +100 s (quatre) ;
+ * - chaque requete echoue en 8 s : +40, +48, +58, +68 ... +118 s (neuf) ;
+ * - chaque requete echoue aussitot : +40, +40, +50 ... +110 s (neuf).
+ * Jamais deux renouvellements en vol : la requete abandonnee est annulee.
  */
 export const DRAFT_LOCK_HEARTBEAT_INTERVAL_MS = 40 * 1000;
-/** Apres un renouvellement en echec : bien avant la fin du bail. */
+/** Ecart minimal entre les debuts de deux relances apres un echec. */
 export const DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS = 10 * 1000;
-/** Un renouvellement sans reponse apres ce delai compte comme un echec. */
-export const DRAFT_LOCK_HEARTBEAT_STALL_MS = 30 * 1000;
+/** Un renouvellement sans reponse apres ce delai est annule et compte comme un echec. */
+export const DRAFT_LOCK_HEARTBEAT_STALL_MS = 20 * 1000;
 /** Page visible qui attend le verrou d'un autre : borne le delai de reprise apres sa liberation. */
 export const DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS = 15 * 1000;
 
@@ -340,13 +351,13 @@ export function useDraftLock({
     return acquireForTarget(target);
   }, [acquireForTarget, enabled, versionId]);
 
-  const renewForTarget = useCallback(async (target: DraftLockTarget) => {
+  const renewForTarget = useCallback(async (target: DraftLockTarget, signal?: AbortSignal) => {
     if (!isCurrentTarget(target) || !isOwnedByCurrentUserRef.current) {
       return false;
     }
 
     try {
-      const result = await renewEstimateDraftLock(target.versionId);
+      const result = await renewEstimateDraftLock(target.versionId, { signal });
       const ownership = resolveLockOwnership(result.lock, currentUserIdRef.current);
       const lockedByOther = !result.renewed || ownership === false;
       const ownsLock = result.renewed && !lockedByOther;
@@ -386,10 +397,12 @@ export function useDraftLock({
       }
 
       setError(
-        resolveDraftLockErrorMessage(
-          renewError,
-          "Impossible de renouveler le verrou de brouillon."
-        )
+        signal?.aborted
+          ? "Impossible de renouveler le verrou de brouillon."
+          : resolveDraftLockErrorMessage(
+              renewError,
+              "Impossible de renouveler le verrou de brouillon."
+            )
       );
       return false;
     }
@@ -499,8 +512,7 @@ export function useDraftLock({
   }, [acquireForTarget, enabled, releaseForVersion, updateOwnershipState, versionId]);
 
   // The owner's heartbeat, visible or hidden: a hidden page keeps its lock. One renewal at a
-  // time, the next one scheduled from its answer; a renewal unanswered after HEARTBEAT_STALL_MS
-  // counts as failed, so a hung request cannot stop the renewals.
+  // time, the next one scheduled from its answer; the retry arithmetic is next to the constants.
   useEffect(() => {
     if (!enabled || !versionId || !isOwnedByCurrentUser) {
       return;
@@ -511,25 +523,42 @@ export function useDraftLock({
     let stopped = false;
     let nextBeatId: number | undefined;
     let stallId: number | undefined;
-    let beatInFlight = false;
+    let inFlight: AbortController | null = null;
+    let failuresInARow = 0;
 
     const schedule = (delayMs: number) => {
       window.clearTimeout(nextBeatId);
-      if (!stopped) nextBeatId = window.setTimeout(beat, delayMs);
+      if (stopped) return;
+      // A timer would be throttled in a hidden page: a retry that is already due runs now.
+      if (delayMs <= 0) beat();
+      else nextBeatId = window.setTimeout(beat, delayMs);
     };
     const beat = () => {
-      if (stopped || beatInFlight) return;
-      beatInFlight = true;
-      let answered = false;
+      if (stopped || inFlight) return;
+      const controller = new AbortController();
+      const startedAt = Date.now();
+      inFlight = controller;
       const onAnswer = (renewed: boolean) => {
-        if (answered) return;
-        answered = true;
-        beatInFlight = false;
+        if (inFlight !== controller) return;
+        inFlight = null;
         window.clearTimeout(stallId);
-        schedule(renewed ? HEARTBEAT_INTERVAL_MS : HEARTBEAT_RETRY_INTERVAL_MS);
+        if (renewed) {
+          failuresInARow = 0;
+          schedule(HEARTBEAT_INTERVAL_MS);
+          return;
+        }
+        failuresInARow += 1;
+        schedule(
+          failuresInARow === 1
+            ? 0
+            : startedAt + HEARTBEAT_RETRY_INTERVAL_MS - Date.now()
+        );
       };
-      stallId = window.setTimeout(() => onAnswer(false), HEARTBEAT_STALL_MS);
-      void renewForTarget(target).then(onAnswer);
+      stallId = window.setTimeout(() => {
+        controller.abort();
+        onAnswer(false);
+      }, HEARTBEAT_STALL_MS);
+      void renewForTarget(target, controller.signal).then(onAnswer);
     };
     const renewWhenVisible = () => {
       if (!isDocumentHidden()) beat();
