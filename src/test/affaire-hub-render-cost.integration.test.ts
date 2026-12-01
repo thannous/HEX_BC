@@ -19,14 +19,15 @@ import { runInRequestScope } from "./react-request-cache";
 // on it, whatever the speed of the machine, so the chain is the page's own order of reads.
 
 const recorder = vi.hoisted(() => {
-  type Call = { target: string; start: number; end: number };
+  type Call = { target: string; search: string; start: number; end: number };
   const state = { calls: null as Call[] | null };
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const calls = state.calls;
     if (!calls || !url.pathname.startsWith("/rest/v1/")) return original(input, init);
-    const call: Call = { target: `${init?.method ?? "GET"} ${url.pathname.slice("/rest/v1/".length)}`, start: performance.now(), end: Infinity };
+    const call: Call = { target: `${init?.method ?? "GET"} ${url.pathname.slice("/rest/v1/".length)}`, search: decodeURIComponent(url.search),
+      start: performance.now(), end: Infinity };
     calls.push(call);
     await new Promise((resolve) => setTimeout(resolve, 100));
     try {
@@ -162,14 +163,17 @@ function longestChain(calls: Array<{ start: number; end: number }>) {
   return Math.max(0, ...depth);
 }
 
-/** One server request of the viewer, with the PostgREST requests it sent. */
-async function asViewer<T>(viewer: Viewer, run: () => Promise<T>) {
+/**
+ * One server request of the viewer, with the PostgREST requests it sent. A page render shares React's request cache; a
+ * Route Handler has none (`routeHandler`), so its request memos read every time.
+ */
+async function asViewer<T>(viewer: Viewer, run: () => Promise<T>, options: { routeHandler?: boolean } = {}) {
   viewerClient = viewer.client!;
   recorder.calls = [];
   try {
-    const result = await runInRequestScope(run);
+    const result = await (options.routeHandler ? run() : runInRequestScope(run));
     const calls = recorder.calls;
-    return { result, calls: calls.length, rounds: longestChain(calls), targets: calls.map((call) => call.target) };
+    return { result, calls: calls.length, rounds: longestChain(calls), targets: calls.map((call) => call.target), requests: calls };
   } finally {
     recorder.calls = null;
     viewerClient = null;
@@ -210,6 +214,14 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
   expect(typical.rounds).toBeLessThanOrEqual(10);
   expect(empty.calls).toBeLessThanOrEqual(24);
   expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(14);
+  // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
+  // only once that write is done: the finish line and the hub start from the written row.
+  const projection = typical.requests.filter((request) => request.target === "PATCH estimate_versions");
+  const currentVersionReads = typical.requests.filter((request) => request.target === "GET estimate_versions" &&
+    request.search.includes("order=version_number.desc,updated_at.desc") && request.search.includes("limit=1"));
+  expect(projection).toHaveLength(1);
+  expect(currentVersionReads).toHaveLength(2);
+  expect(currentVersionReads[1].start).toBeGreaterThanOrEqual(projection[0].end);
   // The dossier opens first: every closed panel waits for its section, and none of them reached the hub.
   expect(typical.result.deferredPanels).toEqual(AFFAIRE_HUB_PANELS);
   expect(typical.result).toMatchObject({ timeline: null, approvalJournal: null, finishLineSummary: null, registerTimeline: [] });
@@ -226,6 +238,9 @@ it.runIf(enabled)("reads a closed panel when it opens with what a link to its se
 
   const estimate = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
   expect(estimate.deferredPanels).not.toContain("timeline");
+  // Outside expert mode « Chiffrage » shows no margin card: it is not read.
+  expect(estimate.deferredPanels).toContain("margin");
+  expect(estimate.marginAnalysis ?? null).toBeNull();
   expect(estimate.timeline?.items.map((item) => item.version_number)).toEqual([3, 2, 1]);
   await expectPanel("timeline", { view: "estimate" }, estimate.timeline);
 
@@ -262,4 +277,22 @@ it.runIf(enabled)("refuses every panel, with the page's 404, to a member the pag
       expect({ panel, status: result.status, data: result.body.data }).toEqual({ panel, status: 404, data: undefined });
     }
   }
+}, 120_000);
+
+it.runIf(enabled)("reads only the listed panels, and opening a section costs a bounded number of requests", async () => {
+  const unknown = await asViewer(viewers.engineer, () => readPanel(ids.typical, "unknown" as AffaireHubPanel), { routeHandler: true });
+  expect([unknown.result.status, unknown.calls]).toEqual([400, 0]);
+
+  // A Route Handler has no request cache: each loader checks the affaire on its own. Measured before the bounds.
+  const costs: Record<string, number> = {};
+  for (const panel of AFFAIRE_HUB_PANELS) {
+    const opened = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, { versionId: ids.versions[2] }),
+      { routeHandler: true });
+    expect(opened.result.status, panel).toBe(200);
+    costs[panel] = opened.calls;
+    console.info(`open ${panel}: ${opened.calls} PostgREST requests, ${opened.rounds} rounds\n  ${opened.targets.join("\n  ")}`);
+  }
+  // Measured at the bounds' commit: each loader resolves the member's tenant and checks the affaire again.
+  const bounds: Record<AffaireHubPanel, number> = { timeline: 8, margin: 5, register: 11, journal: 8, "finish-line": 27 };
+  for (const panel of AFFAIRE_HUB_PANELS) expect(costs[panel], panel).toBeLessThanOrEqual(bounds[panel]);
 }, 120_000);
