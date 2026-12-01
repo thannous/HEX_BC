@@ -61,13 +61,12 @@ export async function persistAssistantMaterialDraft(
     ...(form.unit ? { p_unit: form.unit } : {}),
     ...(form.dimension ? { p_dimension: form.dimension } : {}),
     ...(form.neededOn ? { p_needed_on: form.neededOn } : {}),
-    ...(form.sourceText ? { p_source_text: form.sourceText } : {}),
   });
   if (error?.message === "ASSISTANT_MATERIAL_DRAFT_TECHNICIAN") {
     throw badRequest("Ce technicien n’est plus disponible. Sélectionnez-en un autre.");
   }
   if (error?.message === "ASSISTANT_MATERIAL_DRAFT_CONFLICT") {
-    throw conflict("Cette demande a déjà été enregistrée ou modifiée. Consultez les demandes de l’affaire avant de recommencer.");
+    throw conflict("Cette demande a déjà été enregistrée ou modifiée. Retrouvez-la avant de recommencer.");
   }
   if (error?.code === "42501" || error?.code === "22023") {
     throw mapSupabaseError(error, "Les informations du brouillon sont invalides.");

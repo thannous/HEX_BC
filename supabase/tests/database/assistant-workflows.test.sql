@@ -66,19 +66,19 @@ $$), '29500000-0000-4000-8000-000000000611', 'the same member reads the requirem
 
 create function pg_temp.assistant_save(p_id uuid, p_actor uuid, p_quantity numeric) returns text language sql as $$
   select pg_temp.ro29_call(p_actor, format(
-    'select public.save_assistant_material_draft(%L,%L,%L,%L,%L,%L,%L,%L,%L)',
+    'select public.save_assistant_material_draft(%L,%L,%L,%L,%L,%L,%L,%L)',
     p_id, '29500000-0000-4000-8000-000000000010', '29500000-0000-4000-8000-000000000701',
-    'Coude', p_quantity, 'pièce', 'DN 50', '2026-12-03', 'Douze coudes DN 50 pour jeudi'));
+    'Coude', p_quantity, 'pièce', 'DN 50', '2026-12-03'));
 $$;
 select is(pg_temp.assistant_save('29500000-0000-4000-8000-000000000801', '29500000-0000-4000-8000-000000000001', 12),
   '29500000-0000-4000-8000-000000000801', 'the affaire owner can submit the material draft');
 select results_eq($$
   select request.technician_id, request.needed_on, request.source_text, line.position, line.product_type,
-    line.quantity, line.unit, line.dimension, line.status
+    line.quantity, line.unit, line.dimension, line.status, line.original_text
   from public.material_requests request join public.material_request_lines line on line.request_id = request.id
   where request.id = '29500000-0000-4000-8000-000000000801'
-$$, $$values ('29500000-0000-4000-8000-000000000701'::uuid, date '2026-12-03', 'Douze coudes DN 50 pour jeudi',
-  1, 'Coude', 12::numeric, 'pièce', 'DN 50', 'draft')$$, 'the saved request contains exactly the confirmed draft line');
+$$, $$values ('29500000-0000-4000-8000-000000000701'::uuid, date '2026-12-03', null::text,
+  1, 'Coude', 12::numeric, 'pièce', 'DN 50', 'draft', null::text)$$, 'the saved request contains the confirmed draft line without keeping the words dictated');
 select is(pg_temp.assistant_save('29500000-0000-4000-8000-000000000801', '29500000-0000-4000-8000-000000000001', 12),
   '29500000-0000-4000-8000-000000000801', 'retrying the same confirmation returns the existing request');
 select is(pg_temp.assistant_save('29500000-0000-4000-8000-000000000801', '29500000-0000-4000-8000-000000000001', 13),

@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
+import type { z } from "zod";
 
 import { loadAssistantMaterialTechnicians, saveAssistantMaterialFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { materialRequestHref } from "@/components/material-requests/format";
@@ -17,22 +18,33 @@ import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parse
 
 const SAVE_UNCONFIRMED = "L’enregistrement n’a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
 
-function rememberedAttempt(key: string) {
+type MaterialAttempt = z.infer<typeof assistantMaterialSubmitSchema>;
+
+function rememberedAttempt(key: string, projectId: string): MaterialAttempt | undefined {
   try {
-    return assistantMaterialSubmitSchema.shape.id.safeParse(sessionStorage.getItem(key)).data;
+    const stored = sessionStorage.getItem(key);
+    if (!stored) return undefined;
+    const attempt = assistantMaterialSubmitSchema.safeParse(JSON.parse(stored)).data;
+    return attempt?.projectId === projectId ? attempt : undefined;
   } catch {
     return undefined;
   }
 }
 
-function rememberAttempt(key: string, id: string | null) {
+function rememberAttempt(key: string, attempt: MaterialAttempt) {
   try {
-    if (id) sessionStorage.setItem(key, id);
-    else sessionStorage.removeItem(key);
-    return sessionStorage.getItem(key) === id;
+    const stored = JSON.stringify(attempt);
+    sessionStorage.setItem(key, stored);
+    return sessionStorage.getItem(key) === stored;
   } catch {
     return false;
   }
+}
+
+function forgetAttempt(key: string, attempt: MaterialAttempt) {
+  try {
+    if (rememberedAttempt(key, attempt.projectId)?.id === attempt.id) sessionStorage.removeItem(key);
+  } catch { /* The same confirmation can still be recovered. */ }
 }
 
 export default function AssistantMaterialDraft({ owner, workflow, notice, onClose }: {
@@ -43,18 +55,17 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   const fieldId = useId();
   const { projectId, fields } = workflow;
   const receiptKey = `assistant-material-draft:${owner.tenantId}:${owner.userId}:${projectId}`;
-  const [{ id, resuming }] = useState(() => {
-    const previous = rememberedAttempt(receiptKey);
-    return { id: previous ?? crypto.randomUUID(), resuming: Boolean(previous) };
-  });
+  const [attempt, setAttempt] = useState(() => rememberedAttempt(receiptKey, projectId));
+  const [recoveryStep, setRecoveryStep] = useState<"pending" | "missing" | "editing">("pending");
+  const initialFields = attempt ?? fields;
   const [form, setForm] = useState({
-    productType: fields.productType, quantity: formatDecimalInput(fields.quantity), technicianId: "",
-    unit: fields.unit ?? "", dimension: fields.dimension ?? "", neededOn: fields.neededOn ?? "",
+    productType: initialFields.productType, quantity: formatDecimalInput(initialFields.quantity),
+    technicianId: attempt?.technicianId ?? "", unit: initialFields.unit ?? "",
+    dimension: initialFields.dimension ?? "", neededOn: initialFields.neededOn ?? "",
   });
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [discovering, setDiscovering] = useState(false);
-  const [uncertainSave, setUncertainSave] = useState(false);
   const [error, setError] = useState<string>();
   const { data: options, error: optionsError, mutate } = useSWR(
     ["assistant-material-technicians", owner.userId, owner.tenantId, projectId],
@@ -70,28 +81,31 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function showSaved() {
-    rememberAttempt(receiptKey, null);
+  function showSaved(confirmed: MaterialAttempt) {
+    forgetAttempt(receiptKey, confirmed);
     if (window.location.pathname === pathname) {
       onClose();
-      router.push(materialRequestHref(projectId, id));
+      router.push(materialRequestHref(projectId, confirmed.id));
     }
   }
 
   async function findSaved() {
-    if (inFlight.current) return;
+    if (!attempt || inFlight.current) return;
     inFlight.current = true;
     setDiscovering(true);
+    setRecoveryStep("pending");
+    setError(undefined);
     try {
-      const response = await fetch(`/api/affaires/${projectId}/material-requests/${id}`, { cache: "no-store" });
+      const response = await fetch(`/api/affaires/${projectId}/material-requests/${attempt.id}`, { cache: "no-store" });
       if (response.status === 404) {
-        setError("Cette demande est introuvable. Vous pouvez réessayer de l’enregistrer.");
+        setRecoveryStep("missing");
+        setError("Cette demande est introuvable. Vous pouvez réessayer ou corriger les informations.");
         return;
       }
       if (!response.ok) throw new Error();
       const result = await response.json();
-      if (result?.data?.request?.id !== id) throw new Error();
-      showSaved();
+      if (result?.data?.request?.id !== attempt.id) throw new Error();
+      showSaved(attempt);
     } catch {
       setError("La demande précédente n’a pas pu être vérifiée.");
     } finally {
@@ -103,33 +117,41 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current) return;
-    const parsed = assistantMaterialSubmitSchema.safeParse({
-      ...form, id, projectId, quantity: parseDecimalInput(form.quantity, { maxFractionDigits: 3 }),
-      unit: form.unit.trim() || null, dimension: form.dimension.trim() || null, neededOn: form.neededOn || null,
-      sourceText: fields.sourceText,
-    });
-    if (!parsed.success) {
-      setError("Indiquez un technicien, un article et une quantité positive avec au plus trois décimales.");
-      return;
+    let confirmed = attempt;
+    if (!confirmed || recoveryStep === "editing") {
+      const parsed = assistantMaterialSubmitSchema.safeParse({
+        ...form, id: attempt?.id ?? crypto.randomUUID(), projectId,
+        quantity: parseDecimalInput(form.quantity, { maxFractionDigits: 3 }),
+        unit: form.unit.trim() || null, dimension: form.dimension.trim() || null, neededOn: form.neededOn || null,
+      });
+      if (!parsed.success) {
+        setError("Indiquez un technicien, un article et une quantité positive avec au plus trois décimales.");
+        return;
+      }
+      confirmed = parsed.data;
     }
-    if (!rememberAttempt(receiptKey, id)) {
+    if (!rememberAttempt(receiptKey, confirmed)) {
       setError("Le stockage de session est indisponible. Autorisez-le dans le navigateur pour pouvoir reprendre l’enregistrement en cas d’interruption.");
       return;
     }
     inFlight.current = true;
+    setAttempt(confirmed);
+    setRecoveryStep("pending");
     setSaving(true);
     setError(undefined);
     try {
-      const result = await saveAssistantMaterialFromPage(owner, parsed.data);
+      const result = await saveAssistantMaterialFromPage(owner, confirmed);
       if (!result.ok) {
-        if ("unconfirmed" in result) setUncertainSave(true);
-        else if (!resuming && !uncertainSave) rememberAttempt(receiptKey, null);
-        return setError(result.message);
+        if (!attempt && !("unconfirmed" in result)) {
+          forgetAttempt(receiptKey, confirmed);
+          setAttempt(undefined);
+        }
+        setError(result.message);
+        return;
       }
-      if (result.data !== id) throw new Error();
-      showSaved();
+      if (result.data !== confirmed.id) throw new Error();
+      showSaved(confirmed);
     } catch {
-      setUncertainSave(true);
       setError(SAVE_UNCONFIRMED);
     } finally {
       inFlight.current = false;
@@ -138,8 +160,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   }
 
   const busy = saving || discovering;
-  const recovery = resuming || uncertainSave;
-  const editable = !busy && !uncertainSave;
+  const recovery = Boolean(attempt) && recoveryStep !== "editing";
+  const editable = !busy && !recovery;
+  const readyToSave = recovery || options?.technicians.some(({ id }) => id === form.technicianId);
+  const sourceText = attempt ? null : fields.sourceText;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !inFlight.current) onClose(); }}>
       <DialogContent showCloseButton={!busy} className="max-h-[calc(100dvh-2rem)] overflow-auto">
@@ -150,13 +174,21 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          {notice ? <p role="status" className="text-sm text-muted-foreground">{notice}</p> : null}
-          {recovery ? (
+          {notice && !attempt ? <p role="status" className="text-sm text-muted-foreground">{notice}</p> : null}
+          {recovery && !saving ? (
             <div className="space-y-2 rounded-md border p-3">
-              <p className="text-sm">Vérifiez la demande précédente avant d’en créer une autre.</p>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void findSaved()}>
-                {discovering ? "Vérification…" : "Retrouver la demande"}
-              </Button>
+              <p className="text-sm">Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void findSaved()}>
+                  {discovering ? "Vérification…" : "Retrouver la demande"}
+                </Button>
+                {recoveryStep === "missing" ? (
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
+                    setRecoveryStep("editing");
+                    setError(undefined);
+                  }}>Corriger le brouillon</Button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {optionsError ? (
@@ -205,12 +237,12 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                 onChange={(event) => update("neededOn", event.target.value)} />
             </div>
           </div>
-          {fields.sourceText ? <blockquote className="break-words border-s-2 ps-3 text-sm text-muted-foreground">{fields.sourceText}</blockquote> : null}
+          {sourceText ? <blockquote className="break-words border-s-2 ps-3 text-sm text-muted-foreground">{sourceText}</blockquote> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{recovery ? "Fermer" : "Annuler"}</Button>
-            <Button type="submit" disabled={busy || !form.technicianId}>
-              {saving ? "Enregistrement…" : uncertainSave ? "Réessayer l’enregistrement" : "Enregistrer le brouillon"}
+            <Button type="submit" disabled={busy || !readyToSave}>
+              {saving ? "Enregistrement…" : recovery ? "Réessayer l’enregistrement" : "Enregistrer le brouillon"}
             </Button>
           </DialogFooter>
         </form>

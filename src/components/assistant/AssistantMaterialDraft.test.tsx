@@ -30,10 +30,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function openDraft() {
-  mocks.load.mockResolvedValue({ ok: true, data: { projectName: "Affaire fictive", technicians: [{ id: technicianId, name: "Alex Martin" }] } });
+function openDraft(proposal = workflow, technicians = [{ id: technicianId, name: "Alex Martin" }]) {
+  mocks.load.mockResolvedValue({ ok: true, data: { projectName: "Affaire fictive", technicians } });
   return render(<SWRConfig value={{ provider: () => new Map() }}>
-    <AssistantMaterialDraft owner={owner} workflow={workflow} onClose={vi.fn()} />
+    <AssistantMaterialDraft owner={owner} workflow={proposal} onClose={vi.fn()} />
   </SWRConfig>);
 }
 
@@ -53,18 +53,75 @@ it("does not submit a draft without a kept confirmation ID", async () => {
   expect(mocks.save).not.toHaveBeenCalled();
 });
 
-it("resubmits the same confirmation after an unconfirmed save and reopening the draft", async () => {
+it("restores and retries the confirmed edits after reopening an interrupted save", async () => {
+  const user = userEvent.setup();
   mocks.save.mockResolvedValueOnce({ ok: false, unconfirmed: true, message: "Enregistrement non confirmé." });
   const first = openDraft();
-  await confirmDraft();
+  await screen.findByRole("option", { name: "Alex Martin" });
+  await user.selectOptions(screen.getByRole("combobox", { name: "Technicien" }), technicianId);
+  await user.clear(screen.getByRole("textbox", { name: "Quantité" }));
+  await user.type(screen.getByRole("textbox", { name: "Quantité" }), "14,5");
+  await user.clear(screen.getByRole("textbox", { name: "Dimension" }));
+  await user.type(screen.getByRole("textbox", { name: "Dimension" }), "DN 63");
+  await user.click(screen.getByRole("button", { name: "Enregistrer le brouillon" }));
   expect(await screen.findByRole("button", { name: "Retrouver la demande" })).toBeVisible();
-  expect(mocks.save).toHaveBeenCalledTimes(1);
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith(owner, {
+    id: expect.any(String), projectId, technicianId, productType: "Coude", quantity: 14.5, unit: "pièce",
+    dimension: "DN 63", neededOn: null,
+  });
+  const confirmed = mocks.save.mock.calls[0];
+  const stored = sessionStorage.getItem(`assistant-material-draft:${owner.tenantId}:${owner.userId}:${projectId}`);
+  expect(JSON.parse(stored ?? "null")).toEqual(confirmed[1]);
   first.unmount();
 
   mocks.save.mockImplementationOnce(async (_owner, form: { id: string }) => ({ ok: true, data: form.id }));
-  openDraft();
-  expect(screen.getByRole("button", { name: "Retrouver la demande" })).toBeVisible();
-  await confirmDraft();
+  const reopened = openDraft({ ...workflow, fields: {
+    ...workflow.fields, productType: "Vanne", quantity: 2, sourceText: "Deux vannes",
+  } });
+  await screen.findByRole("option", { name: "Alex Martin" });
+  expect(screen.getByRole("combobox", { name: "Technicien" })).toHaveValue(technicianId);
+  expect(screen.getByRole("textbox", { name: "Article" })).toHaveValue("Coude");
+  expect(screen.getByRole("textbox", { name: "Quantité" })).toHaveValue("14,5");
+  expect(screen.getByRole("textbox", { name: "Quantité" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Dimension" })).toHaveValue("DN 63");
+  expect(screen.queryByText("Douze coudes DN 50")).not.toBeInTheDocument();
+  expect(screen.queryByText("Deux vannes")).not.toBeInTheDocument();
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole("button", { name: "Réessayer l’enregistrement" }));
   expect(mocks.save).toHaveBeenCalledTimes(2);
-  expect(mocks.save.mock.calls[1]).toEqual(mocks.save.mock.calls[0]);
+  expect(mocks.save.mock.calls[1]).toEqual(confirmed);
+  reopened.unmount();
+
+  openDraft();
+  expect(screen.getByRole("button", { name: "Enregistrer le brouillon" })).toBeVisible();
+});
+
+it("lets the user replace an unavailable technician after verifying a missing request", async () => {
+  mocks.save.mockResolvedValueOnce({ ok: false, unconfirmed: true, message: "Enregistrement non confirmé." });
+  const first = openDraft();
+  await confirmDraft();
+  const confirmed = mocks.save.mock.calls[0][1];
+  first.unmount();
+
+  const replacement = { id: crypto.randomUUID(), name: "Camille Richard" };
+  const lookup = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(null, { status: 404 }));
+  mocks.save.mockImplementationOnce(async (_owner, form: { id: string }) => ({ ok: true, data: form.id }));
+  openDraft(workflow, [replacement]);
+
+  const user = userEvent.setup();
+  await screen.findByRole("option", { name: replacement.name });
+  const technician = screen.getByRole("combobox", { name: "Technicien" });
+  expect(technician).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Retrouver la demande" }));
+  await user.click(await screen.findByRole("button", { name: "Corriger le brouillon" }));
+  expect(lookup).toHaveBeenCalledExactlyOnceWith(
+    `/api/affaires/${projectId}/material-requests/${confirmed.id}`, { cache: "no-store" },
+  );
+  expect(technician).toBeEnabled();
+
+  await user.selectOptions(technician, replacement.id);
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Enregistrer le brouillon" }));
+  expect(mocks.save).toHaveBeenNthCalledWith(2, owner, { ...confirmed, technicianId: replacement.id });
 });

@@ -59,7 +59,7 @@ revoke all on function public.read_assistant_unlinked_cctp_requirements(uuid, uu
   from public, anon, authenticated, service_role;
 grant execute on function public.read_assistant_unlinked_cctp_requirements(uuid, uuid, integer) to authenticated;
 
--- One explicit submit creates both draft rows. The caller's UUID identifies a retry of the same form.
+-- One explicit submit creates both draft rows. Retries reuse one UUID. Only confirmed fields are saved.
 create function public.save_assistant_material_draft(
   p_id uuid,
   p_project_id uuid,
@@ -68,8 +68,7 @@ create function public.save_assistant_material_draft(
   p_quantity numeric,
   p_unit text default null,
   p_dimension text default null,
-  p_needed_on date default null,
-  p_source_text text default null
+  p_needed_on date default null
 ) returns uuid
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -78,13 +77,12 @@ declare
   draft_product_type text := nullif(btrim(p_product_type), '');
   draft_unit text := nullif(btrim(p_unit), '');
   draft_dimension text := nullif(btrim(p_dimension), '');
-  draft_source_text text := nullif(btrim(p_source_text), '');
   saved_id uuid;
 begin
   if p_id is null or draft_product_type is null or p_quantity is null
     or p_quantity <= 0 or p_quantity > 1000000 or p_quantity <> trunc(p_quantity, 3)
     or char_length(draft_product_type) > 200 or char_length(draft_unit) > 20
-    or char_length(draft_dimension) > 80 or char_length(draft_source_text) > 2000 then
+    or char_length(draft_dimension) > 80 then
     raise exception using errcode = '22023', message = 'ASSISTANT_MATERIAL_DRAFT_INVALID';
   end if;
 
@@ -102,13 +100,13 @@ begin
     raise exception using errcode = '22023', message = 'ASSISTANT_MATERIAL_DRAFT_TECHNICIAN';
   end if;
 
-  insert into public.material_requests (id, project_id, tenant_id, technician_id, created_by, needed_on, source_text)
-  values (p_id, p_project_id, tenant, p_technician_id, actor, p_needed_on, draft_source_text)
+  insert into public.material_requests (id, project_id, tenant_id, technician_id, created_by, needed_on)
+  values (p_id, p_project_id, tenant, p_technician_id, actor, p_needed_on)
   on conflict (id) do nothing returning id into saved_id;
 
   if saved_id is not null then
-    insert into public.material_request_lines (id, request_id, position, product_type, quantity, unit, dimension, original_text)
-    values (p_id, p_id, 1, draft_product_type, p_quantity, draft_unit, draft_dimension, left(draft_source_text, 500));
+    insert into public.material_request_lines (id, request_id, position, product_type, quantity, unit, dimension)
+    values (p_id, p_id, 1, draft_product_type, p_quantity, draft_unit, draft_dimension);
     return saved_id;
   end if;
 
@@ -118,12 +116,10 @@ begin
     where request.id = p_id and request.created_by = actor and request.tenant_id = tenant
       and request.project_id = p_project_id and request.technician_id = p_technician_id
       and request.needed_on is not distinct from p_needed_on
-      and request.source_text is not distinct from draft_source_text
       and line.position = 1 and line.status = 'draft' and line.product_type = draft_product_type
       and line.quantity = p_quantity
       and line.unit is not distinct from draft_unit
       and line.dimension is not distinct from draft_dimension
-      and line.original_text is not distinct from left(draft_source_text, 500)
   ) then
     return p_id;
   end if;
@@ -132,7 +128,7 @@ begin
 end;
 $$;
 
-revoke all on function public.save_assistant_material_draft(uuid, uuid, uuid, text, numeric, text, text, date, text)
+revoke all on function public.save_assistant_material_draft(uuid, uuid, uuid, text, numeric, text, text, date)
   from public, anon, authenticated, service_role;
-grant execute on function public.save_assistant_material_draft(uuid, uuid, uuid, text, numeric, text, text, date, text)
+grant execute on function public.save_assistant_material_draft(uuid, uuid, uuid, text, numeric, text, text, date)
   to authenticated;

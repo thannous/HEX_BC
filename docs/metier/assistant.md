@@ -283,6 +283,12 @@ restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
 transcription, et la session OpenAI utilise `store: false`. Les pièces trop
 volumineuses restent consultables avec l’assistant écrit.
 
+La dictée de matériel prépare un brouillon modifiable dans l’affaire ouverte.
+**Enregistrer le brouillon** confirme la création de la demande.
+En cas de réponse interrompue, seuls les champs confirmés du formulaire
+restent dans l’onglet pour reprendre le même enregistrement. Ils sont effacés
+quand la demande est retrouvée ou l’enregistrement est confirmé.
+
 La voix utilise la clé API OpenAI de **Mon profil → Accès IA**. Le bouton
 **Démarrer la voix** est grisé tant qu’aucune clé utilisable n’est disponible.
 Le choix de source pour les messages écrits se règle dans **Réglages IA**.

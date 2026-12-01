@@ -47,7 +47,7 @@ export const assistantMaterialDraftTool = {
   }),
 };
 
-export const assistantMaterialSubmitSchema = draftFields.extend({
+export const assistantMaterialSubmitSchema = draftFields.omit({ sourceText: true }).extend({
   id: z.uuid(), projectId: z.uuid(), technicianId: z.uuid(),
 });
 

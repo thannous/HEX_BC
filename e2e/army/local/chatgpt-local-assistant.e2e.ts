@@ -741,8 +741,8 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
   expect(persisted.status).toBe(200);
   expect(persisted.body.data).toMatchObject({
-    request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: dictation.sourceText },
-    lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft" }],
+    request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: null },
+    lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
   });
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
