@@ -1372,6 +1372,19 @@
         "The replacement trigger is enabled on public.takeoff_jobs. Row-level security is enabled on all five checked tables. Nine function body hashes matched the merged SQL, and PostgreSQL has parsed definitions for the three inline SQL functions. The five existing functions retained their security modes and API role grants. The two public RPCs are SECURITY INVOKER and permit EXECUTE only to authenticated among the three API roles checked.",
         "Security advisors reported one new warning, function_search_path_mutable, for private.takeoff_pilot_text_fits. The helper is SECURITY INVOKER and denies direct execution to anon, authenticated and service_role."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Forecast purchasing overruns by article (#836) · 1 December 2026",
+      "migrations": [
+        "20261201180815_affaire_supply_price_forecast"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/836 passed all six required checks and merged as 26e0c35750634f39d276c480b89745b5a65d97e6. Before application the target project was ACTIVE_HEALTHY, the new function and its history entry were absent, and the referenced relations, aggregate and helper functions were present.",
+        "One apply_migration call used the merged SQL. The shared database recorded version 20261201191423. Its single 11,552-byte statement matches the manifest SHA-256 bc6f052c1b16ec8c9b5ec64f2c6bd31b135cad119fd866238c0b887e3c66ffef. History grew from 493 to 494 entries and the fingerprint of the 493 prior version/name pairs matched.",
+        "The installed body of public.affaire_supply_cost_with_forecast(uuid) matches the merged SQL. It returns jsonb, is STABLE and SECURITY DEFINER, and has an empty search_path. Authenticated and service_role can execute it. PUBLIC and anon have no EXECUTE privilege.",
+        "Security advisors reported one additional warning for authenticated access to the new SECURITY DEFINER function. The other three check groups retained their previous counts. The shared checks inspected metadata. Functional and tenant-isolation tests ran on an owned stack."
+      ]
     }
   ]
 }
