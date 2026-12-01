@@ -2,7 +2,7 @@ import { requestCache } from "@/lib/http/route-request-scope";
 
 import type { EmbeddedApprovalProjectAccess, VersionAccessRow } from "@/lib/estimates/approval-types";
 import { APPROVAL_VERSION_ACCESS } from "@/lib/estimates/approval-version-access";
-import { getAuthenticatedContext, getVersionAccessOrThrow } from "@/lib/estimates/server-context";
+import { getAuthenticatedContext, getEditorVersionAccessOrThrow, getVersionAccessOrThrow } from "@/lib/estimates/server-context";
 import { requestMemo } from "@/lib/supabase/request-memo";
 
 /**
@@ -40,7 +40,7 @@ export function readApprovalVersionAccess(versionId: string) {
 async function loadEditorVersionAccess(versionId: string, writes: number) {
   void writes;
   const context = await getAuthenticatedContext();
-  return getVersionAccessOrThrow(context.supabase, versionId, context);
+  return getEditorVersionAccessOrThrow(context.supabase, versionId, context);
 }
 
 const readRequestEditorVersionAccess = requestMemo(loadEditorVersionAccess);

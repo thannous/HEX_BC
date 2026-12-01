@@ -13,6 +13,7 @@ vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
   evaluateEstimateSendGating: vi.fn(),
 }));
 
+import { GET as getGatingRoute } from "@/app/api/estimates/[versionId]/gating/route";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
@@ -71,6 +72,54 @@ function finishLineApi(options: { storedUpdatedAt?: string } = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("GET estimate send gating version access", () => {
+  function request() {
+    return getGatingRoute(new Request(`https://example.test/api/estimates/${VERSION_ID}/gating`), {
+      params: Promise.resolve({ versionId: VERSION_ID }),
+    });
+  }
+
+  it.each([
+    { name: "no row", rows: [] },
+    { name: "another tenant", rows: [{ ...version(VERSION_ID), tenant_id: "another-tenant" }] },
+    { name: "another owner", rows: [{
+      ...version(VERSION_ID), estimate_projects: { ...version(VERSION_ID).estimate_projects, user_id: "another-owner" },
+    }] },
+  ])("returns the same 404 for an absent or inaccessible version ($name)", async ({ rows }) => {
+    const { client } = createInMemoryRestApi({ estimate_versions: rows });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+
+    const response = await request();
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      ok: false, error: { code: "NOT_FOUND", message: "Version de chiffrage introuvable." },
+    });
+    expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic server error when the access query fails", async () => {
+    const { client, requests } = createInMemoryRestApi({}, {
+      estimate_versions: () => Response.json({
+        code: "57014", message: "private database error", details: "private table detail", hint: "private hint",
+      }, { status: 500 }),
+    });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+
+    const response = await request();
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de vérifier l’accès au chiffrage." },
+    });
+    expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
+    expect(requests.map(({ table, url }) => [table, url.searchParams.get("id"), url.searchParams.get("tenant_id")]))
+      .toEqual([["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`]]);
+  });
 });
 
 describe("the finish line's version access in one server request", () => {

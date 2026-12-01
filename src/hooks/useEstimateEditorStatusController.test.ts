@@ -629,7 +629,7 @@ describe("useEstimateEditorStatusController assistant send chip", () => {
 
   it.each([
     ["a network failure", new TypeError("Failed to fetch")],
-    ["a server error", new EstimateApiError("Impossible de vérifier les préconditions d'envoi.", 503, undefined, null)],
+    ["a server error", new EstimateApiError("Impossible de vérifier les préconditions d'envoi.", 500, undefined, null)],
   ])("keeps the chip without a count after %s: its click reads the check again", async (_, failure) => {
     const preload = createDeferred<EstimateSendGatingResponse>();
     clientMocks.fetchEstimateSendGating.mockReturnValueOnce(preload.promise);
