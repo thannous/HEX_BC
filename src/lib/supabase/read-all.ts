@@ -9,7 +9,7 @@ export type CompleteRowsQuery<Row, ErrorType> = PromiseLike<CompleteRowsResult<R
   order(column: string, options?: { ascending?: boolean }): CompleteRowsQuery<Row, ErrorType>;
   range(from: number, to: number): CompleteRowsQuery<Row, ErrorType>;
 };
-type ReadOptions = { limit?: number; concurrency?: 1 | 4; pageSize?: 500 | 1000 };
+type ReadOptions = { limit?: number; concurrency?: 1 | 4; pageSize?: 500 | 1000; primaryKey?: string };
 export type RowOrder = { column: string; ascending?: boolean; nullsFirst?: boolean };
 const PAGE_SIZE = 500;
 const IN_FILTER_ENCODED_BUDGET = 6000;
@@ -26,7 +26,8 @@ export async function readAllRows<Row, ErrorType>(
   if (concurrency !== 1 && concurrency !== 4) throw new Error("Concurrence de lecture invalide.");
   const pageSize = options.pageSize ?? PAGE_SIZE;
   if (pageSize !== 500 && pageSize !== 1000) throw new Error("Taille de page invalide.");
-  const query = createQuery().order("id", { ascending: true });
+  const primaryKey = options.primaryKey ?? "id";
+  const query = createQuery().order(primaryKey, { ascending: true });
   const rows: Row[] = [];
   const ids = new Set<string | number>();
   let expectedCount: number | null = null;
@@ -36,7 +37,7 @@ export async function readAllRows<Row, ErrorType>(
       .filter(start => start < total);
     const pages = await Promise.all(offsets.map(async start => {
       const end = Math.min(start + pageSize, limit) - 1;
-      const pageQuery = concurrency === 1 || start === 0 ? query : createQuery().order("id", { ascending: true });
+      const pageQuery = concurrency === 1 || start === 0 ? query : createQuery().order(primaryKey, { ascending: true });
       return { start, end, result: await pageQuery.range(start, end) };
     }));
     for (const { start, end, result: { data, error, count } } of pages) {
@@ -48,7 +49,7 @@ export async function readAllRows<Row, ErrorType>(
       expectedCount = count;
       const batch = data ?? [];
       for (const row of batch) {
-        const id = (row as { id?: unknown }).id;
+        const id = (row as Record<string, unknown>)[primaryKey];
         if ((typeof id !== "string" && typeof id !== "number") || ids.has(id)) {
           throw new Error("Lecture incomplète ou modifiée : identités des lignes incohérentes.");
         }
@@ -73,7 +74,7 @@ export async function readAllRows<Row, ErrorType>(
 export async function readAllRowsInChunks<Row, ErrorType>(
   values: readonly string[],
   createQuery: (chunk: string[]) => CompleteRowsQuery<Row, ErrorType>,
-  options: { order?: readonly RowOrder[]; concurrency?: number } = {},
+  options: { order?: readonly RowOrder[]; concurrency?: number; primaryKey?: string } = {},
 ): Promise<CompleteRowsResult<Row, ErrorType>> {
   const unique = [...new Set(values)];
   const chunks: string[][] = [];
@@ -107,7 +108,7 @@ export async function readAllRowsInChunks<Row, ErrorType>(
         const chunkIndex = nextIndex;
         if (chunkIndex >= chunks.length) return;
         nextIndex += 1;
-        const result = await readAllRows(() => createQuery(chunks[chunkIndex]));
+        const result = await readAllRows(() => createQuery(chunks[chunkIndex]), { primaryKey: options.primaryKey });
         if (result.error) {
           if (chunkIndex < firstErrorIndex) {
             firstErrorIndex = chunkIndex;
@@ -128,12 +129,13 @@ export async function readAllRowsInChunks<Row, ErrorType>(
     }
   }
   // Each row must belong to exactly one input bucket (PK or a scalar foreign key).
-  if (new Set(rows.map(row => (row as { id: unknown }).id)).size !== rows.length) {
+  const primaryKey = options.primaryKey ?? "id";
+  if (new Set(rows.map(row => (row as Record<string, unknown>)[primaryKey])).size !== rows.length) {
     throw new Error("Lecture incomplète ou modifiée : lignes dupliquées entre lots.");
   }
   if (options.order?.length) {
     rows.sort((left, right) => {
-      for (const order of [...options.order!, { column: "id", ascending: true }]) {
+      for (const order of [...options.order!, { column: primaryKey, ascending: true }]) {
         const a = (left as Record<string, unknown>)[order.column];
         const b = (right as Record<string, unknown>)[order.column];
         if (a === b) continue;

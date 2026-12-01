@@ -1,6 +1,16 @@
 import { z } from "zod";
 
 const cents = z.number().int().nonnegative().refine(Number.isSafeInteger).nullable();
+export const detailScaleReasonSchema = z.enum(["no_scale", "ambiguous_scale"]);
+const detailScaleWarningSchema = z.object({
+  overview: z.object({ plan_file_id: z.string().uuid().nullable(), file_name: z.string(), page: z.number().int().positive() }),
+  details: z.array(z.object({
+    file_name: z.string(), page: z.number().int().positive(), reason: detailScaleReasonSchema,
+    item_ids: z.array(z.string().uuid()).min(1).describe("Lignes vectorielles de l’ensemble dont l’axe traverse l’emprise de cette feuille de détail."),
+  })),
+});
+export type DetailScaleWarning = z.infer<typeof detailScaleWarningSchema>;
+
 export const takeoffReviewContextResponseSchema = z.object({
   version_id: z.string().uuid().nullable(),
   unlinked_item_ids: z.array(z.string().uuid()),
@@ -28,6 +38,7 @@ export const takeoffReviewContextResponseSchema = z.object({
       "location_changed", "copy_changed"]), plan_name: z.string().nullable() })),
     item_ids: z.array(z.string().uuid()),
   }).nullable().optional(),
+  detail_scale_warnings: z.array(detailScaleWarningSchema).optional(),
 }).refine((context) => context.version_id !== null
   || (context.posts.length === 0 && context.item_pricing.length === 0 && context.unlinked_item_ids.length === 0),
   "Les comparaisons chiffrées nécessitent un devis.");

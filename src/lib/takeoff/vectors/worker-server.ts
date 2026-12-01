@@ -177,8 +177,10 @@ export type VectorPageOutcome = {
   record: VectorPageRecord | null;
   items: VectorItemRecord[];
   error: string | null;
-  /** Registration anchors of a measurable page (TI-664), kept only when the fixed rules run. */
+  /** Metre anchors for registration and quantity rules. */
   anchors?: PageAnchors | null;
+  /** PDF-point evidence for an unscaled detail (TI-757). */
+  paperAnchors?: PageAnchors;
 };
 
 /**
@@ -440,11 +442,18 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         }
         // TI-664 (MERGEONE_TAKEOFF_RULES=1): the page's registration anchors, read with the classes of its final reading
         // (a model's proposal under its accepted confidence is no class: never a building line, TI-704).
-        const anchors = isTakeoffRulesEnabled() && reading.scale.denominator !== null && reading.mode !== "raster"
-          ? pageAnchors(extraction, reading.scale.denominator, new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null])))
-          : null;
+        const { denominator, reason } = reading.scale;
+        let anchors: PageAnchors | null = null;
+        let paperAnchors: PageAnchors | undefined;
+        if (isTakeoffRulesEnabled() && reading.mode !== "raster"
+          && (denominator !== null || reason === "no_scale" || reason === "ambiguous_scale")) {
+          const extracted = pageAnchors(extraction, denominator,
+            new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null])));
+          if (denominator === null) paperAnchors = extracted;
+          else anchors = extracted;
+        }
         outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
-          items: vectorItemRecords(reading, location), error: null, anchors });
+          items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
       } catch (error) {
         if (run?.jobError) throw run.jobError.error;
         const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";

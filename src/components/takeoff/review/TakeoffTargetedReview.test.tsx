@@ -114,6 +114,43 @@ afterEach(() => {
 });
 
 describe("TakeoffTargetedReview", () => {
+  it("promotes only the lines named by the detail warning and keeps sending enabled", async () => {
+    const overview = { ...item(ids.z1, "Tuyau de l'ensemble", 46, []),
+      metadata: { source_document: { kind: "job_upload", job_id: JOB_ID } } };
+    const other = { ...item(ids.z2, "Tuyau de l'autre page", 14, []), metadata: overview.metadata, source_page: 2, confidence: 0.6 };
+    const outside = { ...item("33333333-3333-4333-8333-333333333334", "Tuyau hors emprise", 3, []), metadata: overview.metadata };
+    const count = { ...item(ids.toEnter, "Comptage sur la même feuille", 1, []), metadata: overview.metadata };
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "C", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [overview, other, outside, count], pagination: { total: 4, offset: 0, limit: 200 } },
+    } as never);
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url !== `/api/takeoff/jobs/${JOB_ID}/review-context`) throw new Error("Unexpected request");
+      return Response.json({ ok: true, data: { version_id: VERSION_ID, posts: [], unlinked_item_ids: [], item_pricing: [],
+        detail_scale_warnings: [{
+          overview: { plan_file_id: null, file_name: "plan.pdf", page: 1 },
+          details: [
+            // The context can still name lines whose page or unit has since been edited.
+            { file_name: "detail-a.pdf", page: 1, reason: "no_scale", item_ids: [overview.id, other.id, count.id] },
+            { file_name: "detail-b.pdf", page: 2, reason: "ambiguous_scale", item_ids: [overview.id] },
+          ],
+        }] } });
+    });
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    const list = await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    await within(list).findByText(overview.designation);
+    choose(list, overview.designation);
+    expect(await screen.findByText("detail-a.pdf (p. 1) · Échelle manquante")).toBeVisible();
+    expect(screen.getByText("detail-b.pdf (p. 2) · Échelle ambiguë (plusieurs échelles lues)")).toBeVisible();
+    expect(within(list).queryByText(outside.designation)).not.toBeInTheDocument();
+    expect(within(list).queryByText(count.designation)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" })).toBeEnabled();
+
+    choose(list, other.designation);
+    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
+      .queryByText("Échelle du plan de détail")).not.toBeInTheDocument();
+  });
+
   // TI-682 D11: an hypothesis arrives excluded. Ways the screen fails: the weld leaves the list with its exclusion and
   // is never entered; its entry is saved but the line stays excluded, out of the estimate; V or Inclure counts a
   // quantity to enter nobody entered; an estimate cannot be included from the list.

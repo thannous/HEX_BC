@@ -13,7 +13,7 @@ import { takeoffLinePageIdentity, type PageDocumentSource } from "@/lib/takeoff/
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
-import type { PageAnchors } from "@/lib/takeoff/rules/registration";
+import { PageAnchorsSchema } from "@/lib/takeoff/rules/registration";
 import { ruleLinePage, type RulePageCandidate } from "@/lib/takeoff/rules/recompute-pages";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
@@ -42,12 +42,6 @@ const GEOMETRY_PAGE = 500;
 export function isTakeoffRulesEnabled() {
   return readDefaultOnTakeoffFlag("MERGEONE_TAKEOFF_RULES", process.env.MERGEONE_TAKEOFF_RULES);
 }
-
-const AnchorsSchema: z.ZodType<PageAnchors> = z.object({
-  version: z.number().int().positive(),
-  texts: z.array(z.tuple([z.string(), z.number().finite(), z.number().finite()])),
-  lines: z.array(z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])),
-});
 
 type JobRow = { id: string; status: string; created_at: string; sources?: unknown };
 type ItemRow = {
@@ -277,8 +271,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   const candidates: RulePageCandidate[] = [];
   for (const row of (pageData ?? []) as unknown as PageRow[]) {
     const reading = VectorPageRecordSchema.safeParse(row.reading);
-    const anchors = AnchorsSchema.safeParse(row.rule_anchors);
-    const planLevel = row.plan_file_id ? input.planLevels?.get(`${row.job_id}|${row.plan_file_id}`) ?? null : null;
+    const anchors = PageAnchorsSchema.safeParse(row.rule_anchors);
+    const planLevel = takeoffPlanLevel(row, input.planLevels);
     pages.push({
       key: row.id, job_id: row.job_id, order: (jobOrder.get(row.job_id) ?? 0) * 10_000 + row.source_page,
       level: (reading.success ? reading.data.location.level : null) ?? planLevel,
@@ -344,7 +338,7 @@ async function readPageLevelContradictions(supabase: ServiceClient, tenantId: st
   if (error) failed("Impossible de lire les pages vectorielles pour les règles.", error as { message?: string });
   const contradictions: TakeoffPageLevelContradiction[] = [];
   for (const row of (data ?? []) as unknown as PageRow[]) {
-    const planLevel = row.plan_file_id ? planLevels.get(`${row.job_id}|${row.plan_file_id}`) ?? null : null;
+    const planLevel = takeoffPlanLevel(row, planLevels);
     const reading = VectorPageRecordSchema.safeParse(row.reading);
     const readLevel = reading.success ? reading.data.location.level : null;
     if (planLevel !== null && readLevel !== null && readLevel !== planLevel) {
@@ -465,6 +459,10 @@ export function takeoffSendPlanLevels(context: Pick<TakeoffSendContext, "plans">
     }
   }
   return levels;
+}
+
+export function takeoffPlanLevel(page: { job_id: string; plan_file_id: string | null }, planLevels?: ReadonlyMap<string, string>) {
+  return page.plan_file_id ? planLevels?.get(`${page.job_id}|${page.plan_file_id}`) ?? null : null;
 }
 
 /**
