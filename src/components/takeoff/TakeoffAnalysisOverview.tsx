@@ -121,7 +121,7 @@ function MethodDetails({ analysis, settings }: { analysis: Analysis; settings: T
       {settings.methods.map((method) => (
         <dl key={JSON.stringify(method)} className="grid grid-cols-2 gap-4 rounded-lg border p-4">
           <Setting label="Niveau de lecture">{getBusinessLevelLabel(method.level)}</Setting>
-          <Setting label="Objectif">{formatTakeoffObjectives(method.objective) || "Non renseigné"}</Setting>
+          <Setting label="Objectif">{formatTakeoffObjectives(method.objectives ?? method.objective) || "Non renseigné"}</Setting>
           <Setting label="Base de mesure">{method.basis ? BASIS_LABELS[method.basis] : "Non renseignée"}</Setting>
           <Setting label="Unités">{method.unit ?? "Non renseignées"}</Setting>
         </dl>

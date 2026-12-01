@@ -210,7 +210,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
         })}
       </div>
     </fieldset>
-    {draft.objective !== "measure_all" && <PreparationConfirmation label="Je confirme cet objectif" checked={draft.objective_confirmed} onChange={(checked) => onChange({ ...draft, objective_confirmed: checked })} />}
+    {draft.objective !== "measure_all" && <PreparationConfirmation label={objectives.length > 1 ? "Je confirme ces objectifs" : "Je confirme cet objectif"} checked={draft.objective_confirmed} onChange={(checked) => onChange({ ...draft, objective_confirmed: checked })} />}
     <p className="text-sm text-muted-foreground">Un champ laissé vide reste inconnu. Pour un périmètre complet, indiquez explicitement « Tous » dans les champs concernés.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       <ListField label="Lots" values={draft.scope.lots} onChange={(values) => changeScope("lots", values)} />

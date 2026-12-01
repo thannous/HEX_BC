@@ -111419,6 +111419,22 @@
                         }
                       ]
                     },
+                    "objectives": {
+                      "minItems": 2,
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "count",
+                          "measure_length",
+                          "measure_area",
+                          "extract_quantities",
+                          "compare_dpgf",
+                          "prepare_purchase"
+                        ]
+                      }
+                    },
                     "basis": {
                       "anyOf": [
                         {

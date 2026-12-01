@@ -209,7 +209,7 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
   await dialog.getByRole("checkbox", { name: "Comparer au DPGF", exact: true }).check();
   await expect(dialog.getByRole("checkbox", { name: "Mesurer des longueurs", exact: true })).toBeChecked();
-  await dialog.getByLabel("Je confirme cet objectif", { exact: true }).check();
+  await dialog.getByLabel("Je confirme ces objectifs", { exact: true }).check();
   await dialog.getByRole("button", /Points à préciser$/).click();
   await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
   await dialog.getByRole("button", /Vérifier et lancer$/).click();

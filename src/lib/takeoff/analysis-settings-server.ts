@@ -5,6 +5,7 @@ import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
 import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
 import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings } from "./analysis-settings-contract";
+import { takeoffObjectiveSchema } from "./preparation";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
@@ -86,8 +87,9 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
     if (source === "personal_api_key") engines.add("Clé API OpenAI");
     else if (source === "chatgpt_plan" || job.execution_provider === "chatgpt_local") engines.add("Forfait ChatGPT");
     const conventions = asRecord(preparation?.conventions);
+    const objective = takeoffObjectiveSchema.catch(null).parse(preparation?.objective);
     const method = takeoffAnalysisMethodSchema.parse({
-      objective: takeoffAnalysisMethodSchema.shape.objective.catch(null).parse(preparation?.objective),
+      ...(Array.isArray(objective) ? { objective: null, objectives: objective } : { objective }),
       basis: takeoffAnalysisMethodSchema.shape.basis.catch(null).parse(conventions?.measurement_basis),
       unit: conventions?.unit_mode === "per_item" ? "Par poste" : toNonEmptyString(conventions?.unit),
       level: job.level,

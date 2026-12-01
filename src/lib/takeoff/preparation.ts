@@ -16,20 +16,18 @@ export const TAKEOFF_PREPARATION_OBJECTIVES = {
   estimate: "Produire une estimation avec hypothèses",
 } as const;
 
-const objectiveSchema = z.enum([
+export const takeoffSingleObjectiveSchema = z.enum([
   "measure_all", "count", "measure_length", "measure_area", "extract_quantities",
   "compare_dpgf", "prepare_purchase", "estimate",
 ]);
-const specificObjectiveSchema = objectiveSchema.exclude(["measure_all", "estimate"]);
+const specificObjectiveSchema = takeoffSingleObjectiveSchema.exclude(["measure_all", "estimate"]);
 export type TakeoffSpecificObjective = z.infer<typeof specificObjectiveSchema>;
 export const TAKEOFF_SPECIFIC_OBJECTIVES = specificObjectiveSchema.options;
 
 // Keep the stored shape for a single objective. Combined measurements all use per-item units.
-export const takeoffObjectiveSchema = z.union([
-  objectiveSchema,
-  z.array(specificObjectiveSchema).min(2).max(TAKEOFF_SPECIFIC_OBJECTIVES.length)
-    .refine((values) => new Set(values).size === values.length),
-]).nullable();
+export const takeoffCombinedObjectiveSchema = z.array(specificObjectiveSchema).min(2).max(TAKEOFF_SPECIFIC_OBJECTIVES.length)
+  .refine((values) => new Set(values).size === values.length);
+export const takeoffObjectiveSchema = z.union([takeoffSingleObjectiveSchema, takeoffCombinedObjectiveSchema]).nullable();
 export type TakeoffObjective = z.infer<typeof takeoffObjectiveSchema>;
 
 export const TAKEOFF_OBJECTIVE_DETAILS = {
