@@ -96,7 +96,7 @@ function readOnlyDatabase() {
   const commit = vi.fn<(input: Record<string, unknown>) => Promise<unknown>>();
   const rpc = vi.fn(async (name: string, input: Record<string, unknown>) => {
     if (name === "get_estimate_batch_receipt") {
-      expect(input).toEqual({ p_version_id: VERSION_ID, p_operation_key: OPERATION_KEY });
+      expect(input).toEqual({ p_version_id: version.id, p_operation_key: OPERATION_KEY });
       return { data: null, error: null };
     }
     if (name === "commit_estimate_batch") return commit(input);
@@ -392,6 +392,48 @@ describe("executeEstimateBatch", () => {
       versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
     });
     expect(valid).toEqual(previewed);
+  });
+
+  it("reuses v3 creation UUIDs only for the same version, token, canonical batch and operation index", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, discount_amount_cents: 1,
+    });
+    db.rows.estimate_items = [section()];
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    const creation = { item_type: "line", parent_id: SECTION_ID, title: "Raccord", quantity: 1,
+      unit_price_ht_cents: 3, k_fo: 1, k_fo_manual: true, unit_code: "u" } as const;
+
+    async function preparedIds(firstLine: Extract<BatchOperationInput, { op: "create" }>["data"] = creation) {
+      const operations: BatchOperationInput[] = [
+        { op: "create", data: firstLine },
+        { op: "create", data: creation },
+      ];
+      await expect(executeEstimateBatch(db.version.id, operations, {
+        ...OPTIONS, concurrencyToken: db.version.updated_at,
+      })).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+      const args = db.commit.mock.lastCall?.[0];
+      expect(args).toMatchObject({ p_version_id: db.version.id, p_expected_updated_at: db.version.updated_at });
+      return args?.p_created_ids as { id: string; index: number }[];
+    }
+    const previous = await preparedIds();
+    expect(previous.map((entry) => entry.index)).toEqual([0, 1]);
+    expect(previous[0].id).not.toBe(previous[1].id);
+    for (const { id } of previous) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+    expect(await preparedIds({ ...creation, title: " Raccord " })).toEqual(previous);
+    const changedContent = await preparedIds({ ...creation, unit_price_ht_cents: 4 });
+
+    db.version.updated_at = "2026-02-21T10:00:01.000Z";
+    const changedToken = await preparedIds();
+    db.version.updated_at = UPDATED_AT;
+    db.version.id = "11111111-1111-4111-8111-111111111112";
+    db.rows.estimate_items[0].version_id = db.version.id;
+    db.rows.draft_locks[0].version_id = db.version.id;
+    const changedVersion = await preparedIds();
+
+    const allIds = [...previous, ...changedContent, ...changedToken, ...changedVersion].map(({ id }) => id);
+    expect(new Set(allIds).size).toBe(allIds.length);
   });
 
   it("excludes lines only reordered even when they tie for a v3 discount cent", async () => {
