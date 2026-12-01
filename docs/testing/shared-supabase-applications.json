@@ -1,6 +1,6 @@
 {
   "description": "Single index of the migrations applied to the shared Supabase project. The restamp guard (src/test/supabase-migration-restamp.ts) reads every file under docs/testing/shared-supabase- and refuses to rename a migration named here. Add one entry per application (date, title, migrations, checks), after its checks: see supabase/README.md. A migration is listed once, under the first application that recorded it.",
-  "historicalReceipts": "Entries with a receipt come from the reports formerly kept under docs/testing/. Read one with: git show 376fcac43be41ed57733e7a38b56277336d857f3:docs/testing/<file>",
+  "historicalReceipts": "Entries with a receipt cite reports formerly kept under docs/testing/. Read one with: git show <receiptRevision>:docs/testing/<file>. Where no receiptRevision is specified, use 376fcac43be41ed57733e7a38b56277336d857f3.",
   "remoteNamesWithoutRepositoryFile": [
     "20260225120000_tkf026_takeoff_retry_queue",
     "20260307182000_v3_020_correction_checklist_scope_prep",
@@ -1273,6 +1273,11 @@
     {
       "date": "2026-12-01",
       "title": "Local takeoff host pulse (#794) · 1 December 2026",
+      "receiptRevision": "1ca0fd9d06c113eee5a90053df8c01867ae9ba9d",
+      "receipt": [
+        "shared-supabase-local-takeoff-host-pulse-2026-12-01.json",
+        "shared-supabase-local-takeoff-host-pulse-2026-12-01.md"
+      ],
       "migrations": [
         "20261130223249_local_takeoff_host_pulse"
       ],
@@ -1301,6 +1306,7 @@
     {
       "date": "2026-12-01",
       "title": "Stored object sizes (#806) · 1 December 2026",
+      "receiptRevision": "df8bec30a840f978bcf6f4ae8ded2a9757b4ca0b",
       "receipt": [
         "shared-supabase-stored-object-sizes-2026-12-01.json",
         "shared-supabase-stored-object-sizes-2026-12-01.md"

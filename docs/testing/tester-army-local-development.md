@@ -1,4 +1,7 @@
-# Développement et tests sur une pile locale
+# TesterArmy sur une pile locale jetable
+
+Pour lancer MergeOne avec la pile persistante et les quatre comptes de test,
+suivre le [démarrage local](../../README.md#démarrer).
 
 Les commandes autonomes utilisent une pile native Supabase temporaire et
 possédée par leur invocation. Elles refusent les `.env` du checkout et les
@@ -43,7 +46,7 @@ npm run e2e:army:local -- --grep 'creation persists final French' --app-port 311
 # Sélection exacte de fichiers, à la place de --grep
 npm run e2e:army:local -- --files 'e2e/army/critical/estimate-integrity.e2e.ts' --app-port 3118
 
-# Suite full : production puis phase développement
+# Suite full : build Next de production puis serveur de développement
 npm run e2e:army:ci -- full --app-port 3118
 ```
 
@@ -60,10 +63,11 @@ Ils s'excluent. Le mode `full` accepte aussi ces filtres et
 échoue avant le démarrage de la pile. Une qualification ne tolère ni skip,
 ni succès après retry, ni modification des sources pendant l'exécution.
 
-La campagne ordinaire provisionne une politique de calcul 2 pour ses fixtures
-historiques. `--tenant-calc-engine 3` ou `--tenant-calc-engine absent` permet un
-contrôle explicite de la création actuelle (moteur 3 en l'absence de politique).
-Cela ne remplace pas la [campagne calc-v3](tester-army-calc-v3.md).
+La campagne ordinaire utilise le moteur 3. En modes critical et full, utiliser
+`--tenant-calc-engine 3` pour fixer explicitement la politique de calcul du tenant
+ou `--tenant-calc-engine absent` pour exercer le comportement par défaut.
+La [campagne calc-v3](tester-army-calc-v3.md) couvre les parcours de calcul et
+d’émission.
 
 `E2E_ARMY_SERIAL_BUILD=1` attend la fin des contrôles de base avant de compiler
 l'application. Cette option isole les sondes SQL qui exigent un verrou de table
@@ -168,7 +172,7 @@ vivent dans `~/.supabase/native-runs/`. Le diagnostic nomme leurs détenteurs et
 les piles/builds orphelins détectés. Attendre leur fin ou utiliser
 `NATIVE_STACK_WAIT_SECONDS=<secondes>`. `NATIVE_STACK_MAX_RUNS` accepte 1 à 32,
 mais augmenter la limite n'améliore pas la capacité de la machine.
-La [pile de développement persistante](../../supabase/README.md#vérifier-localement)
+La [pile de développement persistante](../../supabase/README.md#pile-de-développement)
 tourne en dehors de cette limite lorsque son identité locale est vérifiée.
 
 Le garde libère les réservations des processus morts ; SIGKILL ne peut pas

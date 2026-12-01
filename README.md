@@ -7,68 +7,59 @@ Le code utilise Next.js App Router, React, TypeScript, Supabase et Tailwind ;
 
 ## Démarrer
 
-1. Utiliser le Node indiqué dans [`.nvmrc`](.nvmrc) : `26.12.1`.
-2. Installer les dépendances avec `npm ci`.
-3. Lancer `npm run supabase:local -- start`. La commande démarre ou reprend la
-   pile native, applique les migrations et écrit `.env.supabase.local`. Elle
-   prépare quatre comptes de test dans la même entreprise locale (administrateur,
-   ingénieur, directeur et lecteur). Le chemin du fichier privé `login.json`
-   est affiché au démarrage et par `npm run supabase:local -- status`.
-   Le compte administrateur figure à la racine du fichier et les trois autres
-   dans `profiles`. Un redémarrage conserve les identifiants et les données.
-4. Lancer `npm run start`, ouvrir `http://localhost:3000/login` et choisir
-   un rôle dans « Comptes de test locaux » pour se connecter directement.
-   Une configuration Supabase locale existante
-   peut aussi venir des variables du shell ou d’un fichier Next habituel.
-   Le lanceur refuse une URL distante dans ce mode.
+Utilisez la version de Node indiquée dans [`.nvmrc`](.nvmrc). La pile Supabase
+native fonctionne sous macOS 14+ sur Apple silicon ou sous Linux avec
+glibc 2.35+, avec un compte utilisateur ordinaire. Sous Windows, utilisez WSL
+avec Ubuntu 22.04 ou une distribution compatible et un checkout Linux.
 
-Pour une pile jetable et des comptes de recette, suivre [le guide TesterArmy](docs/testing/tester-army-local-development.md).
-`GET /api/health` renvoie `200` et `db: "up"` si la base répond.
+Depuis la racine du dépôt, lancez ces commandes dans l’ordre.
 
-`npm run start` démarre le serveur de développement sur la boucle locale et
-sélectionne Supabase selon le port.
+```sh
+npm ci
+npm run supabase:local -- start
+npm run start:local
+```
 
-| Ports | Base | Raccourci |
-| --- | --- | --- |
-| 3000 à 3009 | Supabase local | `npm run start:local` sur 3001 |
-| 4200 à 4209 | Supabase de production en mode complet | `npm run start:prod` sur 4200 |
+La CLI Supabase fournie par le projet lance les services sans Docker. Au
+premier démarrage, elle télécharge les services, applique les migrations et
+crée quatre comptes de test dans la même entreprise locale. La commande génère
+aussi `.env.supabase.local` pour connecter l’application à cette base.
 
-`npm run start` utilise le port 3000 par défaut. Pour choisir un autre port, par
-exemple si le port est occupé, utiliser `npm run start -- --port 3002`. L’option
-`--port` (ou `-p`) prend le dessus sur la variable `PORT`.
-Pour servir un build Next.js existant, utiliser `npm run start:build`.
+Ouvrez [localhost:3001/login](http://localhost:3001/login). Dans **Comptes de
+test locaux**, cliquez sur **Administrateur**, **Ingénieur**, **Directeur** ou
+**Lecteur** pour vous connecter en un clic. Déconnectez-vous pour essayer un
+autre rôle.
 
-- `npm run dev:prod -- --port 4200` cible aussi la production avec les droits du compte connecté.
-  Renseigner l’URL HTTPS et la clé publique ensemble dans `.env.local` ou, à
-  défaut, dans `.env`.
-  Le forfait ChatGPT local et les opérations qui exigent la clé de service
-  Supabase, dont le lancement et la lecture d’un métré, sont indisponibles.
-- `npm run start:prod`, les ports 4200 à 4209 de `npm run start` et
-  `npm run dev:prod:full -- --port 4200` exigent la configuration complète dans
-  le fichier ignoré `.env.supabase.production.local`. Y renseigner
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` et
-  `SUPABASE_SERVICE_ROLE_KEY`. La création d’affaires et les autres opérations
-  serveur qui utilisent ce rôle peuvent écrire sur la production. Le métré et
-  la lecture des plans avec le forfait ChatGPT local sont disponibles.
-  L’envoi d’e-mails suit `EMAIL_DELIVERY_MODE` comme dans les autres modes.
+Chaque développeur obtient ses propres identifiants dans
+`~/.supabase/mergeone-dev/active/login.json`. Le fichier reste privé et hors de
+Git. Pour retrouver son chemin, utilisez `npm run supabase:local -- status`.
+Le redémarrage conserve les comptes et les données de test.
 
-Dans `.env.local` et `.env`, garder seulement l’URL et la clé publique pour
-Supabase en production. Next charge ces fichiers lors d’un lancement direct.
-Déplacer toute clé de service de production déjà présente dans le fichier
-dédié au mode complet, que seul le lanceur lit.
+- Port 3001 occupé. Lancez `npm run start -- --port 3002`, puis ouvrez
+  [localhost:3002/login](http://localhost:3002/login). Il faut un checkout
+  distinct pour faire tourner deux serveurs Next en même temps.
+- Pour arrêter Next, faites Ctrl+C dans son terminal. Quand vous avez terminé
+  vos sessions locales, `npm run supabase:local -- stop` arrête la base en
+  gardant ses données.
+- Pour une recette avec une base jetable, suivez le
+  [guide TesterArmy](docs/testing/tester-army-local-development.md). Pour activer
+  le forfait ChatGPT, suivez le [guide ChatGPT local](docs/testing/chatgpt-local.md#utilisation).
 
-Les lanceurs qui ciblent Supabase de production écoutent uniquement sur la boucle
-locale. Pour changer de cible, arrêter le serveur et relancer la commande
-correspondante. Le lanceur distingue les cibles dans le cache Turbopack et
-arrête le serveur s’il détecte une boucle de rendu.
+## Développement avec Supabase de production
 
-Les secrets restent dans le coffre d’équipe ou dans les fichiers locaux
-ignorés. Pour les autres variables, voir [`.env.example`](.env.example).
-Si le port est occupé, `npm run dev -- -p 3001` choisit un autre port.
-Un seul serveur de développement peut détenir `.next/dev/lock` par checkout.
-Ne pas ajouter `--webpack` à cette commande : à la première visite d'une page, le
-compilateur par défaut (Turbopack) compile l'éditeur de devis et ses routes API en
-7 s au lieu de 20 s, avec deux fois moins de mémoire.
+Choisissez explicitement ce mode pour une session qui utilise des données de
+production. Les lanceurs de production écoutent uniquement sur la boucle locale.
+
+| Commande | Configuration Supabase |
+| --- | --- |
+| `npm run dev:prod -- --port 4200` | L’URL HTTPS et la clé publique ensemble dans `.env.local` ou `.env`. Les actions utilisent les droits du compte connecté. |
+| `npm run start:prod` ou `npm run dev:prod:full -- --port 4200` | L’URL, la clé publique et `SUPABASE_SERVICE_ROLE_KEY` dans le fichier ignoré `.env.supabase.production.local`. Les actions serveur peuvent écrire en production. |
+
+`npm run start` choisit Supabase local sur les ports 3000 à 3009 (3000 par
+défaut) et la production en mode complet sur les ports 4200 à 4209. Gardez
+la clé de service de production dans son fichier dédié. Pour les autres
+variables, consultez [`.env.example`](.env.example). Pour servir un build Next
+existant, utilisez `npm run start:build`.
 
 ## Vérifier une modification
 

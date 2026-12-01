@@ -3,8 +3,9 @@
 Ce répertoire contient les références nécessaires pour travailler sur le code
 courant. Les versions et commandes viennent de [package.json](../package.json),
 les données de [l'historique des migrations](../supabase/migrations/).
-Le [README](../README.md) suffit pour commencer ; [AGENTS.md](../AGENTS.md)
-définit le contrat de contribution.
+Le [démarrage local](../README.md#démarrer) explique comment lancer MergeOne
+et utiliser les quatre comptes de test. [AGENTS.md](../AGENTS.md) définit le
+contrat de contribution.
 
 ## Références
 
@@ -21,7 +22,7 @@ définit le contrat de contribution.
 | Migrations, types, sauvegarde et reprise des tâches | [Exploitation](../supabase/README.md) |
 | Importer les prix Sofinther | [Automatisation fournisseur](sofinther-automation.md) |
 
-Les guides spécialisés CI, développement local, moteur 3 et performance sont
+Les guides spécialisés CI, TesterArmy local, moteur 3 et performance sont
 référencés depuis le guide de tests. La documentation d'API est générée dans
 [openapi.json](../openapi.json), sans copie manuelle des endpoints.
 

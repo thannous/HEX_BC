@@ -6,6 +6,19 @@ contrôlé par [migrations.manifest.json](migrations.manifest.json).
 Les commandes ci-dessous partent de la racine du dépôt avec le Node de `.nvmrc`
 et les dépendances installées par `npm ci`.
 
+## Pile de développement
+
+Le [démarrage local](../README.md#démarrer) explique comment lancer l’application
+et retrouver les quatre comptes de test. La pile persistante est partagée entre
+les checkouts d’un même utilisateur. L’option `--checkout <chemin>` de
+`npm run supabase:local -- start` écrit aussi le fichier ignoré
+`.env.supabase.local` dans le checkout indiqué.
+
+Les données et les comptes de développement sont conservés sous `~/.supabase/`.
+`npm run supabase:local -- destroy --yes` efface la pile et ses données.
+Cette pile tourne en dehors de la limite des campagnes natives lorsque
+son identité locale est vérifiée.
+
 ## Vérifier localement
 
 ```bash
@@ -21,23 +34,7 @@ puis exécute pgTAP et la matrice RLS sur des comptes jetables.
 Il refuse une configuration distante ; il arrête et détruit sa pile et son
 répertoire de travail en fin d'exécution, y compris en échec.
 
-Les prérequis vérifiés par le runner sont macOS 14+ sur Apple silicon ou Linux
-avec glibc 2.35+, sous un compte non root. Sous Windows, utiliser un environnement
-Linux compatible (par exemple WSL) avec ses propres dépendances. Le premier
-lancement télécharge les services dans le cache Supabase de l'utilisateur.
-Pour une pile de développement persistante, lancer `npm run supabase:local -- start`.
-Elle est partagée entre les checkouts de l'utilisateur. Ajouter
-`--checkout <chemin>` à `start` pour écrire aussi le fichier ignoré
-`.env.supabase.local` dans un autre checkout. `status` affiche l'état et le
-chemin des identifiants privés, `stop` arrête les services en gardant les
-données et `destroy --yes` efface cette pile après confirmation explicite.
-Les données et le compte de développement sont des fichiers uniques à
-conserver sous `~/.supabase/`, indépendamment des builds régénérables.
-Cette pile de développement, principalement un Postgres au repos, tourne en
-dehors de la limite native. Les trois places par défaut
-(`NATIVE_STACK_MAX_RUNS`) restent disponibles pour les campagnes et les builds.
-Pour une pile de recette jetable, utiliser
-[la boucle de développement](../docs/testing/tester-army-local-development.md).
+Le runner vérifie les [prérequis du démarrage local](../README.md#démarrer).
 
 ## Ajouter une migration et régénérer les types
 
@@ -99,9 +96,8 @@ puis ajouter une entrée à [l'index des applications partagées](../docs/testin
 la date, un titre, le nom de chaque migration appliquée (`<horodatage>_<slug>`)
 et, dans `checks`, les contrôles réellement exécutés (empreinte du SQL,
 historique, objets, advisors). L'index est le seul document d'application : ne
-pas créer de reçu séparé. Les entrées antérieures au
-30 novembre 2026 citent le reçu détaillé qu'elles résument, lisible dans Git à
-la révision indiquée en tête de l'index.
+pas créer de reçu séparé. Les entrées qui citent des reçus historiques
+indiquent dans l’index comment retrouver leur révision Git.
 
 Les quatre versions historiques `20260222`, `20260304`, `20260305`, `20260306`
 peuvent manquer dans les historiques distants anciens alors que leurs effets
