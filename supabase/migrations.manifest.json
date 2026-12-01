@@ -438,6 +438,7 @@
     "20261201121436_remove_retired_estimate_branches.sql": "9088140e0c3a6450628b63b613c9027bc92024985018faae9d36eaddd8d1c21a",
     "20261201142055_takeoff_force_set_validation.sql": "8415723e89e2db18a2ae18475cbdc52014320119fbf7fb0448cd67aa3d7b2759",
     "20261201142056_takeoff_pilot_metrics_aggregates.sql": "ee38ca21aad13571b59a0c0928fe1390e3c5fd16e686278eb6f871d3aee7caaf",
-    "20261201143426_takeoff_apply_bounded_work.sql": "96da835ebd8af9f4fea99e6e257bd0ad07fa5c818cca405319b2dc47e3a1c32b"
+    "20261201143426_takeoff_apply_bounded_work.sql": "96da835ebd8af9f4fea99e6e257bd0ad07fa5c818cca405319b2dc47e3a1c32b",
+    "20261201143700_estimate_source_references_bucket.sql": "2003b86557164749b73b840817e6999a283c274a26815184733c09c02ea0fa08"
   }
 }
