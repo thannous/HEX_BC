@@ -35,7 +35,7 @@ import {
   resolveImportSaleCoefficients,
   v3LineContext,
 } from "@/lib/affaires/import-engine-server";
-import { persistCanonicalEstimateV2 } from "@/lib/estimates/canonical-v2-creation";
+import { persistCanonicalEstimate } from "@/lib/estimates/canonical-creation";
 import { IMPORT_CONTROL_TOLERANCE_CENTS } from "@/lib/imports/optima-profile";
 import { readDpgfImportReviewState } from "@/lib/imports/rows-digest-server";
 import {
@@ -555,9 +555,9 @@ export async function confirmUnifiedImportFlow(
     sourceVersionId: versionContext.version_id,
   });
 
-  let createdVersion: Awaited<ReturnType<typeof persistCanonicalEstimateV2>>;
+  let createdVersion: Awaited<ReturnType<typeof persistCanonicalEstimate>>;
   try {
-    createdVersion = await persistCanonicalEstimateV2({
+    createdVersion = await persistCanonicalEstimate({
       supabase,
       tenantId: membership.tenant_id,
       actorUserId: user.id,
@@ -785,7 +785,7 @@ export async function previewUnifiedImportFlowLines(
         .slice(0, PREVIEW_LINE_LIMIT),
     },
     perUnitDurationsAsLineHours: findPerUnitDurationsMappedToLineHours(parsed.data.mapping),
-    engine: saleCoefficients ? 3 : 2,
+    engine: 3,
     saleCoefficients,
   };
 }

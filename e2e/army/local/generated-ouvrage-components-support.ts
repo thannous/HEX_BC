@@ -160,6 +160,7 @@ async function files(directory: string): Promise<string[]> { return (await Promi
 export async function componentExports(ui: Ui, p: PreparedComponents, expected: number[], options: { versionId?: string; label?: string; retainedIndices?: number[] } = {}) {
   const versionId = options.versionId ?? p.s.versionId, label = options.label ?? "exports", indices = options.retainedIndices ?? [0, 1];
   const api = await readEstimate(ui.browser, versionId), lines = api.items.filter((r) => r.item_type === "line");
+  const isCurrentEngine = api.version.calc_engine_version === 3;
   expect(amounts(api.version)).toEqual(expected);
   const root = sdkResultsRoot(), observed = [];
   for (const mode of ["standard", "dpgf"] as const) {
@@ -177,14 +178,28 @@ export async function componentExports(ui: Ui, p: PreparedComponents, expected: 
     if (mode === "standard") {
       for (const line of lines) {
         const rows = sheets.Devis.filter((r) => String(r[1]).trim() === line.title); expect(rows).toHaveLength(1);
-        expect(rows[0].slice(2, 8)).toEqual([line.description, line.quantity, Number(line.pu_ht_cents) / 100, Number(line.line_total_ht_cents) / 100, Number(line.line_tax_cents) / 100, Number(line.line_total_ttc_cents) / 100]);
+        if (isCurrentEngine) {
+          expect(rows[0].slice(2, 6)).toEqual([line.unit_code, line.quantity, "Chiffrée", Number(line.tax_rate_bp) / 100]);
+          const unitPrice = Math.round(Number(line.unit_price_ht_cents) * Number(line.k_fo) * Number(api.version.sale_coefficient_fo));
+          expect(rows[0].slice(6, 8)).toEqual([unitPrice / 100, Math.round(unitPrice * Number(line.quantity)) / 100]);
+        } else {
+          expect(rows[0].slice(2, 8)).toEqual([line.description, line.quantity, Number(line.pu_ht_cents) / 100, Number(line.line_total_ht_cents) / 100, Number(line.line_tax_cents) / 100, Number(line.line_total_ttc_cents) / 100]);
+        }
       }
-      for (const [i, label] of ["Total HT", "Total TVA", "Total TTC"].entries()) expect(sheets.Resume.filter((r) => r[0] === label).map((r) => r[1])).toEqual([expected[i] / 100]);
+      const labels = isCurrentEngine ? [/^Total HT net$/, /^TVA 20 % sur /, /^Total TTC$/] : [/^Total HT$/, /^Total TVA$/, /^Total TTC$/];
+      for (const [i, label] of labels.entries()) expect(sheets.Resume.filter((r) => label.test(String(r[0]))).map((r) => r[1])).toEqual([expected[i] / 100]);
     } else {
       for (const line of lines) {
         const rows = sheets.Données.filter((r) => r[1] === line.id); expect(rows).toHaveLength(1);
-        expect([rows[0][3], rows[0][4], rows[0][5], rows[0][7], rows[0][8], rows[0][9], rows[0][10]]).toEqual([line.quantity, line.description,
-          Number(line.unit_price_ht_cents) / 100, line.k_fo ?? 1, line.h_mo ?? 0, line.k_mo ?? 1, majorationPercent(Number(line.h_mo_majoration ?? 1))]);
+        if (isCurrentEngine) {
+          expect([rows[0][3], rows[0][4], rows[0][7], rows[0][9], rows[0][10], rows[0][11], rows[0][12]])
+            .toEqual([line.quantity, line.unit_code, Number(line.unit_price_ht_cents) / 100,
+              Number(line.k_fo ?? 1) * Number(line.fo_provision ?? 1), line.h_mo_per_unit ?? null, line.k_mo ?? 1,
+              majorationPercent(Number(line.h_mo_majoration ?? 1))]);
+        } else {
+          expect([rows[0][3], rows[0][4], rows[0][5], rows[0][7], rows[0][8], rows[0][9], rows[0][10]]).toEqual([line.quantity, line.description,
+            Number(line.unit_price_ht_cents) / 100, line.k_fo ?? 1, line.h_mo ?? 0, line.k_mo ?? 1, majorationPercent(Number(line.h_mo_majoration ?? 1))]);
+        }
       }
       if (versionId === p.s.versionId && p.s.label === "GC01") {
         const rows = sheets.Données.filter((r) => r[1] === lines[0].id);

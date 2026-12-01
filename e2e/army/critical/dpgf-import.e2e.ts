@@ -112,12 +112,12 @@ function businessSnapshot(estimate: ArmyEstimate) {
       {
         reference: `${army.projectName}-R01`, title: `${army.projectName} – Tube; cuivre`,
         quantityText: "2,5", quantity: 2.5, unit: "m", priceText: "12,50", priceCents: 1250,
-        totalText: "31,25", totalHtCents: 3125, taxCents: 625, totalTtcCents: 3750,
+        totalText: "31,25", totalHtCents: 4145, taxCents: 829, totalTtcCents: 4974,
       },
       {
         reference: `${army.projectName}-R02`, title: `${army.projectName} – Vanne "laiton"`,
         quantityText: "1", quantity: 1, unit: "u", priceText: "65,00", priceCents: 6500,
-        totalText: "65,00", totalHtCents: 6500, taxCents: 1300, totalTtcCents: 7800,
+        totalText: "65,00", totalHtCents: 8619, taxCents: 1724, totalTtcCents: 10343,
       },
       {
         reference: `${army.projectName}-R03`, title: `${army.projectName} – Réserve à quantité zéro`,
@@ -137,7 +137,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
     await recordEvidence(army, "dpgf-input", {
       fixturePath, filename, sha256: createHash("sha256").update(csv).digest("hex"),
       encoding: "utf-8-bom", delimiter: ";", headerStyle, mapping, expected,
-      expectedTotals: { ht: 9625, tax: 1925, ttc: 11550 },
+      expectedTotals: { ht: 12764, tax: 2553, ttc: 15317 },
     });
 
     try {
@@ -253,9 +253,9 @@ function businessSnapshot(estimate: ArmyEstimate) {
       expect(saved.project).toEqual(before.project);
       expect(saved.version).toMatchObject({
         project_id: initial.projectId, version_number: 2,
-        margin_mode: "fixed", margin_multiplier: 1, tax_rate_bp: 2000,
+        calc_engine_version: 3, sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2, tax_rate_bp: 2000,
         discount_bp: 0, rounding_mode: "none",
-        total_ht_cents: 9625, total_tax_cents: 1925, total_ttc_cents: 11550,
+        total_ht_cents: 12764, total_tax_cents: 2553, total_ttc_cents: 15317,
       });
       const sections = saved.items.filter((item) => item.item_type === "section");
       const lines = saved.items.filter((item) => item.item_type === "line");
@@ -271,7 +271,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
         expect(found).toHaveLength(1);
         const actual = found[0];
         expect(actual).toMatchObject({
-          parent_id: root.id, position: index + 1, description: line.unit,
+          parent_id: root.id, position: index + 1, unit_code: line.unit === "m" ? "ml" : line.unit,
           quantity: line.quantity, unit_price_ht_cents: line.priceCents, tax_rate_bp: 2000,
           line_total_ht_cents: line.totalHtCents, line_tax_cents: line.taxCents,
           line_total_ttc_cents: line.totalTtcCents,

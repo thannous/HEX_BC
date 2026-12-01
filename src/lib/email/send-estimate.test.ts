@@ -45,7 +45,7 @@ vi.mock("@/lib/estimates/pdf-generator", () => ({
   getEstimatePdfStatus: vi.fn(),
 }));
 vi.mock("@/lib/estimates/version-lifecycle-server", () => ({
-  freezeEstimateV2SnapshotForSend: serverMocks.freeze,
+  freezeEstimateDocumentForSend: serverMocks.freeze,
   getEstimateSendGating: serverMocks.getGating,
 }));
 
@@ -226,7 +226,7 @@ describe("sendEstimateEmail transactional workflow", () => {
   it("refuses before any gating, reservation or PDF when redirecting has no mailbox", async () => {
     delete process.env.EMAIL_DELIVERY_MODE;
     vi.mocked(getAuthenticatedTenantContext).mockResolvedValue(
-      createContext("draft", { calc_engine_version: 2 }) as never
+      createContext("draft", { calc_engine_version: 1 }) as never
     );
 
     await expect(sendEstimateEmail(request)).rejects.toMatchObject({
@@ -240,7 +240,7 @@ describe("sendEstimateEmail transactional workflow", () => {
 
   it("does not reserve, generate, or send when draft gating rejects", async () => {
     vi.mocked(getAuthenticatedTenantContext).mockResolvedValue(
-      createContext("draft", { calc_engine_version: 2 }) as never
+      createContext("draft", { calc_engine_version: 1 }) as never
     );
     serverMocks.getGating.mockRejectedValue(
       badRequest("Envoi bloque.", undefined, "ESTIMATE_GATING_BLOCKED")

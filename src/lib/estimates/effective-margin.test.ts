@@ -13,61 +13,18 @@ describe("resolveEffectiveMarginBp", () => {
     ).toBe(1_450);
   });
 
-  it("derives a fixed v2 margin from the configured multiplier", () => {
-    expect(
-      resolveEffectiveMarginBp({
-        calc_engine_version: 2,
-        margin_mode: "fixed",
-        margin_bp: 0,
-        margin_multiplier: 1.25,
-      })
-    ).toBe(2_000);
-  });
 
-  it.each([
-    ["crosses upward into the higher-cost tier", 1.6, 1.4, 2_857],
-    ["crosses downward into the lower-cost tier", 1.4, 1.6, 3_750],
-  ])("%s", (_label, configuredMultiplier, effectiveMultiplier, expectedBp) => {
+  it("ignores a snapshot from an older content revision", () => {
     expect(
       resolveEffectiveMarginBp({
-        calc_engine_version: 2,
-        margin_mode: "tiered",
-        margin_bp: 0,
-        margin_multiplier: configuredMultiplier,
-        content_revision: 7,
-        calc_snapshot_content_revision: 7,
-        calc_snapshot_context: {
-          effective_margin_multiplier: effectiveMultiplier,
-          labor_split_enabled: false,
-          labor_roles: [],
-          margin_tiers: [],
-        },
-      })
-    ).toBe(expectedBp);
-  });
-
-  it("does not invent a tiered v2 margin before an authoritative freeze", () => {
-    expect(
-      resolveEffectiveMarginBp({
-        calc_engine_version: 2,
-        margin_mode: "tiered",
-        margin_bp: 0,
-        margin_multiplier: 1.6,
-        calc_snapshot_context: null,
-      })
-    ).toBeNull();
-  });
-
-  it("ignores a tiered snapshot from an older content revision", () => {
-    expect(
-      resolveEffectiveMarginBp({
-        calc_engine_version: 2,
+        calc_engine_version: 3,
         margin_mode: "tiered",
         margin_bp: 0,
         margin_multiplier: 1.4,
         content_revision: 8,
         calc_snapshot_content_revision: 7,
-        calc_snapshot_context: { effective_margin_multiplier: 1.6 },
+        calc_snapshot_context: { engine: 3, cost_subtotal_cents: 500 },
+        total_ht_cents: 1000,
       })
     ).toBeNull();
   });

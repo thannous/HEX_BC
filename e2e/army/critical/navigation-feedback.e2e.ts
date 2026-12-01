@@ -42,7 +42,7 @@ armyTest("LOAD02 affaire filters and favorites stay busy until the server respon
   await app.open("/dashboard/affaires");
   const name = `${army.runPrefix}-loader`;
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name }, version: { title: "Loading feedback", date_devis: "2026-11-09", validite_jours: 30 },
+    project: { name }, version: { title: "Loading feedback", expected_calc_engine_version: 3, date_devis: "2026-11-09", validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
@@ -94,7 +94,7 @@ armyTest("LOAD02 affaire filters and favorites stay busy until the server respon
 armyTest("LOAD03 closed action menus keep feedback through failure, retry and navigation", options, async ({ app, browser, screen, army }) => {
   await app.open("/dashboard/affaires");
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: `${army.runPrefix}-action` }, version: { title: "Loading action", date_devis: "2026-11-09", validite_jours: 30 },
+    project: { name: `${army.runPrefix}-action` }, version: { title: "Loading action", expected_calc_engine_version: 3, date_devis: "2026-11-09", validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };

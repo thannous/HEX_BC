@@ -56,7 +56,7 @@ type EstimateEditorBulkControllerInput = {
   resolveErrorMessage: (message: string) => string;
   normalizeLine: (item: EditorEstimateItem) => EditorEstimateItem;
   /**
-   * Version totals of these rows, from the editor's persisted-totals calculation (v1/v2). A v3
+   * Version totals of these rows, from the editor's persisted-totals calculation (v1). A v3
    * sends none: its writer recalculates and checks them (D12).
    */
   computeVersionTotalsPatch: (
@@ -92,7 +92,7 @@ type EstimateEditorBulkControllerInput = {
   reloadItems: () => Promise<void>;
   /**
    * Lot 2, sous-lot 2.6 (revue, F26-22) : sur une v3, les lignes modifiées, déplacées ou supprimées en lot partent
-   * par l'écrivain de lot (saisies seulement, recalcul et vérification D12) ; absent en v1/v2 (chemins historiques).
+   * par l'écrivain de lot (saisies seulement, recalcul et vérification D12) ; absent en v1 (chemins historiques).
    */
   v3Writer?: EstimateV3EditorWriter;
 };
@@ -148,10 +148,7 @@ export function useEstimateEditorBulkController({
       // The lines and the version totals they imply are written by one RPC: the
       // stored totals feed the affaires list, approvals and documents. A v3
       // sends no client total: its writer recalculates and checks them (D12).
-      // A move changes no amount and keeps its line-only write: with a version
-      // patch, a v2 draft rewrites every line, and the RPC's negative-position
-      // pass then collides on (parent_id, position) when a line moves back
-      // beside a sibling holding its old position (bulk-move undo, 409).
+      // A move changes no amount and keeps its line-only write.
       const sendsVersionTotals = !v3Writer && buildUpdate !== buildPlacedLineUpdatePayload;
       const versionTotalsPatch = sendsVersionTotals
         ? computeVersionTotalsPatch(

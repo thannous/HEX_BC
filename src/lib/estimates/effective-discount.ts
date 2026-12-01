@@ -1,6 +1,6 @@
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { hasFreshCalcSnapshot } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, isUnifiedEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { isLegacyEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { MAX_CENTS } from "@/lib/money";
 import { asRecord } from "@/lib/value-guards";
 
@@ -41,7 +41,7 @@ export type CanonicalFixedDiscountEvidence = Readonly<{
 
 export type ReadyFixedDiscountSignal = {
   state: "ready";
-  source: "snapshot_v2" | "snapshot_v3" | CanonicalFixedDiscountEvidence["source"];
+  source: "snapshot_v3" | CanonicalFixedDiscountEvidence["source"];
   requestedCents: number;
   baseCents: number;
   appliedCents: number;
@@ -125,9 +125,7 @@ export function resolveFixedDiscountSignal(
       if (signal) return signal;
     }
   }
-  if (!isUnifiedEngine(calcEngineVersion) || !hasFreshCalcSnapshot(version)) return { state: "unavailable" };
-  const signal = readSignal(asRecord(version.calc_snapshot_context)?.fixed_discount, version, "snapshot_v2");
-  return signal ?? { state: "unavailable" };
+  return { state: "unavailable" };
 }
 
 function decimalRational(value: number): { numerator: bigint; denominator: bigint } {

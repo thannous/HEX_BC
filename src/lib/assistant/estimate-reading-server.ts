@@ -82,7 +82,7 @@ export async function loadEstimateReading(input: { versionId: string; projectId:
     try {
       calculation = isV3
         ? { kind: "v3", breakdown: (await calculateEstimateV3SnapshotForItems(scope)).breakdown }
-        : { kind: "v2", breakdown: await calculateEstimateBreakdownForItems(scope) };
+        : { kind: "legacy", breakdown: await calculateEstimateBreakdownForItems(scope) };
     } catch (error) {
       const message = userFacingMessage(error);
       if (!message) throw error;

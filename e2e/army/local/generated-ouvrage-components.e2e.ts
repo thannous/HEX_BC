@@ -1,5 +1,6 @@
 import { expect } from "e2e";
-import { armyTest, createEstimateViaWizard, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { armyTest, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
 import { actualComponentAction, amounts, applyComponents, componentArticle, componentDecision, componentExports, componentSection,
   openComponents, prepareComponents, saveComponents, type PreparedComponents, type Ui } from "./generated-ouvrage-components-support";
 import type { Json } from "./generated-ouvrage-recovery-support";
@@ -406,7 +407,7 @@ if (selection === "full") {
       const before = await p.capture("zero-labor-review"); expect(before.objects.components.find((r) => r.id === p.s.components[1].componentId)?.unit_cost_ht_cents).toBe(0);
       const reply = await applyComponents(ui, p); expect(reply.records[0].ok).toBe(true);
       assertComposition(await p.capture("zero-labor-applied"), p, [8000, 1600, 9600], 8000);
-      const fresh = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-GC02-REUSE`, title: "GC02 reuse zero labor" }, ui.army);
+      const fresh = await seedLegacyAffaire(ui.army, p.fixture.owner, `${ui.army.runPrefix}-GC02-REUSE`);
       await reuse(ui, p, fresh.versionId, fresh.projectId, [8000, 1600, 9600]);
     } finally { await p.close(); }
   });

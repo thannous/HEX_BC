@@ -121,7 +121,7 @@ function SaleCoefficientsFields({
 }
 
 /**
- * Import preview of what the estimate lines receive (sub-lot 2.3): v1/v2 store the line's total
+ * Import preview of what the estimate lines receive (sub-lot 2.3): v1 store the line's total
  * hours, so hours per unit are converted as h/u × Q (P-16); the workbook parameters and the labour
  * role of the hours are shown before confirmation (E17), with the self-check against the
  * workbook's sale unit price (D11) and the refused lines with their reason.

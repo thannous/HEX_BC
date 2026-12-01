@@ -144,7 +144,7 @@ cross join lateral generate_series(0, total - 1) slot;
 insert into public.estimate_projects (id, tenant_id, user_id, name)
   select id, tenant, owner, 'Affaire fictive ' || kind || ' ' || slot from fx_projects;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
-  select version, tenant, id, 1, 2 from fx_projects;
+  select version, tenant, id, 1, 1 from fx_projects;
 
 create function pg_temp.fx_kind(n int) returns text language sql immutable as $$
   select case when n % 10 = 9 then 'small_archived' when n % 5 in (0, 1) then 'small' when n % 5 in (2, 3) then 'large' else 'admin' end

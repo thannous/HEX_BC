@@ -133,7 +133,7 @@ begin
   perform set_config('request.jwt.claims','{"role":"authenticated","sub":"29200000-0000-4000-8000-000000000001"}',true);
   perform set_config('request.jwt.claim.sub','29200000-0000-4000-8000-000000000001',true);
   perform set_config('miaouffrage.estimate_v3_writer',version_id::text,true);
-  perform set_config('miaouffrage.estimate_v2_snapshot_freeze','on',true);
+  perform set_config('miaouffrage.estimate_snapshot_freeze','on',true);
   perform set_config('miaouffrage.estimate_v3_freeze_items',p_marker,true);
   perform set_config('role',p_role,true);
   if p_field='quantity' then update freeze_guard_rows set quantity=coalesce(quantity,0)+1;

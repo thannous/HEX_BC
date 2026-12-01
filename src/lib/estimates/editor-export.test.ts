@@ -178,7 +178,7 @@ describe("estimate editor export of a converted offer", () => {
   });
 });
 
-// TI-682 lot C, PR 1 (H12 lifted for the CSV): the CSV a v1/v2 editor writes says which lines come from a takeoff
+// TI-682 lot C, PR 1 (H12 lifted for the CSV): the CSV a v1 editor writes says which lines come from a takeoff
 // provision, as the v3 server CSV does. The marker lives in source_metadata.takeoff_provision (readTakeoffProvision).
 describe("estimate editor CSV takeoff provision column (TI-682)", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -213,7 +213,7 @@ describe("estimate editor CSV takeoff provision column (TI-682)", () => {
     return XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]], { header: 1, raw: true, defval: "" });
   }
 
-  it("states for each engine 2 line whether it comes from a takeoff provision, an hypothesis, or neither", async () => {
+  it("states for each historical line whether it comes from a takeoff provision, an hypothesis, or neither", async () => {
     const parsed = await downloadedCsv(false);
     const designation = parsed[0].indexOf("Désignation");
     const provision = parsed[0].indexOf("Provision métré");

@@ -148,7 +148,7 @@ export async function publishEstimatePdfGeneration(input: {
   generatedAt: string;
   layoutOptions: Json;
   termsSnapshot: Json | null;
-  /** Contrat client 1 (moteurs 1 et 2) ou 2 (moteur 3, sous-lot 2.7) : le SQL aiguille sur `schemaVersion`. */
+  /** Contrat client 1 (moteur 1) ou 2 (moteur 3, sous-lot 2.7) : le SQL aiguille sur `schemaVersion`. */
   clientContractSnapshot: ClientContract1 | ClientContract2;
 }) {
   const { data, error } = await input.client.rpc(

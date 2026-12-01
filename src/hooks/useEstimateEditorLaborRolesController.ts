@@ -24,7 +24,7 @@ type EditorDocumentPort = ReturnType<typeof useEstimateEditorDocument>;
 
 /**
  * The labor roles of the version, created and edited from the settings drawer. A new hourly rate reprices
- * the lines of that role: v1/v2 in the editor (their writes queued), v3 by the v3 writer.
+ * the lines of that role: v1 in the editor (their writes queued), v3 by the v3 writer.
  */
 export function useEstimateEditorLaborRolesController({
   editorDocument,

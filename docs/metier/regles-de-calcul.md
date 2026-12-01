@@ -1,6 +1,6 @@
 # Règles de calcul
 
-Contrat relu sur le code le 24 octobre 2026. Le moteur est épinglé sur chaque
+Contrat relu sur le code le 1er décembre 2026. Le moteur est épinglé sur chaque
 version de devis. Toute modification doit préserver les résultats des versions
 historiques et les montants déjà émis. Les migrations ordonnées définissent le
 schéma ; `supabase/schema.sql` est seulement un pointeur.
@@ -10,30 +10,26 @@ schéma ; `supabase/schema.sql` est seulement un pointeur.
 | Version | Contrat |
 | --- | --- |
 | Moteur 1 | Calcul historique, conservé pour les devis existants. |
-| Moteur 2 | Calcul réconcilié entre lignes et pied, avec snapshot contractuel. Reste utilisé si l'entreprise a explicitement une politique 2. |
-| Moteur 3 | Défaut des nouvelles versions. Prix unitaire calculé avant multiplication par la quantité, heures par unité, coefficients FO/MO, unités et statuts de ligne explicites. |
+| Moteur 3 | Calcul des nouveaux devis. Prix unitaire calculé avant multiplication par la quantité, heures par unité, coefficients FO/MO, unités et statuts de ligne explicites. |
 
-Sans politique d'entreprise, la création utilise le moteur 3, les coefficients
-FO = 1,30 et MO = 1,20 et les taux autorisés 20 %, 10 %, 5,5 % et 2,1 %.
-La transaction de création relit cette politique ; une attente client différente
-échoue avec `409 CONTEXT_CHANGED`. La duplication conserve le moteur de la source.
-Changer une politique ne convertit donc aucun devis existant.
+Les coefficients par défaut sont de 1,30 pour la fourniture et 1,20 pour la
+main-d’œuvre. Les taux autorisés par défaut sont 20 %, 10 %, 5,5 % et 2,1 %.
+La transaction de création relit les réglages de l’entreprise et exige une
+attente client à 3. Elle renvoie `409 CONTEXT_CHANGED` si l’attente est absente ou différente.
+La duplication d’un devis accessible conserve le moteur de la source. Les versions archivées par le retrait de l’ancien moteur restent conservées en base. L’application et le portail les traitent comme indisponibles.
 
-Le moteur des nouvelles versions reste réglé par l'équipe produit
-(`set_tenant_calc_policy`, service_role). Un administrateur de l'entreprise règle,
-depuis Administration › Calcul des devis, les coefficients FO et MO par défaut et
-les taux de TVA autorisés (`set_tenant_calc_defaults`), avec un motif journalisé ;
-le moteur en vigueur est réécrit tel quel, et le premier enregistrement crée une
-politique explicite au moteur 3. Les coefficients valent pour les prochains devis.
+Un administrateur de l’entreprise règle les coefficients FO et MO par défaut et
+les taux de TVA autorisés dans Administration › Calcul des devis. Le motif du
+changement est journalisé. Les coefficients valent pour les prochains devis.
 Les taux sont relus à chaque gel d'un devis v3, brouillons en cours compris : un
 taux retiré bloque le gel des lignes qui l'utilisent
 (`ESTIMATE_V3_TAX_RATE_NOT_ALLOWED`).
 
 Sources : [politique](../../src/lib/estimates/calc-policy-server.ts),
 [réglages administrateur](../../supabase/migrations/20261025115010_tenant_calc_defaults_admin.sql),
-[création canonique](../../src/lib/estimates/canonical-v2-creation.ts),
-[bascule SQL](../../supabase/migrations/20261018183629_estimate_engine_v3_default.sql).
-Le nom historique `canonical-v2-creation` ne limite pas la façade au moteur 2.
+[création canonique](../../src/lib/estimates/canonical-creation.ts),
+[retrait de l’ancien moteur](../../supabase/migrations/20261201121435_retire_estimate_engine_2.sql),
+[fonctions SQL de calcul et de revue](../../supabase/migrations/20261201121436_remove_retired_estimate_branches.sql).
 
 Utiliser [computeVersionBreakdown](../../src/lib/estimates/engine/compute.ts)
 pour l'aiguillage et
@@ -53,7 +49,7 @@ données v3, ne pas revenir à une application incapable de les lire et de les f
   des objets distincts. Voir [hierarchy.ts](../../src/lib/estimates/hierarchy.ts).
 - En v3, `unit_code`, `pricing_status` et `h_mo*_per_unit` sont explicites.
   Les heures totales `h_mo*` sont dérivées de la quantité, à trois décimales.
-  En v1/v2, l'unité est historiquement portée par `description` et `h_mo*`
+  Pour un devis du moteur 1, l'unité est portée par `description` et `h_mo*`
   représente les heures de la ligne : ne pas appliquer les formules v3 à ces données.
 
 ## Moteur 3
@@ -132,7 +128,7 @@ Chaque composant conserve son calcul et sa famille. Dans l’éditeur, l’ouvra
 est présenté comme une ligne à quantité modifiable, avec son détail dépliable et
 modifiable (TI-718). La quantité multiplie les composants, seules entrées du
 moteur ; les heures par unité restent inchangées en v3, les heures totales sont
-multipliées en v1/v2. La composition est conservée lors des passages par zéro
+multipliées dans les devis du moteur 1. La composition est conservée lors des passages par zéro
 et des changements fractionnaires. La quantité d’un sous-ouvrage est relative à l’ouvrage parent. Le détail affiche les quantités effectives
 pour l’ouvrage entier. Les documents client conservent le total du kit sans sa
 décomposition. Un ouvrage ne consomme pas un niveau de chapitre. Les assemblages insérés portent `source_metadata.kit_metier`.
@@ -223,7 +219,7 @@ Sources d'autorité : [line.ts](../../src/lib/estimates/engine-v3/line.ts),
 [provision FO](../../supabase/migrations/20261024142907_estimate_fo_provision.sql),
 [K FO unique](../../supabase/migrations/20261112093830_unified_kfo.sql).
 
-## Compatibilité des moteurs 1 et 2
+## Compatibilité du moteur 1
 
 Le moteur historique reste dans
 [estimate-calculations.ts](../../src/lib/estimate-calculations.ts).
@@ -232,11 +228,8 @@ la vente applique ensuite un multiplicateur de marge fixe ou choisi par paliers,
 puis le coefficient global et la remise. Les modes de remise simple/cascade et
 les arrondis historiques restent propres à ce contrat.
 
-La v1 conserve son comportement de totalisation et de TVA au taux de version.
-La v2 réalloue les ajustements aux lignes, applique leur taux de TVA avec repli
-sur celui de la version, et impose `matchesFooter` avant persistance/gel.
-Ces moteurs comportent encore des règles d'arrondi et de plafonnement distinctes
-de la v3. Ne pas les « harmoniser » au passage d'une autre modification.
+Le moteur 1 conserve son comportement de totalisation, de TVA au taux de version,
+d'arrondi et de plafonnement.
 
 ## Marge et TVA
 
@@ -244,8 +237,8 @@ Le **taux de marque** est `(vente − coût) / vente` ; le taux de marge est
 `(vente − coût) / coût`. Ce ne sont pas des valeurs interchangeables.
 
 [effective-margin.ts](../../src/lib/estimates/effective-margin.ts) gouverne les
-règles d'approbation et le pilotage : v1 conserve son contrat historique ; v2
-privilégie le multiplicateur réellement figé ; v3 utilise le HT net et le
+règles d'approbation et le pilotage. Le moteur 1 conserve son contrat historique.
+Le moteur 3 utilise le HT net et le
 déboursé total d'une preuve vivante liée à la version ou d'un snapshot frais.
 Sans preuve v3 valide, ou pour un HT nul, la marque est indisponible (`null`),
 jamais déduite arbitrairement d'un coefficient.
@@ -258,13 +251,13 @@ pas à elle seule toutes les situations fiscales d'une entreprise.
 
 ## Snapshots et vérification
 
-Les brouillons sont recalculables ; avant revue ou émission, les moteurs 2 et 3
-figent le contexte et les montants sous contrôle de révision. Une modification
+Les brouillons sont recalculables. Avant revue ou émission, le moteur 3 fige
+le contexte et les montants sous contrôle de révision. Une modification
 ultérieure invalide la fraîcheur du snapshot. Une version qui n'est plus un
 brouillon se lit sur ses montants figés (fiche, impression, PDF, export XLSX),
 quel que soit son moteur, sans réappliquer les tarifs ou flags actuels. Un
-brouillon v2 ou v3 se lit sur son snapshot tant qu'il est frais, sinon il est
-recalculé ; un brouillon v1 est toujours recalculé. Exception nommée : les
+brouillon du moteur 3 se lit sur son snapshot tant qu'il est frais, puis se
+recalcule. Un brouillon du moteur 1 est toujours recalculé. Les
 feuilles de chiffrage (BDC, DPGF) listent des entrées et des coûts, qu'une v1 ne
 fige pas ; celles d'une v1 partent de ses entrées, en lecture seule une fois
 envoyée, avec les taux du jour. Ces règles et le prédicat de fraîcheur sont dans

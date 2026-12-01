@@ -15,11 +15,10 @@ import {
   computeReadOnlyTotals,
   computeStoredDiscountCents,
 } from "@/lib/estimate-calculations";
-import { buildStoredEstimateBreakdown } from "@/lib/estimate-v2-snapshot";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import {
   loadMarginTiersForTotals,
   resolveRenderMarginMode,
@@ -218,8 +217,7 @@ export default async function PrintEstimatePage({
       ? await loadMarginTiersForTotals({ supabase, tenantId: version.tenant_id })
       : [];
   const computedTotals = preserveStoredSnapshot
-    ? isLegacyEngine(calcEngineVersion)
-      ? computeReadOnlyTotals({
+    ? computeReadOnlyTotals({
           items,
           version,
           discountCents: computeStoredDiscountCents(version, items),
@@ -230,7 +228,6 @@ export default async function PrintEstimatePage({
           roundingStepCents: version.rounding_step_cents,
           calcEngineVersion,
         })
-      : buildStoredEstimateBreakdown({ items, version }).totals
     : (() => {
         const baseTotals = computeEstimateTotals({
           lineItems: lineItemsForTotals,

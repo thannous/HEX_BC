@@ -11,7 +11,7 @@ import {
   type EstimateTotals,
   type SectionTotals,
 } from "@/lib/estimate-calculations";
-import { type CalcEngineVersion, isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
+import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
 import { applyEstimateV3PreviewToItems, indexEstimateV3Lines } from "@/lib/estimates/v3-editor";
 import type {
@@ -44,18 +44,11 @@ export type EstimateCalculationSettings = Pick<
 type CachedEditorSectionTotalsEntry = {
   itemCount: number;
   sectionById: Map<string, SectionTotals>;
-  saleSubtotalCents: number;
   effectiveDiscountCents: number;
   marginMultiplier: number;
-  marginMode: "fixed" | "tiered";
-  marginTiers: MarginTier[];
-  globalCoefficient: number;
-  discountMode: "simple" | "cascade";
-  discountStepsBp: number[];
   taxRateBp: number;
   calcEngineVersion: CalcEngineVersion;
   isLaborSplitEnabled: boolean;
-  vatReverseCharge: boolean;
   laborRateById: Map<string, number>;
   laborRateAtelierById: Map<string, number>;
   laborRateChantierById: Map<string, number>;
@@ -155,18 +148,11 @@ function createCachedEditorSectionTotalsEntry(input: {
   return {
     itemCount: input.itemCount,
     sectionById: input.breakdown.sectionById,
-    saleSubtotalCents: input.breakdown.totals.saleSubtotalCents,
     effectiveDiscountCents: input.breakdown.totals.discountCents,
     marginMultiplier: input.settings.margin_multiplier,
-    marginMode: input.settings.margin_mode ?? "fixed",
-    marginTiers: input.settings.margin_tiers ?? [],
-    globalCoefficient: input.settings.global_coefficient ?? 1,
-    discountMode: input.settings.discount_mode ?? "simple",
-    discountStepsBp: input.settings.discount_steps ?? [],
     taxRateBp: input.settings.tax_rate_bp,
     calcEngineVersion: input.calcEngineVersion,
     isLaborSplitEnabled: input.isLaborSplitEnabled,
-    vatReverseCharge: input.settings.contractor_role === "subcontractor",
     laborRateById: input.laborRateById,
     laborRateAtelierById: input.laborRateAtelierById,
     laborRateChantierById: input.laborRateChantierById,
@@ -178,13 +164,9 @@ function createCachedEditorSectionTotalsEntry(input: {
  * the exact same immutable `items` snapshot and calculation parameters.
  */
 export function getCachedEditorSectionTotals(
-  input: ComputeAllSectionTotalsInput & {
-    vatReverseCharge?: boolean;
-    /** When true, only HT/FO/MO fields are read (allows matching v2 across tax/reverse-charge). */
-    htOnly?: boolean;
-  }
+  input: ComputeAllSectionTotalsInput
 ): Map<string, SectionTotals> | null {
-  if (input.preserveStoredSnapshot) return null;
+  if (input.useStoredLineAmounts || input.marginMode === "tiered") return null;
   const entry = cachedEditorSectionTotals.get(input.items);
   if (!entry || entry.itemCount !== input.items.length) return null;
   if (entry.calcEngineVersion !== input.calcEngineVersion) return null;
@@ -201,34 +183,6 @@ export function getCachedEditorSectionTotals(
     ) {
       return null;
     }
-  }
-
-  if (isUnifiedEngine(input.calcEngineVersion)) {
-    const marginMode = input.marginMode === "tiered" ? "tiered" : "fixed";
-    const discountMode = input.discountMode === "cascade" ? "cascade" : "simple";
-    if (entry.marginMode !== marginMode) return null;
-    if (marginMode === "tiered" && !areMarginTiersEqual(entry.marginTiers, input.marginTiers)) {
-      return null;
-    }
-    if (!Object.is(entry.globalCoefficient, input.globalCoefficient)) return null;
-    if (entry.discountMode !== discountMode) return null;
-    if (!areNumberArraysEqual(entry.discountStepsBp, input.discountStepsBp)) return null;
-
-    const usesStepDiscount =
-      discountMode === "cascade" || input.discountStepsBp.length > 0;
-    if (!usesStepDiscount) {
-      const clampedDiscount = Math.min(
-        normalizePositiveFinite(input.discountCents),
-        entry.saleSubtotalCents
-      );
-      if (clampedDiscount !== entry.effectiveDiscountCents) return null;
-    }
-
-    if (!input.htOnly) {
-      if (!Object.is(entry.taxRateBp, input.taxRateBp)) return null;
-      if (entry.vatReverseCharge !== (input.vatReverseCharge === true)) return null;
-    }
-    return entry.sectionById;
   }
 
   // Legacy engine (v1): section totals depend on marginMultiplier, taxRateBp, and discountCents.
@@ -255,7 +209,7 @@ type EstimateEditorCalculationInput = {
   laborRateChantierById: Map<string, number>;
   /**
    * Lot 2, sous-lot 2.6 : présent (même nul) seulement sur une v3. L'aperçu du moteur pur
-   * (`useEstimateV3Settings`) remplace alors tout calcul historique : aucun total v1/v2.
+   * (`useEstimateV3Settings`) remplace alors tout calcul historique : aucun total v1.
    */
   v3Breakdown?: EstimateV3Breakdown | null;
 };
@@ -288,10 +242,7 @@ export function computeDraftBreakdown(input: {
           discount_steps: input.settings.discount_steps ?? [],
           global_coefficient: input.settings.global_coefficient ?? 1,
         }, input.items, input.laborRateById, input.isLaborSplitEnabled,
-        input.laborRateAtelierById, input.laborRateChantierById, {
-          calcEngineVersion: input.calcEngineVersion,
-          marginTiers: input.settings.margin_tiers ?? [],
-        })
+        input.laborRateAtelierById, input.laborRateChantierById)
       : input.settings.discount_cents);
   return computeEstimateBreakdown({
     items: input.items,
@@ -465,7 +416,7 @@ function useCalculationSettingsSlice(
 
 /**
  * Module de calcul d'affichage de l'editeur. Son interface expose les quatre
- * valeurs utiles au caller et garde le choix draft/snapshot v2 au meme seam.
+ * valeurs utiles à l’éditeur et choisit la source des montants.
  */
 export function useEstimateEditorCalculation(
   input: EstimateEditorCalculationInput
@@ -487,7 +438,7 @@ export function useEstimateEditorCalculation(
   const calculationSettings = useCalculationSettingsSlice(settings);
   const savedCalculationSettings = useCalculationSettingsSlice(savedSettings);
 
-  const calculationState = useMemo(() => {
+  const calculationBreakdown = useMemo(() => {
     if (!calculationSettings || isReadOnly || isV3) return null;
     const breakdown = computeDraftBreakdown({
       items,
@@ -508,8 +459,10 @@ export function useEstimateEditorCalculation(
       laborRateAtelierById,
       laborRateChantierById,
     });
-    cachedEditorSectionTotals.set(items, sectionTotalsCacheEntry);
-    return { breakdown, sectionTotalsCacheEntry };
+    if (calculationSettings.margin_mode !== "tiered") {
+      cachedEditorSectionTotals.set(items, sectionTotalsCacheEntry);
+    }
+    return breakdown;
   }, [
     calcEngineVersion,
     calculationSettings,
@@ -521,8 +474,6 @@ export function useEstimateEditorCalculation(
     laborRateById,
     laborRateChantierById,
   ]);
-  const calculationBreakdown = calculationState?.breakdown ?? null;
-  const sectionTotalsCacheEntry = calculationState?.sectionTotalsCacheEntry ?? null;
 
   const totals = useMemo(() => {
     if (!calculationSettings || isV3) return null;
@@ -547,7 +498,6 @@ export function useEstimateEditorCalculation(
       roundingMode: calculationSettings.rounding_mode,
       roundingStepCents: calculationSettings.rounding_step_cents,
       calcEngineVersion,
-      preserveStoredSnapshot: true,
       vatReverseCharge: calculationSettings.contractor_role === "subcontractor",
     });
   }, [
@@ -566,64 +516,8 @@ export function useEstimateEditorCalculation(
 
   const editorDisplayItems = useMemo(() => {
     if (isV3) return applyEstimateV3PreviewToItems(items, indexEstimateV3Lines(v3Breakdown));
-    if (!isUnifiedEngine(calcEngineVersion)) return items;
-    if (isReadOnly) {
-      let hasChanges = false;
-      const nextItems = new Array<EditorEstimateItem>(items.length);
-      for (let i = 0; i < items.length; i += 1) {
-        const item = items[i];
-        if (
-          item.item_type === "line" &&
-          item.snapshot_pu_ht_cents != null &&
-          item.pu_ht_cents !== item.snapshot_pu_ht_cents
-        ) {
-          hasChanges = true;
-          nextItems[i] = { ...item, pu_ht_cents: item.snapshot_pu_ht_cents };
-        } else {
-          nextItems[i] = item;
-        }
-      }
-      return hasChanges ? nextItems : items;
-    }
-    if (!calculationBreakdown) return items;
-    let hasChanges = false;
-    const nextItems = new Array<EditorEstimateItem>(items.length);
-    for (let i = 0; i < items.length; i += 1) {
-      const item = items[i];
-      const line = calculationBreakdown.lineById.get(item.id);
-      if (
-        line &&
-        (item.pu_ht_cents !== line.puNetHtCents ||
-          item.line_total_ht_cents !== line.saleNetHtCents ||
-          item.line_tax_cents !== line.taxCents ||
-          item.line_total_ttc_cents !== line.saleNetHtCents + line.taxCents)
-      ) {
-        hasChanges = true;
-        nextItems[i] = {
-          ...item,
-          pu_ht_cents: line.puNetHtCents,
-          line_total_ht_cents: line.saleNetHtCents,
-          line_tax_cents: line.taxCents,
-          line_total_ttc_cents: line.saleNetHtCents + line.taxCents,
-        };
-      } else {
-        nextItems[i] = item;
-      }
-    }
-    const displayItems = hasChanges ? nextItems : items;
-    if (sectionTotalsCacheEntry && displayItems !== items) {
-      cachedEditorSectionTotals.set(displayItems, sectionTotalsCacheEntry);
-    }
-    return displayItems;
-  }, [
-    calculationBreakdown,
-    calcEngineVersion,
-    isReadOnly,
-    isV3,
-    items,
-    sectionTotalsCacheEntry,
-    v3Breakdown,
-  ]);
+    return items;
+  }, [isV3, items, v3Breakdown]);
 
   const computePersistedTotals = useCallback(
     (nextItems: EditorEstimateItem[]) => {

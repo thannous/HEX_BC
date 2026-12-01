@@ -68,7 +68,7 @@ export function unitKey(raw: string | null | undefined): string | null {
   return resolved.unitCode ?? (resolved.pricingStatus ? `status:${resolved.pricingStatus}` : null);
 }
 
-/** An estimate line's unit, as the database reads it (its code, else its v1/v2 description, else its status). */
+/** An estimate line's unit, as the database reads it (its code, else its v1 description, else its status). */
 export function estimateLineUnitKey(line: { unit_code: string | null; description: string | null; pricing_status: string }) {
   return line.unit_code ?? normalizeMeasurementUnit(line.description).unitCode ?? `status:${line.pricing_status}`;
 }
@@ -209,13 +209,12 @@ export function mergeSources(lines: ReadonlyArray<{ id: string; designation: str
     .sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id.localeCompare(right.id));
 }
 
-/** Engine 3's writer keys a merge on the referential's unit code; engines 1 and 2 on the unit as written. */
+/** Engine 3's writer keys a merge on the referential's unit code; engine 1 on the unit as written. */
 function mergesByUnitCode(engine: EstimateEngineVersion) {
   switch (engine) {
     case 3:
       return true;
     case 1:
-    case 2:
       return false;
     default:
       return assertNever(engine);
@@ -228,7 +227,7 @@ function mergesByUnitCode(engine: EstimateEngineVersion) {
  * lines by position then identifier). On a DPGF version, where merging is required, these pairs are imposed.
  * - engine 3 (private.takeoff_apply_v3_lines): the title with its spaces reduced, lower case, and the unit code (or the
  *   status mention) the referential gives the new line's unit, against the line's unit code (or status);
- * - engines 1 and 2 (public.apply_takeoff_job): the title and the unit as written, trimmed and lower case, against the
+ * - engine 1 (public.apply_takeoff_job): the title and the unit as written, trimmed and lower case, against the
  *   line's title and description (its unit), the same way (that writer does not reduce inner spaces).
  */
 export function mergeMatches(newLines: readonly MergeSource[],

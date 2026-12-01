@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, secrets, type App, type Screen } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 
-import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, type ArmyItem, type ArmyState } from "../critical/fixtures";
+import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, showEstimateColumn, type ArmyItem, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { allowOfferLaborRoleUpdate, allowOfferLifecycleTransition, offerTest, recordOfferEvidence } from "./offer-emission-fixtures";
 import { readJsonlWitness } from "./jsonl-witness";
@@ -248,10 +248,14 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u");
   await ui.browser.keyboard.press("Tab");
   await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
+  await showEstimateColumn(ui.screen, "K FO");
+  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
+  await supplyCoefficient.fill("1");
+  await supplyCoefficient.press("Tab");
   await ui.browser.keyboard.press("Control+s");
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
-  // The totals prove quantity and price only. Wait for the typed unit too (a v1/v2 line keeps it in
+  // The totals prove quantity and price only. Wait for the typed unit too (a historical line keeps it in
   // description, a v3 line in unit_code), so a lost unit fails here rather than in the PDF text.
   const persistedUnit = (estimate: Awaited<ReturnType<typeof readEstimate>>) => {
     const saved = estimate.items.find((item) => item.id === line.data.item.id);
@@ -1151,7 +1155,7 @@ offerTest("PDFL6 PDF freeze reconciles editor tokens and real line snapshots bef
   await recordOfferEvidence(ui.army, "PDFL6-before", { ids: p.ids, calcEngineVersion: before.version.calc_engine_version,
     updatedAt: before.version.updated_at, contentRevision: before.version.content_revision,
     snapshotRevision: before.version.calc_snapshot_content_revision, totals: totals(before.version) });
-  if (before.version.calc_engine_version !== 2) throw new Error("PDFL6 missing prerequisite: actual engine2 draft required.");
+  if (before.version.calc_engine_version !== 3) throw new Error("PDFL6 missing prerequisite: actual engine-3 draft required.");
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   const line = before.items.find((item) => item.item_type === "line")!;
   expect(line.quantity).toBe(1);
@@ -1212,7 +1216,7 @@ offerTest("PDFL7 interrupted post-freeze read blocks stale writes and recovers p
   await openPage(ui, `/dashboard/estimates/${p.ids.versionId}/edit`);
   await expect(ui.screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible();
   const before = await readEstimate(ui.browser, p.ids.versionId);
-  if (before.version.calc_engine_version !== 2) throw new Error("PDFL7 missing prerequisite: actual engine2 draft required.");
+  if (before.version.calc_engine_version !== 3) throw new Error("PDFL7 missing prerequisite: actual engine-3 draft required.");
   const line = before.items.find((item) => item.item_type === "line")!;
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
@@ -1355,7 +1359,7 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
   await openPage(ui, `/dashboard/estimates/${p.ids.versionId}/edit`);
   await expect(ui.screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible();
   const before = await readEstimate(ui.browser, p.ids.versionId);
-  if (before.version.calc_engine_version !== 2 || typeof before.version.tenant_id !== "string") throw new Error("PDFL8 missing prerequisite: owned engine2/tenant draft required.");
+  if (before.version.calc_engine_version !== 3 || typeof before.version.tenant_id !== "string") throw new Error("PDFL8 missing prerequisite: owned engine-3/tenant draft required.");
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   const roleName = `${ui.army.runPrefix}-PDFL8-MO`;
   await ui.screen.getByRole("button", /^Marge :/).click();
@@ -1814,9 +1818,9 @@ offerTest("EF04 another draft request key rejects before freezing its source", o
     expect(second.ids.versionId).not.toBe(first.ids.versionId);
     expect(second.ids.projectId).not.toBe(first.ids.projectId);
     expect(secondBefore.version.status).toBe("draft");
-    expect(secondBefore.version.calc_engine_version).toBe(2);
+    expect(secondBefore.version.calc_engine_version).toBe(3);
     expect(Number.isInteger(secondBefore.version.content_revision)).toBe(true);
-    if (!needsFinancialSnapshot) throw new Error("EF04 missing setup: second draft must genuinely need its engine2 financial snapshot.");
+    if (!needsFinancialSnapshot) throw new Error("EF04 missing setup: second draft must genuinely need its engine-3 financial snapshot.");
     expect(totals(secondBefore.version)).toEqual([2000, 400, 2400]);
     expect(receiptsBeforeSecond).toEqual(receiptsAfterFirst);
     await ui.browser.route(secondEndpoint, async (route) => {
@@ -1989,7 +1993,7 @@ offerTest("EF05 valid foreign page session rejects before intent", options, asyn
     status: before.version.status, totals: totals(before.version), sourceFingerprint: beforeFingerprint,
     calcEngineVersion: before.version.calc_engine_version,
     originalUpdatedAtSha256: digest(originalToken), originalReadBeforeModal: true, zeroDbCountsQualified: false });
-  if (before.version.calc_engine_version !== 2) throw new Error("EF05 missing setup: actual engine2 draft required.");
+  if (before.version.calc_engine_version !== 3) throw new Error("EF05 missing setup: actual engine-3 draft required.");
   await ui.browser.route(endpoint, async (route) => {
     if (route.request.method === "POST") {
       const session = route.request.headers["x-estimate-draft-lock-session-id"] ?? "";
@@ -2100,7 +2104,7 @@ offerTest("NF02 first offer prepares PDF in email before human confirmation", op
   expect(pdfBefore.body.error?.code).toBe("PDF_NOT_READY");
   expect(pdfBefore.body.error?.details?.status).toBe("missing");
   expect(before.version.status).toBe("draft");
-  expect(before.version.calc_engine_version).toBe(2);
+  expect(before.version.calc_engine_version).toBe(3);
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
 
   const endpoint = new URL(`/api/estimates/${p.ids.versionId}/send`, ui.app.baseUrl!).href;
@@ -2500,7 +2504,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     const beforePdf = await readEstimate(ui.browser, ids.versionId);
     await recordOfferEvidence(ui.army, "NF03-before-editor-pdf", { source: nf03Source(beforePdf), lineId: line.data.item.id, lineTitle: title, pages, receiptCount: (await receiptNames()).length });
     if (!Object.hasOwn(beforePdf.version, "approval_evaluated_at") || beforePdf.version.approval_evaluated_at !== null) throw new Error("NF03 missing prerequisite: approval_evaluated_at must really be NULL before editor PDF, without resetting it.");
-    expect(beforePdf.project.name).toBe(originalName); expect(beforePdf.version.calc_engine_version).toBe(2); expect(beforePdf.version.status).toBe("draft");
+    expect(beforePdf.project.name).toBe(originalName); expect(beforePdf.version.calc_engine_version).toBe(3); expect(beforePdf.version.status).toBe("draft");
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/estimates/${ids.versionId}/edit(?:[?#].*)?$`));
     await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
     await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();

@@ -65,7 +65,6 @@ describe("calculateEstimateTotalsForItems", () => {
   it.each([
     ["stored legacy", 1, 200],
     ["missing legacy fallback", undefined, 200],
-    ["stored unified", 2, 100],
   ])("uses the %s calculation contract", async (_label, calcEngineVersion, tax) => {
     const result = await calculateEstimateTotalsForItems({
       supabase: {} as never,
@@ -85,30 +84,6 @@ describe("calculateEstimateTotalsForItems", () => {
     });
   });
 
-  it("bases a v2 tiered discount on the resolved margin", async () => {
-    vi.mocked(loadMarginTiersForTotals).mockResolvedValue([
-      { threshold_cents: 0, multiplier: 2 },
-    ]);
-
-    const result = await calculateEstimateTotalsForItems({
-      supabase: {} as never,
-      tenantId: "tenant-1",
-      projectUserId: "user-1",
-      version: {
-        ...baseVersion,
-        margin_mode: "tiered",
-        discount_bp: 1_000,
-        calc_engine_version: 2,
-      },
-      lineItems,
-    });
-
-    expect(result).toEqual({
-      total_ht_cents: 1_800,
-      total_tax_cents: 180,
-      total_ttc_cents: 1_980,
-    });
-  });
 
   it("freezes an owner-scoped, sorted and exhaustive calculation context", async () => {
     vi.mocked(isFeatureEnabled).mockResolvedValue(true);
@@ -151,7 +126,7 @@ describe("calculateEstimateTotalsForItems", () => {
       version: {
         ...baseVersion,
         margin_mode: "tiered",
-        calc_engine_version: 2,
+        calc_engine_version: 1,
       },
       lineItems: itemsWithRoles,
     });
@@ -182,7 +157,7 @@ describe("calculateEstimateTotalsForItems", () => {
       version: {
         ...baseVersion,
         margin_mode: "tiered",
-        calc_engine_version: 2,
+        calc_engine_version: 1,
       },
       lineItems,
     });
@@ -191,28 +166,6 @@ describe("calculateEstimateTotalsForItems", () => {
     expect(result.context.effective_margin_multiplier).toBe(1.6);
   });
 
-  it("rejects a v2 role that does not belong to the project owner", async () => {
-    const roleQuery = {
-      select: vi.fn(),
-      eq: vi.fn(),
-      in: vi.fn().mockResolvedValue({ data: [], error: null }),
-    };
-    roleQuery.select.mockReturnValue(roleQuery);
-    roleQuery.eq.mockReturnValue(roleQuery);
-
-    await expect(
-      calculateEstimateSnapshotForItems({
-        supabase: { from: vi.fn(() => roleQuery) } as never,
-        tenantId: "tenant-1",
-        projectUserId: "owner-1",
-        version: { ...baseVersion, calc_engine_version: 2 },
-        lineItems: [{ ...lineItems[0], labor_role_id: "foreign-role" }],
-      })
-    ).rejects.toMatchObject({
-      code: "ESTIMATE_LABOR_ROLE_OWNER_MISMATCH",
-      details: { missing_role_ids: ["foreign-role"] },
-    });
-  });
 
   it("keeps the historical zero-rate fallback for a v1 missing role", async () => {
     const roleQuery = {
@@ -234,97 +187,6 @@ describe("calculateEstimateTotalsForItems", () => {
     expect(result.context.labor_roles).toEqual([
       { id: "legacy-missing-role", hourly_rate_cents: 0 },
     ]);
-  });
-
-  it("rejects a v2 publication snapshot with unsplit hours but no role", async () => {
-    await expect(
-      calculateEstimateSnapshotForItems({
-        supabase: {} as never,
-        tenantId: "tenant-1",
-        projectUserId: "owner-1",
-        version: { ...baseVersion, calc_engine_version: 2 },
-        lineItems: [{ ...lineItems[0], h_mo: 2, labor_role_id: null }],
-        requireCompleteLaborRoleAssignments: true,
-      })
-    ).rejects.toMatchObject({
-      code: "ESTIMATE_LABOR_ROLE_REQUIRED",
-      details: {
-        missing_assignments: [
-          {
-            item_id: "line-1",
-            hours_field: "h_mo",
-            role_field: "labor_role_id",
-          },
-        ],
-      },
-    });
-  });
-
-  it("rejects every missing split role in a v2 publication snapshot", async () => {
-    vi.mocked(isFeatureEnabled).mockResolvedValue(true);
-
-    await expect(
-      calculateEstimateSnapshotForItems({
-        supabase: {} as never,
-        tenantId: "tenant-1",
-        projectUserId: "owner-1",
-        version: { ...baseVersion, calc_engine_version: 2 },
-        lineItems: [
-          {
-            ...lineItems[0],
-            h_mo: 5,
-            labor_role_id: null,
-            h_mo_atelier: 2,
-            labor_role_atelier_id: null,
-            h_mo_chantier: 3,
-            labor_role_chantier_id: null,
-          },
-        ],
-        requireCompleteLaborRoleAssignments: true,
-      })
-    ).rejects.toMatchObject({
-      code: "ESTIMATE_LABOR_ROLE_REQUIRED",
-      details: {
-        missing_assignments: [
-          {
-            item_id: "line-1",
-            hours_field: "h_mo_atelier",
-            role_field: "labor_role_atelier_id",
-          },
-          {
-            item_id: "line-1",
-            hours_field: "h_mo_chantier",
-            role_field: "labor_role_chantier_id",
-          },
-        ],
-      },
-    });
-  });
-
-  it("rejects a missing legacy role when the split flag is on but the line has no split payload", async () => {
-    vi.mocked(isFeatureEnabled).mockResolvedValue(true);
-
-    await expect(
-      calculateEstimateSnapshotForItems({
-        supabase: {} as never,
-        tenantId: "tenant-1",
-        projectUserId: "owner-1",
-        version: { ...baseVersion, calc_engine_version: 2 },
-        lineItems: [{ ...lineItems[0], h_mo: 2, labor_role_id: null }],
-        requireCompleteLaborRoleAssignments: true,
-      })
-    ).rejects.toMatchObject({
-      code: "ESTIMATE_LABOR_ROLE_REQUIRED",
-      details: {
-        missing_assignments: [
-          {
-            item_id: "line-1",
-            hours_field: "h_mo",
-            role_field: "labor_role_id",
-          },
-        ],
-      },
-    });
   });
 
   it("keeps v1 publication compatibility for hours without a role", async () => {

@@ -23,17 +23,11 @@ insert into public.estimate_projects (id, tenant_id, user_id, name)
 select ('29500000-0000-4000-8000-0000000000' || n)::uuid, current_setting('test.tenant_id')::uuid,
   '29500000-0000-4000-8000-000000000001', 'RO29 affaire ' || n
 from generate_series(10, 15) n;
--- The probes are about v1/v2 drafts: since M8 a tenant without a policy row creates engine 3, so the tenant starts at
--- the explicit policy 2 (the per-tenant opt-out).
-select public.set_tenant_calc_policy(p_tenant_id => current_setting('test.tenant_id')::uuid,
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'RO29 v2', p_actor_user_id => '29500000-0000-4000-8000-000000000001');
-
 -- Interactive tier of docs/testing/large-estimate-statement-budget.md: local WSL median of 7 runs.
 create temporary table ro29_budget as select 400::numeric as budget_ms;
 create temporary table ro29_sample (operation text, run integer, outcome text, duration_ms numeric, updates bigint);
 
--- A v2 draft with id `p_id` in affaire `p_project`, created atomically by its owner, with `p_items` (positions,
+-- A historical draft with id `p_id` in affaire `p_project`, with `p_items` (positions,
 -- parents and titles as given; a line at position g: 1 u at 5·g cents, 20 % VAT) and the sums of their totals.
 create function pg_temp.ro29_version(p_project uuid, p_id uuid, p_items jsonb) returns uuid
 language plpgsql as $$
@@ -46,18 +40,22 @@ begin
     into totals
   from jsonb_array_elements(p_items) as item(value)
   where item.value->>'item_type' = 'line';
-  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  perform set_config('role', 'service_role', true);
-  perform public.persist_estimate_creation_atomic(current_setting('test.tenant_id')::uuid,
-    '29500000-0000-4000-8000-000000000001', p_project, null,
-    jsonb_build_object('id', p_id, 'title', 'RO29', 'date_devis', current_date, 'validite_jours', 30,
-      'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0,
-      'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1, 'tax_rate_bp', 2000,
-      'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'contractor_role', 'principal',
-      'calc_engine_version', 2, 'total_ht_cents', totals.ht, 'total_tax_cents', totals.tax, 'total_ttc_cents', totals.ttc),
-    p_items, null);
-  perform set_config('role', 'none', true);
-  perform set_config('request.jwt.claims', '', true);
+  insert into public.estimate_versions (
+    id, tenant_id, project_id, version_number, title, calc_engine_version, total_ht_cents, total_tax_cents, total_ttc_cents
+  ) values (p_id, current_setting('test.tenant_id')::uuid, p_project, 1, 'RO29', 1, totals.ht, totals.tax, totals.ttc);
+
+  insert into public.estimate_items (
+    id, version_id, parent_id, item_type, position, title, description, quantity, unit_price_ht_cents,
+    tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
+    line_total_ttc_cents, source_provider, source_metadata
+  )
+  select item.id, p_id, item.parent_id, item.item_type, item.position, item.title, item.description,
+    item.quantity, item.unit_price_ht_cents, item.tax_rate_bp, item.k_fo, item.h_mo, coalesce(item.h_mo_majoration, 1),
+    item.k_mo, item.pu_ht_cents, item.line_total_ht_cents, item.line_tax_cents, item.line_total_ttc_cents,
+    item.source_provider, coalesce(item.source_metadata, '{}'::jsonb)
+  from jsonb_array_elements(p_items) with ordinality as entry(value, position)
+  cross join lateral jsonb_populate_record(null::public.estimate_items, entry.value) as item
+  order by entry.position;
   return p_id;
 end
 $$;

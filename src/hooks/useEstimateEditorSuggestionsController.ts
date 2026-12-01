@@ -87,7 +87,7 @@ export type EstimateEditorSuggestionsControllerInput = {
   resolveErrorMessage: (message: string) => string;
   ensureGroupedActionCanProceed: (actionLabel: string) => Promise<boolean>;
   /**
-   * Version totals of these rows, from the editor's persisted-totals calculation (v1/v2). A v3
+   * Version totals of these rows, from the editor's persisted-totals calculation (v1). A v3
    * sends none: its writer recalculates and checks them (D12).
    */
   computeVersionTotalsPatch: (
@@ -106,7 +106,7 @@ export type EstimateEditorSuggestionsControllerInput = {
   ) => boolean;
   /**
    * Lot 2, sous-lot 2.6 (revue, F26-32) : sur une v3, appliquer et annuler les suggestions en lot passe par
-   * l'écrivain de lot (saisies seulement, recalcul et vérification D12) ; absent en v1/v2 (chemins historiques).
+   * l'écrivain de lot (saisies seulement, recalcul et vérification D12) ; absent en v1 (chemins historiques).
    */
   v3Writer?: EstimateV3EditorWriter;
 };

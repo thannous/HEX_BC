@@ -10,7 +10,7 @@ import type { SupportedEstimateCurrency } from "@/lib/money";
  * Lot 2, sous-lot 2.7 - pied du document v3 à l'écran et à l'impression (conception D7, D8 ;
  * §14 « 2.7 ») : brut, « Remise commerciale », arrondi commercial, « Total HT net », TVA de
  * chaque taux sur sa base nette (récapitulatif figé, jamais recalculé), TTC ; mention
- * d'autoliquidation à la place de la TVA. Même mise en page que le pied v1/v2 d'EstimateDocument,
+ * d'autoliquidation à la place de la TVA. Même mise en page que le pied v1 d'EstimateDocument,
  * sans capitales forcées : le texte rendu (impression, lecture d'écran) garde les libellés exacts.
  */
 export function EstimateDocumentTotalsV3({

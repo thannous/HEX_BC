@@ -86,6 +86,6 @@ export type ImportFlowLinesPreview = {
   // Columns named as a duration per unit but read as the line's total hours (2.3 review, C-01).
   perUnitDurationsAsLineHours: string[];
   // Lot 2, sous-lot 2.8: engine of the estimate the import creates, and the v3 sale coefficients.
-  engine: 2 | 3;
+  engine: 3;
   saleCoefficients: ImportSaleCoefficients | null;
 };

@@ -29,7 +29,7 @@ type SuggestionUpdatePayload = Pick<
 type RankedSuggestion = SuggestionScore<SuggestionRuleRow>;
 
 /**
- * Lot 2, sous-lot 2.6b (A15) : champ qui reçoit l'unité d'une règle. v1/v2 : `description` (historique, inchangé) ;
+ * Lot 2, sous-lot 2.6b (A15) : champ qui reçoit l'unité d'une règle. v1 : `description` (historique, inchangé) ;
  * v3 : `unit_code`, proposé avec le texte de la règle sur une ligne qui n'en a pas ; l'appelant le résout dans le
  * référentiel (une unité inconnue y est refusée par son nom, sans écriture).
  */
@@ -184,8 +184,8 @@ function buildPreviewChanges(
 
 /**
  * v3 : l'unité proposée va dans `unit_code`, jamais dans `description`, et seulement sur une ligne sans unité du
- * référentiel (une règle ne remplace pas une unité choisie, comme en v1/v2 où elle ne remplace pas `description`).
- * Les lignes éligibles restent celles de v1/v2 (2.6) ; une suggestion réduite à rien est écartée.
+ * référentiel (une règle ne remplace pas une unité choisie, comme en v1 où elle ne remplace pas `description`).
+ * Les lignes éligibles restent celles de v1 (2.6) ; une suggestion réduite à rien est écartée.
  */
 function toUnitCodeSuggestion(
   suggestion: BulkSuggestion

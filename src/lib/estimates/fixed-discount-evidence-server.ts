@@ -7,7 +7,6 @@ import { computeReadOnlyTotals } from "@/lib/estimate-calculations";
 import { resolveFixedDiscountSignal, type CanonicalFixedDiscountEvidence, type FixedDiscountVersion } from "@/lib/estimates/effective-discount";
 import {
   isLegacyEngine,
-  isUnifiedEngine,
   requireEstimateEngineVersion,
   usesSaleCoefficients,
 } from "@/lib/estimates/engine/capabilities";
@@ -71,7 +70,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
   const version = data as Version;
   const calcEngineVersion = requireEstimateEngineVersion(version);
   // Lot 2, sous-lot 2.5 : la remise exacte v3 se lit sur son gel (effective-discount.ts, D6) ; cette
-  // preuve reconstruit une remise v1/v2 et n'est jamais calculée pour une v3.
+  // preuve reconstruit une remise v1 et n'est jamais calculée pour une v3.
   if (usesSaleCoefficients(calcEngineVersion)) return null;
   if (version.tenant_id !== input.tenantId || ["id", "project_id", "status", "updated_at", "content_revision", "discount_amount_cents", "total_ht_cents"].some((key) => {
     const name = key as keyof AuthorizedVersion;
@@ -82,11 +81,8 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
   if (projectError) throw mapSupabaseError(projectError, "Impossible de vérifier le projet de la remise.");
   if (!project || project.user_id !== input.projectUserId) throw notFound("Projet de chiffrage introuvable.");
 
-  // Finalized V2 must use the actual frozen capture, never a live reconstruction.
-  if (version.status !== "draft" && isUnifiedEngine(calcEngineVersion)) {
-    await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
-    return null;
-  }
+  // Finalized estimates must use the actual frozen capture, never a live reconstruction.
+
   const items = await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
   let baseCents: number;
   let appliedCents: number;

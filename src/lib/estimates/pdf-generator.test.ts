@@ -1031,65 +1031,15 @@ describe("estimate pdf generator", () => {
   });
 
   it.each(["manual", "send"] as const)(
-    "uses the frozen v2 projection during %s generation while status is still draft",
+    "refuses %s PDF generation for a retired estimate",
     async (triggeredBy) => {
-      vi.mocked(renderToBuffer).mockResolvedValue(
-        Buffer.from("v2-send-pdf") as never
-      );
-      const { authenticatedSupabase, serviceRoleSupabase } = usePdfClients({
-        versionStatus: "draft",
-        calcEngineVersion: 2,
-        calcSnapshotContentRevision: 1,
-        versionTotals: {
-          total_ht_cents: 19_000,
-          total_tax_cents: 3_800,
-          total_ttc_cents: 22_800,
-        },
-        itemOverrides: {
-          quantity: 2,
-          pu_ht_cents: 7_777,
-          snapshot_pu_ht_cents: 9_500,
-          snapshot_fo_ht_cents: 12_000,
-          snapshot_mo_ht_cents: 7_000,
-          snapshot_mo_atelier_ht_cents: 3_000,
-          snapshot_mo_chantier_ht_cents: 4_000,
-          line_total_ht_cents: 19_000,
-          line_tax_cents: 3_800,
-          line_total_ttc_cents: 22_800,
-        },
-      });
+      const { serviceRoleSupabase } = usePdfClients({ versionStatus: "draft", calcEngineVersion: 2 });
 
-      await generateEstimatePdfNow(VERSION_ID, {
-        force: true,
-        triggeredBy,
-      });
+      await expect(generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy }))
+        .rejects.toMatchObject({ status: 404 });
 
-      expect(serviceRoleSupabase.rpc).toHaveBeenCalledWith(
-        "publish_estimate_pdf_generation",
-        expect.objectContaining({
-          p_client_contract_snapshot: expect.objectContaining({
-            rows: [expect.objectContaining({
-              id: "55555555-5555-4555-8555-555555555555",
-              quantity: 2,
-              unitSaleHtCents: 9500,
-              saleHtCents: 19000,
-            })],
-            totals: {
-              saleHtCents: 19000,
-              taxCents: 3800,
-              calculatedTtcCents: 22800,
-              payableTtcCents: 22800,
-              roundingAdjustmentCents: 0,
-            },
-          }),
-        }),
-      );
-      const queriedTables = authenticatedSupabase.__mocks.from.mock.calls.map(
-        ([table]) => table
-      );
-      expect(queriedTables).not.toContain("labor_roles");
-      expect(queriedTables).not.toContain("margin_tiers");
-      expect(queriedTables).not.toContain("feature_flags");
+      expect(serviceRoleSupabase.rpc).not.toHaveBeenCalled();
+      expect(renderToBuffer).not.toHaveBeenCalled();
     }
   );
 

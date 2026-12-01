@@ -5,7 +5,7 @@
  *
  * Contrats tenus ici :
  * - une ligne v3 n'envoie jamais `h_mo*` : le déclencheur M4 les dérive de Q × h/u (D4) ;
- * - une ligne v1/v2 ne porte ni unité, ni statut autre que `priced`, ni heures par unité (D9) ;
+ * - une ligne v1 ne porte ni unité, ni statut autre que `priced`, ni heures par unité (D9) ;
  * - une ligne v3 non chiffrée n'a pas de PU (`pu_ht_cents` nul, décision 3 du sous-lot) ;
  * - la forme de version v3 est celle du CHECK `estimate_versions_engine_v3_shape_check`.
  */
@@ -165,7 +165,7 @@ export function assertEstimateV3VersionShape(version: {
   }
 }
 
-/** Colonnes v3 sur une ligne v1/v2 : refus nommé (même code que le déclencheur M4). */
+/** Colonnes v3 sur une ligne v1 : refus nommé (même code que le déclencheur M4). */
 export function assertHistoricalItemHasNoV3Columns(data: Record<string, unknown>) {
   const offending = V3_ITEM_INPUT_KEYS.filter((key) => {
     const value = data[key];
@@ -274,7 +274,7 @@ export function buildEstimateV3Input(input: {
       discount_bp: version.discount_bp ?? 0,
       rounding_mode: roundingMode,
       rounding_step_cents: version.rounding_step_cents ?? 1,
-      // Autoliquidation = rôle sous-traitant, comme en v2 (décision 2 du sous-lot).
+      // Autoliquidation = rôle sous-traitant.
       reverse_charge: version.contractor_role === "subcontractor",
       labor_split_enabled: input.laborSplitEnabled,
     },

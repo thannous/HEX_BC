@@ -72,7 +72,7 @@ type EstimateEditorStructureControllerInput = {
   pushHistoryCommand: (command: EstimateEditorHistoryCommand) => void;
   reloadItems: () => Promise<void>;
   onResizeConfirmed?: (data: EstimateEditorData) => void;
-  /** Lot 3.2, entrée 1 : conversion ligne ↔ section d'une v3 par l'écrivain de lot ; absent en v1/v2. */
+  /** Lot 3.2, entrée 1 : conversion ligne ↔ section d'une v3 par l'écrivain de lot ; absent en v1. */
   convertV3Items?: typeof convertEstimateV3Items;
   /** Vide l'historique d'annulation, dont les commandes visent les anciens identifiants d'une conversion. */
   clearHistory?: () => void;

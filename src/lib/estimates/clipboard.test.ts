@@ -241,7 +241,7 @@ describe("2.3 pasted OPTIMA headers (U-03, F17)", () => {
     const mapping = suggestClipboardColumnMapping(headers);
     expect(Object.keys(mapping).filter((header) => mapping[header] === "unit")).toEqual(["Uté"]);
     expect(mapping["PR Fourniture unitaire"]).toBe("unit_price_ht");
-    // Hours per unit are not v1/v2 line hours (C-01); 2.8 owns the OPTIMA paste conversion.
+    // Hours per unit are not v1 line hours (C-01); 2.8 owns the OPTIMA paste conversion.
     expect(mapping["Tps pose unitaire"]).not.toBe("h_mo");
   });
 });
@@ -272,7 +272,7 @@ describe("2.3 pasted sale prices never become the supply cost (D11)", () => {
   );
 });
 
-// 2.3 review: quantity, h MO, K FO and K MO are numeric(12,3) in v1/v2. The paste kept 1,2345
+// 2.3 review: quantity, h MO, K FO and K MO are numeric(12,3) in v1. The paste kept 1,2345
 // and PostgreSQL rounded it on write; the import already refused it (D11, E5).
 describe("2.3 pasted precision follows the stored scale (D11)", () => {
   function pastedRow(header: string, cell: string) {

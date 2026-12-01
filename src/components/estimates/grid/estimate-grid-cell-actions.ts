@@ -31,7 +31,7 @@ export type EstimateGridCellContext = {
   currency: SupportedEstimateCurrency;
   supplyTypeOptions: readonly EstimateTypeOption[];
   laborRoleOptions: readonly EstimateTypeOption[];
-  /** v1/v2 only: the unit text shown for each line (draft over stored value). */
+  /** v1 only: the unit text shown for each line (draft over stored value). */
   legacyUnitByItemId: Readonly<Record<string, string>>;
 };
 
@@ -40,7 +40,7 @@ export type EstimateGridCellWrite = {
   rowId: string;
   columnKey: string;
   patch: ItemPatch;
-  /** v1/v2 unit cell: the draft shown by the cell follows the write. */
+  /** v1 unit cell: the draft shown by the cell follows the write. */
   legacyUnitDraft?: string;
 };
 

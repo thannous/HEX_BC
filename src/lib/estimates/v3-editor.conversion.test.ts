@@ -1,6 +1,6 @@
 /**
  * Lot 3.2, entrée 1 (D-b) : conversion ligne ↔ section d'une v3 en un seul lot de l'écrivain v3. Le parcours IO12
- * prouve l'écriture en base ; ici, les règles transposées de la v1/v2 que le lot doit tenir avant tout envoi.
+ * prouve l'écriture en base ; ici, les règles transposées de la v1 que le lot doit tenir avant tout envoi.
  */
 import { describe, expect, it } from "vitest";
 
@@ -25,7 +25,7 @@ const empty = item("empty", { item_type: "section", parent_id: "lot", position: 
 const items = [lot, tube, titleLine, empty];
 
 describe("planEstimateV3ItemConversion", () => {
-  it("refuses by name what the v1/v2 conversion refuses, before anything is sent", () => {
+  it("refuses by name what the v1 conversion refuses, before anything is sent", () => {
     expect(planEstimateV3ItemConversion(VERSION_ID, items, ["lot"], "line"))
       .toEqual({ ok: false, message: "La section contient des lignes ou des sous-sections." });
     expect(planEstimateV3ItemConversion(VERSION_ID, [...items, item("root-empty", { item_type: "section", position: 2 })],

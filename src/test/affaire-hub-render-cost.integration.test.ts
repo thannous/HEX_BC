@@ -124,9 +124,9 @@ insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('${ids.archived}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive archivée');
 create temporary table fictional_lots on commit drop as select gen_random_uuid() as id, n from generate_series(1, 5) n;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version) values
-  ('${v1}', '${ids.tenant}', '${ids.typical}', 1, 'draft', 2), ('${v2}', '${ids.tenant}', '${ids.typical}', 2, 'draft', 2),
-  ('${v3}', '${ids.tenant}', '${ids.typical}', 3, 'draft', 2),
-  ('${ids.archivedVersion}', '${ids.tenant}', '${ids.archived}', 1, 'draft', 2);
+  ('${v1}', '${ids.tenant}', '${ids.typical}', 1, 'draft', 1), ('${v2}', '${ids.tenant}', '${ids.typical}', 2, 'draft', 1),
+  ('${v3}', '${ids.tenant}', '${ids.typical}', 3, 'draft', 1),
+  ('${ids.archivedVersion}', '${ids.tenant}', '${ids.archived}', 1, 'draft', 1);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
   select lot.id, '${ids.tenant}', '${v3}', 'section', lot.n, 'Lot fictif ' || lot.n from fictional_lots lot;
 insert into public.estimate_items (tenant_id, version_id, parent_id, item_type, line_nature, position, title, description, quantity,

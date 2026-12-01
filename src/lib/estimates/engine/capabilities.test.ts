@@ -24,7 +24,7 @@ describe("requireEstimateEngineVersion", () => {
   });
 
   it("refuses an inherited calc_engine_version that the row itself does not carry", () => {
-    const row = Object.create({ calc_engine_version: 2 }) as { calc_engine_version?: number };
+    const row = Object.create({ calc_engine_version: 3 }) as { calc_engine_version?: number };
     expect(thrownBy(() => requireEstimateEngineVersion(row))).toMatchObject({
       code: "ESTIMATE_CALC_ENGINE_MISSING",
     });
@@ -43,6 +43,7 @@ describe("requireEstimateEngineVersion", () => {
     -1,
     4,
     1.5,
+    2,
     2.9,
     Number.NaN,
     Number.POSITIVE_INFINITY,

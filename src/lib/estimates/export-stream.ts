@@ -3,7 +3,6 @@ import { PassThrough, Readable } from "node:stream";
 
 import {
   computeEstimateBreakdown,
-  computeInitialDiscountCents,
   computeReadOnlyTotals,
   computeStoredDiscountCents,
   type EstimateBreakdown,
@@ -11,14 +10,13 @@ import {
   type EstimateVersionForCalc,
 } from "@/lib/estimate-calculations";
 import { allocateProRata } from "@/lib/estimate-allocation";
-import { buildStoredEstimateBreakdown } from "@/lib/estimate-v2-snapshot";
 import {
   resolveCalcEngineVersion,
   resolveEstimateEngineVersion,
 } from "@/lib/estimates/calc-engine-version";
 import { ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-copy";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, isUnifiedEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { internalError } from "@/lib/http/api-response";
 import { getEstimateVersionDetails, listEstimateItems } from "@/lib/estimates/version-read-server";
 import {
@@ -424,12 +422,7 @@ async function buildEstimateExportPayload(
   );
   const preserveStoredSnapshot =
     resolveEstimateAmountsSource(calcEngineVersion, versionDetails.version) === "frozen";
-  const liveV2 = isUnifiedEngine(calcEngineVersion) && !preserveStoredSnapshot;
-  const items = liveV2
-    ? [...listItemsResult.items].sort((left, right) =>
-        left.position - right.position || left.id.localeCompare(right.id)
-      ) as EstimateItemRecord[]
-    : listItemsResult.items as EstimateItemRecord[];
+  const items = listItemsResult.items as EstimateItemRecord[];
   const exportContext = {
     versionId: versionDetails.version.id,
     projectName: versionDetails.version.estimate_projects.name,
@@ -441,7 +434,7 @@ async function buildEstimateExportPayload(
       (versionDetails.version as { contractor_role?: string | null })
         .contractor_role === "subcontractor",
   };
-  if (isLegacyEngine(calcEngineVersion) && preserveStoredSnapshot) {
+  if (preserveStoredSnapshot) {
     // V1 issued lines hold gross amounts. Preserve the contractual footer and
     // allocate it using those persisted weights, without today's MO or tiers.
     const totals = computeReadOnlyTotals({
@@ -471,25 +464,9 @@ async function buildEstimateExportPayload(
   }));
   const effectiveLaborSplitEnabled =
     versionDetails.is_labor_split_enabled ?? isLaborSplitEnabled;
-  // Saved v2 draft lines already contain net amounts. Their difference from
-  // the version's net total cannot reconstruct its original discount.
-  const discountCents = preserveStoredSnapshot
-    ? 0
-    : liveV2
-      ? computeInitialDiscountCents(
-          version,
-          items,
-          laborRateById,
-          effectiveLaborSplitEnabled,
-          laborRateById,
-          laborRateById,
-          { calcEngineVersion, marginTiers }
-        )
-      : computeStoredDiscountCents(version, items);
+  const discountCents = computeStoredDiscountCents(version, items);
 
-  const breakdown = preserveStoredSnapshot
-    ? buildStoredEstimateBreakdown({ items, version })
-    : computeEstimateBreakdown({
+  const breakdown = computeEstimateBreakdown({
     items,
     marginMultiplier: version.margin_multiplier,
     marginMode: version.margin_mode === "tiered" ? "tiered" : "fixed",
@@ -509,7 +486,7 @@ async function buildEstimateExportPayload(
     laborRateAtelierById: laborRateById,
     laborRateChantierById: laborRateById,
     calcEngineVersion,
-      });
+  });
 
   return {
     ...exportContext,
@@ -518,7 +495,6 @@ async function buildEstimateExportPayload(
       items,
       totals: breakdown.totals,
       lineById: breakdown.lineById,
-      preserveStoredSnapshot,
     }),
   };
 }

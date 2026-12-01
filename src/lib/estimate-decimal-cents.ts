@@ -1,6 +1,6 @@
 import { bankersRound, MAX_CENTS } from "@/lib/money";
 
-// Exact decimal arithmetic on integer cents for the v1/v2 engine
+// Exact decimal arithmetic on integer cents for the historical engine
 // (estimate-calculations): decimal products are summed, rounded once half up
 // and capped at MAX_CENTS. A safe-integer path covers factors with at most
 // four decimals; BigInt takes every other case with the same result.

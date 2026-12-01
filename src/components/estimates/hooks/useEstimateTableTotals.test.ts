@@ -5,10 +5,8 @@ import {
   computeStoredVersionSaleSplit,
   useEstimateTableTotals,
 } from "@/components/estimates/hooks/useEstimateTableTotals";
-import {
-  computeAllSectionTotals,
-  type SectionTotals,
-} from "@/lib/estimate-calculations";
+import type { SectionTotals } from "@/lib/estimate-calculations";
+import { aggregateStoredEstimateSections } from "@/lib/estimates/document-section-totals";
 import { ITEMS_BY_PARENT_ROOT_KEY } from "@/lib/estimates/editor-item-tree";
 import type { Database } from "@/types/database";
 
@@ -59,7 +57,7 @@ function makeItem(partial: Partial<EstimateItem>): EstimateItem {
 }
 
 describe("computeStoredVersionSaleSplit", () => {
-  it("matches computeAllSectionTotals stored-snapshot root split across nested sections, clamped values, root lines and orphan sections", () => {
+  it("matches computeAllSectionTotals root split across nested sections, credits, root lines and orphan sections", () => {
     const items: EstimateItem[] = [
       makeItem({ id: "sec-root-1", item_type: "section", parent_id: null, position: 0 }),
       makeItem({ id: "sec-child-1", item_type: "section", parent_id: "sec-root-1", position: 1 }),
@@ -72,28 +70,11 @@ describe("computeStoredVersionSaleSplit", () => {
         snapshot_mo_ht_cents: 3_500,
       }),
       makeItem({
-        id: "line-fo-exceeds-net",
-        item_type: "line",
-        parent_id: "sec-root-1",
-        line_total_ht_cents: 5_000,
-        snapshot_fo_ht_cents: 9_000,
-        snapshot_mo_ht_cents: 2_000,
-      }),
-      makeItem({
-        id: "line-null-mo",
-        item_type: "line",
-        parent_id: "sec-root-1",
-        line_total_ht_cents: 4_000,
-        snapshot_fo_ht_cents: 1_200,
-        snapshot_mo_ht_cents: null,
-      }),
-      makeItem({
-        id: "line-negative-net",
-        item_type: "line",
+        id: "line-credit",
         parent_id: "sec-root-1",
         line_total_ht_cents: -500,
         snapshot_fo_ht_cents: -100,
-        snapshot_mo_ht_cents: 300,
+        snapshot_mo_ht_cents: -400,
       }),
       makeItem({ id: "sec-root-2", item_type: "section", parent_id: null, position: 2 }),
       makeItem({
@@ -125,21 +106,7 @@ describe("computeStoredVersionSaleSplit", () => {
       }),
     ];
 
-    const referenceBySection = computeAllSectionTotals({
-      items,
-      marginMultiplier: 1.5,
-      taxRateBp: 2000,
-      discountCents: 0,
-      marginMode: "fixed",
-      marginTiers: [],
-      globalCoefficient: 1,
-      discountMode: "simple",
-      discountStepsBp: [],
-      calcEngineVersion: 2,
-      laborRateById: new Map(),
-      isLaborSplitEnabled: false,
-      preserveStoredSnapshot: true,
-    });
+    const referenceBySection = aggregateStoredEstimateSections(items);
 
     let expectedFo = 0;
     let expectedMo = 0;
@@ -152,8 +119,7 @@ describe("computeStoredVersionSaleSplit", () => {
 
     const actual = computeStoredVersionSaleSplit(items);
     expect(actual).toEqual({ foTotal: expectedFo, moTotal: expectedMo });
-    // Exact check: 6500 + 5000 + 1200 + 0 = 12700 FO; 3500 + 0 + 2800 + 3000 = 9300 MO
-    expect(actual).toEqual({ foTotal: 12_700, moTotal: 9_300 });
+    expect(actual).toEqual({ foTotal: 6_400, moTotal: 3_100 });
   });
 
   it("terminates safely on cyclic section references without infinite recursion", () => {
@@ -223,8 +189,8 @@ describe("useEstimateTableTotals", () => {
           globalCoefficient: 1,
           discountMode: "simple",
           discountStepsBp: [],
-          calcEngineVersion: 2,
-          preserveStoredSnapshot: true,
+          calcEngineVersion: 1,
+          useStoredLineAmounts: true,
         },
       })
     );

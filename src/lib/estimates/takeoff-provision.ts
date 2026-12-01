@@ -107,7 +107,7 @@ const TAKEOFF_PROVISION_EXPORT_LABELS: Readonly<Record<TakeoffProvision["kind"],
  * The cell of an estimate line in the « Provision métré » column: empty without a marker, « Provision interne » for a
  * forced source or an unreadable marker, « Hypothèse » for a source resting on one (entered, estimated, not observable
  * on a plan, or forced as a priced hypothesis). Only the internal CSV exports (the
- * v3 server CSV and the v1/v2 editor CSV) write it; the DPGF, standard and BDC workbooks can reach a client or a
+ * v3 server CSV and the v1 editor CSV) write it; the DPGF, standard and BDC workbooks can reach a client or a
  * supplier and never do.
  */
 export function takeoffProvisionExportLabel(sourceMetadata: unknown): string {

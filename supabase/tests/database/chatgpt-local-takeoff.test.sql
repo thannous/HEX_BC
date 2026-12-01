@@ -13,7 +13,7 @@ select '9c000000-0000-4000-8000-000000000010', tenant_id, user_id, 'Local plan t
 from public.tenant_memberships where user_id = '9c000000-0000-4000-8000-000000000001';
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status,
   calc_engine_version, margin_multiplier, tax_rate_bp, discount_amount_cents)
-select '9c000000-0000-4000-8000-000000000011', tenant_id, id, 1, 'draft', 2, 1, 0, 0
+select '9c000000-0000-4000-8000-000000000011', tenant_id, id, 1, 'draft', 1, 1, 0, 0
 from public.estimate_projects where id = '9c000000-0000-4000-8000-000000000010';
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, status,
   source_file_name, created_by, execution_provider, execution_host_id, processing_strategy)

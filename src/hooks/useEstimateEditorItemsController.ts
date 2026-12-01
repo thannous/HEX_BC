@@ -115,7 +115,7 @@ type EstimateEditorItemsControllerInput = {
   buildItemUpdatePayload?: (item: EstimateItem) => EstimateItemUpdatePayload;
   /**
    * Lot 2, sous-lot 2.6 (revue, F26-21) : sur une v3, suppressions et recréations par l'écrivain de lot (qui
-   * recalcule), jamais par la suppression directe que 2.5 refuse ; absent en v1/v2 (chemins historiques).
+   * recalcule), jamais par la suppression directe que 2.5 refuse ; absent en v1 (chemins historiques).
    */
   v3Writer?: EstimateV3EditorWriter;
 };
@@ -147,7 +147,7 @@ export function useEstimateEditorItemsController({
     document, getItemsSnapshot, setItems, applyVersionToken: applyItemsVersionToken,
   });
   const buildItemInsertPayload = v3Writer?.buildInsertPayload ?? buildEstimateItemInsertPayload;
-  // v1/v2 : suppression directe (inchangée) ; v3 : un lot `delete`, recalculé et vérifié (D12).
+  // v1 : suppression directe (inchangée) ; v3 : un lot `delete`, recalculé et vérifié (D12).
   const deleteItemRecord = useCallback(async (versionId: string, itemId: string, creationKeys?: ReadonlyMap<string, string>,
     restoredSubtree?: readonly EstimateItem[]) => {
     if (!v3Writer) return deleteEstimateItem(versionId, itemId);
@@ -170,7 +170,7 @@ export function useEstimateEditorItemsController({
     else accept();
     return accepted;
   }, [acceptDeletedItems, acceptItemsReceipt, document, rollbackItems]);
-  // Nettoyage d'un élément retiré pendant sa création : au mieux en v1/v2 (inchangé) ; en v3, l'échec est signalé
+  // Nettoyage d'un élément retiré pendant sa création : au mieux en v1 (inchangé) ; en v3, l'échec est signalé
   // et la grille relue, sinon une ligne orpheline resterait enregistrée, invisible jusqu'au prochain rechargement.
   const reportCleanupFailure = useCallback(async (error: unknown) => {
     if (!v3Writer) return;
@@ -430,7 +430,7 @@ export function useEstimateEditorItemsController({
               else applyVersionToken(receipt.versionToken.updated_at);
             }
           } catch (error) {
-            // Best-effort cleanup after a temp item was removed in flight (v1/v2).
+            // Best-effort cleanup after a temp item was removed in flight (v1).
             if (isDocumentCurrent()) await reportCleanupFailure(error);
           }
           return;
@@ -686,7 +686,7 @@ export function useEstimateEditorItemsController({
               else applyVersionToken(receipt.versionToken.updated_at);
             }
           } catch (error) {
-            // Best-effort cleanup after a temp item was removed in flight (v1/v2).
+            // Best-effort cleanup after a temp item was removed in flight (v1).
             if (isDocumentCurrent()) await reportCleanupFailure(error);
           }
           return;

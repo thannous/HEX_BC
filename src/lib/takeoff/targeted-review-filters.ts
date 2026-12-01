@@ -86,7 +86,7 @@ export function largeAmounts(lines: ReadonlyArray<{ id: string; amount_cents: nu
 /**
  * What « Gros montants » says once chosen: how many lines of the takeoff make what share of its estimated amount, and
  * how many of them are to review. A takeoff line's amount is its quantity × its estimate line's unit price (before
- * engine 3's commercial discount, after engine 2's), and several takeoff lines share one estimate line, whose quantity
+ * commercial discount), and several takeoff lines share one estimate line, whose quantity
  * rounds their sum: an estimate to rank the lines, never the estimate's HT total. So no euro figure is shown.
  */
 export function largeAmountsSummary(large: LargeAmounts, toReview: number) {

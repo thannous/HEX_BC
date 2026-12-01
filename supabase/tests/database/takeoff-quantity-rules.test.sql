@@ -66,9 +66,9 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 values ('9e000000-0000-4000-8000-000000000010', current_setting('test.tenant_id')::uuid,
   '9e000000-0000-4000-8000-000000000001', 'Règles fixes (fictif)', false);
 
--- One v2 draft per case, each with its target section.
+-- One existing draft per case, each with its target section.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select fixture.id, current_setting('test.tenant_id')::uuid, '9e000000-0000-4000-8000-000000000010', fixture.number, 'draft', 2, 1, 0
+select fixture.id, current_setting('test.tenant_id')::uuid, '9e000000-0000-4000-8000-000000000010', fixture.number, 'draft', 1, 1, 0
 from (values
   ('9e000000-0000-4000-8000-000000000101'::uuid, 1), ('9e000000-0000-4000-8000-000000000102'::uuid, 2),
   ('9e000000-0000-4000-8000-000000000103'::uuid, 3), ('9e000000-0000-4000-8000-000000000104'::uuid, 4),

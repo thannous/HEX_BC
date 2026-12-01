@@ -41,6 +41,10 @@ function buildMockFrom() {
           mockTokenLookupSelect(columns);
           const builder = {
             eq: mockTokenLookupEq,
+            in: vi.fn((column: string, engines: number[]) => {
+              expect([column, engines]).toEqual(["estimate_versions.calc_engine_version", [1, 3]]);
+              return builder;
+            }),
             single: mockTokenLookupSingle,
           };
           mockTokenLookupEq.mockReturnValue(builder);

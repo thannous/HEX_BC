@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
 
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -101,7 +101,7 @@ async function createStructuredDpgfWorkbook(filePath: string) {
   sheet.addRow(["", "Qte", "U", "PR. FO", "h MO", "commentaire"]);
   sheet.addRow(["Eaux usées"]);
   sheet.addRow(["EUEV"]);
-  sheet.addRow(["Tube acier DN100", 200, "ml", 40.74, 1.2, "Sous-sol"]);
+  sheet.addRow(["Tube acier DN100", 200, "ml", 40.74, 0.006, "Sous-sol"]);
   sheet.addRow(["Poste hors lot", "—", "ens", "—", 0, "A chiffrer"]);
   sheet.addRow(["TOTAL HT"]);
   sheet.addRow(["Conditions générales de vente"]);
@@ -214,63 +214,6 @@ async function fetchLineItems(page: Page, versionId: string) {
   };
 
   return (payload.data?.items ?? []).filter((item) => item.item_type === "line");
-}
-
-async function createEstimateViaApi(page: Page, options: {
-  projectName: string;
-  title: string;
-  dateDevis?: string;
-  validiteJours?: number;
-}) {
-  const response = await page.request.post("/api/estimates", {
-    failOnStatusCode: false,
-    data: {
-      project: {
-        name: `${page.army.runPrefix}-${options.projectName}`,
-      },
-      version: {
-        title: options.title,
-        date_devis: options.dateDevis ?? "2026-03-10",
-        validite_jours: options.validiteJours ?? 30,
-      },
-    },
-  });
-  const body = await response.text();
-
-  expect(
-    response.status(),
-    `Failed to create estimate. status=${response.status()} body=${body}`
-  ).toBe(201);
-
-  const payload = JSON.parse(body) as {
-    data?: {
-      version?: {
-        id?: string;
-        project_id?: string;
-      };
-      version_id?: string;
-      project_id?: string;
-    };
-    version_id?: string;
-    project_id?: string;
-  };
-
-  const versionId =
-    payload.data?.version?.id ??
-    payload.data?.version_id ??
-    payload.version_id ??
-    null;
-  const projectId =
-    payload.data?.version?.project_id ??
-    payload.data?.project_id ??
-    payload.project_id ??
-    null;
-
-  if (!versionId || !projectId) {
-    throw new Error(`Unable to extract estimate ids from payload: ${body}`);
-  }
-
-  return { versionId, projectId };
 }
 
 async function seedFinishLineLine(input: {
@@ -605,7 +548,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await ensureMapping(page, "Qte", "quantity");
     await ensureMapping(page, "U", "unit");
     await ensureMapping(page, "PR._FO", "unit_price_ht");
-    await ensureMapping(page, "h_MO", "labor_hours");
+    await ensureMapping(page, "h_MO", "labor_hours_per_unit");
     await ensureMapping(page, "commentaire", "notes");
 
     await page.getByRole("button", { name: /Suivant : Aperçu/i }).click();
@@ -659,7 +602,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       description: "ml",
       quantity: 200,
       unit_price_ht_cents: 4074,
-      h_mo: 1.2,
+      h_mo: 1.2, h_mo_per_unit: 0.006,
       source_provider: "dpgf",
       source_file_name: "us24-structured.xlsx",
     });
@@ -991,7 +934,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
   });
 
   test("US-4.4 reviews supplier preselection and creates purchase-order drafts from explicit choices", async ({ ui: page }) => {
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("VNEXT-US44"),
       title: "US-4.4 supplier preselection",
     });

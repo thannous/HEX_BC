@@ -24,7 +24,6 @@
     "src/lib/estimate-calculations.golden/**",
     "src/test/**",
     "scripts/engine-v3/**",
-    "scripts/test-*-sql.mjs",
     "scripts/{add-supabase-migrations-to-manifest,check-architecture-budgets,check-dependency-audit,guard-supabase-migrations,run-local-supabase-ci,check-takeoff-bench,run-takeoff-provider-benchmark,sofinther-prices,supabase-migration-restamp,validate-e2e-environment,validate-supabase-migrations,verify-production-build}.ts",
     "scripts/{check-durable-recovery,extract-audit-artifact,purge-test-data,typecheck}.mjs",
     "scripts/start-local.mjs",
@@ -84,7 +83,7 @@
     "src/lib/auth/**",
     "src/lib/estimate-calculations.ts",
     "src/lib/estimate-decimal-cents.ts",
-    "src/lib/estimate-v2-snapshot.ts",
+    "src/lib/estimates/document-section-totals.ts",
     "src/types/database.ts",
     "supabase/migrations/**",
     "supabase/migrations.manifest.json",
@@ -152,7 +151,7 @@
       "e2e/army/critical/hub-launch-metre.e2e.ts",
       "e2e/army/critical/hub-plans-card.e2e.ts",
       "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
-      "e2e/army/critical/import-optima-v2.e2e.ts",
+      "e2e/army/critical/import-optima.e2e.ts",
       "e2e/army/critical/material-request-articles.e2e.ts",
       "e2e/army/critical/material-request-consultation.e2e.ts",
       "e2e/army/critical/material-request-orders.e2e.ts",
@@ -217,7 +216,7 @@
       "e2e/army/local/engine-v3-editor.e2e.ts",
       "e2e/army/local/engine-v3-fail-closed.e2e.ts",
       "e2e/army/local/engine-v3-persistence.e2e.ts",
-      "e2e/army/local/estimate-copy-large-v2.e2e.ts",
+      "e2e/army/local/estimate-copy-large-historical.e2e.ts",
       "e2e/army/local/estimate-copy-row-limit.e2e.ts",
       "e2e/army/local/estimate-create-calculation-gate.e2e.ts",
       "e2e/army/local/estimate-row-limit-reads.e2e.ts",
@@ -233,7 +232,7 @@
       "e2e/army/critical/hub-launch-metre.e2e.ts",
       "e2e/army/critical/hub-plans-card.e2e.ts",
       "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
-      "e2e/army/critical/import-optima-v2.e2e.ts",
+      "e2e/army/critical/import-optima.e2e.ts",
       "e2e/army/critical/team-a-hub.e2e.ts",
       "e2e/army/local/affaire-hub-fresh-start.e2e.ts",
       "e2e/army/local/bulk-actions-v1-totals.e2e.ts",
@@ -316,11 +315,11 @@
     {
       "id": "reorder-move-large",
       "paths": [
-        "e2e/army/local/estimate-reorder-move-large-v2.e2e.ts"
+        "e2e/army/local/estimate-reorder-move-large-historical.e2e.ts"
       ],
       "journeys": [
         "e2e/army/local/article-association.e2e.ts",
-        "e2e/army/local/estimate-reorder-move-large-v2.e2e.ts",
+        "e2e/army/local/estimate-reorder-move-large-historical.e2e.ts",
         "e2e/army/local/purchase-decimals.e2e.ts",
         "e2e/army/local/purchase-draft-eligibility.e2e.ts",
         "e2e/army/local/purchase-preparation.e2e.ts",
@@ -1042,7 +1041,7 @@
         "src/lib/takeoff/count-marks*.ts",
         "src/lib/takeoff/item-template*.ts",
         "src/lib/takeoff/plumbing-template.ts",
-        "src/lib/estimates/canonical-v2-creation.ts"
+        "src/lib/estimates/canonical-creation.ts"
       ],
       "journeys": [
         "e2e/army/takeoff/poste-list.e2e.ts",

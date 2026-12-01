@@ -18,7 +18,7 @@ type Props = {
 };
 
 export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMoveColumn }: Props) {
-  // TI-534 : une v1/v2 n'a pas de colonne « Provision FO ».
+  // TI-534 : une v1 n'a pas de colonne « Provision FO ».
   const isV3 = useEstimateV3IsActive();
   const applicableGroups = ESTIMATE_COLUMN_GROUPS.filter((group) => {
     if (group[0] === "designation") return false;

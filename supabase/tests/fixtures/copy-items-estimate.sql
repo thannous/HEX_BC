@@ -1,4 +1,4 @@
--- Shared fixture of the v1/v2 copy probes (included with \ir, not a test file):
+-- Shared fixture of the legacy copy probes (included with \ir, not a test file):
 -- supabase/tests/database/estimate-copy-items-atomic.test.sql (every run) and
 -- supabase/tests/budget/estimate-copy-statement-budget.test.sql (opt-in wall-clock budget).
 -- Contract: docs/testing/copy-large-v2.md. Runs inside the caller's transaction.
@@ -21,12 +21,6 @@ from (values ('29300000-0000-4000-8000-000000000002'::uuid, 'admin'::public.tena
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('29300000-0000-4000-8000-000000000010', current_setting('test.tenant_id')::uuid,
    '29300000-0000-4000-8000-000000000001', 'CP29 affaire');
--- The copies under test write v1/v2 drafts. Since M8 a tenant without a policy row creates engine 3, so the tenant
--- starts at the explicit policy 2 (the per-tenant opt-out).
-select public.set_tenant_calc_policy(p_tenant_id => current_setting('test.tenant_id')::uuid,
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'CP29 v2 copies', p_actor_user_id => '29300000-0000-4000-8000-000000000001')
-  is not null as v2_policy;
 -- Three labor roles of the owner, so that every copied column of a line carries a distinct value.
 insert into public.labor_roles (id, tenant_id, user_id, name, hourly_rate_cents)
 select ('29300000-0000-4000-8000-00000000040' || n)::uuid, current_setting('test.tenant_id')::uuid,
@@ -38,7 +32,7 @@ create temporary table cp29_sample (operation text, run integer, outcome text, d
 grant all on cp29_sample to authenticated;
 grant select on cp29_budget to authenticated;
 
--- A v2 draft of the affaire with `p_lines` lines under one section titled 'Lot', created atomically by its owner
+-- A historical draft of the affaire with `p_lines` lines under one section titled 'Lot'
 -- (line g: 1 u at 5·g cents, 20 % VAT, stored totals as given; the other copied columns hold distinct values).
 -- Its draft lock, held by `p_holder` under session `p_session`.
 create function pg_temp.cp29_version(p_id uuid, p_lines integer, p_holder uuid, p_session uuid) returns uuid
@@ -46,31 +40,33 @@ language plpgsql as $$
 declare
   section_id uuid := gen_random_uuid();
 begin
-  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  perform set_config('role', 'service_role', true);
-  perform public.persist_estimate_creation_atomic(current_setting('test.tenant_id')::uuid,
-    '29300000-0000-4000-8000-000000000001', '29300000-0000-4000-8000-000000000010', null,
-    jsonb_build_object('id', p_id, 'title', 'CP29', 'date_devis', current_date, 'validite_jours', 30,
-      'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0,
-      'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1, 'tax_rate_bp', 2000,
-      'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'contractor_role', 'principal',
-      'calc_engine_version', 2, 'total_ht_cents', 5 * p_lines * (p_lines + 1) / 2,
-      'total_tax_cents', p_lines * (p_lines + 1) / 2, 'total_ttc_cents', 6 * p_lines * (p_lines + 1) / 2),
-    case when p_lines = 0 then '[]'::jsonb else (
-      select jsonb_build_array(jsonb_build_object('id', section_id, 'parent_id', null, 'item_type', 'section',
-          'position', 1, 'title', 'Lot'))
-        || jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'parent_id', section_id, 'item_type', 'line',
-          'position', g, 'title', 'Lot ligne ' || g, 'description', 'u', 'quantity', 1, 'unit_price_ht_cents', 5 * g,
-          'tax_rate_bp', 2000, 'k_fo', 1, 'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1, 'pu_ht_cents', 5 * g,
-          'line_total_ht_cents', 5 * g, 'line_tax_cents', g, 'line_total_ttc_cents', 6 * g,
-          'aid', 'CP-' || g, 'h_mo_atelier', 0.5, 'k_mo_atelier', 1.2, 'h_mo_chantier', 0.25, 'k_mo_chantier', 1.1,
-          'labor_role_id', '29300000-0000-4000-8000-000000000401',
-          'labor_role_atelier_id', '29300000-0000-4000-8000-000000000402',
-          'labor_role_chantier_id', '29300000-0000-4000-8000-000000000403',
-          'source_file_name', 'CP29.xlsx', 'source_page', g,
-          'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('row_index', g)) order by g)
-      from generate_series(1, p_lines) g) end, null);
-  perform set_config('role', 'none', true);
+  insert into public.estimate_versions (
+    id, tenant_id, project_id, version_number, title, calc_engine_version, total_ht_cents, total_tax_cents, total_ttc_cents
+  )
+  select p_id, current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000010',
+    coalesce(max(version_number), 0) + 1, 'CP29', 1,
+    5 * p_lines * (p_lines + 1) / 2, p_lines * (p_lines + 1) / 2, 6 * p_lines * (p_lines + 1) / 2
+  from public.estimate_versions
+  where project_id = '29300000-0000-4000-8000-000000000010';
+
+  if p_lines > 0 then
+    insert into public.estimate_items (id, version_id, item_type, position, title)
+    values (section_id, p_id, 'section', 1, 'Lot');
+
+    insert into public.estimate_items (
+      version_id, parent_id, item_type, position, title, description, quantity, unit_price_ht_cents,
+      tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents,
+      aid, h_mo_atelier, k_mo_atelier, h_mo_chantier, k_mo_chantier,
+      labor_role_id, labor_role_atelier_id, labor_role_chantier_id,
+      source_file_name, source_page, source_provider, source_metadata
+    )
+    select p_id, section_id, 'line', g, 'Lot ligne ' || g, 'u', 1, 5 * g,
+      2000, 1, 0, 1, 1, 5 * g, 5 * g, g, 6 * g,
+      'CP-' || g, 0.5, 1.2, 0.25, 1.1,
+      '29300000-0000-4000-8000-000000000401', '29300000-0000-4000-8000-000000000402', '29300000-0000-4000-8000-000000000403',
+      'CP29.xlsx', g, 'dpgf', jsonb_build_object('row_index', g)
+    from generate_series(1, p_lines) g;
+  end if;
   insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id)
   values (p_id, p_holder, current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes', p_session);
   return case when p_lines = 0 then null else section_id end;

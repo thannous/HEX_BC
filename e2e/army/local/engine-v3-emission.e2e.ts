@@ -35,7 +35,7 @@ import { admitCollectedResendDecision, allowOfferLifecycleTransition, offerTest,
 //  V3M-06 Deux générations d'un même devis figé ou deux envois d'une même version scellée ne
 //         produisent pas le même document.
 //  V3M-07 L'acceptation au portail d'une v3 échoue ou change son sceau.
-//  V3M-08 Régression : une v2 émise avant (contrat 1, charge 4, marqueur 5) ne se vérifie plus ou
+//  V3M-08 Régression : une version historique émise avant ne se vérifie plus ou
 //         change de SHA-256 de PDF après les émissions v3.
 // Ajoutés à la revue 2.7 (docs/testing/estimate-engine-v3-2.7.md §12) :
 //  V3M-09 Le résumé d'approbation d'une version émise (GET …/approval, lu par la fiche et l'affaire)
@@ -114,11 +114,11 @@ type Ui ={ app: App; screen: Screen; browser: Browser; army: ArmyState };
 type Receipt = { id: string; pdf: { sha256: string; bytes: number }; delivery: string };
 type Packet = { id: string; payload: { html: string; attachments: { filename: string; content: string }[] } };
 type EmissionFixture = {
-  schemaVersion: "calc-v3-emission-v3-3";
+  schemaVersion: "calc-v3-emission-v3-4";
   owner: { userId: string; tenantId: string; laborRoleId: string; displayName: string };
   /** Second administrateur du tenant dédié (V3M06), connecté par l'identifiant `viewer` du profil calc-v3. */
   viewer: { userId: string; tenantId: string; membershipId: string; displayName: string };
-  v2Witness: { projectId: string; versionId: string; lineTitle: string; expected: { ht: number; tax: number; ttc: number } };
+  v1Witness: { projectId: string; versionId: string; lineTitle: string; expected: { ht: number; tax: number; ttc: number } };
   /**
    * Affaire de V3M03 : sa propre règle d'approbation active à 5 000 € HT (portée « client ») et un brouillon
    * v3 vide aux coefficients de la politique (le garde de navigateur des offres n'admet une nouvelle version
@@ -132,8 +132,8 @@ function emissionFixture(): EmissionFixture {
   if (!file) throw new Error("The emission-v3 journeys require the calc-v3 emission-v3 fixture path.");
   const value = JSON.parse(readFileSync(file, "utf8")) as EmissionFixture;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-  if (value.schemaVersion !== "calc-v3-emission-v3-3" || ![value.owner.userId, value.owner.tenantId, value.owner.laborRoleId,
-    value.viewer.userId, value.viewer.membershipId, value.v2Witness.projectId, value.v2Witness.versionId,
+  if (value.schemaVersion !== "calc-v3-emission-v3-4" || ![value.owner.userId, value.owner.tenantId, value.owner.laborRoleId,
+    value.viewer.userId, value.viewer.membershipId, value.v1Witness.projectId, value.v1Witness.versionId,
     value.approvalProject.projectId, value.approvalProject.versionId, value.approvalProject.ruleId]
     .every((id) => uuid.test(id)) || value.approvalProject.thresholdCents !== 500000 || value.viewer.tenantId !== value.owner.tenantId
     || value.viewer.userId === value.owner.userId || !value.owner.displayName || !value.viewer.displayName
@@ -371,14 +371,14 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const record: Evidence = (label, data) => recordOfferEvidence(army, `v3m01-${label}`, data);
       await app.open("/dashboard/affaires");
 
-      // Préparation, témoin v2 (contrat 1, charge 4, marqueur 5) émis avant toute v3 : comportement existant.
-      const witness = fixture.v2Witness;
+      // Préparation, témoin v1 (contrat 1, charge 4, marqueur 5) émis avant toute v3 : comportement existant.
+      const witness = fixture.v1Witness;
       ownEstimate(army, { projectId: witness.projectId, versionId: witness.versionId });
       const witnessLock = await apiRequest(browser, "POST", `/api/estimates/${witness.versionId}/lock`);
       expect(witnessLock.status).toBe(201);
-      await generatePdf(browser, record, "v2-witness", witness.versionId);
+      await generatePdf(browser, record, "v1-witness", witness.versionId);
       await expectOfferGuardInstalled(record);
-      const witnessSent = await sendOffer(ui, record, "v2-witness", witness.versionId);
+      const witnessSent = await sendOffer(ui, record, "v1-witness", witness.versionId);
       // Sending a draft renders its email PDF again (preparePdfForDispatch, force) : the attachment
       // must be the document stored after the send, as in OF01.
       const witnessStored = await storedPdfState(browser, witness.versionId);
@@ -392,9 +392,9 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
           witnessState.version.total_ht_cents, witnessState.version.total_tax_cents, witnessState.version.total_ttc_cents],
         verified: [witnessVerified.status, witnessVerified.data?.valid ?? null],
       };
-      await record("v2-witness-issued", { versionId: witness.versionId, sha256: witnessSent.receipt.pdf.sha256, actual: witnessBefore });
+      await record("v1-witness-issued", { versionId: witness.versionId, sha256: witnessSent.receipt.pdf.sha256, actual: witnessBefore });
       expect(witnessBefore).toEqual({ receiptMatchesDocument: true, line: true,
-        version: [2, "sent", 5, witness.expected.ht, witness.expected.tax, witness.expected.ttc], verified: [200, true] });
+        version: [1, "sent", 5, witness.expected.ht, witness.expected.tax, witness.expected.ttc], verified: [200, true] });
 
       // S2 : v3 créée et réglée par l'API de 2.5, puis émise (premier rouge attendu avant M5 : génération du PDF).
       const s2 = await createV3(browser, army, record, "V3M-S2");
@@ -461,10 +461,10 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       expect([accepted.version.status, accepted.version.seal_hash, accepted.version.seal_payload_version, accepted.version.total_ttc_cents])
         .toEqual(["accepted", s5State.version.seal_hash, 5, S5.totals[2]]);
 
-      // V3M-08 : le témoin v2 émis avant les v3 se vérifie toujours, contrat 1 et charge 4, même PDF.
+      // V3M-08 : le témoin v1 émis avant les v3 se vérifie toujours, contrat 1 et charge 4, même PDF.
       const witnessAfter = await verifySeal(browser, witness.versionId);
       const witnessDocument = await storedPdfState(browser, witness.versionId);
-      await record("v2-witness-regression", { versionId: witness.versionId, verified: witnessAfter, document: witnessDocument,
+      await record("v1-witness-regression", { versionId: witness.versionId, verified: witnessAfter, document: witnessDocument,
         expectedSha256: witnessSent.receipt.pdf.sha256 });
       expect(witnessAfter).toMatchObject({ status: 200, ok: true, data: { valid: true, stored_hash: witnessState.version.seal_hash,
         seal_payload_version: 5, client_contract_version: 1, calc_payload_version: 4 } });

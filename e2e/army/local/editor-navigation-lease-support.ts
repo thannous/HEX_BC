@@ -1,3 +1,4 @@
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -5,8 +6,12 @@ import type { Browser } from "@e2e-dev/web";
 import { expect, type App, type Screen } from "e2e";
 
 import {
-  apiRequest, ownEstimate, recordEvidence,
-  type ArmyEstimate, type ArmyItem, type ArmyState, type ArmyVersion,
+  apiRequest,
+  recordEvidence,
+  type ArmyEstimate,
+  type ArmyItem,
+  type ArmyState,
+  type ArmyVersion,
 } from "../critical/fixtures";
 
 // Observable failures and the unimplemented transport contracts precede this
@@ -104,25 +109,18 @@ async function setupLease(browser: Browser, versionId: string, release = false) 
 export async function prepareLeaseCase(ui: LeaseUi, label: "NAV01" | "NAV01b" | "NAV01c" | "NAV01d" | "NAV05"): Promise<LeasePrepared> {
   const fixture = await loadOwner();
   await ui.app.open("/dashboard/estimates");
-  const created = await apiRequest<Envelope<{ project: { id: string; tenant_id: string; user_id: string }; version: ArmyVersion }>>(
-    ui.browser, "POST", "/api/estimates", {
-      project: { name: `${fixture.prefix}-${ui.army.runPrefix}-${label}` },
-      version: { title: `${label} navigation du bail`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
-        discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1, tax_rate_bp: 2000,
-        rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR", contractor_role: "principal" },
-    });
-  await recordEvidence(ui.army, `${label}-created-version`, created);
-  expect(created.status).toBe(201); expect(created.body.ok).toBe(true);
-  const { project, version } = created.body.data;
-  ownEstimate(ui.army, { projectId: project.id, versionId: version.id });
-  expect([project.tenant_id, project.user_id]).toEqual([fixture.owner.tenantId, fixture.owner.userId]);
+  const { projectId, versionId } = await seedLegacyAffaire(ui.army, fixture.owner,
+    `${fixture.prefix}-${ui.army.runPrefix}-${label}`, { title: `${label} navigation du bail` });
+  const project = { id: projectId };
+  const version = { id: versionId };
+  await recordEvidence(ui.army, `${label}-historical-version`, { projectId, versionId });
   const acquired = await setupLease(ui.browser, version.id);
   await recordEvidence(ui.army, `${label}-fixture-acquisition`, acquired);
   expect([acquired.status, acquired.ok, acquired.current, acquired.versionMatches, acquired.sessionMatches]).toEqual([201, true, true, true, true]);
   const initial = await apiRequest<Envelope<{ version: ArmyVersion; items: ArmyItem[] }>>(ui.browser, "GET", `/api/estimates/${version.id}`);
   await recordEvidence(ui.army, `${label}-empty-fixture`, initial);
   expect(initial.status).toBe(200); expect(initial.body.ok).toBe(true);
-  expect(initial.body.data.items).toHaveLength(0); expect(initial.body.data.version.calc_engine_version).toBe(2);
+  expect(initial.body.data.items).toHaveLength(0); expect(initial.body.data.version.calc_engine_version).toBe(1);
   const section = await apiRequest<Envelope<{ item: ArmyItem; version: ArmyVersion }>>(ui.browser, "POST", `/api/estimates/${version.id}/items`, {
     item_type: "section", title: `${label} lot`, position: 1,
   }, { "if-match": initial.body.data.version.updated_at });
