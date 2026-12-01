@@ -2,7 +2,7 @@ docs/test-fixtures/fake-plan-lot-archi.pdf binary
 e2e/fixtures/source-coverage/**/*.pdf binary
 e2e/fixtures/takeoff/*.pdf binary
 # The fictional plumbing set is compared byte for byte with what its generator writes.
-docs/test-fixtures/takeoff-fictional-plans/raw/*.pdf binary
+docs/test-fixtures/takeoff-fictional-plans/**/*.pdf binary
 docs/test-fixtures/takeoff-fictional-plans/**/*.json text eol=lf
 docs/audit-independant-2026-10-14/lot1/*.patch binary
 # Preserve the Windows-1252/CRLF import fixture and its byte-level oracle.

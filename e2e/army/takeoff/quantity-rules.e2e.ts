@@ -18,7 +18,7 @@ import {
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
-import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "./overview-detail-plans-fixture";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
 
 // TI-664 (métré L5): the fixed rules decide, the user settles what fails. Two zone plans of one level, read by the
 // real worker (vector reading and rules on) as two level C jobs of one estimate version, draw the same EF run over

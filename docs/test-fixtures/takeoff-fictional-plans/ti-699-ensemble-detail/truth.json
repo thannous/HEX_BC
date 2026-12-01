@@ -1,0 +1,168 @@
+{
+  "level": "R+1",
+  "pageSize_pt": [
+    1190.55,
+    841.89
+  ],
+  "designation": "EF Inox 316L DN 22",
+  "sheets": {
+    "overview": {
+      "fileName": "plan-ensemble-R+1-Z1.pdf",
+      "denominator": 100,
+      "offset": [
+        70,
+        125
+      ]
+    },
+    "detail": {
+      "fileName": "plan-detail-R+1-Z2.pdf",
+      "denominator": 50,
+      "offset": [
+        90,
+        75
+      ]
+    }
+  },
+  "footprint": [
+    [
+      1,
+      1
+    ],
+    [
+      13,
+      1
+    ],
+    [
+      13,
+      5
+    ],
+    [
+      5,
+      5
+    ],
+    [
+      5,
+      13
+    ],
+    [
+      1,
+      13
+    ]
+  ],
+  "runs": {
+    "common": {
+      "sheet": "both",
+      "status": "shared",
+      "from": [
+        2,
+        2
+      ],
+      "to": [
+        12,
+        2
+      ],
+      "length_m": 10
+    },
+    "return": {
+      "sheet": "both",
+      "status": "shared",
+      "from": [
+        2,
+        4
+      ],
+      "to": [
+        12,
+        4
+      ],
+      "length_m": 10
+    },
+    "riser": {
+      "sheet": "both",
+      "status": "shared",
+      "from": [
+        2,
+        4
+      ],
+      "to": [
+        2,
+        12
+      ],
+      "length_m": 8
+    },
+    "dashed": {
+      "sheet": "both",
+      "status": "shared",
+      "from": [
+        4,
+        4
+      ],
+      "to": [
+        4,
+        12
+      ],
+      "length_m": 8,
+      "dashed": true
+    },
+    "missing": {
+      "sheet": "overview",
+      "status": "missing_from_detail",
+      "from": [
+        7,
+        3
+      ],
+      "to": [
+        10,
+        3
+      ],
+      "length_m": 3
+    },
+    "notch": {
+      "sheet": "overview",
+      "status": "outside_detail",
+      "from": [
+        7,
+        8
+      ],
+      "to": [
+        11,
+        8
+      ],
+      "length_m": 4
+    },
+    "beyondDetail": {
+      "sheet": "overview",
+      "status": "outside_detail",
+      "from": [
+        13.5,
+        10
+      ],
+      "to": [
+        16.5,
+        10
+      ],
+      "length_m": 3
+    },
+    "legend": {
+      "sheet": "detail",
+      "status": "legend_sample",
+      "from": [
+        14,
+        12.5
+      ],
+      "to": [
+        17,
+        12.5
+      ],
+      "length_m": 3
+    }
+  },
+  "expected": {
+    "overview_m": 46,
+    "detail_m": 36,
+    "uncovered_m": 3,
+    "shared_m": 36,
+    "overview_after_removal_m": 7,
+    "estimate_after_removal_m": 43,
+    "estimate_after_acceptance_m": 46
+  }
+}

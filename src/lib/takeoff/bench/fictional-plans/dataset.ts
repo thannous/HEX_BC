@@ -7,6 +7,7 @@ import { PDFDocument } from "pdf-lib";
 import { fictionalCases, type FictionalCase } from "@/lib/takeoff/bench/fictional-plans/cases";
 import { axisLength, type Pipe, type TruthKey } from "@/lib/takeoff/bench/fictional-plans/model";
 import { renderSheetPdf } from "@/lib/takeoff/bench/fictional-plans/sheet";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf, type OverviewDetailSheet } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
 
 // The fictional plumbing set in the format of the takeoff bench (TI-747): manifest.json, raw/<id>.pdf,
 // truth/<id>.json, truth/measured/<id>.json, truth/pages/<id>.json and truth/noise.json, accepted by
@@ -28,6 +29,7 @@ const LOT = "d";
 const FIRST_DOCUMENT = 71;
 const REFERENCE = "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.";
 const SOURCE = "Générateur de plans fictifs MergeOne";
+const OVERVIEW_DETAIL_DIRECTORY = "ti-699-ensemble-detail";
 
 export type FictionalLength = {
   network: TruthKey["network"];
@@ -57,6 +59,8 @@ export type FictionalControlCase = {
 
 export type FictionalControl = {
   generator: "fictional-plans"; version: number; seed: number; reference: string; cases: FictionalControlCase[];
+  /** Fixed cross-plan witness of the development set, outside the bench manifest and truth. */
+  overview_detail?: { sheets: Record<OverviewDetailSheet, string>; truth: string };
   /** Every file of the set but this one, relative to its directory: what a later write may replace or remove. */
   files: string[];
 };
@@ -151,8 +155,23 @@ export async function buildFictionalPlans(seed: number = FICTIONAL_PLANS_SEED): 
     notes: `Jeu de développement de plans de plomberie fictifs (TI-747), écrit par le générateur du dépôt (version ${FICTIONAL_PLANS_VERSION}, graine ${seed}). ${REFERENCE}`,
     documents,
   }) });
+  const overviewDetail = seed === FICTIONAL_PLANS_SEED ? {
+    sheets: {
+      overview: `${OVERVIEW_DETAIL_DIRECTORY}/${OVERVIEW_DETAIL_PLANS.sheets.overview.fileName}`,
+      detail: `${OVERVIEW_DETAIL_DIRECTORY}/${OVERVIEW_DETAIL_PLANS.sheets.detail.fileName}`,
+    },
+    truth: `${OVERVIEW_DETAIL_DIRECTORY}/truth.json`,
+  } : undefined;
+  if (overviewDetail) {
+    files.push(
+      { path: overviewDetail.sheets.overview, bytes: await buildOverviewDetailPdf("overview") },
+      { path: overviewDetail.sheets.detail, bytes: await buildOverviewDetailPdf("detail") },
+      { path: overviewDetail.truth, bytes: json(OVERVIEW_DETAIL_PLANS) },
+    );
+  }
   files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
   const control: FictionalControl = { generator: "fictional-plans", version: FICTIONAL_PLANS_VERSION, seed, reference: REFERENCE, cases,
+    ...(overviewDetail ? { overview_detail: overviewDetail } : {}),
     files: files.map((file) => file.path) };
   files.push({ path: FICTIONAL_PLANS_CONTROL_FILE, bytes: json(control) });
   return { control, files: files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)) };
