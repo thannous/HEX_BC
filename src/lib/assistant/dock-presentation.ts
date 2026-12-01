@@ -95,7 +95,8 @@ export function isAssistantShortcut(event: ShortcutEvent) {
 // `data-closed` and `hidden`, so only the open state counts.
 const MODAL = [
   "[data-slot='dialog-content'][data-open]", "[data-slot='sheet-content'][data-open]", "[data-slot='alert-dialog-content'][data-open]",
-  "[aria-modal='true']:not([hidden])", "dialog[open]:modal",
+  // No `:modal`: a browser that does not know it would reject the whole selector, in a listener of every page.
+  "[aria-modal='true']:not([hidden])", "dialog[open]",
 ].join(", ");
 
 /** An open modal dialog holds the keyboard: the shortcut leaves it alone. */
