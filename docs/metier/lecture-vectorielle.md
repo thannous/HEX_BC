@@ -330,6 +330,15 @@ est une constante nommée et versionnée dans le code.
        propre axe. Les calques distincts et les flèches qui désignent deux
        conduites de caractéristiques différentes préservent leurs deux longueurs.
        Voir [le regroupement des traits](../../src/lib/takeoff/vectors/pipe-strokes.ts).
+     - une croix de deux traits égaux entourée de son cercle complet marque une
+       terminaison. Le lecteur retire son encre et conserve le tuyau qui la traverse ;
+     - sur une évacuation à deux branches, deux symboles de terminaison et les
+       faces distinctes d’un raccord à changement de calibre bornent les axes
+       mesurés. Un axe et une lèvre de tube doivent arriver sur la collerette de
+       l’entrée latérale. Les coudes courts demandent un appui sur l’encre.
+       Les fragments hors de ces faces restent consultables à part et exclus de
+       la sélection automatique. Un rapprochement ambigu conserve la lecture
+       ordinaire pour contrôle ;
      - si deux contours s’écartent durablement de chaque côté d’un raccord,
        la mesure s’arrête à la face du changement de diamètre. Un coude ou un
        té ne suffit pas à transmettre le diamètre à la sortie du raccord.

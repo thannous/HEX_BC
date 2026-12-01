@@ -5,7 +5,7 @@ import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
 import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
-import { pricedSurfaceQuantity, surfaceWording, VECTOR_ITEM_CONFIDENCE } from "@/lib/takeoff/vectors/items";
+import { pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_ITEM_CONFIDENCE } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -198,6 +198,7 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
 }
 
 export type VectorItemRecord = {
+  reviewExtent?: true;
   /** The item, as the worker inserts it into takeoff_items. */
   item: { designation: string; quantity: number; unit: string; confidence: number; evidence: string; category: string };
   geometry: VectorItemGeometry;
@@ -267,7 +268,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
     const runs = (reading.networks?.runs ?? []).filter((run) => run.network === total.network && run.material === total.material
-      && run.dn === total.dn && (run.notation ?? null) === (total.notation ?? null));
+      && run.dn === total.dn && run.reviewExtent === total.reviewExtent && (run.notation ?? null) === (total.notation ?? null));
     const material = total.material ? MATERIAL_LABELS[total.material] ?? total.material : null;
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
     // A reading of before the notation was kept has none to carry: its sizes stay « DN n », read either way.
@@ -279,8 +280,9 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     pipes.forEach((part, index) => {
       const count = pipes.length > 1 ? part.runs.length : total.runs;
       records.push({
+        ...(total.reviewExtent && { reviewExtent: true as const }),
         item: {
-          designation: [code, material, size].filter(Boolean).join(" "),
+          designation: total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : [code, material, size].filter(Boolean).join(" "),
           quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)",
           confidence: total.dn !== null && total.material !== null ? VECTOR_ITEM_CONFIDENCE.labelled : VECTOR_ITEM_CONFIDENCE.review,
           evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.`,

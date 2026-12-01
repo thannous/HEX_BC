@@ -65,7 +65,7 @@ export function buildTakeoffVectorPersistence(
           vector: { schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, kind: record.geometry.kind, key: id },
           quantity_source: {
             version: 1, origin: "vector", location: reading.location,
-            exploitable: (reading.scale.status === "verified" || reading.scale.status === "calibrated")
+            exploitable: !record.reviewExtent && (reading.scale.status === "verified" || reading.scale.status === "calibrated")
               && reading.mode !== "raster" && reading.to_review === 0
               && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0),
           },

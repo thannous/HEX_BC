@@ -35,6 +35,7 @@ const MATERIAL_LABELS: Record<string, string> = {
  * network's code, its material and its size as the plan prints it (printedSize, TI-683). Shared with the bench's
  * vision pass (TI-664), which rewrites a line it corrected.
  */
+export const UNRESOLVED_EXTENT = "Tracé hors des faces mesurées, à vérifier";
 export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null) {
   const label = material ? MATERIAL_LABELS[material] ?? material : null;
   return [NETWORKS[network].aliases[0], label, size].filter(Boolean).join(" ");
@@ -52,7 +53,7 @@ export function vectorItems(reading: VectorPageReading, sourceFile: string): Tak
     if (total.length_m === null || total.length_m < 0.01) continue;
     const code = NETWORKS[total.network].aliases[0];
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
-    const designation = vectorNetworkDesignation(total.network, total.material, size);
+    const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : vectorNetworkDesignation(total.network, total.material, size);
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: "réseau (lecture vectorielle)", source_page: reading.page,
       source_file: sourceFile,

@@ -502,6 +502,21 @@ describe("network centrelines (measure.ts)", () => {
     expect(reading.networks?.runs).toHaveLength(2);
   });
 
+  it("measures a pipe up to a crossed circular terminal without charging its ring or arms", () => {
+    const radius = 3;
+    const ring = Array.from({ length: 13 }, (_, i) => [
+      250 + radius * Math.cos(i * Math.PI / 6), 300 + radius * Math.sin(i * Math.PI / 6),
+    ]);
+    const result = read(page([...LEGEND, { strokes: [
+      line(BLUE, 100, 300, 250, 300),
+      { color: BLUE, points: ring.slice(0, 7).flat() }, { color: BLUE, points: ring.slice(6).flat() },
+      line(BLUE, 244, 300, 256, 300), line(BLUE, 250, 294, 250, 306),
+      // A genuine short independent pipe has the same length and pen as an arm.
+      line(BLUE, 270, 330, 282, 330),
+    ] }]));
+    expect(metres(result, "EF")).toBeCloseTo(pointsToMetres(162, 50), 3);
+  });
+
   it("does not count the caps across the ends of a band, drawn apart or as the sides of a closed outline", () => {
     const x1 = 100 + FIVE_M;
     const apart = read(page([...LEGEND, {
