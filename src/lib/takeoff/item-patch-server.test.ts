@@ -99,6 +99,36 @@ describe("takeoff item patch persistence", () => {
     expect(response.results[3]?.item?.metadata).toMatchObject({ original_unit: "m.l" });
   });
 
+  it("takes a guided target through the locked writer and returns the persisted deduction", async () => {
+    const evaluation = "2026-01-01T00:03:00.000Z";
+    const target = { reason: "duplicate", partner_item_id: SECOND_ITEM_ID, geometry_key: "a".repeat(64) };
+    const request = { item_id: M3_ITEM_ID, updated_at: UPDATED_AT, fields: { quantity: 4, reduction_target: target } };
+    const fake = createSupabaseFake({
+      tables: {
+        takeoff_jobs: () => ({ data: takeoffJobRow({ status: "completed" }), error: null }),
+        takeoff_items: (query) => ({ data: filterValue(query, "tenant_id") === M3_TENANT_ID
+          && filterValue(query, "job_id") === M3_JOB_ID && filterValue(query, "id") === M3_ITEM_ID
+          ? takeoffItemRow({ id: M3_ITEM_ID, quantity: 5 }) : [], error: null }),
+      },
+      rpc: {
+        update_takeoff_item_for_review: (args) => {
+          expect(args).toMatchObject({ p_tenant_id: M3_TENANT_ID, p_job_id: M3_JOB_ID, p_item_id: M3_ITEM_ID,
+            p_expected_updated_at: UPDATED_AT, p_expected_rules_evaluated_at: evaluation,
+            p_fields: { quantity: 4, quantity_reductions: target } });
+          const { p_fields } = args as { p_fields: { quantity: number; quantity_reductions: object } };
+          return { data: [{ ...takeoffItemRow({ id: M3_ITEM_ID, quantity: p_fields.quantity }),
+            quantity_reductions: [{ ...p_fields.quantity_reductions, removed_mm: 1000 }] }], error: null };
+        },
+        takeoff_rule_version_has_inputs: () => ({ data: false, error: null }),
+      },
+    });
+    useFake(fake);
+    await expect(batchUpdateTakeoffItems(M3_JOB_ID, { items: [request] })).rejects.toMatchObject({ status: 422 });
+    expect(fake.rpcCalls).toEqual([]);
+    const result = await batchUpdateTakeoffItems(M3_JOB_ID, { items: [{ ...request, expected_rules_evaluated_at: evaluation }] });
+    expect(result.results).toMatchObject([{ success: true, item: { quantity: 4, quantity_reductions: [{ ...target, removed_mm: 1000 }] } }]);
+  });
+
   // TI-677 (PR D): the journal of a decision (verification, exclusion, quantity) is written by the database in the
   // save's own transaction (audit_takeoff_item_decisions). The route used to write it afterwards, in a mode that let a
   // save succeed without its trace; it writes nothing now, whatever the audit table would answer.

@@ -71,6 +71,7 @@ import {
   type RestLine,
   type Stretch,
 } from "@/lib/takeoff/rules/zone-overlap";
+import { quantityReductionTargetSchema, removedForTarget, sameReductionTarget, type QuantityReduction, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { byText } from "@/lib/text/compare";
 
 // Runs the fixed rules on the lines of one estimate version (TI-664): every
@@ -146,6 +147,8 @@ export type RuleLine = {
   frozen: boolean;
   /** A user attested the line's current quantity with its category (TI-686 D12): a quantity to enter is entered. */
   quantity_entered?: boolean;
+  /** Persisted lines always supply this, including historical lines with an empty list. */
+  quantity_reductions?: readonly QuantityReduction[];
   /** Actual estimate line, assigned server-side from the DPGF links or a unique exact match. */
   quantity_line_key?: string;
   quantity_line_reference?: number;
@@ -712,7 +715,28 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       return false;
     });
     const differsOf = (line: string, other: string) => differences.get(pairKey(line, other)) ?? differences.get(pairKey(other, line));
-    const reduction = (line: ZoneLine) => Math.max(0, (line.geometry.length_m ?? line.inputs.model_quantity) - line.quantity);
+    const legacyReduction = (line: ZoneLine) => line.quantity_reductions === undefined
+      ? Math.max(0, (line.geometry.length_m ?? line.inputs.model_quantity) - line.quantity) : 0;
+    const duplicateKeys = new Map<string, string>();
+    const duplicateTarget = (line: ZoneLine, other: ZoneLine): QuantityReductionTarget => {
+      const ordered = byText(line.id, other.id) <= 0 ? [line, other] : [other, line];
+      const pair = pairKey(ordered[0].id, ordered[1].id);
+      let key = duplicateKeys.get(pair);
+      if (!key) {
+        const geometries = ordered.map((entry, index) => {
+          const partner = ordered[1 - index];
+          const [frame, partnerFrame] = framesOf(entry.page_key, partner.page_key);
+          const stretches = contradicted.get(entry.id)?.get(partner.id)
+            ?? coverage.of(overlapLine(entry), frame, overlapLine(partner), partnerFrame, minimumOf(entry.page_key, partner.page_key));
+          return [entry.page_key, stretchKey(stretches, entry.geometry.segments_m)];
+        });
+        key = createHash("sha256").update(JSON.stringify(geometries)).digest("hex");
+        duplicateKeys.set(pair, key);
+      }
+      return { reason: "duplicate", partner_item_id: other.id, geometry_key: key };
+    };
+    const duplicateReduction = (line: ZoneLine, other: ZoneLine) => line.quantity_reductions === undefined
+      ? legacyReduction(line) : removedForTarget(line.quantity_reductions, duplicateTarget(line, other));
     const pairsOf = new Map<string, Array<{ other: ZoneLine; overlap_m: number }>>();
     for (const pair of zonePairs) {
       for (const [id, other] of [[pair.left, pair.right], [pair.right, pair.left]]) {
@@ -787,7 +811,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       const size = line.is_excluded ? 1 + [...roots].reduce((sum, root) => sum + (groupSize.get(root) ?? 1), 0) : groupSize.get(find(line.id)) ?? 1;
       if (size === 2) {
         const [{ other, overlap_m }] = partners;
-        return { size, ...settlePair(overlap_m, [reduction(line), reduction(other)]) };
+        return { size, ...settlePair(overlap_m, [duplicateReduction(line, other), duplicateReduction(other, line)]) };
       }
       return { size, settled: false, deficit_m: coveredOf(line, partners.map(({ other }) => other)) };
     };
@@ -799,20 +823,35 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
      * shown as it would stand if it came back.
      */
     const yielded = new Map<string, ReturnType<typeof settlePair>>();
+    const isolatedPartner = (line: ZoneLine, partners: readonly Entry[]) => partners.length === 1
+      && partnersOf(partners[0].other.id).every(({ other }) => other.id === line.id);
     /** What the enlarged plans draw of a line that yields, and the reduction its single partner without other copy carries. */
     const yieldTerms = (line: ZoneLine, partners: readonly Entry[]) => {
       const [first] = partners;
-      const alone = partners.length === 1 && partnersOf(first.other.id).every(({ other }) => other.id === line.id);
       return { drawn: partners.length === 1 ? first.overlap_m : coveredOf(line, partners.map(({ other }) => other)),
-        carried: alone ? reduction(first.other) : 0 };
+        own: partners.length === 1 ? duplicateReduction(line, first.other) : legacyReduction(line),
+        carried: isolatedPartner(line, partners) ? duplicateReduction(first.other, line) : 0 };
     };
     const yieldOf = (line: ZoneLine, returning?: Entry) => {
       const cached = returning ? undefined : yielded.get(line.id);
       if (cached) return cached;
-      const { drawn, carried } = yieldTerms(line, returning ? [...partnersOf(line.id), returning] : partnersOf(line.id));
-      const outcome = settlePair(drawn, [reduction(line), carried]);
+      const { drawn, own, carried } = yieldTerms(line, returning ? [...partnersOf(line.id), returning] : partnersOf(line.id));
+      const outcome = settlePair(drawn, [own, carried]);
       if (!returning) yielded.set(line.id, outcome);
       return outcome;
+    };
+    const duplicateDetails = (line: ZoneLine, partners: readonly Entry[]) => {
+      const other = partners.length === 1 ? partners[0].other : null;
+      const target = other ? duplicateTarget(line, other) : null;
+      const partnerTarget = other ? duplicateTarget(other, line) : null;
+      // The other line may already have removed this length. A targeted debit still requires review
+      // if either target changed, or a detail's withdrawal is no longer credited to an isolated pair.
+      const uncertain = hasUnattributedReduction(line) || partners.some((partner) => hasUnattributedReduction(partner.other))
+        || (other !== null && target !== null && partnerTarget !== null && (
+          hasOtherDuplicateReduction(line, target) || hasOtherDuplicateReduction(other, partnerTarget)
+          || (yields(line) && !isolatedPartner(line, partners) && removedForTarget(other.quantity_reductions ?? [], partnerTarget) > 0)
+        ));
+      return { duplicate_reduction_uncertain: uncertain, ...(!uncertain && target ? reductionDetails(line, target) : {}) };
     };
 
     for (const line of levelLines) {
@@ -845,6 +884,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         `${metres(partner.overlap_m)} avec « ${partner.designation} »${partner.zone ? ` (${partner.zone})` : ""}${
           partner.differs ? `, lu autrement (${partner.differs.map((difference) => ZONE_OVERLAP_DIFFERENCE_LABELS[difference]).join(", ")})` : ""}`).join(", ");
       const zonesOf = (entries: readonly ZoneOverlapPartner[]) => entries.map((partner) => partner.zone ?? "une autre page").join(", ");
+      const checkQuantities = "Un retrait peut déjà couvrir cette longueur. Vérifiez les quantités des lignes concernées.";
       if (yields(line)) {
         // Every copy of the line is on an enlarged plan, which prevails: the line carries the correction.
         const outcome = yieldOf(line);
@@ -853,10 +893,12 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
           push(results, line.id, result("zone_overlap", "pass", "ZONE_OVERLAP_RESOLVED",
             `Longueur commune avec le plan agrandi (${zonesOf(partners)}) déjà retirée.`, { level, partners }));
         } else {
+          const reduction = duplicateDetails(line, all);
           push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
-            `Tronçon du plan d’ensemble dessiné aussi sur un plan agrandi du niveau ${level} : ${described(partners)}. Le plan agrandi fait foi dans son périmètre : cette ligne garde encore ${metres(outcome.deficit_m)} qu’il dessine, retirez cette longueur de cette ligne, ou excluez-la si elle est entièrement en double.${
+            `Tronçon du plan d’ensemble dessiné aussi sur un plan agrandi du niveau ${level} : ${described(partners)}. ${reduction.duplicate_reduction_uncertain
+              ? checkQuantities : `Le plan agrandi fait foi dans son périmètre : cette ligne garde encore ${metres(outcome.deficit_m)} qu’il dessine, retirez cette longueur de cette ligne, ou excluez-la si elle est entièrement en double.`}${
               partners.some((partner) => partner.differs) ? " Pour une copie lue autrement, la lecture du plan agrandi fait foi ; si ce sont deux tuyaux distincts, acceptez (V) chaque ligne une fois vérifiée." : ""}`,
-            { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m }));
+            { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, ...reduction }));
         }
         continue;
       }
@@ -877,35 +919,44 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         const partners = listed(pending, false);
         const [first] = pending;
         const drawn = pending.length === 1 ? Math.min(first.overlap_m, yieldTo(first).deficit_m) : coveredOf(line, pending.map(({ other }) => other));
+        const { duplicate_reduction_uncertain } = duplicateDetails(line, pending);
         push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
-          `Tronçon dessiné aussi sur le plan d’ensemble du niveau ${level} : ${described(partners)}. Ce plan agrandi fait foi dans son périmètre : la longueur commune se retire de la ligne du plan d’ensemble, pas de celle-ci.${
+          `Tronçon dessiné aussi sur le plan d’ensemble du niveau ${level} : ${described(partners)}. ${duplicate_reduction_uncertain
+            ? checkQuantities : "Ce plan agrandi fait foi dans son périmètre : la longueur commune se retire de la ligne du plan d’ensemble, pas de celle-ci."}${
             partners.some((partner) => partner.differs) ? " Pour une copie lue autrement, la lecture de ce plan fait foi ; si ce sont deux tuyaux distincts, acceptez (V) chaque ligne une fois vérifiée." : ""}`,
-          { level, partners, partner_count: partners.length, overlap_m: drawn }));
+          { level, partners, partner_count: partners.length, overlap_m: drawn, duplicate_reduction_uncertain }));
         continue;
       }
       const peers = listed(included, false);
       const partners = [...peers, ...listed(pending, false)];
+      const reduction = duplicateDetails(line, included);
       const where = described(peers);
       const readDifferently = peers.some((partner) => partner.differs);
       const overviews = pending.length > 0 ? ` Sa copie sur le plan d’ensemble (${described(listed(pending, false))}) se retire de la ligne du plan d’ensemble.` : "";
-      if (outcome.size === 2 && readDifferently) {
+      if (outcome.size === 2 && reduction.duplicate_reduction_uncertain) {
+        push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
+          `Tronçon dessiné au même endroit sur une autre page du niveau ${level} : ${where}. ${checkQuantities}`,
+          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, ...reduction }));
+      } else if (outcome.size === 2 && readDifferently) {
         // One run counted twice with a wrong reading, or two pipes drawn over each other: the rule cannot tell.
         push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
           `Tronçon dessiné au même endroit sur une autre page du niveau ${level}${zone ? ` que ${zone}` : ""} : ${where}. Si c’est le même tronçon, la version compte encore ${metres(outcome.deficit_m)} deux fois et l’une des deux lectures est fausse : ${included[0].other.frozen && !line.frozen
             ? `retirez cette longueur de cette ligne (« ${included[0].other.designation} » est dans un job appliqué), ou excluez-la si elle est mal lue.`
             : "retirez cette longueur d’une des lignes, ou excluez la ligne mal lue."} Si ce sont deux tuyaux distincts, acceptez (V) chaque ligne une fois vérifiée.${overviews}`,
-          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m }));
+          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, ...reduction }));
       } else if (outcome.size === 2) {
         push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
           `Tronçon compté aussi sur une autre page du niveau ${level}${zone ? ` que ${zone}` : ""} : ${where}. La version compte encore ${metres(outcome.deficit_m)} deux fois : ${included[0].other.frozen && !line.frozen
             ? `retirez cette longueur de cette ligne (« ${included[0].other.designation} » est dans un job appliqué), ou excluez-la si elle est entièrement en double.`
             : "retirez cette longueur d’une des lignes, ou excluez une ligne entièrement en double."}${overviews}`,
-          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m }));
+          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, ...reduction }));
       } else {
         push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
-          `Tronçon compté aussi sur d’autres pages du niveau ${level}${zone ? ` que ${zone}` : ""} : ${where}, soit ${metres(outcome.deficit_m)} de cette ligne. ${outcome.size} lignes se recouvrent : une correction de quantité ne règle pas un groupe de plus de deux lignes. Excluez chaque ligne entièrement en double, ou acceptez (V) chaque ligne une fois vérifiée.${
+          `Tronçon dessiné aussi sur d’autres pages du niveau ${level}${zone ? ` que ${zone}` : ""} : ${where}, soit ${metres(outcome.deficit_m)} de cette ligne. ${outcome.size} lignes se recouvrent : une correction de quantité ne règle pas un groupe de plus de deux lignes. ${reduction.duplicate_reduction_uncertain
+            ? checkQuantities : "Excluez chaque ligne entièrement en double, ou acceptez (V) chaque ligne une fois vérifiée."}${
             readDifferently ? " Une copie lue autrement est soit le même tronçon mal lu, soit un autre tuyau dessiné au même endroit." : ""}${overviews}`,
-          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, group_size: outcome.size }));
+          { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m, group_size: outcome.size,
+            duplicate_reduction_uncertain: reduction.duplicate_reduction_uncertain }));
       }
     }
 
@@ -932,7 +983,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
     const uncoveredOf = new Map<string, number>();
     // What the other line of a pair removed of it: its reduction past its own uncovered run, which it pays first. Two
     // lines never each count the other's whole reduction (both would settle with too little removed).
-    const credit = (other: ZoneLine) => Math.max(0, reduction(other) - (uncoveredOf.get(other.id) ?? 0));
+    const credit = (other: ZoneLine) => Math.max(0, legacyReduction(other) - (uncoveredOf.get(other.id) ?? 0));
     const owedBy = (line: ZoneLine): { owed: number; shared: boolean } => {
       const partners = partnersOf(line.id);
       if (partners.length === 0) return { owed: 0, shared: false };
@@ -968,7 +1019,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       return perimeter;
     };
     // Every line's uncovered length first: what a line removed of a pair is read past its own (`credit`).
-    const open: Array<{ line: ZoneLine; length: number; concerned: RulePage[] }> = [];
+    const open: Array<{ line: ZoneLine; length: number; concerned: RulePage[]; uncovered: Stretch[] }> = [];
     for (const line of levelLines) {
       if (line.is_excluded) continue;
       const own = pages.get(line.page_key) as RulePage;
@@ -1008,19 +1059,25 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         continue;
       }
       uncoveredOf.set(line.id, length);
-      open.push({ line, length, concerned: enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeters) > 0).map((entry) => entry.plan) });
+      open.push({ line, length, uncovered, concerned: enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeters) > 0).map((entry) => entry.plan) });
     }
-    for (const { line, length, concerned } of open) {
+    for (const { line, length, concerned, uncovered } of open) {
+      const target: QuantityReductionTarget | null = concerned.length === 1 ? {
+        reason: "coverage", detail_page_id: concerned[0].key,
+        geometry_key: createHash("sha256").update(JSON.stringify([line.page_key, concerned[0].key, stretchKey(uncovered, line.geometry.segments_m)])).digest("hex"),
+      } : null;
       const zones = [...new Set(concerned.map((plan) => plan.zone ?? "une autre page"))].sort(byText).join(", ");
-      const { owed, shared } = owedBy(line);
-      const outcome = settleCoverage(length, reduction(line), owed, shared);
+      const { owed, shared } = line.quantity_reductions === undefined ? owedBy(line) : { owed: 0, shared: false };
+      const removed = line.quantity_reductions === undefined ? legacyReduction(line)
+        : target ? removedForTarget(line.quantity_reductions, target) : 0;
+      const outcome = settleCoverage(length, removed, owed, shared);
       if (outcome.settled) {
         push(results, line.id, result("zone_coverage", "pass", "ZONE_COVERAGE_RESOLVED",
           `Longueur que le plan agrandi (${zones}) ne dessine pas déjà retirée de cette ligne.`, { level }));
         continue;
       }
       // What the line's duplicates still take of a reduction, to the millimetre: the review offers none before.
-      const left = Math.max(0, Math.round((owed - reduction(line)) * 1000) / 1000);
+      const left = Math.max(0, Math.round((owed - removed) * 1000) / 1000);
       // What a V accepts: these plans and this length. Another plan, or another length, is a failure nobody saw.
       const key = createHash("sha256").update(JSON.stringify({ plans: concerned.map((plan) => plan.key).sort(byText),
         uncovered_mm: Math.round(length * 1000) })).digest("hex");
@@ -1028,7 +1085,8 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         `Tronçon du plan d’ensemble que le plan agrandi (${zones}) ne dessine pas : ${metres(length)} de cette ligne sont dans son périmètre au niveau ${level} sans y être dessinés${
           outcome.deficit_m < length ? `, dont ${metres(outcome.deficit_m)} encore comptés` : ""}. Le plan agrandi fait foi dans son périmètre : retirez cette longueur de cette ligne si le tronçon n’existe pas${
           left > 0 ? " (une réduction retire d’abord ses doublons)" : ""}, ou acceptez (V) la ligne une fois vérifié que le tronçon existe et manque au plan agrandi.`,
-        { level, uncovered_m: outcome.deficit_m, ...(left > 0 ? { owed_m: left } : {}), quantity_context_key: key }));
+        { level, uncovered_m: outcome.deficit_m, ...(left > 0 ? { owed_m: left } : {}), quantity_context_key: line.quantity_reductions !== undefined && target ? target.geometry_key : key,
+          ...(target ? reductionDetails(line, target) : {}) }));
     }
     for (const [id, issues] of revisionIssues) {
       const warning = planRevisionWarning([...issues]);
@@ -1037,6 +1095,40 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
     }
   }
   return { transforms, registrations };
+}
+
+/** Geometry identity in the line's own page metres, independent of input and endpoint order. */
+function stretchKey(stretches: readonly Stretch[], centrelines: readonly Centreline[]) {
+  return stretches.map(({ segment, lo, hi }) => {
+    // The overlap cache can carry ends in the registration frame. The interval stays in page metres.
+    const [x0, y0, x1, y1] = centrelines[segment];
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    const at = (offset: number) => [Math.round((x0 + (x1 - x0) * offset / length) * 1000),
+      Math.round((y0 + (y1 - y0) * offset / length) * 1000)];
+    const start = at(lo).join(",");
+    const end = at(hi).join(",");
+    return byText(start, end) <= 0 ? `${start},${end}` : `${end},${start}`;
+  }).sort(byText);
+}
+
+function hasUnattributedReduction(line: ZoneLine) {
+  if (line.quantity_reductions === undefined) return false;
+  const accountedFor = line.quantity + line.quantity_reductions.reduce((total, entry) => total + entry.removed_mm / 1000, 0);
+  return (line.geometry.length_m ?? line.inputs.model_quantity) - accountedFor > 0.01 + 1e-9;
+}
+
+function hasOtherDuplicateReduction(line: ZoneLine, target: QuantityReductionTarget) {
+  return line.quantity_reductions?.some((entry) => entry.reason === "duplicate" && !sameReductionTarget(entry, target)) ?? false;
+}
+
+function reductionDetails(line: ZoneLine, target: QuantityReductionTarget) {
+  // An unattributed subtraction might already have removed this run. Keep the warning and let the reviewer
+  // reconcile the quantity before offering another guided debit. Old results have no actionable target either.
+  const reductions = line.quantity_reductions;
+  if (line.is_excluded || line.frozen || line.unselected_vector || reductions === undefined || reductions.length >= 64 || hasUnattributedReduction(line)
+    || reductions.some((entry) => entry.reason === target.reason && !sameReductionTarget(entry, target))) return {};
+  const parsed = quantityReductionTargetSchema.safeParse(target);
+  return parsed.success ? { reduction_target: parsed.data } : {};
 }
 
 function push(results: Map<string, TakeoffRuleResult[]>, id: string, entry: TakeoffRuleResult) {

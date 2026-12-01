@@ -1,3 +1,4 @@
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import {
   checkApplyGuard,
@@ -120,14 +121,16 @@ export type ZoneOverlapGuidance = {
   partners: ZoneOverlapPartner[];
   /** The quantity that settles a pair (this line less the length counted twice); null when none does. */
   reduce_to: number | null;
+  reduction_target?: QuantityReductionTarget;
   /** The others draw all of this line: excluding it (« Retirer la ligne ») settles its part of the duplicate. */
   remove_line: boolean;
+  reduction_uncertain?: boolean;
   /** A group: the length of this line no other line draws (excluding the line would lose it). */
   own_m: number | null;
 };
 
 /** What the zone overlap rule says of a line and what settles it; null when the rule does not read it or passes alone. */
-export function zoneOverlapGuidance(item: ApplyGuardItem & { quantity: number; metadata?: unknown }): ZoneOverlapGuidance | null {
+export function zoneOverlapGuidance(item: ApplyGuardItem & { quantity: number; metadata?: unknown; quantity_reductions?: readonly unknown[] }): ZoneOverlapGuidance | null {
   const result: TakeoffRuleResult | undefined = (item.rule_results ?? []).find((entry) => entry.rule === "zone_overlap");
   if (!result) return null;
   const partners = result.details?.partners ?? [];
@@ -137,6 +140,11 @@ export function zoneOverlapGuidance(item: ApplyGuardItem & { quantity: number; m
   if (result.code === "ZONE_OVERLAP_UNREGISTERED") return { kind: "unregistered", ...base };
   if (result.code !== "ZONE_OVERLAP_DUPLICATE") return null;
   const overlap = result.details?.overlap_m ?? 0;
+  const uncertain = result.details?.duplicate_reduction_uncertain === true;
+  const target = result.details?.reduction_target;
+  const canRemove = !stale && !uncertain && (result.details?.duplicate_reduction_uncertain === false
+    || target?.reason === "duplicate" || item.quantity_reductions === undefined);
+  const duplicate = { ...base, overlap_m: overlap, ...(uncertain ? { reduction_uncertain: true } : {}) };
   if (isUnselectedVectorReading(item)) return { ...base, kind: "candidate", overlap_m: overlap };
   const groupSize = result.details?.group_size ?? null;
   // The line as measured: the rules read a reduction against it (evaluate.ts), never against a quantity raised above.
@@ -144,14 +152,17 @@ export function zoneOverlapGuidance(item: ApplyGuardItem & { quantity: number; m
   if (groupSize !== null && groupSize >= 3) {
     // What the others draw of the line (a quantity reduced by hand settles no group).
     const own = Math.max(0, thousandths(measured - overlap));
-    return { ...base, kind: "group", overlap_m: overlap, group_size: groupSize, remove_line: !stale && own <= SETTLE_M, own_m: own };
+    return { ...duplicate, kind: "group", group_size: groupSize, remove_line: canRemove && own <= SETTLE_M, own_m: own };
   }
   // Enlarged plans (TI-684, D14): a line whose open copies are all on an overview that yields to it prevails. The
   // length is the overview's line to remove: nothing is offered on this one.
-  if (partners.length > 0 && partners.every((partner) => partner.plan === "overview")) return { ...base, kind: "pair", overlap_m: overlap };
-  const reduced = thousandths(Math.min(item.quantity, measured) - overlap);
+  if (uncertain || (partners.length > 0 && partners.every((partner) => partner.plan === "overview"))) return { ...duplicate, kind: "pair" };
+  const reduced = thousandths(target ? item.quantity - thousandths(overlap) : Math.min(item.quantity, measured) - overlap);
   const entire = reduced <= SETTLE_M;
-  return { ...base, kind: "pair", overlap_m: overlap, reduce_to: entire || stale ? null : reduced, remove_line: entire && !stale };
+  return { ...base, kind: "pair", overlap_m: overlap,
+    reduce_to: entire || stale || (!target && item.quantity_reductions !== undefined) ? null : reduced,
+    remove_line: entire && canRemove && (Boolean(target) || measured - overlap <= SETTLE_M),
+    ...(target?.reason === "duplicate" ? { reduction_target: target } : {}) };
 }
 
 export type ZoneCoverageGuidance = {
@@ -163,6 +174,7 @@ export type ZoneCoverageGuidance = {
   duplicate_open: boolean;
   /** The quantity that removes the uncovered length; null when none is offered (or nothing of the line would be left). */
   reduce_to: number | null;
+  reduction_target?: QuantityReductionTarget;
   /** Nothing of the line would be left: it is excluded, not reduced. */
   whole: boolean;
 };
@@ -172,7 +184,7 @@ export type ZoneCoverageGuidance = {
  * The enlarged plan prevails in its perimeter: the length is removed when the run does not exist, the line accepted
  * (V) when it exists and the enlarged plan misses it.
  */
-export function zoneCoverageGuidance(item: ApplyGuardItem & { quantity: number; metadata?: unknown }): ZoneCoverageGuidance | null {
+export function zoneCoverageGuidance(item: ApplyGuardItem & { quantity: number; metadata?: unknown; quantity_reductions?: readonly unknown[] }): ZoneCoverageGuidance | null {
   const results: readonly TakeoffRuleResult[] = item.rule_results ?? [];
   const result = results.find((entry) => entry.rule === "zone_coverage");
   if (!result || result.status !== "fail") return null;
@@ -183,10 +195,12 @@ export function zoneCoverageGuidance(item: ApplyGuardItem & { quantity: number; 
   const duplicateOpen = (result.details?.owed_m ?? 0) > 0 && results.some((entry) => entry.rule === "zone_overlap" && entry.status === "fail");
   // The line as measured, as for a pair: the rules read a reduction against it, never against a quantity raised above.
   const measured = readRuleInputs(item.metadata)?.model_quantity ?? item.quantity;
-  const reduced = thousandths(Math.min(item.quantity, measured) - uncovered);
-  const guided = !stale && !duplicateOpen && uncovered > 0;
+  const target = result.details?.reduction_target;
+  const reduced = thousandths(target ? item.quantity - thousandths(uncovered) : Math.min(item.quantity, measured) - uncovered);
+  const guided = !stale && uncovered > 0 && (target?.reason === "coverage" || (!duplicateOpen && item.quantity_reductions === undefined));
   return { stale, uncovered_m: uncovered, duplicate_open: duplicateOpen,
-    reduce_to: guided && reduced > SETTLE_M ? reduced : null, whole: guided && reduced <= SETTLE_M };
+    reduce_to: guided && reduced > SETTLE_M ? reduced : null, whole: guided && reduced <= SETTLE_M,
+    ...(target?.reason === "coverage" ? { reduction_target: target } : {}) };
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   takeoffResponseMetadataSchema as metadata, takeoffResponseTimestampSchema as timestamp,
   takeoffResponseUuidSchema as uuid,
 } from "@/lib/takeoff/response-contracts";
+import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { TakeoffRuleResultsSchema } from "@/lib/takeoff/rules/contracts";
 
 export const takeoffJobItemResponseSchema = z.object({
@@ -28,6 +29,7 @@ export const takeoffJobItemResponseSchema = z.object({
   // Data API wrote beyond the write bounds, never makes the job unreadable.
   quantity_entry_category: z.string().nullable().optional(),
   quantity_entry_note: z.string().nullable().optional(),
+  quantity_reductions: quantityReductionsSchema.optional(),
 });
 
 export const takeoffItemPatchResultSchema = z.discriminatedUnion("success", [
@@ -52,7 +54,7 @@ export const TAKEOFF_ITEM_RULE_STATES_MAX = 5000;
 export const takeoffItemRuleStateSchema = takeoffJobItemResponseSchema.pick({
   designation: true, quantity: true, unit: true, source_page: true, is_excluded: true, exclusion_reason: true, is_verified: true,
   verified_at: true, verified_by: true, verification_justification: true, evidence: true, updated_at: true, quantity_entered_at: true, quantity_entered_by: true,
-  quantity_entry_category: true, quantity_entry_note: true,
+  quantity_entry_category: true, quantity_entry_note: true, quantity_reductions: true,
 }).partial().extend({
   item_id: uuid, rule_results: TakeoffRuleResultsSchema, rules_evaluated_at: timestamp.nullable(), rules_stale: z.boolean(),
 }).strict();

@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
-import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-utils";
+import { createSupabaseFake, filterValue, servedRows } from "@/lib/takeoff/metre-m3.test-utils";
+import type { QuantityReduction } from "@/lib/takeoff/quantity-reductions";
+import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { createEmptyTakeoffPreparation, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
@@ -184,12 +186,13 @@ describe("reading the plan page of each vector page", () => {
     metadata: { rule_inputs: { version: 1, source: "vector", kind: "network", network: "EF", material: "inox-316l", dn: "DN 22",
       non_observable: null, model_quantity: 5 } },
     source_file_name: fileName, source_page: 1, rule_results, rules_stale: true, rules_stale_at: "2026-11-12T10:00:00.000Z",
-    rules_evaluated_at: null, quantity_entry_category: null, is_verified: false,
+    rules_evaluated_at: null, quantity_entry_category: null, is_verified: false, quantity_reductions: [] as QuantityReduction[],
   });
 
   async function recompute(sources: (job: string) => unknown, names = ["R+1.pdf", "R+1 relance.pdf"], planFileId: string | null = null, versionless = false,
-    carried = false, dossier?: { files: Array<PreparationPlanFile & { tenant_id: string }>; draft: TakeoffPreparation; detailFileId: string | null }) {
-    const rows = [item(M1, names[0], forced), item(M2, names[1], [])];
+    carried = false, dossier?: { files: Array<PreparationPlanFile & { tenant_id: string }>; draft: TakeoffPreparation; detailFileId: string | null },
+    saved?: { quantity: number; quantity_reductions: QuantityReduction[] }) {
+    const rows = [item(M1, names[0], forced), { ...item(M2, names[1], []), ...saved }];
     const selected = versionless ? rows.slice(1) : rows;
     const written: Array<{ id: string; results: TakeoffRuleResult[] }> = [];
     const write = (args: unknown) => {
@@ -214,7 +217,13 @@ describe("reading the plan page of each vector page", () => {
           return { data: served, error: null, count: served.length };
         },
         takeoff_version_links: () => ({ data: carried ? [{ id: "link-1", takeoff_job_id: M1 }] : [], error: null, count: carried ? 1 : 0 }),
-        takeoff_items: (query) => ({ data: ofJobs(query), error: null, count: ofJobs(query).length }),
+        takeoff_items: (query) => {
+          expect(filterValue(query, "tenant_id")).toBe("t");
+          expect(filterValue(query, "job_id")).toEqual(versionless ? [M2] : [M1, M2]);
+          const readsDeductions = query.columns?.split(", ").includes("quantity_reductions");
+          const data = ofJobs(query).map((row) => ({ ...row, quantity_reductions: readsDeductions ? row.quantity_reductions : undefined }));
+          return { data, error: null, count: data.length };
+        },
         takeoff_vector_pages: (query) => ({ data: ofJobs(query).map((row) => ({ id: `page-${row.job_id}`, job_id: row.job_id,
           plan_file_id: dossier ? (row.job_id === M1 ? dossier.files[0].id : dossier.detailFileId) : planFileId,
           source_file_name: row.source_file_name, source_page: 1,
@@ -345,6 +354,21 @@ describe("reading the plan page of each vector page", () => {
   it("keeps the duplicate of two direct uploads it knows by their name only, the same name", async () => {
     const { written } = await recompute(() => null, ["R+1.pdf", "R+1.pdf"]);
     expect(written[0].results.find((result) => result.rule === "zone_overlap")).toMatchObject({ status: "fail", code: "ZONE_OVERLAP_DUPLICATE" });
+  });
+
+  it("reloads the persisted target before the next rules write", async () => {
+    const names = ["R+1.pdf", "R+1 relance.pdf"];
+    const first = await recompute(() => null, names);
+    const duplicate = first.written[0].results.find((rule) => rule.rule === "zone_overlap");
+    const target = duplicate?.details?.reduction_target;
+    expect(target).toMatchObject({ reason: "duplicate", partner_item_id: first.rows[0].id });
+    if (!target) throw new Error("Missing duplicate target");
+    const historical = await recompute(() => null, names, null, false, false, undefined, { quantity: 0.005, quantity_reductions: [] });
+    const reread = await recompute(() => null, names, null, false, false, undefined, {
+      quantity: 0.005, quantity_reductions: [{ ...target, removed_mm: 4995 }],
+    });
+    expect(historical.written[0].results.find((rule) => rule.rule === "zone_overlap")?.code).toBe("ZONE_OVERLAP_DUPLICATE");
+    expect(reread.written[0].results.find((rule) => rule.rule === "zone_overlap")?.code).toBe("ZONE_OVERLAP_RESOLVED");
   });
 
   // Fix round 2, point H: the takeoffs of a destination are read in full. Written before the fix: red on 2ad71cfb (the

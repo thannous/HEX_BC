@@ -1,5 +1,6 @@
 "use client";
 
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
@@ -188,7 +189,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // comes back with its new results.
   const [justification, setJustification] = useState<{ itemId: string } | null>(null);
   // A quantity to enter waiting for what it rests on (TI-686 D12): saved only with its category.
-  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null } | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -726,15 +727,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
                   onAccept={() => { accept(); focusList(); }}
                   onInclude={() => { include(); focusList(); }}
-                  onReduce={(to) => {
+                  onReduce={(to, reductionTarget) => {
                     // A reduced quantity to enter is entered too: with what it rests on (TI-686 D12).
                     if (hasToEnter(current.item)) {
                       setPendingEntry({ itemId: current.item.id, quantity: to, done: "Longueur retirée",
-                        expectedEvaluation: current.item.rules_evaluated_at ?? null });
+                        expectedEvaluation: current.item.rules_evaluated_at ?? null, reductionTarget });
                       return;
                     }
                     focusList();
-                    void decide(current.item, { quantity: to }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
+                    void decide(current.item, { quantity: to, reduction_target: reductionTarget }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
                   }}
                   onSelectPartner={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); focusList(); }}
                   partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
@@ -770,7 +771,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           onClose={() => { setPendingEntry(null); requestFocusList(); }}
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
-            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value,
+            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value, reduction_target: pendingEntry.reductionTarget,
               ...(isUndecidedHypothesis(enteredItem) ? { is_excluded: false, exclusion_reason: null } : {}) }, pendingEntry.done,
               pendingEntry.expectedEvaluation);
             setPendingEntry(null);
@@ -828,7 +829,7 @@ type LineDecisionProps = {
   onAccept: () => void;
   /** Includes an hypothesis that arrived excluded (TI-682 D11). */
   onInclude: () => void;
-  onReduce: (quantity: number) => void;
+  onReduce: (quantity: number, target: QuantityReductionTarget) => void;
   onSelectPartner: (itemId: string) => void;
   partnerListed: (itemId: string) => boolean;
   partnerHref: (jobId: string, itemId: string) => string;
@@ -947,7 +948,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             ) : (
               <p className="text-foreground-secondary">
                 {guidance.kind === "candidate" ? "Longueur commune à comparer" : guidance.kind !== "pair" ? "Longueur dessinée par les autres lignes"
-                  : guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
+                  : guidance.reduction_uncertain || guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
                 <span className="font-mono font-semibold tabular-nums text-foreground">{metres(guidance.overlap_m ?? 0)}</span>
               </p>
             )}
@@ -958,7 +959,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                   : "Corrigez ou excluez la ligne mal lue ; si ce sont deux tuyaux, acceptez (V) une fois vérifié."}
               </p>
             ) : null}
-            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
+            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && !guidance.reduction_uncertain && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
               <p className="text-xs text-foreground-secondary">
                 Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
                 commune se retire de cette ligne, pas de celle du plan agrandi.
@@ -997,7 +998,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 ))}
               </ul>
             ) : null}
-            {guidance.kind === "group" ? (
+            {guidance.reduction_uncertain ? (
+              <p className="text-xs text-foreground-secondary">Vérifiez les quantités des lignes concernées : une réduction enregistrée peut déjà couvrir cette longueur.</p>
+            ) : guidance.kind === "group" ? (
               <p className="text-xs text-foreground-secondary">
                 Groupe de {guidance.group_size} lignes : une correction de quantité ne règle pas un groupe. Chaque ligne se tranche :
                 {guidance.remove_line
@@ -1006,8 +1009,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              {guidance.reduce_to !== null ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to as number)}>
+              {guidance.reduce_to !== null && guidance.reduction_target ? (
+                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to!, guidance.reduction_target!)}>
                   Retirer {metres(guidance.overlap_m ?? 0)} (→ {quantityText(guidance.reduce_to)} {item.unit})
                 </Button>
               ) : null}
@@ -1031,11 +1034,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             <p className="text-xs text-foreground-secondary">
               Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette
               longueur si le tronçon n’existe pas ; acceptez (V) la ligne s’il existe et manque au plan agrandi.
-              {coverage.duplicate_open ? " Réglez d’abord le doublon : une réduction le retire en premier." : ""}
-              {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
+                {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
             </p>
-            {coverage.reduce_to !== null ? (
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to as number)}>
+            {coverage.reduce_to !== null && coverage.reduction_target ? (
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to!, coverage.reduction_target!)}>
                 Retirer {metres(coverage.uncovered_m)} (→ {quantityText(coverage.reduce_to)} {item.unit})
               </Button>
             ) : null}

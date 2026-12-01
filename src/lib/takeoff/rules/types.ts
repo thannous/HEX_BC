@@ -1,3 +1,4 @@
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { ResolvedSize, SizeCandidate } from "@/lib/takeoff/rules/network-diameters";
 import type { PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
@@ -95,6 +96,10 @@ export type ZoneOverlapPartner = {
 };
 
 export type TakeoffRuleDetails = {
+  /** Only a single, identified geometry can offer a guided reduction. */
+  reduction_target?: QuantityReductionTarget;
+  /** One side may already have removed this run without attributing it to the current pair. */
+  duplicate_reduction_uncertain?: boolean;
   /** Digest of all failed rule keys of this line when partner identities had to be clipped. */
   failure_keys_sha256?: string;
   network?: NetworkCode | null;
