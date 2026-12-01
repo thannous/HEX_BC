@@ -1314,6 +1314,25 @@
         "The new function is SECURITY INVOKER and STABLE with an empty search_path. EXECUTE is held by the owner, authenticated and service_role. PUBLIC and anon are denied. A read-only SQL smoke call returned no rows and no error. Security advisors reported zero findings for the function.",
         "PostgREST completed 1 cache load. The schema query took 1588.7 ms and the cache load took 10.3 ms. The five minutes after the load showed 0 PGRST002 messages, 0 PGRST003 messages and 0 Data API 5xx answers. The separate schema cache timeout migration remains absent."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Estimate engine retirement and read performance (#800, #815) · 1 December 2026",
+      "migrations": [
+        "20261201103600_perf_read_rpcs_and_indexes",
+        "20261201121435_retire_estimate_engine_2",
+        "20261201121436_remove_retired_estimate_branches"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/800 passed all six required checks and merged into protected main as 47100c3fcda048f709098d5734435713bf4808ce. Its tree matches the checked pull-request head.",
+        "The performance migration from #815 was already present. Both retirement migrations were applied in repository order. The shared migration inventory grew from 487 to 489 entries.",
+        "20261201103600_perf_read_rpcs_and_indexes is recorded as 20261201121008. Its single 26,416 byte SQL entry matches the file and manifest SHA-256 1f44cb1549ff5842c682c97af98fd72851f10d4ad297ea0a84d792e8aa1f7ed7.",
+        "20261201121435_retire_estimate_engine_2 is recorded as 20261201134042. Its single 12,123 byte SQL entry matches the file and manifest SHA-256 d5cc7ce86aede9d9d3d90434265fc96e47d82083431efc21d8ae0e1ff558ffd4.",
+        "20261201121436_remove_retired_estimate_branches is recorded as 20261201134708. Its single 59,532 byte SQL entry matches the file and manifest SHA-256 9088140e0c3a6450628b63b613c9027bc92024985018faae9d36eaddd8d1c21a.",
+        "The two restrictive policies and the archive protection trigger are installed. All eight checked privileged functions restrict their source versions to supported engines. The retired snapshot freeze functions have been removed.",
+        "The takeoff attestation RPC grants EXECUTE to authenticated among the API roles. It returns a boolean. The three read-performance indexes are present.",
+        "The full stored estimate-version fingerprint is identical before and after application. All 32 stored estimates use engine 3. Supabase security advisors showed the same three findings before and after."
+      ]
     }
   ]
 }
