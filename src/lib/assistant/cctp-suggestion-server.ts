@@ -150,14 +150,13 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
   if ("refused" in call) return { status: "none", reason: call.refused };
   try {
     signal?.throwIfAborted();
-    const response = await callOpenAiDecisions({
+    result = await callOpenAiDecisions({
       owner: { userId: member.userId, tenantId: member.tenantId },
       context: { tenantId: member.tenantId, projectId,
         preparationFingerprint: createHash("sha256").update(JSON.stringify(evidence)).digest("hex") },
       evidence, questions, developer: DEVELOPER, signal,
     });
     signal?.throwIfAborted();
-    result = response;
   } finally {
     const usage = result?.status === "available" || result?.status === "partial" ? result.provenance.usage : null;
     await call.finish(usage);

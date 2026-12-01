@@ -378,6 +378,25 @@ describe("suggested treatment of a CCTP requirement", () => {
     expect(privilegedRpc.mock.calls.slice(1)).toEqual([["settle_decisions_budget", { p_reservation_id: RESERVATION }]]);
   });
 
+  it("settles known usage once when interrupted after the provider response", async () => {
+    const controller = new AbortController();
+    const response = decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 50_000);
+    const readResponse = response.json.bind(response);
+    vi.spyOn(response, "json").mockImplementation(async () => {
+      const payload = await readResponse();
+      controller.abort();
+      return payload;
+    });
+    fetchMock.mockResolvedValueOnce(response);
+
+    await expect(suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT, controller.signal))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(privilegedRpc.mock.calls).toEqual([
+      ["reserve_decisions_budget", expectedReservation(6_000)],
+      ["settle_decisions_budget", { p_reservation_id: RESERVATION, p_consumed_tokens: 50_000 }],
+    ]);
+  });
+
   it("aborts an in-flight provider call and settles its reserve once", async () => {
     const controller = new AbortController();
     fetchMock.mockImplementationOnce(async (_url, init) => {
