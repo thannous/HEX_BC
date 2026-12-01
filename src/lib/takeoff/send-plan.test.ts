@@ -116,19 +116,17 @@ describe("proposeTakeoffSendAccumulations — plan A then plan B feed one line",
     expect(proposeTakeoffSendAccumulations({ ...base, sourceQuantities: new Map([[id(101), 3]]), sectionLines: [fed] }).size).toBe(0);
   });
 
-  // Fix round 1, point 10: engine 2 sums the takeoffs a line keeps, as its DPGF lines do. Was « nothing on an engine 2
-  // draft »: the acceptance case (3 then 2 washbasins to one section) gave two lines on the engine of that tenant's
-  // estimates. An engine 2 line keeps its unit in its description; the send names its takeoff lines on it.
-  it("adds B's two washbasins to A's line on engine 2, whose unit is in its description", () => {
-    const engine2 = earlier({ unit_code: null, description: "u", source_metadata: { takeoff_contributions: { version: 1, job_id: id(1),
+  // Historical lines store the unit in their description.
+  it("adds B's two washbasins to A's line on the historical engine, whose unit is in its description", () => {
+    const historicalLine = earlier({ unit_code: null, description: "u", source_metadata: { takeoff_contributions: { version: 1, job_id: id(1),
       item_ids: [id(101)] } } });
-    expect(proposeTakeoffSendAccumulations({ ...base, sectionLines: [engine2] }).get(id(301))?.id).toBe(id(200));
+    expect(proposeTakeoffSendAccumulations({ ...base, sectionLines: [historicalLine] }).get(id(301))?.id).toBe(id(200));
   });
 
-  // Closing round, point 4: the unit an engine 2 line adds by is the one the outcome shows, its description as stored;
+  // Closing round, point 4: the unit a historical line uses is the one the outcome shows, its description as stored;
   // the send compares it so. Written before the fix: red on 9ed38ced (« m » and « ml » were read as one unit here, and
   // the send would have been refused on its preview's proposal, again and again).
-  it("adds on engine 2 only to a line whose description is the very unit sent", () => {
+  it("adds on the historical engine only to a line whose description is the very unit sent", () => {
     const metres = earlier({ title: "Tube PER", unit_code: null, description: "m", source_metadata: { takeoff_contributions: {
       version: 1, job_id: id(1), item_ids: [id(101)] } } });
     const tube = [{ ...sent[0], designation: "Tube PER", unit: "ml" }];
@@ -138,7 +136,7 @@ describe("proposeTakeoffSendAccumulations — plan A then plan B feed one line",
     expect(proposeTakeoffSendAccumulations({ ...base, sent: [{ ...sent[0], unit: "U" }], sectionLines: [units] }).size).toBe(0);
   });
 
-  it("keeps apart an engine 2 line that names no takeoff line, as earlier applications left it: two lines, as the preview says", () => {
+  it("keeps apart a historical line that names no takeoff line, as earlier applications left it: two lines, as the preview says", () => {
     expect(proposeTakeoffSendAccumulations({ ...base, sectionLines: [earlier({ unit_code: null, description: "u", source_metadata: {} })] })
       .size).toBe(0);
   });

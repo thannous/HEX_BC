@@ -213,7 +213,7 @@ describe("estimate editor CSV takeoff provision column (TI-682)", () => {
     return XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]], { header: 1, raw: true, defval: "" });
   }
 
-  it("states for each engine 2 line whether it comes from a takeoff provision, an hypothesis, or neither", async () => {
+  it("states for each historical line whether it comes from a takeoff provision, an hypothesis, or neither", async () => {
     const parsed = await downloadedCsv(false);
     const designation = parsed[0].indexOf("Désignation");
     const provision = parsed[0].indexOf("Provision métré");

@@ -102,7 +102,7 @@ describe("estimate reading built from the engines", () => {
     expect(reading.version.amountsBasis).toBe("frozen");
   });
 
-  it("reads an issued engine 2 line at its published unit price, not at the one stored before the discount", () => {
+  it("reads an issued historical line at its published unit price, not at the one stored before the discount", () => {
     const reading = buildEstimateReading({
       version: version({ calc_engine_version: 1, status: "sent", total_ht_cents: 9_000 }),
       items: [item({ quantity: 1, pu_ht_cents: 10_000, snapshot_pu_ht_cents: 9_000, line_total_ht_cents: 9_000 })],
@@ -127,7 +127,7 @@ describe("estimate reading built from the engines", () => {
     expect(reading.warnings).toEqual(["Le brouillon ne peut pas être calculé en l’état : Une unité est requise sur chaque ligne chiffrée."]);
   });
 
-  it("reads the older engines as they store a line: unit in the description, hours entered on the line", () => {
+  it("reads the historical engine as they store a line: unit in the description, hours entered on the line", () => {
     const calculation: LegacyCalculation = {
       kind: "legacy",
       breakdown: {

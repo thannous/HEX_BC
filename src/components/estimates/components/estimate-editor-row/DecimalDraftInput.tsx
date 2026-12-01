@@ -24,7 +24,7 @@ type DecimalDraftInputProps = Omit<
   | "value"
 > & {
   value: number | null;
-  onValueChange: (value: number) => void;
+  onValueChange?: (value: number) => void;
   onValueCommit: (value: number) => void;
   onFocus?: FocusEventHandler<HTMLInputElement>;
   onBlur?: FocusEventHandler<HTMLInputElement>;
@@ -124,7 +124,7 @@ export const DecimalDraftInput = forwardRef<
           event.currentTarget.setCustomValidity("");
           setDraftValue(null);
           setRefusedDraft(null);
-          onValueChange(parsed);
+          onValueChange?.(parsed);
           onValueCommit(parsed);
         }}
       />

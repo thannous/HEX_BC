@@ -6,7 +6,7 @@ import {
   selectableEstimateLineNatures,
   type EstimateLineNature,
 } from "@/lib/estimates/line-nature";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type {
   EstimateItem,
   ItemPatch,
@@ -30,7 +30,7 @@ export function EstimateLineNatureSelect({
   onPatchItem,
 }: EstimateLineNatureSelectProps) {
   const selectedNature = resolveEstimateLineNature(item);
-  const printsPoseOnly = useEstimateV3Grid() !== null;
+  const printsPoseOnly = useEstimateV3IsActive();
   const descriptionId = `estimate-line-nature-description-${item.id}`;
   const hasLegacyLaborNature = printsPoseOnly && selectedNature === "labor_only";
   const label = ESTIMATE_LINE_NATURE_LABELS[selectedNature];

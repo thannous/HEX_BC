@@ -129,12 +129,12 @@ armyTest("V3C02 the wizard pricing step offers the v3 sale coefficients only and
     const observed = {
       status: outcome.status, expectation: sentExpectation(outcome),
       sent: [sent.sale_coefficient_fo ?? null, sent.sale_coefficient_mo ?? null, sent.rounding_mode ?? null, sent.rounding_step_cents ?? null],
-      sentV2Keys: HISTORICAL_PRICING_KEYS.filter((key) => key in sent),
+      sentHistoricalKeys: HISTORICAL_PRICING_KEYS.filter((key) => key in sent),
       versions: versions.map(v3Settings), policyUnchanged: samePolicy(await policySnapshot(owner), policy),
     };
     await recordEvidence(army, "v3c02", { owner, projectName, versions, observed });
     expect(observed).toEqual({
-      status: 201, expectation: 3, sent: [1.25, 1.15, "down", 10000], sentV2Keys: [],
+      status: 201, expectation: 3, sent: [1.25, 1.15, "down", 10000], sentHistoricalKeys: [],
       versions: [{ ...V3_BLANK, coefficients: [1.25, 1.15], rounding: ["down", 10000] }], policyUnchanged: true,
     });
   });

@@ -1,10 +1,29 @@
-import { foPriceOriginSchema } from "@/lib/estimates/fo-price-origin";
-import { estimateOfferChoiceSchema } from "@/lib/estimates/offer-choice";
-import { estimateStatusReasonSchema } from "@/lib/estimates/status-reason";
+import { cache } from "react";
+import {
+  foPriceOriginSchema,
+  SITE_COST_DOCUMENT_MAX,
+  SITE_COST_REFERENCE_MAX,
+  SITE_COST_SUPPLIER_MAX,
+  type FoPriceOrigin,
+} from "@/lib/estimates/fo-price-origin";
+import {
+  ESTIMATE_OFFER_RESERVE_BASES,
+  ESTIMATE_OFFER_RESERVE_CODES,
+  estimateOfferChoiceSchema,
+  type EstimateOfferChoice,
+} from "@/lib/estimates/offer-choice";
+import { provisionalTextError } from "@/lib/estimates/provisional-quantity";
+import {
+  ESTIMATE_STATUS_REASON_CODES,
+  estimateStatusReasonSchema,
+  type EstimateStatusReason,
+} from "@/lib/estimates/status-reason";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { ApiError, conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { isRecord, UUID_PATTERN } from "@/lib/value-guards";
 import type { Database } from "@/types/database";
 
 type Supabase = SupabaseClient<Database>;
@@ -18,7 +37,7 @@ type ItemsScope = { supabase: Supabase; tenantId: string; versionId: string };
  * `offer_choice` is read as null everywhere (no reserve shown, never a refused read); the send gate alone must know
  * that a declaration is there, and blocks.
  */
-type UnreadableOfferChoices = { unreadableOfferChoiceIds?: Set<string> };
+type UnreadableOfferChoices = { unreadableOfferChoiceIds?: Set<string>; fresh?: boolean };
 
 const PAGE_SIZE = 500;
 const PAGE_CONCURRENCY = 4;
@@ -27,9 +46,215 @@ const IN_FILTER_CHUNK = 100;
 /** Far above any section depth: a deeper walk means a cyclic or corrupt hierarchy. */
 const MAX_SUBTREE_LEVELS = 64;
 
+const RFC_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SITE_TEXT_PATTERN = /^[^\x00-\x1f ](?:[^\x00-\x1f]*[^\x00-\x1f ])?$/u;
+const ISO_DATE_PATTERN = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+const NULLABLE_FO_PRICE_ORIGIN_SCHEMA = foPriceOriginSchema.nullable().default(null);
+const NULLABLE_STATUS_REASON_SCHEMA = estimateStatusReasonSchema.nullable().default(null);
+const NULLABLE_OFFER_CHOICE_SCHEMA = estimateOfferChoiceSchema.nullable().default(null);
+
+function isValidSiteText(value: unknown, max: number): value is string {
+  return typeof value === "string" && SITE_TEXT_PATTERN.test(value) && [...value].length <= max;
+}
+
+function parseFoPriceOriginFast(value: unknown): FoPriceOrigin | null {
+  if (value === null || value === undefined) return null;
+  if (isRecord(value)) {
+    const kind = value.kind;
+    const selectionId = value.selection_id;
+    const sourceId = value.source_id;
+    const transportMode = value.transport_mode;
+    const validTransport =
+      transportMode === null || transportMode === "included" || transportMode === "excluded";
+    if (
+      validTransport &&
+      typeof selectionId === "string" &&
+      RFC_UUID_PATTERN.test(selectionId) &&
+      typeof sourceId === "string" &&
+      RFC_UUID_PATTERN.test(sourceId)
+    ) {
+      const keys = Object.keys(value);
+      if ((kind === "supplier" || kind === "reference") && keys.length === 4) {
+        return {
+          selection_id: selectionId,
+          kind,
+          source_id: sourceId,
+          transport_mode: transportMode,
+        };
+      }
+      if (kind === "site" && keys.length === 5 && sourceId === selectionId && isRecord(value.site)) {
+        const site = value.site;
+        if (
+          Object.keys(site).length === 4 &&
+          isValidSiteText(site.supplier, SITE_COST_SUPPLIER_MAX) &&
+          (site.offer_reference === null || isValidSiteText(site.offer_reference, SITE_COST_REFERENCE_MAX)) &&
+          typeof site.offer_date === "string" &&
+          ISO_DATE_PATTERN.test(site.offer_date) &&
+          (site.document === null || isValidSiteText(site.document, SITE_COST_DOCUMENT_MAX))
+        ) {
+          return {
+            selection_id: selectionId,
+            kind: "site",
+            source_id: sourceId,
+            transport_mode: transportMode,
+            site: {
+              supplier: site.supplier,
+              offer_reference: site.offer_reference,
+              offer_date: site.offer_date,
+              document: site.document,
+            },
+          };
+        }
+      }
+    }
+  }
+  return NULLABLE_FO_PRICE_ORIGIN_SCHEMA.parse(value);
+}
+
+function parseStatusReasonFast(value: unknown): EstimateStatusReason | null {
+  if (value === null || value === undefined) return null;
+  if (isRecord(value)) {
+    const keys = Object.keys(value);
+    const code = value.code;
+    const note = value.note;
+    if (
+      keys.length === 2 &&
+      typeof code === "string" &&
+      Object.hasOwn(ESTIMATE_STATUS_REASON_CODES, code) &&
+      (note === null || typeof note === "string")
+    ) {
+      return {
+        code: code as EstimateStatusReason["code"],
+        note,
+      };
+    }
+  }
+  return NULLABLE_STATUS_REASON_SCHEMA.parse(value);
+}
+
+function safeParseOfferChoiceFast(value: unknown): { success: true; data: EstimateOfferChoice | null } | { success: false } {
+  if (value === null || value === undefined) return { success: true, data: null };
+  if (isRecord(value)) {
+    const kind = value.kind;
+    const basis = value.basis;
+    const note = value.note;
+    const decidedBy = value.decided_by;
+    const decidedAt = value.decided_at;
+    if (
+      typeof basis === "string" &&
+      Object.hasOwn(ESTIMATE_OFFER_RESERVE_BASES, basis) &&
+      (note === null || typeof note === "string") &&
+      typeof decidedBy === "string" &&
+      UUID_PATTERN.test(decidedBy) &&
+      typeof decidedAt === "string" &&
+      decidedAt.length > 0
+    ) {
+      const keys = Object.keys(value);
+      if (
+        kind === "reserve" &&
+        keys.length === 6 &&
+        typeof value.code === "string" &&
+        Object.hasOwn(ESTIMATE_OFFER_RESERVE_CODES, value.code)
+      ) {
+        return {
+          success: true,
+          data: {
+            kind: "reserve",
+            basis: basis as EstimateOfferChoice["basis"],
+            code: value.code as Extract<EstimateOfferChoice, { kind: "reserve" }>["code"],
+            note,
+            decided_by: decidedBy,
+            decided_at: decidedAt,
+          },
+        };
+      }
+      if (
+        kind === "provisional_quantity" &&
+        keys.length === 7 &&
+        typeof value.established_on === "string" &&
+        provisionalTextError(value.established_on) === null &&
+        typeof value.to_confirm_by === "string" &&
+        provisionalTextError(value.to_confirm_by) === null
+      ) {
+        return {
+          success: true,
+          data: {
+            kind: "provisional_quantity",
+            basis: basis as EstimateOfferChoice["basis"],
+            note,
+            established_on: value.established_on,
+            to_confirm_by: value.to_confirm_by,
+            decided_by: decidedBy,
+            decided_at: decidedAt,
+          },
+        };
+      }
+    }
+  }
+  const fallback = NULLABLE_OFFER_CHOICE_SCHEMA.safeParse(value);
+  return fallback.success ? { success: true, data: fallback.data } : { success: false };
+}
+
+type CachedItemsRead = {
+  items: Item[];
+  unreadableOfferChoiceIds: readonly string[];
+};
+
+async function loadAllEstimateItemsOnce(
+  supabase: Supabase,
+  tenantId: string,
+  versionId: string
+): Promise<CachedItemsRead> {
+  const unreadable = new Set<string>();
+  const items = await readItemPages({ supabase, tenantId, versionId, unreadableOfferChoiceIds: unreadable });
+  return { items, unreadableOfferChoiceIds: [...unreadable] };
+}
+
+// React clears this memoization at the end of every server request; keyed by the
+// request's supabase client, tenantId and versionId so it never crosses requests or tenants.
+// Evicted on read failure or VERSION_CONFLICT so readUnchangedEstimateVersion retries read fresh data.
+const getRequestEstimateItemsCache = cache(
+  () => new WeakMap<object, Map<string, Promise<CachedItemsRead>>>()
+);
+
+function estimateItemsCacheKey(tenantId: string, versionId: string) {
+  return `${tenantId}:${versionId}`;
+}
+
+function invalidateEstimateItemsReadCache(supabase: Supabase, tenantId: string, versionId: string) {
+  getRequestEstimateItemsCache().get(supabase as object)?.delete(estimateItemsCacheKey(tenantId, versionId));
+}
+
 /** Call after version authorization; never return a partially read estimate. */
 export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices): Promise<Item[]> {
-  return readItemPages(input);
+  let cached: CachedItemsRead;
+  if (input.fresh || scopedSupabaseReadClient()) {
+    cached = await loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
+  } else {
+    const requestCache = getRequestEstimateItemsCache();
+    const clientKey = input.supabase as object;
+    let byScope = requestCache.get(clientKey);
+    if (!byScope) {
+      byScope = new Map();
+      requestCache.set(clientKey, byScope);
+    }
+    const key = estimateItemsCacheKey(input.tenantId, input.versionId);
+    let pending = byScope.get(key);
+    if (!pending) {
+      pending = loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId).catch((error) => {
+        byScope?.delete(key);
+        throw error;
+      });
+      byScope.set(key, pending);
+    }
+    cached = await pending;
+  }
+  if (input.unreadableOfferChoiceIds) {
+    for (const id of cached.unreadableOfferChoiceIds) {
+      input.unreadableOfferChoiceIds.add(id);
+    }
+  }
+  return cached.items.slice();
 }
 
 /**
@@ -107,11 +332,14 @@ async function readItemPages(input: ItemsScope & UnreadableOfferChoices, filter?
         ids.add(item.id);
         // An unreadable choice (another kind, a later application) is no reserve: the send gate keeps a « Non chiffrée »
         // line to classify, and blocks any other line that carries one (offer_choice_unreadable).
-        const offerChoice = estimateOfferChoiceSchema.nullable().default(null).safeParse(item.offer_choice);
+        const offerChoice = safeParseOfferChoiceFast(item.offer_choice);
         if (!offerChoice.success) input.unreadableOfferChoiceIds?.add(item.id);
-        items.push({ ...item, fo_price_origin: foPriceOriginSchema.nullable().default(null).parse(item.fo_price_origin),
-          status_reason: estimateStatusReasonSchema.nullable().default(null).parse(item.status_reason),
-          offer_choice: offerChoice.success ? offerChoice.data : null });
+        items.push({
+          ...item,
+          fo_price_origin: parseFoPriceOriginFast(item.fo_price_origin),
+          status_reason: parseStatusReasonFast(item.status_reason),
+          offer_choice: offerChoice.success ? offerChoice.data : null,
+        });
       }
       if (items.length > count || batch.length > pageSize) {
         throw internalError("La lecture des lignes est incohérente. Rechargez le chiffrage.");
@@ -141,6 +369,7 @@ export async function assertEstimateVersionUnchanged(input: {
   if (!data) throw notFound("Version de chiffrage introuvable.");
   const keys = ["id", "tenant_id", "project_id", "status", "updated_at", "content_revision"] as const;
   if (keys.some((key) => data[key] !== input.version[key])) {
+    invalidateEstimateItemsReadCache(input.supabase, input.version.tenant_id, input.version.id);
     throw conflict(ESTIMATE_VERSION_CONFLICT_MESSAGE, undefined, "VERSION_CONFLICT");
   }
 }

@@ -1,4 +1,4 @@
--- Copies into a v1/v2 draft (public.copy_estimate_items_atomic): one statement instead of one PostgREST insert whose
+-- Copies into a historical draft (public.copy_estimate_items_atomic): one statement instead of one PostgREST insert whose
 -- items each ran the insert policy and the per-item triggers under RLS; ~1 000 items exceeded the 8 s
 -- statement_timeout of the API roles (57014). Contract and proofs: docs/testing/copy-large-v2.md.
 -- Isolation: the function is security definer and callable by any authenticated user through PostgREST, so its

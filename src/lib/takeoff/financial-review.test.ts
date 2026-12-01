@@ -36,7 +36,7 @@ describe("TI-701 takeoff line pricing", () => {
     { id: "sub", parent_id: "lot", item_type: "section", title: "Réseaux", quantity: null, pricing_status: null },
     { id: "priced", parent_id: "sub", item_type: "line", title: "EF cuivre", quantity: 10, pricing_status: "priced" },
     { id: "todo", parent_id: "sub", item_type: "line", title: "EF à chiffrer", quantity: 3, pricing_status: "not_priced" },
-    { id: "legacy", parent_id: null, item_type: "line", title: "Ligne v2", quantity: 2, pricing_status: null },
+    { id: "legacy", parent_id: null, item_type: "line", title: "Ligne historique", quantity: 2, pricing_status: null },
     { id: "included", parent_id: "lot", item_type: "line", title: "Inclus", quantity: 1, pricing_status: "included" },
   ] as const;
   const prices = new Map<string, number | null>([["priced", 1250], ["todo", 0], ["legacy", 800], ["included", 0]]);
@@ -81,13 +81,13 @@ describe("TI-701 takeoff line pricing", () => {
     for (const order of [["discount", "priced"], ["priced", "discount"]]) expect(best(order)).toMatchObject({ line_id: "priced" });
   });
 
-  // Review of TI-701: engine 2 reads every line « Chiffrée » (the column defaults to it) and gives 0 as the unit price
+  // Review of TI-701: the historical engine reads every line « Chiffrée » (the column defaults to it) and gives 0 as the unit price
   // of a line without quantity, which read as a free line: neither large nor unpriced.
-  it("gives an engine 2 line without quantity no unit price", () => {
+  it("gives a historical line without quantity no unit price", () => {
     expect(unitPriceFromLegacyBreakdown(3, 1250)).toBe(1250);
     expect(unitPriceFromLegacyBreakdown(0, 0)).toBeNull();
     expect(unitPriceFromLegacyBreakdown(null, 0)).toBeNull();
-    const legacy = [{ id: "legacy0", parent_id: null, item_type: "line", title: "Ligne v2 sans quantité", quantity: 0, pricing_status: "priced" }] as const;
+    const legacy = [{ id: "legacy0", parent_id: null, item_type: "line", title: "Ligne historique sans quantité", quantity: 0, pricing_status: "priced" }] as const;
     expect(buildTakeoffItemPricing(legacy, new Map([["legacy0", unitPriceFromLegacyBreakdown(0, 0)]]),
       [{ line_id: "legacy0", item_ids: ["a"], delta_absolute: null }])[0]).toMatchObject({ pricing_status: "priced", unit_price_cents: null });
   });

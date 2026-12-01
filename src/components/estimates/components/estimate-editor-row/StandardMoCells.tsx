@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
 
@@ -13,7 +13,7 @@ import {
 } from "@/lib/estimate-quality";
 import { type SpreadsheetCellProps, type SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
-import { useEstimateV3Grid, V3LaborHoursCellContent } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive, V3LaborHoursCellContent } from "@/components/estimates/v3/V3LineCells";
 import {
   type ColumnVisibilitySet,
   type EstimateItem,
@@ -43,14 +43,14 @@ type StandardMoCellsProps = {
   hMoCellProps: SpreadsheetCellProps;
   hMoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
   hMoMajorationCell: SpreadsheetCell;
-  hMoMajorationCellProps: SpreadsheetCellProps;
-  hMoMajorationEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  hMoMajorationCellProps?: SpreadsheetCellProps;
+  hMoMajorationEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleCell: SpreadsheetCell;
-  laborRoleCellProps: SpreadsheetCellProps;
-  laborRoleEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  laborRoleCellProps?: SpreadsheetCellProps;
+  laborRoleEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   kMoCell: SpreadsheetCell;
-  kMoCellProps: SpreadsheetCellProps;
-  kMoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  kMoCellProps?: SpreadsheetCellProps;
+  kMoEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   onPatchItem: (
     itemId: string,
     patch: ItemPatch,
@@ -90,8 +90,21 @@ export function StandardMoCells({
     selectedLaborRole,
     item.h_mo
   );
+  const laborRoleOptions = useMemo(
+    () =>
+      laborRoles.map((role) => ({
+        id: role.id,
+        label: role.name,
+        detail: `${formatCurrency(role.hourly_rate_cents, "EUR")} / h`,
+        disabled: !role.is_active,
+      })),
+    [laborRoles]
+  );
   // Lot 2, sous-lot 2.6 : sur une v3, heures par unité saisies et heures totales en lecture seule (D4).
-  const v3Grid = useEstimateV3Grid();
+  const isV3 = useEstimateV3IsActive();
+  const showHMoMajoration = (!visibleColumns || visibleColumns.has("h_mo_majoration")) && Boolean(hMoMajorationCellProps && hMoMajorationEditorProps);
+  const showLaborRole = (!visibleColumns || visibleColumns.has("labor_role")) && Boolean(laborRoleCellProps && laborRoleEditorProps);
+  const showKMo = (!visibleColumns || visibleColumns.has("k_mo")) && Boolean(kMoCellProps && kMoEditorProps);
 
   return (
     <EstimateOrderedCells>
@@ -110,7 +123,7 @@ export function StandardMoCells({
           }`
         )}
       >
-        {v3Grid ? (
+        {isV3 ? (
           <V3LaborHoursCellContent item={item} editorProps={hMoEditorProps} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
         ) : <DecimalDraftInput
           className="estimate-input estimate-input--compact-number"
@@ -121,13 +134,6 @@ export function StandardMoCells({
           aria-label={`Heures de main-d’œuvre pour ${item.title || "sans titre"}`}
           onFocus={hMoEditorProps.onFocus}
           onKeyDown={hMoEditorProps.onKeyDown}
-          onValueChange={(value) =>
-            onPatchItem(
-              item.id,
-              { h_mo: value },
-              { persist: false }
-            )
-          }
           onBlur={hMoEditorProps.onBlur}
           onValueCommit={(value) =>
             onPatchItem(
@@ -140,7 +146,7 @@ export function StandardMoCells({
           disabled={isReadOnly}
         />}
       </div>
-      {(!visibleColumns || visibleColumns.has("h_mo_majoration")) ? (
+      {showHMoMajoration && hMoMajorationCellProps && hMoMajorationEditorProps ? (
         <div
           {...hMoMajorationCellProps}
         data-estimate-column="h_mo_majoration"
@@ -165,15 +171,14 @@ export function StandardMoCells({
             aria-label={`Majoration de main-d’œuvre en pourcentage pour ${item.title || "sans titre"}`}
             onFocus={hMoMajorationEditorProps.onFocus}
             onKeyDown={hMoMajorationEditorProps.onKeyDown}
-            onValueChange={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: false })}
-          onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
-          onBlur={hMoMajorationEditorProps.onBlur}
-          placeholder="100"
+            onValueCommit={(value) => onPatchItem(item.id, { h_mo_majoration: value }, { persist: true })}
+            onBlur={hMoMajorationEditorProps.onBlur}
+            placeholder="100"
             disabled={isReadOnly}
           />
         </div>
       ) : null}
-      {(!visibleColumns || visibleColumns.has("labor_role")) ? (
+      {showLaborRole && laborRoleCellProps && laborRoleEditorProps ? (
         <div
           {...laborRoleCellProps}
         data-estimate-column="labor_role"
@@ -192,7 +197,7 @@ export function StandardMoCells({
         >
           <EstimateTypeCombobox
             value={item.labor_role_id}
-            options={laborRoles.map((role) => ({ id: role.id, label: role.name, detail: `${formatCurrency(role.hourly_rate_cents, "EUR")} / h`, disabled: !role.is_active }))}
+            options={laborRoleOptions}
             label={`Rôle de main-d'œuvre pour ${item.title || "sans titre"}`}
             emptyLabel="Aucun rôle"
             error={missingLaborRateMessage ?? undefined}
@@ -202,7 +207,7 @@ export function StandardMoCells({
           />
         </div>
       ) : null}
-      {(!visibleColumns || visibleColumns.has("k_mo")) ? (
+      {showKMo && kMoCellProps && kMoEditorProps ? (
         <div
           {...kMoCellProps}
         data-estimate-column="k_mo"
@@ -230,13 +235,6 @@ export function StandardMoCells({
             }
             onFocus={kMoEditorProps.onFocus}
             onKeyDown={kMoEditorProps.onKeyDown}
-            onValueChange={(value) =>
-              onPatchItem(
-                item.id,
-                { k_mo: value },
-                { persist: false }
-              )
-            }
             onBlur={kMoEditorProps.onBlur}
             onValueCommit={(value) =>
               onPatchItem(

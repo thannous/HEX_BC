@@ -78,10 +78,26 @@ export function useEstimateEditorSettingsDrawer({
         scrollable.scrollTo({ top: Math.max(0, offset), behavior: "smooth" });
       }
     };
-    // Retry at increasing delays to handle drawer animation and async renders
-    const delays = [50, 150, 350];
-    const timers = delays.map((delay) => setTimeout(scrollToTarget, delay));
-    return () => timers.forEach(clearTimeout);
+    // The drawer mounts on open and its chunk may still be loading: wait for the section, then
+    // retry at increasing delays to follow the drawer animation and async renders.
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const settle = () => {
+      observer.disconnect();
+      timers.push(...[50, 150, 350].map((delay) => setTimeout(scrollToTarget, delay)));
+    };
+    const observer = new MutationObserver(() => {
+      if (document.getElementById(targetId)) settle();
+    });
+    if (document.getElementById(targetId)) {
+      settle();
+    } else {
+      observer.observe(document.body, { childList: true, subtree: true });
+      timers.push(setTimeout(() => observer.disconnect(), 10_000));
+    }
+    return () => {
+      observer.disconnect();
+      timers.forEach(clearTimeout);
+    };
   }, [isSettingsDrawerOpen]);
   const closeSettingsDrawer = useCallback(() => {
     const url = new URL(window.location.href);

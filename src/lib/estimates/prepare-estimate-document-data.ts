@@ -299,11 +299,12 @@ function getParentKey(value: string | null) {
   return value ?? ROOT_KEY;
 }
 
+const PERCENT_FORMAT = new Intl.NumberFormat("fr-FR", {
+  maximumFractionDigits: 2,
+});
+
 function formatPercent(bp: number): string {
-  const value = bp / 100;
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 2,
-  }).format(value);
+  return PERCENT_FORMAT.format(bp / 100);
 }
 
 function hashText(value: string) {

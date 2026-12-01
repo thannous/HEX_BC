@@ -428,7 +428,7 @@ describe("estimate send gating", () => {
         margin_multiplier: 1.6,
         margin_bp: 900,
         discount_bp: 0,
-        calc_engine_version: 2,
+        calc_engine_version: 3,
         content_revision: 3,
         calc_snapshot_content_revision: 2,
         calc_snapshot_context: { effective_margin_multiplier: 1.4 },
@@ -1328,7 +1328,7 @@ describe("estimate send gating", () => {
       const version = {
         id: VERSION_ID, project_id: VERSION_PROJECT_ID, margin_mode: "fixed", margin_multiplier: 1.25, margin_bp: 2000,
         discount_bp: 150, discount_amount_cents: 500, tenant_id: TENANT_ID, status: "draft",
-        updated_at: "2026-11-16T08:00:00.000Z", calc_engine_version: 2, content_revision: 4,
+        updated_at: "2026-11-16T08:00:00.000Z", calc_engine_version: 3, content_revision: 4,
         calc_snapshot_content_revision: 4, calc_snapshot_context: { effective_margin_multiplier: 1.25 },
         total_ht_cents: 10000, exclusions: null,
       };
@@ -1364,7 +1364,7 @@ describe("estimate send gating", () => {
         version: {
           id: VERSION_ID, project_id: VERSION_PROJECT_ID, margin_bp: 2000, margin_multiplier: 1.25, margin_mode: "fixed",
           discount_bp: 150, discount_amount_cents: 500, tenant_id: TENANT_ID, status: "draft",
-          updated_at: "2026-11-16T08:00:00.000Z", calc_engine_version: 2, content_revision: 4,
+          updated_at: "2026-11-16T08:00:00.000Z", calc_engine_version: 3, content_revision: 4,
           calc_snapshot_content_revision: 4, calc_snapshot_context: { effective_margin_multiplier: 1.25 }, total_ht_cents: 10000,
         },
         project: { id: PROJECT_ID, client_name: "Client A" },

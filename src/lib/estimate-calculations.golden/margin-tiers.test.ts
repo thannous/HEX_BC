@@ -2,10 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import {
-  computeEstimateTotals,
-  exceedsMaxCents,
-} from "@/lib/estimate-calculations";
+import { computeEstimateTotals } from "@/lib/estimate-calculations";
+import { exceedsMaxCents } from "@/lib/estimate-decimal-cents";
 import { MAX_CENTS } from "@/lib/money";
 import { getMarginTiers, type MarginTier } from "@/lib/estimates/margin-tiers";
 import {

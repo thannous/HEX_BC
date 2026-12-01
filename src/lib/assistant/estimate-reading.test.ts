@@ -88,7 +88,7 @@ describe("estimate reading for the assistant", () => {
   });
 
   it("says that line totals are already net where the engine deducts the discount from each line", () => {
-    // Engine 2: the line's shown total is its net; telling the model it is « before the discount » would contradict it.
+    // The historical line is shown at its net amount.
     const netLines: EstimateReading = {
       ...reading,
       totals: { ...reading.totals, grossHtCents: null, discountCents: 1_000, totalHtCents: 9_000 },

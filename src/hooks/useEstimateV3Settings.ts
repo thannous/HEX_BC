@@ -36,8 +36,8 @@ import {
   applyEstimateV3SettingsInput,
   applyEstimateV3TaxRateInput,
   buildEstimateV3SettingsPayload,
-  computeEstimateV3SettingsPreview,
   countEstimateV3LinesWithOtherTaxRate,
+  createEstimateV3SettingsPreviewCalculator,
   resolveEstimateV3MarginTierHint,
   type EstimateV3PreviewLaborRole,
   type EstimateV3PreviewLine,
@@ -343,17 +343,18 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     update(freshState(document ? readBaseline(document.getSnapshot().version) : baseline));
   }, [baseline, document, isCurrentDocument, settleAnswer, update]);
 
+  const [computePreview] = useState(() => createEstimateV3SettingsPreviewCalculator());
   const { draft } = current;
   const preview = useMemo(
     () => (draft
-      ? computeEstimateV3SettingsPreview({
+      ? computePreview({
         draft,
         lines: input.items,
         laborRoles: input.laborRoles,
         laborSplitEnabled: input.laborSplitEnabled,
       })
       : null),
-    [draft, input.items, input.laborRoles, input.laborSplitEnabled]
+    [computePreview, draft, input.items, input.laborRoles, input.laborSplitEnabled]
   );
   const costSubtotalCents = preview?.breakdown?.totals.cost_subtotal_cents ?? null;
   const marginTierHint = useMemo(() => {

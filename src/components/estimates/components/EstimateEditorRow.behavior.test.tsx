@@ -33,6 +33,7 @@ const rowActionSpies = {
   onConvertLineToSection: vi.fn(),
   onToggleOutlierDismiss: vi.fn(),
   onLineSelectionInteraction: vi.fn(),
+  onFlushDraftSave: vi.fn(),
 };
 
 vi.mock("@dnd-kit/sortable", () => ({
@@ -314,5 +315,62 @@ describe("EstimateEditorRow behavior", () => {
     fireEvent.focus(input);
     fireEvent.click(screen.getByRole("option", { name: "Aucune famille" }));
     expect(rowActionSpies.onPatchItem).toHaveBeenCalledExactlyOnceWith("line-1", { supply_type_id: null }, { persist: true });
+  });
+
+  it("commits buffered line title on Ctrl+S and flushes save immediately without reacting to AltGr+S", () => {
+    renderRow(createItem({ id: "line-ctrl-s", title: "Ancien titre" }));
+    const titleInput = screen.getByTestId("estimate-line-title-input");
+
+    fireEvent.change(titleInput, { target: { value: "Nouveau titre" } });
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+
+    // AltGr+S (Ctrl+Alt+S on Windows) must never trigger save.
+    fireEvent.keyDown(titleInput, { key: "s", ctrlKey: true, altKey: true });
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+    expect(rowActionSpies.onFlushDraftSave).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(titleInput, { key: "s", ctrlKey: true });
+    expect(rowActionSpies.onPatchItem).toHaveBeenCalledWith(
+      "line-ctrl-s",
+      { title: "Nouveau titre" },
+      { persist: true },
+    );
+    expect(rowActionSpies.onFlushDraftSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits buffered section title and AID on Ctrl+S and flushes save immediately", () => {
+    renderRow(
+      createItem({
+        id: "section-ctrl-s",
+        item_type: "section",
+        title: "Lot 1",
+        aid: "A01",
+      }),
+    );
+
+    const sectionTitleInput = screen.getByTestId("estimate-section-title-input");
+    fireEvent.change(sectionTitleInput, { target: { value: "Lot 1 — Plomberie" } });
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(sectionTitleInput, { key: "s", ctrlKey: true });
+    expect(rowActionSpies.onPatchItem).toHaveBeenCalledWith(
+      "section-ctrl-s",
+      { title: "Lot 1 — Plomberie" },
+      { persist: true },
+    );
+    expect(rowActionSpies.onFlushDraftSave).toHaveBeenCalledTimes(1);
+
+    const aidInput = screen.getByPlaceholderText("AID");
+    fireEvent.change(aidInput, { target: { value: "B02" } });
+    fireEvent.keyDown(aidInput, { key: "s", ctrlKey: true, altKey: true });
+    expect(rowActionSpies.onFlushDraftSave).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(aidInput, { key: "s", metaKey: true });
+    expect(rowActionSpies.onPatchItem).toHaveBeenCalledWith(
+      "section-ctrl-s",
+      { aid: "B02" },
+      { persist: true },
+    );
+    expect(rowActionSpies.onFlushDraftSave).toHaveBeenCalledTimes(2);
   });
 });

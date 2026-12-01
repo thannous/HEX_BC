@@ -286,7 +286,7 @@ armyTest("TKD02 re-measuring a page replaces its earlier measure line by line, k
     await panel.getByLabel("Choix pour Vanne de purge", { exact: true }).selectOption({ value: "remove" });
     await expect(panel.getByLabel("Choix pour Vanne de purge", { exact: true })).toHaveValue("remove");
     await expect(updated).toContainText("Vanne de purge : 3 → retirée du devis");
-    // On an engine 1/2 version, a count line names no source line: whether its quantity was changed by hand cannot be
+    // On a historical version, a count line names no source line: whether its quantity was changed by hand cannot be
     // seen, so the estimator chooses (engine 3 knows its sources and asks nothing here).
     const versionRow = await client.from("estimate_versions").select("calc_engine_version").eq("id", ids.versionId).single();
     expect(versionRow.error).toBeNull();

@@ -2,6 +2,93 @@
 begin;
 set local lock_timeout = '2s';
 
+-- Apply the same engine restriction inside the privileged paths for batch
+-- receipts, purchase preparation and source review.
+create or replace function private.estimate_batch_context(p_version_id uuid,p_write boolean)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare actor uuid:=(select auth.uid()); active_tenant uuid; ctx record;
+begin
+  if actor is null then perform private.estimate_batch_error('FORBIDDEN'); end if;
+  if not pg_catalog.pg_try_advisory_xact_lock_shared(pg_catalog.hashtextextended('estimate-create-actor:'||actor::text,0)) then perform private.estimate_batch_error('CONTEXT_CHANGED'); end if;
+  active_tenant:=public.current_tenant_id();
+  if active_tenant is null then perform private.estimate_batch_error('NOT_FOUND'); end if;
+  if not pg_catalog.pg_try_advisory_xact_lock_shared(pg_catalog.hashtextextended('estimate-calculation:'||active_tenant::text,0)) then perform private.estimate_batch_error('CONTEXT_CHANGED'); end if;
+  select v.id,v.tenant_id,v.project_id,v.status,v.updated_at,p.user_id,p.is_archived,m.role into ctx
+  from public.estimate_versions v join public.estimate_projects p on p.id=v.project_id and p.tenant_id=v.tenant_id
+  join public.tenants t on t.id=v.tenant_id and t.is_active
+  join public.tenant_memberships m on m.tenant_id=t.id and m.user_id=actor
+  where v.id=p_version_id and v.tenant_id=active_tenant and v.calc_engine_version in (1, 3);
+  if not found or not(ctx.user_id=actor or ctx.role='admin') then perform private.estimate_batch_error('NOT_FOUND'); end if;
+  if p_write and ctx.role not in('admin','engineer') then perform private.estimate_batch_error('FORBIDDEN'); end if;
+  return to_jsonb(ctx)||jsonb_build_object('actor_id',actor);
+end $$;
+
+create or replace function private.estimate_purchase_access(p_version_id uuid,p_write boolean)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare tenant_value uuid; member_role public.tenant_role; owner_id uuid; actor uuid:=auth.uid();
+begin
+  if actor is null then raise exception using errcode='42501',message='ORDER_DRAFT_ACCESS_DENIED'; end if;
+  select tm.tenant_id,tm.role into tenant_value,member_role
+    from public.tenant_memberships tm join public.tenants t on t.id=tm.tenant_id
+    where tm.user_id=actor and tm.tenant_id=public.current_tenant_id() and t.is_active;
+  if tenant_value is null or (p_write and member_role not in ('admin','engineer')) then
+    raise exception using errcode='42501',message='ORDER_DRAFT_ACCESS_DENIED';
+  end if;
+  select p.user_id into owner_id from public.estimate_versions v
+    join public.estimate_projects p on p.id=v.project_id and p.tenant_id=v.tenant_id
+    where v.id=p_version_id and v.tenant_id=tenant_value and v.calc_engine_version in (1, 3);
+  if owner_id is null or (owner_id<>actor and member_role<>'admin' and (p_write or member_role<>'director')) then
+    raise exception using errcode='42501',message='ORDER_DRAFT_ACCESS_DENIED';
+  end if;
+  return tenant_value;
+end;
+$$;
+
+create or replace function private.source_review_context(p_actor uuid,p_version uuid,p_write boolean)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare row_context record;
+begin
+  if p_actor is null or p_version is null then raise exception using errcode='42501',message='SOURCE_REVIEW_ACCESS_DENIED'; end if;
+  select v.id,v.project_id,v.tenant_id,v.status,p.user_id,p.is_archived,active.role
+    into row_context
+  from public.estimate_versions v join public.estimate_projects p on p.id=v.project_id and p.tenant_id=v.tenant_id
+  join lateral (
+    select m.tenant_id,m.role from public.tenant_memberships m join public.tenants t on t.id=m.tenant_id
+    where m.user_id=p_actor and t.is_active order by m.is_default desc,m.created_at asc limit 1
+  ) active on active.tenant_id=v.tenant_id
+  where v.id=p_version and v.calc_engine_version in (1, 3);
+  if not found or row_context.is_archived
+    or not(row_context.role in('admin','director') or row_context.user_id=p_actor)
+    or (p_write and not(row_context.role='admin' or (row_context.role='engineer' and row_context.user_id=p_actor)))
+  then raise exception using errcode='42501',message='SOURCE_REVIEW_ACCESS_DENIED'; end if;
+  return to_jsonb(row_context);
+end $$;
+
+-- Plan attestations carry only an existence bit. Their readers need no access
+-- to the archived quote's recorded prices or write plan.
+create function public.has_takeoff_send_attestation(p_tenant_id uuid, p_job_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select (select auth.uid()) is not null
+    and p_tenant_id = (select public.current_tenant_id())
+    and private.can_access_takeoff_child(p_tenant_id, p_job_id, null, false)
+    and exists (
+      select 1 from public.takeoff_send_receipts receipt
+      where receipt.tenant_id = p_tenant_id and receipt.job_id = p_job_id
+        and receipt.command_kind = 'send'
+    )
+$$;
+revoke all on function public.has_takeoff_send_attestation(uuid, uuid) from public, anon, service_role;
+grant execute on function public.has_takeoff_send_attestation(uuid, uuid) to authenticated;
+
+create policy takeoff_send_receipt_supported_estimate
+  on public.takeoff_send_receipts as restrictive for select to authenticated
+  using (exists (
+    select 1 from public.estimate_versions version
+    where version.id = target_version_id
+      and version.tenant_id = takeoff_send_receipts.tenant_id
+      and version.calc_engine_version in (1, 3)
+  ));
+
 -- Retain the exact shared writer, with projections targeted for historical drafts
 -- and a separate writer for current drafts.
 CREATE OR REPLACE FUNCTION public.commit_generated_ouvrages(p_version_id uuid, p_draft_id uuid, p_operation_key uuid, p_expected_updated_at timestamptz, p_draft_lock_session_id uuid, p_accepted_candidates jsonb, p_prepared_candidates jsonb, p_fallback_section jsonb, p_item_updates jsonb, p_version_patch jsonb, p_calculation_context jsonb, p_expected_preferred_role jsonb)
@@ -278,6 +365,30 @@ begin
     raise exception using errcode='40001',message='ESTIMATE_ASSEMBLY_CALCULATION_CONTEXT_CHANGED';
   end if;
 $old$, ''),
+    ('public.read_takeoff_item_send_draft(uuid,uuid,uuid,uuid)'::regprocedure, 1,
+      'and version.tenant_id = p_tenant_id and version.project_id = p_project_id) then',
+      'and version.tenant_id = p_tenant_id and version.project_id = p_project_id and version.calc_engine_version in (1, 3)) then'),
+    ('public.read_takeoff_measure_destination_reviews(uuid,uuid,jsonb)'::regprocedure, 1,
+      '(v.id,v.tenant_id,v.project_id)=(version_id,p_tenant_id,p_project_id))) then',
+      '(v.id,v.tenant_id,v.project_id)=(version_id,p_tenant_id,p_project_id) and v.calc_engine_version in (1, 3))) then'),
+    ('private.takeoff_send_replay(public.takeoff_send_receipts,uuid,uuid,text,text)'::regprocedure, 1,
+      $old$if not private.can_access_takeoff_child(p_receipt.tenant_id, p_receipt.job_id, null, false) then$old$,
+      $new$if not private.can_access_takeoff_child(p_receipt.tenant_id, p_receipt.job_id, null, false)
+    or not exists (select 1 from public.estimate_versions version
+      where version.id = p_receipt.target_version_id and version.tenant_id = p_receipt.tenant_id
+        and version.calc_engine_version in (1, 3)) then$new$),
+    ('public.list_due_estimate_email_dispatches(timestamptz,integer)'::regprocedure, 1,
+      $old$where dispatch.request_id is not null$old$,
+      $new$where dispatch.request_id is not null
+      and exists (select 1 from public.estimate_versions version
+        where version.id = dispatch.version_id and version.tenant_id = dispatch.tenant_id
+          and version.calc_engine_version in (1, 3))$new$),
+    ('public.claim_estimate_email_dispatch(uuid,uuid,uuid,uuid,integer)'::regprocedure, 1,
+      $old$and dispatch.request_id is not null$old$,
+      $new$and dispatch.request_id is not null
+    and exists (select 1 from public.estimate_versions version
+      where version.id = dispatch.version_id and version.tenant_id = dispatch.tenant_id
+        and version.calc_engine_version in (1, 3))$new$),
     ('public.list_approval_queue(text)'::regprocedure, 1,
       'and version.tenant_id = open_cycle.tenant_id',
       'and version.tenant_id = open_cycle.tenant_id and version.calc_engine_version in (1, 3)'),

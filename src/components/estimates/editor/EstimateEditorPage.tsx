@@ -248,6 +248,13 @@ export function EstimateEditorPage({
     () => (checklistProps ? <EstimateChecklist {...checklistProps} /> : null),
     [checklistProps]
   );
+  const flushDraftSaveRef = useRef(model.actions.flushDraftSave);
+  useLayoutEffect(() => {
+    flushDraftSaveRef.current = model.actions.flushDraftSave;
+  }, [model.actions.flushDraftSave]);
+  const handleFlushDraftSave = useCallback(() => {
+    flushDraftSaveRef.current();
+  }, []);
   // Lot 2, sous-lot 2.6 : une v3 fournit à la grille les lignes de son moteur (cellules v3).
   const tableRegion = useMemo(
     () =>
@@ -259,6 +266,7 @@ export function EstimateEditorPage({
               headerRight={checklist}
               onUndo={undoHistory}
               onRedo={redoHistory}
+              onFlushDraftSave={handleFlushDraftSave}
               scrollToItemId={historyFocusItemId ?? editorTableProps.scrollToItemId}
               revealScrollTarget={Boolean(historyFocusItemId)}
               onScrollToItemHandled={historyFocusItemId ? handleHistoryItemLocated : editorTableProps.onScrollToItemHandled}
@@ -269,13 +277,13 @@ export function EstimateEditorPage({
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleHistoryItemLocated, historyFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleHistoryItemLocated, historyFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
   );
   const drawerRegion = useMemo(
     () =>
       drawerProps ? (
         <div data-testid="estimate-editor-drawer-region">
-          <MemoizedEstimateEditorDrawer {...drawerProps} />
+          {drawerProps.isOpen ? <MemoizedEstimateEditorDrawer {...drawerProps} /> : null}
         </div>
       ) : null,
     [drawerProps]
@@ -343,10 +351,14 @@ export function EstimateEditorPage({
 
       {drawerRegion}
       <div data-testid="estimate-editor-bulk-suggest-dialog-region">
-        <BulkSuggestDialog {...readyMeta.bulkSuggestDialogProps} />
+        {readyMeta.bulkSuggestDialogProps.isOpen ? (
+          <BulkSuggestDialog {...readyMeta.bulkSuggestDialogProps} />
+        ) : null}
       </div>
       <div data-testid="estimate-editor-supplier-preselection-dialog-region">
-        <SupplierPreselectionDialog {...readyMeta.supplierPreselectionDialogProps} />
+        {readyMeta.supplierPreselectionDialogProps.isOpen ? (
+          <SupplierPreselectionDialog {...readyMeta.supplierPreselectionDialogProps} />
+        ) : null}
       </div>
       {readyMeta.importFromEstimateDialogProps ? (
         <div data-testid="estimate-editor-import-from-estimate-dialog-region">
@@ -378,7 +390,9 @@ export function EstimateEditorPage({
         </div>
       ) : null}
       <div data-testid="estimate-editor-send-gating-dialog-region">
-        <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} />
+        {readyMeta.sendGatingDialogProps.isOpen ? (
+          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} />
+        ) : null}
       </div>
     </div>
   );

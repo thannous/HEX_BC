@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -13,6 +12,7 @@ import {
 } from "react";
 
 import { useUiMode } from "@/hooks/useUiMode";
+import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useIsWideViewport } from "@/hooks/useIsTablet";
 import { JourneyPageHeader } from "@/components/journey/JourneyPage";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import { AffairesCardList } from "./AffairesCardList";
+import { AffairesDenseTable } from "./AffairesDenseTable";
 import { useBulkArchiveAffaires } from "./useBulkArchiveAffaires";
 import { useBulkDeleteAffaires } from "./useBulkDeleteAffaires";
 import type {
@@ -41,14 +42,6 @@ import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/schemas";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
-
-const AffairesDenseTable = dynamic(
-  () =>
-    import("./AffairesDenseTable").then((m) => ({
-      default: m.AffairesDenseTable,
-    })),
-  { ssr: false }
-);
 
 const PAGE_SIZE_OPTIONS: readonly AffairePageSize[] =
   AFFAIRE_PAGE_SIZE_OPTIONS;
@@ -122,6 +115,7 @@ export function AffairesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isExpert } = useUiMode();
+  const isHydrated = useIsHydrated();
   const isWideViewport = useIsWideViewport();
   const toast = useToast();
   const [isFiltering, startFiltering] = useTransition();
@@ -761,33 +755,38 @@ export function AffairesPageClient({
 
       <section className="mt-4" aria-label="Liste des affaires" aria-busy={isSearchPending}>
         {isExpert ? (
-          <div className={isWideViewport ? undefined : "xl:hidden"}>
-            {isWideViewport ? (
-              <AffairesDenseTable
-                items={data.list.items}
-                emptyVariant={emptyVariant}
-                onCreateAffaire={handleCreateAffaire}
-                onToggleFavorite={handleToggleFavorite}
-                favoritePendingIds={favoritePendingIds}
-                selectedProjectIds={selectedProjectIdSet}
-                onToggleProjectSelection={handleToggleProjectSelection}
-                managerFilter={managerFilter}
-                onManagerFilterChange={handleManagerFilterChange}
-                managerQueueSummary={managerQueueSummary}
-                managerQueueSummaryState={managerQueueSummaryState}
-              />
-            ) : (
-              <AffairesCardList
-                items={data.list.items}
-                emptyVariant={emptyVariant}
-                onCreateAffaire={handleCreateAffaire}
-                onToggleFavorite={handleToggleFavorite}
-                favoritePendingIds={favoritePendingIds}
-                selectedProjectIds={selectedProjectIdSet}
-                onToggleProjectSelection={handleToggleProjectSelection}
-              />
-            )}
-          </div>
+          <>
+            {!isHydrated || isWideViewport ? (
+              <div className={isHydrated ? undefined : "hidden xl:block"}>
+                <AffairesDenseTable
+                  items={data.list.items}
+                  emptyVariant={emptyVariant}
+                  onCreateAffaire={handleCreateAffaire}
+                  onToggleFavorite={handleToggleFavorite}
+                  favoritePendingIds={favoritePendingIds}
+                  selectedProjectIds={selectedProjectIdSet}
+                  onToggleProjectSelection={handleToggleProjectSelection}
+                  managerFilter={managerFilter}
+                  onManagerFilterChange={handleManagerFilterChange}
+                  managerQueueSummary={managerQueueSummary}
+                  managerQueueSummaryState={managerQueueSummaryState}
+                />
+              </div>
+            ) : null}
+            {!isHydrated || !isWideViewport ? (
+              <div className={isHydrated ? undefined : "xl:hidden"}>
+                <AffairesCardList
+                  items={data.list.items}
+                  emptyVariant={emptyVariant}
+                  onCreateAffaire={handleCreateAffaire}
+                  onToggleFavorite={handleToggleFavorite}
+                  favoritePendingIds={favoritePendingIds}
+                  selectedProjectIds={selectedProjectIdSet}
+                  onToggleProjectSelection={handleToggleProjectSelection}
+                />
+              </div>
+            ) : null}
+          </>
         ) : (
           <AffairesCardList
             items={data.list.items}

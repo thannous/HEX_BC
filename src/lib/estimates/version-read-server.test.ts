@@ -26,6 +26,9 @@ vi.mock("@/lib/estimates/version-zero-drafts", () => ({
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
+import { enrichEstimateItemsWithAiStructureProvenance } from "@/lib/estimates/structure-drafts";
+import { enrichEstimateItemsWithGeneratedOuvrageProvenance } from "@/lib/estimates/generated-ouvrage-provenance";
+import { enrichEstimateItemsWithVersionZeroProvenance } from "@/lib/estimates/version-zero-drafts";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { conflict, internalError } from "@/lib/http/api-response";
 import {
@@ -113,6 +116,42 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "sent");
     expect(details.labor_roles).toEqual([TODAY_LABOR_ROLE]);
     expect(details.is_labor_split_enabled).toBe(true);
+  });
+
+  it("runs provenance enrichers concurrently and merges multi-layer metadata overlays", async () => {
+    let active = 0;
+    let peak = 0;
+    const defer = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    vi.mocked(enrichEstimateItemsWithAiStructureProvenance).mockImplementationOnce(async ({ items }) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await defer();
+      active -= 1;
+      return items.map((item) => ({ ...item, source_metadata: { ai_structure: { draft_id: "d1" } } })) as never;
+    });
+    vi.mocked(enrichEstimateItemsWithGeneratedOuvrageProvenance).mockImplementationOnce(async ({ items }) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await defer();
+      active -= 1;
+      return items.map((item) => ({ ...item, source_metadata: { generated_ouvrage: { candidate_id: "c1" } } })) as never;
+    });
+    vi.mocked(enrichEstimateItemsWithVersionZeroProvenance).mockImplementationOnce(async ({ items }) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await defer();
+      active -= 1;
+      return items.map((item) => ({ ...item, source_metadata: { version_zero: { line_id: "l1" } } })) as never;
+    });
+
+    const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "draft");
+    expect(peak).toBe(3);
+    expect(details.items[0].source_metadata).toMatchObject({
+      ai_structure: { draft_id: "d1" },
+      generated_ouvrage: { candidate_id: "c1" },
+      version_zero: { line_id: "l1" },
+    });
   });
 });
 

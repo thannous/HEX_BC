@@ -82,6 +82,7 @@
     "src/app/layout.tsx",
     "src/lib/auth/**",
     "src/lib/estimate-calculations.ts",
+    "src/lib/estimate-decimal-cents.ts",
     "src/lib/estimates/document-section-totals.ts",
     "src/types/database.ts",
     "supabase/migrations/**",

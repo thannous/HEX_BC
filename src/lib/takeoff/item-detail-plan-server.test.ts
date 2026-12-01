@@ -141,11 +141,15 @@ function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; sign
     plan_files: present.filter((copy) => !copy.hidden).map(planFileRow),
     plan_sets: [set],
     takeoff_item_send_receipts: input.itemSend ? [{ id: "s", tenant_id: TENANT, job_id: VERSION_JOB, command_kind: "send" }] : [],
-    takeoff_send_receipts: input.sent ? [{ id: "r", tenant_id: TENANT, job_id: VERSION_JOB, command_kind: "send" }] : [],
     affaire_intake_documents: pieces,
     takeoff_item_answers: (input.answers ?? ANSWERED).map((answer, index) => ({ id: `answer-${index}`, tenant_id: TENANT, project_id: PROJECT,
       job_id: answer.job, item_id: answer.item, plan_logical_id: answer.plan, searched_pages: [7, 2], unreadable_pages: [9, 7] })),
   }, {
+    "rpc/has_takeoff_send_attestation": () => {
+      const body = member.requests.at(-1)!.body;
+      expect(body).toEqual({ p_tenant_id: TENANT, p_job_id: VERSION_JOB });
+      return input.sent === true;
+    },
     "rpc/read_takeoff_plan_location_source": () => {
       const body = member.requests.at(-1)!.body as { p_plan_file_id: string };
       const copy = present.find(({ id }) => id === body.p_plan_file_id);
