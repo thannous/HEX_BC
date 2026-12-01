@@ -293,8 +293,10 @@ describe("CI and local quality guardrails", () => {
   // A browser cannot observe its parent CI's verdict or the local gate's
   // command selection. Execute the actual workflow shell and package chain;
   // only the child npm commands are controlled, without running other suites.
+  const qualityJobs = ["static", "typecheck", "tests", "node-tests", "build"];
   it.each([
     { event: "pull_request", job: "static", status: "skipped" },
+    { event: "pull_request", job: "typecheck", status: "skipped" },
     { event: "pull_request", job: "tests", status: "skipped" },
     { event: "pull_request", job: "node-tests", status: "skipped" },
     { event: "pull_request", job: "build", status: "skipped" },
@@ -302,12 +304,12 @@ describe("CI and local quality guardrails", () => {
     { event: "push", job: "tests", status: "skipped" },
     { event: "push", job: "build", status: "skipped" },
     { event: "workflow_dispatch", job: "build", status: "skipped" },
-    ...["static", "tests", "node-tests", "build"].flatMap((job) =>
+    ...qualityJobs.flatMap((job) =>
       ["failure", "cancelled", "", "unknown"].map((status) => ({ event: "pull_request", job, status }))
     ),
   ])("refuses $job=$status in the quality aggregate for $event", ({ event, job, status }) => {
     let script = runScript(stepNamed(read(".github/workflows/quality-gate.yml"), "Aggregate results"));
-    for (const name of ["static", "tests", "node-tests", "build"]) {
+    for (const name of qualityJobs) {
       script = script.replaceAll(`\${{ needs.${name}.result }}`, name === job ? status : "success");
     }
     const result = spawnSync("bash", ["-c", script], {

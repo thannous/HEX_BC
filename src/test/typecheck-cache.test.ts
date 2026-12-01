@@ -91,7 +91,7 @@ it("reuses a published main check on CI only for identical compiler inputs", () 
           head_repository: { full_name: repository }, path: `${workflow}@main`,
         }] },
         [jobs]: { jobs: [{
-          name: "Statique", head_sha: base, run_id: 72, status: "completed", conclusion: "success",
+          name: "Typecheck", head_sha: base, run_id: 72, status: "completed", conclusion: "success",
           steps: [
             { name: "Typecheck", number: 12, status: "completed", conclusion: "success" },
             { name: `Typecheck verified inputs ${digest}`, number: 13, status: "completed", conclusion: "success" },

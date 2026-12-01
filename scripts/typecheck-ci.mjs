@@ -50,7 +50,7 @@ export async function readMainTypecheckProof(base, request = fetch) {
       Number.isSafeInteger(entry.id) && entry.id > 0 && Number.isSafeInteger(entry.run_attempt) && entry.run_attempt > 0);
     if (!run) return null;
     const { jobs } = await get(`${API}/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=20`);
-    const job = jobs.find((entry) => entry.name === "Statique" && entry.head_sha === base &&
+    const job = jobs.find((entry) => entry.name === "Typecheck" && entry.head_sha === base &&
       entry.status === "completed" && entry.conclusion === "success" && entry.run_id === run.id);
     if (!job) return null;
     const verifiedStep = (step) => step.status === "completed" && step.conclusion === "success";

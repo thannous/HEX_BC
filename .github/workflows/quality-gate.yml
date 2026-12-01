@@ -1,7 +1,7 @@
 name: Quality Gate
 
-# Les contrôles statiques, les deux projets Vitest et le build de production
-# tournent en parallèle. Le build compile avec Webpack et vérifie le serveur.
+# Les contrôles statiques, TypeScript, les deux projets Vitest et le build de
+# production tournent en parallèle. Le build compile avec Webpack et vérifie le serveur.
 
 on:
   pull_request:
@@ -102,6 +102,34 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run validate-openapi
 
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+
+      # The recipe checks create their own fixtures and can overlap Vitest.
+      - name: Army recipe safety checks
+        if: ${{ !cancelled() }}
+        run: npm run check:army-recipes
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Typecheck
         id: typecheck
         if: ${{ !cancelled() }}
@@ -114,15 +142,6 @@ jobs:
       - name: Typecheck verified inputs ${{ steps.typecheck.outputs.verified_inputs }}
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.typecheck.conclusion == 'success' && steps.typecheck.outputs.verified_inputs != '' }}
         run: "true"
-
-      - name: Lint
-        if: ${{ !cancelled() }}
-        run: npm run lint
-
-      # The recipe checks create their own fixtures and can overlap Vitest.
-      - name: Army recipe safety checks
-        if: ${{ !cancelled() }}
-        run: npm run check:army-recipes
 
   tests:
     name: Tests jsdom (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -233,17 +252,18 @@ jobs:
     name: quality-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [static, tests, node-tests, build]
+    needs: [static, typecheck, tests, node-tests, build]
     if: ${{ always() }}
     steps:
       - name: Aggregate results
         run: |
           set -euo pipefail
           echo "statique : ${{ needs.static.result }}"
+          echo "typecheck : ${{ needs.typecheck.result }}"
           echo "tests    : ${{ needs.tests.result }}"
           echo "tests Node : ${{ needs.node-tests.result }}"
           echo "build    : ${{ needs.build.result }}"
-          for result in "${{ needs.static.result }}" "${{ needs.tests.result }}" "${{ needs.node-tests.result }}" "${{ needs.build.result }}"; do
+          for result in "${{ needs.static.result }}" "${{ needs.typecheck.result }}" "${{ needs.tests.result }}" "${{ needs.node-tests.result }}" "${{ needs.build.result }}"; do
             if [ "$result" != "success" ]; then
               echo "Quality Gate en echec : voir le job ci-dessus qui n'est pas 'success'."
               exit 1
