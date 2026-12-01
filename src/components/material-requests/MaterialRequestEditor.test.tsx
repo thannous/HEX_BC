@@ -370,9 +370,17 @@ describe("MaterialRequestEditor", () => {
     await waitFor(() => expect(screen.getAllByText("Validée")).toHaveLength(3));
   });
 
-  it("says a possible duplicate, which no cell carries, by a mark that unfolds the line (26)", async () => {
+  it("unfolds a possible duplicate and reads the new description when the acknowledgement conflicts", async () => {
+    let lines = [line(), line({ id: LINE_B, position: 2 })];
     const user = await openEditor({
-      [`GET ${BASE}`]: { data: detail({ lines: [line(), line({ id: LINE_B, position: 2 })] }) },
+      [`GET ${BASE}`]: () => ({ data: detail({ lines }) }),
+      [`PATCH ${BASE}/lines/${LINE_A}`]: () => {
+        lines = [line({ dimension: "DN 50" }), lines[1]];
+        return {
+          status: 409,
+          error: { code: "MATERIAL_REQUEST_LINE_CHANGED", message: "La description de la ligne a changé. Vérifiez le doublon à nouveau." },
+        };
+      },
     });
 
     // Folded, each row holds a mark for what its cells cannot say.
@@ -392,6 +400,17 @@ describe("MaterialRequestEditor", () => {
     await user.click(screen.getByRole("button", { name: "Voir ce qui retient la ligne 2" }));
     expect(screen.getByRole("button", { name: "Détails de la ligne 2" })).toHaveAttribute("aria-expanded", "true");
     expect(writes()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Doublon : garder la ligne 1" }));
+    await waitFor(() => expect(screen.getByLabelText("DN / dimension, ligne 1")).toHaveValue("DN 50"));
+    expect(writes()).toEqual([{
+      method: "PATCH", path: `${BASE}/lines/${LINE_A}`,
+      body: {
+        duplicate_acknowledged: true,
+        expected_duplicate: { product_type: "Raccord union", dimension: "DN 32", material: "Laiton brut", zone: null, imputation: "project" },
+      },
+    }]);
+    expect(screen.queryByRole("button", { name: "Doublon : garder la ligne 1" })).not.toBeInTheDocument();
   });
 
   it("validates nothing and names the blocked lines when the server refuses (3)", async () => {
