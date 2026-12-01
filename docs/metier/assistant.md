@@ -99,16 +99,18 @@ tableur ou DWG, fonctionner sur le site hébergé.
   point : les titres des trois premières lignes concernées dans l'ordre du
   devis (celui de la grille : une section avant ce qu'elle contient, puis la
   position), puis « et N autres », chacun ouvrant la ligne dans l'éditeur
-  (`?focusItemId=`) ;
-  « Ouvrir le registre » pour un point du registre de l'affaire ; aucune ligne
-  pour un point qui porte sur la version entière (marge, budget, PDF, revue de
-  la V0, règles métier). Chaque bloquant dit « Ne peut pas être forcé » ou
-  « Peut être forcé par un administrateur ». Rien à signaler : « Aucun point
-  bloquant ni avertissement : la version peut être envoyée. » Un devis émis :
-  le contrôle ne concerne que les brouillons. Un refus s'écrit dans le fil,
-  sans carte. La carte vit comme la carte de calcul : en mémoire le temps de
-  la page, ni gardée dans l'onglet ni envoyée au modèle. Elle ne force rien et
-  n'envoie rien.
+  (`?focusItemId=`) ; « Ouvrir le registre » pour un point du registre de
+  l'affaire ; aucune ligne pour un point qui porte sur la version entière
+  (marge, budget, PDF, revue de la V0, mention « quantité provisionnelle » à
+  relire, règles métier : le contrôle ne leur donne pas de ligne, et l'encart
+  « Envoi bloqué » ne met aucun lien du registre sur les règles métier).
+  Chaque bloquant dit « Ne peut pas être forcé » ou « Peut être forcé par un
+  administrateur ». Rien à signaler : « Aucun point bloquant ni
+  avertissement : la version peut être envoyée. » Un devis émis : le contrôle
+  ne concerne que les brouillons. Un refus s'écrit dans le fil, sans carte. La
+  carte vit comme la carte de calcul : en mémoire le temps de la page, ni
+  gardée dans l'onglet ni envoyée au modèle. Elle ne force rien et n'envoie
+  rien.
 - **Un seul fil.** La réponse écrite de la voix s'ajoute au fil comme une
   réponse de l'assistant, une fois, et ses lectures s'affichent comme celles
   d'une réponse écrite. Dans la conversation de la page, elle suit le sort des
