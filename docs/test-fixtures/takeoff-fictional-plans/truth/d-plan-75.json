@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "lot": "d",
+  "scope": "document",
+  "documents": [
+    "d-plan-75"
+  ],
+  "source_document": "d-plan-75",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
+  "notes": "Plan fictif « Deux échelles sur une planche ». Le plan est au 1/100 et un détail encadré au 1/50 dessine une zone laissée vide sur le plan ; chaque zone porte son échelle et sa cote.",
+  "lines": [
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "EF",
+      "material": "cuivre",
+      "dn": "DN 22",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 45,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EF cuivre DN 22, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "ECS",
+      "material": "cuivre",
+      "dn": "DN 16",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 36.2,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné ECS cuivre DN 16, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "EU",
+      "material": "pvc",
+      "dn": "DN 100",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 43.614,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EU pvc DN 100, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "EF",
+      "material": "cuivre",
+      "dn": "DN 16",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 8.2,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EF cuivre DN 16, vue « détail A »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "ECS",
+      "material": "cuivre",
+      "dn": "DN 12",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 6.55,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné ECS cuivre DN 12, vue « détail A »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+4",
+      "network": "EU",
+      "material": "pvc",
+      "dn": "DN 40",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 9.65,
+      "source": {
+        "document": "d-plan-75",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EU pvc DN 40, vue « détail A »"
+      },
+      "observable_on_plan": true
+    }
+  ]
+}

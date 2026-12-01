@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "status": "not_measured",
+  "reason": "Jeu fictif : la vérité sort du générateur, aucun devis n’a deux révisions à comparer.",
+  "baseline_document": null,
+  "comparison_document": null,
+  "documents": [],
+  "plan_index_same": null,
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
+  "keys": []
+}
