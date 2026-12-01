@@ -6,13 +6,16 @@ name: E2E RLS Matrix
 # sur chaque push de main qui ne touche pas que la documentation : il y porte
 # seul pgTAP et la matrice RLS, plafonds de requetes compris. Les jobs Army
 # de la meme PR ou du meme push les lui deleguent au lieu de les rejouer dans
-# chacune de leurs piles (scripts/tester-army/database-checks.ts). Aucune
-# condition ne saute ses etapes : une PR de documentation peut aussi lancer
-# des jobs Army (label army-full, diff vide), qui delegueraient alors a un
-# check qui n'aurait rien execute. Un run rouge de main (push ou planifie)
-# ouvre le ticket « CI rouge sur main » (ci-night-alert.yml).
+# chacune de leurs piles (scripts/tester-army/database-checks.ts).
+# Sur une PR, si l'empreinte SHA-256 de toutes les entrees DB (supabase/**,
+# fermeture d'imports de rls.e2e.test.ts et des tests d'integration DB,
+# lockfile, workflow et image runner) correspond exactement a un run push vert
+# de main, la preuve cryptographique de main est reutilisee (ci-main-proof.mjs) ;
+# tout ecart ou absence de preuve execute la suite complete. Un run rouge de main
+# (push ou planifie) ouvre le ticket « CI rouge sur main » (ci-night-alert.yml).
 on:
   workflow_dispatch:
+  merge_group:
   pull_request:
     branches: ["main"]
   # Chaque push de main pour lequel les workflows Army tournent (meme
@@ -40,7 +43,7 @@ concurrency:
 
 jobs:
   rls-matrix:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     env:
       CI: "1"
@@ -64,11 +67,52 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      - name: Check verified inputs from main
+        id: rls_proof
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs rls-matrix
+
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        if: steps.rls_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
       - name: Install dependencies
+        if: steps.rls_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
+      # Cache native Supabase slim-services binaries (saved only by pushes to main).
+      - name: Restore Supabase native stack cache
+        id: supabase_stack_cache
+        if: steps.rls_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+
       - name: Enforce append-only migration history
+        id: migration_guard
+        if: steps.rls_proof.outputs.reused != 'true'
         run: npm run supabase:migrations:git-guard
 
       - name: Validate and test the local database
+        id: db_ci_local
+        if: steps.rls_proof.outputs.reused != 'true'
         run: npm run db:ci:local
+
+      - name: Save Supabase native stack cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.supabase_stack_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.supabase/cache/stack
+          key: ${{ steps.supabase_stack_cache.outputs.cache-primary-key }}
+
+      # Only a green RLS matrix + migration guard from a push to main can supply a reusable result.
+      - name: RLS verified inputs ${{ steps.rls_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.migration_guard.conclusion == 'success' && steps.db_ci_local.conclusion == 'success' && steps.rls_proof.outputs.digest != '' }}
+        run: "true"

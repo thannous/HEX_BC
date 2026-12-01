@@ -37,27 +37,65 @@ des traces même quand ses entrées utilisaient `trace: off`.
 
 | Workflow | Déclenchement et portée |
 | --- | --- |
-| [Quality Gate](../../.github/workflows/quality-gate.yml) | PR vers `main`, push `main`, manuel ; contrôles statiques, tests retenus et build de production, puis agrégation `quality-gate` |
-| [Smoke anonyme](../../.github/workflows/e2e-army-smoke.yml) | PR, push `main`, manuel ; configuration publique synthétique, aucun backend partagé ni modèle |
-| [Critical](../../.github/workflows/e2e-army-critical.yml) | PR vers `main`, manuel ; sélection métier et métré, piles natives indépendantes, checks `army-critical` et `army-takeoff` |
-| [E2E RLS Matrix](../../.github/workflows/e2e-rls-matrix.yml) | Chaque PR vers `main`, chaque push `main` qui ne touche pas que la documentation, quotidien à 05:15 UTC et manuel ; toujours complet ; sur une PR et sur un push `main` il porte seul pgTAP et la matrice RLS, que les jobs Army lui délèguent |
+| [Quality Gate](../../.github/workflows/quality-gate.yml) | PR vers `main`, `merge_group`, push `main`, manuel ; contrôles statiques, tests retenus et build de production, puis agrégation `quality-gate` |
+| [Smoke anonyme](../../.github/workflows/e2e-army-smoke.yml) | PR, `merge_group`, push `main`, manuel ; configuration publique synthétique, aucun backend partagé ni modèle |
+| [Critical](../../.github/workflows/e2e-army-critical.yml) | PR vers `main`, `merge_group`, manuel ; sélection métier et métré, piles natives indépendantes, checks `army-critical` et `army-takeoff` |
+| [E2E RLS Matrix](../../.github/workflows/e2e-rls-matrix.yml) | Chaque PR vers `main`, `merge_group`, chaque push `main` qui ne touche pas que la documentation, quotidien à 05:15 UTC et manuel ; sur une PR et sur un push `main` il porte seul pgTAP et la matrice RLS, que les jobs Army lui délèguent (avec réutilisation cryptographique de preuve `main` avant `npm ci` sur PR si aucune entrée SQL/RLS n'a changé) |
 | [Full](../../.github/workflows/e2e-army-full.yml) | Manuel, quotidien à 03:15 UTC et [après un push `main`](#campagnes-de-main-après-un-push) ; parcours de production et phase développement |
-| [Calc-v3](../../.github/workflows/e2e-army-calc-v3.yml) | Manuel, quotidien à 04:45 UTC, PR vers `main` (phases atteintes) et [après un push `main`](#campagnes-de-main-après-un-push) ; phases du [guide calc-v3](tester-army-calc-v3.md), réparties en [groupes](#jobs-parallèles), check `army-calc-v3` |
+| [Calc-v3](../../.github/workflows/e2e-army-calc-v3.yml) | Manuel, quotidien à 04:45 UTC, PR vers `main` et `merge_group` (phases atteintes) et [après un push `main`](#campagnes-de-main-après-un-push) ; phases du [guide calc-v3](tester-army-calc-v3.md), réparties en [groupes](#jobs-parallèles), check `army-calc-v3` |
 | [CI night alert](../../.github/workflows/ci-night-alert.yml) | Après chaque campagne Full ou Calc-v3 et chaque run E2E RLS Matrix de `main` (planifié ou après un push), et manuel ; [ticket d'alerte](#alerte-des-campagnes-de-main) ouvert, commenté ou fermé |
 | [Dependency audit alert](../../.github/workflows/dependency-audit-alert.yml) | Quotidien à 05:45 UTC et manuel ; [audit npm de `main`](#audit-des-dépendances), ticket ouvert, commenté ou fermé |
 
-Le job **Build** exécute `npm run verify:production` sur les PR, sur `main` et
-sur demande. Il compile avec Webpack, vérifie les budgets et les composants
-PDF, Excel et Word du paquet. TypeScript 7 contrôle le projet entier, types de
-routes générés compris, avant les vérifications HTTP. Le job reprend le cache
-de compilation Webpack d'un build réussi sur `main`. Le contrôle requis
-`quality-gate` attend ce job, les contrôles statiques, le job **Typecheck**,
-les quatre partitions de la suite jsdom (la couverture critique tourne dans la
-première) et les quatre partitions de la suite Node. Sur une PR, **Typecheck**
-reprend le résultat de `main` seulement si un push réussi sur `main` au premier
-parent du commit de fusion testé a publié la même empreinte des entrées du
-compilateur ; sinon, il vérifie tout le projet. La commande de
-Vercel exécute `npm run build:compile` avec
+Le job **Build** exécute `npm run verify:production` sur les PR, `merge_group`,
+`main` et sur demande. Il compile avec **Turbopack** (`npm run build:compile` →
+`node scripts/next-build.mjs --turbopack`), puis lance en parallèle ses contrôles
+post-compilation en lecture seule (`validate-openapi`, `check:performance`,
+`check:pdf-runtime`, `check:xlsx-runtime`, `check:word-runtime` et le typage
+TypeScript 7, types de routes générés compris, quand `E2E_ARMY !== "1"`) avant
+les vérifications HTTP. Les builds TesterArmy (`local-recipe-common.mjs`) restent
+sur Webpack (`--webpack`). Le job **Build** utilise le cache
+`.next/cache/turbopack` (`production-next-turbopack-` sur `main`) : une PR interne
+restaure d'abord son propre préfixe `production-next-turbopack-pr-<n>-` puis se
+replie sur `main`, et n'enregistre que sous son préfixe de PR (les PR issues d'un
+fork n'écrivent aucun cache et aucune PR n'écrit sur le préfixe de `main`).
+
+Le contrôle requis `quality-gate` attend **Build**, **Static** (où ESLint à froid
+utilise `--concurrency 4`), **Typecheck**, le job unique **Tests jsdom**
+(consolidé de 4 à 1) et les deux partitions **Tests Node** (`shard: [1, 2]`,
+consolidées de 4 à 2, libérant cinq emplacements sous le plafond de 20 jobs). Sur
+une `pull_request` sans label `army-full` (et sans changement de `package.json`,
+`package-lock.json`, `vitest*.config.ts`, `tsconfig.json` ni
+`src/test/vitest.setup.ts`, ni `.github/workflows/**` pour **Tests Node**),
+**Tests jsdom** exécute les tests affectés (`--changed HEAD^1 --passWithNoTests`)
+plus toujours `test:critical-coverage`, et **Tests Node** (shard 1) exécute
+`--changed HEAD^1 --passWithNoTests` plus toujours `src/test/ci-guardrails.test.ts` ;
+`merge_group`, `push: main`, `workflow_dispatch`, le label `army-full` et les PR
+de configuration/lockfile (ainsi que `.github/workflows/**` pour **Tests Node**)
+exécutent toujours les suites complètes.
+
+Sur une PR, **Typecheck** reprend le résultat de `main` seulement si un push
+réussi sur `main` au premier parent du commit de fusion testé a publié la même
+empreinte des entrées du compilateur ; sinon, il vérifie tout le projet.
+[`scripts/ci-main-proof.mjs`](../../scripts/ci-main-proof.mjs) généralise ce
+contrat avant `npm ci` (en Node pur, fail-closed sur liens symboliques ou imports
+dynamiques/non résolus, vérifiant dépôt, workflow, image runner `ImageOS`/
+`ImageVersion` et fermeture SHA-256 des entrées) à cinq jobs : `rls-matrix`
+(`RLS verified inputs`), `quality-gate/build` (`Build verified inputs`),
+`e2e-army-smoke` (`Smoke verified inputs`), `quality-gate/tests` (`Tests jsdom
+verified inputs`) et `quality-gate/node-tests` (`Tests Node verified inputs`). Il
+interroge d'abord le run de push exact du commit de base sur `main` (un run de
+base en échec ne se replie jamais sur un run plus ancien) et ne consulte le
+dernier run terminé non annulé de `main` que si le commit de base n'a eu aucun
+run (par exemple un commit documentaire ignoré par `paths-ignore`).
+
+Les caches d'outillage partagés entre workflows PR ne sont enregistrés que sur
+`push: main` (jamais depuis une PR) :
+- `node_modules` à clé exacte sans `restore-keys` (`node-modules-<os>-<arch>-<hash(.nvmrc, package-lock.json, tools/**)>`), sauvé par `quality-gate/static` après succès des audits et de `check:installed-dependencies`, restauré par les cinq workflows PR ;
+- `NODE_COMPILE_CACHE` (`.next/cache/verify-pr-jsdom-compile` et `.next/cache/verify-pr-node-compile`), indexé sur `.nvmrc`, sauvé par `quality-gate` sur `push: main` ;
+- binaires natifs Supabase (`~/.supabase/cache/stack`, clé exacte sur `node_modules/supabase/package.json` et `src/test/supabase-cli.ts`), sauvé par `e2e-rls-matrix` sur `push: main`, restauré par `e2e-rls-matrix`, `e2e-army-critical` et `e2e-army-calc-v3` ;
+- Chromium Playwright (`~/.cache/ms-playwright`, clé exacte sur `browsers.json` et `@e2e-dev/web`), sauvé par `e2e-army-smoke` sur `push: main` après succès des deux shards natifs et du contrôle MCP, restauré par `e2e-army-smoke` et `e2e-army-calc-v3` (`npx @e2e-dev/web install chromium` reste exécuté pour vérifier/réparer).
+
+Les jobs lourds (`tests`, `node-tests`, `build`, `rls-matrix`, jobs de build/shard/groupe Army) utilisent `runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}` pour basculer sans rupture si des runners plus grands sont provisionnés. La commande de Vercel exécute `npm run build:compile` avec
 `MERGEONE_SKIP_BUILD_TYPECHECK=1` pour assembler le déploiement. GitHub Actions
 garde la vérification des types Next.js. Avant un déploiement
 manuel, vérifier le succès de `quality-gate` sur le commit déployé.
@@ -162,7 +200,14 @@ n'en garde aucune liste. Un parcours qu'aucune règle de la carte n'atteint
 élargit la sélection à la suite entière. Sur une PR, il retient les
 parcours atteints. Un changement partagé, inconnu ou une erreur de sélection
 élargit à la suite entière. Une modification limitée aux chemins documentaires
-reconnus n'exécute aucun parcours.
+reconnus n'exécute aucun parcours. Les sept parcours à serveur de développement
+froid `chatgpt-local-*.e2e.ts` sont découplés des groupes UI larges (`@wizard`,
+`@editor`, `@affaires-list`, `@affaire-hub`, `@plans`) : sur une PR, ils ne sont
+sélectionnés que par leurs règles de domaine ciblées (`chatgpt-local`,
+`chatgpt-local-assistant`, `chatgpt-local-intake`, `takeoff-preparation`,
+`price-reuse`, `material-request-photo-analysis`, `takeoff-lab-vectors`,
+`plan-fixture`), un chemin partagé `full` ou le label `army-full`, et restent
+tous exécutés dans les campagnes Full et nocturnes de `main`.
 
 Un push `main` ne lance pas la suite critical : la campagne Full
 [qui suit le push](#campagnes-de-main-après-un-push) en rejoue tous les parcours.
@@ -207,12 +252,13 @@ aucun job. C'est le filtre natif du runner e2e
 ([Test filters](https://e2e.com/docs/filters), paquet `@e2e-dev/decision`),
 derrière le nôtre. Il ne fait que retirer des parcours ; il n'en ajoute jamais.
 
-Le job `army-select` enchaîne trois étapes, la première sans installation :
+Le job `army-select` (`fetch-depth: 2`, `cache: npm`) enchaîne trois étapes, la première sans installation :
 
 1. `select-journeys.ts` sélectionne par impact, comme ci-dessus. Une sélection
-   vide s'arrête là.
+   vide ou déjà petite s'arrête là.
 2. [`decision-listing.ts`](../../scripts/tester-army/decision-listing.ts) fait
-   lister les parcours retenus par le runner avec `--changed-since <base>` :
+   lister en parallèle (`Promise.all`) les suites `critical` et `takeoff` par le
+   runner avec `--changed-since <base>` :
    les filtres de `e2e.config.ts`
    ([`impact-filter.ts`](../../scripts/tester-army/impact-filter.ts)) jugent le
    changement, le modèle en dernier.
@@ -224,6 +270,7 @@ Le résumé du job liste chaque parcours écarté avec l'avis du modèle, et
 | Garde | Effet |
 | --- | --- |
 | Événement autre qu'une PR, label `army-full` (pris en compte au push suivant), sélection forcée ou de repli | Le modèle n'est pas interrogé |
+| Sélection déjà petite (`mode !== "full"`, au plus 1 shard `critical` et 1 shard `takeoff` avec durées mesurées totalisant au plus 250 s-worker, `DECISION_SKIP_MAX_SECONDS`) | Le modèle n'est pas interrogé (`decision=skip`) : `decision_install`, le listage et le filtrage sont sautés |
 | Chemin qui fait tourner toute la suite par impact : le cœur partagé de la carte (globs `full` : dépendances, `e2e.config.ts`, fixtures partagées, runner, layout, auth, moteur de calcul, migrations), ce que le runner ou le cœur partagé charge, ou un chemin que la carte ne connaît pas | Le modèle n'est pas interrogé : les dépendances ne sont pas installées, et la sélection par impact (toute la suite) est conservée |
 | Carte d'impact modifiée au-delà de ses règles (globs `full`, `docs`, `nonRuntime`, suites, groupes) | Le modèle ne juge rien. Quand seules les règles changent, celles de la base comptent aussi dans le plancher |
 | Parcours qu'une règle de la carte lie directement à un fichier modifié | Toujours exécuté |
@@ -429,11 +476,24 @@ lorsque le diff touche aux dépendances :
   ce que `main` a changé entre-temps ne compte pas ;
 - un push sur `main`, quand sa plage `before..after` modifie l'un d'eux ; un
   premier push ou un push forcé compte comme une modification ;
-- toujours, hors PR et push : déclenchement manuel, `npm run verify:pr` local.
+- un déclenchement manuel en CI, `DEPENDENCY_AUDIT_STRICT=1` (activé par
+  `npm run check:release` et `check-quality.mjs --strict-audit`), ou un run local
+  dont les fichiers déclencheurs ont changé par rapport au merge-base d'`origin/main`
+  (commits, index, arbre de travail ou fichiers non suivis) ou dont `origin/main`
+  ne peut pas être résolu.
 
-Sinon l'audit tourne quand même : ses erreurs deviennent un avertissement du
-job et une ligne de son résumé, sans le faire échouer. L'étape « Verify
-dependency signatures » bloque toujours. Du 16 au 23 novembre 2026, des avis
+Sinon, en CI l'audit tourne quand même et ses erreurs deviennent un avertissement
+du job et une ligne de son résumé, sans le faire échouer ; hors CI (`CI` et
+`DEPENDENCY_AUDIT_EVENT` absents, `DEPENDENCY_AUDIT_STRICT !== "1"`), le script
+saute l'appel réseau quand aucun fichier déclencheur n'a changé (poser
+`DEPENDENCY_AUDIT_ONLINE=1` pour exécuter `npm audit` en direct en avertissement
+non bloquant). L'étape « Verify dependency signatures » (`npm run audit:signatures`)
+bloque toujours ; en CI (`CI` ou `GITHUB_ACTIONS` défini) elle tourne toujours à
+froid, tandis qu'en local un succès est mis en cache 24 h dans
+`.next/cache/audit/signatures-verified.json` (indexé sur `package-lock.json`,
+`node_modules/.package-lock.json`, `.npmrc`, versions Node/npm et empreintes des
+4 scripts d'audit ; forcer à neuf avec `-- --fresh` ou
+`MERGEONE_AUDIT_SIGNATURES_FRESH=1`, utilisé par `check:release`). Du 16 au 23 novembre 2026, des avis
 publiés contre des dépendances que la PR ne touchait pas ont mis 10 PR au
 rouge, chacune pour une relance d'environ 110 minutes de runner.
 
@@ -768,8 +828,14 @@ un shard. Il publie la sortie (`.build/tester-army/next` sans `cache`, `dev`,
 `diagnostics`, `types`, `trace` ni `trace-build`), le manifeste et le journal
 du build et `prebuilt.json` dans l'artefact `army-prebuilt-build`, gardé un
 jour ; une sortie qui contiendrait la clé de service ou le secret de reprise
-n'est pas publiée. Ce job restaure le cache Next ; celui de Critical le
-sauvegarde sur un push de `main`. Sur une PR, `army-build` construit pour le
+n'est pas publiée. En CI (`CI=1` ou `true`),
+[`build-local.mjs`](../../scripts/tester-army/build-local.mjs) pose
+automatiquement `MERGEONE_SKIP_BUILD_TYPECHECK=1` (sauf opt-out explicite, par
+exemple `0`) car `quality-gate` vérifie déjà TypeScript 7 et les types de routes
+sur le même commit ; les builds Army restent sous Webpack (`--webpack`). Dans
+`e2e-army-critical.yml`, les jobs utilisent uniquement `actions/cache/restore@`
+(aucune écriture de cache). Ce job restaure le cache Next ; le job de build de
+Full le sauvegarde sur un push de `main`. Sur une PR, `army-build` construit pour le
 métré quand la sélection par impact atteint ses parcours. Les shards Critical
 démarrent dès que `army-select` termine. Chacun restaure le cache Next et
 compile pour sa propre pile dès que son URL et ses clés sont disponibles,
@@ -811,8 +877,13 @@ request et sur un push `main`, ils tournent donc une seule fois, dans
 `rls-matrix`, seuls sur leur pile et plafonds compris : environ 2,7 min de
 moins par job Army, soit, sur un push `main`, pour chacun des shards
 Critical et Full, du job développement et des groupes calc-v3. Ce check, requis sur
-les PR, tourne en entier sur toute PR, de documentation aussi : le label
-`army-full` ou un diff vide lancent des jobs Army sur une telle PR. Sur `main`,
+les PR, tourne sur toute PR, de documentation aussi : le label
+`army-full` ou un diff vide lancent des jobs Army sur une telle PR. Quand aucune
+entrée SQL, migration, RLS, pgTAP ou outil Supabase n'a changé par rapport à une
+exécution vérifiée sur `main`, [`ci-main-proof.mjs`](../../scripts/ci-main-proof.mjs)
+réutilise cette preuve cryptographique avant `npm ci` ; la délégation
+`ARMY_DATABASE_CHECKS_DELEGATED_TO` reste valide puisque la base testée est
+identique à l'octet près à celle prouvée sur `main`. Sur `main`,
 il suit chaque push pour lequel les workflows Army tournent (même
 `paths-ignore`) et aucun run de push n'est annulé. Les jobs Army de la même PR
 ou du même push les lui délèguent (`ARMY_DATABASE_CHECKS_DELEGATED_TO`, lu par

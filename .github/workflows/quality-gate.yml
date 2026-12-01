@@ -1,11 +1,12 @@
 name: Quality Gate
 
 # Les contrôles statiques, TypeScript, les deux projets Vitest et le build de
-# production tournent en parallèle. Le build compile avec Webpack et vérifie le serveur.
+# production tournent en parallèle. Le build compile avec Turbopack et vérifie le serveur.
 
 on:
   pull_request:
     branches: ["main"]
+  merge_group:
   push:
     branches: ["main"]
   workflow_dispatch:
@@ -47,7 +48,17 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      # Exact-key node_modules cache (no restore-keys): only pushes to main save it,
+      # after audit:signatures and check:installed-dependencies succeed.
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
       - name: Install dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       # ESLint valide le contenu des fichiers au même emplacement de checkout.
@@ -102,14 +113,29 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run validate-openapi
 
+      # Warm content caches run quickest on one worker; cold runs use all 4 vCPUs.
       - name: Lint
         if: ${{ !cancelled() }}
-        run: npm run lint
+        run: |
+          set -euo pipefail
+          if [ -f .next/cache/eslint/.eslintcache ]; then
+            npm run lint
+          else
+            npm run lint -- --concurrency 4
+          fi
 
       # The recipe checks create their own fixtures and can overlap Vitest.
       - name: Army recipe safety checks
         if: ${{ !cancelled() }}
         run: npm run check:army-recipes
+
+      # Saved only on protected main after every static, signature and dependency check succeeded.
+      - name: Save node_modules cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.node_modules_cache.outputs.cache-primary-key }}
 
   typecheck:
     name: Typecheck
@@ -127,7 +153,15 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
       - name: Install dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Typecheck
@@ -144,17 +178,14 @@ jobs:
         run: "true"
 
   tests:
-    name: Tests jsdom (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-24.04
+    name: Tests jsdom
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Setup Node.js
@@ -163,30 +194,85 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      - name: Check verified inputs from main
+        id: jsdom_proof
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs tests-jsdom
+
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        if: steps.jsdom_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
       - name: Install dependencies
+        if: steps.jsdom_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
+      - name: Restore jsdom compile cache
+        id: jsdom_compile_cache
+        if: steps.jsdom_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/verify-pr-jsdom-compile
+          key: jsdom-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-${{ hashFiles('package-lock.json', 'vitest.config.ts', 'vitest.critical.config.ts') }}
+          restore-keys: |
+            jsdom-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
+
+      # Lean PR gate: run affected jsdom tests on pull requests without army-full
+      # (falling back to full on config/lockfile/setup changes). merge_group, push:main,
+      # workflow_dispatch, and army-full PRs always run the complete jsdom suite.
       - name: Unit tests (jsdom)
+        id: jsdom
+        if: steps.jsdom_proof.outputs.reused != 'true'
         env:
-          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: npm run test:ci:jsdom -- --shard="$SHARD"
+          EVENT_NAME: ${{ github.event_name }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+          NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-jsdom-compile
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" ]] \
+            && git rev-parse --verify --quiet 'HEAD^1' > /dev/null \
+            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|vitest\.critical\.config\.ts|tsconfig\.json|src/test/vitest\.setup\.ts)$'; then
+            npm run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests
+          else
+            npm run test:ci:jsdom
+          fi
 
       - name: Critical boundary coverage
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        id: critical_coverage
+        if: ${{ !cancelled() && steps.jsdom_proof.outputs.reused != 'true' }}
         run: npm run test:critical-coverage
+
+      - name: Save jsdom compile cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.jsdom_compile_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/verify-pr-jsdom-compile
+          key: ${{ steps.jsdom_compile_cache.outputs.cache-primary-key }}
+
+      # Only a green Tests jsdom + critical coverage run from a push to main can supply a reusable result.
+      - name: Tests jsdom verified inputs ${{ steps.jsdom_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.jsdom.conclusion == 'success' && steps.critical_coverage.conclusion == 'success' && steps.jsdom_proof.outputs.digest != '' }}
+        run: "true"
 
   node-tests:
     name: Tests Node (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Setup Node.js
@@ -195,18 +281,81 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Unit tests (Node)
+      - name: Check verified inputs from main
+        id: node_proof
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs tests-node
+
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        if: steps.node_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Install dependencies
+        if: steps.node_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Restore Node compile cache
+        id: node_compile_cache
+        if: steps.node_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/verify-pr-node-compile
+          key: node-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-shard-${{ matrix.shard }}-${{ hashFiles('package-lock.json', 'vitest.config.ts') }}
+          restore-keys: |
+            node-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-shard-${{ matrix.shard }}-
+            node-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
+
+      # Lean PR gate: run affected Node tests + always ci-guardrails.test.ts on shard 1
+      # for pull requests without army-full (falling back to full sharded runs on config/lockfile changes).
+      # merge_group, push:main, workflow_dispatch, and army-full PRs always run the full sharded suite.
+      - name: Unit tests (Node)
+        id: node_tests
+        if: steps.node_proof.outputs.reused != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          SHARD_INDEX: ${{ matrix.shard }}
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-node-compile
-        run: npm run test:ci:node -- --shard="$SHARD"
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" ]] \
+            && git rev-parse --verify --quiet 'HEAD^1' > /dev/null \
+            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig\.json)$|^\.github/workflows/'; then
+            if [[ "$SHARD_INDEX" == "1" ]]; then
+              status=0
+              npm run test:ci:node -- --changed HEAD^1 --passWithNoTests || status=$?
+              npm run test:ci:node -- src/test/ci-guardrails.test.ts || status=$?
+              exit "$status"
+            else
+              echo "Lean PR mode: affected Node tests and ci-guardrails run on shard 1."
+            fi
+          else
+            npm run test:ci:node -- --shard="$SHARD"
+          fi
+
+      - name: Save Node compile cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node_compile_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/verify-pr-node-compile
+          key: ${{ steps.node_compile_cache.outputs.cache-primary-key }}
+
+      # Only a green Tests Node shard from a push to main can supply a reusable result.
+      - name: Tests Node verified inputs ${{ steps.node_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node_tests.conclusion == 'success' && steps.node_proof.outputs.digest != '' }}
+        run: "true"
 
   build:
     name: Build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -220,23 +369,57 @@ jobs:
           node-version-file: .nvmrc
           cache: "npm"
 
+      - name: Check verified inputs from main
+        id: build_proof
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs build
+
+      - name: Restore node_modules cache
+        id: node_modules_cache
+        if: steps.build_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+
       - name: Install dependencies
+        if: steps.build_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       # Cache compiler state for the loopback smoke. The job still produces,
       # checks and starts a fresh bundle from the current checkout.
-      - name: Restore production build cache
-        id: next-cache
+      # PRs restore their own PR-scoped cache first, fall back to main's cache,
+      # and save only under their PR-scoped prefix (same-repo PRs only) so no PR
+      # or fork can ever write to main's key namespace.
+      - name: Restore production build cache (PR)
+        id: next-cache-pr
+        if: github.event_name == 'pull_request' && steps.build_proof.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .next/cache/webpack
-          key: production-next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-${{ github.event.pull_request.base.sha || github.sha }}
+          path: .next/cache/turbopack
+          key: production-next-turbopack-pr-${{ github.event.pull_request.number }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-${{ github.sha }}
           restore-keys: |
-            production-next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
+            production-next-turbopack-pr-${{ github.event.pull_request.number }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
+            production-next-turbopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-${{ github.event.pull_request.base.sha }}
+            production-next-turbopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
 
-      - name: Production Webpack build and smoke
+      - name: Restore production build cache
+        id: next-cache
+        if: github.event_name != 'pull_request' && steps.build_proof.outputs.reused != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/turbopack
+          key: production-next-turbopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            production-next-turbopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}-
+
+      - name: Production Turbopack build and smoke
+        id: production_build
+        if: steps.build_proof.outputs.reused != 'true'
         env:
-          # Public 32-byte fixture, Base64. Next salts the Webpack cache with
+          # Public 32-byte fixture, Base64. Next salts the compiler cache with
           # this key. This step uses a loopback stub and publishes no bundle.
           NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: bWVyZ2VvbmUtY2ktbG9vcGJhY2stc21va2Uta2V5ISE=
         run: npm run verify:production
@@ -245,8 +428,20 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .next/cache/webpack
+          path: .next/cache/turbopack
           key: ${{ steps.next-cache.outputs.cache-primary-key }}
+
+      - name: Save production build cache (PR)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.build_proof.outputs.reused != 'true' && steps.next-cache-pr.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache/turbopack
+          key: ${{ steps.next-cache-pr.outputs.cache-primary-key }}
+
+      # Only a green Build from a push to main can supply a reusable result.
+      - name: Build verified inputs ${{ steps.build_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.production_build.conclusion == 'success' && steps.build_proof.outputs.digest != '' }}
+        run: "true"
 
   quality-gate:
     name: quality-gate

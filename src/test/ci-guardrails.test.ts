@@ -321,8 +321,9 @@ describe("CI and local quality guardrails", () => {
 
   // Every check of the local gate, whatever order or lane the gate runs it in.
   const QUALITY_COMMANDS = [
-    "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types", "check:architecture",
-    "validate-openapi", "typecheck", "lint", "check:army-recipes", "test:ci:node", "test:ci:jsdom", "test:critical-coverage",
+    "supabase:migrations:git-guard", "audit:dependencies", "audit:signatures", "check:repository-hygiene",
+    "check:database-types", "check:architecture", "validate-openapi", "typecheck", "lint",
+    "check:army-recipes", "test:ci:node", "test:ci:jsdom", "test:critical-coverage",
   ];
 
   /** Runs the gate with an npm stub that records commands and can fail two of them with distinct exit codes. */
@@ -362,7 +363,7 @@ describe("CI and local quality guardrails", () => {
     );
     expect(step, `${job} must run the real ${command} command`).toBeDefined();
     const condition = command === "test:critical-coverage"
-      ? /^\s+if: \$\{\{ !cancelled\(\) && matrix\.shard == 1 \}\}$/mu
+      ? /^\s+if: \$\{\{ !cancelled\(\) && steps\.jsdom_proof\.outputs\.reused != 'true' \}\}$/mu
       : /^\s+if: \$\{\{ !cancelled\(\) \}\}$/mu;
     expect(step).toMatch(condition);
     const ciCommand = /^\s+run: (.+)$/mu.exec(step!)?.[1];
@@ -380,7 +381,7 @@ describe("CI and local quality guardrails", () => {
   // after it, and a red check that keeps the other checks from reporting.
   const localGate = (load?: number) => {
     const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
-    expect(scripts["verify:pr"]).toBe("npm run check:quality");
+    expect(scripts["verify:pr"]).toBe("npm run check:quality --");
     expect(scripts["check:quality"]).toBe("node scripts/check-quality.mjs");
     const workstation = `import os from "node:os";
       import { syncBuiltinESMExports } from "node:module";
@@ -929,4 +930,186 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
         "(ARMY_ROUTE_GUARD_CONTINUES)."
     ).toEqual({ offenders: [], staleGuards: [] });
   });
+
+  it("isolates shared CI caches to push-to-main saves and scopes PR Webpack caches away from main and forks", () => {
+    const quality = read(".github/workflows/quality-gate.yml");
+    const rls = read(".github/workflows/e2e-rls-matrix.yml");
+    const smoke = read(".github/workflows/e2e-army-smoke.yml");
+    const critical = read(".github/workflows/e2e-army-critical.yml");
+    const calcV3 = read(".github/workflows/e2e-army-calc-v3.yml");
+
+    // Shared caches (node_modules, compile caches, Playwright Chromium, Supabase stack, main Webpack)
+    // must NEVER be saved outside a push to protected main.
+    const mainOnlySaveSteps: Array<{ file: string; workflow: string; stepName: string }> = [
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save node_modules cache" },
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save jsdom compile cache" },
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save Node compile cache" },
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save production build cache\n" },
+      { file: "e2e-rls-matrix.yml", workflow: rls, stepName: "Save Supabase native stack cache" },
+      { file: "e2e-army-smoke.yml", workflow: smoke, stepName: "Save Playwright Chromium cache" },
+    ];
+    for (const { file, workflow, stepName } of mainOnlySaveSteps) {
+      const step = stepNamed(workflow, stepName);
+      expect(step, `${file} ${stepName}`).toContain("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+      expect(step, `${file} ${stepName}`).toContain("uses: actions/cache/save@");
+    }
+
+    // PR Turbopack build cache must use a PR-scoped key prefix and refuse fork PR writes.
+    const prRestore = stepNamed(quality, "Restore production build cache (PR)");
+    expect(prRestore).toContain("path: .next/cache/turbopack");
+    expect(prRestore).toContain("key: production-next-turbopack-pr-${{ github.event.pull_request.number }}-");
+    const prSave = stepNamed(quality, "Save production build cache (PR)");
+    expect(prSave).toContain("path: .next/cache/turbopack");
+    expect(prSave).toContain("github.event_name == 'pull_request'");
+    expect(prSave).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+    expect(prSave).toContain("key: ${{ steps.next-cache-pr.outputs.cache-primary-key }}");
+
+    // node_modules cache restores must use exact key only (no restore-keys) across all 5 PR workflows.
+    for (const [file, workflow] of [
+      ["quality-gate.yml", quality],
+      ["e2e-rls-matrix.yml", rls],
+      ["e2e-army-smoke.yml", smoke],
+      ["e2e-army-critical.yml", critical],
+      ["e2e-army-calc-v3.yml", calcV3],
+    ] as const) {
+      const restores = workflowSteps(workflow).filter((step) => step.trimStart().startsWith("Restore node_modules cache"));
+      expect(restores.length, file).toBeGreaterThan(0);
+      for (const step of restores) {
+        expect(step, file).toContain("path: node_modules");
+        expect(step, file).toContain("key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}");
+        expect(step, file).not.toContain("restore-keys:");
+      }
+    }
+
+    // Compile caches must include hashFiles('.nvmrc') in both key and every restore-keys prefix.
+    for (const stepName of ["Restore jsdom compile cache", "Restore Node compile cache"]) {
+      const step = stepNamed(quality, stepName);
+      const restoreBlock = step.slice(step.indexOf("restore-keys:"));
+      expect(step, stepName).toMatch(/key: [^\n]*hashFiles\('\.nvmrc'\)/u);
+      expect(restoreBlock, stepName).toContain("hashFiles('.nvmrc')");
+    }
+  });
+
+  it("wires pre-install main-proof reuse, merge_group, safe runner fallbacks, and fail-closed lean PR Vitest", () => {
+    const prWorkflows = [
+      ".github/workflows/quality-gate.yml",
+      ".github/workflows/e2e-rls-matrix.yml",
+      ".github/workflows/e2e-army-smoke.yml",
+      ".github/workflows/e2e-army-critical.yml",
+      ".github/workflows/e2e-army-calc-v3.yml",
+    ];
+    for (const file of prWorkflows) {
+      const workflow = read(file);
+      expect(workflow, file).toMatch(/^ {2}merge_group:\s*$/mu);
+      // Every CI_LARGE_RUNNER reference must fall back safely to ubuntu-24.04.
+      for (const line of workflow.split(/\r?\n/u).filter((entry) => entry.includes("CI_LARGE_RUNNER"))) {
+        expect(line.trim(), file).toBe("runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}");
+      }
+    }
+
+    // Every job using ci-main-proof.mjs must run it BEFORE npm ci and emit its marker only on push to main.
+    const quality = read(".github/workflows/quality-gate.yml");
+    const proofJobs = [
+      { file: "quality-gate.yml", job: workflowJobs(quality).tests, scope: "tests-jsdom", marker: "Tests jsdom verified inputs" },
+      { file: "quality-gate.yml", job: workflowJobs(quality)["node-tests"], scope: "tests-node", marker: "Tests Node verified inputs" },
+      { file: "quality-gate.yml", job: workflowJobs(quality).build, scope: "build", marker: "Build verified inputs" },
+      { file: "e2e-rls-matrix.yml", job: workflowJobs(read(".github/workflows/e2e-rls-matrix.yml"))["rls-matrix"], scope: "rls-matrix", marker: "RLS verified inputs" },
+      { file: "e2e-army-smoke.yml", job: workflowJobs(read(".github/workflows/e2e-army-smoke.yml")).smoke, scope: "smoke", marker: "Smoke verified inputs" },
+    ];
+    for (const { file, job, scope, marker } of proofJobs) {
+      const steps = workflowSteps(job);
+      const proofIndex = steps.findIndex((step) => step.includes(`run: node scripts/ci-main-proof.mjs ${scope}`));
+      const installIndex = steps.findIndex((step) => /^\s+run:\s*npm ci\b/mu.test(step));
+      expect(proofIndex, `${file} ${scope}`).toBeGreaterThan(-1);
+      expect(installIndex, `${file} ${scope}`).toBeGreaterThan(proofIndex);
+      const markerStep = steps.find((step) => step.trimStart().startsWith(marker));
+      expect(markerStep, `${file} ${marker}`).toBeDefined();
+      expect(markerStep).toContain("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+      expect(markerStep).toContain(".conclusion == 'success'");
+    }
+
+    // Execute the actual Unit tests (jsdom) and Unit tests (Node) shell scripts with stubbed npm & git.
+    const jsdomScript = runScript(stepNamed(workflowJobs(quality).tests, "Unit tests (jsdom)"));
+    const nodeScript = runScript(stepNamed(workflowJobs(quality)["node-tests"], "Unit tests (Node)"));
+    const runVitestStep = (script: string, options: { event: string; fullLabel?: string; shard?: string; changedFiles: string[]; failArg?: string }) => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "quality-gate-vitest-"));
+      try {
+        const log = path.join(directory, "npm.log");
+        fs.writeFileSync(log, "");
+        fs.writeFileSync(path.join(directory, "npm"), [
+          "#!/bin/sh",
+          'printf "%s\\n" "$*" >> "$NPM_LOG"',
+          'if [ -n "$FAIL_ARG" ]; then case "$*" in *"$FAIL_ARG"*) exit 37 ;; esac; fi',
+        ].join("\n") + "\n", { mode: 0o755 });
+        fs.writeFileSync(path.join(directory, "git"), [
+          "#!/bin/sh",
+          'if [ "$1" = "rev-parse" ]; then echo "base-sha"; exit 0; fi',
+          'if [ "$1" = "diff" ]; then printf "%s" "$CHANGED_FILES"; exit 0; fi',
+          "exit 0",
+        ].join("\n") + "\n", { mode: 0o755 });
+        const result = spawnSync("bash", ["-c", script], {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            NODE_ENV: "test",
+            PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+            NPM_LOG: log,
+            CHANGED_FILES: options.changedFiles.length ? `${options.changedFiles.join("\n")}\n` : "",
+            FAIL_ARG: options.failArg ?? "",
+            EVENT_NAME: options.event,
+            ARMY_FULL_LABEL: options.fullLabel ?? "false",
+            SHARD: `${options.shard ?? "1"}/2`,
+            SHARD_INDEX: options.shard ?? "1",
+          },
+        });
+        return { status: result.status, calls: fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    };
+
+    // Normal PR: lean affected run + always ci-guardrails.test.ts on shard 1.
+    expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/components/Foo.tsx"] }))
+      .toEqual({ status: 0, calls: ["run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests"] });
+    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"] }))
+      .toEqual({
+        status: 0,
+        calls: [
+          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
+          "run test:ci:node -- src/test/ci-guardrails.test.ts",
+        ],
+      });
+    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: ["src/lib/foo.ts"] }))
+      .toEqual({ status: 0, calls: [] });
+    // A failing affected test does not hide ci-guardrails, and a failing ci-guardrails fails the step.
+    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "--changed" }))
+      .toEqual({
+        status: 37,
+        calls: [
+          "run test:ci:node -- --changed HEAD^1 --passWithNoTests",
+          "run test:ci:node -- src/test/ci-guardrails.test.ts",
+        ],
+      });
+    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "ci-guardrails" }).status)
+      .toBe(37);
+
+    // Workflow-only PRs must also run the full Node test suite (workflow-reading tests use fs.readFileSync, not static imports).
+    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [".github/workflows/e2e-rls-matrix.yml"] }))
+      .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });
+
+    // Config/lockfile change, army-full label, merge_group, and push:main must run the FULL suite.
+    for (const fullCase of [
+      { event: "pull_request", changedFiles: ["vitest.config.ts"] },
+      { event: "pull_request", changedFiles: ["package-lock.json"] },
+      { event: "pull_request", fullLabel: "true", changedFiles: ["src/lib/foo.ts"] },
+      { event: "merge_group", changedFiles: ["src/lib/foo.ts"] },
+      { event: "push", changedFiles: ["src/lib/foo.ts"] },
+      { event: "workflow_dispatch", changedFiles: ["src/lib/foo.ts"] },
+    ]) {
+      expect(runVitestStep(jsdomScript, fullCase), JSON.stringify(fullCase))
+        .toEqual({ status: 0, calls: ["run test:ci:jsdom"] });
+      expect(runVitestStep(nodeScript, { ...fullCase, shard: "2" }), JSON.stringify(fullCase))
+        .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });
+    }
+  }, 30_000);
 });
