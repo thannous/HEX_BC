@@ -120,7 +120,7 @@ export function PlansMetresCard({
       : (plans?.defaultPlanSetId ?? null);
   const latestJobId = plans?.latestJob?.jobId ?? null;
   const hasPlans = (plans?.planSetCount ?? 0) > 0;
-  const { data: continuity, mutate, isValidating } = useSWR(
+  const { data: continuity, error: continuityError, mutate, isValidating } = useSWR(
     hasPlans ? ["plans-metres-continuity", projectId, continuityPlanSetId] : null,
     () => fetchTakeoffContinuityJobs(projectId, continuityPlanSetId),
     {
@@ -138,7 +138,7 @@ export function PlansMetresCard({
     enabled: hasPlans });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
   useFollowTakeoffActivity({ state: activity, marker: continuity ? continuity.marker : undefined, refresh: reread,
-    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" });
+    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" || continuityError !== undefined });
   const continuitySnapshot: TakeoffContinuitySnapshot | null = continuityJobs
     ? buildTakeoffContinuitySnapshot({
         jobs: continuityJobs,

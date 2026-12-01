@@ -89,6 +89,7 @@ function client(scope: "member" | "service") {
   };
 }
 
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => ({ marker: "marker-fictif", pace: null }) }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => client("member") }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => client("service") }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ host: "127.0.0.1:3000" })) }));

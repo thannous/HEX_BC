@@ -96,8 +96,9 @@ export function useTakeoffRequestActivity(input: {
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
   const { mutate } = result;
   const reread = useCallback(() => { void mutate(); }, [mutate]);
+  // A failed read is tried again 30 s later (onErrorRetry), not at each check meanwhile.
   useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
-    busy: result.isValidating, enabled: follows });
+    busy: result.isValidating, enabled: follows, hold: result.error !== undefined });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
   const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
   // The last instant the marker vouched for this answer: the state shown is that recent.

@@ -110,8 +110,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   });
   const activity = useTakeoffActivityFeed({ tenantId: viewerTenantId, userId: viewerUserId, projectId });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
+  // A failed read is tried again by SWR's own retry, not at each check meanwhile.
   useFollowTakeoffActivity({ state: activity, marker: ownData(data)?.activityMarker ?? (data ? null : undefined), refresh: reread,
-    busy: isValidating });
+    busy: isValidating, hold: error !== undefined });
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   // Everything below renders from this answer alone, validated for this member.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),

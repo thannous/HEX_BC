@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TAKEOFF_ACTIVITY_MARKER_PATH, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { fixtureActivityResponse, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
@@ -43,10 +44,28 @@ const EMPTY_LIST: TakeoffActivityCenterResponse = {
   analysisCompletionsHasOlder: false, pagination: { limit: 20, offset: 0, total: 0 },
 };
 
+/**
+ * The affaire's takeoff marker as the server answers it (GET /api/takeoff/activity-center/marker), and every check of it:
+ * the page reads its own answers again only when it moved.
+ */
+const marker = { value: "m1" as string | null, pace: "waiting" as TakeoffActivityPace, status: 200 };
+const markerChecks: number[] = [];
+beforeEach(() => {
+  Object.assign(marker, { value: "m1", pace: "waiting", status: 200 });
+  markerChecks.length = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (!String(url).startsWith(`${TAKEOFF_ACTIVITY_MARKER_PATH}?project_id=project-1`)) throw new Error(`Unexpected fetch ${url}`);
+    markerChecks.push(Date.now());
+    return new Response(JSON.stringify(marker.status === 200
+      ? { ok: true, data: { marker: marker.value, pace: marker.pace, viewer: { tenantId: "tenant-1", userId: "member-1" } } }
+      : { ok: false, error: { code: "FORBIDDEN", message: "Accès refusé." } }), { status: marker.status });
+  }));
+});
+
 /** An analysis without a request waits for its scheduled retry, then its retry ran: the light read tells both. */
-function light(waiting: boolean, signature: string): TakeoffRequestActivityResponse {
+function light(waiting: boolean, signature: string, activityMarker = marker.value): TakeoffRequestActivityResponse {
   return {
-    view: "current", observedAt: new Date().toISOString(), live: waiting, signature, current: null, history: [],
+    view: "current", observedAt: new Date().toISOString(), live: waiting, signature, activityMarker, current: null, history: [],
     historyHasOlder: false, historyOffset: 0, standalone: { running: 0, waiting: waiting ? 1 : 0 },
     elsewhere: { running: false, waiting: false }, currentIsLatest: false, inFlightJobIds: [],
     reused: { dossierPosition: null, dossier: false, actionKey: null, action: false },
@@ -77,11 +96,13 @@ describe("TakeoffActivityCenter polling", () => {
     cleanup();
     vi.useRealTimers();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  // Lot 3 PR 4: one poll per page. The light read is polled while something can change by itself (here every 30 s while
-  // an analysis waits for its retry) and stops after; the list of analyses is read again only when its signature moves.
-  it("polls the light read alone, reads the list again on a transition only, and stops when nothing can change", async () => {
+  // One poll per page, and a cheap one: the affaire's takeoff marker is checked while something can change by itself
+  // (here every 30 s while an analysis waits for its retry) and no more once nothing can; the light read is read again
+  // only when the marker moved, the list of analyses and the table of items only when its signature moved.
+  it("checks the marker alone, reads the page again on a transition only, and stops when nothing can change", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
     let answer = light(true, "waiting");
@@ -95,37 +116,43 @@ describe("TakeoffActivityCenter polling", () => {
     );
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(currentReads()).toBe(1);
+    expect(markerChecks).toHaveLength(1);
     const listReads = fetchTakeoffActivityCenter.mock.calls.length;
     expect(listReads).toBeGreaterThan(0);
     const tableReads = fetchItemTable.mock.calls.length;
     expect(tableReads).toBe(1);
 
-    // Nothing moved: the light read is read again, the list and the table of items are not.
+    // Nothing moved: the marker is checked again 30 s later, and nothing else is read.
     await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
-    expect(currentReads()).toBe(2);
+    expect(markerChecks).toHaveLength(2);
+    expect(currentReads()).toBe(1);
     expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(listReads);
     expect(fetchItemTable.mock.calls.length).toBe(tableReads);
 
-    // The retry ran: the signature moved, the list is read again once, and the poll stops.
+    // The retry ran: the marker moved, the light read is read again, its signature moved, the list and the table are
+    // read again once, and nothing is checked any more.
+    Object.assign(marker, { value: "m2", pace: null });
     answer = light(false, "retried");
     await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
-    expect(currentReads()).toBe(3);
+    expect(markerChecks).toHaveLength(3);
+    expect(currentReads()).toBe(2);
     expect(fetchTakeoffActivityCenter.mock.calls.length).toBeGreaterThan(listReads);
     expect(fetchItemTable.mock.calls.length).toBe(tableReads + 1);
-    const settled = [currentReads(), fetchTakeoffActivityCenter.mock.calls.length];
+    const settled = [markerChecks.length, currentReads(), fetchTakeoffActivityCenter.mock.calls.length];
     await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
-    expect([currentReads(), fetchTakeoffActivityCenter.mock.calls.length]).toEqual(settled);
+    expect([markerChecks.length, currentReads(), fetchTakeoffActivityCenter.mock.calls.length]).toEqual(settled);
   });
 
-  // Review finding 2: SWR suspends its interval while an error is cached; the failed read is tried again 30 s later.
-  it("reads again 30 s after a failed read while a plan is read", async () => {
+  // While a plan is read the marker is checked every 8 s: a change shows within 10 s. A failed read keeps the last known
+  // state and is tried again 30 s later, whatever the marker; the page then follows the marker again.
+  it("shows a transition within 10 s while a plan is read, and reads again 30 s after a failed read", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
-    const running = { ...light(true, "running"), standalone: { running: 1, waiting: 0 } };
+    marker.pace = "reading";
     let fail = false;
     fetchTakeoffRequestActivity.mockImplementation(async () => {
       if (fail) throw new Error("network");
-      return { ...running, observedAt: new Date().toISOString() };
+      return { ...light(true, `running-${marker.value}`), standalone: { running: 1, waiting: 0 } };
     });
     fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
     render(
@@ -135,20 +162,30 @@ describe("TakeoffActivityCenter polling", () => {
     );
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(currentReads()).toBe(1);
+    // Over a minute with nothing moving: seven checks more, no read.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(markerChecks).toHaveLength(8);
+    expect(currentReads()).toBe(1);
+
+    const moved = Date.now();
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(currentReads()).toBe(2);
+    expect(markerChecks.find((at) => at > moved)! - moved).toBeLessThanOrEqual(8_000);
+
     fail = true;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5_500); });
-    expect(currentReads()).toBe(2);
+    marker.value = "m3";
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(currentReads()).toBe(3);
     fail = false;
+    // The failed read is not tried again at each check, but 30 s after it failed.
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
-    expect(currentReads()).toBe(2);
-    // 30 s after the failure the read is tried again (here the suspended interval may read at the same moment: the page's
-    // own deduplication merges them; this test sets none).
+    expect(currentReads()).toBe(3);
     await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
-    const retried = currentReads();
-    expect(retried).toBeGreaterThanOrEqual(3);
-    // Read again, it follows the plan being read every 5 s.
-    await act(async () => { await vi.advanceTimersByTimeAsync(5_500); });
-    expect(currentReads()).toBeGreaterThan(retried);
+    expect(currentReads()).toBe(4);
+    marker.value = "m4";
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(currentReads()).toBe(5);
   });
 
   it("keys the reads by member, so that another member's answer is never served", async () => {
@@ -208,13 +245,14 @@ describe("TakeoffActivityCenter polling", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(screen.getAllByText("Plan A — niveau 1.pdf").length).toBeGreaterThan(0);
     refused = true;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5_500); });
+    marker.status = 403;
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
     expect(screen.queryByText("Plan A — niveau 1.pdf")).toBeNull();
     expect(screen.queryByText(/Dernier état connu/)).toBeNull();
     expect(screen.getByTestId("takeoff-request-refused")).toBeTruthy();
-    const settled = currentReads();
+    const settled = [currentReads(), markerChecks.length];
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-    expect(currentReads()).toBe(settled);
+    expect([currentReads(), markerChecks.length]).toEqual(settled);
   });
 
   // Closing round, point 2: a refusal of the light read alone withdraws the summary and the list it had loaded too.
@@ -237,7 +275,8 @@ describe("TakeoffActivityCenter polling", () => {
     expect(screen.getAllByText("Plan du membre 1.pdf").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Plan A — niveau 1.pdf").length).toBeGreaterThan(0);
     refused = true;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5_500); });
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
     expect(screen.getByTestId("takeoff-request-refused")).toBeTruthy();
     expect(screen.queryAllByText("Plan A — niveau 1.pdf")).toHaveLength(0);
     expect(screen.queryAllByText("Plan du membre 1.pdf")).toHaveLength(0);

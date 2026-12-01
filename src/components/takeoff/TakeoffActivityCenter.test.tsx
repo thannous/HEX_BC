@@ -269,10 +269,11 @@ describe("TakeoffActivityCenter", () => {
     expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
   });
 
-  // Lot 3 PR 4 changes this on purpose: the list of analyses no longer polls on its own (it was read every 20 s while a row
-  // waited). The page's one poll is the light read of the launch requests, whose interval comes from its own answer; the
-  // list is read again when that answer reports a transition (TakeoffActivityCenter.polling.test.tsx runs the real hook).
-  it("never polls the list of analyses itself, even while a row waits; only the light read polls", () => {
+  // Lot 3 PR 4 stopped the list of analyses polling on its own (it was read every 20 s while a row waited); the light
+  // read kept an interval of its own answer (30 s here). Now no read of the page has a timer: the affaire's takeoff
+  // marker is checked instead, the light read is read again when it moved, the list when the light read's signature moved
+  // (TakeoffActivityCenter.polling.test.tsx runs the real hooks).
+  it("never polls a read of the page on a timer of its own, even while a row waits", () => {
     const waiting = { ...EMPTY_RESPONSE, jobs: [{ jobId: "job-1", statusRaw: "action_required", technicalStatusRaw: "failed",
       resume: { action: "wait_retry", reason: "retry_scheduled", availableAt: "2020-01-01T00:00:00.000Z" } }] } as unknown as TakeoffActivityCenterResponse;
     const lightWaiting = { view: "current", observedAt: "2026-11-21T10:00:00.000Z", live: true, signature: "a", current: null,
@@ -282,9 +283,9 @@ describe("TakeoffActivityCenter", () => {
     const intervals = (scope: string, view?: string) => useSWRMock.mock.calls
       .filter(([key]) => Array.isArray(key) && key[0] === scope && (view === undefined || key[3] === view))
       .map(([, , options]) => (options as { refreshInterval?: number }).refreshInterval ?? 0);
-    // The counterexample of the former rule: a waiting row no longer gives the list an interval.
+    // The counterexamples of the former rules: a waiting row gives neither the list nor the light read an interval.
     expect(new Set(intervals("activity-center"))).toEqual(new Set([0]));
-    expect(intervals("takeoff-request-activity", "current").at(-1)).toBe(30_000);
+    expect(new Set(intervals("takeoff-request-activity", "current"))).toEqual(new Set([0]));
     // The older requests are never polled.
     expect(new Set(intervals("takeoff-request-activity", "history"))).toEqual(new Set([0]));
   });

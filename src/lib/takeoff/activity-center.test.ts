@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Pagination faults are covered with the real SDK in read-all.test.ts.
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => ({ marker: "marker-fictif", pace: null }) }));
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 
 
