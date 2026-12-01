@@ -29,8 +29,9 @@ describe("Recherche de symboles par exemple", () => {
       const name = digital ? "P-101-indice-B.pdf" : "P-202-indice-C.pdf";
       const pdf = await symbolSearchPdf(mode, [EXAMPLE, LEGEND_COPY, FALSE_POSITIVE, OUTSIDE, ...oracle]);
       const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-      const document = await pdfjs.getDocument({ data: new Uint8Array(pdf) }).promise;
+      const loading = pdfjs.getDocument({ data: new Uint8Array(pdf) });
       try {
+        const document = await loading.promise;
         const page = await document.getPage(2);
         const operators = (await page.getOperatorList()).fnArray;
         expect(operators.includes(pdfjs.OPS.constructPath)).toBe(digital);
@@ -39,7 +40,7 @@ describe("Recherche de symboles par exemple", () => {
           expect(operators).toContain(pdfjs.OPS.paintImageXObject);
         }
       } finally {
-        await document.destroy();
+        await loading.destroy();
       }
       const older = digital ? "P-101-indice-A.pdf" : null;
       const annex = digital ? "Annexe-indice-B.pdf" : null;
