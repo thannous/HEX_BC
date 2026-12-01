@@ -659,7 +659,7 @@ export function runChildProcess(
 export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-jobs.integration.test.ts",
   "src/test/analysis-progress-marker.integration.test.ts",
-  "src/test/postgrest-role-timeouts.integration.test.ts",
+  "src/test/data-api-role-timeouts.integration.test.ts",
 ] as const;
 
 /**

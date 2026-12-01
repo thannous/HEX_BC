@@ -10,7 +10,7 @@ import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 // sets no timeout of its own. Run by `npm run db:ci:local` (DATABASE_INTEGRATION_TEST_FILES) after the RLS matrix.
 
 const enabled = process.env.MERGEONE_DATABASE_INTEGRATION === "1";
-const probe = "postgrest_role_timeouts_probe";
+const probe = "data_api_role_timeouts_probe";
 type Limits = { role: string; statement_timeout: string; lock_timeout: string; session_statement_timeout: string };
 
 function psql(sql: string) {
