@@ -22,9 +22,12 @@ type AuthClient = Pick<SupabaseClient, "auth">;
 const remembered = new Map<string, { user: User; askedAt: number }>();
 // When a refusal was last heard for a session, oldest first. A positive answer asked
 // for before it is not stored: a slow "yes" must not undo a later "no". A marker
-// leaves only once older than SESSION_CHECK_TTL_MS: an answer asked for before it
-// is then too old to reuse anyway. Its size is the sessions refused in that window.
+// leaves once older than SESSION_CHECK_TTL_MS (an answer asked for before it is then
+// too old to reuse anyway), or when MAX_REMEMBERED_SESSIONS newer ones push it out:
+// forged tokens with random ids reach Auth too. An evicted marker raises
+// refusalFloor, and no answer asked for before the floor is stored for any session.
 const refusedAt = new Map<string, number>();
+let refusalFloor = -Infinity;
 // One answer per request whatever the cookie mode of its client. React cache()
 // does not memoize in route handlers; the request headers object does identify it.
 const requestAnswers = new WeakMap<object, Promise<RequestAnswer>>();
@@ -62,6 +65,8 @@ async function currentRequest() {
   try {
     return await headers();
   } catch (error) {
+    // Next 16.4.6, throwForMissingRequestStore in work-unit-async-storage.external.js;
+    // session-check.no-request.test.ts calls the real headers() to pin it.
     if (error instanceof Error && error.message.includes("was called outside a request scope")) return null;
     throw error;
   }
@@ -83,7 +88,7 @@ async function askOrReuse(supabase: AuthClient, mayReuse: boolean): Promise<Requ
     remembered.delete(session.key);
     // A refusal ends the reuse even when this token could not be verified: forgetting is safe.
     if (!user || error || user.id !== session.userId) refuse(session.key);
-    else if ((refusedAt.get(session.key) ?? -Infinity) < askedAt) remember(session.key, user, askedAt);
+    else if (Math.max(refusedAt.get(session.key) ?? -Infinity, refusalFloor) < askedAt) remember(session.key, user, askedAt);
   }
   return { user, error, fromAuth: true };
 }
@@ -128,6 +133,11 @@ function refuse(key: string) {
     refusedAt.delete(oldKey);
   }
   refusedAt.delete(key);
+  if (refusedAt.size >= MAX_REMEMBERED_SESSIONS) {
+    const [oldKey, heard] = refusedAt.entries().next().value!;
+    refusedAt.delete(oldKey);
+    refusalFloor = Math.max(refusalFloor, heard);
+  }
   refusedAt.set(key, now);
 }
 

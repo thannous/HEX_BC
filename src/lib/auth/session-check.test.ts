@@ -248,34 +248,6 @@ describe("session check with Auth", () => {
     expect(auth.userCalls).toBe(3);
   });
 
-  it("keeps a refusal against an earlier slow answer however many other sessions are refused meanwhile", async () => {
-    const accessToken = await token(USER_A, crypto.randomUUID());
-    let deliver!: () => void;
-    auth.hold = new Promise((resolve) => { deliver = resolve; });
-    visit(accessToken, "POST");
-    const slow = userId();
-    await vi.waitFor(() => expect(auth.userCalls).toBe(1));
-
-    auth.rejecting = "down";
-    at(1);
-    visit(accessToken, "POST");
-    expect(await userId()).toBeNull();
-    for (let index = 0; index < 1000; index += 1) {
-      visit(await token(USER_B, crypto.randomUUID()), "POST");
-      await userId();
-    }
-    at(2);
-    deliver();
-    expect(await slow).toBe(USER_A);
-
-    auth.rejecting = false;
-    at(3);
-    visit(accessToken);
-    const calls = auth.userCalls;
-    expect(await userId()).toBe(USER_A);
-    expect(auth.userCalls).toBe(calls + 1);
-  });
-
   it("drops a refusal marker once older than a minute, counting from the session's latest refusal", async () => {
     const [x, y, z] = await Promise.all([USER_A, USER_B, USER_A].map((user) => token(user, crypto.randomUUID())));
     auth.rejecting = "revoked";
@@ -486,6 +458,73 @@ describe("session check with Auth", () => {
     visit(accessToken);
     expect((await call()).status).toBe(401);
     expect(auth.userCalls).toBe(2);
+  });
+  it("keeps a refusal against an earlier slow answer however many other sessions are refused meanwhile", async () => {
+    // A flood raises the refusal floor for the rest of this file: these run last, latest in time.
+    at(2300);
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    let deliver!: () => void;
+    auth.hold = new Promise((resolve) => { deliver = resolve; });
+    visit(accessToken, "POST");
+    const slow = userId();
+    await vi.waitFor(() => expect(auth.userCalls).toBe(1));
+
+    auth.rejecting = "down";
+    at(2301);
+    visit(accessToken, "POST");
+    expect(await userId()).toBeNull();
+    for (let index = 0; index < 1000; index += 1) {
+      visit(await token(USER_B, crypto.randomUUID()), "POST");
+      await userId();
+    }
+    at(2302);
+    deliver();
+    expect(await slow).toBe(USER_A);
+
+    auth.rejecting = false;
+    at(2303);
+    visit(accessToken);
+    const calls = auth.userCalls;
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(calls + 1);
+  });
+
+  it("bounds the refusal markers under a flood of forged sessions without reopening the race", async () => {
+    const accessToken = await token(USER_A, crypto.randomUUID());
+    let deliver!: () => void;
+    auth.hold = new Promise((resolve) => { deliver = resolve; });
+    at(2400);
+    visit(accessToken, "POST");
+    const slow = userId();
+    await vi.waitFor(() => expect(auth.userCalls).toBe(1));
+
+    auth.rejecting = "revoked";
+    at(2401);
+    visit(accessToken, "POST");
+    expect(await userId()).toBeNull();
+    // Self-made tokens with random user and session ids, refused by Auth.
+    for (let index = 0; index < 1500; index += 1) {
+      visit(await token(crypto.randomUUID(), crypto.randomUUID(), { symmetric: true }));
+      await userId();
+    }
+    expect(sessionCheckMemory().refusals).toBeLessThanOrEqual(1000);
+
+    at(2402);
+    deliver();
+    expect(await slow).toBe(USER_A);
+    auth.rejecting = false;
+    at(2403);
+    visit(accessToken);
+    let calls = auth.userCalls;
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(calls + 1);
+
+    // Asked after the flood: stored, then reused.
+    at(2404);
+    visit(accessToken);
+    calls = auth.userCalls;
+    expect(await userId()).toBe(USER_A);
+    expect(auth.userCalls).toBe(calls);
   });
 });
 
