@@ -19,12 +19,14 @@ export async function buildTakeoffMappingPreviewForJob(input: {
   tenantId: string;
   jobId: string;
   request: TakeoffApplyRequest;
+  forApply?: boolean;
 }): Promise<TakeoffPreviewConversionResponse> {
   const [items, rules] = await Promise.all([
     listAllTakeoffItemsByJobId({
       supabase: input.supabase,
       tenantId: input.tenantId,
       jobId: input.jobId,
+      forApply: input.forApply,
     }),
     listActiveTakeoffMappingRules({
       supabase: input.supabase,

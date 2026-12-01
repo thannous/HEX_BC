@@ -11,14 +11,14 @@ import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { buildTakeoffAtomicMappingPlan } from "@/lib/takeoff/apply-preparation";
 import { listTakeoffApplyGuardItems, listTakeoffRulePartnerExclusions } from "@/lib/takeoff/apply-repository";
-import { mapApplyTakeoffRpcError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
+import { mapApplyTakeoffRpcError, takeoffOverrideLimitError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
 import { takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
 import { forcedItemError, FORCE_MESSAGES, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
 import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
 import { takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
-import { getAuthenticatedTakeoffContext, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { getAuthenticatedTakeoffContext, readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
 import { buildTakeoffPageReplacementProposal } from "@/lib/takeoff/page-replacement-server";
 import { parseApplyTakeoffPayload } from "@/lib/takeoff/query-parsers";
@@ -206,10 +206,8 @@ type SendItem = { id: string; designation: string; quantity: number; unit: strin
   source_page: number | null; quantity_entry_category: string | null; metadata: unknown; confidence: number | null; is_verified: boolean };
 
 async function readSendItems(ctx: Context, jobId: string): Promise<SendItem[]> {
-  const { data, error } = await readAllRows(() => ctx.supabase.from("takeoff_items" as never)
-    .select("id, designation, quantity, unit, is_excluded, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified" as never,
-      { count: "exact" })
-    .eq("tenant_id" as never, ctx.tenantId as never).eq("job_id" as never, jobId as never));
+  const { data, error } = await readAllRows(() => readTakeoffApplyItems({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId })
+    .select("id, designation, quantity, unit, is_excluded, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified"));
   if (error) failed(error as { message?: string }, "Impossible de lire les lignes du métré.", jobId);
   return ((data ?? []) as unknown as SendItem[]).map((item) => ({ ...item, quantity: Number(item.quantity) }));
 }
@@ -373,12 +371,11 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const sectionId = sectionChoice.kind === "existing" ? sectionChoice.id : null;
 
   // What enters: the lines the review retains, the administrator's mapping rules without any price effect.
-  const preview = withoutPriceEffects(await buildTakeoffMappingPreviewForJob({ supabase: ctx.supabase, tenantId: ctx.tenantId,
-    jobId: job.id, request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) }));
+  const original = await buildTakeoffMappingPreviewForJob({ supabase: ctx.supabase, tenantId: ctx.tenantId,
+    jobId: job.id, forApply: true, request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) });
+  const preview = withoutPriceEffects(original);
   const items = await readSendItems(ctx, job.id);
   const byId = new Map(items.map((item) => [item.id, item]));
-  const original = await buildTakeoffMappingPreviewForJob({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId: job.id,
-    request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) });
   const priceRulesIgnored = original.items.filter((item) => !item.original.is_excluded && PRICE_ACTIONS.has(item.action))
     .map((item) => ({ takeoff_item_id: item.item_id, designation: item.original.designation, rule_name: item.rule_name,
       action: item.action as "set_price" | "apply_assembly" }));
@@ -415,6 +412,10 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
     ? await listTakeoffRulePartnerExclusions({ supabase: ctx.supabase, tenantId: ctx.tenantId, itemIds: outsidePartners }) : undefined;
   const guard = destination ? checkApplyGuard(guardItems, threshold, { level: job.level, partnerExclusions, leftOut: leftOutByPartners }) : null;
   const blockedIds = new Set((guard?.blocked_items ?? []).map((item) => item.item_id));
+  if (blockedIds.size > 0 && ctx.tenantRole === TAKEOFF_TENANT_ADMIN_ROLE) {
+    const limitError = takeoffOverrideLimitError(preview.summary.total_count, job.id);
+    if (limitError) throw limitError;
+  }
 
   // The pages another takeoff already brought into the draft (or into the version a copy would start from).
   const pageProposal = readVersionId ? await buildTakeoffPageReplacementProposal({ supabase: ctx.supabase, tenantId: ctx.tenantId,

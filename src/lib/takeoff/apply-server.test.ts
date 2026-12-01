@@ -65,7 +65,7 @@ beforeEach(() => {
     job_id: JOB_ID,
     strategy: "merge",
     target_section_id: SECTION_ID,
-    summary: { included_count: 1 },
+    summary: { total_count: 1, included_count: 1 },
     items: [],
   } as never);
   vi.mocked(hasTakeoffDpgfTargetLines).mockResolvedValue(true);
@@ -108,6 +108,25 @@ describe("takeoff apply with page decisions", () => {
 });
 
 describe("takeoff apply orchestration", () => {
+  it("refuses an oversized override before writing audit or draft data", async () => {
+    vi.mocked(buildTakeoffMappingPreviewForJob).mockResolvedValueOnce({ summary: { total_count: 501, included_count: 1 } } as never);
+
+    await expect(applyTakeoffJob(JOB_ID, {
+      ...request,
+      override: true,
+      forced_justifications: ["Preuve complémentaire vérifiée sur le plan."],
+      forced_items: [{ item_id: JOB_ID, reason_code: "additional_evidence", justification_index: 0 }],
+    })).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining("500 lignes"),
+      details: { guard: "override_line_limit", limit: 500, line_count: 501 },
+    });
+    expect(logTakeoffAuditEvent).not.toHaveBeenCalled();
+    expect(repository.listTakeoffApplyGuardItems).not.toHaveBeenCalled();
+    expect(bulkUpdateEstimateItems).not.toHaveBeenCalled();
+    expect(repository.invokeApplyTakeoffRpc).not.toHaveBeenCalled();
+  });
+
   it("checks the draft before the global DPGF review, authorizes it, then invokes the atomic write", async () => {
     const response = await applyTakeoffJob(JOB_ID, request);
 
@@ -332,7 +351,7 @@ describe("takeoff apply with a duplicate the mapping plan skips", () => {
     vi.mocked(repository.listTakeoffApplyGuardItems).mockResolvedValue([guardLine(RETAINED, [SKIPPED]), guardLine(SKIPPED, [RETAINED])] as never);
     vi.mocked(repository.listTakeoffRulePartnerExclusions).mockResolvedValue(new Map());
     vi.mocked(buildTakeoffMappingPreviewForJob).mockResolvedValue({ job_id: JOB_ID, strategy: "merge", target_section_id: SECTION_ID,
-      summary: { included_count: 2 }, items: [previewItem(RETAINED, "none", 0), previewItem(SKIPPED, "none", 1)] } as never);
+      summary: { total_count: 2, included_count: 2 }, items: [previewItem(RETAINED, "none", 0), previewItem(SKIPPED, "none", 1)] } as never);
     await applyTakeoffJob(JOB_ID, request);
     expect(repository.invokeApplyTakeoffRpc).toHaveBeenCalledTimes(1);
   });

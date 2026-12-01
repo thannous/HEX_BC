@@ -186,6 +186,48 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     mappingRules: options.mappingRules ?? [],
   };
 
+  const applyRpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
+    expect(args.p_job_id).toBe(JOB_ID);
+    if (fn === "apply_takeoff_job_with_page_decisions" && options.atomicRpcMissing) {
+      return {
+        data: null,
+        error: {
+          code: "PGRST202",
+          message:
+            "Could not find the function public.apply_takeoff_job_with_page_decisions",
+        },
+      };
+    }
+    if (fn !== "apply_takeoff_job_with_page_decisions") {
+      throw new Error(`Unexpected rpc function: ${fn}`);
+    }
+
+    if (options.rpcError) {
+      return {
+        data: null,
+        error: options.rpcError,
+      };
+    }
+
+    state.job = {
+      ...state.job,
+      status: "applied",
+      updated_at: "2026-02-25T12:01:00.000Z",
+    };
+
+    return {
+      data: {
+        scope: "section",
+        created_count: 1,
+        updated_count: 0,
+        ignored_count: 0,
+        created_ids: [CREATED_ITEM_ID],
+        item_links: [],
+      },
+      error: null,
+    };
+  });
+
   const supabase = {
     __state: state,
     from: vi.fn((table: string) => {
@@ -384,45 +426,18 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
 
       throw new Error(`Unexpected table: ${table}`);
     }),
-    rpc: vi.fn(async (fn: string) => {
-      if (fn === "apply_takeoff_job_with_page_decisions" && options.atomicRpcMissing) {
-        return {
-          data: null,
-          error: {
-            code: "PGRST202",
-            message:
-              "Could not find the function public.apply_takeoff_job_with_page_decisions",
-          },
-        };
-      }
-      if (fn !== "apply_takeoff_job_with_page_decisions") {
-        throw new Error(`Unexpected rpc function: ${fn}`);
-      }
-
-      if (options.rpcError) {
-        return {
-          data: null,
-          error: options.rpcError,
-        };
-      }
-
-      state.job = {
-        ...state.job,
-        status: "applied",
-        updated_at: "2026-02-25T12:01:00.000Z",
+    applyRpc,
+    rpc: vi.fn((fn: string, args: Record<string, unknown>, options?: { count?: "exact" }) => {
+      if (fn !== "read_takeoff_apply_items") return applyRpc(fn, args);
+      const rows = args.p_tenant_id === TENANT_ID && args.p_job_id === JOB_ID ? state.takeoffItems : [];
+      const builder = {
+        select: () => builder,
+        order: () => builder,
+        range: (start: number, end: number) => Promise.resolve({
+          data: rows.slice(start, end + 1), count: options?.count === "exact" ? rows.length : null, error: null,
+        }),
       };
-
-      return {
-        data: {
-          scope: "section",
-          created_count: 1,
-          updated_count: 0,
-          ignored_count: 0,
-          created_ids: [CREATED_ITEM_ID],
-          item_links: [],
-        },
-        error: null,
-      };
+      return builder;
     }),
   };
 
@@ -467,8 +482,8 @@ describe("applyTakeoffJob", () => {
     });
 
     // TI-682 lot D: the application and its page decisions (none here) in one call.
-    expect(supabase.rpc).toHaveBeenCalledTimes(1);
-    expect(supabase.rpc).toHaveBeenCalledWith(
+    expect(supabase.applyRpc).toHaveBeenCalledTimes(1);
+    expect(supabase.applyRpc).toHaveBeenCalledWith(
       "apply_takeoff_job_with_page_decisions",
       expect.any(Object)
     );
@@ -759,7 +774,7 @@ describe("applyTakeoffJob", () => {
       status: 403,
     });
 
-    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.applyRpc).not.toHaveBeenCalled();
     expect(supabase.__state.auditActions).toEqual(["takeoff.apply.failed"]);
   });
 
@@ -805,7 +820,7 @@ describe("applyTakeoffJob", () => {
       status: 403,
     });
 
-    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.applyRpc).not.toHaveBeenCalled();
   });
 
   it("keeps a tenant confidence threshold advisory while applying level C quantities", async () => {
@@ -836,7 +851,7 @@ describe("applyTakeoffJob", () => {
 
     await applyTakeoffJob(JOB_ID, { strategy: "merge", target_section_id: SECTION_ID });
     expect(getTakeoffLowConfidenceThresholdForTenant).toHaveBeenCalled();
-    expect(supabase.rpc).toHaveBeenCalled();
+    expect(supabase.applyRpc).toHaveBeenCalled();
   });
 
   it("blocks a high-confidence level C item when its localized proof is missing", async () => {
@@ -876,6 +891,6 @@ describe("applyTakeoffJob", () => {
       },
     });
 
-    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.applyRpc).not.toHaveBeenCalled();
   });
 });

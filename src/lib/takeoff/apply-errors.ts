@@ -12,6 +12,20 @@ export type ApplyTakeoffRpcError = {
   hint?: string | null;
 };
 
+const TAKEOFF_OVERRIDE_MAX_LINES = 500;
+
+export function takeoffOverrideLimitError(lineCount: number, jobId: string): TakeoffError | null {
+  if (lineCount <= TAKEOFF_OVERRIDE_MAX_LINES) return null;
+  return new TakeoffError({
+    status: 422,
+    code: TakeoffErrorCode.VALIDATION_ERROR,
+    message: `Le forçage est limité à ${TAKEOFF_OVERRIDE_MAX_LINES} lignes par métré.`,
+    details: { guard: "override_line_limit", limit: TAKEOFF_OVERRIDE_MAX_LINES, line_count: lineCount },
+    retryable: false,
+    jobId,
+  });
+}
+
 type TakeoffV3UnresolvedUnit = {
   takeoff_item_id: string | null;
   designation: string;

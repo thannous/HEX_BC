@@ -76,13 +76,13 @@ insert into public.estimate_versions (id, tenant_id, project_id, version_number,
   commercial_rounding_cents, total_ht_cents, total_tax_cents, total_ttc_cents)
 select pg_temp.fr_version(job_case), current_setting('test.tenant_id')::uuid, 'c4000000-0000-4000-8000-000000000010', job_case,
   3, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1, 1.3, 1.2, 0, 0, 0, 0, 0, 0
-from generate_series(1, 29) as job_case;
+from generate_series(1, 30) as job_case;
 
 do $seed$
 declare
   job_case integer;
 begin
-  for job_case in 1..29 loop
+  for job_case in 1..30 loop
     perform set_config('miaouffrage.estimate_v3_writer', pg_temp.fr_version(job_case)::text, true);
     insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
     values (pg_temp.fr_section(job_case), current_setting('test.tenant_id')::uuid, pg_temp.fr_version(job_case), 'section', 1,
@@ -96,7 +96,7 @@ insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, sess
 select pg_temp.fr_version(job_case),
   case when job_case = 26 then 'c4000000-0000-4000-8000-000000000002'::uuid else 'c4000000-0000-4000-8000-000000000001'::uuid end,
   current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes', gen_random_uuid()
-from generate_series(1, 29) as job_case;
+from generate_series(1, 30) as job_case;
 
 -- The jobs ...2nn and their lines c4000000-0000-4000-8001-…nn1 (and …nn2). What blocks a line since TI-681
 -- (protection): evidence (no localized proof), material (a blocked material), stale (a blocked material whose results
@@ -112,6 +112,7 @@ insert into fr_lines values
   (18, 1, 'stale'), (19, 1, 'stale'), (20, 1, 'unreadable'), (21, 1, 'unreadable'), (22, 1, 'material'), (23, 1, 'evidence'),
   (24, 1, 'evidence'), (24, 2, 'admitted'), (25, 1, 'evidence'), (26, 1, 'evidence'), (27, 1, 'evidence'),
   (28, 1, 'overlap'), (29, 1, 'room');
+insert into fr_lines select 30, line, 'evidence' from generate_series(1, 200) as line;
 
 create or replace function pg_temp.fr_job(p_case integer)
 returns uuid
@@ -330,6 +331,12 @@ select pg_temp.fr_override(28, array[1], jsonb_build_object('forced_justificatio
 select pg_temp.fr_override(29, array[1], jsonb_build_object('forced_justifications', jsonb_build_array(current_setting('test.note')),
   'forced_items', jsonb_build_array(pg_temp.fr_item(29, 'duplicate_resolved'))));
 
+-- A multi-line override with the entries in reverse order. Joining by line id must be independent of audit order.
+select pg_temp.fr_override(30, array(select generate_series(1, 200)), jsonb_build_object(
+  'forced_justifications', jsonb_build_array(current_setting('test.note')),
+  'forced_items', (select jsonb_agg(pg_temp.fr_item(30, 'additional_evidence', 0, null, line) order by line desc)
+    from generate_series(1, 200) as line)));
+
 -- The applications -------------------------------------------------------------------------------------------
 
 -- Each refusal must come from the forced entry: only the lines of cases 18 and 19 are to compute again, each in its
@@ -392,6 +399,21 @@ select is((select count(*)::integer from public.takeoff_apply_override_consumpti
     where consumed.job_id in (select pg_temp.fr_job(job_case) from fr_lines)),
   8, 'no override is consumed twice');
 
+-- Count validation calls in this transaction instead of asserting an elapsed time.
+set local track_functions = 'pl';
+set local role authenticated;
+select pg_temp.fr_as('c4000000-0000-4000-8000-000000000001');
+select is(pg_temp.fr_apply(30), 'ok', 'a bulk override applies all 200 justified lines');
+reset role;
+set local track_functions = 'none';
+select is((select calls from pg_stat_xact_user_functions where funcid =
+    'public.takeoff_apply_override_state_holds(jsonb,public.takeoff_items)'::regprocedure),
+  200::bigint, 'bulk override checks each recorded state exactly once');
+select is((select calls from pg_stat_xact_user_functions where funcid =
+    'private.takeoff_apply_forced_item_valid(jsonb,public.takeoff_items,jsonb)'::regprocedure),
+  200::bigint, 'bulk override checks each coded reason exactly once');
+select is(pg_temp.fr_consumed(30), 1, 'bulk override consumes exactly one audit');
+
 -- Reading the consumptions (TI-686 D10, H11, migration …_takeoff_override_consumptions_admin_read.sql) -----------
 -- The pilot metrics count the false positives declared at forcing from the consumed overrides, read with the signed-in
 -- administrator's client: an administrator of the tenant reads its consumptions, read-only; an engineer of the tenant
@@ -430,7 +452,18 @@ select set_config('test.consumed_audit', (select consumed.audit_log_id::text fro
 
 set local role authenticated;
 select pg_temp.fr_as('c4000000-0000-4000-8000-000000000001');
-select is(pg_temp.fr_read_consumptions(), '8 8', 'an administrator of the tenant reads its eight consumptions (H11)');
+select is(pg_temp.fr_read_consumptions(), '9 9', 'an administrator of the tenant reads its nine consumptions (H11)');
+select is((select count(*) from public.read_takeoff_apply_items(current_setting('test.tenant_id')::uuid, pg_temp.fr_job(30))),
+  200::bigint, 'the apply read finds every visible line with one job scope check');
+select is((public.read_takeoff_pilot_metrics(current_setting('test.tenant_id')::uuid, now() - interval '30 days', 0.8)
+    ->> 'forcedLines')::integer,
+  208, 'pilot counts consumed forced lines across all applied jobs, including the bulk audit');
+select is(public.read_takeoff_pilot_metrics(current_setting('test.tenant_id')::uuid, now() - interval '30 days', 0.8)
+    #> '{ruleCounts,dn_network}',
+  '{"failed":2,"forced":2,"declared":1}'::jsonb, 'pilot retains the failed, forced and declared DN counts');
+select is(public.read_takeoff_pilot_metrics(current_setting('test.tenant_id')::uuid, now() - interval '30 days', 0.8, 'A')
+    -> 'jobs',
+  '[]'::jsonb, 'pilot restricts jobs and their aggregates to the requested level');
 select is(pg_temp.fr_write_consumptions(format(
     'insert into public.takeoff_apply_override_consumptions (audit_log_id, tenant_id, job_id, estimate_version_id, user_id) '
     'select al.id, al.tenant_id, al.record_id, al.estimate_version_id, al.user_id from public.audit_logs al '
@@ -445,8 +478,14 @@ select is(pg_temp.fr_write_consumptions(format(
   '42501', 'an administrator cannot delete a consumption (the override would be consumable again)');
 select pg_temp.fr_as('c4000000-0000-4000-8000-000000000002');
 select is(pg_temp.fr_read_consumptions(), '0 0', 'an engineer of the tenant reads no consumption');
+select throws_ok($q$select public.read_takeoff_pilot_metrics(current_setting('test.tenant_id')::uuid,
+  now() - interval '30 days', 0.8)$q$, '42501', 'TAKEOFF_METRICS_ADMIN_REQUIRED', 'an engineer cannot read pilot aggregates');
 select pg_temp.fr_as('c4000000-0000-4000-8000-000000000003');
 select is(pg_temp.fr_read_consumptions(), '0 0', 'an administrator of another tenant reads none of this tenant''s consumptions');
+select is((select count(*) from public.read_takeoff_apply_items(current_setting('test.tenant_id')::uuid, pg_temp.fr_job(30))),
+  0::bigint, 'the apply read keeps the other tenant’s rows outside its scope');
+select throws_ok($q$select public.read_takeoff_pilot_metrics(current_setting('test.tenant_id')::uuid,
+  now() - interval '30 days', 0.8)$q$, '42501', 'TAKEOFF_METRICS_ADMIN_REQUIRED', 'another tenant cannot read pilot aggregates');
 reset role;
 
 select is(pg_temp.fr_consumed(8), 1, 'the consumption the administrator tried to change or delete is still there');

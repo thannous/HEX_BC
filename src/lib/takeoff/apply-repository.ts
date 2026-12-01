@@ -10,7 +10,7 @@ import {
 } from "@/lib/takeoff/apply-preparation";
 import { logTakeoffAuditEvent, takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
-import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { readTakeoffApplyItems, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffDpgfComparisonSummary, TakeoffMappingPreviewItem } from "@/lib/takeoff/types";
 import type { ApplyGuardItem } from "@/lib/takeoff/guards";
 import { takeoffApplyOverrideItemState, type TakeoffApplyOverrideItemState } from "@/lib/takeoff/apply-override-state";
@@ -197,15 +197,9 @@ export async function listTakeoffApplyGuardItems(input: {
   tenantId: string;
   jobId: string;
 }): Promise<TakeoffApplyGuardRow[]> {
-  const { data, error } = await readAllRows(() => input.supabase
-    .from("takeoff_items" as never)
-    .select(
-      ("id, designation, confidence, evidence, source_page, is_verified, is_excluded, rule_results, rules_stale, quantity, unit, "
-        + "updated_at, quantity_entered_by") as never,
-      { count: "exact" }
-    )
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("job_id" as never, input.jobId as never));
+  const { data, error } = await readAllRows(() => readTakeoffApplyItems(input).select(
+    "id, designation, confidence, evidence, source_page, is_verified, is_excluded, rule_results, rules_stale, quantity, unit, updated_at, quantity_entered_by"
+  ));
 
   if (error) {
     throw toTakeoffError(

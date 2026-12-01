@@ -54,6 +54,8 @@ import {
 } from "@/lib/takeoff/stats-corrections";
 import {
   buildRuleForcingStats,
+  formatRuleForcingStats,
+  type RuleForcingCounts,
   type RuleForcingConsumptionRow,
   type RuleForcingItemRow,
 } from "@/lib/takeoff/stats-forcing";
@@ -105,8 +107,11 @@ export type TakeoffMetricsRunMetricRow = {
   input_tokens: number | null;
   reasoning_tokens: number | null;
   output_tokens: number | null;
-  timed_out: boolean;
-  budget_exceeded: boolean;
+  timed_out?: boolean;
+  budget_exceeded?: boolean;
+  occurrences?: number;
+  timed_out_count?: number;
+  budget_exceeded_count?: number;
 };
 
 export type TakeoffMetricsResultRow = {
@@ -127,8 +132,9 @@ export type TakeoffMetricsAuditLogRow = {
   id?: string;
   record_id: string;
   action: string;
-  created_at: string;
+  created_at?: string;
   after_data: unknown;
+  occurrences?: number;
 };
 
 /** TI-686 D10: a line of an applied job, with its frozen rule results (stats-forcing.ts). */
@@ -160,6 +166,24 @@ export type BuildTakeoffMetricsStatsPayloadInput = {
   overrideConsumptions?: TakeoffMetricsOverrideConsumptionRow[];
   now?: Date;
 };
+
+type CalibrationCounts = Pick<TakeoffAppliedScoreCalibration,
+  "appliedScoredItems" | "appliedHighScoreItems" | "appliedHighScoreMateriallyCorrectedItems" |
+  "levelCIncludedItems" | "levelCLocalizedProofItems">;
+
+export type TakeoffMetricsAggregates = {
+  jobs: TakeoffMetricsJobRow[];
+  runMetrics: TakeoffMetricsRunMetricRow[];
+  results: TakeoffMetricsResultRow[];
+  auditLogs: TakeoffMetricsAuditLogRow[];
+  itemCounts: Record<string, number>;
+  calibration: CalibrationCounts;
+  ruleCounts: RuleForcingCounts;
+  forcedLines: number;
+};
+
+type BuildTakeoffMetricsStatsAggregateInput = Pick<BuildTakeoffMetricsStatsPayloadInput,
+  "tenantId" | "killSwitchEnabled" | "period" | "now"> & { aggregates: TakeoffMetricsAggregates };
 
 export function parseTakeoffMetricsQuery(
   searchParams: URLSearchParams,
@@ -487,7 +511,7 @@ function readCorrectionAudits(
     if (!eventType) {
       continue;
     }
-    eventCountsByType.set(eventType, (eventCountsByType.get(eventType) ?? 0) + 1);
+    eventCountsByType.set(eventType, (eventCountsByType.get(eventType) ?? 0) + (auditLog.occurrences ?? 1));
     const jobEventTypes =
       eventTypesByJob.get(auditLog.record_id) ?? new Set<TakeoffCorrectionMetricsEventType>();
     jobEventTypes.add(eventType);
@@ -615,28 +639,33 @@ function buildAppliedScoreCalibration(input: {
       item.source_page >= 1
   );
 
+  return formatScoreCalibration({
+    appliedScoredItems: appliedScoredItems.length,
+    appliedHighScoreItems: appliedHighScoreItems.length,
+    appliedHighScoreMateriallyCorrectedItems: appliedHighScoreMateriallyCorrectedItems.length,
+    levelCIncludedItems: levelCIncludedItems.length,
+    levelCLocalizedProofItems: levelCLocalizedProofItems.length,
+  });
+}
+
+function formatScoreCalibration(counts: CalibrationCounts): TakeoffAppliedScoreCalibration {
+  const { appliedScoredItems, appliedHighScoreItems, appliedHighScoreMateriallyCorrectedItems,
+    levelCIncludedItems, levelCLocalizedProofItems } = counts;
   return {
     status:
-      appliedHighScoreItems.length === 0
+      appliedHighScoreItems === 0
         ? "no_data"
-        : appliedHighScoreItems.length < TAKEOFF_CALIBRATION_MIN_SAMPLE_SIZE
+        : appliedHighScoreItems < TAKEOFF_CALIBRATION_MIN_SAMPLE_SIZE
           ? "insufficient"
           : "sufficient",
     minimumSampleSize: TAKEOFF_CALIBRATION_MIN_SAMPLE_SIZE,
-    appliedScoredItems: appliedScoredItems.length,
-    appliedHighScoreItems: appliedHighScoreItems.length,
-    appliedHighScoreMateriallyCorrectedItems:
-      appliedHighScoreMateriallyCorrectedItems.length,
-    appliedHighScoreMaterialCorrectionRate: percentRateOrZero(
-      appliedHighScoreMateriallyCorrectedItems.length,
-      appliedHighScoreItems.length
-    ),
-    levelCIncludedItems: levelCIncludedItems.length,
-    levelCLocalizedProofItems: levelCLocalizedProofItems.length,
-    levelCLocalizedProofCoverage: percentRateOrZero(
-      levelCLocalizedProofItems.length,
-      levelCIncludedItems.length
-    ),
+    appliedScoredItems,
+    appliedHighScoreItems,
+    appliedHighScoreMateriallyCorrectedItems,
+    appliedHighScoreMaterialCorrectionRate: percentRateOrZero(appliedHighScoreMateriallyCorrectedItems, appliedHighScoreItems),
+    levelCIncludedItems,
+    levelCLocalizedProofItems,
+    levelCLocalizedProofCoverage: percentRateOrZero(levelCLocalizedProofItems, levelCIncludedItems),
   };
 }
 
@@ -1083,13 +1112,11 @@ function buildReliability(
 ): TakeoffMetricsReliability {
   let timedOutCount = 0;
   let budgetExceededCount = 0;
+  let totalRunMetrics = 0;
   for (const metric of runMetrics) {
-    if (metric.timed_out) {
-      timedOutCount += 1;
-    }
-    if (metric.budget_exceeded) {
-      budgetExceededCount += 1;
-    }
+    totalRunMetrics += metric.occurrences ?? 1;
+    timedOutCount += metric.timed_out_count ?? Number(metric.timed_out === true);
+    budgetExceededCount += metric.budget_exceeded_count ?? Number(metric.budget_exceeded === true);
   }
 
   let retriedJobs = 0;
@@ -1107,7 +1134,7 @@ function buildReliability(
   return {
     timedOutCount,
     budgetExceededCount,
-    totalRunMetrics: runMetrics.length,
+    totalRunMetrics,
     retriedJobs,
     retriedThenCompleted,
     retrySuccessRate: percentRateOrZero(retriedThenCompleted, retriedJobs),
@@ -1138,41 +1165,39 @@ function buildRecentJobs(
 }
 
 export function buildTakeoffMetricsStatsPayload(
-  input: BuildTakeoffMetricsStatsPayloadInput
+  input: BuildTakeoffMetricsStatsPayloadInput | BuildTakeoffMetricsStatsAggregateInput
 ): TakeoffMetricsPilotStatsPayload {
   const now = input.now ?? new Date();
-  const { period, jobs } = input;
+  const { period } = input;
   const days = PERIOD_TO_DAYS[period];
-
-  const scoped = scopeRowsToJobs(input);
-  const itemCountByJob = countItemsByJob(scoped.items);
-  const confidenceByJobId = readConfidenceByJobId(scoped.results);
+  const aggregates = "aggregates" in input ? input.aggregates : null;
+  const scoped = "jobs" in input ? scopeRowsToJobs(input) : null;
+  const jobs = "jobs" in input ? input.jobs : input.aggregates.jobs;
+  const jobById = scoped?.jobById ?? new Map(jobs.map((job) => [job.id, job]));
+  const runMetrics = aggregates?.runMetrics ?? scoped?.runMetrics ?? [];
+  const itemCountByJob = aggregates ? new Map(Object.entries(aggregates.itemCounts)) : countItemsByJob(scoped?.items ?? []);
+  const confidenceByJobId = readConfidenceByJobId(aggregates?.results ?? scoped?.results ?? []);
   const kpis = buildJobKpis(jobs, itemCountByJob, confidenceByJobId);
 
   const successfulJobIds = new Set(
-    jobs
-      .filter((job) => job.status === "completed" || job.status === "applied")
-      .map((job) => job.id)
+    jobs.filter((job) => job.status === "completed" || job.status === "applied").map((job) => job.id)
   );
-  const appliedJobIds = new Set(
-    jobs.filter((job) => job.status === "applied").map((job) => job.id)
-  );
-  const correctionAudits = readCorrectionAudits(scoped.auditLogs, appliedJobIds);
+  const appliedJobIds = new Set(jobs.filter((job) => job.status === "applied").map((job) => job.id));
+  const auditLogs = aggregates?.auditLogs ?? scoped?.auditLogs ?? [];
+  const correctionAudits = readCorrectionAudits(auditLogs, appliedJobIds);
   const corrections = buildCorrectionMetrics(jobs, successfulJobIds, correctionAudits);
-  const calibration = buildAppliedScoreCalibration({
-    items: scoped.items,
-    jobById: scoped.jobById,
+  const calibration = aggregates ? formatScoreCalibration(aggregates.calibration) : buildAppliedScoreCalibration({
+    items: scoped?.items ?? [],
+    jobById,
     successfulJobIds,
     appliedJobIds,
     materiallyCorrectedItemIds: correctionAudits.materiallyCorrectedItemIds,
   });
-
-  // TI-686 D10 (H19): the false positives declared at forcing per rule, over the applied jobs read.
-  const ruleForcing = buildRuleForcingStats({
+  const ruleForcing = aggregates ? formatRuleForcingStats(aggregates.forcedLines, aggregates.ruleCounts) : buildRuleForcingStats({
     jobs,
-    items: scoped.ruleForcingItems,
-    overrideAudits: scoped.auditLogs.filter((auditLog) => auditLog.action === "takeoff.apply.override"),
-    consumptions: scoped.overrideConsumptions,
+    items: scoped?.ruleForcingItems ?? [],
+    overrideAudits: auditLogs,
+    consumptions: scoped?.overrideConsumptions ?? [],
   });
 
   const pilot = buildPilotMetrics({
@@ -1198,10 +1223,10 @@ export function buildTakeoffMetricsStatsPayload(
     ruleForcing,
     pilot,
     trend: buildTrend(jobs, period, days, now),
-    costByLevel: buildCostByLevel(jobs, scoped.runMetrics, scoped.jobById, itemCountByJob),
-    tokenBreakdown: buildTokenBreakdown(scoped.runMetrics),
+    costByLevel: buildCostByLevel(jobs, runMetrics, jobById, itemCountByJob),
+    tokenBreakdown: buildTokenBreakdown(runMetrics),
     topErrors: buildTopErrors(jobs),
-    reliability: buildReliability(jobs, scoped.runMetrics),
+    reliability: buildReliability(jobs, runMetrics),
     recentJobs: buildRecentJobs(jobs, confidenceByJobId),
   };
 }
