@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import nextEnv from "@next/env";
@@ -17,10 +17,11 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // Read before loadEnvConfig: a shared-base write is acknowledged per run, never by a .env file.
 const sharedWriteAcknowledgement = process.env[SHARED_WRITE_ACKNOWLEDGEMENT];
 const requestedMode = process.argv[2] ?? "smoke";
+const nativeShards = requestedMode === "smoke-sharded";
 const full = requestedMode === "full" || requestedMode === "full-list";
 const development = requestedMode === "development" || requestedMode === "development-list";
 const polish = requestedMode === "polish" || requestedMode === "polish-list";
-const mode = full ? requestedMode.replace("full", "critical") : development ? requestedMode.replace("development", "critical") : polish ? requestedMode.replace("polish", "critical") : requestedMode;
+const mode = nativeShards ? "smoke" : full ? requestedMode.replace("full", "critical") : development ? requestedMode.replace("development", "critical") : polish ? requestedMode.replace("polish", "critical") : requestedMode;
 if (polish) process.env.E2E_ARMY_CRITICAL_SELECTION = "polish";
 if (full) process.env.E2E_ARMY_CRITICAL_SELECTION = "full";
 if (development) {
@@ -28,7 +29,7 @@ if (development) {
   process.env.E2E_ARMY_SERVER_MODE = "development";
 }
 if (!["smoke", "agent", "list", "critical", "critical-list", "coverage", "coverage-list", "performance", "performance-list", "performance-grid", "performance-navigation", "performance-navigation-live", "performance-affaire"].includes(mode)) {
-  throw new Error("Usage: node scripts/run-tester-army.mjs [smoke|agent|list|critical|critical-list|full|full-list|development|development-list|polish|polish-list|coverage|coverage-list|performance|performance-list|performance-grid|performance-navigation|performance-navigation-live|performance-affaire] [runner flags]");
+  throw new Error("Usage: node scripts/run-tester-army.mjs [smoke|smoke-sharded|agent|list|critical|critical-list|full|full-list|development|development-list|polish|polish-list|coverage|coverage-list|performance|performance-list|performance-grid|performance-navigation|performance-navigation-live|performance-affaire] [runner flags]");
 }
 const critical = mode.startsWith("critical");
 const coverage = mode.startsWith("coverage");
@@ -72,6 +73,7 @@ if (critical && !discoveryOnly) {
   if (problems.length) throw new Error(problems.join(" "));
 }
 const hasTarget = extraArgs.some((arg) => arg === "--target" || arg.startsWith("--target="));
+if (nativeShards && hasTarget) throw new Error("Sharded smoke exercises both Chromium targets.");
 const args = [
   path.join(root, "node_modules", "e2e", "dist", "cli", "bin.js"),
   discoveryOnly ? "list" : "run",
@@ -248,6 +250,9 @@ let reportBeforeSha256;
 const appLog = path.join(output, "logs", "app.log");
 try {
   manifest.toolchain = assertInstalledDependencies(root);
+  if (nativeShards && (await readdir(root)).some((name) => /^\.env(?:$|\.(?!example$))/u.test(name))) {
+    throw new Error("Run sharded smoke from a checkout without active .env files.");
+  }
   if (coverage) {
     const profile = await loadCoverageProfile(root, { discoveryOnly });
     Object.assign(process.env, profile.env);
@@ -330,7 +335,7 @@ try {
       await cp(path.join(root, file), target);
     }
   }
-  if ((performance || coverage || process.env.E2E_ARMY_SERVER_MODE === "production") && !live && !discoveryOnly) {
+  if (!nativeShards && (performance || coverage || process.env.E2E_ARMY_SERVER_MODE === "production") && !live && !discoveryOnly) {
     const buildDirectory = path.join(root, ".build", "tester-army", "next");
     const buildIdPath = path.join(buildDirectory, "BUILD_ID");
     manifest.productionBuild = {
@@ -348,6 +353,13 @@ try {
     await assertSetupPath(root, reportPath, { allowMissing: true });
     const before = await readFile(reportPath).catch((error) => { if (error.code === "ENOENT") return null; throw error; });
     reportBeforeSha256 = before ? digest(before) : null;
+    if (nativeShards) {
+      // The public report and results must belong to this invocation even
+      // when the merge cannot publish anything. Earlier snapshots are in runs/.
+      await assertSetupPath(root, sdkEvidence, { allowMissing: true });
+      await rm(reportPath, { force: true });
+      await rm(sdkEvidence, { recursive: true, force: true });
+    }
     // e2e < 0.20 emptied <output>/artifacts for each run; it is now ours to
     // clear. The previous run's copy is kept under runs/<stamp>/.
     await assertSetupPath(root, businessEvidence, { allowMissing: true });
@@ -366,8 +378,9 @@ try {
     runnerOutput[stream].push(retained);
     runnerOutput.bytes += retained.length;
   };
-  childExitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, {
+  let interrupted = false;
+  const run = (command) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, command, {
       cwd: root,
       shell: false,
       windowsHide: true,
@@ -383,6 +396,11 @@ try {
         ...(coverage || critical ? { E2E_ARMY_ARTIFACT_ROOT: sdkEvidence } : {}),
         ...(coverage ? { E2E_COVERAGE_NETWORK_LOG: coverageNetworkLog } : {}),
         ...(performance ? { E2E_ARMY_SERVER_MODE: live ? "live" : "production", E2E_ARMY_BASE_URL: normalizedOrigin.origin } : {}),
+        ...(nativeShards ? {
+          NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: "army-anonymous-smoke-no-auth",
+          E2E_ARMY_SERVER_MODE: "development",
+        } : {}),
       },
     });
     child.stdout?.on("data", (chunk) => {
@@ -394,8 +412,9 @@ try {
       captureOutput("stderr", chunk);
       process.stderr.write(chunk);
     });
-    const interrupt = () => child.kill("SIGINT");
-    const terminate = () => child.kill("SIGTERM");
+    const forwardSignal = (signal) => { interrupted = true; child.kill(signal); };
+    const interrupt = () => forwardSignal("SIGINT");
+    const terminate = () => forwardSignal("SIGTERM");
     process.on("SIGINT", interrupt);
     process.on("SIGTERM", terminate);
     const removeHandlers = () => {
@@ -408,6 +427,35 @@ try {
       resolve(code ?? (signal ? 130 : 3));
     });
   });
+  if (nativeShards) {
+    // Both directories are unique to this invocation, including on CI reruns.
+    await assertSetupPath(root, output);
+    const staging = await mkdtemp(path.join(output, "native-shards-"));
+    const shardDirectories = [path.join(staging, "first"), path.join(staging, "second")];
+    const merged = path.join(staging, "merged");
+    manifest.nativeMerge = { staging: relative(staging), inputs: [] };
+    for (const [index, directory] of shardDirectories.entries()) {
+      const shard = `${index + 1}/${shardDirectories.length}`;
+      const exitCode = await run([...args, "--retries", "0", "--shard", shard, "--output", relative(directory)]);
+      manifest.nativeMerge.inputs.push({ shard, exitCode });
+      if (interrupted) break;
+    }
+    const mergeCode = interrupted ? null : await run([args[0], "merge-reports", ...shardDirectories.map(relative), "--output", relative(merged)]);
+    manifest.nativeMerge.exitCode = mergeCode;
+    childExitCode = interrupted ? 130 : mergeCode || manifest.nativeMerge.inputs.find((input) => input.exitCode !== 0)?.exitCode || 0;
+    await assertSetupPath(root, sdkEvidence, { allowMissing: true });
+    if (await stat(path.join(merged, "report.json")).then(() => true, (error) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    })) {
+      await rename(path.join(merged, "results"), sdkEvidence).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      await rename(path.join(merged, "report.json"), reportPath);
+    }
+  } else {
+    childExitCode = await run(args);
+  }
 
   setupAppLog = await readSetupLogDelta(root, appLog, appLogBefore);
   if (criticalNetworkLog && !discoveryOnly) {
@@ -453,6 +501,14 @@ try {
     }
     const results = report.run.results ?? [];
     const successful = results.filter((result) => result.status === "passed");
+    if (nativeShards && childExitCode === 0) {
+      const selected = results.filter((result) => result.selected);
+      const targets = new Set(successful.map((result) => result.targetId));
+      if (!report.run.merge || report.run.summary.selected !== selected.length || selected.some((result) => result.status !== "passed") ||
+          !targets.has("chromium-desktop") || !targets.has("chromium-mobile")) {
+        throw new Error("Sharded smoke requires every selected result to pass across both Chromium targets.");
+      }
+    }
     if (coverage && childExitCode === 0 && (
       results.length < 2 || results.some((result) => result.status !== "passed") ||
       ["discovered", "selected", "executed", "passed"].some((key) => report.run.summary[key] !== results.length) ||
@@ -531,7 +587,9 @@ try {
       manifest.source.workingDiffAfterSha256 !== manifest.source.workingDiffSha256 ||
       JSON.stringify(manifest.source.pilotInputsAfter) !== JSON.stringify(manifest.source.pilotInputs) ||
       JSON.stringify(manifest.source.untrackedRuntimeInputsAfter) !== JSON.stringify(manifest.source.untrackedRuntimeInputs);
-    if (coverage && manifest.source.changedDuringRun) throw new Error("Coverage sources changed during the run.");
+    if ((coverage || nativeShards) && manifest.source.changedDuringRun) {
+      throw new Error(`${coverage ? "Coverage" : "Sharded smoke"} sources changed during the run.`);
+    }
     if (manifest.productionBuild) {
       const after = await fingerprint(manifest.productionBuild.inputs.map((file) => path.join(root, file.path)));
       manifest.productionBuild.changedDuringRun = JSON.stringify(after) !== JSON.stringify(manifest.productionBuild.inputs);
@@ -584,6 +642,12 @@ if (!discoveryOnly && manifest.report) {
     if (coverage) {
       await cp(coverageInputs, path.join(archive, path.basename(coverageInputs)), { recursive: true });
       await cp(coverageNetworkLog, path.join(archive, "server-network.jsonl"));
+    }
+    if (nativeShards && childExitCode === 0) {
+      const staging = path.join(root, manifest.nativeMerge.staging);
+      await assertSetupPath(root, staging);
+      await rm(staging, { recursive: true, force: true });
+      delete manifest.nativeMerge.staging;
     }
     const archivedManifest = JSON.parse(JSON.stringify(manifest));
     const archivedPath = (file) => relative(path.join(archive, path.relative(output, path.join(root, file))));

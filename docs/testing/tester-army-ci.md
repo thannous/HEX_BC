@@ -17,11 +17,20 @@ Pour une transition asynchrone, attendre l'état positif qui prouve son
 achèvement avant de vérifier ce qui doit disparaître.
 [Notes de la version 0.26.0](https://github.com/e2e-inc/e2e/releases/tag/e2e@0.26.0).
 
-`e2e merge-reports` fusionne les sorties de partitions générées avec le
-`--shard` du CLI e2e. L'agrégateur MergeOne vérifie ses propres plans, manifestes,
-empreintes et intermittences. Réserver la fusion native aux essais anonymes
-avec toutes les sorties du même run, car elle peut reconstruire des traces
-même lorsque l'exécution source utilisait `trace: off`.
+Le smoke exécute deux partitions natives dans le même job et publie le rapport
+fusionné sous `.e2e/army/report.json`. En cas d'échec, l'artefact conserve aussi
+les dossiers d'origine des partitions. Le même job ouvre une session MCP sur
+la connexion réelle de MergeOne, vérifie un locator par `run_code`, le retrouve
+dans `test_lines` et ferme la session. Ces contrôles utilisent Chromium local,+des données anonymes et aucun appel au modèle.
+
+```sh
+E2E_ARMY_BASE_URL=http://localhost:3194 node scripts/run-tester-army.mjs smoke-sharded
+E2E_ARMY_BASE_URL=http://localhost:3194 node scripts/tester-army/anonymous-mcp-smoke.mjs
+```
+
+Les suites authentifiées gardent l'agrégateur MergeOne qui vérifie leurs plans,
+manifestes, empreintes et intermittences. La fusion native peut reconstruire
+des traces même quand ses entrées utilisaient `trace: off`.
 [Référence de `merge-reports`](https://e2e.com/docs/reference/cli#e2e-merge-reports).
 
 ## Workflows
