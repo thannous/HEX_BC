@@ -15,7 +15,7 @@ async function fixture(ui: ArmyUi) {
   assertOwnedLocalBackend();
   await ui.app.open("/dashboard/affaires");
   const response = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(
-    ui.browser, "POST", "/api/estimates", { project: { name: "ARMY-" + ui.army.runPrefix.slice(-4) }, version: { title: "Revue compacte" } },
+    ui.browser, "POST", "/api/estimates", { project: { name: "ARMY-" + ui.army.runPrefix.slice(-4) }, version: { expected_calc_engine_version: 3, title: "Revue compacte" } },
   );
   expect(response.status).toBe(201);
   expect(response.body.ok).toBe(true);

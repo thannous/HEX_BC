@@ -294,7 +294,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
     const dialog = ui.screen.getByRole("dialog", "Envoyer au tableau de chiffrage", { exact: true });
-    await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
   let dialog = await openSend();
@@ -345,7 +345,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   // A confirmation refused by the send itself, past every check of the server (its fingerprint matches), writes nothing
   // at all either: not the version nor its lines, nor the defaults. The refusal is forced at the send's last write, its
   // receipt, once.
-  await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   const refusal = `army_send_refusal_${jobId.replaceAll("-", "")}`;
   await querySql(`create sequence public.${refusal}_seq;
     create function public.${refusal}() returns trigger language plpgsql set search_path = '' as $$
@@ -368,15 +368,14 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   expect(await state()).toEqual(["0", "0", "0"]);
   expect(await defaults()).toEqual(defaultsBefore);
 
-  // Confirmed on the new preview: V1 of the tenant's engine, its section, the two lines without price, the job sent.
-  await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  // Confirmed on the new preview: the first draft uses engine 3, with its section and two unpriced lines.
+  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);
   const [created] = await querySql(`select jsonb_build_object('version', v.id, 'number', v.version_number, 'status', v.status,
-      'engine', v.calc_engine_version, 'policy', coalesce((select p.new_estimate_calc_engine from public.tenant_calc_policies p
-        where p.tenant_id = v.tenant_id), 3),
-      -- Each line's takeoff line, as the receipt links them (an engine 2 line carries no takeoff_item_id of its own).
+      'engine', v.calc_engine_version,
+      -- Each line's takeoff source, as linked in the receipt.
       'lines', (select jsonb_agg(jsonb_build_array(i.title, i.quantity::float8, i.unit_price_ht_cents, i.source_job_id,
         (select link ->> 'takeoff_item_id' from public.takeoff_send_receipts r cross join jsonb_array_elements(r.result -> 'item_links') link
           where r.job_id = i.source_job_id and link ->> 'estimate_item_id' = i.id::text)) order by i.title)
@@ -386,13 +385,13 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
       'receipt', (select jsonb_build_object('request_id', r.request_id, 'fingerprint', r.preview_fingerprint, 'version', r.target_version_id,
         'parts', jsonb_array_length(r.write_plan -> 'parts')) from public.takeoff_send_receipts r where r.job_id = '${jobId}'))
     from public.estimate_versions v where v.project_id = '${projectId}';`);
-  const sent = JSON.parse(created) as { version: string; number: number; status: string; engine: number; policy: number;
+  const sent = JSON.parse(created) as { version: string; number: number; status: string; engine: number;
     lines: Array<[string, number, number, string, string]>; section: string; job: [string, string];
     receipt: { request_id: string; fingerprint: string; version: string; parts: number } };
   const pipe = completed.items.find((item) => item.designation === "ARMY envoi tube")!;
   expect(sent).toMatchObject({ number: 1, status: "draft", section: "Métré — Plans fictifs", job: [sent.version, "applied"],
     receipt: { version: sent.version, parts: 2 } });
-  expect(sent.engine).toEqual(sent.policy);
+  expect(sent.engine).toBe(3);
   expect(sent.lines).toEqual([["ARMY envoi tube", 13, 0, jobId, pipe.id], ["ARMY envoi vanne", 3, 0, jobId, valve.id]]);
 
   // A timeout after the commit, then « Réessayer »: the same request returns the receipt; nothing is created again.

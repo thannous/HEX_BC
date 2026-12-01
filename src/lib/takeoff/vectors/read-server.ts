@@ -52,8 +52,9 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
   // Lot 2 M2: a takeoff sent from its affaire keeps serving the plans it attested to the readers it had (a director
   // reads no plan object directly); a takeoff launched on a version never did.
   if (job.estimate_version_id !== null) {
-    const { data: sent, error: sentError } = await supabase.from("takeoff_send_receipts").select("id")
-      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("command_kind", "send").maybeSingle();
+    const { data: sent, error: sentError } = await supabase.rpc("has_takeoff_send_attestation", {
+      p_tenant_id: tenantId, p_job_id: jobId,
+    });
     if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
     if (!sent) {
       // An affaire's item send also attaches the job to its first draft. Only
@@ -169,8 +170,9 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
   let attestedPlans = Boolean(job.plan_set_id) && job.estimate_version_id === null;
   if (job.plan_set_id && job.estimate_version_id !== null) {
-    const { data: sent, error: sentError } = await context.supabase.from("takeoff_send_receipts").select("id")
-      .eq("tenant_id", context.tenantId).eq("job_id", jobId).eq("command_kind", "send").maybeSingle();
+    const { data: sent, error: sentError } = await context.supabase.rpc("has_takeoff_send_attestation", {
+      p_tenant_id: context.tenantId, p_job_id: jobId,
+    });
     if (sentError) readError(jobId, "Impossible de lire l’envoi du métré.", sentError);
     attestedPlans = Boolean(sent);
   }

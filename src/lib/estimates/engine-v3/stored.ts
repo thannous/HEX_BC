@@ -7,7 +7,7 @@
  * aux lignes, TVA par taux = ⌈base × taux⌋ sauf autoliquidation, lignes non chiffrées à 0,
  * coefficient réalisé = ⌈HT / déboursé⌋ à 6 décimales (§4.11).
  * L'autoliquidation se lit sur le rôle d'entreprise figé de la version (`contractor_role` =
- * `subcontractor`, convention v2), jamais sur des montants de TVA nuls. Les colonnes `snapshot_gross_*` et le contexte v3
+ * `subcontractor`), jamais sur des montants de TVA nuls. Les colonnes `snapshot_gross_*` et le contexte v3
  * arrivent avec M4 (2.5) ; ce lecteur en fixe dès 2.4 le contrat.
  */
 import { divideHalfUp, formatScaled, pow10, ZERO } from "@/lib/estimates/engine-v3/decimal";

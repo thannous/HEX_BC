@@ -45,7 +45,7 @@ export async function persistEstimateSettingsWithLockRecovery<T>(input: {
 }
 
 /**
- * Saves the editor's settings: v3 by the pure module's payload, v1/v2 by the historical one; the saved version and
+ * Saves the editor's settings: v3 by the pure module's payload, v1 by the historical one; the saved version and
  * settings become the document's confirmed state, and the undo history is cleared (every line was repriced).
  */
 export async function saveEstimateEditorSettings({

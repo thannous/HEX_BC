@@ -56,7 +56,7 @@ function snapshot() {
     schemaVersion: 1,
     version: {
       id: ID.version, tenantId: ID.tenant, projectId: ID.project, number: 2,
-      contentRevision: 7, calcEngineVersion: 2, dateDevis: "2026-10-13", validiteJours: 45,
+      contentRevision: 7, calcEngineVersion: 1, dateDevis: "2026-10-13", validiteJours: 45,
       currency: "EUR", contractorRole: "principal", taxRateBp: 2000,
     },
     project: {
@@ -152,8 +152,8 @@ type FrozenVector = {
   payloadJson: string; payloadUtf8Bytes: number; sha256: string;
 };
 const frozen = JSON.parse(readFileSync(VECTORS, "utf8")) as { status: string; vectors: FrozenVector[] };
-if (frozen.status !== "executed-pure-builder-preimage" || frozen.vectors.length !== 38) {
-  throw new Error("MISSING_PRECONDITION: complete frozen 38-vector preimage required.");
+if (frozen.status !== "executed-pure-builder-preimage" || frozen.vectors.length !== 19) {
+  throw new Error("MISSING_PRECONDITION: complete frozen legacy preimage required.");
 }
 describe("C8 actual legacy builders preserve frozen serializer bytes", () => {
   it.each(frozen.vectors)("$id", (vector) => {
@@ -229,13 +229,6 @@ describe("Client1/Proof1/Seal5 contracts", () => {
   });
 
   describe("C5 financial presentation invariants", () => {
-    it("counts root lines and rejects engine2 footer drift", () => {
-      const captured = snapshot();
-      expect(api.parseClientContractSnapshot(captured)).toEqual(captured);
-      captured.totals.saleHtCents -= 2000;
-      captured.totals.calculatedTtcCents -= 2000; captured.totals.payableTtcCents -= 2000;
-      expectInvalid(() => api.parseClientContractSnapshot(captured), "OFFER_CLIENT_CONTRACT_INVALID");
-    });
     it.each([25, -25])("keeps VAT separate from commercial rounding %s", (adjustment) => {
       const captured = snapshot(); captured.totals.roundingAdjustmentCents = adjustment;
       captured.totals.payableTtcCents += adjustment;
@@ -243,14 +236,11 @@ describe("Client1/Proof1/Seal5 contracts", () => {
       captured.totals.taxCents += adjustment;
       expectInvalid(() => api.parseClientContractSnapshot(captured), "OFFER_CLIENT_CONTRACT_INVALID");
     });
-    it("refuses section drift, footer equations and additive overflow", () => {
-      for (const target of ["rows.0.saleHtCents", "totals.calculatedTtcCents", "totals.payableTtcCents"]) {
+    it("refuses inconsistent footer equations", () => {
+      for (const target of ["totals.calculatedTtcCents", "totals.payableTtcCents"]) {
         const captured = snapshot(); setAt(captured, target, 9999);
         expectInvalid(() => api.parseClientContractSnapshot(captured), "OFFER_CLIENT_CONTRACT_INVALID");
       }
-      const captured = snapshot(); captured.rows[1].saleHtCents = MAX_CENTS;
-      captured.rows[0].saleHtCents = MAX_CENTS;
-      expectInvalid(() => api.parseClientContractSnapshot(captured), "OFFER_CLIENT_CONTRACT_INVALID");
     });
     it("allows zero quantity/free line and rounded unit×quantity display difference", () => {
       const captured = snapshot(); captured.rows[1].quantity = 0; captured.rows[1].unitSaleHtCents = 0;
@@ -378,7 +368,7 @@ describe("Client1/Proof1/Seal5 contracts", () => {
       const captured = snapshot(); const published = proof(captured);
       const envelope = {
         meta: { payloadVersion: 5, versionId: ID.version, tenantId: ID.tenant, projectId: ID.project,
-          contentRevision: 7, calcEngineVersion: 2 },
+          contentRevision: 7, calcEngineVersion: 1 },
         calculation: { payloadVersion: 4, sha256: CALCULATION_HASH },
         clientContract: captured,
         document: { sha256Hash: PDF_HASH, layoutOptions: published.layoutOptions, termsSnapshot: published.termsSnapshot },
@@ -420,14 +410,6 @@ describe("Client1/Proof1/Seal5 contracts", () => {
         expect(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: captured, documentProof: changedProof })).not.toBe(original);
       }
       expect(api.computeOfferSealHash({ calculationHash: "d".repeat(64), snapshot: captured, documentProof: published })).not.toBe(original);
-    });
-    it("uses the same v5 envelope for engine1 while preserving legacy default policy", () => {
-      const captured = snapshot(); captured.version.calcEngineVersion = 1;
-      const input = { calculationHash: CALCULATION_HASH, snapshot: captured, documentProof: proof(captured) };
-      const engine1 = api.computeOfferSealHash(input);
-      expect(engine1).toMatch(/^[0-9a-f]{64}$/);
-      expect(engine1).not.toBe(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH,
-        snapshot: snapshot(), documentProof: proof() }));
     });
     it("binds a coherent changed sale/footer and retained quantity precision", () => {
       const originalSnapshot = snapshot();

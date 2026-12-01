@@ -19,7 +19,7 @@ export const ESTIMATE_COLUMN_GROUPS: readonly (readonly EstimateColumnId[])[] = 
 
 export const DEFAULT_ESTIMATE_COLUMN_ORDER = ESTIMATE_COLUMN_GROUPS.flat();
 
-/** TI-534 : colonnes propres au moteur 3, absentes de la grille d'une v1/v2. */
+/** TI-534 : colonnes propres au moteur 3, absentes de la grille d'une v1. */
 export const ESTIMATE_V3_ONLY_COLUMN_IDS: ReadonlySet<EstimateColumnId> = new Set<EstimateColumnId>(["fo_provision"]);
 const NO_HIDDEN_COLUMNS: ReadonlySet<EstimateColumnId> = new Set<EstimateColumnId>();
 

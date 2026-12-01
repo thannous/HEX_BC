@@ -34,11 +34,9 @@ import { conflict, internalError } from "@/lib/http/api-response";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ENGINE_1_VERSION,
-  SENT_ENGINE_2_LINE,
-  SENT_ENGINE_2_VERSION,
+  RETIRED_ESTIMATE_VERSION,
   SENT_ESTIMATE_IDS,
   SENT_ESTIMATE_PROJECT,
-  SENT_ESTIMATE_STORED,
   TODAY_LABOR_ROLE,
 } from "@/test/fixtures/sent-estimate";
 
@@ -99,29 +97,16 @@ describe("getEstimateVersionDetails export calculation context", () => {
     return { details, read };
   };
 
-  it("gives a draft engine-2 version today's rates, tiers and labour flag to calculate with", async () => {
-    const { details } = await readDetails(SENT_ENGINE_2_VERSION, SENT_ENGINE_2_LINE, "draft");
+  it("gives a draft engine-1 version today's rates, tiers and labour flag to calculate with", async () => {
+    const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "draft");
     expect(details.labor_roles).toEqual([TODAY_LABOR_ROLE]);
     expect(details.margin_tiers).toEqual([TODAY_MARGIN_TIER]);
     expect(details.is_labor_split_enabled).toBe(true);
   });
 
-  it("gives a sent engine-2 version its stored amounts and no live tariff to recalculate them", async () => {
-    const { details, read } = await readDetails(SENT_ENGINE_2_VERSION, SENT_ENGINE_2_LINE, "sent");
-    expect(details.version).toMatchObject({
-      total_ht_cents: SENT_ESTIMATE_STORED.htCents,
-      total_tax_cents: SENT_ESTIMATE_STORED.taxCents,
-      total_ttc_cents: SENT_ESTIMATE_STORED.ttcCents,
-    });
-    expect(details.items[0]).toMatchObject({
-      snapshot_pu_ht_cents: SENT_ESTIMATE_STORED.unitPriceCents,
-      line_total_ht_cents: SENT_ESTIMATE_STORED.htCents,
-    });
-    expect(details.labor_roles).toEqual([]);
-    expect(details.margin_tiers).toEqual([]);
-    expect(details.is_labor_split_enabled).toBeNull();
-    expect(read).not.toContain("labor_roles");
-    expect(read).not.toContain("margin_tiers");
+  it("does not read the lines or costing context of a retired estimate", async () => {
+    await expect(readDetails(RETIRED_ESTIMATE_VERSION, SENT_ENGINE_1_LINE, "sent")).rejects.toMatchObject({ status: 404 });
+    expect(readAllEstimateItems).not.toHaveBeenCalled();
     expect(isFeatureEnabled).not.toHaveBeenCalled();
   });
 
@@ -160,7 +145,7 @@ describe("getEstimateVersionDetails export calculation context", () => {
       return items.map((item) => ({ ...item, source_metadata: { version_zero: { line_id: "l1" } } })) as never;
     });
 
-    const { details } = await readDetails(SENT_ENGINE_2_VERSION, SENT_ENGINE_2_LINE, "draft");
+    const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "draft");
     expect(peak).toBe(3);
     expect(details.items[0].source_metadata).toMatchObject({
       ai_structure: { draft_id: "d1" },
@@ -176,7 +161,7 @@ describe("getEstimateVersionDetails when a write crosses the pages of its items"
   const incoherent = internalError("Impossible de vérifier la lecture complète des lignes.");
   let versionFilters: [table: string, column: string, value: unknown][] = [];
   const readCrossed = async () => {
-    const { supabase, filters } = createSupabase(SENT_ENGINE_2_VERSION, "draft");
+    const { supabase, filters } = createSupabase(SENT_ENGINE_1_VERSION, "draft");
     versionFilters = filters;
     vi.mocked(isFeatureEnabled).mockResolvedValue(true);
     vi.mocked(readAllEstimateItems).mockRejectedValue(incoherent);
@@ -201,6 +186,6 @@ describe("getEstimateVersionDetails when a write crosses the pages of its items"
     expectVersionAskedFor();
     // One check, of the version this read took before its items.
     expect(vi.mocked(assertEstimateVersionUnchanged).mock.calls.map(([input]) => [input.version.id, input.version.updated_at]))
-      .toEqual([[SENT_ENGINE_2_VERSION.id, SENT_ENGINE_2_VERSION.updated_at]]);
+      .toEqual([[SENT_ENGINE_1_VERSION.id, SENT_ENGINE_1_VERSION.updated_at]]);
   });
 });

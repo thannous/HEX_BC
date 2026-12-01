@@ -56,14 +56,14 @@ values ('28000000-0000-4000-8000-000000000101', current_setting('test.tenant_id'
   1, 3, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1, 1.3, 1.2, 0, 0, 0, 0, 0, 0);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth, currency)
 values ('28000000-0000-4000-8000-000000000102', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010',
-  2, 2, 3, 'EUR');
+  2, 1, 3, 'EUR');
 select set_config('miaouffrage.estimate_v3_writer', '28000000-0000-4000-8000-000000000101', true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title) values
   ('28000000-0000-4000-8000-000000000111', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000101',
    'section', 1, 'EP28 lot généré');
 select set_config('miaouffrage.estimate_v3_writer', '', true);
 
--- TPL1, a template saved from a v1/v2 estimate (line hours): A 10 ml × 5 h (0,5 h/u exact),
+-- TPL1, a template saved from an engine 1 estimate (line hours): A 10 ml × 5 h (0,5 h/u exact),
 -- B 3000 u × 1 h (0,0003 h/u, which gives back 0,900 h: listed), C 2 m2 without hours.
 -- TPL2: D, no quantity but 2 h (refused, named).
 insert into public.estimate_templates (id, tenant_id, created_by, name) values

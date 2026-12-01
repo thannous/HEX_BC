@@ -48,7 +48,7 @@ export function resolveTakeoffSendDestinations(versions: readonly TakeoffSendVer
 } {
   if (versions.length === 0) {
     const destination: TakeoffSendDestination = { kind: "first_draft" };
-    return { options: [{ destination, label: "Créer le premier brouillon (V1)", blocked: null }], preferred: destination };
+    return { options: [{ destination, label: "Créer un brouillon", blocked: null }], preferred: destination };
   }
   const byNumber = [...versions].sort((left, right) => right.version_number - left.version_number
     || left.id.localeCompare(right.id));
@@ -168,9 +168,9 @@ const thousandths = (value: number) => Math.round(value * 1000);
 
 /**
  * Which lines of this takeoff add to an earlier takeoff line of the section instead of a new line: plan A sent 3
- * washbasins, plan B adds its 2 to that line (5). On both engines (engine 2 sums the takeoffs a line keeps, as its DPGF
+ * washbasins, plan B adds its 2 to that line (5). On both engines (the historical writer sums the takeoffs a line keeps, as its DPGF
  * lines do), onto a line fed by takeoffs alone that names them and whose quantity is still their sum (a quantity typed by
- * hand is never changed by a send), of the same title and unit (an engine 2 line keeps its unit in its description),
+ * hand is never changed by a send), of the same title and unit (a historical line keeps its unit in its description),
  * with neither a length rounded nor an hypothesis on either side, and only when the title and unit name one line of the
  * section (two homonyms stay two lines). `sourceQuantities` holds the quantity of each takeoff line the section's lines
  * name. The send command checks each of these facts again under the draft's lock, and its dry run shows what it does.
@@ -184,7 +184,7 @@ export function proposeTakeoffSendAccumulations(input: {
 }): Map<string, TakeoffSendSectionLine> {
   const targets = new Map<string, TakeoffSendSectionLine>();
   const byKey = new Map<string, TakeoffSendSectionLine[]>();
-  // The unit as the send's outcome reads it: the unit code on engine 3; on engine 2 (no unit code) the description as the
+  // The unit as the send's outcome reads it: the unit code on engine 3; for historical lines the description as the
   // writer stored it, which is the takeoff line's unit as written.
   for (const line of input.sectionLines) {
     const unit = line.unit_code !== null ? `code:${line.unit_code}` : line.description?.trim() ? `text:${line.description.trim()}` : null;

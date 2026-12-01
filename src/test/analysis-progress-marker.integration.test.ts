@@ -81,7 +81,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('${ids.other}', '${ids.tenant}', '${colleague.userId}', 'Affaire fictive de la collègue'),
   ('${ids.requestsOnly}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive au seul métré');
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version) values
-  ('${ids.ownVersion}', '${ids.tenant}', '${ids.own}', 1, 2), ('${ids.otherVersion}', '${ids.tenant}', '${ids.other}', 1, 2);
+  ('${ids.ownVersion}', '${ids.tenant}', '${ids.own}', 1, 1), ('${ids.otherVersion}', '${ids.tenant}', '${ids.other}', 1, 1);
 set local session_replication_role = replica;
 insert into public.affaire_intake_uploads (id, tenant_id, project_id, created_by, status) values
   ('${ids.ownUpload}', '${ids.tenant}', '${ids.own}', '${engineer.userId}', 'ready'),

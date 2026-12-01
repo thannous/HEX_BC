@@ -301,7 +301,7 @@ generatedTest("GR01 resumes the saved ouvrage after closing and reload, reviews 
   await app.open(`/dashboard/estimates/${s.versionId}/edit`);
   const before = await readEstimate(browser, s.versionId);
   expect(before.items.filter((item) => item.item_type === "line")).toHaveLength(0);
-  expect(before.version.calc_engine_version).toBe(2);
+  expect(before.version.calc_engine_version).toBe(1);
   expect(before.version.max_section_depth).toBe(1);
   await evidence(s, "before-resume", { before, seed: generated.fixture.before.main });
   await openDialog({ app, browser, screen }, s);

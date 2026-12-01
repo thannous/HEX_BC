@@ -90,7 +90,7 @@ describe("useEstimateEditorCalculation", () => {
           settings,
           savedSettings,
           version: null,
-          calcEngineVersion: 2,
+          calcEngineVersion: 1,
           isReadOnly: false,
           isLaborSplitEnabled: false,
           laborRateById: rates,
@@ -130,15 +130,15 @@ describe("useEstimateEditorCalculation", () => {
       globalCoefficient: savedSettings.global_coefficient ?? 1,
       discountMode: "simple" as const,
       discountStepsBp: [],
-      calcEngineVersion: 2 as const,
+      calcEngineVersion: 1 as const,
       laborRateById: rates,
       isLaborSplitEnabled: false,
     };
-    const cached = getCachedEditorSectionTotals({ ...sectionCalcParams, htOnly: true });
+    const cached = getCachedEditorSectionTotals(sectionCalcParams);
     expect(cached).not.toBeNull();
     expect(cached).toEqual(computeAllSectionTotals(sectionCalcParams));
 
-    // Cache must miss when a calculation parameter or preserveStoredSnapshot differs
+    // Cache must miss when a calculation parameter or useStoredLineAmounts differs
     expect(
       getCachedEditorSectionTotals({ ...sectionCalcParams, marginMultiplier: 1.5 })
     ).toBeNull();
@@ -146,56 +146,7 @@ describe("useEstimateEditorCalculation", () => {
       getCachedEditorSectionTotals({ ...sectionCalcParams, discountCents: 999 })
     ).toBeNull();
     expect(
-      getCachedEditorSectionTotals({ ...sectionCalcParams, preserveStoredSnapshot: true })
+      getCachedEditorSectionTotals({ ...sectionCalcParams, useStoredLineAmounts: true })
     ).toBeNull();
-  });
-
-  it("reuses cached section totals for subcontractor htOnly lookups while respecting full TTC tax parity", () => {
-    const items: EditorEstimateItem[] = [
-      makeItem({ id: "sec-1", item_type: "section", parent_id: null, position: 0 }),
-      makeItem({ id: "line-1", item_type: "line", parent_id: "sec-1", position: 1 }),
-    ];
-    const rates = new Map<string, number>([["role-1", 4000]]);
-    const subSettings = makeSettings({ contractor_role: "subcontractor", discount_cents: 0, discount_amount_cents: 0 });
-
-    const { result } = renderHook(() =>
-      useEstimateEditorCalculation({
-        items,
-        settings: subSettings,
-        savedSettings: subSettings,
-        version: null,
-        calcEngineVersion: 2,
-        isReadOnly: false,
-        isLaborSplitEnabled: false,
-        laborRateById: rates,
-        laborRateAtelierById: rates,
-        laborRateChantierById: rates,
-      })
-    );
-
-    const baseParams = {
-      items: result.current.editorDisplayItems,
-      marginMultiplier: subSettings.margin_multiplier,
-      taxRateBp: subSettings.tax_rate_bp,
-      discountCents: 0,
-      marginMode: "fixed" as const,
-      marginTiers: [],
-      globalCoefficient: subSettings.global_coefficient ?? 1,
-      discountMode: "simple" as const,
-      discountStepsBp: [],
-      calcEngineVersion: 2 as const,
-      laborRateById: rates,
-      isLaborSplitEnabled: false,
-    };
-
-    // Full lookup without vatReverseCharge=true must miss because cached totalTtcCents has 0 VAT
-    expect(getCachedEditorSectionTotals(baseParams)).toBeNull();
-    // HT-only lookup (FO/MO split) hits safely and matches HT/FO/MO values
-    const htCached = getCachedEditorSectionTotals({ ...baseParams, htOnly: true });
-    expect(htCached).not.toBeNull();
-    const reference = computeAllSectionTotals(baseParams);
-    expect(htCached?.get("sec-1")?.foTotalCents).toBe(reference.get("sec-1")?.foTotalCents);
-    expect(htCached?.get("sec-1")?.moTotalCents).toBe(reference.get("sec-1")?.moTotalCents);
-    expect(htCached?.get("sec-1")?.totalHtCents).toBe(reference.get("sec-1")?.totalHtCents);
   });
 });

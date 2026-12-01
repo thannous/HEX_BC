@@ -19,7 +19,7 @@ type EstimateTimelineProps = {
   pagination: ListEstimateProjectVersionsResult["pagination"];
   /**
    * Lot 2, sous-lot 2.6 (revue Codex de la PR #44, F2) : la fiche v3 affiche chaque version dans
-   * sa devise et aucun écart entre deux devises. Absent (fiche v1/v2) : tout en euros, comme avant.
+   * sa devise et aucun écart entre deux devises. Absent (fiche v1) : tout en euros, comme avant.
    */
   inVersionCurrency?: boolean;
 };

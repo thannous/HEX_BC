@@ -36,7 +36,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name)
 select '7e280000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Atelier fictif'
 from public.tenant_memberships m where m.user_id = '7e280000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth, currency)
-select ('7e280000-0000-4000-8000-00000000010' || n)::uuid, p.tenant_id, p.id, n, 2, 3, 'EUR'
+select ('7e280000-0000-4000-8000-00000000010' || n)::uuid, p.tenant_id, p.id, n, 1, 3, 'EUR'
 from public.estimate_projects p cross join generate_series(1, 2) n
 where p.id = '7e280000-0000-4000-8000-000000000010';
 insert into public.draft_locks (version_id, tenant_id, user_id, session_id, expires_at)

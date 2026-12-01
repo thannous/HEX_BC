@@ -116,12 +116,12 @@ for (const format of ["pdf", "xls"] as const) {
     ownEstimate(army, { projectId: ids.projectId, versionId });
     expect(versionId).not.toBe(ids.versionId);
     const saved = await readEstimate(browser, versionId);
-    expect(saved.version).toMatchObject({ total_ht_cents: 9625, total_tax_cents: 1925, total_ttc_cents: 11550 });
+    expect(saved.version).toMatchObject({ calc_engine_version: 3, total_ht_cents: 12764, total_tax_cents: 2553, total_ttc_cents: 15317 });
     const lines = saved.items.filter((item) => item.item_type === "line");
     expect(lines).toHaveLength(expected.length);
     for (const entry of expected) {
       const line = lines.find((item) => item.title === entry.title);
-      expect(line).toMatchObject({ quantity: entry.quantity, unit_price_ht_cents: entry.price, line_total_ht_cents: entry.total,
+      expect(line).toMatchObject({ quantity: entry.quantity, unit_price_ht_cents: entry.price, line_total_ht_cents: Math.round(entry.quantity * Math.round(entry.price * 1.02 * 1.3)),
         source_provider: "dpgf", source_file_name: filename, source_page: format === "pdf" ? 1 : null });
       expect(line?.source_metadata).toMatchObject({ import_id: source.id, mapping_id: expect.any(String), mapped_row_id: expect.any(String) });
       if (format === "pdf") expect(line?.source_metadata).toMatchObject({
@@ -133,7 +133,7 @@ for (const format of ["pdf", "xls"] as const) {
     await browser.reload();
     const reloaded = await readEstimate(browser, versionId);
     expect(reloaded.items).toEqual(saved.items);
-    expect([reloaded.version.total_ht_cents, reloaded.version.total_tax_cents, reloaded.version.total_ttc_cents]).toEqual([9625, 1925, 11550]);
+    expect([reloaded.version.total_ht_cents, reloaded.version.total_tax_cents, reloaded.version.total_ttc_cents]).toEqual([12764, 2553, 15317]);
     for (const entry of expected) await expect(screen.getByLabel(`Quantité pour ${entry.title}`, { exact: true })).toBeVisible();
     if (format === "xls") {
       const editedQuantities = [
@@ -207,6 +207,6 @@ for (const format of ["pdf", "xls"] as const) {
       }
     }
     await recordEvidence(army, `IFC-${format}-persisted`, { ids, versionId, importId: source.id, lines,
-      totals: [9625, 1925, 11550], originalVersionUnchanged: true, unchangedAfterReload: true });
+      totals: [12764, 2553, 15317], originalVersionUnchanged: true, unchangedAfterReload: true });
   });
 }

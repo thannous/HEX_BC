@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeAllSectionTotals,
-  computeEstimateBreakdown,
   computeEstimateLineValues,
   computeEstimateTotals,
   computeCascadeDiscountCents,
@@ -13,7 +12,7 @@ import {
   type EstimateItemRecord,
 } from "@/lib/estimate-calculations";
 import { allocateProRata } from "@/lib/estimate-allocation";
-import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimate-v2-snapshot";
+import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimates/document-section-totals";
 import { getMarginTiers } from "@/lib/estimates/margin-tiers";
 import { bankersRound, MAX_CENTS } from "@/lib/money";
 import { createSeededRandom } from "@/test/seeded-random";
@@ -1417,7 +1416,7 @@ describe("estimate calculations", () => {
 });
 
 describe("B5: extracted business helpers", () => {
-  it("preserves line tax rates only for the unified engine", () => {
+  it("applies the estimate tax rate to historical draft lines", () => {
     const version = { margin_multiplier: 1, tax_rate_bp: 2_000, discount_bp: 0 };
     const items = [
       createItemRecord({
@@ -1434,29 +1433,10 @@ describe("B5: extracted business helpers", () => {
       isLaborSplitEnabled: false,
       calcEngineVersion: 1,
     });
-    const unified = normalizeDraftItems({
-      items,
-      version,
-      rateById,
-      isLaborSplitEnabled: false,
-      calcEngineVersion: 2,
-    });
-
     expect(legacy[0]).toMatchObject({ tax_rate_bp: 2_000, line_tax_cents: 200 });
-    expect(unified[0]).toMatchObject({ tax_rate_bp: 1_000, line_tax_cents: 100 });
   });
 
-  it("keeps a v2 inherited line rate nullable", () => {
-    const result = normalizeDraftItems({
-      items: [createItemRecord({ unit_price_ht_cents: 1_000, tax_rate_bp: null })],
-      version: { margin_multiplier: 1, tax_rate_bp: 2_000, discount_bp: 0 },
-      rateById: new Map(),
-      isLaborSplitEnabled: false,
-      calcEngineVersion: 2,
-    });
 
-    expect(result[0]).toMatchObject({ tax_rate_bp: null, line_tax_cents: 200 });
-  });
 });
 
 describe("allocateProRata (EST-E26 phase C, étape 7)", () => {
@@ -1654,62 +1634,5 @@ describe("fast-path decimal rounding and fused breakdown parity", () => {
       { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: true }
     );
     expect(largeProductSplit.costLineCents).toBe(50_000_001);
-  });
-
-  it("keeps fused computeEstimateBreakdown v2 bit-exact on identity coefficient, zero discount and labor split", () => {
-    const items: EstimateItemRecord[] = [
-      createSectionRecord({ id: "sec-1", parent_id: null, position: 1 }),
-      createItemRecord({
-        id: "line-1",
-        parent_id: "sec-1",
-        position: 1,
-        quantity: 3,
-        unit_price_ht_cents: 1001,
-        k_fo: 1.05,
-        h_mo: 0,
-        h_mo_majoration: 1.1,
-        k_mo: 1,
-        h_mo_atelier: 1.5,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: "role-a",
-        h_mo_chantier: 2.5,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: "role-c",
-        labor_role_id: null,
-      }),
-    ];
-    const rates = new Map([
-      ["role-a", 4500],
-      ["role-c", 5200],
-    ]);
-    const breakdown = computeEstimateBreakdown({
-      items,
-      marginMultiplier: 1.3,
-      marginMode: "tiered",
-      marginTiers: [
-        { threshold_cents: 0, multiplier: 1.35, position: 0 },
-        { threshold_cents: 10_000, multiplier: 1.25, position: 1 },
-      ],
-      globalCoefficient: 1,
-      discountMode: "simple",
-      discountCents: 0,
-      discountStepsBp: [],
-      taxRateBp: 2000,
-      roundingMode: "none",
-      roundingStepCents: 1,
-      isLaborSplitEnabled: true,
-      laborRateById: rates,
-      laborRateAtelierById: rates,
-      laborRateChantierById: rates,
-      calcEngineVersion: 2,
-    });
-
-    const line = breakdown.lineById.get("line-1");
-    expect(line).toBeDefined();
-    expect(breakdown.invariants.matchesFooter).toBe(true);
-    expect(line!.foNetCents + line!.moNetCents).toBe(line!.saleNetHtCents);
-    expect(line!.moAtelierNetCents + line!.moChantierNetCents).toBe(line!.moNetCents);
-    expect(breakdown.sectionById.get("sec-1")?.totalHtCents).toBe(breakdown.totals.saleTotalCents);
-    expect(breakdown.totals.appliedMarginMultiplier).toBe(1.25);
   });
 });

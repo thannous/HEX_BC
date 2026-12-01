@@ -190,7 +190,9 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     expect(copiedLines.error).toBeNull();
     expect(copiedLines.data).toHaveLength(1);
     expect((await apiRequest(ui.browser, "POST", `/api/estimates/${copy}/lock`)).status).toBe(201);
-    const removed = await apiRequest(ui.browser, "DELETE", `/api/estimates/${copy}/items`, { id: (copiedLines.data as Array<{ id: string }>)[0].id });
+    const removed = await apiRequest(ui.browser, "POST", `/api/estimates/${copy}/batch`, {
+      operation_key: randomUUID(), operations: [{ op: "delete", id: copiedLines.data![0].id }],
+    }, { "If-Match": (await readEstimate(ui.browser, copy)).version.updated_at });
     expect(removed.status).toBe(200);
     const underCopy = await readPages(ui, first, copy);
     expect(underCopy).toMatchObject({ version_id: copy, pages: [], other_takeoff_line_count: 0 });
@@ -284,7 +286,7 @@ armyTest("TKD02 re-measuring a page replaces its earlier measure line by line, k
     await panel.getByLabel("Choix pour Vanne de purge", { exact: true }).selectOption({ value: "remove" });
     await expect(panel.getByLabel("Choix pour Vanne de purge", { exact: true })).toHaveValue("remove");
     await expect(updated).toContainText("Vanne de purge : 3 → retirée du devis");
-    // On an engine 1/2 version, a count line names no source line: whether its quantity was changed by hand cannot be
+    // On a historical version, a count line names no source line: whether its quantity was changed by hand cannot be
     // seen, so the estimator chooses (engine 3 knows its sources and asks nothing here).
     const versionRow = await client.from("estimate_versions").select("calc_engine_version").eq("id", ids.versionId).single();
     expect(versionRow.error).toBeNull();

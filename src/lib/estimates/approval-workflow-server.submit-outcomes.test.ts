@@ -20,8 +20,8 @@ vi.mock("@/lib/email/send-approval-review-request", () => ({
   sendApprovalReviewRequestNotification: vi.fn(),
 }));
 
-vi.mock("@/lib/estimates/approval-v2-snapshot", () => ({
-  freezeApprovalV2DraftIfRequired: vi.fn(),
+vi.mock("@/lib/estimates/approval-snapshot", () => ({
+  freezeApprovalDraftIfRequired: vi.fn(),
 }));
 
 vi.mock("@/lib/estimates/review-cycle-submission", () => ({
@@ -31,7 +31,7 @@ vi.mock("@/lib/estimates/review-cycle-submission", () => ({
 import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { sendApprovalReviewRequestNotification } from "@/lib/email/send-approval-review-request";
-import { freezeApprovalV2DraftIfRequired } from "@/lib/estimates/approval-v2-snapshot";
+import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
 import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -412,8 +412,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(EVALUATED_AT));
-  vi.mocked(freezeApprovalV2DraftIfRequired).mockReset();
-  vi.mocked(freezeApprovalV2DraftIfRequired).mockResolvedValue(false);
+  vi.mocked(freezeApprovalDraftIfRequired).mockReset();
+  vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValue(false);
   vi.mocked(fetchAffaireRegisterGateSummary).mockReset();
   vi.mocked(fetchAffaireRegisterGateSummary).mockResolvedValue({
     openQuestionsCount: 0,
@@ -440,7 +440,7 @@ describe("submitEstimateApproval access boundary", () => {
       submitEstimateApproval({ versionId: VERSION_ID, action: "submit_for_review", ruleIds: [] })
     ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND", message: "Version de chiffrage introuvable." });
     expect(harness.trace()).toEqual(ACCESS_READS);
-    expect(freezeApprovalV2DraftIfRequired).not.toHaveBeenCalled();
+    expect(freezeApprovalDraftIfRequired).not.toHaveBeenCalled();
   });
 
   it("hides another owner's version from an engineer, whatever the action", async () => {
@@ -469,7 +469,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       code: "FORBIDDEN",
       message: "Action réservée aux demandeurs d'approbation.",
     });
-    expect(freezeApprovalV2DraftIfRequired).not.toHaveBeenCalled();
+    expect(freezeApprovalDraftIfRequired).not.toHaveBeenCalled();
     expect(harness.trace()).toEqual(ACCESS_READS);
   });
 
@@ -487,7 +487,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       status: 400,
       message: "Des blocants restent à lever avant la soumission.",
     });
-    expect(freezeApprovalV2DraftIfRequired).toHaveBeenCalledOnce();
+    expect(freezeApprovalDraftIfRequired).toHaveBeenCalledOnce();
     expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS]);
   });
 
@@ -647,7 +647,7 @@ describe("submitEstimateApproval submit_for_review", () => {
 
   it("re-reads the version when the draft snapshot is frozen before evaluation", async () => {
     const harness = setup({ role: "admin", tables: { estimate_rules: [ruleRow()] } });
-    vi.mocked(freezeApprovalV2DraftIfRequired).mockResolvedValueOnce(true);
+    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce(true);
 
     await submitEstimateApproval({
       versionId: VERSION_ID,
@@ -663,7 +663,7 @@ describe("submitEstimateApproval submit_for_review", () => {
       .slice(0, seamIndex)
       .filter((request) => request.table === "estimate_versions" && request.method === "GET");
     expect(versionReadsBeforeSeam).toHaveLength(3);
-    expect(vi.mocked(freezeApprovalV2DraftIfRequired).mock.calls[0]![1]).toMatchObject({ id: VERSION_ID });
+    expect(vi.mocked(freezeApprovalDraftIfRequired).mock.calls[0]![1]).toMatchObject({ id: VERSION_ID });
   });
 
   it("resubmits the rules of a corrected cycle and only the requested ones", async () => {
@@ -805,7 +805,7 @@ describe("submitEstimateApproval request", () => {
     await expect(
       submitEstimateApproval({ versionId: VERSION_ID, action: "request", ruleId: RULE_ID })
     ).rejects.toMatchObject({ status: 400, message: "La règle ciblee est inactive." });
-    expect(freezeApprovalV2DraftIfRequired).not.toHaveBeenCalled();
+    expect(freezeApprovalDraftIfRequired).not.toHaveBeenCalled();
     expect(harness.trace()).toEqual([...ACCESS_READS, "GET estimate_rules"]);
   });
 
@@ -818,7 +818,7 @@ describe("submitEstimateApproval request", () => {
       ruleId: RULE_ID,
     });
 
-    expect(freezeApprovalV2DraftIfRequired).toHaveBeenCalledOnce();
+    expect(freezeApprovalDraftIfRequired).toHaveBeenCalledOnce();
     expect(openEstimateReviewCycle).toHaveBeenCalledWith({
       versionId: VERSION_ID,
       tenantId: TENANT_ID,
@@ -1179,7 +1179,7 @@ describe("submitEstimateApproval after a draft snapshot freeze", () => {
   // status. Before it, the version sits below the amount threshold.
   function freezeRewritesVersion(harness: Harness) {
     harness.tables.estimate_versions = [versionRow({ totalHtCents: 50000 })];
-    vi.mocked(freezeApprovalV2DraftIfRequired).mockImplementationOnce(async () => {
+    vi.mocked(freezeApprovalDraftIfRequired).mockImplementationOnce(async () => {
       harness.tables.estimate_versions = [
         {
           ...versionRow({ totalHtCents: 250000 }),
@@ -1203,7 +1203,7 @@ describe("submitEstimateApproval after a draft snapshot freeze", () => {
       assignedReviewerUserId: REVIEWER_ID,
     });
 
-    expect(vi.mocked(freezeApprovalV2DraftIfRequired).mock.calls[0]![1]).toMatchObject({
+    expect(vi.mocked(freezeApprovalDraftIfRequired).mock.calls[0]![1]).toMatchObject({
       total_ht_cents: 50000,
       content_revision: 1,
     });
@@ -1225,7 +1225,7 @@ describe("submitEstimateApproval after a draft snapshot freeze", () => {
 
     await submitEstimateApproval({ versionId: VERSION_ID, action: "request", ruleId: RULE_ID });
 
-    expect(vi.mocked(freezeApprovalV2DraftIfRequired).mock.calls[0]![1]).toMatchObject({
+    expect(vi.mocked(freezeApprovalDraftIfRequired).mock.calls[0]![1]).toMatchObject({
       total_ht_cents: 50000,
       content_revision: 1,
     });

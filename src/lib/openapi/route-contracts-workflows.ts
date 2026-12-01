@@ -404,7 +404,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     method: "post",
     path: "/api/estimates/{versionId}/import-sections",
     summary: "Importer des sections d'une autre version",
-    description: "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1/v2 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
+    description: "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
     tags: ["Estimates"],
     pathParameters: [versionIdParameter],
     body: { schema: importEstimateSectionsSchema, description: "Version source, sections et mode d'import." },
@@ -453,7 +453,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     method: "post",
     path: "/api/estimates/{versionId}/sections/{sectionId}/duplicate",
     summary: "Dupliquer une section de devis",
-    description: "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1/v2 avec converted_lines, un seul lot atomique). Section v3 vers une v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
+    description: "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1 avec converted_lines, un seul lot atomique). Section v3 vers une v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
     tags: ["Estimates"],
     pathParameters: [
       versionIdParameter,

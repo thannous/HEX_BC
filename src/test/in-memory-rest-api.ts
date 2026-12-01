@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 type Row = Record<string, unknown>;
 export type InMemoryRestRequest = { table: string; url: URL; method: string; body: unknown };
 /** Answers a table whose read the generic filters below cannot express (an embedded resource, for example). */
-export type InMemoryRestHandler = (url: URL, rows: Row[]) => Row[];
+export type InMemoryRestHandler = (url: URL, rows: Row[]) => Row[] | Response;
 
 const RESERVED = new Set(["select", "order", "limit", "offset", "or"]);
 
@@ -44,7 +44,9 @@ export function createInMemoryRestApi(
     const source = tables[table] ?? [];
     let rows: Row[];
     if (handlers[table]) {
-      rows = handlers[table](url, source);
+      const result = handlers[table](url, source);
+      if (result instanceof Response) return result;
+      rows = result;
     } else {
       rows = source.filter((row) => {
         for (const [column, filter] of url.searchParams) {

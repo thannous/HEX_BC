@@ -2,7 +2,7 @@ import type { EstimateApprovalStatus, EstimateReviewDecision, EstimateRuleRow, E
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { sendApprovalReviewRequestNotification } from "@/lib/email/send-approval-review-request";
-import { freezeApprovalV2DraftIfRequired } from "@/lib/estimates/approval-v2-snapshot";
+import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
 import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
@@ -345,13 +345,13 @@ function assertCanRequestApproval(input: {
   }
 }
 
-/** Avant soumission d'une v2/v3, le moteur fige son snapshot ; la version est alors relue. */
+/** Avant soumission d'une v3, le moteur fige son snapshot ; la version est alors relue. */
 async function freezeDraftSnapshotIfRequired(input: {
   context: AuthenticatedContext;
   versionId: string;
   access: VersionApprovalAccess;
 }) {
-  if (await freezeApprovalV2DraftIfRequired(input.context, input.access.version))
+  if (await freezeApprovalDraftIfRequired(input.context, input.access.version))
     return getVersionAccessOrThrow<VersionAccessRow, EmbeddedApprovalProjectAccess>(
       input.context.supabase, input.versionId, input.context, APPROVAL_VERSION_ACCESS
     );

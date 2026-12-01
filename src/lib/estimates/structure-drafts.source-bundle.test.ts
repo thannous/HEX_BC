@@ -1979,7 +1979,7 @@ describe("structure and V0 generation routes", () => {
   function fixture() {
     vi.mocked(headers).mockResolvedValue(new Headers({ [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: PAGE_ID }));
     const tables = baseTables({ projectNotes: lots.map((label) => `- ${label}`).join("\n") });
-    tables.estimate_versions[0].calc_engine_version = 2;
+    tables.estimate_versions[0].calc_engine_version = 1;
     tables.affaire_briefs = [{
       id: BRIEF_ID,
       project_id: PROJECT_ID,

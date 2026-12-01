@@ -43,11 +43,11 @@ async function prepare(ui: Ui, army: ArmyState, tag: string, count: number,
       line_nature: "supply_and_labor", h_mo: 1,
     }));
   }
-  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(2);
+  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   expect(lines.every((line) => UUID.test(line.id))).toBe(true);
   await recordEvidence(army, `${tag.toLowerCase()}-fixture`, {
     ...ids, owner: { tenantId: owner.tenantId, userId: owner.userId },
-    engine: 2, lineIds: lines.map((line) => line.id), sourceSectionId: lines[0].parent_id,
+    engine: 3, lineIds: lines.map((line) => line.id), sourceSectionId: lines[0].parent_id,
   });
   return { ids, lines, owner };
 }
@@ -72,12 +72,10 @@ async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstim
   const beforeAck = await readEstimate(ui.browser, ids.versionId);
   let afterAck: ArmyEstimate | null = null;
   const startedAt = Date.now();
-  // A v2 structural response without totals deliberately leaves the footer
-  // pending (useEstimateEditorSyncController: structural mutation observer).
-  // Its automatic save has the 60_000 ms debounce that LEP03 waits for and proves; here the pending state is
-  // saved with Ctrl+S, then a consistent API snapshot and no remaining native leave warning are required.
+  // A structural write can already be acknowledged by the batch. Flush only a pending edit.
   try {
-    await expectEditorSavedByShortcut(ui);
+    if ((await status.textContent())?.trim() === "En attente") await expectEditorSavedByShortcut(ui);
+    await expect(status).toHaveText(/^(À jour|Sauvegardé)$/);
     afterAck = await readEstimate(ui.browser, ids.versionId);
   } finally {
     await recordEvidence(army, `${label}-reload-ack`, {
@@ -490,17 +488,17 @@ armyTest("LEP02 Shift range and bulk actions preserve exact row and resource ide
     const afterDeletion = await readEstimate(browser, ids.versionId);
     expect(afterDeletion.items.filter((item) => item.item_type === "line").map((item) => item.id).sort()).toEqual(retainedIds);
     // The two unselected fixture lines each retain 1 × 10 EUR, no labor role,
-    // and 20% VAT. A stale pre-deletion footer must fail even if the badge says saved.
+    // and 20% VAT. The document sale coefficient is 1.30. A stale pre-deletion footer must fail even if the badge says saved.
     for (const line of lines.slice(2)) expect(afterDeletion.items.find((item) => item.id === line.id)).toMatchObject({
       parent_id: line.parent_id, quantity: 1, unit_price_ht_cents: 1000, h_mo: 1, h_mo_majoration: 1,
-      category_id: null, labor_role_id: null, line_total_ht_cents: 1000, line_tax_cents: 200, line_total_ttc_cents: 1200,
+      category_id: null, labor_role_id: null, line_total_ht_cents: 1300, line_tax_cents: 260, line_total_ttc_cents: 1560,
     });
     expect([afterDeletion.version.total_ht_cents, afterDeletion.version.total_tax_cents, afterDeletion.version.total_ttc_cents])
-      .toEqual([2000, 400, 2400]);
+      .toEqual([2600, 520, 3120]);
     await recordEvidence(army, "lep02-selection-bulk-reloaded", {
       ...ids, selectedLineIds, retainedIds, categoryId, roleId, sourceSectionId: source.id, targetSectionId: targetId,
       methods: ["ControlOrMeta click", "Shift range", "ControlOrMeta+A", "Escape", "Delete then explicit confirmation"],
-      expectedAfterDeletionTotals: [2000, 400, 2400],
+      expectedAfterDeletionTotals: [2600, 520, 3120],
       changed, reloaded, afterDeletion,
     });
   });

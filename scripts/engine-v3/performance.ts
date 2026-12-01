@@ -1,10 +1,10 @@
 // Lot 2, sub-lot 2.4: performance acceptance of the pure engine 3 (design §14 "2.4": 1 000 lines
-// p95 <= 50 ms under Node; 3 000 lines <= 2 x the v2 engine on comparable input). A measuring
+// p95 <= 50 ms under Node; 3 000 lines <= 2 x the v1 engine on comparable input). A measuring
 // script, not a test: `npm run engine:v3:performance [-- --samples <n>]`.
 //
 // Both engines receive the same seeded lines (sections of 25 lines, quantities with 3 decimals,
 // supply cost, labour hours at one role rate, a fixed discount, VAT 20 %): v3 through
-// computeEstimateV3Breakdown (hours per unit), v2 through computeEstimateBreakdown (engine 2,
+// computeEstimateV3Breakdown (hours per unit), v1 through computeEstimateBreakdown (engine 1,
 // fixed margin, the same hours as line hours Q x h/u). Runs are interleaved after a warm-up;
 // every raw sample is archived in .e2e/engine-v3/performance/<timestamp>/report.json.
 
@@ -37,14 +37,14 @@ function buildInputs(lineCount: number) {
   const random = mulberry32(SEED + lineCount);
   const int = (max: number) => Math.floor(random() * (max + 1));
   const v3Items: EstimateV3ItemInput[] = [];
-  const v2Items: EstimateItemRecord[] = [];
+  const v1Items: EstimateItemRecord[] = [];
   let position = 0;
   let section = "";
   for (let n = 0; n < lineCount; n += 1) {
     if (n % 25 === 0) {
       section = uuid(1, n);
       v3Items.push({ id: section, item_type: "section", parent_id: null } as EstimateV3ItemInput);
-      v2Items.push({
+      v1Items.push({
         id: section,
         item_type: "section",
         parent_id: null,
@@ -91,7 +91,7 @@ function buildInputs(lineCount: number) {
       tax_rate_bp: 2000,
       unit_code: "u",
     });
-    v2Items.push({
+    v1Items.push({
       id,
       item_type: "line",
       parent_id: section,
@@ -104,7 +104,7 @@ function buildInputs(lineCount: number) {
       unit_price_ht_cents: unitPrice,
       tax_rate_bp: 2000,
       k_fo: kFoThousandths / 1000,
-      // v2 reads line hours: the same work as Q x h/u.
+      // v1 reads line hours: the same work as Q x h/u.
       h_mo: Number(((quantityThousandths * hoursTenThousandths) / 10_000_000).toFixed(3)),
       h_mo_majoration: 1,
       k_mo: 1,
@@ -127,8 +127,8 @@ function buildInputs(lineCount: number) {
     },
     items: v3Items,
   };
-  const v2: EstimateComputationInput = {
-    items: v2Items,
+  const v1: EstimateComputationInput = {
+    items: v1Items,
     marginMultiplier: 1.25,
     marginMode: "fixed",
     marginTiers: [],
@@ -143,9 +143,9 @@ function buildInputs(lineCount: number) {
     laborRateById: new Map([[ROLE_ID, RATE_CENTS]]),
     laborRateAtelierById: new Map(),
     laborRateChantierById: new Map(),
-    calcEngineVersion: 2,
+    calcEngineVersion: 1,
   };
-  return { v3, v2 };
+  return { v3, v1 };
 }
 
 function stats(samples: number[]) {
@@ -179,25 +179,25 @@ async function main() {
   for (let n = 0; n < WARM_UP; n += 1) {
     computeEstimateV3Breakdown(thousand.v3);
     computeEstimateV3Breakdown(threeThousand.v3);
-    computeEstimateBreakdown(threeThousand.v2);
+    computeEstimateBreakdown(threeThousand.v1);
   }
-  const raw = { v3At1000: [] as number[], v3At3000: [] as number[], v2At3000: [] as number[] };
+  const raw = { v3At1000: [] as number[], v3At3000: [] as number[], v1At3000: [] as number[] };
   for (let n = 0; n < samples; n += 1) {
     raw.v3At1000.push(time(() => computeEstimateV3Breakdown(thousand.v3)));
     raw.v3At3000.push(time(() => computeEstimateV3Breakdown(threeThousand.v3)));
-    raw.v2At3000.push(time(() => computeEstimateBreakdown(threeThousand.v2)));
+    raw.v1At3000.push(time(() => computeEstimateBreakdown(threeThousand.v1)));
   }
   const summary = {
     v3At1000: stats(raw.v3At1000),
     v3At3000: stats(raw.v3At3000),
-    v2At3000: stats(raw.v2At3000),
+    v1At3000: stats(raw.v1At3000),
   };
-  const ratioP50 = Math.round((summary.v3At3000.p50 / summary.v2At3000.p50) * 1000) / 1000;
-  const ratioP95 = Math.round((summary.v3At3000.p95 / summary.v2At3000.p95) * 1000) / 1000;
+  const ratioP50 = Math.round((summary.v3At3000.p50 / summary.v1At3000.p50) * 1000) / 1000;
+  const ratioP95 = Math.round((summary.v3At3000.p95 / summary.v1At3000.p95) * 1000) / 1000;
   const checks = {
     "1 000 lines p95 <= 50 ms": summary.v3At1000.p95 <= 50,
-    "3 000 lines v3 p50 <= 2 x v2 p50": ratioP50 <= 2,
-    "3 000 lines v3 p95 <= 2 x v2 p95": ratioP95 <= 2,
+    "3 000 lines v3 p50 <= 2 x v1 p50": ratioP50 <= 2,
+    "3 000 lines v3 p95 <= 2 x v1 p95": ratioP95 <= 2,
   };
   const source = await buildSourceEvidence();
   const evidence = await newEvidenceDirectory("engine-v3/performance", started.toISOString().replace(/[:.]/g, "-"));

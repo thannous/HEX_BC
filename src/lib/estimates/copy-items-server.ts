@@ -20,7 +20,7 @@ type CopiedColumn =
 export type CopiedEstimateItem = Required<Pick<ItemInsert, CopiedColumn>> & Pick<ItemInsert, "tenant_id" | "version_id">;
 
 /**
- * Inserts the items of a copy into a v1/v2 draft in one statement (public.copy_estimate_items_atomic,
+ * Inserts the items of a copy into a v1 draft in one statement (public.copy_estimate_items_atomic,
  * docs/testing/copy-large-v2.md): the insert policy and the draft lock lease of this page are checked once, the
  * per-item effects (depth, content revision, audit, source coverage) are replayed set-based. Items are in insertion
  * order, parents before their children. Call after the route's own draft and lock checks.

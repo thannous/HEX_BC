@@ -83,23 +83,23 @@ select fixture.id, project.tenant_id, project.id, fixture.version_number, fixtur
 from (
   values
     ('e57d0000-0000-4000-8000-000000000021'::uuid, 'e57d0000-0000-4000-8000-000000000011'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000027'::uuid, 'e57d0000-0000-4000-8000-000000000017'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000028'::uuid, 'e57d0000-0000-4000-8000-000000000018'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000022'::uuid, 'e57d0000-0000-4000-8000-000000000012'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000023'::uuid, 'e57d0000-0000-4000-8000-000000000013'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000033'::uuid, 'e57d0000-0000-4000-8000-000000000013'::uuid, 2,
       'sent'::public.estimate_status, 1::smallint, repeat('e', 64), null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000024'::uuid, 'e57d0000-0000-4000-8000-000000000014'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz),
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz),
     ('e57d0000-0000-4000-8000-000000000025'::uuid, 'e57d0000-0000-4000-8000-000000000015'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, now()),
+      'draft'::public.estimate_status, 1::smallint, null::text, now()),
     ('e57d0000-0000-4000-8000-000000000026'::uuid, 'e57d0000-0000-4000-8000-000000000016'::uuid, 1,
-      'draft'::public.estimate_status, 2::smallint, null::text, null::timestamptz)
+      'draft'::public.estimate_status, 1::smallint, null::text, null::timestamptz)
 ) as fixture(id, project_id, version_number, status, engine, seal_hash, updated_at)
 join public.estimate_projects as project on project.id = fixture.project_id;
 
@@ -273,7 +273,7 @@ from (
 ) as fixture(id, name, at);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version,
   created_at, updated_at)
-select fixture.id, project.tenant_id, project.id, 1, 'draft', 2, project.created_at, project.created_at
+select fixture.id, project.tenant_id, project.id, 1, 'draft', 1, project.created_at, project.created_at
 from (
   values
     ('e57d0000-0000-4000-8000-000000000029'::uuid, 'e57d0000-0000-4000-8000-000000000019'::uuid),

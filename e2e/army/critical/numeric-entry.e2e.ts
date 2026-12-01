@@ -77,7 +77,8 @@ armyTest(
     await discount.fill("12abc");
     await discount.press("Tab");
     await expect(discount).toHaveAttribute("aria-invalid", "true");
-    await browser.reload();
+    const invalidDraftDialog = await browser.onDialog(dialog => dialog.accept());
+    try { await browser.reload(); } finally { await invalidDraftDialog(); }
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const settingsReloaded = await readEstimate(browser, ids.versionId);
     expect(settingsReloaded.version.discount_amount_cents).toBe(123456);

@@ -37,6 +37,10 @@ function setupFromMock() {
           mockTokenSelect(columns);
           const builder = {
             eq: mockTokenEq,
+            in: vi.fn((column: string, engines: number[]) => {
+              expect([column, engines]).toEqual(["estimate_versions.calc_engine_version", [1, 3]]);
+              return builder;
+            }),
             single: mockSingle,
           };
           mockTokenEq.mockReturnValue(builder);

@@ -97,10 +97,10 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
       await expect(scope.getByRole("heading", "Envoi du plan « plan-a.pdf »", { exact: true })).toBeVisible();
       const unread = scope.getByRole("list", "Plans non lus", { exact: true });
       await expect(unread.getByRole("listitem")).toHaveText(["« plan-b.pdf » : en lecture", "« plan-c.pdf » : en attente de lecture"]);
-      await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible();
       const outcome = dialog.getByRole("list", LINES, { exact: true });
       await expect(outcome.getByRole("listitem", VALVE, { exact: true })).toContainText(/3 u$/);
-      await expect(outcome.getByRole("listitem", NETWORK, { exact: true })).toContainText(/4 m$/);
+      await expect(outcome.getByRole("listitem", NETWORK, { exact: true })).toContainText(/4 ml$/);
       const previewA = await ui.app.screenshot("takeoff-partial-send-a-while-b-read");
       await dialog.getByRole("button", "Annuler", { exact: true }).click();
       await expect(dialog).toBeHidden();

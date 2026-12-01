@@ -7,7 +7,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
 import { fillTakeoffPreparation, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { querySql } from "./calculation-gate-support";
-import { callServerAction, captureScreen, closePolicy, confirmTakeoffPreparationViaAction, createV2Affaire, createV3Version,
+import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedLegacyAffaire, createV3Version,
   openPolicy3, policySnapshot, seedSupplyLine, serverActionId, storedVersions, TAKEOFF_V3_REASON, versionInsertsLogged, type Ui,
 } from "./engine-v3-creators-support";
 import { switchToExpertMode } from "./engine-v3-editor-support";
@@ -23,7 +23,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
   const { app, screen, browser } = ui;
     requireLocalPlansBackend();
     if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("V3C08 requires the campaign's worker-blocking server guard.");
-    const anchor = await createV2Affaire(ui, army, `ARMY-L2-V3C08-${army.runPrefix}`);
+    const anchor = await seedLegacyAffaire(army, owner, `ARMY-L2-V3C08-${army.runPrefix}`);
     const policy = await openPolicy3(owner, army, "V3C08");
     let jobs: ReturnType<typeof ownedTakeoffJobs> | null = null;
     let copyJobs: ReturnType<typeof ownedTakeoffJobs> | null = null;
@@ -171,11 +171,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
         jobLevels: [], policyUnchanged: true,
       });
     } finally {
-      try {
-        if (jobs) await jobs.cancel();
-        if (copyJobs) await copyJobs.cancel();
-      } finally {
-        await closePolicy(owner, army, "V3C08");
-      }
+      if (jobs) await jobs.cancel();
+      if (copyJobs) await copyJobs.cancel();
     }
 }

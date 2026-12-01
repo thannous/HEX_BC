@@ -238,7 +238,8 @@ $$;
 insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
 insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
 insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
+insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute')
+on conflict (singleton) do update set active_from = excluded.active_from;
 -- A reading against the list, published: the lavabo measured (rows 811, 812), the valve uncertain, the bathtub not found.
 select results_eq($$select outcome from pg_temp.launch(20, 1)$$, $$values ('admitted'::text)$$, 'a reading against the list is admitted');
 select is((select job_id from public.dispatch_next_takeoff_host_job(pg_temp.host())), pg_temp.job(20, 1), 'its plan is handed');
@@ -551,21 +552,10 @@ reset role;
 -- showed; the tenant's engine is read under its policy lock (point 12).
 insert into plans select 'first_shown_otherwise', jsonb_set(body, '{dependencies,stamps,first_draft_settings,validite_jours}', '31'),
   payload from plans where name = 'first';
-create function pg_temp.first_under_engine_2() returns jsonb language plpgsql security definer as $$
-begin
-  insert into public.tenant_calc_policies (tenant_id, new_estimate_calc_engine, change_reason)
-  values (pg_temp.f(10), 2, 'Politique fictive')
-  on conflict (tenant_id) do update set new_estimate_calc_engine = 2, change_reason = 'Politique fictive';
-  return pg_temp.send(710, 'first');
-end;
-$$;
-grant execute on function pg_temp.first_under_engine_2() to authenticated;
 select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.refusal($$select pg_temp.send(710, 'first_shown_otherwise')$$),
   '40001 TAKEOFF_ITEM_SEND_PREVIEW_STALE creation_policy_changed', 'a first draft other than the one the plan showed is refused');
-select is(pg_temp.refusal($$select pg_temp.first_under_engine_2()$$), '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
-  'the tenant''s engine, read under its policy lock, decides the first draft as « Créer un devis » does');
 reset role;
 select pg_temp.sign_in(1);
 set local role authenticated;
@@ -1008,7 +998,7 @@ insert into public.estimate_versions (id, tenant_id, project_id, version_number,
 select pg_temp.f(v.id), pg_temp.f(10), pg_temp.f(20), v.number, v.engine, 3, 'EUR', v.status::public.estimate_status, 'fixed', 1, 0, 1, 0,
   'simple', 2000, 'none', 1, case when v.engine = 3 then 1.3 end, case when v.engine = 3 then 1.2 end,
   case when v.engine = 3 then 0 end, case when v.engine = 3 then 0 end, case when v.engine = 3 then 0 end, 0, 0, 0
-from (values (960, 2, 2, 'draft'), (961, 3, 3, 'sent'), (962, 4, 3, 'draft')) as v(id, number, engine, status);
+from (values (960, 2, 1, 'draft'), (961, 3, 3, 'sent'), (962, 4, 3, 'draft')) as v(id, number, engine, status);
 set local session_replication_role = origin;
 insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id)
 select v, pg_temp.f(1), pg_temp.f(10), now() + interval '10 minutes', gen_random_uuid() from unnest(array[pg_temp.f(960), pg_temp.f(962)]) v;
@@ -1038,7 +1028,7 @@ select is(pg_temp.review(pg_temp.cmd('accept_measured', 604, array[300], array[3
 select is(pg_temp.exclude_item(302, 2404), 'applied', 'the lavabo-only reading explicitly sets the bathtub aside');
 reset role;
 insert into plans values
-  ('engine_v2', pg_temp.plan(pg_temp.job(20, 4), pg_temp.f(960), jsonb_build_array(pg_temp.new_line(pg_temp.job(20, 4), 300, 3)),
+  ('engine_v1', pg_temp.plan(pg_temp.job(20, 4), pg_temp.f(960), jsonb_build_array(pg_temp.new_line(pg_temp.job(20, 4), 300, 3)),
     '[{"key": "list:", "title": "Métré", "parent_key": null, "parent_id": null}]'::jsonb)),
   ('issued', pg_temp.plan(pg_temp.job(20, 4), pg_temp.f(961), jsonb_build_array(pg_temp.new_line(pg_temp.job(20, 4), 300, 3)),
     '[{"key": "list:", "title": "Métré", "parent_key": null, "parent_id": null}]'::jsonb)),
@@ -1047,8 +1037,8 @@ insert into plans values
 select pg_temp.sign_in(1);
 set local role authenticated;
 create temp table footprint_engines as select 1;
-select is(pg_temp.refusal($$select pg_temp.send(740, 'engine_v2')$$), '22023 TAKEOFF_ITEM_SEND_ENGINE_NOT_V3',
-  'a draft of engine 2 never receives the send by item');
+select is(pg_temp.refusal($$select pg_temp.send(740, 'engine_v1')$$), '22023 TAKEOFF_ITEM_SEND_ENGINE_NOT_V3',
+  'a draft of engine 1 never receives the send by item');
 select is(pg_temp.refusal($$select pg_temp.send(740, 'issued')$$), '40001 TAKEOFF_ITEM_SEND_PREVIEW_STALE destination_changed',
   'an issued version is never written');
 select is(pg_temp.refusal($$select pg_temp.send(740, 'copy')$$), '22023 TAKEOFF_ITEM_SEND_COPY_UNREAD',

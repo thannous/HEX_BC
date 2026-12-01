@@ -161,7 +161,7 @@ export function useEstimateEditorSectionCopyToVersion({
         const duplicated = await duplicateEstimateSection(synchronizedVersionSnapshot.id, sectionId, {
           targetVersionId,
         });
-        // Sous-lot 2.8b (A6, P-12) : section v1/v2 copiée dans une v3, lignes dont les heures changent.
+        // Sous-lot 2.8b (A6, P-12) : section v1 copiée dans une v3, lignes dont les heures changent.
         const converted = describeV3ConvertedLines(duplicated.convertedLines);
         if (converted) {
           toast.warning({ title: "Section copiée au moteur de calcul 3", description: converted, durationMs: 15_000 });

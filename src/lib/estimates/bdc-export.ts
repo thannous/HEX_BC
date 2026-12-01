@@ -495,11 +495,11 @@ function buildBdcRows(input: {
 
 /**
  * Lot 2, sous-lot 2.7b (A10, D-a) : lignes BDC V1.1 d'une v3, lues dans le document v3 (gel, ou aperçu d'un brouillon
- * modifié depuis son gel), jamais recalculées par le moteur v1/v2 (D12). Unité du référentiel (`unit_code`), PR FO saisi,
+ * modifié depuis son gel), jamais recalculées par le moteur v1 (D12). Unité du référentiel (`unit_code`), PR FO saisi,
  * K FO et K MO saisis, FO, MO (= brut − FO) et HT bruts du document ; « h MO » et « Taux horaire MO » restent vides (les
  * heures par unité et le statut vont dans les colonnes v3). Ligne ventilée au déclenchement du moteur
  * (`usesEstimateV3LaborSplit` : drapeau du calcul, heures, rôle ou K MO atelier/chantier) : rôles « Atelier : … /
- * Chantier : … », h/u additionnées et K MO pondéré par les heures, comme le BDC d'une v1/v2. Une ligne non chiffrée porte
+ * Chantier : … », h/u additionnées et K MO pondéré par les heures, comme le BDC d'une v1. Une ligne non chiffrée porte
  * 0 € et son libellé de statut, sans prix ni heures. Les prix fournisseurs sont ramenés à l'unité de la ligne (2.9).
  */
 function buildBdcV3Rows(input: {
@@ -539,7 +539,7 @@ function buildBdcV3Rows(input: {
     const hoursAtelier = Number(item.h_mo_atelier_per_unit ?? 0);
     const hoursChantier = Number(item.h_mo_chantier_per_unit ?? 0);
     const hoursPerUnit = split ? hoursAtelier + hoursChantier : (item.h_mo_per_unit ?? null);
-    // Même K MO de ligne ventilée que le BDC v1/v2 (`resolveLaborCoefficient`) : pondéré par les heures, 1 sans heures.
+    // Même K MO de ligne ventilée que le BDC v1 (`resolveLaborCoefficient`) : pondéré par les heures, 1 sans heures.
     const kMo = !split ? (item.k_mo ?? 1) : hoursAtelier + hoursChantier <= 0 ? 1
       : (hoursAtelier * Number(item.k_mo_atelier ?? 1) + hoursChantier * Number(item.k_mo_chantier ?? 1))
         / (hoursAtelier + hoursChantier);
@@ -763,7 +763,7 @@ async function buildBdcExportPayload(
   const categoryById = new Map(
     (details.categories ?? []).map((category) => [category.id, category.name])
   );
-  // Lot 2, sous-lot 2.7b : une v3 est aiguillée avant tout calcul v1/v2 (computeEstimateLineValues) vers
+  // Lot 2, sous-lot 2.7b : une v3 est aiguillée avant tout calcul v1 (computeEstimateLineValues) vers
   // son document ; ses montants ne sont jamais recalculés ici (D12).
   const engine = resolveEstimateEngineVersion(details.version);
   if (usesSaleCoefficients(engine)) {

@@ -139,14 +139,24 @@ export function validateNumericReuse(actual, c, primary) {
 export function validateNumericExportCells(data, api, totals) {
   requireValue(data.versionId === api.version.id && ["standard", "dpgf"].includes(data.mode), "Numeric export belongs to another version/mode."); same(data.api, api, "Numeric export own API differs.");
   same([api.version.total_ht_cents, api.version.total_tax_cents, api.version.total_ttc_cents], totals, "Numeric export financial totals differ.");
+  const currentEngine = api.version.calc_engine_version === 3;
   for (const line of api.items.filter((r) => r.item_type === "line")) {
     if (data.mode === "standard") {
       const rows = data.sheets.Devis.filter((r) => String(r[1]).trim() === line.title); requireValue(rows.length === 1, "Numeric standard row missing/duplicated.");
-      same(rows[0].slice(2, 8), [line.description, line.quantity, line.pu_ht_cents / 100, line.line_total_ht_cents / 100, line.line_tax_cents / 100, line.line_total_ttc_cents / 100], "Numeric standard own API cells differ.");
+      const unitPrice = Math.round(line.unit_price_ht_cents * line.k_fo * api.version.sale_coefficient_fo);
+      const expected = currentEngine
+        ? [line.unit_code, line.quantity, "Chiffrée", line.tax_rate_bp / 100, unitPrice / 100, Math.round(unitPrice * line.quantity) / 100]
+        : [line.description, line.quantity, line.pu_ht_cents / 100, line.line_total_ht_cents / 100, line.line_tax_cents / 100, line.line_total_ttc_cents / 100];
+      same(rows[0].slice(2, 8), expected, "Numeric standard own API cells differ.");
     } else {
       const rows = data.sheets.Données.filter((r) => r[1] === line.id); requireValue(rows.length === 1, "Numeric DPGF row missing/duplicated.");
-      same([rows[0][3], rows[0][4], rows[0][5], rows[0][7], rows[0][8], rows[0][9], rows[0][10]], [line.quantity, line.description, line.unit_price_ht_cents / 100, line.k_fo ?? 1, line.h_mo ?? 0, line.k_mo ?? 1, line.h_mo_majoration ?? 1], "Numeric DPGF own API base/cost/hour cells differ.");
+      const columns = currentEngine ? [3, 4, 7, 9, 10, 11, 12] : [3, 4, 5, 7, 8, 9, 10];
+      const expected = [line.quantity, currentEngine ? line.unit_code : line.description, line.unit_price_ht_cents / 100,
+        (line.k_fo ?? 1) * (currentEngine ? line.fo_provision ?? 1 : 1), currentEngine ? line.h_mo_per_unit : line.h_mo ?? 0,
+        line.k_mo ?? 1, Math.round((line.h_mo_majoration ?? 1) * 10000) / 100];
+      same(columns.map((index) => rows[0][index]), expected, "Numeric DPGF own API base/cost/hour cells differ.");
     }
   }
-  if (data.mode === "standard") for (const [index, label] of ["Total HT", "Total TVA", "Total TTC"].entries()) same(data.sheets.Resume.filter((r) => r[0] === label).map((r) => r[1]), [totals[index] / 100], "Numeric standard summary differs.");
+  const labels = currentEngine ? [/^Total HT net$/, /^TVA 20 % sur /, /^Total TTC$/] : [/^Total HT$/, /^Total TVA$/, /^Total TTC$/];
+  if (data.mode === "standard") for (const [index, label] of labels.entries()) same(data.sheets.Resume.filter((r) => label.test(String(r[0]))).map((r) => r[1]), [totals[index] / 100], "Numeric standard summary differs.");
 }

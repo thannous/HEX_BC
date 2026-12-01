@@ -23,7 +23,7 @@ function isSaleCoefficient(value: number | null | undefined): value is number {
 /**
  * Under a policy at engine 3, the import creates a v3: its sale coefficients are those chosen (both, or one
  * completed by the next source), else the workbook parameter row's (FO and MO), else the policy's defaults.
- * Null: v1/v2.
+ * Null: v1.
  */
 export async function resolveImportSaleCoefficients(input: {
   supabase: SupabaseClient<Database>;

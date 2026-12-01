@@ -176,16 +176,6 @@ export async function createActor(context: CalcV3FixtureContext, campaign: strin
   const tenantId = memberships[0].tenant_id;
   await checked(`${label}:owned tenant name`, context.admin.from("tenants").update({ name: `ARMY calc-v3 ${campaign} ${label}` })
     .eq("id", tenantId).eq("created_by", userId).select("id").single());
-  // Lot 2, sub-lot 2.10b (D-i): since M8 a tenant without a policy row creates engine 3; a calc-v3 actor is a
-  // v1/v2 owner, so its tenant gets the explicit policy 2 from the policy's only writer (service_role, P-13).
-  const policy = await checked(`${label}:explicit calc policy 2`, context.admin.rpc("set_tenant_calc_policy", {
-    p_tenant_id: tenantId, p_new_estimate_calc_engine: 2, p_default_sale_coefficient_fo: null,
-    p_default_sale_coefficient_mo: null, p_allowed_tax_rates_bp: null,
-    p_change_reason: `ARMY calc-v3 ${campaign} ${label}: v2 actor (2.10b D-i)`, p_actor_user_id: userId,
-  }));
-  if (policy.tenant_id !== tenantId || policy.new_estimate_calc_engine !== 2) {
-    throw new Error(`calc-v3 fixture ${label}: the actor's tenant must hold the explicit policy 2.`);
-  }
   const actor: Actor = { userId, tenantId, membershipId: memberships[0].id, bootstrapTenantId: tenantId, email, password };
   if (options.rmo4000) {
     // The server prices labor with the first active role of the owner and tenant;
@@ -226,13 +216,15 @@ export async function journeysFixtures(context: CalcV3FixtureContext, campaign: 
   const records: PlanRecord[] = [
     { table: "estimate_projects", row: { ...common, id: order.projectId, user_id: owner.userId, name: order.prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: order.versionId, project_id: order.projectId, title: order.prefix,
-      calc_engine_version: 2, max_section_depth: 1, discount_bp: 1667 } },
-    { table: "estimate_items", row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0,
+      max_section_depth: 1, discount_bp: 1667 } },
+    { table: "estimate_items", writer: order.versionId, row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
       position: 0, title: `${order.prefix} lot` } },
     ...[{ id: order.lineA, position: 1, tax_rate_bp: 2000, unit_price_ht_cents: 2, title: `${order.prefix} A` },
       { id: order.lineB, position: 2, tax_rate_bp: 0, unit_price_ht_cents: 3, title: `${order.prefix} B` }].map((line) => ({
-      table: "estimate_items", row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
-        line_nature: "supply_only", description: "u", quantity: 1, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
+      table: "estimate_items", writer: order.versionId, row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
+        line_nature: "supply_only", unit_code: "u", pricing_status: "priced", fo_provision: 1, h_mo_per_unit: 0, quantity: 1, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
         pu_ht_cents: line.unit_price_ht_cents, line_total_ht_cents: line.unit_price_ht_cents, line_tax_cents: 0,
         line_total_ttc_cents: line.unit_price_ht_cents },
     })),
@@ -251,7 +243,7 @@ export async function journeysFixtures(context: CalcV3FixtureContext, campaign: 
     boundary: "Owned ARMY account and manual draft only; no generated ouvrage application or snapshot." });
   const createAtomic = await writeFixture(context, "create-atomic", { schemaVersion: "estimate-create-atomic-fixture-1", status: "ready",
     campaign, apiUrl: context.backend, prefix: atomic.prefix, owner, legacyV1: atomic.legacyV1, legacySplitV1: atomic.legacySplitV1,
-    boundary: "Two empty legacy V1 drafts; V2 estimates are created by the ordinary POST /api/estimates in the journeys." });
+    boundary: "Two empty engine 1 drafts; the journeys create engine 3 estimates through POST /api/estimates." });
   return {
     env: { E2E_TOTALS_ORDER_FIXTURE_PATH: totalsOrder, E2E_CREATE_ATOMIC_FIXTURE_PATH: createAtomic },
     secretEnv: {},
@@ -311,7 +303,7 @@ function generatedScenario(records: PlanRecord[], label: string, who: GrOwner, p
   records.push(
     { table: "estimate_projects", row: { ...common, id: projectId, user_id: who.userId, name: prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: versionId, project_id: projectId, title: prefix,
-      calc_engine_version: 2, max_section_depth: 1, discount_bp: 0 } },
+      calc_engine_version: 1, max_section_depth: 1, discount_bp: 0 } },
     { table: "estimate_items", row: { ...common, id: sectionA, version_id: versionId, item_type: "section", title: `${prefix} SA`, position: 1, parent_id: null } },
     { table: "estimate_items", row: { ...common, id: sectionB, version_id: versionId, item_type: "section", title: `${prefix} SB`, position: 2, parent_id: null } },
   );
@@ -524,7 +516,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
   const deliverySite = { id: randomUUID(), updatedAt: new Date(Date.now() - 1_000).toISOString() };
   // One draft per journey: two editor sessions on one estimate would contend for its edit lock.
   // oz04 is a legacy V1 draft (docs/testing/version-totals-after-preselection.md): the public
-  // creation schema only makes V2 estimates, so the V1 preselection path needs this seed.
+  // creation schema only makes engine 3 estimates, so the V1 preselection path needs this seed.
   const estimate = () => ({ projectId: randomUUID(), versionId: randomUUID(), sectionId: randomUUID() });
   const estimates = { oz01: estimate(), oz02: estimate(), oz03: estimate(), oz04: estimate(), pu: estimate(), pu04: estimate(),
     pu05: estimate() };
@@ -591,7 +583,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
             : v3
               ? { calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0,
                 discount_applied_cents: 0, commercial_rounding_cents: 0 }
-              : { calc_engine_version: 2 }) } },
+              : { calc_engine_version: 1 }) } },
         { table: "estimate_items", ...(v3 ? { writer: entry.versionId } : {}), row: { ...common, id: entry.sectionId,
           version_id: entry.versionId, parent_id: null, item_type: "section", position: 0, title: `${prefix} ${key} lot` } },
       ];
@@ -621,7 +613,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
     suppliers, products, offers, deliverySite, estimates,
     lines: Object.fromEntries(Object.entries(lines).map(([key, entry]) =>
       [key, { id: entry.id, title: entry.title, unit: entry.unit, estimate: entry.estimateKey }])),
-    boundary: "Catalogue records, three draft V2 estimates and one legacy V1 draft of the runner's ARMY tenant, seeded for this phase only." });
+    boundary: "Catalogue records and engine 1 and 3 drafts of the runner's ARMY tenant, seeded for this phase only." });
   return { env: { E2E_SUPPLIER_OFFERS_FIXTURE_PATH: fixture }, secretEnv: {},
     login: { email: actor.email, password: actor.password },
     identities: { owner: publicActor(actor), prefix, suppliers, products, offers, estimates } };
@@ -631,7 +623,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
 // tenant policy is at engine 3 (1,30 / 1,20, rates 20 / 10 / 5,5 / 2,1 %), set by service_role
 // through set_tenant_calc_policy, the only writer of lot 2 (P-13), with one active labor role at
 // exactly 4,000 cents an hour (§5.1). Its v3 estimates are created by the journey through the
-// application. The policy governs only new versions: one v2 draft witness (one 1 u line at
+// application. The policy governs only new versions: one engine-1 draft witness (one 1 u line at
 // 20,00 € HT, 20 % VAT, no snapshot) is seeded in the same tenant so that the journey issues a
 // contract 1 offer before any v3 and re-verifies it after the v3 emissions. One more affaire
 // (V3M03, review of 2.7) carries its own active approval rule at 5,000 EUR HT (scope "client",
@@ -696,7 +688,7 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
   const common = { tenant_id: owner.tenantId };
   const prefix = `ARMY-V3M-calc-v3-${campaign}`;
   const witness = { projectId: randomUUID(), versionId: randomUUID(), sectionId: randomUUID(), lineId: randomUUID(),
-    title: `${prefix} témoin v2`, lineTitle: `${prefix} témoin v2 prestation` };
+    title: `${prefix} témoin v1`, lineTitle: `${prefix} témoin v1 prestation` };
   const approvalProject = { projectId: randomUUID(), versionId: randomUUID(), ruleId: randomUUID(), title: `${prefix} approbation v3`,
     thresholdCents: 500000 };
   const today = new Date().toISOString().slice(0, 10);
@@ -710,7 +702,7 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
     { table: "estimate_rules", row: { ...common, id: approvalProject.ruleId, rule_type: "require_approval", scope_type: "client",
       scope_id: approvalProject.projectId, threshold_value: approvalProject.thresholdCents, action: "require_approval", is_active: true } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: witness.versionId, project_id: witness.projectId,
-      title: witness.title, calc_engine_version: 2, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
+      title: witness.title, calc_engine_version: 1, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
       discount_steps: [], contractor_role: "principal", date_devis: today, validite_jours: 30,
       total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 } },
     { table: "estimate_items", row: { ...common, id: witness.sectionId, version_id: witness.versionId, parent_id: null,
@@ -723,22 +715,22 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
   await executePlan(context, "emission-v3", records);
   const engine = await checked("emission-v3:witness engine", context.admin.from("estimate_versions")
     .select("calc_engine_version, status").eq("id", witness.versionId).single());
-  if (engine.calc_engine_version !== 2 || engine.status !== "draft") throw new Error("calc-v3 fixture emission-v3: the witness must be a v2 draft.");
+  if (engine.calc_engine_version !== 1 || engine.status !== "draft") throw new Error("calc-v3 fixture emission-v3: the witness must be a v1 draft.");
   const viewerValue = { userId: viewer.userId, tenantId: actor.tenantId, membershipId: viewerMembership.id,
     bootstrapTenantId: viewer.bootstrapTenantId, displayName: "ARMY calc-v3 v3m-viewer" };
-  const file = await writeFixture(context, "emission-v3", { schemaVersion: "calc-v3-emission-v3-3", status: "ready", campaign,
+  const file = await writeFixture(context, "emission-v3", { schemaVersion: "calc-v3-emission-v3-4", status: "ready", campaign,
     apiUrl: context.backend, createdAt: new Date().toISOString(), prefix,
     owner: { ...owner, laborRoleId: actor.laborRoleId, displayName: "ARMY calc-v3 emission-v3" }, viewer: viewerValue,
     policy: { engine: 3, saleCoefficientFo: 1.3, saleCoefficientMo: 1.2, allowedTaxRatesBp: [2000, 1000, 550, 210] },
-    v2Witness: { ...witness, expected: { ht: 2000, tax: 400, ttc: 2400 } },
+    v1Witness: { ...witness, expected: { ht: 2000, tax: 400, ttc: 2400 } },
     approvalRule: { id: deactivated[0].id, thresholdCents: 500000, isActive: false },
     approvalProject: { projectId: approvalProject.projectId, versionId: approvalProject.versionId, ruleId: approvalProject.ruleId,
       thresholdCents: approvalProject.thresholdCents },
-    boundary: "A new owner, its bootstrap tenant at policy 3 without its default global approval rule, one second new admin of that tenant (viewer), one v2 draft witness, and one affaire with its own active approval rule at 5,000 EUR HT and one empty v3 draft; the other v3 are created, and every v3 is filled, by the journeys through the application." });
+    boundary: "A new owner, its bootstrap tenant at policy 3 without its default global approval rule, one second new admin of that tenant (viewer), one v1 draft witness, and one affaire with its own active approval rule at 5,000 EUR HT and one empty v3 draft; the other v3 are created, and every v3 is filled, by the journeys through the application." });
   return { env: { E2E_V3_EMISSION_FIXTURE_PATH: file },
     secretEnv: { E2E_V3M_VIEWER_EMAIL: viewer.email, E2E_V3M_VIEWER_PASSWORD: viewer.password },
     login: { email: actor.email, password: actor.password },
-    identities: { owner: publicActor(actor), viewer: viewerValue, prefix, v2Witness: witness, policy: "engine 3, 1,30 / 1,20",
+    identities: { owner: publicActor(actor), viewer: viewerValue, prefix, v1Witness: witness, policy: "engine 3, 1,30 / 1,20",
       approvalRule: "default 5,000 EUR global rule deactivated for this tenant",
       approvalProject: { ...approvalProject, rule: "require_approval, scope client, 5,000 EUR HT, active" } } };
 }

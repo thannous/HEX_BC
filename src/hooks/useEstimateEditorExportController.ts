@@ -40,7 +40,7 @@ export type EstimateEditorExportController = {
     /** Excel, DPGF et BDC (GET /api/estimates/{id}/export). */
     isStreamingDisabled: boolean;
     /**
-     * CSV : construit par le client (editor-export.ts) pour une v1/v2, ce qui exige les réglages et les totaux ;
+     * CSV : construit par le client (editor-export.ts) pour une v1, ce qui exige les réglages et les totaux ;
      * écrit par le serveur depuis le document pour une v3 (GET …/export?format=csv, sous-lot 2.7b), comme Excel.
      */
     isCsvDisabled: boolean;
@@ -322,7 +322,7 @@ export function useEstimateEditorExportController(input: {
 
   // Excel, DPGF et BDC sont produits par GET /api/estimates/{id}/export : ils
   // n'ont pas besoin des totaux du client (nuls sur une v3). Le CSV d'une
-  // v1/v2, construit ici (editor-export.ts), les exige ; celui d'une v3 vient
+  // v1, construit ici (editor-export.ts), les exige ; celui d'une v3 vient
   // de la même route (format csv) et suit donc le drapeau du streaming.
   const meta = useMemo(
     () => ({

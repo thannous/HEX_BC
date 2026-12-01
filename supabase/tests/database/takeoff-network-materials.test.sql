@@ -39,7 +39,7 @@ values ('9e000000-0000-4000-8000-000000000010', current_setting('test.tenant_id'
 -- Versions ...101 to ...109, one job each (...301 to ...309), and a section to apply into.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
 select ('9e000000-0000-4000-8000-00000000010' || n)::uuid, current_setting('test.tenant_id')::uuid,
-  '9e000000-0000-4000-8000-000000000010', n, 'draft', 2, 1, 0
+  '9e000000-0000-4000-8000-000000000010', n, 'draft', 1, 1, 0
 from generate_series(1, 9) as n;
 
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)

@@ -159,7 +159,7 @@ export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "lo
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${title}`, title }, ui.army);
   const before = await readEstimate(ui.browser, ids.versionId);
-  expect(before.version.calc_engine_version).toBe(2);
+  expect(before.version.calc_engine_version).toBe(3);
   const fileName = `${ui.army.runPrefix}-worker.csv`;
   const directory = path.resolve(".e2e/army/critical/artifacts/fixtures");
   await mkdir(directory, { recursive: true });
@@ -188,7 +188,7 @@ export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "lo
 export async function launchWorkerPdf(ui: WorkerUi) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-TKW04`, title: "Plans worker" }, ui.army);
-  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(2);
+  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} existing base`);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, ui.army, plans);
@@ -214,7 +214,7 @@ export async function launchWorkerVectorPlan(ui: WorkerUi) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const owner = await signUpWorkerOwner(ui, "VPL");
   const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-TKW08`, title: "Plan vectoriel" }, ui.army);
-  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(2);
+  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans vectoriels`);
   // « R+1 » is the name the user sees and the worker reads the level from; plan_files.file_name keeps the
   // sanitized Storage basename (« R-1 », plan-file-display-name.ts), which must never be read as a level.

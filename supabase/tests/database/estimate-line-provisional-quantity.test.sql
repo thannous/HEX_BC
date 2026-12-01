@@ -162,7 +162,7 @@ select is(
 -- ---------------------------------------------------------------------------
 -- Fixture : un administrateur et un ingénieur de la même entreprise.
 --   ...8000-000000000001 administrateur ; ...003 ingénieur ; ...010 affaire ; versions ...110 v3 brouillon,
---   ...120 v2 brouillon. Lignes : « -8001- », puis le rang.
+--   ...120 v1 brouillon. Lignes : « -8001- », puis le rang.
 -- ---------------------------------------------------------------------------
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -264,18 +264,18 @@ insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, sess
    current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes',
    '68500000-0000-4000-8000-000000000403');
 
--- Une v2 brouillon, une ligne chiffrée marquée hypothèse.
+-- Une v1 brouillon, une ligne chiffrée marquée hypothèse.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, title)
 values ('68500000-0000-4000-8000-000000000120', current_setting('test.tenant_id')::uuid,
-  '68500000-0000-4000-8000-000000000010', 2, 'draft', 2, 'Quantité provisionnelle v2');
+  '68500000-0000-4000-8000-000000000010', 2, 'draft', 1, 'Quantité provisionnelle v1');
 insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
 values (pg_temp.pq_item('68500000-0000-4000-8000-000000000120', 0), current_setting('test.tenant_id')::uuid,
-  '68500000-0000-4000-8000-000000000120', null, 'section', 1, 'Lot v2');
+  '68500000-0000-4000-8000-000000000120', null, 'section', 1, 'Lot v1');
 insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, quantity,
   unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
   line_total_ttc_cents, source_metadata)
 values (pg_temp.pq_item('68500000-0000-4000-8000-000000000120', 1), current_setting('test.tenant_id')::uuid,
-  '68500000-0000-4000-8000-000000000120', pg_temp.pq_item('68500000-0000-4000-8000-000000000120', 0), 'line', 1, 'V2',
+  '68500000-0000-4000-8000-000000000120', pg_temp.pq_item('68500000-0000-4000-8000-000000000120', 0), 'line', 1, 'V1',
   1, 0, 2000, 1, 0, 1, 1, 0, 0, 0, 0, pg_temp.pq_marker('{"hypothesis_cause":"estimated"}'));
 insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id) values
   ('68500000-0000-4000-8000-000000000120', '68500000-0000-4000-8000-000000000001',
@@ -356,7 +356,7 @@ select is(
     '22023 ESTIMATE_OFFER_CHOICE_INVALID'
   ],
   'refused to an engineer, on a priced line without hypothesis marker or with an internal provision, on a « Non '
-    || 'chiffrée » line, on a v2, with a code, without what confirms it, with a text too long or invisible characters, '
+    || 'chiffrée » line, on a v1, with a code, without what confirms it, with a text too long or invisible characters, '
     || 'and on indicative quantities without the reference of the consultation rules'
 );
 
@@ -379,7 +379,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- Écriture directe : ni l'API de données (v3 ou v2), ni un écrivain de confiance sur une ligne sans marqueur.
+-- Écriture directe : ni l'API de données (v3 ou v1), ni un écrivain de confiance sur une ligne sans marqueur.
 -- ---------------------------------------------------------------------------
 select is(
   array[
@@ -415,7 +415,7 @@ select is(
   array['0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED', '0A000 ESTIMATE_OFFER_CHOICE_ENGINE_NOT_SUPPORTED',
     '23514 ESTIMATE_OFFER_CHOICE_HYPOTHESIS_REQUIRED', '23514 ESTIMATE_OFFER_CHOICE_HYPOTHESIS_REQUIRED',
     'ok:provisional_quantity'],
-  'the Data API declares none (v3 writer contract, engine 2 refused); a trusted writer only with the hypothesis marker'
+  'the Data API declares none (v3 writer contract, engine 1 refused); a trusted writer only with the hypothesis marker'
 );
 
 -- ---------------------------------------------------------------------------

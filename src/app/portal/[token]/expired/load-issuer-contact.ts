@@ -20,9 +20,10 @@ export async function loadExpiredPortalIssuerContact(
 
     const { data: portalToken, error: tokenError } = await supabase
       .from("portal_tokens")
-      .select("tenant_id, version_id, tenants!inner(is_active)")
+      .select("tenant_id, version_id, tenants!inner(is_active), estimate_versions!inner()")
       .eq("token", token)
       .eq("tenants.is_active", true)
+      .in("estimate_versions.calc_engine_version", [1, 3])
       .maybeSingle();
     if (tokenError || !portalToken) return null;
 

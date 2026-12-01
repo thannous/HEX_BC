@@ -81,7 +81,7 @@ import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import {
-  reconcilesEditorTotals, resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
+  resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
   resolveEditorQualityItems,
 } from "@/lib/estimates/editor-engine";
 import {
@@ -181,7 +181,7 @@ export type EstimateEditorStateModel = {
         kind: "ready";
         projectId: string | null;
         canRetryHistoryRecovery: boolean;
-        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1/v2. */
+        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1. */
         v3Grid: EstimateV3GridModel | null;
         toolbarProps: EstimateEditorToolbarProps;
         alertsProps: EstimateEditorAlertsProps;
@@ -353,7 +353,7 @@ export function useEstimateEditorState({
   const getPersistedTotals = useCallback(() => persistedTotalsRef.current, []);
   const applyRestoredDraft = useCallback(
     (draft: EstimateEditorConflictDraft) => {
-      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme v2 (marge, mode, paliers) ; une v3
+      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme historique (marge, mode, paliers) ; une v3
       // ne les reprend jamais (sa marge vient des coefficients de vente, réglés et enregistrés par le tiroir v3) ; ses
       // lignes restaurées partent par la charge v3 (saisies seulement).
       const isV3Draft = resolveEditorEngineContext(versionRef.current).isV3;
@@ -470,9 +470,6 @@ export function useEstimateEditorState({
     isViewerReadOnly,
     hasPendingSettingsChanges: hasUnsavedSettings,
     isSavingSettings,
-    allowManualTotalsReconciliation:
-      !isLoading && !loadError && Boolean(settings && savedSettings) &&
-      version?.id === resolvedVersionId && reconcilesEditorTotals(version),
     savePendingSettings: async () => {
       return (await handleSaveSettings()) === true;
     },
@@ -853,22 +850,8 @@ export function useEstimateEditorState({
     persistedTotalsRef.current = persistedTotals;
   }, [persistedTotals]);
 
-  // A reload can discover committed structural writes whose header has not
-  // yet been reconciled. Show the discrepancy without scheduling a new write.
-  const calculatedVersionTotals = buildVersionTotalsPatch(persistedTotals);
-  const hasStoredTotalsMismatch = Boolean(
-    !isLoading && !loadError && version?.id === resolvedVersionId &&
-    version.status === "draft" && reconcilesEditorTotals(version) && calculatedVersionTotals &&
-    (version.total_ht_cents !== calculatedVersionTotals.total_ht_cents ||
-      version.total_tax_cents !== calculatedVersionTotals.total_tax_cents ||
-      version.total_ttc_cents !== calculatedVersionTotals.total_ttc_cents)
-  );
-  const showTotalsReconciliation = hasStoredTotalsMismatch &&
-    (syncAutoSaveStatus === "idle" || syncAutoSaveStatus === "saved" || syncAutoSaveStatus === "disabled");
-  const autoSaveStatus = showTotalsReconciliation ? "pending" : syncAutoSaveStatus;
-  const autoSaveStatusLabel = showTotalsReconciliation
-    ? "Totaux à synchroniser"
-    : syncAutoSaveStatusLabel;
+  const autoSaveStatus = syncAutoSaveStatus;
+  const autoSaveStatusLabel = syncAutoSaveStatusLabel;
 
   const autoSaveStatusClassName = useMemo(
     () => estimateEditorAutoSaveStatusClassName(autoSaveStatus),
@@ -1555,12 +1538,10 @@ export function useEstimateEditorState({
       discountMode: settings?.discount_mode ?? "simple",
       discountStepsBp: settings?.discount_steps ?? [],
       calcEngineVersion,
-      // v3 : les sections somment les nets de l'aperçu, sans calcul v2.
-      preserveStoredSnapshot: isReadOnly || isV3,
+      useStoredLineAmounts: isV3,
     }),
     [
       calcEngineVersion,
-      isReadOnly,
       isV3,
       settings?.discount_mode,
       settings?.discount_steps,
@@ -1821,7 +1802,7 @@ export function useEstimateEditorState({
             hasPendingChanges,
             lastSavedAt: resolveLatestSavedAt(lastSavedAt, version.updated_at),
             isSaveNowDisabled:
-              (!hasPendingChanges && (!hasStoredTotalsMismatch || hasRestorableDraft)) ||
+              !hasPendingChanges ||
               isSaveBlocked ||
               isAutoSaveSaving ||
               isSavingSettings,
@@ -1892,8 +1873,6 @@ export function useEstimateEditorState({
       handleStatusChange,
       hasLinkedDpgfSource,
       hasPendingChanges,
-      hasRestorableDraft,
-      hasStoredTotalsMismatch,
       hasUnsavedSettings,
       isAutoSaveEnabled,
       isAutoSaveSaving,
@@ -2019,7 +1998,7 @@ export function useEstimateEditorState({
     [handleOpenSettingsDrawer, isExpert, qualityCounts.byFlag.missing_price, settings, totals, v3Breakdown]
   );
 
-  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, calcEngineVersion, version, settings });
+  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, settings });
 
   const drawerProps = useMemo<EstimateEditorDrawerProps | null>(
     () =>

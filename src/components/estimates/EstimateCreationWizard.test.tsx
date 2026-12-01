@@ -125,9 +125,10 @@ describe("EstimateCreationWizard", () => {
     await user.type(screen.getByLabelText(/Nom du projet/), "Project Numbers");
     await user.click(screen.getByRole("button", { name: /Suivant/ }));
 
-    const marginInput = screen.getByLabelText(/Marge \(%\)/);
-    await user.type(marginInput, "12.5");
-    expect((marginInput as HTMLInputElement).value).toBe("12.5");
+    const coefficientInput = screen.getByLabelText("Coefficient de vente FO");
+    await user.clear(coefficientInput);
+    await user.type(coefficientInput, "1,25");
+    expect(coefficientInput).toHaveValue("1,25");
 
     const taxInput = screen.getByLabelText(/TVA \(%\)/);
     await user.clear(taxInput);

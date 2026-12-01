@@ -37,7 +37,7 @@ function captured(): ClientContract1 {
     schemaVersion: 1,
     version: { id: "44444444-4444-4444-8444-444444444444", tenantId: "22222222-2222-4222-8222-222222222222",
       projectId: "33333333-3333-4333-8333-333333333333", number: 2, contentRevision: 7,
-      calcEngineVersion: 2, dateDevis: "2026-10-13", validiteJours: 45, currency: "EUR",
+      calcEngineVersion: 1, dateDevis: "2026-10-13", validiteJours: 45, currency: "EUR",
       contractorRole: "principal", taxRateBp: 2000 },
     project: { name: "CAPTURED PROJECT A", reference: "CAPTURED REFERENCE A", estimateReference: "CAPTURED_OFFER_A_V2",
       clientName: "CAPTURED CLIENT A", siteAddress: "CAPTURED SITE A" },

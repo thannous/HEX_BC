@@ -1,8 +1,6 @@
 import { resolveCalcEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
 import { conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { parseBulkUpdateCountDetails, prepareEstimateBulkItems } from "@/lib/estimates/item-bulk-plan";
-import { projectDraftMutation } from "@/lib/estimates/item-draft-projection";
 import {
   ensureProductIsValid,
   ensureSupplierPriceIsValid,
@@ -31,7 +29,7 @@ export async function bulkUpdateEstimateItems(
 ) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
+  const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
 
   assertDraftStatus(version.status);
   await assertDraftLockOwnedByCurrentUser({
@@ -55,11 +53,8 @@ export async function bulkUpdateEstimateItems(
     };
   }
 
-  // A structural mutation can commit before the editor refreshes its rows.
-  // Reconcile v2 totals from those persisted rows, never its stale footer.
-  const shouldProjectDraft = isUnifiedEngine(resolveCalcEngineVersion(version)) &&
-    (version.margin_mode === "tiered" || versionPatch !== undefined);
-  if (versionPatch && !shouldProjectDraft) {
+  resolveCalcEngineVersion(version);
+  if (versionPatch) {
     const persistedTotals: EstimateTotals = {
       total_ht_cents: version.total_ht_cents ?? null,
       total_tax_cents: version.total_tax_cents ?? null,
@@ -92,22 +87,12 @@ export async function bulkUpdateEstimateItems(
     ]
   );
 
-  const projection = shouldProjectDraft
-    ? await projectDraftMutation({
-        context,
-        versionId,
-        expectedUpdatedAt: version.updated_at,
-        projectUserId: project.user_id,
-        updates: updatesPayload,
-      })
-    : null;
-
   const { data: rpcUpdatedCount, error: bulkUpdateError } = await supabase.rpc(
     "bulk_update_estimate_items",
     {
       target_version_id: versionId,
-      item_updates: (projection?.updates ?? updatesPayload) as Json,
-      version_patch: projection?.versionPatch ?? versionPatch ?? null,
+      item_updates: updatesPayload as Json,
+      version_patch: versionPatch ?? null,
       expected_version_updated_at: version.updated_at,
     }
   );
@@ -121,7 +106,7 @@ export async function bulkUpdateEstimateItems(
       throw conflict(
         "La liste de mise à jour est obsolete.",
         parsedDetails ?? {
-          expected_count: projection?.updates.length ?? input.length,
+          expected_count: input.length,
         }
       );
     }
@@ -130,29 +115,6 @@ export async function bulkUpdateEstimateItems(
       bulkUpdateError,
       "Impossible de mettre à jour les lignes."
     );
-  }
-
-  if (projection) {
-    // Read the token and totals together: another committed mutation must not
-    // pair its newer token with the totals calculated before this RPC.
-    const { data: savedVersion, error: savedVersionError } = await supabase
-      .from("estimate_versions")
-      .select("id, updated_at, content_revision, total_ht_cents, total_tax_cents, total_ttc_cents")
-      .eq("tenant_id", tenantId)
-      .eq("id", versionId)
-      .single();
-    if (savedVersionError || !savedVersion) {
-      throw mapSupabaseError(savedVersionError, "Impossible de relire les totaux sauvegardés.");
-    }
-    return {
-      updated_count: rpcUpdatedCount ?? 0,
-      version: { id: savedVersion.id, updated_at: savedVersion.updated_at, content_revision: savedVersion.content_revision },
-      totals: {
-        total_ht_cents: savedVersion.total_ht_cents,
-        total_tax_cents: savedVersion.total_tax_cents,
-        total_ttc_cents: savedVersion.total_ttc_cents,
-      },
-    };
   }
 
   return {

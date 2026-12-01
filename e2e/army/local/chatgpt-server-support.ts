@@ -23,12 +23,6 @@ export async function createLocalChatGptOwner() {
   const tenant = await service.from("tenants").update({ name: `ARMY ChatGPT ${data.user.id}` })
     .eq("id", member.data.tenant_id).eq("created_by", data.user.id).select("id").single();
   if (tenant.error || !tenant.data) throw new Error("Could not name the owned ARMY ChatGPT tenant.");
-  const policy = await service.rpc("set_tenant_calc_policy", {
-    p_tenant_id: member.data.tenant_id, p_actor_user_id: data.user.id, p_new_estimate_calc_engine: 2,
-    p_default_sale_coefficient_fo: null, p_default_sale_coefficient_mo: null, p_allowed_tax_rates_bp: null,
-    p_change_reason: "Owned ChatGPT acceptance fixture",
-  });
-  if (policy.error) throw new Error("Could not prepare the ChatGPT fixture calculation policy.");
   return { client, email, userId: data.user.id };
 }
 

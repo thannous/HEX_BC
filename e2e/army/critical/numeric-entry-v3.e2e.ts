@@ -44,7 +44,7 @@ armyTest(
     await expect(grid).toBeVisible();
     expect((await lineOf())?.unit_price_ht_cents).toBe(1000);
 
-    // 2. Settings panel: the same refusal for "1.250"; "1 000" is 1 000 € after reload (C-11).
+    // 2. The settings panel also rejects "1.250". "1 000" remains 1 000 € after reload (C-11).
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     // Precondition, as in numeric-entry.e2e.ts: the shared account keeps its default Simplifié mode,
     // without which the Expert-only « Contrôles avancés » push the settings button out of the viewport.
@@ -58,23 +58,23 @@ armyTest(
     await discount.fill("1.250");
     await discount.press("Tab");
     await expect(discount).toHaveAttribute("aria-invalid", "true");
-    await expect(discount).toHaveAttribute("title", refusal);
-    await expect.poll(() => describedReason("#estimate-discount")).toBe(refusal);
+    await expect.poll(() => describedReason("#estimate-v3-discount-amount"))
+      .toBe("Remise invalide : montant positif en euros, 2 décimales au plus. Aucune remise enregistrée dans le brouillon.");
     await discount.fill("1 000");
     await discount.press("Tab");
     await expect(discount).not.toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => describedReason("#estimate-discount")).toBe("");
+    await expect.poll(() => describedReason("#estimate-v3-discount-amount")).toBe("");
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.discount_amount_cents).toBe(100000);
     await browser.reload();
     await expect(grid).toBeVisible();
     expect((await readEstimate(browser, ids.versionId)).version.discount_amount_cents).toBe(100000);
 
-    // 3. v1/v2 column help: h MO is the line's total hours, not hours per unit (C-01, D11).
+    // 3. V3 column help explains that the line total is derived from hours per unit.
     await screen.getByTestId("estimate-columns-help-button", { visible: true }).click();
     const help = screen.getByTestId("estimate-columns-help-panel");
     await expect(help).toBeVisible();
-    await expect.soft(help).toContainText("heures totales de la ligne");
+    await expect(help).toContainText("Qté × h MO / u");
     await screen.getByRole("button", "Fermer l’aide des colonnes", { exact: true }).click();
     await expect(help).toBeHidden();
 
@@ -192,37 +192,48 @@ armyTest(
     // This reload intentionally discards the rejected draft. Handle only the
     // browser's leave warning; unrelated dialogs must still fail the journey.
     const reloadDialogs: string[] = [];
-    const stopReloadDialogs = await browser.onDialog(async (dialog) => {
-      reloadDialogs.push(dialog.type);
-      if (dialog.type !== "beforeunload") {
-        await dialog.dismiss();
-        throw new Error(`Unexpected dialog during rejected quantity reload: ${dialog.type}`);
+    const reloadAfterRejectedEdit = async () => {
+      const stopReloadDialogs = await browser.onDialog(async (dialog) => {
+        reloadDialogs.push(dialog.type);
+        if (dialog.type !== "beforeunload") {
+          await dialog.dismiss();
+          throw new Error(`Unexpected dialog while discarding a rejected edit: ${dialog.type}`);
+        }
+        await dialog.accept();
+      });
+      try {
+        await browser.reload();
+      } finally {
+        await stopReloadDialogs();
       }
-      await dialog.accept();
-    });
-    try {
-      await browser.reload();
-    } finally {
-      await stopReloadDialogs();
-    }
+    };
+    await reloadAfterRejectedEdit();
     await expect(grid).toBeVisible();
     expect((await lineOf())?.quantity).toBe(1);
 
-    // 9. Settings « TVA unique » (2.3 review): the rate reads as at the import, « 5,5 % » → 550 pb;
+    // 9. The default tax rate reads as at the import, « 5,5 % » → 550 bp;
     // « 12,555 » is refused instead of being stored as 1 256 pb.
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
     await expect(screen.getByRole("dialog", "Paramétrage du devis", { exact: true })).toBeVisible();
-    const tax = screen.getByLabel("TVA unique", { exact: true });
+    const tax = screen.getByLabel("TVA par défaut des nouvelles lignes", { exact: true });
     await tax.fill("5,5 %");
     await tax.press("Tab");
     await expect(tax).not.toHaveAttribute("aria-invalid", "true");
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
+    const propagation = screen.getByTestId("estimate-v3-tax-propagation-dialog");
+    await expect(propagation).toBeVisible();
+    await propagation.getByRole("button", "Non", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.tax_rate_bp).toBe(550);
+    expect((await lineOf())?.tax_rate_bp).toBe(2000);
+    if (!await tax.isVisible()) {
+      await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
+      await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
+    }
     await tax.fill("12,555");
     await tax.press("Tab");
     await expect(tax).toHaveAttribute("aria-invalid", "true");
-    await browser.reload();
+    await reloadAfterRejectedEdit();
     await expect(grid).toBeVisible();
     const reviewed = await readEstimate(browser, ids.versionId);
     expect(reviewed.version.tax_rate_bp).toBe(550);

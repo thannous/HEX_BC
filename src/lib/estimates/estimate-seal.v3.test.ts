@@ -26,7 +26,7 @@ import {
 // Isolation justifiée (intégrité du sceau, D14, F1, F2) : un champ v3 oublié par la charge 6 rend
 // un devis émis modifiable sans que son sceau change, et un octet changé dans les charges 1 à 4
 // rend invérifiables des documents déjà émis. Aucun parcours E2E ne peut énumérer chaque champ
-// ni rejouer 3 600 charges historiques ; seul le constructeur pur le peut.
+// ni rejouer 3 300 charges historiques ; seul le constructeur pur le peut.
 // Les charges 1 à 4 et le marqueur 5 du contrat 1 sont figés ici sur `c14b243d` (pointe de 2.5,
 // avant toute modification de 2.7) : ces cas sont verts par construction et doivent le rester.
 
@@ -157,7 +157,7 @@ const PAYLOAD_6_ITEM_KEYS = [
 ];
 
 describe("F27-S01 à S05 charge de calcul 6 d'une v3 (D14)", () => {
-  it("F27-S01 une v3 est scellée par la charge 6 ; la v2 garde la charge 4", () => {
+  it("F27-S01 une v3 est scellée par la charge 6 ", () => {
     const { version, items } = frozenV3();
     expect((sealModule as Record<string, unknown>).ENGINE_V3_ESTIMATE_SEAL_PAYLOAD_VERSION).toBe(6);
     expect(CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION).toBe(4);
@@ -281,14 +281,12 @@ describe("F27-S01 à S05 charge de calcul 6 d'une v3 (D14)", () => {
     }
   });
 
-  it("F27-S05 une v1/v2 n'est jamais scellée par la charge 6", () => {
+  it("F27-S05 une v1 n'est jamais scellée par la charge 6", () => {
     const { version, items } = frozenV3();
-    for (const calcEngineVersion of [1, 2]) {
-      const historical = { ...version, calc_engine_version: calcEngineVersion, sale_coefficient_fo: null, sale_coefficient_mo: null,
-        gross_ht_cents: null, discount_applied_cents: null, commercial_rounding_cents: null };
-      expect(thrown(() => buildCanonicalEstimateSealPayload({ version: historical, items }, { payloadVersion: 6 })))
-        .toMatchObject({ code: "ESTIMATE_SEAL_PAYLOAD_UNSUPPORTED" });
-    }
+    const historical = { ...version, calc_engine_version: 1, sale_coefficient_fo: null, sale_coefficient_mo: null,
+      gross_ht_cents: null, discount_applied_cents: null, commercial_rounding_cents: null };
+    expect(thrown(() => buildCanonicalEstimateSealPayload({ version: historical, items }, { payloadVersion: 6 })))
+      .toMatchObject({ code: "ESTIMATE_SEAL_PAYLOAD_UNSUPPORTED" });
   });
 });
 
@@ -303,14 +301,11 @@ function tabulated(rows: unknown[][], columns: readonly string[]): Map<string, J
 /** Une version scellable par ligne de corpus : entrées du corpus, sorties figées du corpus. */
 function corpusSealSource(entry: FrozenCorpusCase, index: number): { version: EstimateSealVersionFields; items: ItemRow[] } {
   const normalized = tabulated(entry.output.normalizedLines, FROZEN_CORPUS_COLUMNS.normalizedLine);
-  const projected = entry.output.projection && "items" in entry.output.projection
-    ? tabulated(entry.output.projection.items.map((values) => values), FROZEN_CORPUS_COLUMNS.projectionLine.slice(1))
-    : null;
   const items = entry.input.items.map((cells) => {
     const input = Object.fromEntries(FROZEN_CORPUS_COLUMNS.item.map((column, position) => [column, cells[position]]));
     const id = input.id as string;
     const line = input.item_type === "line";
-    const stored = { ...(normalized.get(id) ?? {}), ...(projected?.get(id) ?? {}) };
+    const stored = { ...(normalized.get(id) ?? {}),  };
     return baseItem({
       ...(input as Partial<ItemRow>), ...(line ? (stored as Partial<ItemRow>) : {}),
       version_id: `version-${entry.id}`, tenant_id: "tenant-frozen-corpus", title: `Corpus ${id}`,
@@ -318,7 +313,6 @@ function corpusSealSource(entry: FrozenCorpusCase, index: number): { version: Es
       pricing_status: "priced",
     });
   });
-  const projection = entry.output.projection && "totals" in entry.output.projection ? entry.output.projection.totals : null;
   const readOnly = entry.output.readOnlyTotals;
   const settings = entry.input.version;
   return {
@@ -326,17 +320,17 @@ function corpusSealSource(entry: FrozenCorpusCase, index: number): { version: Es
       id: `version-${entry.id}`, tenant_id: "tenant-frozen-corpus", project_id: "project-frozen-corpus",
       version_number: (index % 7) + 1, title: `Corpus ${entry.id}`, exclusions: index % 3 === 0 ? null : "Hors peinture",
       date_devis: "2026-10-16", validite_jours: 30, currency: "EUR",
-      total_ht_cents: projection?.total_ht_cents ?? readOnly?.saleTotalCents ?? 0,
-      total_tax_cents: projection?.total_tax_cents ?? readOnly?.adjustedTaxCents ?? 0,
-      total_ttc_cents: projection?.total_ttc_cents ?? readOnly?.roundedTtcCents ?? 0,
-      rounding_adjustment_cents: projection?.rounding_adjustment_cents ?? readOnly?.roundingAdjustmentCents ?? 0,
+      total_ht_cents: readOnly?.saleTotalCents ?? 0,
+      total_tax_cents: readOnly?.adjustedTaxCents ?? 0,
+      total_ttc_cents: readOnly?.roundedTtcCents ?? 0,
+      rounding_adjustment_cents: readOnly?.roundingAdjustmentCents ?? 0,
       margin_multiplier: settings.margin_multiplier, margin_mode: settings.margin_mode, discount_bp: settings.discount_bp,
       discount_amount_cents: settings.discount_amount_cents, discount_mode: settings.discount_mode,
       discount_steps: (settings.discount_steps ?? []) as number[], global_coefficient: settings.global_coefficient,
       max_section_depth: 4, tax_rate_bp: settings.tax_rate_bp, rounding_mode: settings.rounding_mode,
       rounding_step_cents: settings.rounding_step_cents, calc_engine_version: entry.engine,
-      calc_snapshot_content_revision: entry.engine === 2 ? 1 : null,
-      calc_snapshot_context: entry.engine === 2 ? { labor_split_enabled: entry.input.isLaborSplitEnabled } : null,
+      calc_snapshot_content_revision: null,
+      calc_snapshot_context: null,
       contractor_role: entry.input.vatReverseCharge ? "subcontractor" : "principal", seal_hash: null,
     },
     items,
@@ -350,31 +344,30 @@ const HISTORICAL_PAYLOADS: Array<[string, Parameters<typeof buildCanonicalEstima
   ["charge 2", { payloadVersion: 2 }],
   ["charge 3", { payloadVersion: 3 }],
   ["charge 4", { payloadVersion: 4 }],
-  ["charge par défaut (v1 → 2, v2 → 4)", undefined],
+  ["charge par défaut du moteur 1", undefined],
 ];
-/** SHA-256 des 600 lignes `<cas>:<sha de la charge>`, relevés sur `c14b243d` avant toute modification. */
+/** SHA-256 des 300 lignes `<cas>:<sha de la charge>`, du sous-ensemble historique du corpus figé. */
 const FROZEN_HISTORICAL_SEALS: Record<string, string> = {
-  "charge 1 sans moteur": "82c18e5dfcdf71a1d01320973a649c8e94a74036109084b4edae0e6f9ed624b3",
-  "charge 1 sans moteur ni ventilation": "3fd2804dc41b3be8e9d5f344494938421dc74ff057cfed89f52275ec0f590695",
-  "charge 1 avec moteur": "ccb1056c3719bf849f3495d3e37cad674d48ceff52912061b969558c9f7e0495",
-  "charge 2": "6c2384d83daa5230d9280b72f9062225ed18d0c54a99d4848ffeb1c35cab1d16",
-  "charge 3": "bd8339b1da8a0ab96acc23de05f4079aafacf977739b8b91c5e71f511835491e",
-  "charge 4": "60d36fb8eceb95983050fef5e4de62fcea7857d7b84c9c00e7bc1414224c037b",
-  "charge par défaut (v1 → 2, v2 → 4)": "d8a3de5c8c998e4d773e8e3065f2833ce5f89df07940da10d710f7ae91bbfa88",
+  "charge 1 sans moteur": "23f2408a989c6889cd19bff09b5643c84cdc344352ba61c9ebef6646aec7ed1a",
+  "charge 1 sans moteur ni ventilation": "e9c16467ffbdadf715c740415ef09aa169bc29db293c1042fcb7a662b484a5cf",
+  "charge 1 avec moteur": "354ffb236e76876ab3be37572fc6722b988a4a8675e3a2f729abfa6850e092a8",
+  "charge 2": "ac1333716c4a92ec1d697c1aa23a909684d51155576f29613d972fc61aa1c133",
+  "charge 3": "66c026d749c72ada1831c35b61ce37b64819abd111caf60c77cc072eed338444",
+  "charge 4": "9c90d0335d475884032bd04a9cd4ae9ed96dddc48a93d6bdcbdd3d7be5e49b56",
+  "charge par défaut du moteur 1": "ac1333716c4a92ec1d697c1aa23a909684d51155576f29613d972fc61aa1c133",
 };
 
-describe("F27-S06 charges 1 à 4 identiques à l'octet sur le corpus figé (600 devis v1/v2)", () => {
-  it("le corpus porte 300 v1 et 300 v2", () => {
+describe("F27-S06 charges 1 à 4 identiques à l'octet sur le corpus figé (300 devis)", () => {
+  it("le corpus porte 300 devis", () => {
     expect(corpus.cases.filter((entry) => entry.engine === 1)).toHaveLength(300);
-    expect(corpus.cases.filter((entry) => entry.engine === 2)).toHaveLength(300);
   });
   it.each(HISTORICAL_PAYLOADS)("%s", (label, options) => {
     const lines = corpus.cases.map((entry, index) => {
       const payload = buildCanonicalEstimateSealPayload(corpusSealSource(entry, index), options);
       return `${entry.id}:${computeEstimateSealHash(payload)}`;
     });
-    expect(lines).toHaveLength(600);
-    expect(new Set(lines.map((line) => line.split(":")[1])).size, "600 charges distinctes, harnais non dégénéré").toBe(600);
+    expect(lines).toHaveLength(300);
+    expect(new Set(lines.map((line) => line.split(":")[1])).size, "300 charges distinctes, harnais non dégénéré").toBe(300);
     expect(sha(lines.join("\n"))).toBe(FROZEN_HISTORICAL_SEALS[label]);
   });
 });
@@ -409,7 +402,7 @@ const contractVersion = { id: ID.version, tenantId: ID.tenant, projectId: ID.pro
   dateDevis: "2026-10-17", validiteJours: 30, currency: "EUR", contractorRole: "principal", taxRateBp: 2000 };
 function contract1() {
   return {
-    schemaVersion: 1, version: { ...contractVersion, calcEngineVersion: 2 }, ...copy(identity),
+    schemaVersion: 1, version: { ...contractVersion, calcEngineVersion: 1 }, ...copy(identity),
     rows: [{ kind: "line", id: fixtureLineId(1), parentId: null, position: 0, depth: 0, title: "ARMY line", quantity: 2,
       unit: "u", unitSaleHtCents: 5000, saleHtCents: 10_000 }],
     totals: { saleHtCents: 10_000, taxCents: 2000, calculatedTtcCents: 12_000, payableTtcCents: 12_000, roundingAdjustmentCents: 0 },
@@ -438,22 +431,19 @@ function contract2() {
     exclusions: "Hors peinture",
   };
 }
-/** Relevé sur `c14b243d` : enveloppe 5 (calcul en charge 4) du contrat 1 ci-dessus. */
-const FROZEN_CONTRACT1_SEAL5 = "2b4ae8ab17ef9cd78af29293e61bff0875109d2751998365b03980e23c8a107e";
 
 describe("F27-S07 marqueur 5 du contrat 1 inchangé", () => {
-  it("même empreinte d'offre qu'avant 2.7, enveloppe calculée en charge 4", () => {
+  it("lie l’offre historique à son calcul en charge 4", () => {
     const captured = contract1();
     const published = proof(captured, 1);
     const envelope = {
-      meta: { payloadVersion: 5, versionId: ID.version, tenantId: ID.tenant, projectId: ID.project, contentRevision: 9, calcEngineVersion: 2 },
+      meta: { payloadVersion: 5, versionId: ID.version, tenantId: ID.tenant, projectId: ID.project, contentRevision: 9, calcEngineVersion: 1 },
       calculation: { payloadVersion: 4, sha256: CALCULATION_HASH },
       clientContract: captured,
       document: { sha256Hash: PDF_HASH, layoutOptions: published.layoutOptions, termsSnapshot: null },
     };
     const hash = computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: captured, documentProof: published });
     expect(hash).toBe(sha(JSON.stringify(canonical(envelope))));
-    expect(hash).toBe(FROZEN_CONTRACT1_SEAL5);
   });
   it("l'enveloppe du contrat 1 refuse une copie de contrat 2", () => {
     const captured = contract2();

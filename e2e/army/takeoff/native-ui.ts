@@ -7,6 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { describe, expect, type JsonValue } from "e2e";
 
 import { apiRequest, armyTest, createEstimateViaWizard as createWizard, ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
+import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
 
 type RequestOptions = { data?: unknown; headers?: Record<string, string>; failOnStatusCode?: boolean;
   multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -26,6 +27,18 @@ export async function localClient() {
   const login = await client.auth.signInWithPassword({ email: process.env.E2E_LOGIN_EMAIL!, password: process.env.E2E_LOGIN_PASSWORD! });
   if (login.error) throw new Error("Local Army seed login failed.");
   return { client, userId: login.data.user!.id };
+}
+
+export async function nativeEstimateOwner() {
+  const { client, userId } = await localClient();
+  const { data, error } = await client.from("tenant_memberships").select("tenant_id")
+    .eq("user_id", userId).eq("is_default", true).single();
+  if (error || !data) throw new Error("The local TesterArmy account must have one default tenant.");
+  return { userId, tenantId: data.tenant_id };
+}
+
+export async function seedHistoricalEstimate({ army }: Pick<NativeUi, "army">, { projectName, title }: { projectName: string; title: string }) {
+  return seedLegacyAffaire(army, await nativeEstimateOwner(), `${army.runPrefix} ${projectName}`, { title });
 }
 
 export async function extractProjectId(page: NativeUi, versionId: string) {

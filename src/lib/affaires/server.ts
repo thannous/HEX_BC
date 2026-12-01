@@ -15,10 +15,11 @@ import {
   type DiscountMode,
   type MarginMode,
 } from "@/lib/estimate-calculations";
+import { allocateProRata } from "@/lib/estimate-allocation";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
-import { computeV3MarginAnalysis } from "@/lib/affaires/margin-analysis-v3";
+import { computeV3MarginAnalysis, groupMarginAmountsBySection } from "@/lib/affaires/margin-analysis-v3";
 import {
   buildMarginVersionEvolution,
   MARGIN_ANALYSIS_ITEM_COLUMNS,
@@ -174,7 +175,7 @@ type AffaireHubVersionRow = Pick<
   | "calc_snapshot_context"
 >;
 
-/** Colonnes lues par le hub pour une version (marge v1/v2, marque nette d'un gel v3 frais ou de sa preuve vivante). */
+/** Colonnes lues par le hub pour une version (marge v1, marque nette d'un gel v3 frais ou de sa preuve vivante). */
 const AFFAIRE_HUB_VERSION_COLUMNS =
   "id, tenant_id, project_id, version_number, status, total_ht_cents, margin_multiplier, updated_at, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context";
 
@@ -212,9 +213,9 @@ export type AffaireHubVersionSummary = {
   versionNumber: number;
   status: AffaireStatus;
   totalHtCents: number;
-  /** Multiplicateur de marge v1/v2 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
+  /** Multiplicateur de marge v1 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
   marginMultiplier: number | null;
-  /** Marge v1/v2, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
+  /** Marge v1, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
   marginPercent: number | null;
   updatedAt: string;
   /** Sous-lot 2.10a (N3) : moteur de la version, `null` s'il est illisible (le métré et la structure IA l'ignorent depuis M2 et le lot 3.2). */
@@ -999,13 +1000,14 @@ async function fetchAffaireHubSummaryWithContext(
   // The accepted version's own columns: none to read when no version is accepted or when it is the current one.
   const accepted = latestAcceptedVersion(versions);
   const acceptedVersionPromise: Promise<AffaireHubVersionRow | null> = !accepted ? Promise.resolve(null)
-    : accepted.id === currentVersion?.id ? Promise.resolve(currentVersion)
+    : accepted.id === currentVersion?.id && currentVersion.status === "accepted" ? Promise.resolve(currentVersion)
       : Promise.resolve(context.supabase
         .from("estimate_versions")
         .select(AFFAIRE_HUB_VERSION_COLUMNS)
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .eq("id", accepted.id)
+        .eq("status", "accepted")
         .maybeSingle()).then(({ data, error }) => {
         if (error) throw mapSupabaseError(error, "Impossible de charger la dernière version acceptée.");
         return (data ?? null) as AffaireHubVersionRow | null;
@@ -2288,7 +2290,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
       : Promise.resolve([] as MarginTier[]),
   ]);
 
-  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais en v2 supposée.
+  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais par le moteur historique.
   const currentEngine = resolveEstimateEngineVersionForDisplay(currentVersion);
   const currentIsV3 = currentEngine !== null && usesSaleCoefficients(currentEngine);
   const v3Analysis = currentIsV3
@@ -2319,17 +2321,8 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     };
   }
 
-  // 6. Dual-pass calculation — moteur unifié (EST-E26 §2.1).
-  //
-  // `calcEngineVersion: 2` est ASSUMÉ ici alors que les devis sont encore en v1 :
-  //  - l'analyse de marge est une vue interne, en lecture seule et non
-  //    contractuelle (aucune écriture, aucun document envoyé) — le sceau des
-  //    versions `sent`/`accepted` n'est donc pas concerné ;
-  //  - le pied ne dépend pas du gate (`computeEstimateBreakdown` calcule toujours
-  //    `computeEstimateTotals`), donc la vente globale reste EXACTEMENT le total
-  //    du devis ;
-  //  - seule la v2 redescend le coefficient dans les sections : en v1 elles
-  //    l'ignorent, et la ventilation par lot ne sommerait plus au global.
+  // Les lots de l’analyse se partagent la vente du pied, y compris le coefficient
+  // global et la remise. Le calcul du devis conserve son propre moteur.
   const baseComputationInput = {
     items,
     isLaborSplitEnabled,
@@ -2339,7 +2332,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     // L'arrondi ne joue que sur le TTC, non utilisé par l'analyse de marge.
     roundingMode: "none" as const,
     roundingStepCents: 0,
-    calcEngineVersion: 2 as const,
+    calcEngineVersion: 1 as const,
   };
 
   // Pass 1 — Costs (margin=1, no coefficient, no discount)
@@ -2378,13 +2371,21 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const globalMarginPercent =
     globalCostCents > 0 ? ((globalSaleCents - globalCostCents) / globalCostCents) * 100 : 0;
 
+  const lines = [...saleBreakdown.lineById];
+  const costs = allocateProRata(costBreakdown.totals.saleSubtotalCents, lines.map(([id]) =>
+    costBreakdown.lineById.get(id)?.saleGrossCents ?? 0));
+  const sales = allocateProRata(saleBreakdown.totals.saleSubtotalCents, lines.map(([, line]) => line.saleGrossCents));
+  const discounts = allocateProRata(saleBreakdown.totals.discountCents, sales);
+  const amountsBySection = groupMarginAmountsBySection(items, lines.map(([id], index) => ({
+    id, costCents: costs[index], saleCents: sales[index] - discounts[index],
+  })));
+
   const sections: MarginSectionBreakdown[] = rootSections
     .sort((a, b) => a.position - b.position)
     .map((section) => {
-      const cost = costBreakdown.sectionById.get(section.id);
-      const sale = saleBreakdown.sectionById.get(section.id);
-      const costCents = cost?.totalHtCents ?? 0;
-      const saleCents = sale?.totalHtCents ?? 0;
+      const amounts = amountsBySection.get(section.id);
+      const costCents = amounts?.cost ?? 0;
+      const saleCents = amounts?.sale ?? 0;
       const marginEurCents = saleCents - costCents;
       const marginPercent =
         costCents > 0 ? ((saleCents - costCents) / costCents) * 100 : 0;

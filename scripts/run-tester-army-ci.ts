@@ -67,10 +67,7 @@ let fullPhase: "development" | undefined;
 let shard: { index: number; total: number } | undefined;
 let appPort = ARMY_DEFAULT_APP_PORT;
 let ttlMinutes = DEFAULT_DEV_LOOP_TTL_MINUTES;
-// Lot 2, sub-lot 2.10b (docs/testing/estimate-engine-v3-2.10.md, D-i and D-l): since M8 a tenant without a
-// policy row creates engine 3, and the campaign journeys are v1/v2 journeys (pilot A). The provisioned campaign
-// tenant therefore gets the explicit policy 2 before any journey; a pilot asks for an explicit policy 3 or for
-// no policy row (the default of a new tenant). Allowlisted values only; journeys with their own owner are unaffected.
+// Test the defaults of a fresh tenant unless the recipe requests saved coefficients.
 let tenantCalcEngine: 3 | "absent" | undefined;
 const suppliedOptions = new Set<string>();
 for (let index = 3; index < process.argv.length; index += 2) {
@@ -111,7 +108,7 @@ for (let index = 3; index < process.argv.length; index += 2) {
     shard = { index: Number(match[1]), total: Number(match[2]) };
   } else if (option === "--tenant-calc-engine") {
     if ((suite !== "critical" && suite !== "full") || (value !== "3" && value !== "absent")) {
-      throw new Error("--tenant-calc-engine is restricted to critical and full and accepts only 3 or absent (the 2.10b pilots).");
+      throw new Error("--tenant-calc-engine is restricted to critical and full and accepts only 3 or absent.");
     }
     tenantCalcEngine = value === "3" ? 3 : "absent";
   } else if (option === "--phase" && suite === "full") {
@@ -499,14 +496,11 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
       policyBeforeError, policyBeforeStatus);
   }
   provisioning.completed.push("verify absent calc policy");
-  let tenantCalcPolicy: Record<string, unknown> = { before: "absent", after: "absent", reason: "--tenant-calc-engine absent" };
-  if (tenantCalcEngine !== "absent") {
-    // The only writer of the policy (P-13: service_role); engine 3 takes the documented defaults (P-02, P-07).
-    const engine = tenantCalcEngine ?? 2;
-    const [fo, mo] = engine === 3 ? [1.3, 1.2] : [null, null];
-    const reason = engine === 3
-      ? "ARMY 2.10b pilot: campaign tenant at engine 3 (--tenant-calc-engine 3)"
-      : "ARMY 2.10b: campaign tenant at the explicit policy 2 (v1/v2 journeys, D-l)";
+  let tenantCalcPolicy: Record<string, unknown> = { before: "absent", after: "absent" };
+  if (tenantCalcEngine === 3) {
+    const engine = tenantCalcEngine;
+    const [fo, mo] = [1.3, 1.2];
+    const reason = "ARMY: explicit default coefficients (--tenant-calc-engine 3)";
     const { data: policy, error: policyError, status: policyStatus } = await admin.rpc("set_tenant_calc_policy", {
       p_tenant_id: tenantId, p_new_estimate_calc_engine: engine, p_default_sale_coefficient_fo: fo,
       p_default_sale_coefficient_mo: mo, p_allowed_tax_rates_bp: [2000, 1000, 550, 210],
@@ -521,7 +515,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     provisioning.completed.push(`set calc policy ${engine}`);
     tenantCalcPolicy = {
       before: "absent",
-      after: { engine, fo: fo === null ? null : fo.toFixed(4), mo: mo === null ? null : mo.toFixed(4), allowedTaxRatesBp: [2000, 1000, 550, 210] },
+      after: { engine, fo: fo.toFixed(4), mo: mo.toFixed(4), allowedTaxRatesBp: [2000, 1000, 550, 210] },
       reason, writer: "public.set_tenant_calc_policy as service_role",
     };
   }

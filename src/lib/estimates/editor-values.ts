@@ -30,7 +30,7 @@ export function parseNonNegativeNumberInput(value: string): number | null {
 }
 
 // Grid and settings adapters of the D11 per-quantity parsers (2.3 review): the reading of the
-// import and the paste, at the v1/v2 stored precision (quantity, h MO, K FO, K MO numeric(12,3)).
+// import and the paste, at the v1 stored precision (quantity, h MO, K FO, K MO numeric(12,3)).
 // Excess decimals are refused instead of being rounded by PostgreSQL on write, and the stored
 // fields are never negative. An empty draft stays each field's business (`emptyValue`).
 

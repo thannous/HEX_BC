@@ -106,7 +106,7 @@ export function buildEditorSettingsFromVersion(
 
 type EstimateVersionUpdate = Database["public"]["Tables"]["estimate_versions"]["Update"];
 
-/** Charge v1/v2 des réglages, inchangée (le moteur 3 a la sienne, `buildEstimateV3SettingsPayload`). */
+/** Charge v1 des réglages, inchangée (le moteur 3 a la sienne, `buildEstimateV3SettingsPayload`). */
 export function buildHistoricalSettingsPayload(
   settingsSnapshot: EstimateSettingsState,
   versionSnapshot: EstimateVersionRow,

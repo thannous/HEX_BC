@@ -70,7 +70,7 @@ function readOnlyDatabase() {
     updated_at: UPDATED_AT, content_revision: 0, max_section_depth: 1,
     margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
     discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1,
-    rounding_mode: "none", rounding_step_cents: null, calc_engine_version: 2,
+    rounding_mode: "none", rounding_step_cents: null, calc_engine_version: 1,
     contractor_role: "principal", total_ht_cents: 1000, total_tax_cents: 200,
     total_ttc_cents: 1200, calc_snapshot_context: null,
     calc_snapshot_content_revision: null, estimate_projects: project,
@@ -437,7 +437,7 @@ describe("executeEstimateBatch", () => {
       expect(db.commit).not.toHaveBeenCalled();
     });
 
-    it("refuses a reason on an engine 2 line by name", async () => {
+    it("refuses a reason on an engine 1 line by name", async () => {
       await expect(executeEstimateBatch(VERSION_ID, [
         { op: "update", id: ITEM_ID, data: { status_reason: { code: "other_trade", note: null } } },
       ], OPTIONS)).resolves.toMatchObject({

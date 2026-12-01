@@ -29,7 +29,7 @@ import { formatCurrency } from "@/lib/money";
 type CommercialRow = CommercialRow1 | CommercialRow2;
 
 export type CommercialEstimateDocumentProps = {
-  /** Contrat client 1 (moteurs 1 et 2) ou contrat client 2 (moteur 3, sous-lot 2.7). */
+  /** Contrat client 1 (moteur 1) ou contrat client 2 (moteur 3, sous-lot 2.7). */
   contract: ClientContract1 | ClientContract2;
   layout: EstimatePdfLayoutOptions;
   terms: OfferTermsSnapshot | null;

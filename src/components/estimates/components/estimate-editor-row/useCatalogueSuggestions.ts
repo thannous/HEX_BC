@@ -182,8 +182,8 @@ export function useCatalogueSuggestions({
       const selectedSupplierPriceId =
         alternative?.supplier_price_id ?? suggestion.supplier_price_id;
       const selectedDescription = suggestion.product_designation.trim();
-      // The line unit lives in `description` (v1/v2) or in the referential `unit_code` (v3, sub-lot
-      // 2.6, F26-10). Keep it; on v1/v2 fill it from the chosen offer only when the line has none
+      // The line unit lives in `description` (v1) or in the referential `unit_code` (v3, sub-lot
+      // 2.6, F26-10). Keep it; on v1 fill it from the chosen offer only when the line has none
       // (sub-lot 2.2: the designation was written there before), and never price a line with an
       // offer in another unit. A v3 line unit is never replaced by a suggestion.
       const lineUnit = isV3 ? item.unit_code : item.description;
@@ -191,7 +191,7 @@ export function useCatalogueSuggestions({
       const linePrice = alternativePriceForLineUnit(alternative ?? suggestion, lineUnit);
       const suggestedUnit = linePrice.unit?.trim() ?? "";
       // On a v3 line every suggested price is judged in unit_code, a product reference price without
-      // any offer as well (F26-26, Codex review of PR #44). v1/v2 judge an offer only: their unit is
+      // any offer as well (F26-26, Codex review of PR #44). v1 judge an offer only: their unit is
       // free text in `description`, which may still hold a designation (sub-lot 2.2).
       if ((isV3 || selectedSupplierPriceId) && !areSupplierUnitsCompatible(lineUnit, suggestedUnit)) {
         setCatalogueError(`Unité différente du devis : offre en ${suggestedUnit}, ligne en ${lineUnit?.trim()}.`);

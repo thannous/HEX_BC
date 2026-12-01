@@ -127,7 +127,7 @@ export function toCreateEstimateItemBody(
         source_file_name: itemWithSource.source_file_name ?? null,
         source_page: itemWithSource.source_page ?? null,
         // Lot 2, sous-lot 2.6 (revue) : saisies d'une ligne v3, seulement quand la charge les porte (recréation
-        // d'une ligne v3) ; une charge v1/v2 n'en porte aucune et reste identique.
+        // d'une ligne v3) ; une charge v1 n'en porte aucune et reste identique.
         ...Object.fromEntries(V3_CREATE_INPUT_KEYS.flatMap((key) => (item[key] === undefined ? [] : [[key, item[key]]]))),
       };
 }

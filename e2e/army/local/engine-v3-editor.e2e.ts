@@ -59,8 +59,8 @@ const CFO_260 = { totals: [10038613, 2007723, 12046336] as Totals, gross: 111540
 const S2_VAT10 = { totals: [6947253, 694725, 7641978] as Totals };
 // Message du refus nommé ESTIMATE_V3_SUPPLIER_PRESELECTION_UNSUPPORTED (repli de F26-17 ; doc 2.6 §9.4.6).
 const PRESELECTION_REFUSAL = "La présélection fournisseurs n’est pas disponible pour un devis au moteur de calcul 3.";
-// La marge v2 (multiplicateur ×1 en v3) ne doit jamais s'afficher « 0% » au pied (F26-12).
-const FORBIDDEN_V2_MARGIN = "Marge : 0%";
+// La marge historique (multiplicateur ×1 en v3) ne doit jamais s'afficher « 0% » au pied (F26-12).
+const HISTORICAL_MARGIN_CHIP = "Marge : 0%";
 
 const puText = (cents: number) => eur(cents).replace(" €", "");
 const chips = (totals: Totals, rates: Array<[string, number]>, extra: string[] = []) => [
@@ -162,7 +162,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
       lines: oracleLines(placed, draft.tuyauteurId, S1.nets),
     };
     await checkpoint(ui, army, "s1", draft.versionId, {
-      api: s1Api, screen: { chips: chips(S1.totals, [["20", 1389471]]), forbiddenChipPrefixes: [FORBIDDEN_V2_MARGIN], rows: s1Rows },
+      api: s1Api, screen: { chips: chips(S1.totals, [["20", 1389471]]), forbiddenChipPrefixes: [HISTORICAL_MARGIN_CHIP], rows: s1Rows },
     });
 
     // Aide des colonnes selon le moteur (D11) : « h MO / u » en v3, jamais « heures totales de la ligne ».
@@ -269,7 +269,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     await waitSettingsSaved(ui, army, "s2", draft.versionId, { version: s2Version });
     await checkpoint(ui, army, "s2", draft.versionId, {
       api: { version: s2Version, lines: Object.fromEntries(placed.map(({ id }, index) => [id, { net: S2.nets[index] }])) },
-      screen: { chips: chips(S2.totals, [["20", 1389451]], [discountChip(101)]), forbiddenChipPrefixes: [FORBIDDEN_V2_MARGIN] },
+      screen: { chips: chips(S2.totals, [["20", 1389451]], [discountChip(101)]), forbiddenChipPrefixes: [HISTORICAL_MARGIN_CHIP] },
     });
     dialog = await openSettings(ui, draft.versionId);
     expect([await inputValue(dialog.getByLabel("Remise (EUR HT)", { exact: true })), await inputValue(dialog.getByLabel("Remise (%)", { exact: true }))])
@@ -378,7 +378,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
           taxByRate: [{ rateBp: 1000, baseCents: 558841, taxCents: 55884 }, { rateBp: 2000, baseCents: 6388412, taxCents: 1277682 }] },
         lines: Object.fromEntries(placed.map(({ id }, index) => [id, { taxRateBp: index < 3 ? 1000 : 2000, net: S2.nets[index] }])),
       },
-      screen: { chips: chips(S5.totals, [["10", 55884], ["20", 1277682]], [discountChip(101)]), forbiddenChipPrefixes: [FORBIDDEN_V2_MARGIN],
+      screen: { chips: chips(S5.totals, [["10", 55884], ["20", 1277682]], [discountChip(101)]), forbiddenChipPrefixes: [HISTORICAL_MARGIN_CHIP],
         rows: placed.map(({ id, title }, index) => ({ id, title, taxRate: index < 3 ? "1000" : "2000" })) },
     });
 
@@ -568,7 +568,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
       panelText: outcome.text, before: apiProjection(before, linkedApi), after: apiProjection(outcome.state, recomputedApi),
       revisions: [before.version.content_revision, outcome.state.version.content_revision], nativeDialogs: dialogs,
     });
-    // Exactement une des deux issues ; des lignes écrites avec des totaux périmés (défaut v2 connu, 2.2) ou le
+    // Exactement une des deux issues ; des lignes écrites avec des totaux périmés ou le
     // bandeau générique du moteur 3 n'en sont pas.
     expect([outcome.refused, outcome.recomputed].filter(Boolean)).toHaveLength(1);
     if (outcome.refused) expect(applyDisabledOnRefusal, "the refused preselection cannot be applied").toBe(true);
@@ -580,7 +580,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
       api: settled.api,
       screen: { chips: settled.chips, rows: [{ id: line.id, title: designation, unit: "ml — mètre linéaire", pu: settled.pu, pt: settled.pt }] },
     });
-    // The known v2 defect (lines written, stored totals stale) shows « Totaux à synchroniser ».
+    // Writing lines without refreshing stored totals shows « Totaux à synchroniser ».
     expect(normalized(await browser.evaluate(() => document.body.innerText))).not.toContain("Totaux à synchroniser");
   });
 

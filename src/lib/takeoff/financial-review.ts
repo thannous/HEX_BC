@@ -82,10 +82,9 @@ export function buildTakeoffItemPricing(items: readonly PricedItem[], unitPrices
 }
 
 /**
- * An engine 2 line's unit price: its net sale divided by its quantity (puNetHtCents), so none without a quantity
- * (the engine then gives 0, which would read as a free line). Engine 2 has no « Non chiffrée » status: every line
- * reads « Chiffrée ».
+ * A legacy line displays its unit price only when it has a positive quantity.
+ * Otherwise the calculated zero would look like a free line.
  */
-export function engineTwoUnitPrice(quantity: number | null, puNetHtCents: number): number | null {
+export function unitPriceFromLegacyBreakdown(quantity: number | null, puNetHtCents: number): number | null {
   return quantity !== null && quantity > 0 ? puNetHtCents : null;
 }

@@ -50,7 +50,7 @@ async function seedProjects(context: Context, army: ArmyState, ids: string[], la
   if (created.error) throw new Error(`Owned project seed failed: ${created.error.code}`);
   const versions = await context.admin.from("estimate_versions").insert(projects.map((project) => ({
     id: project.versionId, project_id: project.id, tenant_id: context.tenantId,
-    version_number: 1, status: "draft", calc_engine_version: 2,
+    version_number: 1, status: "draft", calc_engine_version: 1,
   })));
   if (versions.error) throw new Error(`Owned draft seed failed: ${versions.error.code}`);
   army.ownedEstimates.push(...projects.map((project) => ({ projectId: project.id, versionId: project.versionId })));

@@ -103,7 +103,7 @@ export function estimateDocumentV3SettingsTexts(draft: EstimateV3SettingsDraft |
   };
 }
 
-/** Comparaison au sens de la charge : titre et exclusions partent rognés (convention v2). */
+/** Comparaison au sens de la charge : titre et exclusions partent rognés. */
 function comparableDraft(draft: EstimateV3SettingsDraft | null) {
   return draft ? { ...draft, title: draft.title.trim(), exclusions: draft.exclusions.trim() } : null;
 }

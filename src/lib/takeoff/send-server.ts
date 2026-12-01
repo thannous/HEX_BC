@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 
-import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-v2-creation";
+import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { ABSENT_TENANT_CALC_POLICY, readTenantCalcPolicy, type TenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ensureDefaultEstimateCategories, ensureDefaultLaborRoles } from "@/lib/estimates/version-creation-repository";
@@ -189,7 +189,7 @@ function itemListJobError(jobId: string) {
 async function readVersions(service: Service, tenantId: string, projectId: string): Promise<TakeoffSendVersion[]> {
   const { data, error } = await readAllRows(() => service.from("estimate_versions")
     .select("id, version_number, status, title, variant_label, updated_at", { count: "exact" })
-    .eq("tenant_id", tenantId).eq("project_id", projectId));
+    .eq("tenant_id", tenantId).eq("project_id", projectId).in("calc_engine_version", [1, 3]));
   if (error) failed(error as { message?: string }, "Impossible de lire les versions de l’affaire.");
   const versions = (data ?? []) as Array<Omit<TakeoffSendVersion, "holds_dpgf_lines">>;
   // One answer per version (does it hold a DPGF line?), never a list of its DPGF lines cut at PostgREST's ceiling.

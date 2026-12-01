@@ -13,10 +13,10 @@
  *
  * - v3 → v3 (même version ou une autre) : les saisies v3 sont copiées (unité du référentiel, statut, heures par
  *   unité) ; l'écrivain recalcule les montants aux coefficients de la cible.
- * - v1/v2 → v3 : règle P-12 des modèles (miroir de M6, `templateLineHoursPerUnitForV3`) : h/u = h / Q au demi
+ * - v1 → v3 : règle P-12 des modèles (miroir de M6, `templateLineHoursPerUnitForV3`) : h/u = h / Q au demi
  *   supérieur à 4 décimales, unité et statut lus par le référentiel sur `description` ; les lignes dont les heures
  *   changent sont listées (`converted_lines`). Q nulle avec des heures : refus qui nomme la ligne.
- * - v3 → v1/v2 : refus nommé (D-e), les lignes non chiffrées y deviendraient chiffrées.
+ * - v3 → v1 : refus nommé (D-e), les lignes non chiffrées y deviendraient chiffrées.
  */
 import { randomUUID } from "node:crypto";
 

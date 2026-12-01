@@ -5,7 +5,7 @@
  * départagés par clé croissante (ordre lexical : uuid en minuscules = ordre `uuid` PostgreSQL ;
  * composantes de ligne `fo` < `mo`, `atelier` < `chantier`). Si W = 0 : parts égales, le reste
  * par clé croissante. Le résultat, rendu dans l'ordre d'entrée, ne dépend pas de cet ordre.
- * Nouvelle fonction : `allocateProRata` (`estimate-allocation.ts`) reste celle de la v2.
+ * Nouvelle fonction : `allocateProRata` (`estimate-allocation.ts`) sert aux documents du moteur historique.
  */
 import {
   type Decimal,

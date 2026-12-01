@@ -17,7 +17,7 @@ insert into public.estimate_projects(id,tenant_id,user_id,name)
 select 'dd730000-0000-4000-8000-000000000010',tenant_id,user_id,'Draft copy'
 from public.tenant_memberships where user_id='dd730000-0000-4000-8000-000000000001' and is_default;
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-select ('dd730000-0000-4000-8000-00000000001'||n)::uuid, tenant_id,id,n,'draft',2,1,0
+select ('dd730000-0000-4000-8000-00000000001'||n)::uuid, tenant_id,id,n,'draft',1,1,0
 from public.estimate_projects cross join generate_series(1,2) n where id='dd730000-0000-4000-8000-000000000010';
 insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,created_by)
 select ('dd730000-0000-4000-8000-00000000002'||version_number)::uuid,tenant_id,id,'A','dd730000-0000-4000-8000-000000000001'
@@ -151,7 +151,7 @@ $$;
 select dblink_exec('draft_copy','reset role; reset request.jwt.claim.sub; begin');
 select dblink_exec('draft_copy',format($fixture$
   insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-  select %1$L,p.tenant_id,p.id,%2$s,'draft',2,1,0 from public.estimate_projects p where p.id=%3$L;
+  select %1$L,p.tenant_id,p.id,%2$s,'draft',1,1,0 from public.estimate_projects p where p.id=%3$L;
   insert into public.estimate_items(id,tenant_id,version_id,item_type,position,title)
   select %4$L,tenant_id,id,'section',1,'Sanitaires' from public.estimate_versions where id=%1$L;
   insert into public.draft_locks(version_id,user_id,tenant_id,expires_at,session_id)

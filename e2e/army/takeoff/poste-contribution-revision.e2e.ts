@@ -17,7 +17,6 @@ describe("Correction d’un apport de plan au devis", () => {
       const { app, army, screen } = ui;
       const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, {
         tag: "POSTEREV",
-        calcPolicy: "absent",
       });
       const name = "plan-comptage.pdf";
       const seeded = await seedItemSendAffaire(owner, {
@@ -292,7 +291,6 @@ describe("Ajout d’un poste à un envoi", () => {
       const { app, army } = ui;
       const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, {
         tag: "PREVA",
-        calcPolicy: "absent",
       });
       const seeded = await seedItemSendAffaire(owner, {
         name: `${army.runPrefix}-REVISION-AJOUT`,

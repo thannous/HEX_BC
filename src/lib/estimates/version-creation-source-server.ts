@@ -5,7 +5,7 @@ import {
   v3LineContext,
 } from "@/lib/affaires/import-engine-server";
 import { toRpcImportItems } from "@/lib/affaires/import-flow-server";
-import type { PersistCanonicalEstimateV2Input } from "@/lib/estimates/canonical-v2-creation";
+import type { PersistCanonicalEstimateInput } from "@/lib/estimates/canonical-creation";
 import { badRequest } from "@/lib/http/api-response";
 import {
   loadLatestDpgfMappingForImport,
@@ -64,7 +64,7 @@ export async function loadLinkedDpgfCreationSource(input: {
     tenantId,
     importId: latestImport.id,
   });
-  const source: PersistCanonicalEstimateV2Input["source"] = {
+  const source: PersistCanonicalEstimateInput["source"] = {
     kind: "import",
     importId: latestImport.id,
     mappingId: latestMapping?.id ?? null,

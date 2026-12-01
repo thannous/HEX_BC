@@ -742,8 +742,8 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
       { operation_key: randomUUID(), operations: Array.from({ length: 40 }, (_, index) => ({ op: "create", data: {
         item_type: "line", line_nature: "supply_only", parent_id: target.parent_id, position: index + 2,
         title: `${army.runPrefix} poste existant ${index + 1}`, quantity: 1, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
-        k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1 } })) }, { "if-match": filled.version.updated_at });
-    expect([filler.status, filler.body.ok]).toEqual([200, true]);
+        unit_code: "u", k_fo: 1, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1 } })) }, { "if-match": filled.version.updated_at });
+    expect([filler.status, filler.body.ok, filler.body.data?.committed]).toEqual([200, true, true]);
     const estimated = `${army.runPrefix} Supports estimés`;
     const measured = `${army.runPrefix} Vannes relevées`;
     const seed = await (await localTakeoffFixture(army, ids)).seed("B", [
@@ -809,6 +809,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     // hand stay empty.
     await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
     const exportMenu = screen.getByRole("button", "Exporter", { exact: true });
     await expect(exportMenu).toBeEnabled({ timeout: 30_000 });
     await exportMenu.tap();
@@ -826,7 +827,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     const csv = { column: header.at(-1) ?? null, lines: titles.map((title) => [title, provisionOf(title)]) };
     await recordEvidence(army, "TKR08-csv", { ids, engine: estimate.version.calc_engine_version, path: csvPath,
       bytes: csvBytes.length, csv });
-    expect(csv).toEqual({ column: "Provision métré", lines: [[titles[0], "Hypothèse"], [titles[1], ""], [titles[2], ""]] });
+    expect(csv).toEqual({ column: "Mention provisionnelle", lines: [[titles[0], "Hypothèse"], [titles[1], ""], [titles[2], ""]] });
 
     // The printed estimate: an ordinary priced line, never the hypothesis (H9).
     await browser.goto(`/dashboard/estimates/${ids.versionId}/print?price_mode=unit_and_total&detail_level=lines`, { waitUntil: "domcontentloaded" });

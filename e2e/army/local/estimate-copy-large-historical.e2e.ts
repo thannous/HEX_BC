@@ -1,20 +1,23 @@
+import type { App } from "e2e";
+import { signUpDedicatedOwner } from "./dedicated-owner";
+import { seedLegacyAffaire, seedLegacyVersionInAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
-import { ownedEstimateContext, querySql } from "./calculation-gate-support";
-import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1-draft-support";
+import { apiRequest, armyTest, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
+import { querySql } from "./calculation-gate-support";
+import { assertOwnedLocalBackend, type Envelope } from "./legacy-v1-draft-support";
 
-// Copies of ~1 000 items into a v1/v2 draft, docs/testing/copy-large-v2.md. Observable failures, written before the
+// Copies of ~1 000 items into a v1 draft, docs/testing/copy-large-v2.md. Observable failures, written before the
 // fix. Every copied item ran the per-item effects of estimate_items one row at a time under the API roles' RLS (the
 // hierarchy depth check, the content revision bump with its audit row, the item audit row, the source coverage
 // lookup): about 1 000 items exceed the 8 s statement_timeout (57014), so the copy answers 400 and writes nothing.
-//  LC1  Duplicating in place a section of 999 lines (1 000 items) of a v2 draft.
-//  LC2  Importing that section into another, empty v2 draft (append).
-//  LC3  Merging that section into a same-titled section of 2 lines of another v2 draft (999 lines appended).
-//  LC4  Importing a linked DPGF of 1 001 priced rows into a v2 draft (1 002 items).
+//  LC1  Duplicating in place a section of 999 lines (1 000 items) of a v1 draft.
+//  LC2  Importing that section into another, empty v1 draft (append).
+//  LC3  Merging that section into a same-titled section of 2 lines of another v1 draft (999 lines appended).
+//  LC4  Importing a linked DPGF of 1 001 priced rows into a v1 draft (1 002 items).
 // Each copy must answer 201 and store every line (count, positions, content digest), totals equal to the sums of the
 // lines in SQL, one content revision per inserted item plus one for the totals, and one audit row per inserted item
 // and per revision step, all journaled under the requesting user, as the per-item effects did.
@@ -26,18 +29,13 @@ import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1
 const options = { session: "army", tags: ["critical", "local", "copy-large"], timeout: 300_000 } as const;
 type Triple = [number, number, number];
 type Totals = { total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number };
-type Created = { project: { id: string }; version: { id: string } };
 type Imported = { imported_lines_count: number; created_section_ids: string[]; created_line_ids: string[]; totals: Totals };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LABEL = /^ARMY-[A-Za-z0-9-]{1,80} [a-z ]{1,40}$/;
 const LINES = 999;
-// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v2 totals.
-const NEUTRAL_V2 = {
-  margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [],
-  global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 3,
-  currency: "EUR", contractor_role: "principal", expected_calc_engine_version: 2,
-};
+// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v1 totals.
+
 // Line g (position g) of a seeded section, or row g of a seeded DPGF: 1 u at 5·g cents, no hours, so 5·g HT,
 // g VAT and 6·g TTC. `range(from, to)` sums g over [from, to].
 const range = (from: number, to: number): Triple => {
@@ -64,26 +62,21 @@ async function retakeLease(browser: Browser, versionId: string) {
   expect([200, 201]).toContain(lease.status);
 }
 
-/** An owned affaire with a v2 draft of neutral settings, plus `extra` v2 drafts in it. */
-async function v2Drafts(browser: Browser, army: ArmyState, label: string, extra = 0) {
+async function legacyDrafts(app: App, browser: Browser, army: ArmyState, label: string, extra = 0) {
   assertOwnedLocalBackend();
-  const first = await createdData(await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
-    project: { name: `ARMY-LC-${label}-${army.runPrefix}` }, version: { ...NEUTRAL_V2, title: `${army.runPrefix} ${label} 1` },
-  }));
-  const projectId = first.project.id;
-  const versionIds = [first.version.id];
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LC" });
+  const first = await seedLegacyAffaire(army, owner, `ARMY-LC-${label}-${army.runPrefix}`, {
+    title: `${army.runPrefix} ${label} 1`, max_section_depth: 3,
+  });
+  const versionIds = [first.versionId];
   for (let index = 0; index < extra; index += 1) {
-    const next = await createdData(await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
-      project_id: projectId, version: { ...NEUTRAL_V2, title: `${army.runPrefix} ${label} ${index + 2}` },
-    }));
-    versionIds.push(next.version.id);
+    versionIds.push(await seedLegacyVersionInAffaire(army, owner, first.projectId,
+      `${army.runPrefix} ${label} ${index + 2}`, { max_section_depth: 3 }));
   }
-  versionIds.forEach((versionId) => ownEstimate(army, { projectId, versionId }));
-  const owner = await ownedEstimateContext(projectId);
-  return { projectId, versionIds, owner };
+  return { projectId: first.projectId, versionIds, owner };
 }
 
-/** One root section titled `title` with `lines` lines (line g titled `${title} ligne g`), written in SQL into a v2 draft after its root items. */
+/** One root section titled `title` with `lines` lines (line g titled `${title} ligne g`), written in SQL into a v1 draft after its root items. */
 async function seedSection(tenantId: string, versionId: string, title: string, lines: number) {
   if (!UUID.test(tenantId) || !UUID.test(versionId) || !LABEL.test(title) || !Number.isSafeInteger(lines) || lines < 1 || lines > 999) {
     throw new Error("Invalid seeded section input.");
@@ -93,7 +86,7 @@ async function seedSection(tenantId: string, versionId: string, title: string, l
 INSERT INTO public.estimate_items (id, tenant_id, version_id, item_type, position, title)
 SELECT '${sectionId}'::uuid, v.tenant_id, v.id, 'section',
   (SELECT coalesce(max(r.position), 0) + 1 FROM public.estimate_items r WHERE r.version_id = v.id AND r.parent_id IS NULL), '${title}'
-FROM public.estimate_versions v WHERE v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 2;
+FROM public.estimate_versions v WHERE v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 1;
 INSERT INTO public.estimate_items (tenant_id, version_id, parent_id, item_type, position, title, description,
   quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo,
   pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents)
@@ -103,7 +96,7 @@ FROM public.estimate_items s CROSS JOIN generate_series(1, ${lines}) AS g WHERE 
 COMMIT;
 SELECT count(*) FROM public.estimate_items WHERE parent_id = '${sectionId}'::uuid;
 `);
-  if (output.at(-1) !== String(lines)) throw new Error("The seeded v2 section was not persisted.");
+  if (output.at(-1) !== String(lines)) throw new Error("The seeded v1 section was not persisted.");
   return sectionId;
 }
 
@@ -189,10 +182,10 @@ SELECT count(*) FROM public.dpgf_rows_mapped WHERE import_id = '${importId}'::uu
   return importId;
 }
 
-armyTest("LC01 a section of 999 lines of a v2 draft duplicated in place copies every line with its per-item effects", options,
+armyTest("LC01 a section of 999 lines of a v1 draft duplicated in place copies every line with its per-item effects", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionIds: [versionId], owner } = await v2Drafts(browser, army, "duplicate");
+    const { versionIds: [versionId], owner } = await legacyDrafts(app, browser, army, "duplicate");
     const { result: sectionId, ms: seedMs } = await timed(() => seedSection(owner.tenantId, versionId, `${army.runPrefix} lot`, LINES));
     const source = await sectionLines(sectionId);
     await retakeLease(browser, versionId);
@@ -219,15 +212,15 @@ armyTest("LC01 a section of 999 lines of a v2 draft duplicated in place copies e
       copy: source,
       totals: expected,
       read: expected,
-      sql: { engine: 2, stored: expected, lines: 2 * LINES, lineSums: expected },
+      sql: { engine: 1, stored: expected, lines: 2 * LINES, lineSums: expected },
       effects: { revisions: LINES + 2, itemInserts: LINES + 1, versionUpdates: LINES + 2, actors: [owner.userId] },
     });
   });
 
-armyTest("LC02 a section of 999 lines imported into an empty v2 draft copies every line with its per-item effects", options,
+armyTest("LC02 a section of 999 lines imported into an empty v1 draft copies every line with its per-item effects", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionIds: [sourceId, targetId], owner } = await v2Drafts(browser, army, "import", 1);
+    const { versionIds: [sourceId, targetId], owner } = await legacyDrafts(app, browser, army, "import", 1);
     const { result: sectionId, ms: seedMs } = await timed(() => seedSection(owner.tenantId, sourceId, `${army.runPrefix} lot`, LINES));
     const source = await sectionLines(sectionId);
     await retakeLease(browser, targetId);
@@ -244,7 +237,7 @@ armyTest("LC02 a section of 999 lines imported into an empty v2 draft copies eve
       sql: await versionTruth(targetId),
       effects: await effectsSince(targetId, before),
     };
-    await recordEvidence(army, "lc02-import-into-empty-v2", { sourceId, targetId, sectionId, copyId: copyId ?? null,
+    await recordEvidence(army, "lc02-import-into-empty-v1", { sourceId, targetId, sectionId, copyId: copyId ?? null,
       elapsedMs: { seed: seedMs, import: ms }, source, error: response.body.error ?? null, observed });
     expect(observed).toEqual({
       response: [201, true, null],
@@ -252,15 +245,15 @@ armyTest("LC02 a section of 999 lines imported into an empty v2 draft copies eve
       copy: source,
       totals: SECTION,
       read: SECTION,
-      sql: { engine: 2, stored: SECTION, lines: LINES, lineSums: SECTION },
+      sql: { engine: 1, stored: SECTION, lines: LINES, lineSums: SECTION },
       effects: { revisions: LINES + 2, itemInserts: LINES + 1, versionUpdates: LINES + 2, actors: [owner.userId] },
     });
   });
 
-armyTest("LC03 a section of 999 lines merged into a same-titled section of another v2 draft lands after its lines", options,
+armyTest("LC03 a section of 999 lines merged into a same-titled section of another v1 draft lands after its lines", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionIds: [sourceId, targetId], owner } = await v2Drafts(browser, army, "merge", 1);
+    const { versionIds: [sourceId, targetId], owner } = await legacyDrafts(app, browser, army, "merge", 1);
     const title = `${army.runPrefix} lot`;
     const { result: sourceSectionId, ms: seedMs } = await timed(() => seedSection(owner.tenantId, sourceId, title, LINES));
     const targetSectionId = await seedSection(owner.tenantId, targetId, title, 2);
@@ -278,7 +271,7 @@ armyTest("LC03 a section of 999 lines merged into a same-titled section of anoth
       sql: await versionTruth(targetId),
       effects: await effectsSince(targetId, before),
     };
-    await recordEvidence(army, "lc03-merge-into-v2", { sourceId, targetId, sourceSectionId, targetSectionId,
+    await recordEvidence(army, "lc03-merge-into-v1", { sourceId, targetId, sourceSectionId, targetSectionId,
       elapsedMs: { seed: seedMs, merge: ms }, source, error: response.body.error ?? null, observed });
     const expected = add(range(1, 2), SECTION);
     expect(observed).toMatchObject({
@@ -288,15 +281,15 @@ armyTest("LC03 a section of 999 lines merged into a same-titled section of anoth
       // The merged lines keep their content; only their positions move after the 2 existing lines.
       merged: { lines: LINES, distinctPositions: LINES, positions: [3, LINES + 2], sums: SECTION, digest: source.digest },
       totals: expected,
-      sql: { engine: 2, stored: expected, lines: LINES + 2, lineSums: expected },
+      sql: { engine: 1, stored: expected, lines: LINES + 2, lineSums: expected },
       effects: { revisions: LINES + 1, itemInserts: LINES, versionUpdates: LINES + 1, actors: [owner.userId] },
     });
   });
 
-armyTest("LC04 a linked DPGF of 1 001 priced rows imported into a v2 draft imports every row with its per-item effects", options,
+armyTest("LC04 a linked DPGF of 1 001 priced rows imported into a v1 draft imports every row with its per-item effects", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { projectId, versionIds: [versionId], owner } = await v2Drafts(browser, army, "dpgf");
+    const { projectId, versionIds: [versionId], owner } = await legacyDrafts(app, browser, army, "dpgf");
     const rows = 1001;
     const { result: importId, ms: seedMs } = await timed(() => seedLinkedDpgf(owner.tenantId, projectId, `${army.runPrefix}-dpgf.xlsx`,
       `${army.runPrefix} dpgf ligne`, rows));
@@ -315,7 +308,7 @@ armyTest("LC04 a linked DPGF of 1 001 priced rows imported into a v2 draft impor
       sql: await versionTruth(versionId),
       effects: await effectsSince(versionId, before),
     };
-    await recordEvidence(army, "lc04-linked-dpgf-into-v2", { projectId, versionId, importId, sectionId: sectionId ?? null,
+    await recordEvidence(army, "lc04-linked-dpgf-into-v1", { projectId, versionId, importId, sectionId: sectionId ?? null,
       elapsedMs: { seed: seedMs, import: ms }, error: imported.body.error ?? null, observed });
     const priced = range(1, rows);
     expect(observed).toMatchObject({
@@ -324,7 +317,7 @@ armyTest("LC04 a linked DPGF of 1 001 priced rows imported into a v2 draft impor
       section: { lines: rows, distinctPositions: rows, positions: [1, rows], sums: priced },
       totals: priced,
       read: priced,
-      sql: { engine: 2, stored: priced, lines: rows, lineSums: priced },
+      sql: { engine: 1, stored: priced, lines: rows, lineSums: priced },
       effects: { revisions: rows + 2, itemInserts: rows + 1, versionUpdates: rows + 2, actors: [owner.userId] },
     });
   });
@@ -332,7 +325,7 @@ armyTest("LC04 a linked DPGF of 1 001 priced rows imported into a v2 draft impor
 armyTest("LC05 a section of 12 lines duplicated in place keeps one revision and audit row per item (control)", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionIds: [versionId], owner } = await v2Drafts(browser, army, "small");
+    const { versionIds: [versionId], owner } = await legacyDrafts(app, browser, army, "small");
     const lines = 12;
     const sectionId = await seedSection(owner.tenantId, versionId, `${army.runPrefix} lot`, lines);
     const source = await sectionLines(sectionId);
@@ -354,7 +347,7 @@ armyTest("LC05 a section of 12 lines duplicated in place keeps one revision and 
     expect(observed).toEqual({
       response: [201, true, null],
       copy: source,
-      sql: { engine: 2, stored: expected, lines: 2 * lines, lineSums: expected },
+      sql: { engine: 1, stored: expected, lines: 2 * lines, lineSums: expected },
       effects: { revisions: lines + 2, itemInserts: lines + 1, versionUpdates: lines + 2, actors: [owner.userId] },
     });
   });

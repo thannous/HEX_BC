@@ -5,7 +5,7 @@ import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
 
 // Lot 2, sous-lot 2.1 (docs/testing/estimate-engine-v3-2.1.md, F-TS-03). Isolation justifiée :
 // la façade est le seul aiguillage entre moteurs. Un aiguillage `>= 2` ou un repli
-// silencieux enverrait une v3 dans le moteur v2 (ou v1) et produirait des montants faux,
+// silencieux enverrait une v3 dans le moteur historique et produirait des montants faux,
 // sans aucun écart visible tant qu'aucune v3 n'existe en E2E.
 const line = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -57,7 +57,7 @@ function thrownBy(read: () => unknown) {
 
 describe("computeVersionBreakdown", () => {
   it("refuses a historical-shaped call for engine 3 with a named, displayable error", () => {
-    // 2.4 : un appelant non adapté (entrée v1/v2 sans entrée v3) échoue fermé, par son nom.
+    // 2.4 : un appelant non adapté (entrée v1 sans entrée v3) échoue fermé, par son nom.
     const error = thrownBy(() =>
       computeVersionBreakdown({ ...baseInput, calcEngineVersion: 3 } as never)
     );
