@@ -8,8 +8,10 @@ import {
   startTakeoffActivityFeed,
   type TakeoffActivityState,
 } from "@/components/takeoff/takeoff-activity-feed";
+import { nextTakeoffResumeDeadline } from "@/components/takeoff/takeoff-resume-view";
 import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS } from "@/lib/takeoff/activity-marker";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import type { TakeoffResumeDecision } from "@/lib/takeoff/operator-state";
 import { TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activity";
 
 type Entry = { feed: ReturnType<typeof startTakeoffActivityFeed>; state: TakeoffActivityState | null; listeners: Set<() => void> };
@@ -67,8 +69,8 @@ export function useTakeoffActivityFeed(input: { tenantId: string | null; userId:
  * reads nothing; when the member comes back to it after 5 minutes, it reads once whatever the marker (what the marker
  * does not cover). `hold`: the screen does not follow this check yet (it is checked again when `hold` ends). `failed`:
  * the screen's last read failed; it follows no check until its own retry (retryTakeoffReadWhenShown) reads it.
- * `refreshAt`: the instant (the browser's clock) at which the answer shown changes by the clock alone, as the server
- * announced it (a retry's delay over): the screen reads again then, or when it is shown again if it is hidden by then.
+ * `waits`: the decisions of the answer shown that end by the clock alone, as the server announced them (a retry's delay):
+ * the screen reads again when the first one ends, or when it is shown again if it is hidden by then.
  */
 export function useFollowTakeoffActivity(input: {
   state: TakeoffActivityState | null;
@@ -80,7 +82,7 @@ export function useFollowTakeoffActivity(input: {
   enabled?: boolean;
   hold?: boolean;
   failed?: boolean;
-  refreshAt?: number;
+  waits?: ReadonlyArray<{ resume?: TakeoffResumeDecision | null }>;
 }) {
   const { state, marker, refresh, busy } = input;
   const enabled = input.enabled !== false;
@@ -99,9 +101,9 @@ export function useFollowTakeoffActivity(input: {
     latestRefresh.current();
   }, [enabled, input.hold, input.failed, busy, state, marker]);
 
-  const refreshAt = input.refreshAt ?? Number.POSITIVE_INFINITY;
+  const { waits } = input;
   useEffect(() => {
-    const delay = refreshAt - Date.now();
+    const delay = waits ? nextTakeoffResumeDeadline(waits, Date.now()) - Date.now() : Number.POSITIVE_INFINITY;
     if (!enabled || !Number.isFinite(delay) || delay > MAX_TIMER_MS) return;
     let due = false;
     const read = () => {
@@ -121,7 +123,7 @@ export function useFollowTakeoffActivity(input: {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onShown);
     };
-  }, [enabled, refreshAt]);
+  }, [enabled, waits]);
 
   useRefreshOnReturn(() => latestRefresh.current(), { readAt, enabled });
 }

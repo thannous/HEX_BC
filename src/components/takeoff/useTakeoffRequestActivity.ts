@@ -6,7 +6,6 @@ import useSWR from "swr";
 import {
   retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
 } from "@/components/takeoff/useTakeoffActivityFeed";
-import { nextTakeoffResumeDeadline } from "@/components/takeoff/takeoff-resume-view";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { takeoffRequestRefreshInterval } from "@/lib/takeoff/request-activity";
 import { fetchTakeoffRequestActivity } from "@/lib/takeoff/request-activity-client";
@@ -95,11 +94,12 @@ export function useTakeoffRequestActivity(input: {
   const { mutate } = result;
   const reread = useCallback(() => { void mutate(); }, [mutate]);
   // A retry's delay ends by the clock alone: the answer is read again when the server said it would change.
-  const refreshAt = useMemo(() => nextTakeoffResumeDeadline([data?.current, ...data?.history ?? []]
-    .flatMap((request) => request?.jobs ?? []), Date.now()), [data]);
+  const current = data?.current;
+  const history = data?.history;
+  const waits = useMemo(() => [current, ...history ?? []].flatMap((request) => request?.jobs ?? []), [current, history]);
   // A failed read is tried again by its own retry, not at each check meanwhile.
   useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
-    busy: result.isValidating, enabled: follows, failed: result.error !== undefined, refreshAt });
+    busy: result.isValidating, enabled: follows, failed: result.error !== undefined, waits });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
   const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
   // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.
