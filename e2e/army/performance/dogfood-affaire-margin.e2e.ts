@@ -65,7 +65,8 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
       totals: [before.version.total_ht_cents, before.version.total_tax_cents, before.version.total_ttc_cents] };
     expect(values).toEqual({ engine: 3, status: "draft", lines: 0, totals: [0, 0, 0] });
     await switchToExpertMode(ui);
-    await app.open(`/dashboard/affaires/${projectId}`);
+    // The summary and the margin card are in « Chiffrage »: the member opens it, as this link does.
+    await app.open(`/dashboard/affaires/${projectId}?view=estimate`);
     await expect(screen.getByRole("heading", projectName, { exact: true })).toBeVisible();
     await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
     const notice = `Marge indisponible pour V${Number(version.version_number)} : aucun déboursé calculable.`;
