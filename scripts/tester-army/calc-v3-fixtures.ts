@@ -176,16 +176,6 @@ export async function createActor(context: CalcV3FixtureContext, campaign: strin
   const tenantId = memberships[0].tenant_id;
   await checked(`${label}:owned tenant name`, context.admin.from("tenants").update({ name: `ARMY calc-v3 ${campaign} ${label}` })
     .eq("id", tenantId).eq("created_by", userId).select("id").single());
-  // Lot 2, sub-lot 2.10b (D-i): since M8 a tenant without a policy row creates engine 3; a calc-v3 actor is a
-  // v1/v2 owner, so its tenant gets the explicit policy 2 from the policy's only writer (service_role, P-13).
-  const policy = await checked(`${label}:explicit calc policy 2`, context.admin.rpc("set_tenant_calc_policy", {
-    p_tenant_id: tenantId, p_new_estimate_calc_engine: 2, p_default_sale_coefficient_fo: null,
-    p_default_sale_coefficient_mo: null, p_allowed_tax_rates_bp: null,
-    p_change_reason: `ARMY calc-v3 ${campaign} ${label}: v2 actor (2.10b D-i)`, p_actor_user_id: userId,
-  }));
-  if (policy.tenant_id !== tenantId || policy.new_estimate_calc_engine !== 2) {
-    throw new Error(`calc-v3 fixture ${label}: the actor's tenant must hold the explicit policy 2.`);
-  }
   const actor: Actor = { userId, tenantId, membershipId: memberships[0].id, bootstrapTenantId: tenantId, email, password };
   if (options.rmo4000) {
     // The server prices labor with the first active role of the owner and tenant;
@@ -696,7 +686,7 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
   const common = { tenant_id: owner.tenantId };
   const prefix = `ARMY-V3M-calc-v3-${campaign}`;
   const witness = { projectId: randomUUID(), versionId: randomUUID(), sectionId: randomUUID(), lineId: randomUUID(),
-    title: `${prefix} témoin v2`, lineTitle: `${prefix} témoin v2 prestation` };
+    title: `${prefix} témoin v1`, lineTitle: `${prefix} témoin v1 prestation` };
   const approvalProject = { projectId: randomUUID(), versionId: randomUUID(), ruleId: randomUUID(), title: `${prefix} approbation v3`,
     thresholdCents: 500000 };
   const today = new Date().toISOString().slice(0, 10);
@@ -710,7 +700,7 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
     { table: "estimate_rules", row: { ...common, id: approvalProject.ruleId, rule_type: "require_approval", scope_type: "client",
       scope_id: approvalProject.projectId, threshold_value: approvalProject.thresholdCents, action: "require_approval", is_active: true } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: witness.versionId, project_id: witness.projectId,
-      title: witness.title, calc_engine_version: 2, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
+      title: witness.title, calc_engine_version: 1, max_section_depth: 1, discount_bp: 0, discount_mode: "simple",
       discount_steps: [], contractor_role: "principal", date_devis: today, validite_jours: 30,
       total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 } },
     { table: "estimate_items", row: { ...common, id: witness.sectionId, version_id: witness.versionId, parent_id: null,
@@ -723,22 +713,22 @@ async function emissionV3Fixtures(context: CalcV3FixtureContext, campaign: strin
   await executePlan(context, "emission-v3", records);
   const engine = await checked("emission-v3:witness engine", context.admin.from("estimate_versions")
     .select("calc_engine_version, status").eq("id", witness.versionId).single());
-  if (engine.calc_engine_version !== 2 || engine.status !== "draft") throw new Error("calc-v3 fixture emission-v3: the witness must be a v2 draft.");
+  if (engine.calc_engine_version !== 1 || engine.status !== "draft") throw new Error("calc-v3 fixture emission-v3: the witness must be a v1 draft.");
   const viewerValue = { userId: viewer.userId, tenantId: actor.tenantId, membershipId: viewerMembership.id,
     bootstrapTenantId: viewer.bootstrapTenantId, displayName: "ARMY calc-v3 v3m-viewer" };
-  const file = await writeFixture(context, "emission-v3", { schemaVersion: "calc-v3-emission-v3-3", status: "ready", campaign,
+  const file = await writeFixture(context, "emission-v3", { schemaVersion: "calc-v3-emission-v3-4", status: "ready", campaign,
     apiUrl: context.backend, createdAt: new Date().toISOString(), prefix,
     owner: { ...owner, laborRoleId: actor.laborRoleId, displayName: "ARMY calc-v3 emission-v3" }, viewer: viewerValue,
     policy: { engine: 3, saleCoefficientFo: 1.3, saleCoefficientMo: 1.2, allowedTaxRatesBp: [2000, 1000, 550, 210] },
-    v2Witness: { ...witness, expected: { ht: 2000, tax: 400, ttc: 2400 } },
+    v1Witness: { ...witness, expected: { ht: 2000, tax: 400, ttc: 2400 } },
     approvalRule: { id: deactivated[0].id, thresholdCents: 500000, isActive: false },
     approvalProject: { projectId: approvalProject.projectId, versionId: approvalProject.versionId, ruleId: approvalProject.ruleId,
       thresholdCents: approvalProject.thresholdCents },
-    boundary: "A new owner, its bootstrap tenant at policy 3 without its default global approval rule, one second new admin of that tenant (viewer), one v2 draft witness, and one affaire with its own active approval rule at 5,000 EUR HT and one empty v3 draft; the other v3 are created, and every v3 is filled, by the journeys through the application." });
+    boundary: "A new owner, its bootstrap tenant at policy 3 without its default global approval rule, one second new admin of that tenant (viewer), one v1 draft witness, and one affaire with its own active approval rule at 5,000 EUR HT and one empty v3 draft; the other v3 are created, and every v3 is filled, by the journeys through the application." });
   return { env: { E2E_V3_EMISSION_FIXTURE_PATH: file },
     secretEnv: { E2E_V3M_VIEWER_EMAIL: viewer.email, E2E_V3M_VIEWER_PASSWORD: viewer.password },
     login: { email: actor.email, password: actor.password },
-    identities: { owner: publicActor(actor), viewer: viewerValue, prefix, v2Witness: witness, policy: "engine 3, 1,30 / 1,20",
+    identities: { owner: publicActor(actor), viewer: viewerValue, prefix, v1Witness: witness, policy: "engine 3, 1,30 / 1,20",
       approvalRule: "default 5,000 EUR global rule deactivated for this tenant",
       approvalProject: { ...approvalProject, rule: "require_approval, scope client, 5,000 EUR HT, active" } } };
 }

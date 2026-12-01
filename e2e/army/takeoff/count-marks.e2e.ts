@@ -42,7 +42,7 @@ describe("Repères comptés d’un poste", () => {
     options, async ({ ui }) => {
       const { app, army } = ui;
       // A new tenant's default engine (no policy row: 3), the only one the send by item writes into.
-      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "REPERES", calcPolicy: "absent" });
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "REPERES" });
       const seeded = await seedCountMarks(owner, `${army.runPrefix}-REPERES`);
       const answers = await readCountAnswers(seeded.projectId);
       const basin = answers[seeded.basin]!;

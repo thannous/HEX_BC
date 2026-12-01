@@ -26,8 +26,8 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     async ({ ui }) => {
       const { app, screen, army } = ui;
       // Another member of the tenant, who will hold the draft in the editor; then the member who sends (the session kept).
-      const other = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDB", calcPolicy: "absent" });
-      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSEND", calcPolicy: "absent" });
+      const other = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDB" });
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSEND" });
       await querySql(`insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
         values ('${owner.tenantId}', '${other.userId}', 'engineer', false);
         update public.profiles set full_name = 'Membre Fictif B' where id = '${other.userId}';`);
@@ -288,7 +288,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
 
   test("POSTE-ENVOI02 « Par niveau » donne une ligne de 3 au rez-de-chaussée et une de 2 à l’étage", options, async ({ ui }) => {
     const { app, screen, army } = ui;
-    const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDN", calcPolicy: "absent" });
+    const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDN" });
     const pdfs = { a: await fictionalSendPlanPdf(`${army.runPrefix} plan A`), b: await fictionalSendPlanPdf(`${army.runPrefix} plan B`) };
     const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-POSTE-NIVEAU`, labels: ["Lavabo"], plans: [
       { name: "plan-a.pdf", measures: { Lavabo: { quantity: 3, page: 2 } }, pdf: pdfs.a },
@@ -402,7 +402,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
   test("POSTE-ENVOI04 une mesure retenue de cinq rejoint deux sans référence et écrit les sept annoncés", options,
     async ({ ui }) => {
       const { app, screen, army } = ui;
-      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PRETEN", calcPolicy: "absent" });
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PRETEN" });
       const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-RETENUE`, labels: ["Lavabo"], plans: [
         { name: "plan-a.pdf", measures: { Lavabo: { quantity: 2, page: 2 } } },
         { name: "plan-b.pdf", measures: { Lavabo: { quantity: 5, page: 7 } } },
@@ -459,7 +459,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
   test("POSTE-ENVOI03 une liste tirée du DPGF sans ligne du DPGF au devis renvoie à l’import confirmé et n’importe rien", options,
     async ({ ui }) => {
       const { app, screen, army } = ui;
-      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDD", calcPolicy: "absent" });
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PSENDD" });
       const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-POSTE-DPGF`, labels: ["Lavabo"], dpgfLabels: ["Lavabo"],
         plans: [{ name: "plan-a.pdf", measures: { Lavabo: { quantity: 3, page: 2 } } }] });
       await acceptOnPlan(owner, seeded.projectId, seeded.plans[0], [seeded.items.Lavabo]);

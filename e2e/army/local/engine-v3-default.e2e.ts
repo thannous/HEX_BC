@@ -53,7 +53,7 @@ armyTest("V3S01 without a policy row a new estimate is a v3 at the documented 1,
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
     // The default of a new tenant: no policy row at all (since M8: engine 3).
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     await app.open("/dashboard/affaires");
     const policyBefore = await policyState(owner);
@@ -103,7 +103,7 @@ armyTest("V3S01b without a policy row the wizard offers, sends and stores the TS
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01B", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01B" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     await app.open("/dashboard/affaires");
     const policyBefore = await policyState(owner);
@@ -146,7 +146,7 @@ armyTest("V3S01b without a policy row the wizard offers, sends and stores the TS
 armyTest("V3S02 rejects a retired calculation policy and refuses to create its estimate", options,
   async ({ app, browser, army }) => {
     assertOwnedLocalBackend();
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S02", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S02" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     const before = await policyState(owner);
 
@@ -189,7 +189,7 @@ armyTest("V3S03 an admin sets the default sale coefficients and VAT rates of new
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
     // A new tenant (no policy row, engine 3 since M8) whose owner is its admin.
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S03", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S03" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
 
     // F32-05a: the administration hub leads to the tenant's calculation defaults.

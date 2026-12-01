@@ -26,7 +26,7 @@ const previewName = "Aperçu du collage";
 async function prepare(ui: Ui, army: ArmyState, suffix: string, manualKfo?: number) {
   await ui.app.open("/dashboard/affaires");
   const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, army.runPrefix,
-    { tag: suffix === "copie TSV" ? "LGCLIP1" : suffix === "grand collage" ? "LGCLIP5" : "LGCLIP2", uiMode: "expert", calcPolicy: "absent" });
+    { tag: suffix === "copie TSV" ? "LGCLIP1" : suffix === "grand collage" ? "LGCLIP5" : "LGCLIP2", uiMode: "expert" });
   const observation = ui.browser.waitForResponse("**/api/estimates").then(async (response) => {
     const body = await response.json<{ ok: boolean; data?: ArmyEstimate; error?: { code: string; message: string } }>();
     await recordEvidence(army, "clipboard-v3-creation-response", { status: response.status, ok: body.ok, error: body.error ?? null,

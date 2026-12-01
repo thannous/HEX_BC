@@ -38,7 +38,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select '9f100000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Course des voisines (fictif)', false
 from public.tenant_memberships m where m.user_id = '9f100000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select '9f100000-0000-4000-8000-000000000101', m.tenant_id, '9f100000-0000-4000-8000-000000000010', 1, 'draft', 2, 1, 0
+select '9f100000-0000-4000-8000-000000000101', m.tenant_id, '9f100000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0
 from public.tenant_memberships m where m.user_id = '9f100000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, status, source_file_name, created_by)
 select job.id, m.tenant_id, '9f100000-0000-4000-8000-000000000101', 'C', 'completed', job.file, m.user_id

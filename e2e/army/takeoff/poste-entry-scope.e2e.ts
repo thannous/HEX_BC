@@ -15,7 +15,7 @@ async function storedPlan(project: string) {
 }
 
 async function prepare(ui: NativeUi, names: string[]) {
-  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "SCOPE", calcPolicy: "absent" });
+  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "SCOPE" });
   const seeded = await seedItemSendAffaire(owner, { name: ui.army.runPrefix + "-portée", labels: [label],
     plans: await Promise.all(names.map(async name => ({ name, pdf: await fictionalSendPlanPdf(name), measures: {} }))) });
   const url = `/dashboard/affaires/${seeded.projectId}/takeoff`;
@@ -219,7 +219,7 @@ test("POSTE-PORTEE07 une autre portée présente la saisie exacte avant de la re
 
 test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée sur un autre plan", options, async ({ ui }) => {
   const labels = ["Vanne", "Évier", "Baignoire"];
-  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "PORTEE", calcPolicy: "absent" });
+  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "PORTEE" });
   const seeded = await seedItemSendAffaire(owner, { name: ui.army.runPrefix + "-plans", labels,
     plans: await Promise.all(["bas.pdf", "haut.pdf"].map(async (name, index) => ({
       name, pdf: await fictionalSendPlanPdf(name), measures: { [labels[index]]: { quantity: 1, page: 2 } },
@@ -251,7 +251,7 @@ for (const lost of [false, true]) {
     : "POSTE-PORTEE09 un écran périmé au milieu du lot laisse le dernier poste à envoyer", options, async ({ ui }) => {
     const labels = ["Robinet A", "Vanne B", "Receveur C"];
     const files = ["RDC.pdf", "Etage.pdf", "Sous-sol.pdf"];
-    const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "BATCH", calcPolicy: "absent" });
+    const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "BATCH" });
     const seeded = await seedItemSendAffaire(owner, { name: ui.army.runPrefix + "-lot", labels,
       plans: await Promise.all(files.map(async name => ({ name, pdf: await fictionalSendPlanPdf(name), measures: {} }))) });
     const base = `/api/affaires/${seeded.projectId}/takeoff/items`;

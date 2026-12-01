@@ -38,7 +38,7 @@ type EditorData = {
 async function owner(ui: ConnectedUi, tag: string) {
   await ui.app.open("/dashboard/affaires");
   const result = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix,
-    { tag, uiMode: "expert", calcPolicy: "absent" });
+    { tag, uiMode: "expert" });
   await ui.browser.emulateMedia({ reducedMotion: "reduce" });
   return result;
 }

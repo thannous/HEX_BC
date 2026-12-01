@@ -36,7 +36,7 @@ function projectPlan(context: CalcV3FixtureContext, name: string, projectId = ra
   return { projectId, versionId, records: [
     record("estimate_projects", { ...common(context), id: projectId, user_id: context.owner.userId, name }),
     record("estimate_versions", { ...common(context), ...versionDefaults, id: versionId, project_id: projectId,
-      title: name, calc_engine_version: 2 }),
+      title: name, calc_engine_version: 1 }),
   ] };
 }
 

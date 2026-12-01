@@ -33,7 +33,7 @@ values ('9f200000-0000-4000-8000-000000000010', current_setting('test.tenant_id'
   '9f200000-0000-4000-8000-000000000001', 'Règles croisées (fictif)', false);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
 values ('9f200000-0000-4000-8000-000000000101', current_setting('test.tenant_id')::uuid, '9f200000-0000-4000-8000-000000000010', 1,
-  'draft', 2, 1, 0);
+  'draft', 1, 1, 0);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
 values ('9f200000-0000-4000-8000-000000000201', current_setting('test.tenant_id')::uuid, '9f200000-0000-4000-8000-000000000101',
   'section', 0, 'Lot fictif');

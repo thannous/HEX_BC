@@ -14,7 +14,7 @@ describe("Décision individuelle sur une mesure", () => {
 
 async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   const { app, screen, army } = ui;
-  const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PRETAIN", calcPolicy: "absent" });
+  const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PRETAIN" });
   const label = "Lavabo";
   const reference = scenario === "rule" ? 3 : 1;
   const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-RETENIR-${scenario}`, labels: [label],
@@ -127,7 +127,7 @@ async function seedRetainDestination(project: string, item: string, tenant: stri
 
 test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, puis rouvre une mesure modifiée", options, async ({ ui }) => {
   const { app, screen, army } = ui;
-  const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PREFUS", calcPolicy: "absent" });
+  const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "PREFUS" });
   const labels = ["Réseau bloqué", "Réseau à justifier", "Compteur"];
   const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-RETENIR-REFUS`, labels,
     referenceQuantities: { Compteur: 1 }, plans: [{ name: "refus.pdf", pdf: await fictionalSendPlanPdf("Plan des réseaux"),
@@ -178,7 +178,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
 });
 
 test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer", options, async ({ ui }) => {
-  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "PPREUVE", calcPolicy: "absent" });
+  const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, ui.army.runPrefix, { tag: "PPREUVE" });
   const seeded = await seedItemSendAffaire(owner, { name: `${ui.army.runPrefix}-PREUVE`, labels: ["Compteur"],
     referenceQuantities: { Compteur: 1 }, plans: [{ name: "preuve.pdf", pdf: await fictionalSendPlanPdf("Plan des compteurs"),
       measures: { Compteur: { quantity: 3, page: 2 } } }] });

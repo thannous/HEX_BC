@@ -697,18 +697,6 @@ select lives_ok(
 
 reset role;
 
--- Lot 2, sub-lot 2.10b (D-i): the creations below are engine 2. Since M8 a tenant without a policy row
--- creates engine 3, so the writer's and the viewer's tenants get the explicit policy 2 (the per-tenant
--- opt-out) through its only writer.
-select public.set_tenant_calc_policy(
-  p_tenant_id => membership.tenant_id, p_new_estimate_calc_engine => 2::smallint,
-  p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null, p_allowed_tax_rates_bp => null,
-  p_change_reason => 'Fixture: sujet v2 (2.10b)', p_actor_user_id => membership.user_id
-)
-from public.tenant_memberships as membership
-where membership.user_id in ('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222')
-order by membership.user_id;
-
 set local role service_role;
 
 select throws_ok(
@@ -719,7 +707,7 @@ select throws_ok(
         '11111111-1111-4111-8111-111111111111',
         null,
         '{"id":"41111111-1111-4111-8111-111111111111","name":"Atomic rollback"}'::jsonb,
-        '{"id":"42222222-2222-4222-8222-222222222222","title":null,"date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
+        '{"id":"42222222-2222-4222-8222-222222222222","title":null,"date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"calc_engine_version":3,"discount_applied_cents":0,"commercial_rounding_cents":0,"gross_ht_cents":0,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
         '[{"id":"43333333-3333-4333-8333-333333333333","item_type":"line","position":1,"title":"invalid","line_total_ht_cents":0,"line_tax_cents":0,"line_total_ttc_cents":0}]'::jsonb,
         null
       )
@@ -743,8 +731,8 @@ select lives_ok(
         '11111111-1111-4111-8111-111111111111',
         null,
         '{"id":"61111111-1111-4111-8111-111111111111","name":"Creation DPGF atomique","reference":"DPGF-TX"}'::jsonb,
-        '{"id":"62222222-2222-4222-8222-222222222222","title":"Version importee","date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"total_ht_cents":3600,"total_tax_cents":720,"total_ttc_cents":4320}'::jsonb,
-        '[{"id":"63333333-3333-4333-8333-333333333333","parent_id":null,"item_type":"section","position":1,"title":"Import DPGF","source_provider":"dpgf","source_file_name":"source-dpgf.xlsx"},{"id":"64444444-4444-4444-8444-444444444444","parent_id":"63333333-3333-4333-8333-333333333333","item_type":"line","position":1,"title":"Ligne DPGF","quantity":2,"unit_price_ht_cents":1800,"tax_rate_bp":2000,"k_fo":1,"h_mo":0,"h_mo_majoration":1,"k_mo":1,"pu_ht_cents":1800,"source_provider":"dpgf","source_file_name":"source-dpgf.xlsx","source_page":4,"line_total_ht_cents":3600,"line_tax_cents":720,"line_total_ttc_cents":4320}]'::jsonb,
+        '{"id":"62222222-2222-4222-8222-222222222222","title":"Version importee","date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"calc_engine_version":3,"discount_applied_cents":0,"commercial_rounding_cents":0,"gross_ht_cents":2652,"total_ht_cents":2652,"total_tax_cents":530,"total_ttc_cents":3182}'::jsonb,
+        '[{"id":"63333333-3333-4333-8333-333333333333","parent_id":null,"item_type":"section","position":1,"title":"Import DPGF","source_provider":"dpgf","source_file_name":"source-dpgf.xlsx"},{"id":"64444444-4444-4444-8444-444444444444","parent_id":"63333333-3333-4333-8333-333333333333","item_type":"line","position":1,"title":"Ligne DPGF","quantity":2,"unit_price_ht_cents":1000,"h_mo_per_unit":0,"pricing_status":"priced","unit_code":"u","tax_rate_bp":2000,"k_fo":1,"h_mo":0,"h_mo_majoration":1,"k_mo":1,"pu_ht_cents":1326,"source_provider":"dpgf","source_file_name":"source-dpgf.xlsx","source_page":4,"line_total_ht_cents":2652,"line_tax_cents":530,"line_total_ttc_cents":3182}]'::jsonb,
         null
       )
     $sql$,
@@ -763,7 +751,7 @@ select is(
     from public.estimate_versions as version
     where version.id = '62222222-2222-4222-8222-222222222222'
   ),
-  3600,
+  2652,
   'atomic estimate creation preserves the precomputed version total'
 );
 
@@ -779,7 +767,7 @@ select is(
     from public.estimate_items as item
     where item.id = '64444444-4444-4444-8444-444444444444'
   ),
-  'dpgf|source-dpgf.xlsx|4|4320',
+  'dpgf|source-dpgf.xlsx|4|3182',
   'linked DPGF provenance and calculated line totals survive persistence'
 );
 
@@ -791,7 +779,7 @@ select lives_ok(
         '11111111-1111-4111-8111-111111111111',
         '34444444-4444-4444-8444-444444444444',
         null,
-        '{"id":"65555555-5555-4555-8555-555555555555","title":"Version suivante","date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
+        '{"id":"65555555-5555-4555-8555-555555555555","title":"Version suivante","date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"calc_engine_version":3,"discount_applied_cents":0,"commercial_rounding_cents":0,"gross_ht_cents":0,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
         '[]'::jsonb,
         null
       )
@@ -882,7 +870,7 @@ select throws_ok(
         '22222222-2222-4222-8222-222222222222',
         null,
         '{"id":"44444444-4444-4444-8444-444444444444","name":"Viewer project"}'::jsonb,
-        '{"id":"45555555-5555-4555-8555-555555555555","title":null,"date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
+        '{"id":"45555555-5555-4555-8555-555555555555","title":null,"date_devis":"2026-08-12","validite_jours":30,"margin_multiplier":1,"margin_mode":"fixed","currency":"EUR","margin_bp":0,"discount_bp":0,"discount_mode":"simple","discount_steps":[],"global_coefficient":1,"tax_rate_bp":2000,"rounding_mode":"none","rounding_step_cents":1,"max_section_depth":3,"calc_engine_version":3,"discount_applied_cents":0,"commercial_rounding_cents":0,"gross_ht_cents":0,"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
         '[]'::jsonb,
         null
       )

@@ -8,7 +8,7 @@ describe("Preuve d’un écart DPGF", () => {
   test("POSTE-ECART01 retrouve un écart de la section, sa preuve sur le plan et les filtres au retour",
     { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
       const { app, screen, browser, army } = ui;
-      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PECART", calcPolicy: "absent" });
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PECART" });
       const label = "Lavabo";
       const near = "Douche";
       const other = "Dalle";
