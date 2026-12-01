@@ -12,16 +12,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { assistantPageForPath, assistantPageInfo } from "@/lib/assistant/page-context";
 import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
+import { materialDraftProjectForPath, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
-import { AssistantDockContext, type AssistantScope, type Registration, type WorkbookStatus } from "./dock-context";
+import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
+import { AssistantInteractionContext } from "./interaction-context";
+import { AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type WorkbookStatus } from "./dock-context";
 
 type ConversationMode = "page" | "help" | "project" | "workbook";
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
 const AssistantPanel = dynamic(() => import("./AssistantPanel"), { ssr: false });
 const AssistantSessionPanel = dynamic(() => import("./AssistantSessionPanel"), { ssr: false });
+const AssistantCctpReview = dynamic(() => import("./AssistantCctpReview"), { ssr: false });
+const AssistantMaterialDraft = dynamic(() => import("./AssistantMaterialDraft"), { ssr: false });
 
 export default function DashboardAssistantWorkspace({ userId, tenantId, children }: {
   userId: string; tenantId: string; children: ReactNode;
@@ -41,6 +46,12 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [visited, setVisited] = useState(false);
   const [mode, setMode] = useState<ConversationMode>("page");
   const [registration, setRegistration] = useState<Registration | null>(null);
+  const [estimateSelection, setSelection] = useState<RegisteredEstimateSelection | null>(null);
+  const setEstimateSelection = useCallback((value: RegisteredEstimateSelection) => {
+    setSelection((current) => current?.pathname === value.pathname && current.versionId === value.versionId &&
+      current.lineId === value.lineId ? current : value);
+  }, []);
+  const selection = estimateSelection?.pathname === pathname ? estimateSelection : null;
   const [projectPanel, setProjectPanel] = useState<AssistantScope | null>(null);
   const [activeThreads, setActiveThreads] = useState<Record<string, string | null>>({});
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
@@ -63,6 +74,42 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const workbookAvailable = onWorkbook && workbookStatus !== null;
   const canShow = !pathname.endsWith("/print") && pathname.startsWith("/dashboard");
   useWebMcpTools(canShow, assistantPageWebMcpTools);
+  const registeredVersion = registered?.screen.screen === "estimate_editor" ? registered.screen.versionId : undefined;
+  const versionId = registeredVersion ?? (routeContext.kind === "estimate" ? routeContext.versionId : undefined);
+  const materialProjectId = materialDraftProjectForPath(pathname);
+  const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
+    [pathname, userId, tenantId, versionId, materialProjectId]);
+  type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string };
+  const presented = useRef<Presentation | null>(null);
+  const [presentation, setPresentation] = useState<Presentation | null>(null);
+  const showWorkflow = useCallback((workflow: AssistantWorkflow) => {
+    if (window.location.pathname !== workflowScope.pathname) return false;
+    if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
+      : workflow.projectId !== workflowScope.materialProjectId) return false;
+    if (presented.current?.scope === workflowScope && presented.current.workflow.kind === "material") {
+      const current = { ...presented.current, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
+      presented.current = current;
+      setPresentation(current);
+      return false;
+    }
+    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow };
+    presented.current = next;
+    setPresentation(next);
+    return true;
+  }, [workflowScope]);
+  const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
+  function closeWorkflow() {
+    if (!activeWorkflow || presented.current?.id !== activeWorkflow.id) return;
+    presented.current = null;
+    setPresentation(null);
+  }
+  const interaction = useMemo(() => ({
+    selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
+  }), [selection, materialProjectId, showWorkflow]);
+  useAssistantWorkflowWebMcpTools({
+    enabled: canShow, pathname, userId, tenantId, versionId,
+    canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,
+  });
   const showProject = mode === "project" && currentProject?.projectId === projectPanel?.projectId && projectPanel !== null;
   const showWorkbook = mode === "workbook" && workbookAvailable;
   const visibleMode = showProject ? "project" : showWorkbook ? "workbook" : mode === "help" ? "help" : "page";
@@ -141,13 +188,20 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const openWorkbookPanel = useRef(() => undefined as void);
   openWorkbookPanel.current = () => openPanel("workbook");
   const openWorkbook = useCallback(() => openWorkbookPanel.current(), []);
-  const dock = useMemo(() => ({ register, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, contextOptions, openWorkbook }),
-    [register, workbookControls, workbookActive, contextOptions, openWorkbook]);
+  const dock = useMemo(() => ({ register, setEstimateSelection, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, contextOptions, openWorkbook }),
+    [register, setEstimateSelection, workbookControls, workbookActive, contextOptions, openWorkbook]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
 
   return (
     <AssistantDockContext.Provider value={dock}>
       {children}
+      {activeWorkflow?.workflow.kind === "cctp" ? (
+        <AssistantCctpReview key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow} onClose={closeWorkflow} />
+      ) : null}
+      {activeWorkflow?.workflow.kind === "material" ? (
+        <AssistantMaterialDraft key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow}
+          notice={activeWorkflow.notice} onClose={closeWorkflow} />
+      ) : null}
       {canShow && headerTarget ? createPortal(
         <Button
           ref={trigger}
@@ -206,24 +260,26 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
-            {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
-              onHome={onHome} openHome={() => openPanel("page")}
-              workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
-              onWorkbookExclusion={prepareWorkbookExclusion}
-              onWorkbookReliabilityZero={previewWorkbookReliabilityZero}
-              visible={open && !showProject && !showWorkbook && canShow} contextOptions={contextOptions} /> : null}
-            {projectPanel ? (
-              <div hidden={!showProject}>
-                <div className="flex justify-end px-3 py-1"><AssistantAiSettingsMenu contextOptions={contextOptions} /></div>
-                <AssistantPanel key={projectPanel.projectId}
-                  scope={showProject && currentProject ? currentProject : projectPanel}
-                  owner={{ userId, tenantId }}
-                  activeThreadId={activeThreads[projectPanel.projectId] ?? null}
-                  onActiveThreadChange={(threadId) => setActiveThreads((current) => ({ ...current, [projectPanel.projectId]: threadId }))}
-                  voiceContext={open && showProject && canShow ? pathname : null}
-                  onClose={collapse} embedded />
-              </div>
-            ) : null}
+            <AssistantInteractionContext.Provider value={interaction}>
+              {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
+                onHome={onHome} openHome={() => openPanel("page")}
+                workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
+                onWorkbookExclusion={prepareWorkbookExclusion}
+                onWorkbookReliabilityZero={previewWorkbookReliabilityZero}
+                visible={open && !showProject && !showWorkbook && canShow} contextOptions={contextOptions} /> : null}
+              {projectPanel ? (
+                <div hidden={!showProject}>
+                  <div className="flex justify-end px-3 py-1"><AssistantAiSettingsMenu contextOptions={contextOptions} /></div>
+                  <AssistantPanel key={projectPanel.projectId}
+                    scope={showProject && currentProject ? currentProject : projectPanel}
+                    owner={{ userId, tenantId }}
+                    activeThreadId={activeThreads[projectPanel.projectId] ?? null}
+                    onActiveThreadChange={(threadId) => setActiveThreads((current) => ({ ...current, [projectPanel.projectId]: threadId }))}
+                    voiceContext={open && showProject && canShow ? pathname : null}
+                    onClose={collapse} embedded />
+                </div>
+              ) : null}
+            </AssistantInteractionContext.Provider>
             <div hidden={!showWorkbook}>
               <div ref={setWorkbookControls} className="min-w-0" />
             </div>

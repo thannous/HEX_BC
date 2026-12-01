@@ -4,6 +4,8 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { EstimateReading } from "@/lib/assistant/estimate-reading";
 import { buildEstimateReading, type EstimateReadingSource } from "@/lib/assistant/estimate-reading-build";
 import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
+import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { canAccessOwnerResource } from "@/lib/estimates/server-context";
@@ -24,6 +26,14 @@ async function affaireReadAccess(projectId: string, refusal: string) {
     if (isUserFacingRefusal(error)) throw new AssistantToolError(refusal);
     throw error;
   }
+}
+
+export async function resolveAssistantEstimateProjectId(member: AuthenticatedTenantContext, versionId: string) {
+  const { data, error } = await member.supabase.from("estimate_versions").select("project_id")
+    .eq("tenant_id", member.tenantId).eq("id", versionId).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Le devis n’a pas pu être lu.");
+  if (!data?.project_id) throw notFound("Devis introuvable.");
+  return data.project_id;
 }
 
 /** The estimate versions of the affaire, most recent first, for every member who may read the affaire. */

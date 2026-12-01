@@ -5,7 +5,9 @@ import { ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantPage } from "@/lib/assistant/page-context";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
-import type { z } from "zod";
+import { z } from "zod";
+
+import { assistantWorkflowSchema } from "./workflow-contract";
 
 export const VOICE_MAX_SECONDS = 600;
 export const VOICE_SILENCE_MS = 60_000;
@@ -31,13 +33,31 @@ export type VoiceStart = {
   tenantId: string;
   scope: VoiceScope;
   page?: AssistantPage;
+  selectedLineId?: string | null;
+  materialDraftOnPage?: boolean;
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };
 
+export function voiceEstimateVersion(scope: VoiceScope) {
+  if (scope.kind === "page" && scope.context.kind === "estimate") return scope.context.versionId;
+  const screen = scope.kind === "affaire" ? scope.screen
+    : scope.context.kind === "project" ? scope.context.screen : null;
+  return screen?.screen === "estimate_editor" ? screen.versionId : undefined;
+}
+
+export const voiceSelectionUpdateSchema = z.strictObject({
+  id: z.uuid(), versionId: z.uuid(), lineId: z.uuid().nullable(), revision: z.number().int().positive(),
+});
+
 export type VoiceSessionAnswer = { id: string; sdp: string; source: AiBillingSource };
 export type VoiceTermination = { status: "closed" | "unconfirmed"; message?: string };
+export const voiceWorkflowEventSchema = z.strictObject({
+  type: z.literal("workflow"), id: z.uuid(), workflow: assistantWorkflowSchema,
+});
+
 export type VoiceDisplayEvent =
+  | z.infer<typeof voiceWorkflowEventSchema>
   | { type: "activity"; label: string }
   | { type: "answer"; id: string; text: string }
   | { type: "notice"; message: string }

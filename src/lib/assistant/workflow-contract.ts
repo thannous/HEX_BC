@@ -1,0 +1,92 @@
+import { z } from "zod";
+
+import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts";
+
+export const selectedEstimateLineTool = {
+  name: "lire_ligne_selectionnee",
+  description: "Lit le calcul enregistré de la seule ligne actuellement sélectionnée dans le devis ouvert.",
+  input: z.strictObject({}),
+};
+
+const citationSchema = z.strictObject({
+  copyId: z.uuid(),
+  page: z.number().int().min(1).max(200),
+  excerpt: z.string().max(500),
+});
+export const assistantCctpReportSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    id: z.uuid(), prescription: z.string().max(600), citation: citationSchema.nullable(),
+  })).max(10),
+  nextAfterId: z.uuid().nullable(),
+});
+
+export const assistantCctpReviewTool = {
+  name: "revoir_exigences_cctp",
+  description: "Liste les exigences du CCTP sans lien avec une ligne ou un composant du devis ouvert. Ouvre la première citation consultable si l’utilisateur le demande.",
+  input: z.strictObject({
+    ouvrirPremiere: z.boolean().optional().describe("Vrai seulement si l’utilisateur demande d’ouvrir une citation."),
+    apres: z.uuid().optional().describe("Curseur nextAfterId d’une lecture précédente, pour les exigences suivantes."),
+  }),
+};
+
+const draftFields = z.strictObject({
+  productType: z.string().trim().min(1).max(200),
+  quantity: z.number().positive().max(MATERIAL_REQUEST_QUANTITY_MAX).multipleOf(0.001),
+  unit: z.string().trim().min(1).max(20).nullable(),
+  dimension: z.string().trim().min(1).max(80).nullable(),
+  neededOn: z.iso.date().nullable(),
+  sourceText: z.string().trim().min(1).max(2_000).nullable(),
+});
+
+export const assistantMaterialDraftTool = {
+  name: "preparer_demande_materiel",
+  description: "Prépare l’aperçu modifiable d’une nouvelle demande de matériel dans l’affaire ouverte. Demande une précision en cas de doute ou de correction.",
+  input: draftFields.omit({ sourceText: true }).partial().extend({
+    intention: z.enum(["nouvelle_demande", "correction", "a_preciser"]),
+    sourceText: draftFields.shape.sourceText.optional().describe("Texte exact de la demande, s’il est disponible."),
+  }),
+};
+
+export const assistantMaterialSubmitSchema = draftFields.omit({ sourceText: true }).extend({
+  id: z.uuid(), projectId: z.uuid(), technicianId: z.uuid(),
+});
+
+const cctpWorkflowSchema = z.strictObject({
+  kind: z.literal("cctp"),
+  versionId: z.uuid(),
+  report: assistantCctpReportSchema,
+  openFirst: z.boolean(),
+});
+const materialWorkflowSchema = z.strictObject({
+  kind: z.literal("material"),
+  projectId: z.uuid(),
+  fields: draftFields,
+});
+export const assistantWorkflowSchema = z.discriminatedUnion("kind", [cctpWorkflowSchema, materialWorkflowSchema]);
+
+export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
+export type AssistantCctpCitation = z.infer<typeof citationSchema>;
+export type AssistantMaterialDraft = z.infer<typeof materialWorkflowSchema>;
+export type AssistantWorkflow = z.infer<typeof assistantWorkflowSchema>;
+
+export function materialDraftProjectForPath(pathname: string) {
+  const [, root, section, projectId, detail, ...rest] = pathname.replace(/\/$/, "").split("/");
+  if (root !== "dashboard" || section !== "affaires" || rest.length || (detail && detail !== "demandes-materiel")) return;
+  return z.uuid().safeParse(projectId).data;
+}
+
+export function prepareAssistantMaterialFields(input: z.infer<typeof assistantMaterialDraftTool.input>, transcript?: string) {
+  if (input.intention !== "nouvelle_demande") return {
+    message: "S’agit-il d’une nouvelle demande ou d’une correction ? Vous pouvez corriger un brouillon depuis sa fiche.",
+  };
+  if (!input.productType || input.quantity === undefined) return {
+    message: "Quel article voulez-vous demander et en quelle quantité ?",
+  };
+  return {
+    fields: draftFields.parse({
+      productType: input.productType, quantity: input.quantity, unit: input.unit ?? null,
+      dimension: input.dimension ?? null, neededOn: input.neededOn ?? null,
+      sourceText: transcript?.trim().slice(0, 2_000) || input.sourceText || null,
+    }),
+  };
+}

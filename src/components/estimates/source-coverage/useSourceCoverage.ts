@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { coverageCanonicalRequestSchema, coverageMutationResultSchema, coveragePreviewSchema, coverageWorkspaceSchema, type CoverageCitation, type CoverageMutationResult, type CoveragePreview, type CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
-import { sourceReferenceReviewSchema } from "@/lib/estimates/source-reference-contracts";
-import { readSourceReferencePdf, sourceReferenceJson, SourceReferenceRequestError } from "@/components/estimates/source-reference/source-reference-client";
+import { readSourceCoverageCitationPdf, SourceReferenceRequestError } from "@/components/estimates/source-reference/source-reference-client";
 import type { SourceReferenceScope } from "@/components/estimates/source-reference/source-reference-state";
 
 import { commandPath, coverageJson, readCoverageIntent, saveCoverageIntent, type CoverageCommand } from "./source-coverage-client";
@@ -145,10 +144,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
   function consult(citation: CoverageCitation, requirementRevision: number) {
     return run("pdf", async (signal, current) => {
       closeViewer();
-      const review = await sourceReferenceJson(`/api/estimates/${scope.versionId}/source-review?copyId=${citation.copyId}&limit=1`, sourceReferenceReviewSchema, signal);
-      const copy = review.selectedCopy;
-      if (review.versionId !== scope.versionId || copy?.state !== "verified" || copy.copyId !== citation.copyId || citation.page > copy.pageCount) throw new Error("Cette citation ne correspond pas à une page consultable de la copie conservée.");
-      const blob = await readSourceReferencePdf(scope.versionId, copy, signal);
+      const { copy, blob } = await readSourceCoverageCitationPdf(scope.versionId, citation, signal);
       if (!current()) return;
       const url = URL.createObjectURL(blob);
       objectUrl.current = url;
