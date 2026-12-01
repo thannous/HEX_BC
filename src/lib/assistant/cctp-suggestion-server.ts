@@ -83,12 +83,13 @@ function windowBudget(budgets: Map<string, WindowBudget>, key: string, maxTokens
  * Reserves one call in the review's and the member's ceilings, or in neither. The returned `finish` releases both
  * once, counting the call's usage, or its whole reserve without one.
  */
-function reserveCall(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, now = Date.now()) {
+function reserveCall(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, now = Date.now()):
+  { refused: string } | { finish(usage: { total_tokens: number } | null): void } {
   const review = windowBudget(reviewBudgets, `${member.tenantId}:${member.userId}:${versionId}`,
     CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW, now, MAX_TRACKED_REVIEWS);
   const own = windowBudget(memberBudgets, `${member.tenantId}:${member.userId}`, CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER, now);
-  if (!review.fits()) return { refused: "Le plafond de suggestions de cette revue est atteint." } as const;
-  if (!own.fits()) return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." } as const;
+  if (!review.fits()) return { refused: "Le plafond de suggestions de cette revue est atteint." };
+  if (!own.fits()) return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." };
   const reserved = [review, own].map((budget) => {
     budget.tryStart();
     return { budget, reserve: Math.max(budget.snapshot().largest_call_tokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS) };
