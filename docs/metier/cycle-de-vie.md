@@ -241,8 +241,7 @@ sont conservés. Une publication obsolète ou provenant d'un autre jeton de
 génération est refusée. Le document émis n'est pas régénéré depuis des données
 vivantes.
 
-Sources : [v2-snapshot-server.ts](../../src/lib/estimates/v2-snapshot-server.ts),
-[v3-snapshot-server.ts](../../src/lib/estimates/v3-snapshot-server.ts),
+Sources : [v3-snapshot-server.ts](../../src/lib/estimates/v3-snapshot-server.ts),
 [pdf-publication.ts](../../src/lib/estimates/pdf-publication.ts),
 [estimate-seal.ts](../../src/lib/estimates/estimate-seal.ts),
 [offer-document.ts](../../src/lib/estimates/offer-document.ts).

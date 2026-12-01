@@ -407,6 +407,9 @@ export const FAMILIES: readonly FamilySpec[] = [
   },
 ];
 
+// The original corpus stays intact so archived fingerprints retain their identity.
+export const ACTIVE_DOCUMENT_FAMILIES = FAMILIES.filter((family) => family.engine === 1);
+
 export function familyVersionId(family: Pick<FamilySpec, "index">) {
   return fingerprintId(300 + family.index);
 }
@@ -539,7 +542,7 @@ export function buildCorpusSeedPlan(): CorpusSeedPlan {
   const versions: SeedRow[] = [];
   const items: SeedRow[] = [];
   const seenKeys = new Set<string>();
-  for (const family of FAMILIES) {
+  for (const family of ACTIVE_DOCUMENT_FAMILIES) {
     if (seenKeys.has(family.key) || family.index <= 0 || family.index >= 100) {
       throw new Error(`Corpus family ${family.key} must have a unique key and a 1-99 index.`);
     }

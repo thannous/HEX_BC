@@ -238,7 +238,8 @@ $$;
 insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
 insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
 insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
+insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute')
+on conflict (singleton) do update set active_from = excluded.active_from;
 -- A reading against the list, published: the lavabo measured (rows 811, 812), the valve uncertain, the bathtub not found.
 select results_eq($$select outcome from pg_temp.launch(20, 1)$$, $$values ('admitted'::text)$$, 'a reading against the list is admitted');
 select is((select job_id from public.dispatch_next_takeoff_host_job(pg_temp.host())), pg_temp.job(20, 1), 'its plan is handed');

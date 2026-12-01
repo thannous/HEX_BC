@@ -32,9 +32,7 @@ import { formatEstimateReference } from "@/lib/estimates/reference";
 import { loadEstimateSealSource } from "@/lib/estimates/version-lifecycle-repository";
 import { patchEstimateStatus } from "@/lib/estimates/version-lifecycle-server";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
-import { freezeEstimateV2Snapshot } from "@/lib/estimates/v2-snapshot-server";
 import { normalizeEstimateCurrency } from "@/lib/money";
-import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
 
 // The stored-document mirror calls the real preparer directly: this relative
@@ -45,7 +43,7 @@ import {
 } from "@/lib/estimates/prepare-estimate-document-data";
 import {
   corpusDigest,
-  FAMILIES,
+  ACTIVE_DOCUMENT_FAMILIES,
   familyVersionId,
   LOCK_SESSION_ID,
   OWNER,
@@ -71,7 +69,7 @@ import { observePreparedDocuments, type PreparedDocumentObservation } from "./do
  * runLocalSupabaseCi, with `--import tsx --import document-fingerprints-hooks.mjs`
  * and an explicit environment for the owned loopback stack. It seeds the fixed
  * corpus, signs its owner in, drives the real server functions (PDF route
- * sequence, manual emission and acceptance, v2 freeze, seal verification,
+ * sequence, manual emission and acceptance, seal verification,
  * XLSX export) and records canonical payloads plus their SHA-256.
  */
 
@@ -549,21 +547,6 @@ async function acceptanceStage(environment: WorkerEnvironment, family: FamilySpe
   return stage;
 }
 
-/** Real v2 freeze, as the pre-contract send path did (purpose `send`). */
-async function freezeStage(environment: WorkerEnvironment, family: FamilySpec) {
-  const versionId = familyVersionId(family);
-  const context = await ownerContext();
-  const token = await versionToken(versionId);
-  await freezeEstimateV2Snapshot({
-    supabase: context.supabase, rpcClient: createServiceRoleClient(), tenantId: context.tenantId, versionId,
-    expectedUpdatedAt: token.updatedAt, expectedContentRevision: token.contentRevision,
-    actorUserId: context.userId, purpose: "send",
-  });
-  const stage = await baseStage(environment, versionId);
-  await addMirror(stage, family, versionId);
-  return stage;
-}
-
 /**
  * Synthetic historical issuance, the only bypass of the application path:
  * versions issued before contract 1 can no longer be produced by today's
@@ -645,9 +628,7 @@ async function runFamily(environment: WorkerEnvironment, family: FamilySpec) {
       await step("issued", () => issuedStage(environment, family));
       break;
     case "historical-v2":
-      await step("frozen", () => freezeStage(environment, family));
-      await step("issued", () => issuedStage(environment, family));
-      break;
+      throw new Error("An archived family cannot run on the current stack.");
   }
   return stages;
 }
@@ -714,7 +695,7 @@ async function main() {
   try {
     await ownerContext();
     const families: FingerprintSet = {};
-    for (const family of FAMILIES) {
+    for (const family of ACTIVE_DOCUMENT_FAMILIES) {
       log(`family ${family.key} (${family.flow})`);
       const stages = await runFamily(environment, family);
       families[family.key] = {

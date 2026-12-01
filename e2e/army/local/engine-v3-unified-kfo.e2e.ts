@@ -20,7 +20,6 @@ import {
 } from "./engine-v3-editor-support";
 import { querySql } from "./calculation-gate-support";
 import { instantiateTemplate } from "./engine-v3-creators-support";
-import { setTenantCalcPolicy } from "./engine-v3-persistence-support";
 import { generatePdf, pdfText, storedPdfBytes } from "./engine-v3-emission-support";
 
 const options = {
@@ -578,12 +577,8 @@ armyTest("FO53416 POSE SEULE keeps a neutral editable K FO and its site source t
     { source_version_id: draft.versionId, name: `${ui.army.runPrefix} modèle pose` });
   const copy = await connectedApi<{ template: { id: string } }>(ui, "POST", `/api/estimates/templates/${saved.template.id}/duplicate`,
     { name: `${ui.army.runPrefix} copie modèle pose` });
-  // prepareV3Draft restores policy2 after creation. Open policy3 explicitly for this new canonical version.
-  const reason = `${ui.army.runPrefix} pose template v3`;
-  await setTenantCalcPolicy(draft.owner, { engine: 3, fo: "1.30", mo: "1.20", reason });
   const instantiated = await instantiateTemplate(ui, ui.army, copy.template.id,
-    { project_id: draft.projectId, expected_calc_engine_version: 3 }, "fo534-pose-site").finally(() =>
-      setTenantCalcPolicy(draft.owner, { engine: 2, fo: "1.30", mo: "1.20", reason: `${reason} fin` }));
+    { project_id: draft.projectId, expected_calc_engine_version: 3 }, "fo534-pose-site");
   expect([instantiated.status, instantiated.body.ok]).toEqual([201, true]);
   const estimate = await readEstimate(ui.browser, instantiated.body.data!.versionId!);
   expect(estimate.items.find(row => row.item_type === "line")).toMatchObject({ title, line_nature: "pose_only",

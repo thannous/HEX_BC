@@ -755,12 +755,9 @@ select x.id, i.tenant_id, i.id, x.raw, x.payload, 'mapped' from public.dpgf_impo
 cross join (values (%6$L::uuid, %3$L::uuid, '{"mapped_row":{"designation":"Lavabo","quantity":"2"}}'::jsonb),
   (%7$L::uuid, %4$L::uuid, '{"mapped_row":{"designation":"Option vasque","quantity":"1"}}'::jsonb)) as x(id, raw, payload)
 where i.id = %1$L;
-select public.set_tenant_calc_policy(p_tenant_id => (select tenant_id from public.estimate_projects where id = %2$L),
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'Fixture: liste de postes (lot 4)', p_actor_user_id => %8$L);
 commit;
 $setup$, pg_temp.fx(160), pg_temp.fx(22), pg_temp.fx(161), pg_temp.fx(162), pg_temp.fx(170), pg_temp.fx(171),
-  pg_temp.fx(172), pg_temp.fx(6))), 'COMMIT', 'an import of that affaire, mapped, its rows committed');
+  pg_temp.fx(172))), 'COMMIT', 'an import of that affaire, mapped, its rows committed');
 create function pg_temp.race_confirm(rows integer[], reviewed text default null) returns text language sql stable as $$
   select format($call$select public.record_dpgf_import_confirmation((select tenant_id from public.dpgf_imports where id = %L),
     %L, %L, %L, %L, null, '[{"rowIndex":1,"kind":"ignore","level":null}]', '[{"rowIndex":1,"reason":"user_ignored"}]',
@@ -824,6 +821,7 @@ $blank$, pg_temp.fx(160), pg_temp.fx(6), pg_temp.fx(22), pg_temp.version_payload
   'a blank draft of the affaire, after B''s record');
 select is(extensions.dblink_exec('race_setup', format($copied$
 begin;
+select set_config('miaouffrage.estimate_v3_writer', %4$L, true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, fo_provision, source_metadata)
 select %1$L, v.tenant_id, v.id, 'section', 0, 'Import DPGF', 1, jsonb_build_object('import_id', %2$L, 'mapping_id', %3$L)
 from public.estimate_versions v where v.id = %4$L;
@@ -834,9 +832,10 @@ select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, fals
   'a section copied later is not a creation from the import: B''s structure stays established');
 select is(extensions.dblink_exec('race_setup', format($uncopied$
 begin;
-delete from public.estimate_items where id = %L;
+select set_config('miaouffrage.estimate_v3_writer', %2$L, true);
+delete from public.estimate_items where id = %1$L;
 commit;
-$uncopied$, pg_temp.fx(189))), 'COMMIT', 'the member removes the copied section again');
+$uncopied$, pg_temp.fx(189), pg_temp.fx(188))), 'COMMIT', 'the member removes the copied section again');
 select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, false) $$,
   'B''s structure stays established');
 -- The previous application version, with an empty mapping, creates an estimate on the same mapping and rows: it records
@@ -855,7 +854,8 @@ select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, true
 -- Deleting the imported section from that estimate's draft later changes nothing: the creation recorded its import.
 select is(extensions.dblink_exec('race_a', format($deleted$
 begin;
-delete from public.estimate_items where version_id = %L;
+select set_config('miaouffrage.estimate_v3_writer', %1$L, true);
+delete from public.estimate_items where version_id = %1$L;
 commit;
 $deleted$, pg_temp.fx(184))), 'COMMIT', 'a member deletes the imported section from the previous version''s draft');
 select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, true) $$,
