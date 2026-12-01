@@ -9,10 +9,14 @@ const manifest = createRequire(import.meta.url).resolve("typescript-native/packa
 const tsc = path.join(path.dirname(manifest), "lib", "tsc.js");
 // TypeScript 7.0 can miss diagnostics when incremental state survives a
 // global declaration change (microsoft/TypeScript#64809).
-const args = [tsc, "-p", "tsconfig.json", "--noEmit", ...process.argv.slice(2), "--incremental", "false"];
-const result = spawnSync(process.execPath, args, {
-  stdio: "inherit",
-  env: { GOMAXPROCS: String(Math.min(availableParallelism(), 4)), ...process.env },
-});
+const extraArgs = process.argv.slice(2);
+const env = { GOMAXPROCS: String(Math.min(availableParallelism(), 4)), ...process.env };
+if (extraArgs.length === 0 && !process.env.CI && !process.env.NODE_OPTIONS && !process.env.NODE_PATH) {
+  const { typecheckWithCache } = await import("./typecheck-cache.mjs");
+  const cached = await typecheckWithCache({ tsc, manifest, env });
+  if (cached !== null) process.exit(cached);
+}
+const args = [tsc, "-p", "tsconfig.json", "--noEmit", ...extraArgs, "--incremental", "false"];
+const result = spawnSync(process.execPath, args, { stdio: "inherit", env });
 if (result.error) throw result.error;
 process.exit(result.status ?? 1);
