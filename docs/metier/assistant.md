@@ -358,12 +358,16 @@ avec la raison en une phrase ; le parcours reste entier. Rien de la suggestion
 n'est enregistré.
 
 **Plafonds de dépense** (valeurs provisoires, à confirmer avant toute
-activation). Deux plafonds sur deux heures : 120 000 jetons par revue (membre,
-entreprise, devis) et 600 000 jetons par membre dans une entreprise, tous devis
-confondus. Avant l'appel, le serveur estime sa taille à partir des preuves, des
-questions et des consignes déjà construites, en la surestimant : un jeton par
-3 octets, plus 2 000 jetons pour la réponse (environ 4 500 jetons pour un devis
-type, 35 000 pour 254 lignes à leur longueur maximale). Un appel ne part que
+activation). Deux plafonds par fenêtre de deux heures : 120 000 jetons par revue
+(membre, entreprise, devis) et 600 000 jetons par membre dans une entreprise,
+tous devis confondus. La fenêtre est fixe, pas glissante : elle part du premier
+appel et repart de zéro deux heures après. Un membre peut donc dépenser un
+plafond juste avant la fin d'une fenêtre et un autre au début de la suivante,
+soit deux plafonds en quelques minutes. Avant l'appel, le serveur estime sa
+taille à partir des preuves, des questions et des consignes déjà construites, en
+la surestimant : un jeton par 3 octets, plus 2 000 jetons pour la réponse
+(environ 4 500 jetons pour un devis type, 35 000 pour 254 lignes à leur longueur
+maximale). Un appel ne part que
 s'il reste, dans les deux plafonds, la place des jetons déjà dépensés, des
 appels en cours et du sien, chacun compté au plus grand du plus gros appel déjà
 vu, de 6 000 jetons et des estimations des appels en cours et du sien. Un appel
@@ -387,8 +391,9 @@ dépasse pas son estimation.
 **Ces plafonds vivent dans la mémoire du serveur qui répond.** C'est suffisant
 aujourd'hui : l'assistant ne répond qu'en local, sur une seule instance. Sur un
 hébergement à plusieurs instances, ils ne bornent rien : chaque instance a les
-siens, remis à zéro à chaque démarrage. Un plafond durable, en base, est un
-préalable à toute activation hors du poste local.
+siens, remis à zéro à chaque démarrage. Avant toute activation hors du poste
+local, il faut un plafond durable, en base, et une fenêtre qui ne laisse pas
+dépenser deux plafonds de part et d'autre de sa fin.
 
 ## Pièces du dossier
 
