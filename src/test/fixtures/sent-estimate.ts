@@ -4,8 +4,7 @@ import type { Database } from "@/types/database";
  * A fictional estimate sent when its labour role cost 12,00 €/h. One line: 2 units of supply at
  * 50,00 € and 2 hours of labour, margin ×1,2. Frozen when sent: cost 124,00 €, sale 148,80 € HT
  * (PU 74,40 €), VAT 20 % 29,76 €, 178,56 € TTC. The tenant has since raised the role to 15,00 €/h:
- * recalculated today, the same line costs 130,00 € and sells 156,00 € HT. Priced by engine 1, or by
- * engine 2, whose line also stores its sale split (FO 120,00 €, MO 28,80 €).
+ * recalculated today, the same line costs 130,00 € and sells 156,00 € HT.
  */
 export const SENT_ESTIMATE_IDS = {
   tenant: "a1000000-0000-4000-8000-000000000001",
@@ -81,17 +80,10 @@ export const SENT_ENGINE_1_LINE = {
   created_at: NOW, updated_at: NOW,
 } satisfies Database["public"]["Tables"]["estimate_items"]["Row"];
 
-/** Engine 2 sent before its version carried a snapshot revision: frozen because it is no longer a draft. */
-export const SENT_ENGINE_2_VERSION = {
+/** An archived row used to assert the application refuses to open it. */
+export const RETIRED_ESTIMATE_VERSION = {
   ...SENT_ENGINE_1_VERSION, calc_engine_version: 2,
 } satisfies Database["public"]["Tables"]["estimate_versions"]["Row"];
-
-export const SENT_ENGINE_2_LINE = {
-  ...SENT_ENGINE_1_LINE,
-  snapshot_pu_ht_cents: SENT_ESTIMATE_STORED.unitPriceCents,
-  snapshot_fo_ht_cents: 12_000,
-  snapshot_mo_ht_cents: 2_880,
-} satisfies Database["public"]["Tables"]["estimate_items"]["Row"];
 
 /** The role as the tenant has it today, after the estimate was sent. */
 export const TODAY_LABOR_ROLE = {

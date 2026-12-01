@@ -11,9 +11,8 @@ import type { Database, Json } from "@/types/database";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 /**
- * Lot 2, sous-lot 2.5 - gel v3 (conception D12, D15, §6.5) par `public.freeze_estimate_v3_snapshot`,
- * Le TS utilise le moteur pur ; PostgreSQL recalcule
- * le devis complet et refuse tout écart d'un centime (`ESTIMATE_V3_PROJECTION_MISMATCH`). Le gel
+ * Lot 2, sous-lot 2.5 - gel v3 (conception D12, D15, §6.5) par `public.freeze_estimate_v3_snapshot`.
+ * TypeScript et PostgreSQL calculent chacun le devis complet. La transaction refuse tout écart d'un centime (`ESTIMATE_V3_PROJECTION_MISMATCH`). Le gel
  * d'approbation est ouvert en 2.5 ; le gel de document de l'émission (M5, 2.7) réutilise le même
  * calcul et les mêmes refus nommés (`v3-document-snapshot-server.ts`).
  */

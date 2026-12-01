@@ -31,8 +31,7 @@ import { conflict, internalError } from "@/lib/http/api-response";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ENGINE_1_VERSION,
-  SENT_ENGINE_2_LINE,
-  SENT_ENGINE_2_VERSION,
+  RETIRED_ESTIMATE_VERSION,
   SENT_ESTIMATE_IDS,
   SENT_ESTIMATE_PROJECT,
   TODAY_LABOR_ROLE,
@@ -103,7 +102,7 @@ describe("getEstimateVersionDetails export calculation context", () => {
   });
 
   it("does not read the lines or costing context of a retired estimate", async () => {
-    await expect(readDetails(SENT_ENGINE_2_VERSION, SENT_ENGINE_2_LINE, "sent")).rejects.toMatchObject({ status: 404 });
+    await expect(readDetails(RETIRED_ESTIMATE_VERSION, SENT_ENGINE_1_LINE, "sent")).rejects.toMatchObject({ status: 404 });
     expect(readAllEstimateItems).not.toHaveBeenCalled();
     expect(isFeatureEnabled).not.toHaveBeenCalled();
   });
