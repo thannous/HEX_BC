@@ -14,14 +14,17 @@ import { supplierPickerLabels } from "@/lib/catalogue/supplier-labels";
 
 import { blockingAlertCodes, type AlertContext, type MaterialRequestLineAlertCode } from "./alerts";
 import {
+  MATERIAL_REQUEST_LINE_CHANGED,
   MATERIAL_REQUEST_LINES_CHANGED,
   MATERIAL_REQUEST_LINES_KEPT,
   MATERIAL_REQUEST_MAX_LINES,
   MATERIAL_REQUEST_PRESUMPTION_CHANGED,
+  duplicateIdentityOf,
   type BulkUpdateMaterialRequestLinesData,
   type CreateMaterialRequestData,
   type MaterialRequest,
   type MaterialRequestDetail,
+  type MaterialRequestDuplicateIdentity,
   type MaterialRequestLine,
   type MaterialRequestLineData,
   type MaterialRequestListItem,
@@ -29,6 +32,7 @@ import {
   type MaterialRequestUpdateResult,
   type ReplaceMaterialRequestLinesData,
   type UpdateMaterialRequestData,
+  type UpdateMaterialRequestLineData,
 } from "./contracts";
 import { removeRequestOriginals } from "./files-server";
 import { linesSubject, lineTitle } from "./line-names";
@@ -597,7 +601,7 @@ const NOT_WHAT_THE_LINE_SAYS: ReadonlySet<string> = new Set(["duplicate_acknowle
  *  - A validated line always describes what was validated: changing what it says (anything but the
  *    duplicate acknowledgement and the supplier) returns it to draft.
  *  - "Not a duplicate" was said of the piece the line described: changing its type, size, material, zone
- *    or imputation withdraws it, unless the same change says it again.
+ *    or imputation withdraws it. Any explicit confirmation is applied to the description it confirms.
  */
 function patchFor(line: MaterialRequestLine, patch: Partial<MaterialRequestLineData>): LinePatch | null {
   const changed = Object.keys(patch).filter((key) => changes(line, patch, key));
@@ -611,24 +615,38 @@ function patchFor(line: MaterialRequestLine, patch: Partial<MaterialRequestLineD
   return result;
 }
 
+function duplicateDescriptionChanged(): ApiError {
+  return conflict("La description de la ligne a changé. Vérifiez le doublon à nouveau.", undefined, MATERIAL_REQUEST_LINE_CHANGED);
+}
+
 async function writeLines(
   access: MaterialRequestAccess,
   requestId: string,
   ids: readonly string[],
   patch: LinePatch,
   mapError: (error: SupabaseErrorLike) => ApiError | null = () => null,
+  expectedDuplicate?: MaterialRequestDuplicateIdentity,
 ): Promise<MaterialRequestLine[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await access.context.supabase
+  let statement = access.context.supabase
     .from("material_request_lines")
     .update(patch)
     .in("id", [...ids])
     .eq("tenant_id", access.context.tenantId)
     .eq("project_id", access.project.id)
-    .eq("request_id", requestId)
-    .select(LINE_COLUMNS);
+    .eq("request_id", requestId);
+  if (expectedDuplicate) {
+    for (const key of DUPLICATE_KEYS) {
+      const value = expectedDuplicate[key];
+      statement = value === null ? statement.is(key, null) : statement.eq(key, value);
+    }
+  }
+  const { data, error } = await statement.select(LINE_COLUMNS);
   if (error) throw mapError(error) ?? mapSupabaseError(error, "Impossible d'enregistrer les lignes.");
-  if ((data ?? []).length !== ids.length) throw notFound("Ligne introuvable dans cette demande.");
+  if ((data ?? []).length !== ids.length) {
+    if (expectedDuplicate) throw duplicateDescriptionChanged();
+    throw notFound("Ligne introuvable dans cette demande.");
+  }
   return data ?? [];
 }
 
@@ -642,25 +660,42 @@ export async function updateMaterialRequestLine(
   projectId: string,
   requestId: string,
   lineId: string,
-  input: MaterialRequestLineData,
+  input: UpdateMaterialRequestLineData,
 ): Promise<{ line: MaterialRequestLine }> {
   const access = await requireProjectAccess(projectId, "write");
   const [current] = selectLines(await readRequestLines(access, requestId), [lineId]);
-  await assertSuppliersInTenant(access.context, [input.supplier_id]);
+  const { expected_duplicate, ...inputLine } = input;
+  const fields = sent(inputLine);
+  const expectedDuplicate = fields.duplicate_acknowledged === true
+    ? expected_duplicate ?? duplicateIdentityOf(current)
+    : undefined;
+  if (expectedDuplicate && DUPLICATE_KEYS.some((key) => current[key] !== expectedDuplicate[key])) {
+    throw duplicateDescriptionChanged();
+  }
+  await assertSuppliersInTenant(access.context, [fields.supplier_id]);
   // TI-691: a line priced by a retained quote keeps the quote's supplier and what it orders.
-  const priced = pricedLineChanges([current], sent(input));
+  const priced = pricedLineChanges([current], fields);
   if (priced) throw pricedLinesRefusal(priced.lines, priced.what);
 
-  const patch = patchFor(current, sent(input));
+  const patch = patchFor(current, fields);
   if (!patch) return { line: current };
   // TI-691: what an ordered line says no longer changes when the change would return it to draft.
   if (patch.status === "draft") {
     const ordered = await orderedAmong(access, requestId, [current]);
     if (ordered.length > 0) throw orderedLinesRefusal(ordered);
   }
-  const [line] = await writeLines(access, requestId, [current.id], patch,
-    (error) => pricedLineDatabaseRefusal([current])(error) ?? orderedLineDatabaseRefusal([current])(error));
-  return { line };
+  const mapError = (error: SupabaseErrorLike) =>
+    pricedLineDatabaseRefusal([current])(error) ?? orderedLineDatabaseRefusal([current])(error);
+  const confirmsNewDescription = expectedDuplicate && DUPLICATE_KEYS.some((key) => changes(current, fields, key));
+  if (confirmsNewDescription) patch.duplicate_acknowledged = false;
+  const [line] = await writeLines(access, requestId, [current.id], patch, mapError, expectedDuplicate);
+  if (!confirmsNewDescription) return { line };
+
+  // The edit is saved on its own. If the description changes again before confirmation, the later edit
+  // stands and the acknowledgement is refused. No acknowledgement is transferred to a different piece.
+  const [confirmed] = await writeLines(access, requestId, [current.id], { duplicate_acknowledged: true },
+    mapError, duplicateIdentityOf(line));
+  return { line: confirmed };
 }
 
 export async function bulkUpdateMaterialRequestLines(

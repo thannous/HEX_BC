@@ -1112,6 +1112,55 @@ describe("material requests of an affaire: a duplicate that was kept", () => {
     expect((data as { line: FakeRow }).line).toMatchObject({ duplicate_acknowledged: true });
   });
 
+  const seenDuplicate = {
+    product_type: "Coude 45°", dimension: "DN 20", material: null, zone: "R+1", imputation: "project",
+  };
+
+  it("leaves a duplicate unacknowledged when its description is already different from the one shown", async () => {
+    const fake = seed(OWNER, "engineer", kept({ duplicate_acknowledged: false, zone: "R+2" }));
+    const { status, error } = await call(lineRoute.PATCH, "PATCH", { ...inRequest, lineId: LINE_READY }, {
+      duplicate_acknowledged: true, expected_duplicate: seenDuplicate,
+    });
+    expect([status, error?.code]).toEqual([409, "MATERIAL_REQUEST_LINE_CHANGED"]);
+    expect(fake.tables.material_request_lines[0]).toMatchObject({ zone: "R+2", duplicate_acknowledged: false });
+    expect(fake.writes).toEqual([]);
+  });
+
+  it("keeps a concurrent description edit and refuses an acknowledgement in flight", async () => {
+    const fake = seed(OWNER, "engineer", {
+      ...kept({ duplicate_acknowledged: false }),
+      beforeUpdate: (table, values, tables) => {
+        if (table === "material_request_lines" && values.duplicate_acknowledged === true) {
+          tables.material_request_lines[0].material = "Cuivre";
+        }
+      },
+    });
+    const { status, error } = await call(lineRoute.PATCH, "PATCH", { ...inRequest, lineId: LINE_READY }, {
+      duplicate_acknowledged: true, expected_duplicate: seenDuplicate,
+    });
+    expect([status, error?.code]).toEqual([409, "MATERIAL_REQUEST_LINE_CHANGED"]);
+    expect(fake.tables.material_request_lines[0]).toMatchObject({ material: "Cuivre", duplicate_acknowledged: false });
+  });
+
+  it("preserves a second edit when it prevents confirmation of the first edit", async () => {
+    const fake = seed(OWNER, "engineer", {
+      ...kept(),
+      beforeUpdate: (table, values, tables) => {
+        if (table === "material_request_lines" && values.duplicate_acknowledged === true) {
+          tables.material_request_lines[0].zone = "R+3";
+        }
+      },
+    });
+    const { status, error } = await call(lineRoute.PATCH, "PATCH", { ...inRequest, lineId: LINE_READY }, {
+      zone: "R+2", duplicate_acknowledged: true, expected_duplicate: seenDuplicate,
+    });
+    expect([status, error?.code]).toEqual([409, "MATERIAL_REQUEST_LINE_CHANGED"]);
+    expect(fake.tables.material_request_lines[0]).toMatchObject({ zone: "R+3", duplicate_acknowledged: false });
+    expect(fake.writes.filter((write) => write.ids.length > 0).map((write) => write.values)).toEqual([
+      { zone: "R+2", duplicate_acknowledged: false },
+    ]);
+  });
+
   it("asks again for the lines of a selection that change, validated or not, and for those only", async () => {
     const validated = { status: "validated", validated_at: "2026-11-11T10:00:00.000Z", validated_by: OWNER };
     const fake = seed(OWNER, "engineer", {
