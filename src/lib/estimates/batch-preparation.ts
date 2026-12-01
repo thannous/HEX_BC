@@ -6,9 +6,9 @@ export { sameEstimateVersionToken as sameEstimateBatchTimestamp } from "@/lib/es
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import type { EstimateItemRecord } from "@/lib/estimate-calculations";
+import type { EstimateLineBreakdown } from "@/lib/estimate-calculations";
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
-import { projectEstimateBatchPreview } from "@/lib/estimates/batch-preview";
+import { projectEstimateBatchPreview, type BatchPreviewSnapshot } from "@/lib/estimates/batch-preview";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, notFound } from "@/lib/http/api-response";
@@ -103,6 +103,15 @@ function allocationLineId(batchIdentity: string, operationIndex: number) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.subarray(0, 16).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function sortedBatchLines(items: Iterable<Item>) {
+  return [...items].filter((item) => item.item_type === "line")
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+}
+
+function legacyLineSale(line: EstimateLineBreakdown) {
+  return { pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents };
 }
 
 /** Simulate ordered operations and calculate their final projection; never write. */
@@ -304,7 +313,7 @@ export async function prepareEstimateBatch(input: {
     loadUndoEligible(),
     bulkPreloadReferences(initialPendingRefs),
   ]);
-  const initialItems = input.dryRun ? new Map(items) : undefined;
+  const initialLines = input.dryRun ? sortedBatchLines(items.values()) : undefined;
   const structuralPreviewLines = input.dryRun ? new Set<string>() : undefined;
 
   if (aidPolicyRes.error) throw unavailable();
@@ -765,26 +774,20 @@ export async function prepareEstimateBatch(input: {
       throw error;
     }
   }
-  const sortedLines = [...items.values()].filter((item) => item.item_type === "line")
-    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const sortedLines = sortedBatchLines(items.values());
   const calculationInput = { supabase, tenantId, projectUserId: input.projectUserId, version };
 
   async function complete(
     prepared: PreparedEstimateBatch,
     readAfterCost: () => (id: string) => number | undefined,
-    readBeforeCost: (lines: Item[]) => Promise<(id: string) => number | undefined>,
+    readBefore: (lines: Item[], referenceDependencies: EstimateCalculationDependencies) => Promise<BatchPreviewSnapshot>,
   ) {
-    if (initialItems && structuralPreviewLines) {
-      const lineIds = new Set([...changedLineIds, ...structuralPreviewLines]);
-      const beforeLines = [...lineIds].flatMap((id) => {
-        const item = initialItems.get(id);
-        return item ? [item] : [];
-      });
+    if (initialLines && structuralPreviewLines) {
       prepared.preview = projectEstimateBatchPreview({
-        lineIds, initialItems, items, itemUpdates: prepared.itemUpdates, createdIds,
-        beforeCost: beforeLines.length > 0 ? await readBeforeCost(beforeLines) : () => undefined,
-        afterCost: readAfterCost(),
-        totalHtBefore: version.total_ht_cents, totalHtAfter: prepared.versionPatch.total_ht_cents,
+        lineIds: new Set([...changedLineIds, ...structuralPreviewLines]),
+        items, itemUpdates: prepared.itemUpdates, createdIds,
+        before: await readBefore(initialLines, prepared.calculationContext),
+        afterCost: readAfterCost(), totalHtAfter: prepared.versionPatch.total_ht_cents,
       });
     }
     await assertBatchVersionUnchanged();
@@ -804,29 +807,31 @@ export async function prepareEstimateBatch(input: {
       const costs = new Map(calculated.breakdown.lines.map((line) => [line.id, line.cost_ht_cents]));
       return (id) => costs.get(id);
     },
-    async (lineItems) => {
-      const before = await calculateEstimateV3SnapshotForItems({ ...calculationInput, lineItems });
-      const costs = new Map(before.breakdown.lines.map((line) => [line.id, line.cost_ht_cents]));
-      return (id) => costs.get(id);
+    async (lineItems, referenceDependencies) => {
+      const before = await calculateEstimateV3SnapshotForItems({ ...calculationInput, lineItems, referenceDependencies });
+      return { lines: new Map(before.breakdown.lines.map((line) => [line.id, line])),
+        totalHt: before.breakdown.totals.total_ht_cents };
     });
   }
-  const lines: EstimateItemRecord[] = sortedLines;
   const { breakdown, dependencies } = await calculateEstimateSnapshotForItems({
-    ...calculationInput, lineItems: lines, captureDependencies: true,
+    ...calculationInput, lineItems: sortedLines, captureDependencies: true,
   });
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
-  const itemUpdates: ItemProjection[] = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
+  const itemUpdates: ItemProjection[] = sortedLines.filter((item) => changedLineIds.has(item.id)).map((item) => {
     const line = breakdown.lineById.get(item.id);
     if (!line) throw internalError("Projection de ligne indisponible.");
-    return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
+    return { id: item.id, ...legacyLineSale(line),
       line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
   });
   return complete({ createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
     versionPatch: { total_ht_cents: breakdown.totals.saleTotalCents,
       total_tax_cents: breakdown.totals.adjustedTaxCents, total_ttc_cents: breakdown.totals.roundedTtcCents } },
   () => (id) => breakdown.lineById.get(id)?.costLineCents,
-  async (lineItems) => {
-    const before = await calculateEstimateSnapshotForItems({ ...calculationInput, lineItems });
-    return (id) => before.breakdown.lineById.get(id)?.costLineCents;
+  async (lineItems, referenceDependencies) => {
+    const before = await calculateEstimateSnapshotForItems({ ...calculationInput, lineItems, referenceDependencies });
+    const lines = new Map([...before.breakdown.lineById].map(([id, line]) => [
+      id, { ...legacyLineSale(line), cost_ht_cents: line.costLineCents },
+    ]));
+    return { lines, totalHt: before.breakdown.totals.saleTotalCents };
   });
 }

@@ -198,6 +198,7 @@ describe("executeEstimateBatch", () => {
         { index: 1, op: "update", status: "ok", data: { dry_run: true } },
       ],
       preview: {
+        before_basis: "computed",
         lines: [{
           item_id: ITEM_ID,
           before: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 },
@@ -215,7 +216,26 @@ describe("executeEstimateBatch", () => {
     expect(db.rows).toEqual(before);
   });
 
-  it("previews the stored and committed prices for purchase, coefficient and status edits on a v3 line in a section", async () => {
+  it.each([
+    [{ title: "Renommée" }, 1000],
+    [{ unit_price_ht_cents: 1200 }, 1200],
+  ] as const)("isolates the effect of %j from stale stored amounts", async (data, finalCents) => {
+    Object.assign(db.rows.estimate_items[1], { pu_ht_cents: 900, line_total_ht_cents: 900 });
+    Object.assign(db.version, { total_ht_cents: 900, total_tax_cents: 180, total_ttc_cents: 1080 });
+    const response = await postDryRun([{ op: "update", id: ITEM_ID, data }]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { preview: {
+      before_basis: "computed",
+      lines: [{
+        item_id: ITEM_ID,
+        before: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 },
+        after: { pu_ht_cents: finalCents, line_total_ht_cents: finalCents, cost_ht_cents: finalCents },
+      }],
+      total_ht_cents: { before: 1000, after: finalCents },
+    } } });
+  });
+
+  it("previews the initial and committed prices for purchase, coefficient and status edits on a v3 line in a section", async () => {
     Object.assign(db.version, {
       calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
       discount_bp: 1000, discount_amount_cents: null, gross_ht_cents: 300,
@@ -232,9 +252,6 @@ describe("executeEstimateBatch", () => {
       { op: "update", id: ITEM_ID, data: { k_fo: 1.15 } },
       { op: "update", id: ITEM_ID, data: { pricing_status: "priced" } },
     ];
-    const { pu_ht_cents, line_total_ht_cents } = db.rows.estimate_items[1];
-    const storedBefore = { pu_ht_cents, line_total_ht_cents };
-    const versionHtBefore = db.version.total_ht_cents;
     const response = await postDryRun(operations);
     expect(response.status).toBe(200);
     const payload = await response.json();
@@ -281,12 +298,13 @@ describe("executeEstimateBatch", () => {
       results: operations.map(({ op }, index) => ({ index, op, status: "ok", data: { item: saved } })),
     });
     expect(payload.data.preview).toEqual({
+      before_basis: "computed",
       lines: [{
         item_id: ITEM_ID,
-        before: { ...storedBefore, cost_ht_cents: 0 },
+        before: { pu_ht_cents: null, line_total_ht_cents: 0, cost_ht_cents: 0 },
         after: { pu_ht_cents: saved.pu_ht_cents, line_total_ht_cents: saved.line_total_ht_cents, cost_ht_cents: 1420 },
       }],
-      total_ht_cents: { before: versionHtBefore, after: db.version.total_ht_cents },
+      total_ht_cents: { before: 270, after: db.version.total_ht_cents },
     });
   });
 

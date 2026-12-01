@@ -1,8 +1,14 @@
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
+import { internalError } from "@/lib/http/api-response";
 
 type StoredLineAmounts = {
   pu_ht_cents: number | null;
   line_total_ht_cents: number | null;
+};
+
+export type BatchPreviewSnapshot = {
+  lines: ReadonlyMap<string, StoredLineAmounts & { cost_ht_cents?: number }>;
+  totalHt: number;
 };
 
 function lineAmounts(line: StoredLineAmounts, costCents: number | undefined) {
@@ -15,27 +21,27 @@ function lineAmounts(line: StoredLineAmounts, costCents: number | undefined) {
 
 export function projectEstimateBatchPreview(input: {
   lineIds: ReadonlySet<string>;
-  initialItems: ReadonlyMap<string, StoredLineAmounts>;
+  before: BatchPreviewSnapshot;
   items: ReadonlyMap<string, StoredLineAmounts>;
   itemUpdates: ReadonlyArray<StoredLineAmounts & { id: string }>;
   createdIds: ReadonlyArray<{ id: string; index: number }>;
-  beforeCost: (id: string) => number | undefined;
   afterCost: (id: string) => number | undefined;
-  totalHtBefore: number;
   totalHtAfter: number;
 }): EstimateBatchPreview {
   const projections = new Map(input.itemUpdates.map((item) => [item.id, item]));
   const creations = new Map(input.createdIds.map(({ id, index }) => [id, index]));
   const lines: EstimateBatchPreview["lines"] = [];
   for (const id of input.lineIds) {
-    const before = input.initialItems.get(id);
+    const createIndex = creations.get(id);
     const after = projections.get(id) ?? input.items.get(id);
     const finalAmounts = after ? lineAmounts(after, input.afterCost(id)) : null;
-    if (before) {
-      lines.push({ item_id: id, before: lineAmounts(before, input.beforeCost(id)), after: finalAmounts });
+    if (createIndex !== undefined) {
+      lines.push({ create_index: createIndex, before: null, after: finalAmounts });
     } else {
-      lines.push({ create_index: creations.get(id)!, before: null, after: finalAmounts });
+      const before = input.before.lines.get(id);
+      if (!before) throw internalError("Projection de ligne initiale indisponible.");
+      lines.push({ item_id: id, before: lineAmounts(before, before.cost_ht_cents), after: finalAmounts });
     }
   }
-  return { lines, total_ht_cents: { before: input.totalHtBefore, after: input.totalHtAfter } };
+  return { before_basis: "computed", lines, total_ht_cents: { before: input.before.totalHt, after: input.totalHtAfter } };
 }

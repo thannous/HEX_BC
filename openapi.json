@@ -73952,6 +73952,11 @@
                   "preview": {
                     "type": "object",
                     "properties": {
+                      "before_basis": {
+                        "type": "string",
+                        "const": "computed",
+                        "description": "Montants avant calculés par le moteur sur l’état de départ du lot."
+                      },
                       "lines": {
                         "type": "array",
                         "items": {
@@ -74147,6 +74152,7 @@
                       }
                     },
                     "required": [
+                      "before_basis",
                       "lines",
                       "total_ht_cents"
                     ],

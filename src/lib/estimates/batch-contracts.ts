@@ -76,6 +76,7 @@ const previewLineAmountsSchema = z.strictObject({
 });
 
 export const estimateBatchPreviewSchema = z.strictObject({
+  before_basis: z.literal("computed").describe("Montants avant calculés par le moteur sur l’état de départ du lot."),
   lines: z.array(z.union([
     z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
     z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema.nullable() }),
