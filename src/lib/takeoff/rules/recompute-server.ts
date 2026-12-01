@@ -9,12 +9,15 @@ import { z } from "zod";
 import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { takeoffLinePageIdentity, type PageDocumentSource } from "@/lib/takeoff/page-contributions";
+import { resolveTakeoffLinePage } from "@/lib/takeoff/page-contributions";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { prepareRuleResultWrite } from "@/lib/takeoff/rules/result-identity";
 import { PageAnchorsSchema } from "@/lib/takeoff/rules/registration";
 import { ruleLinePage, type RulePageCandidate } from "@/lib/takeoff/rules/recompute-pages";
+import { takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
+import type { PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
+import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { VectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
@@ -43,7 +46,7 @@ export function isTakeoffRulesEnabled() {
   return readDefaultOnTakeoffFlag("MERGEONE_TAKEOFF_RULES", process.env.MERGEONE_TAKEOFF_RULES);
 }
 
-type JobRow = { id: string; status: string; created_at: string; sources?: unknown };
+type JobRow = { id: string; status: string; created_at: string; project_id: string | null; sources?: unknown };
 type ItemRow = {
   id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean; exclusion_reason: string | null; updated_at: string;
   metadata: unknown; source_file_name: string | null; source_page: number | null; rule_results: unknown; rules_stale: boolean;
@@ -58,7 +61,12 @@ type GeometryRow = { takeoff_item_id: string; job_id: string; vector_page_id: st
 const SourcesSchema = z.array(z.object({
   document_id: z.string(), document_name: z.string().nullish(), kind: z.string().nullish(), active: z.boolean().nullish(),
   content_hash: z.string().nullish(), logical_document_id: z.string().nullish(),
-}));
+}).passthrough());
+
+const ReadPlanRevisionSchema = takeoffPreparationSourceSchema.pick({
+  document_id: true, document_name: true, revision: true, source_version: true, logical_document_id: true,
+  content_hash: true, plan_identity: true, declared_logical_document_id: true, inferred_logical_reference: true,
+}).strip();
 
 function failed(message: string, error: { message?: string } | null): never {
   throw new Error(`${message} (${error?.message ?? "erreur inconnue"})`);
@@ -174,7 +182,7 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
     try {
       const results = evaluation.results.get(item.id) ?? [];
       payload = prepareRuleResultWrite(estimateVersionId === undefined ? results.map((result) => {
-        if (result.rule !== "zone_overlap" && result.rule !== "zone_coverage") return result;
+        if (result.rule !== "zone_overlap" && result.rule !== "zone_coverage" && result.rule !== "plan_revision") return result;
         return { ...result, reason: `Dans ce métré : ${result.reason}`,
           details: { ...result.details, evaluation_scope: "job", cross_job_comparison: "deferred" } };
       }) : results);
@@ -197,7 +205,7 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
   return { lines: lines.length, written, skipped: writes.length - written, reopened };
 }
 
-const JOB_SELECT = "id, status, created_at, sources:preparation_snapshot->preparation->sources";
+const JOB_SELECT = "id, status, created_at, project_id, sources:preparation_snapshot->preparation->sources";
 
 /**
  * The takeoffs a version's lines come from, completed or applied, oldest first: those attached to it and those a copy
@@ -253,9 +261,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
 
   const jobOrder = new Map(jobs.map((job, index) => [job.id, index]));
   const status = new Map(jobs.map((job) => [job.id, job.status]));
-  const sources = new Map(jobs.map((job): [string, PageDocumentSource[] | null] => {
+  const sources = new Map(jobs.map((job) => {
     const parsed = SourcesSchema.safeParse(job.sources);
-    return [job.id, parsed.success ? parsed.data : null];
+    return [job.id, parsed.success ? parsed.data : null] as const;
   }));
   const vectorJobs = [...new Set(items.filter(({ inputs }) => inputs !== null).map(({ item }) => item.job_id))];
   const { data: pageData, error: pageError } = await readAllRowsInChunks(vectorJobs, (chunk) => supabase.from("takeoff_vector_pages" as never)
@@ -267,9 +275,32 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     return geometry.success ? [[row.takeoff_item_id, { page: row.vector_page_id, geometry: geometry.data }] as const] : [];
   }));
 
+  const jobsById = new Map(jobs.map((job) => [job.id, job]));
+  const pageRows = (pageData ?? []) as unknown as PageRow[];
+  const canCompareZones = pageRows.length > 1 && items.some(({ inputs }) => inputs?.kind === "network" || inputs?.kind === "insulation");
+  const pageSources = pageRows.map((row) => {
+    const jobSources = sources.get(row.job_id);
+    const source_document = row.plan_file_id ? { kind: "plan_file", plan_file_id: row.plan_file_id } : { kind: "job_upload", job_id: row.job_id };
+    const { identity, source } = resolveTakeoffLinePage({ ...row, source_document }, jobSources);
+    const projectId = jobsById.get(row.job_id)?.project_id;
+    let preparedPlan: PlanRevisionSource | undefined;
+    const document = identity?.document;
+    const identifiedUpload = document?.content_hash && document.logical_document_id;
+    if (canCompareZones && projectId && source && (document?.plan_file_id || identifiedUpload)) {
+      // Historical jobs may only have recorded the identity of the PDF, without the current preparation fields.
+      const parsed = ReadPlanRevisionSchema.safeParse({ ...source, source_version: source.source_version ?? "",
+        document_name: source.document_name ?? row.source_file_name, revision: source.revision ?? null,
+        content_hash: identity?.document.content_hash ?? null });
+      if (parsed.success) preparedPlan = parsed.data;
+    }
+    return { row, identity, projectId, preparedPlan };
+  });
+  const projectIds = new Set(pageSources.flatMap(({ preparedPlan, projectId }) => preparedPlan && projectId ? [projectId] : []));
+  const revisionSelections = new Map(await Promise.all([...projectIds].map(async (projectId) =>
+    [projectId, await readPlanRevisionSelection({ supabase, tenantId }, projectId)] as const)));
   const pages: RulePage[] = [];
   const candidates: RulePageCandidate[] = [];
-  for (const row of (pageData ?? []) as unknown as PageRow[]) {
+  for (const { row, identity, projectId, preparedPlan } of pageSources) {
     const reading = VectorPageRecordSchema.safeParse(row.reading);
     const anchors = PageAnchorsSchema.safeParse(row.rule_anchors);
     const planLevel = takeoffPlanLevel(row, input.planLevels);
@@ -279,10 +310,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       zone: reading.success ? reading.data.location.zone : null,
       scale: reading.success ? { status: reading.data.scale.status, reason: reading.data.scale.reason } : null,
       denominator: reading.success ? reading.data.scale.denominator : null, anchors: anchors.success ? anchors.data : null,
+      revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.(preparedPlan) : undefined,
       // TI-682 (lot D): the plan page it reads, by its document (a plan file, or the job's upload) and its job's preparation.
-      identity: takeoffLinePageIdentity({ source_file_name: row.source_file_name, source_page: row.source_page,
-        source_document: row.plan_file_id ? { kind: "plan_file", plan_file_id: row.plan_file_id } : { kind: "job_upload", job_id: row.job_id } },
-      sources.get(row.job_id)),
+      identity,
     });
     candidates.push({ id: row.id, job_id: row.job_id, plan_file_id: row.plan_file_id ?? null, source_file_name: row.source_file_name,
       source_page: row.source_page, scale_mismatch: reading.success && reading.data.scale.reason === "dimension_mismatch" });
@@ -371,6 +401,8 @@ export async function writeTakeoffRuleResultChunks(input: TakeoffRuleScope & {
     ? { p_tenant_id: input.tenantId, p_project_id: input.projectId, p_job_id: input.jobId }
     : { p_tenant_id: input.tenantId, p_estimate_version_id: input.estimateVersionId };
   let stamp = input.stamp;
+  const revisionSeparator = stamp.indexOf(":");
+  const revisionStamp = revisionSeparator === -1 ? null : stamp.slice(0, revisionSeparator + 1);
   let written = 0;
   let reopened = 0;
   let offset = 0;
@@ -395,7 +427,11 @@ export async function writeTakeoffRuleResultChunks(input: TakeoffRuleScope & {
     written += rows.length;
     reopened += rows.filter((row) => row.reopened === true).length;
     const next = rows[0]?.version_stamp;
-    if (typeof next === "string") stamp = next;
+    if (typeof next === "string") {
+      // Reopening advances the line stamp. A concurrent change to the plans still requires a new computation.
+      if (revisionStamp && !next.startsWith(revisionStamp)) break;
+      stamp = next;
+    }
     offset = end;
     transformOffset += size;
   }

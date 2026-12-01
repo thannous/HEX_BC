@@ -87,6 +87,7 @@ function detailNumbers(details: NonNullable<TakeoffRuleResult["details"]>) {
     ...(details.evaluation_scope ? { evaluation_scope: details.evaluation_scope } : {}),
     ...(details.cross_job_comparison ? { cross_job_comparison: details.cross_job_comparison } : {}),
     ...(details.quantity_context_key ? { quantity_context_key: details.quantity_context_key } : {}),
+    ...(details.plan_revision_issues ? { plan_revision_issues: details.plan_revision_issues } : {}),
     ...(details.failure_keys_sha256 ? { failure_keys_sha256: details.failure_keys_sha256 } : {}) };
 }
 
@@ -96,7 +97,7 @@ function withinBounds(results: readonly TakeoffRuleResult[], bounds: (typeof RES
     const rooms = entry.details?.overlapping_item_ids;
     return {
       ...entry,
-      reason: clip(entry.reason, bounds.reason),
+      reason: clip(entry.reason, entry.rule === "plan_revision" ? LIMITS.reason : bounds.reason),
       ...(entry.details ? {
         details: bounds.numbersOnly ? detailNumbers(entry.details) : {
           ...entry.details,

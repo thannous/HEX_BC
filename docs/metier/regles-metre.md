@@ -2092,7 +2092,7 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
   - une ligne qui a aussi une copie sur une page de sa propre échelle, ou sur une page plus grossière : elle se règle comme avant (paire ou groupe). Sur trois échelles (1/200, 1/100, 1/50), la ligne au 1/200 cède aux deux autres, qui gardent entre elles une paire ordinaire ;
   - une ligne en « zones non recalées » : son résultat ne porterait pas le doublon ;
   - une ligne d'une page relue (TI-682, lot D) dont l'autre lecture, incluse, ne cède pas (lecture d'un job appliqué) : les lignes restent un groupe, comme avant.
-- **À indice cohérent** : la règle ne lit pas l'indice des plans (il est tenu par la préparation du métré, qui refuse déjà deux révisions d'un même document). Deux plans d'indices différents sont à trancher par l'utilisateur ; la raison rappelle la condition.
+- **Version retenue par plan** (TI-758) : l’ensemble et le détail doivent chacun être la version retenue de leur propre plan. Deux plans distincts d’indices différents sont compatibles. Le recalcul compare la version lue, conservée dans le métré, aux sources et choix d’indices de l’affaire. Quand une version lue est remplacée, quand le choix reste à faire ou quand son indice est inconnu et qu’une autre version du même plan existe, la revue nomme les documents et leurs indices. Après des remplacements successifs, elle cite les versions encore en lice au bout de la chaîne, même si le fichier lu a disparu du dossier. Les conflits entre versions et les cycles de choix restent à trancher. Le détail ne fait plus foi pour ce couple. Le doublon reste contrôlé sans attribuer la correction à l’ensemble. Un indice inconnu sans autre version du même plan reste compatible. Un nouveau conflit rouvre la vérification d’une ligne déjà acceptée.
 
 **Résolution**
 
@@ -2116,7 +2116,7 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
   - deux copies lues autrement sur deux pages sans repère commun ne sont pas signalées ;
   - une copie mal lue qui prend exactement la lecture d'un tuyau voisin (à moins de 5 cm, dessiné sur les deux pages) passe pour ce voisin : elle n'est pas signalée ;
   - une ligne dont le réseau n'est pas lu n'est comparée à aucune autre : sa copie n'est pas signalée ;
-  - plans agrandis : le contrôle de couverture de D14 est une règle à part (voir « Couverture des plans agrandis par le plan d'ensemble ») ; l'indice des plans n'est pas lu ; l'échelle sert telle qu'elle est lue, même non vérifiée ; la réduction d'une ligne qui cède à plusieurs lignes n'est pas localisée (réduite pour une autre raison, elle règle aussi ses copies) ; une ligne exclue dont le retour ôterait à une autre le droit de céder est montrée contre les lignes telles qu'elles sont ;
+  - plans agrandis : le contrôle de couverture de D14 est une règle à part (voir « Couverture des plans agrandis par le plan d’ensemble »). L’échelle sert telle qu’elle est lue, même non vérifiée. La réduction d’une ligne qui cède à plusieurs lignes n’est pas localisée (réduite pour une autre raison, elle règle aussi ses copies). Une ligne exclue dont le retour ôterait à une autre le droit de céder est montrée contre les lignes telles qu’elles sont.
   - une sous-comptabilisation (un tronçon retiré de ses deux copies) n'est pas signalée ;
   - dans une paire, la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa paire ;
   - un groupe ne se règle que par exclusion ou V, même quand une correction était juste.
@@ -2141,7 +2141,7 @@ version 2, écrite 201 avec celle du recalage). Elle lit les mêmes lignes que
 niveau.
 
 - **Ce qu'elle cherche** : un tronçon que le plan d'ensemble dessine dans le périmètre d'un plan agrandi et que celui-ci ne dessine pas. C'est soit un tronçon que la lecture du plan agrandi a manqué, soit un tracé du plan d'ensemble qui n'existe pas (ou plus) à l'échelle du détail, soit une copie dessinée trop loin de son double pour être un doublon. Avant cette règle, il comptait sans alerte.
-- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. Le calcul de couverture requiert ces deux échelles et ce repère.
+- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. En cas de conflit d’indices, la couverture de ce couple est écartée et l’avertissement `PLAN_REVISION_CONFLICT` donne les versions en revue. Deux pages de même échelle, une échelle non lue ou deux pages sans repère commun ne donnent aucun résultat.
 - **Échelle du détail indisponible (TI-757)** : la revue ciblée nomme la feuille
   et indique si l’échelle manque ou si plusieurs valeurs empêchent de la choisir.
   Le rapprochement utilise des libellés communs et un tracé de bâti qui se
@@ -2194,7 +2194,7 @@ niveau.
   - un plan agrandi dont la lecture n'a retenu aucune ligne d'un réseau n'a pas de périmètre pour lui : ce qu'il a entièrement manqué n'est pas signalé ;
   - une ligne dont le réseau n'est pas lu n'est pas contrôlée ;
   - la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa couverture. La réduction d'une ligne partenaire paie d'abord son propre tronçon non dessiné, même accepté par V : la ligne doit alors plus qu'il ne faut à leur paire (elle s'accepte par V). Exclure la copie du plan agrandi libère la réduction que la ligne avait faite pour ce doublon : elle règle alors la couverture sans autre geste ;
-  - l'indice des plans n'est pas lu ; l'échelle sert telle qu'elle est lue ;
+  - un métré historique dépourvu de référence à une version de feuille suit la comparaison géométrique existante. L’échelle sert telle qu’elle est lue.
   - sur les deux feuilles fictives TI-699 au 1/100 et au 1/50, la règle signale les 3 m absents du détail, sur 46 m lus dans l'ensemble et 36 m dans le détail. Avec le rectangle, elle en signalait 10 m (dont 4 m dans le creux du L et 3 m ajoutés par l'étendue vers la légende). La mesure sur un couple réel reste à faire.
 - **Base de données** : `takeoff_item_rule_blocked` tient ce code pour un avertissement de quantité depuis la migration `20261111233221_takeoff_zone_coverage_warning.sql`. Sans elle, le code est inconnu de la garde de la base, qui bloque l'application de la ligne tant qu'elle n'est pas vérifiée ou exclue, alors que l'application la tient pour un avertissement : la migration s'applique avant le déploiement du code.
 

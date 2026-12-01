@@ -1,10 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { expect, type JsonValue } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 import * as XLSX from "xlsx";
+import { PDFDocument } from "pdf-lib";
 
+import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
 import {
@@ -18,7 +21,7 @@ import {
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
-import { OVERVIEW_DETAIL_PLANS } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
 import { readTi699Pdf, readTi757Pdf, TI757_FILE_NAME } from "../../../src/lib/takeoff/bench/fictional-plans/detail-scale-fixture";
 import type { TakeoffReviewContext } from "../../../src/lib/takeoff/review-context-contracts";
 
@@ -878,7 +881,7 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const { designation, expected, sheets } = OVERVIEW_DETAIL_PLANS;
-    const { ids, target, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
+    const { ids, target, client, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
 
     async function includePlan(sheet: keyof typeof sheets, length: number) {
       const { job, items } = await readPlan(sheets[sheet].fileName, await readTi699Pdf(sheet));
@@ -962,8 +965,14 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
       const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
       expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);
       await expectLandedOnTakeoffLine(ui, ids.versionId, body.data.summary);
-      // The next review must acquire its own lease after the editor opens.
-      expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+      // Leaving the editor releases its document-scoped lease before the next plan is sent.
+      await app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await expect.poll(async () => {
+        const { count, error } = await client.from("draft_locks").select("version_id", { count: "exact", head: true })
+          .eq("version_id", ids.versionId);
+        if (error) throw error;
+        return count;
+      }, { timeout: 30_000 }).toBe(0);
     }
     const estimate = await readEstimate(browser, ids.versionId);
     const appliedRuns = estimate.items.filter((item) => item.source_job_id === overview.job || item.source_job_id === detail.job);
@@ -1038,4 +1047,108 @@ armyTest("TKR10 review names linked details with an unreadable scale and still a
     expect(appliedRuns.map(item => [item.title, Number(item.quantity)]).sort())
       .toEqual([[designation, expected.overview_m], [outside.designation, 3], [stubItem.designation, 1]].sort());
     await recordEvidence(army, "TKR10-detail-scale", { ids, overview: overview.job, appliedRuns, warnings: context.body.data.detail_scale_warnings });
+  });
+
+armyTest("TKR11 successive detail replacements reopen the verified line and name the read and retained indices", options,
+  async ({ app, screen, browser, army }) => {
+    const ui = { app, screen, browser, army };
+    if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
+    const owner = await signUpWorkerOwner(ui, "REV");
+    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TKR11`, title: "Indices de feuilles fictives" }, army);
+    const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
+    const planSetId = randomUUID();
+    expect((await client.from("plan_sets").insert({ id: planSetId, tenant_id: tenantId, project_id: ids.projectId, name: "Feuilles fictives" })).error).toBeNull();
+    (army.ownedPlanSets ??= []).push({ projectId: ids.projectId, planSetId, tenantId });
+
+    async function addSheet(sheet: "overview" | "detail", index: string, previous?: Uint8Array) {
+      const fileName = OVERVIEW_DETAIL_PLANS.sheets[sheet].fileName.replace(".pdf", `-indice-${index}.pdf`);
+      const id = randomUUID();
+      const path = `${tenantId}/${planSetId}/${id}/${fileName}`;
+      const bytes = previous ? await PDFDocument.load(previous).then((pdf) => {
+        pdf.setTitle(`Plan fictif, indice ${index}`);
+        return pdf.save({ useObjectStreams: false });
+      }) : await buildOverviewDetailPdf(sheet);
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      expect((await client.storage.from("plan-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
+      const { data: row, error } = await client.from("plan_files").insert({ id, tenant_id: tenantId, plan_set_id: planSetId,
+        file_path: path, file_name: fileName, file_type: "application/pdf", file_size_bytes: bytes.length,
+        page_count: 1, file_hash: hash, metadata: { revision: index, logical_document_id: sheet } })
+        .select("id,plan_set_id,file_path,file_name,file_size_bytes,file_hash,page_count,updated_at,metadata").single();
+      if (error || !row) throw new Error(`Impossible de créer la feuille fictive (${error?.code ?? "absente"}).`);
+      return { bytes, source: { ...toPreparationPlanSource(row), active: true, confirmed: true, content_hash: hash } };
+    }
+
+    const { source: overview } = await addSheet("overview", "A");
+    const { source: detail, bytes } = await addSheet("detail", "D");
+    const preparation = createEmptyTakeoffPreparation({ estimateVersionId: ids.versionId });
+    preparation.objective = "measure_length";
+    preparation.objective_confirmed = true;
+    preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], confirmed: true };
+    preparation.sources = [overview, detail];
+    preparation.conventions = { unit: "m", measurement_basis: "dimensioned", calibration: null, purchase: null, confirmed: true };
+    preparation.destination = { ...preparation.destination, kind: "estimate_review", reviewer: "Réviseur ARMY", confirmed: true };
+    preparation.processing = { level: "C", provider: "auto" };
+    const confirmedAt = new Date().toISOString();
+    const snapshot = createTakeoffPreparationSnapshot({ preparation, confirmedBy: owner.userId, confirmedAt, revision: 1 });
+    expect((await client.from("takeoff_preparations").insert({ tenant_id: tenantId, project_id: ids.projectId, revision: 1,
+      draft: preparation, confirmed_snapshot: snapshot, confirmed_at: confirmedAt, confirmed_by: owner.userId, updated_by: owner.userId })).error).toBeNull();
+    const job = randomUUID();
+    expect((await client.from("takeoff_jobs").insert({ id: job, tenant_id: tenantId, estimate_version_id: ids.versionId, plan_set_id: planSetId,
+      created_by: owner.userId, level: "C", status: "pending", source_file_name: overview.document_name, source_file_type: "application/pdf",
+      preparation_snapshot: snapshot, ...await ownedWorkerJobOwner() } as never)).error).toBeNull();
+    const worker = await startOwnedWorker(ui, ids, job, "success", { vectors: true, rules: true, owner,
+      providerItems: [{ designation: "ARMY fictitious count", quantity: 1, unit: "u", source_page: 1,
+        confidence: 0.99, evidence: "Controlled answer from the owned worker" }] }).done;
+    expect(worker.job.status).toBe("completed");
+    const measured = (await readItems(ui, job)).filter((item) => item.designation === OVERVIEW_DETAIL_PLANS.designation);
+    expect(measured).toHaveLength(2);
+    await patchItems(ui, job, measured.map((item) => ({ item, fields: { is_excluded: false } })));
+    const readOverview = async () => {
+      const item = (await readItems(ui, job)).find((candidate) => candidate.designation === OVERVIEW_DETAIL_PLANS.designation
+        && candidate.source_file_name === overview.document_name);
+      if (!item) throw new Error("La ligne du plan d’ensemble est absente.");
+      return item;
+    };
+    const before = await readOverview();
+    expect(before.rule_results?.find((rule) => rule.rule === "zone_overlap")?.details?.partners?.[0]?.plan).toBe("enlarged");
+    expect(before.rule_results?.find((rule) => rule.rule === "zone_coverage")).toMatchObject({
+      code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", details: { uncovered_m: OVERVIEW_DETAIL_PLANS.expected.uncovered_m },
+    });
+    await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
+    expect((await readOverview()).is_verified).toBe(true);
+
+    const { source: intermediate } = await addSheet("detail", "E", bytes);
+    const { source: retained } = await addSheet("detail", "F", bytes);
+    const fingerprint = ({ document_id, content_hash }: typeof detail) => ({ document_id, content_hash });
+    const latest = { ...preparation, sources: [overview, { ...detail, active: false, alternate_of: intermediate.document_id },
+      { ...intermediate, active: false, alternate_of: retained.document_id }, retained],
+      plan_revision_decisions: [
+        { left: fingerprint(detail), right: fingerprint(intermediate), choice: "right" as const },
+        { left: fingerprint(intermediate), right: fingerprint(retained), choice: "right" as const },
+      ] };
+    const replacedAt = new Date().toISOString();
+    const replaced = createTakeoffPreparationSnapshot({ preparation: latest, confirmedBy: owner.userId, confirmedAt: replacedAt, revision: 2 });
+    expect((await client.from("takeoff_preparations").update({ draft: latest, revision: 2, confirmed_snapshot: replaced, confirmed_at: replacedAt })
+      .eq("tenant_id", tenantId).eq("project_id", ids.projectId)).error).toBeNull();
+
+    const recomputed = await apiRequest<{ data: { pending: boolean } }>(browser, "POST", `/api/takeoff/jobs/${job}/rules/recompute`);
+    expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+    const after = await readOverview();
+    const warning = after.rule_results?.find((rule) => rule.rule === "plan_revision");
+    expect(after).toMatchObject({ is_verified: false, rules_stale: false });
+    expect(warning?.code).toBe("PLAN_REVISION_CONFLICT");
+    expect(warning?.details?.plan_revision_issues).toEqual([expect.objectContaining({
+      issue: "replaced",
+      read: expect.objectContaining({ document_id: detail.document_id, revision: "D" }),
+      other: expect.objectContaining({ document_id: retained.document_id, revision: "F" }),
+    })]);
+    expect(after.rule_results?.find((rule) => rule.rule === "zone_coverage")).toBeUndefined();
+    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${after.id}`);
+    const decision = screen.getByRole("region", "Décision sur la ligne", { exact: true });
+    await expect(decision).toContainText("le détail ne peut faire foi");
+    await expect(decision).toContainText(`« ${detail.document_name} » (indice D)`);
+    await expect(decision).toContainText(`« ${retained.document_name} » (indice F)`);
+    await expect(decision).not.toContainText(intermediate.document_name);
+    await recordEvidence(army, "TKR11-detail-replaced", { ids, job, verifiedLine: before.id, warning });
   });

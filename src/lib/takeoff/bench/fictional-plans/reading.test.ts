@@ -16,8 +16,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
 // its fix. On 1 Dec 2026: the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing
-// pipe in a lighter tint (TI-754), the legend whose sample comes before its label (TI-755), and the return loop in
-// the tint of its hot water (TI-756).
+// pipe in a lighter tint (TI-754), and the return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
@@ -86,6 +85,16 @@ describe("the vector reading of the fictional plumbing set", () => {
   it("reads the three networks of a sheet whose graduated scale bar checks its title-block scale, graduation by graduation (TI-750)", () => {
     expect(sheet("barre-graduee").reading.scale).toMatchObject({ status: "verified", denominator: 100 });
     expectRead("barre-graduee", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+  });
+
+  it("reads the three networks of a sheet whose legend draws each sample before its label written in full (TI-755)", () => {
+    const { reading, score } = sheet("legende-echantillon-avant");
+    expect(reading.legend.entries.map((entry) => [entry.text, entry.network])).toEqual([
+      ["Eau froide (EF)", "EF"], ["Eau chaude sanitaire (ECS)", "ECS"], ["Eaux usées (EU)", "EU"],
+    ]);
+    expectRead("legende-echantillon-avant", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+    // Nothing else: the samples drawn before their labels are no pipe.
+    expect(score.false_positives).toEqual([]);
   });
 
   it("counts once a pipe drawn as a stroke under a lighter stroke", () => {
