@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { allocateExact, type AllocationEntry } from "@/lib/estimates/engine-v3/allocate";
+import {
+  allocateExact,
+  allocateExactInt32,
+  allocateExactPair,
+  type AllocationEntry,
+} from "@/lib/estimates/engine-v3/allocate";
 
 // Lot 2, sous-lot 2.4 (docs/testing/estimate-engine-v3-2.4.md, F-V3-04). Isolation justifiée :
 // la répartition au plus grand reste fixe les nets, la TVA de ligne et les parts FO/MO de chaque
@@ -98,5 +103,87 @@ describe("allocateExact (largest remainder, exact integers)", () => {
     expect(() => allocateExact(BigInt(-1), [{ key: "a", weight: ONE }])).toThrow();
     expect(() => allocateExact(ONE, [{ key: "a", weight: BigInt(-1) }])).toThrow();
     expect(() => allocateExact(ONE, [{ key: "a", weight: ONE }, { key: "a", weight: ONE }])).toThrow();
+  });
+});
+
+describe("allocateExactPair (2-way exact split parity)", () => {
+  it("matches allocateExact bit-for-bit across 5 000 seeded draws including ties, zeros and >2^53 weights", () => {
+    const random = mulberry32(20261130);
+    const smallPool = [ZERO, ONE, BigInt(2), BigInt(7), BigInt(1000)];
+    const hugeShift = BigInt("9007199254740993");
+
+    for (let draw = 0; draw < 5_000; draw += 1) {
+      const amount =
+        draw % 17 === 0
+          ? ZERO
+          : draw % 13 === 0
+            ? BigInt(Math.floor(random() * 100)) + hugeShift
+            : BigInt(Math.floor(random() * 2_000_000));
+      const pickWeight = () => {
+        const roll = random();
+        if (roll < 0.35) return smallPool[Math.floor(random() * smallPool.length)];
+        if (roll < 0.5) return BigInt(Math.floor(random() * 1_000_000)) * hugeShift;
+        return BigInt(Math.floor(random() * 1_000_000_000));
+      };
+      const w0 = pickWeight();
+      const w1 = random() < 0.25 ? w0 : pickWeight();
+
+      const pair = allocateExactPair(amount, w0, w1);
+      const expected = allocateExact(amount, [
+        { key: "fo", weight: w0 },
+        { key: "mo", weight: w1 },
+      ]);
+      expect(pair).toEqual([expected[0], expected[1]]);
+    }
+  });
+
+  it("refuses negative amount or negative weights", () => {
+    expect(() => allocateExactPair(BigInt(-1), ONE, ONE)).toThrow();
+    expect(() => allocateExactPair(ONE, BigInt(-1), ONE)).toThrow();
+    expect(() => allocateExactPair(ONE, ONE, BigInt(-1))).toThrow();
+  });
+});
+
+describe("allocateExactInt32 (Quickselect Int32Array parity)", () => {
+  it("matches allocateExact bit-for-bit across 2 000 draws including ties, zero weights and BigInt fallback", () => {
+    const random = mulberry32(20261201);
+    const smallPool = [0, 1, 2, 7, 100];
+
+    for (let draw = 0; draw < 2_000; draw += 1) {
+      const size = draw % 29 === 0 ? 1 : draw % 23 === 0 ? 2 : 3 + Math.floor(random() * 40);
+      const weights = new Int32Array(size);
+      const keys = new Array<string>(size);
+      let total = 0;
+      let maxWeight = 0;
+      const forceZeroWeights = draw % 31 === 0;
+      const forceLargeProduct = draw % 19 === 0;
+      for (let i = 0; i < size; i += 1) {
+        keys[i] = randomUuid(random);
+        let w = 0;
+        if (!forceZeroWeights) {
+          w = forceLargeProduct
+            ? Math.floor(random() * 20_000_000)
+            : random() < 0.4
+              ? smallPool[Math.floor(random() * smallPool.length)]
+              : Math.floor(random() * 500_000);
+        }
+        if (total + w > 2_000_000_000) w = 0;
+        weights[i] = w;
+        total += w;
+        if (w > maxWeight) maxWeight = w;
+      }
+      const amount = forceLargeProduct
+        ? 1_000_000_000 + Math.floor(random() * 500_000_000)
+        : Math.floor(random() * 500_000);
+
+      const actual = allocateExactInt32(amount, keys, weights, size, total, maxWeight);
+      const expected = allocateExact(
+        BigInt(amount),
+        keys.map((key, idx) => ({ key, weight: BigInt(weights[idx]) }))
+      );
+      for (let i = 0; i < size; i += 1) {
+        expect(actual[i]).toBe(Number(expected[i]));
+      }
+    }
   });
 });

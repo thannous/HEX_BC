@@ -52,6 +52,11 @@ async function fetchFeatureFlags([
   return envelope.data;
 }
 
+const FEATURE_FLAGS_SWR_OPTIONS = {
+  revalidateOnFocus: false,
+  dedupingInterval: 300_000,
+} as const;
+
 export function useFeatureFlag(key: string) {
   const { tenantId } = useUserContext();
   const normalizedKey = useMemo(() => normalizeFeatureFlagKey(key), [key]);
@@ -59,7 +64,8 @@ export function useFeatureFlag(key: string) {
   const swrKey = tenantId && normalizedKey ? (["/api/feature-flags", tenantId] as const) : null;
   const { data, error, isLoading, mutate } = useSWR<FeatureFlagsResponse>(
     swrKey,
-    fetchFeatureFlags
+    fetchFeatureFlags,
+    FEATURE_FLAGS_SWR_OPTIONS
   );
 
   const enabled = useMemo(() => {

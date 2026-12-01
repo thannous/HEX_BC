@@ -4,6 +4,7 @@ import { createChunks } from "@supabase/ssr";
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence,
 } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import { querySql } from "./calculation-gate-support";
 
@@ -101,6 +102,8 @@ armyTest("LEGACCESS01 a second tenant sees its own estimate and cannot list or o
   session: "army", tags: ["critical", "local", "legacy-access"], timeout: 180_000,
 }, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser };
+  // Until hydration the affaires list holds both its table and its cards (one hidden by CSS),
+  // so the affaire's link is located only once the page is hydrated.
   const listedProject = (id: string, name: string) => browser.locator(`a[href="/dashboard/affaires/${id}"]`).filter({ hasText: name });
   await app.open("/dashboard/affaires");
   const ownerA = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LEGA", uiMode: "expert" });
@@ -114,6 +117,7 @@ armyTest("LEGACCESS01 a second tenant sees its own estimate and cannot list or o
   await app.open("/dashboard/estimates");
   await expect(browser).toHaveURL("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
+  await waitForHydration(browser);
   await expect(listedProject(first.projectId, projectA)).toBeVisible();
 
   const ownerB = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LEGB", uiMode: "expert" });
@@ -126,6 +130,7 @@ armyTest("LEGACCESS01 a second tenant sees its own estimate and cannot list or o
   await app.open("/dashboard/estimates");
   await expect(browser).toHaveURL("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
+  await waitForHydration(browser);
   for (const [ids, name] of [[second, projectB], [third, projectBExtra]] as const) {
     await expect(listedProject(ids.projectId, name)).toBeVisible();
     const edit = screen.getByRole("link", `Éditer le chiffrage de l’affaire ${name}`, { exact: true });
@@ -153,6 +158,8 @@ armyTest("LEGACCESS01 a second tenant sees its own estimate and cannot list or o
 
   await browser.setCookies(firstCookies);
   await app.open("/dashboard/estimates");
+  await expect(browser).toHaveURL("/dashboard/affaires");
+  await waitForHydration(browser);
   await expect(listedProject(first.projectId, projectA)).toBeVisible();
   await expect(screen.getByText(projectB, { exact: true, visible: true })).toHaveCount(0);
   const restored = await readEstimate(browser, first.versionId);

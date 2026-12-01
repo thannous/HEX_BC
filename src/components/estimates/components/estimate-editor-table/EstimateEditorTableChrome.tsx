@@ -13,7 +13,7 @@ import {
 
 import { EstimateEditorBody } from "@/components/estimates/components/EstimateEditorBody";
 import { EstimateColumnsHelpPanel } from "@/components/estimates/components/EstimateColumnsHelpPanel";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { ProductionRibbon } from "@/components/dashboard/ProductionRibbon";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { type ColumnKey } from "@/hooks/useColumnVisibility";
@@ -231,7 +231,7 @@ export function EstimateEditorTableChrome({
   currency = "EUR",
 }: EstimateEditorTableChromeProps) {
   // Lot 2, sous-lot 2.6 : en v3, les heures se saisissent par unité (D4).
-  const isV3 = useEstimateV3Grid() !== null;
+  const isV3 = useEstimateV3IsActive();
   const hoursSuffix = isV3 ? " / u" : "";
   const columnResizeHandlers = {
     onColumnResizeStart,

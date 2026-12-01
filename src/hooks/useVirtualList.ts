@@ -95,14 +95,20 @@ export function useVirtualList<TItem extends Element = HTMLDivElement>({
     return indexes;
   }, [getPinnedIndex]);
 
+  const getScrollElement = useCallback(() => scrollRef.current, []);
+  const resolvedEstimateSize = useCallback(
+    (index: number) => (typeof estimateSize === "function" ? estimateSize(index) : estimateSize),
+    [estimateSize]
+  );
+
   const options: Omit<
     VirtualizerOptions<HTMLDivElement, TItem>,
     "observeElementRect" | "observeElementOffset" | "scrollToFn"
   > = {
     count,
     enabled: isVirtualized,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: typeof estimateSize === "function" ? estimateSize : () => estimateSize,
+    getScrollElement,
+    estimateSize: resolvedEstimateSize,
     overscan,
     rangeExtractor,
   };

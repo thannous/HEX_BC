@@ -11,7 +11,16 @@ if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
-  experimental: { proxyClientMaxBodySize: AFFAIRE_INTAKE_MAX_MULTIPART_BODY_BYTES },
+  experimental: {
+    proxyClientMaxBodySize: AFFAIRE_INTAKE_MAX_MULTIPART_BODY_BYTES,
+    optimizePackageImports: [
+      "lucide-react",
+      "@base-ui/react",
+      "@dnd-kit/core",
+      "@dnd-kit/sortable",
+      "motion",
+    ],
+  },
   // The server-side spreadsheet parser runs in a Node worker. Keep these
   // packages external so their runtime files can be traced for that worker.
   serverExternalPackages: ["xlsx", "exceljs", "word-extractor"],

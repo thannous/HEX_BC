@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useEstimateEditorSettingsDrawer } from "@/hooks/useEstimateEditorSettingsDrawer";
+
+function mountSection(id: string) {
+  const scrollable = document.createElement("div");
+  scrollable.style.overflowY = "auto";
+  const scrollTo = vi.fn();
+  scrollable.scrollTo = scrollTo as unknown as typeof scrollable.scrollTo;
+  const section = document.createElement("section");
+  section.id = id;
+  scrollable.append(section);
+  document.body.append(scrollable);
+  return scrollTo;
+}
+
+describe("useEstimateEditorSettingsDrawer", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.replaceChildren();
+    vi.useRealTimers();
+  });
+
+  it("scrolls to the section once the lazily loaded drawer mounts it", async () => {
+    const { result } = renderHook(() =>
+      useEstimateEditorSettingsDrawer({ autoOpenSettingsSection: null, isLoading: false, settings: null })
+    );
+
+    act(() => result.current.open("tax"));
+    expect(result.current.isOpen).toBe(true);
+    // The drawer chunk is still loading after the first retries would have run.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    let scrollTo = vi.fn();
+    await act(async () => {
+      scrollTo = mountSection("estimate-tax");
+      await vi.advanceTimersByTimeAsync(400);
+    });
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
+  });
+});

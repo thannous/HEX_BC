@@ -2236,8 +2236,6 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const items = (itemsData ?? []) as MarginAnalysisItem[];
   if (items.length === 0) return marginEvolutionV3Notice([currentVersion]);
 
-  const laborRateById = await readMarginLaborRates(context, items);
-
   const rootSections = items.filter(
     (item) => item.item_type === "section" && item.parent_id === null
   );
@@ -2275,18 +2273,20 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   // Le flag remplace l'auto-détection du payload split (4e copie divergente
   // supprimée, cf. phase B §4) ; le barème n'est chargé qu'en mode paliers,
   // ignoré jusqu'ici au profit d'un `marginMode: "fixed"` codé en dur.
-  const isLaborSplitEnabled = await isFeatureEnabled(
-    context.tenantId,
-    "EST_031_LABOR_SPLIT",
-    { supabase: context.supabase }
-  );
-  const marginTiers: MarginTier[] =
+  const [laborRateById, isLaborSplitEnabled, marginTiers] = await Promise.all([
+    readMarginLaborRates(context, items),
+    isFeatureEnabled(
+      context.tenantId,
+      "EST_031_LABOR_SPLIT",
+      { supabase: context.supabase }
+    ),
     marginMode === "tiered"
-      ? await loadMarginTiersForTotals({
+      ? loadMarginTiersForTotals({
           supabase: context.supabase,
           tenantId: context.tenantId,
         })
-      : [];
+      : Promise.resolve([] as MarginTier[]),
+  ]);
 
   // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais en v2 supposée.
   const currentEngine = resolveEstimateEngineVersionForDisplay(currentVersion);

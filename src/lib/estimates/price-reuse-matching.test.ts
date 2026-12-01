@@ -200,4 +200,28 @@ describe("price reuse designation matching", () => {
       [lines[0].id, "identical"], [lines[1].id, "new"], [lines[2].id, "new"],
     ]);
   });
+
+  it("matches accurately via inverted word index across large single-unit reference pools", () => {
+    const references: PriceReuseReferenceLine[] = [
+      ...Array.from({ length: 120 }, (_, i) =>
+        reference(`noise-${i}`, `Supportage console acier galva serie${i}`)
+      ),
+      reference("exact-pump", "Pompe de relevage condensats silencieuse"),
+      reference("near-pump", "Pompe de relevage condensats"),
+      reference("dn-absent", "Vanne papillon fonte manuelle"),
+      reference("dn-conflict", "Vanne papillon fonte manuelle DN80"),
+    ];
+    const results = matchPriceReuseLines({
+      targets: [
+        target("Pompe de relevage condensats silencieuse"),
+        target("Vanne papillon fonte manuelle DN50"),
+      ],
+      references,
+    });
+    expect(results[0]?.status).toBe("identical");
+    expect(results[0]?.proposedReferenceId).toBe("exact-pump");
+    expect(results[1]?.status).toBe("to_review");
+    expect(results[1]?.proposedReferenceId).toBe("dn-absent");
+    expect(results[1]?.candidates.map((c) => c.referenceId)).toEqual(["dn-absent"]);
+  });
 });

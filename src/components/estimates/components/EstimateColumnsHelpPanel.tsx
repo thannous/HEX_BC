@@ -6,7 +6,7 @@ import {
   COLUMN_HEADER_TOOLTIPS,
   ESTIMATE_V3_COLUMN_HEADER_TOOLTIPS,
 } from "@/components/estimates/components/ColumnHeaderHelp";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -247,7 +247,7 @@ const HELP_SECTIONS_V3: HelpSection[] = [
 export function EstimateColumnsHelpPanel() {
   const [open, setOpen] = useState(false);
   // Lot 2, sous-lot 2.6 : l'aide suit le moteur de la version ouverte (v1/v2 : heures de ligne).
-  const isV3 = useEstimateV3Grid() !== null;
+  const isV3 = useEstimateV3IsActive();
   const sections = isV3 ? HELP_SECTIONS_V3 : HELP_SECTIONS;
 
   return (
