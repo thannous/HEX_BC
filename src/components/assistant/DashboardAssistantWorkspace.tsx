@@ -13,7 +13,7 @@ import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import { materialDraftProjectForPath, type AssistantCctpReview as CctpWorkflow, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
+import { assistantWorkflowScope, type AssistantCctpReview as CctpWorkflow, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
@@ -90,8 +90,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const canShow = !pathname.endsWith("/print") && pathname.startsWith("/dashboard");
   useWebMcpTools(canShow, assistantPageWebMcpTools);
   const registeredVersion = registered?.screen.screen === "estimate_editor" ? registered.screen.versionId : undefined;
-  const versionId = registeredVersion ?? (routeContext.kind === "estimate" ? routeContext.versionId : undefined);
-  const materialProjectId = materialDraftProjectForPath(pathname);
+  // The same rule as the server's: the open estimate, and the affaire whose material draft this page can open.
+  const { versionId, materialProjectId } = assistantWorkflowScope(registered ? { kind: "project", ...registered } : routeContext, routePage);
   const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
     [pathname, userId, tenantId, versionId, materialProjectId]);
   type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string };

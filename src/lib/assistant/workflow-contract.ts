@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts";
 
-import { assistantPageForPath, assistantPageSchema, type AssistantPage } from "./page-context";
-import { assistantContextForPath, type AssistantSessionContext } from "./session-context";
+import { assistantPageSchema, type AssistantPage } from "./page-context";
+import type { AssistantSessionContext } from "./session-context";
 
 export const selectedEstimateLineTool = {
   name: "lire_ligne_selectionnee",
@@ -85,11 +85,6 @@ export function assistantWorkflowScope(context: AssistantSessionContext, page: A
     materialProjectId: context.kind === "materials" ? page === "materials" && !context.requestId ? context.projectId : undefined
       : context.kind === "project" && page === "project" && screen?.screen === "affaire" ? context.projectId : undefined,
   };
-}
-
-export function materialDraftProjectForPath(pathname: string) {
-  const path = pathname.replace(/(.)\/$/, "$1");
-  return assistantWorkflowScope(assistantContextForPath(path), assistantPageForPath(path)).materialProjectId;
 }
 
 /** What a question carries from its page, by voice or in writing. The server checks each against the conversation. */

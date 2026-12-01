@@ -18,7 +18,7 @@ import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import type { VoiceStart } from "@/lib/assistant/voice-contract";
+import { voiceEstimateVersion, voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import {
   ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
@@ -250,6 +250,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, context: turnContext, history: toolSignal ? [] : history, userId, tenantId,
           ...(toolSignal ? { webMcp: true } : {}),
+          ...(toolSignal ? {} : pageRequest),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -270,6 +271,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           setPending({ text });
         } else if (part.type === "tool_started") {
           setPending({ text, activity: part.activity });
+        } else if (part.type === "workflow") {
+          // A preview the screen refuses (another one waits for the member) leaves the answer running.
+          const preview = voiceWorkflowEventSchema.safeParse(part);
+          if (preview.success) interaction?.showWorkflow(preview.data.workflow);
         } else if (part.type === "done") {
           finished = true;
           const answerId = part.message?.id ?? crypto.randomUUID();
@@ -324,7 +329,14 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   }
 
   const help = context.kind === "help";
-  const selected = interaction?.selection?.lineId ? interaction.selection : null;
+  // The chip names the line a written question carries: the one selected in this conversation's estimate.
+  const contextVersion = voiceEstimateVersion({ kind: "page", context });
+  const selected = interaction?.selection?.lineId && interaction.selection.versionId === contextVersion ? interaction.selection : null;
+  const pageRequest = {
+    page: assistantPageForPath(pathname),
+    ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
+    ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+  };
   const tools = interaction?.estimateTools ?? null;
   const chips = help ? [] : assistantActionChips({
     explainable: Boolean(selected),
