@@ -39,7 +39,9 @@ import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
-import { useFollowTakeoffActivity, useRefreshOnReturn, useTakeoffActivityFeed, viewerOfKey } from "./useTakeoffActivityFeed";
+import {
+  retryTakeoffReadWhenShown, useFollowTakeoffActivity, useRefreshOnReturn, useTakeoffActivityFeed, viewerOfKey,
+} from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
 import {
@@ -262,7 +264,8 @@ function TakeoffActivityCenterView({
   } = useSWR(summaryKey, fetchActivityPage, {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
-    shouldRetryOnError: false,
+    // A failed read is tried again after 30, 60 then 110 s (or once shown), never at each check of the marker meanwhile.
+    onErrorRetry: retryTakeoffReadWhenShown,
   });
   const listKey: ActivityKey | null = activeTab === "jobs"
     ? [
@@ -288,7 +291,7 @@ function TakeoffActivityCenterView({
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
-      shouldRetryOnError: false,
+      onErrorRetry: retryTakeoffReadWhenShown,
     }
   );
   useRefreshOnReturn(useCallback(() => {
@@ -300,10 +303,11 @@ function TakeoffActivityCenterView({
   const rereadSummary = useCallback(() => { void mutateSummary(); }, [mutateSummary]);
   const rereadList = useCallback(() => { void mutateList(); }, [mutateList]);
   useFollowTakeoffActivity({ state: activity, marker: summaryAnswer ? summaryAnswer.activityMarker ?? null : undefined,
-    refresh: rereadSummary, busy: isSummaryReading });
+    refresh: rereadSummary, busy: isSummaryReading, failed: summaryError !== undefined });
   // The unfiltered first page of the list is the summary's own read: it is followed once.
   useFollowTakeoffActivity({ state: activity, marker: listAnswer ? listAnswer.activityMarker ?? null : undefined,
-    refresh: rereadList, busy: isListReading, enabled: listKey !== null && listKey.some((part, index) => part !== summaryKey[index]) });
+    refresh: rereadList, busy: isListReading, failed: listError !== undefined,
+    enabled: listKey !== null && listKey.some((part, index) => part !== summaryKey[index]) });
   // A refusal of any of the centre's reads (no right on the affaire any more) withdraws the three views together and shows
   // the refusal, never an earlier state.
   const refusal = [requestActivity.error, summaryError, listError].find(isTakeoffReadRefusal);

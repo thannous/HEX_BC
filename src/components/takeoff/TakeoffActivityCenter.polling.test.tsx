@@ -278,6 +278,73 @@ describe("TakeoffActivityCenter polling", () => {
     expect(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" })).toBeVisible();
   });
 
+  // The database struggles: the marker answers while the heavier read of the analyses times out. A failed read is tried
+  // again after 30, 60 then 110 s, as the zone's and the light read's are, never at each check of the marker meanwhile.
+  it("tries a failing summary and list read again after 30, 60 and 110 s, not at each check", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = "reading";
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
+    let failing = false;
+    fetchTakeoffActivityCenter.mockImplementation(async () => {
+      if (failing) throw new Error("statement timeout");
+      return emptyList();
+    });
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const before = fetchTakeoffActivityCenter.mock.calls.length;
+    failing = true;
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_500); });
+    // The check found the move: one read, which fails.
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(before + 1);
+    // Meanwhile the marker is checked every 8 s; the read is tried again 30 s, then 60 s later.
+    await act(async () => { await vi.advanceTimersByTimeAsync(29_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(before + 2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(58_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(before + 2);
+    // The database answers again: the next try reads it, and the page follows the marker again.
+    failing = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(before + 3);
+    expect(markerChecks.length).toBeGreaterThan(10);
+  });
+
+  // A colleague reports a finished analysis without a request to the estimate: the light read's signature does not move,
+  // the marker does. The overview's history of analyses shows it as the server now does, without a reload.
+  it("shows an older analysis reported to the estimate when the marker moves", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    let applied = false;
+    const label = () => (applied ? "Reportée" : "Terminée");
+    fetchTakeoffRequestActivity.mockImplementation(async (_projectId: string, query: { view: string }) => (query.view === "history"
+      ? { ...light(false, "unchanged"), view: "history", standaloneHistory: { offset: 0, next: null, jobs: [{ jobId: JOB,
+        createdAt: "2026-11-21T09:00:00.000Z", estimateVersionId: null, technicalStatusRaw: applied ? "applied" : "completed",
+        statusLabel: label() }] } }
+      : light(true, "unchanged")));
+    fetchTakeoffActivityCenter.mockImplementation(async () => listOf([{ ...row(JOB, "completed"), statusLabel: label(),
+      appliedCount: applied ? 1 : 0 }]));
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null}
+          analysisOverview={{ canManageTemplate: false, only: true }} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.getAllByText("Terminée").length).toBeGreaterThan(0);
+    applied = true;
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
+    expect(screen.queryAllByText("Terminée")).toHaveLength(0);
+    expect(screen.getAllByText("Reportée").length).toBeGreaterThan(0);
+  });
+
   it("reads a filtered list again when the marker moves, apart from the summary", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
