@@ -170,7 +170,8 @@ it.runIf(enabled)("moves the affaire's takeoff marker with every change its scre
   await expectSeen("that analysis ends", () => write(`update public.takeoff_jobs
     set status = 'completed', completed_at = ${now()}, analysis_finished_at = ${now()}, analysis_outcome = 'success',
       analysis_completion_event_id = gen_random_uuid(), updated_at = ${now()} where id = '${ids.standalone}'`));
-  // A closed request stays as it was: the relaunch is a new request.
-  await expectSeen("a member relaunches the takeoff", () => write(`insert into public.takeoff_launch_requests
-    (id, tenant_id, project_id, origin, intent, intent_key, state, created_at, updated_at) values ('${ids.relaunch}', '${ids.tenant}', '${ids.project}', 'manual', 'reread_plans', '${ids.relaunch}', 'evaluating', ${now()}, ${now()})`));
+  // A closed request stays as it was: the next request is a new row (here an automatic start of a new dossier version).
+  await expectSeen("a new request is created", () => write(`insert into public.takeoff_launch_requests
+    (id, tenant_id, project_id, origin, intent, intent_key, state, created_at, updated_at) values
+    ('${ids.relaunch}', '${ids.tenant}', '${ids.project}', 'automatic', 'initial', '${ids.relaunch}', 'evaluating', ${now()}, ${now()})`));
 }, 120_000);
