@@ -32,7 +32,7 @@ export const affaireHubContracts: RouteContract[] = [
   {
     id: "read-affaire-hub-panel", method: "get", path: "/api/affaires/{projectId}/hub/{panel}",
     summary: "Lire un panneau de l'affaire à son ouverture", tags: ["Affaires"],
-    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Même lecteur, mêmes arguments et même contrôle de l'affaire que la page, vérifié par le lecteur avant toute autre lecture : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
+    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Même lecteur, mêmes arguments et même contrôle de l'affaire que la page, vérifié par le lecteur avant toute autre lecture : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Le panneau répond la forme décrite par son schéma.",
     pathParameters: [
       { name: "projectId", schema: uuid, description: "Identifiant UUID de l'affaire." },
       { name: "panel", schema: z.enum(AFFAIRE_HUB_PANELS as [AffaireHubPanel, ...AffaireHubPanel[]]), description: "Panneau à lire." },
