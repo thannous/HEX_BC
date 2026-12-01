@@ -40,8 +40,6 @@ type ListAffaireRegisterPageInput = {
   } | null;
   focusEntryId?: string | null;
   size?: number;
-  /** False: no events are read; the page has no timeline and its entries no history (the affaire's dossier lists them). */
-  history?: boolean;
 };
 
 const PAGE_SIZE_DEFAULT = 8;
@@ -202,9 +200,7 @@ export async function fetchAffaireRegisterPage(
       : Promise.resolve({ data: null, error: null }),
     Promise.allSettled([
       fetchAffaireRegisterSummaryWithContext({ context, project, versionId: input.versionId }),
-      input.history === false
-        ? Promise.resolve([])
-        : fetchAffaireRegisterTimelineWithContext({ context, project, versionId: input.versionId, size: 12 }),
+      fetchAffaireRegisterTimelineWithContext({ context, project, versionId: input.versionId, size: 12 }),
     ]),
   ]);
 

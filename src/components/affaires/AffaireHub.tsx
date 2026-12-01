@@ -94,7 +94,7 @@ import { useAffaireDossier } from "./useAffaireDossier";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
-import type { AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
@@ -479,7 +479,7 @@ export function AffaireHub({
   registerSummary,
   registerTimeline,
   versionZeroSummary,
-  finishLineSummary: serverFinishLineSummary,
+  finishLineSummary,
   cockpitSuggestions: serverCockpitSuggestions,
   cockpitPreferences,
   liveDossier = true,
@@ -722,16 +722,14 @@ export function AffaireHub({
     dpgfSource,
     affaireHasLines: summary.affaireHasLines,
   }) && (plansSummary?.planFileCount ?? 0) === 0;
-  // Panels behind a closed section, read when it opens; a new server render (its summary) reads them anew.
-  const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel, open: boolean) => ({
-    projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel), open, render: summary,
+  // Panels behind a closed section, read when it shows them (the page's rule); a new server render (its summary) reads
+  // them anew.
+  const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel) => ({
+    projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel),
+    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection, { expert: isExpert }), render: summary,
   });
-  const timelinePanel = useAffaireHubPanel(panelRead("timeline", activeSection === "estimate" && !isFreshStartState));
-  const marginPanel = useAffaireHubPanel(panelRead("margin", activeSection === "estimate" && !isFreshStartState && isExpert));
-  const registerPanel = useAffaireHubPanel(panelRead("register", activeSection === "register" && !isFreshStartState));
-  const journalPanel = useAffaireHubPanel(panelRead("journal", activeSection === "submission" && currentVersionId !== null));
-  const finishLinePanel = useAffaireHubPanel(panelRead("finish-line", journeyRequested && !isFreshStartState && currentVersionId !== null));
-  const finishLineSummary = finishLinePanel.state.status === "loaded" ? finishLinePanel.state.data : serverFinishLineSummary;
+  const timelinePanel = useAffaireHubPanel(panelRead("timeline"));
+  const marginPanel = useAffaireHubPanel(panelRead("margin"));
 
   const focusedIntakeDocument = documentSearchParams.get("intakeDocument");
   const focusedIntakeFilter = documentSearchParams.get("intakeFilter");
@@ -1265,16 +1263,8 @@ export function AffaireHub({
               projectId={summary.project.id}
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
-          ) : journeyRequested && finishLinePanel.state.status === "loading" ? (
-            <div className="mt-4">
-              <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
-                loading="Chargement du pilotage de l’affaire…" failure="Impossible de vérifier la remise et les commandes" />
-            </div>
           ) : journeyRequested ? (
-            <div className="mt-4 space-y-4">
-              {/* A failed read leaves the pilotage as the page shows it when the finish line cannot be read. */}
-              <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
-                loading="Chargement du pilotage de l’affaire…" failure="Impossible de vérifier la remise et les commandes" />
+            <div className="mt-4">
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1427,34 +1417,16 @@ export function AffaireHub({
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                {registerPanel.state.status === "loaded" ? (<>
-                  <AffaireHubPanelPending state={registerPanel.state} onRetry={registerPanel.retry}
-                    loading="Chargement du registre…" failure="Impossible de charger le registre" />
-                  <AffaireRegisterCard
-                    projectId={summary.project.id}
-                    versionId={summary.currentVersion?.id ?? null}
-                    registerPage={registerPanel.state.data.page}
-                    scopeOptions={registerPanel.state.data.scopeOptions}
-                    summary={registerPanel.state.data.page.summary}
-                    timelineEvents={registerPanel.state.data.page.timeline}
-                    isReadOnly={isReadOnlyReview}
-                  />
-                </>) : registerPanel.state.status === "server" || registerPanel.state.status === "idle" ? (
-                  // Until « Points à traiter » opens, its card keeps the first response's entries (without their history).
-                  <AffaireRegisterCard
-                    projectId={summary.project.id}
-                    versionId={summary.currentVersion?.id ?? null}
-                    registerPage={registerPage ?? null}
-                    scopeOptions={registerScopeOptions ?? { lots: [], lines: [] }}
-                    summary={registerSummary ?? null}
-                    timelineEvents={registerTimeline ?? []}
-                    isReadOnly={isReadOnlyReview}
-                    errorMessage={sectionErrors?.register}
-                  />
-                ) : (
-                  <AffaireHubPanelPending state={registerPanel.state} onRetry={registerPanel.retry}
-                    loading="Chargement du registre…" failure="Impossible de charger le registre" />
-                )}
+                <AffaireRegisterCard
+                  projectId={summary.project.id}
+                  versionId={summary.currentVersion?.id ?? null}
+                  registerPage={registerPage ?? null}
+                  scopeOptions={registerScopeOptions ?? { lots: [], lines: [] }}
+                  summary={registerSummary ?? null}
+                  timelineEvents={registerTimeline ?? []}
+                  isReadOnly={isReadOnlyReview}
+                  errorMessage={sectionErrors?.register}
+                />
               </div>
               {approvalSummary ? (
                 <div id="approval" className="scroll-mt-24" hidden={activeSection !== "submission"}>
@@ -1479,25 +1451,12 @@ export function AffaireHub({
                   </EstimateApprovalSummaryCard>
                 </div>
               ) : null}
-              {summary.currentVersion && journalPanel.state.status === "loaded" && journalPanel.state.data ? (
-                <div hidden={activeSection !== "submission"} className="mt-5">
-                  <AffaireHubPanelPending state={journalPanel.state} onRetry={journalPanel.retry}
-                    loading="Chargement du journal de décision…" failure="Impossible de charger le journal de décision" />
-                  <EstimateApprovalDecisionJournalCard
-                  versionId={summary.currentVersion.id}
-                  initialJournal={journalPanel.state.data}
-                /></div>
-              ) : summary.currentVersion && journalPanel.state.status === "server" && approvalJournal ? (
+              {summary.currentVersion && approvalJournal ? (
                 <div hidden={activeSection !== "submission"} className="mt-5"><EstimateApprovalDecisionJournalCard
                   versionId={summary.currentVersion.id}
                   initialJournal={approvalJournal}
                 /></div>
-              ) : (
-                <div hidden={activeSection !== "submission"} className="mt-5">
-                  <AffaireHubPanelPending state={journalPanel.state} onRetry={journalPanel.retry}
-                    loading="Chargement du journal de décision…" failure="Impossible de charger le journal de décision" />
-                </div>
-              )}
+              ) : null}
               {/* Plans: moved up in sidebar (Recommendation #23) */}
               {shouldRenderPlansSection({
                 takeoffEnabled,

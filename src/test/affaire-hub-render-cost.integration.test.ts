@@ -53,6 +53,10 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
+/** The typical affaire's first response at the bounds' commit; main, which read every panel in it, sent 73. */
+const TYPICAL_FIRST_PAINT = 61;
+/** The typical affaire's cold first response as the first test measured it (before its approval projection). */
+let typicalFirstPaint = Number.NaN;
 const id = () => randomUUID();
 const ids = {
   tenant: id(), otherTenant: id(), typical: id(), empty: id(), emptyWithoutTakeoff: id(), upload: id(), brief: id(), job: id(),
@@ -211,10 +215,12 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
   }
 
   // Before the closed panels waited for their section (f0c2e0aae): 73 requests in 16 rounds, 35 in 6, 22 in 6.
-  expect(typical.calls).toBeLessThanOrEqual(50);
-  expect(typical.rounds).toBeLessThanOrEqual(10);
-  expect(empty.calls).toBeLessThanOrEqual(24);
-  expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(14);
+  expect(typical.calls).toBeLessThanOrEqual(TYPICAL_FIRST_PAINT);
+  typicalFirstPaint = typical.calls;
+  // 12 or 13 rounds on the same tree, as requests that start together end in either order: the highest seen.
+  expect(typical.rounds).toBeLessThanOrEqual(13);
+  expect(empty.calls).toBeLessThanOrEqual(25);
+  expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(15);
   // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
   // only once that write is done: the finish line and the hub start from the written row.
   const projection = typical.requests.filter((request) => request.target === "PATCH estimate_versions");
@@ -223,16 +229,19 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
   expect(projection).toHaveLength(1);
   expect(currentVersionReads).toHaveLength(2);
   expect(currentVersionReads[1].start).toBeGreaterThanOrEqual(projection[0].end);
-  // The dossier opens first: every closed panel waits for its section, and none of them reached the hub.
+  // The dossier opens first: the timeline and the margin card wait for « Chiffrage ». The register, the decision journal
+  // and the finish line share most of their reads with this response, so it carries them.
   expect(typical.result.deferredPanels).toEqual(AFFAIRE_HUB_PANELS);
-  expect(typical.result).toMatchObject({ timeline: null, approvalJournal: null, finishLineSummary: null, registerTimeline: [] });
+  expect(typical.result.timeline).toBeNull();
   expect(typical.result.marginAnalysis ?? null).toBeNull();
+  expect(typical.result.registerScopeOptions?.lots).toHaveLength(5);
+  expect(typical.result.approvalJournal).not.toBeNull();
+  expect(typical.result.finishLineSummary?.versionId).toBe(ids.versions[2]);
 }, 120_000);
 
 it.runIf(enabled)("reads a closed panel when it opens with what a link to its section renders, behind the page's check", async () => {
-  const versionId = ids.versions[2];
   const expectPanel = async (panel: AffaireHubPanel, search: Record<string, string>, shown: unknown) => {
-    const { result } = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, { ...search, versionId }));
+    const { result } = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, search));
     expect(result.status, panel).toBe(200);
     expect(undated(result.body.data), panel).toEqual(undated(shown));
     // What the OpenAPI contract documents for the panel.
@@ -246,18 +255,6 @@ it.runIf(enabled)("reads a closed panel when it opens with what a link to its se
   expect(estimate.marginAnalysis ?? null).toBeNull();
   expect(estimate.timeline?.items.map((item) => item.version_number)).toEqual([3, 2, 1]);
   await expectPanel("timeline", { view: "estimate" }, estimate.timeline);
-
-  const register = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "register" }))).result;
-  expect(register.deferredPanels).not.toContain("register");
-  expect(register.registerScopeOptions?.lots.length).toBe(5);
-  await expectPanel("register", { view: "register" }, { page: register.registerPage, scopeOptions: register.registerScopeOptions });
-
-  const submission = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "submission" }))).result;
-  expect(submission.deferredPanels).toEqual(["timeline", "margin", "register"]);
-  expect(submission.approvalJournal).not.toBeNull();
-  expect(submission.finishLineSummary?.versionId).toBe(versionId);
-  await expectPanel("journal", { view: "submission" }, submission.approvalJournal);
-  await expectPanel("finish-line", { view: "submission" }, submission.finishLineSummary);
 
   // The margin card shows to an expert only: an expert's link to « Chiffrage » reads it in the first response.
   psql(`update public.profiles set ui_mode = 'expert' where id = '${viewers.engineer.userId}'`);
@@ -276,7 +273,7 @@ it.runIf(enabled)("refuses every panel, with the page's 404, to a member the pag
     const page = await asViewer(viewer, () => renderPage(ids.typical).then(() => null, (error: { digest?: string }) => error.digest));
     expect(page.result).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
     for (const panel of AFFAIRE_HUB_PANELS) {
-      const { result } = await asViewer(viewer, () => readPanel(ids.typical, panel, { versionId: ids.versions[2] }));
+      const { result } = await asViewer(viewer, () => readPanel(ids.typical, panel));
       expect({ panel, status: result.status, data: result.body.data }).toEqual({ panel, status: 404, data: undefined });
     }
   }
@@ -286,16 +283,32 @@ it.runIf(enabled)("reads only the listed panels, and opening a section costs a b
   const unknown = await asViewer(viewers.engineer, () => readPanel(ids.typical, "unknown" as AffaireHubPanel), { routeHandler: true });
   expect([unknown.result.status, unknown.calls]).toEqual([400, 0]);
 
-  // A Route Handler has no request cache: each loader checks the affaire on its own. Measured before the bounds.
-  const costs: Record<string, number> = {};
-  for (const panel of AFFAIRE_HUB_PANELS) {
-    const opened = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, { versionId: ids.versions[2] }),
-      { routeHandler: true });
+  // Each call is one request scope (the route's runInRouteRequestScope; a Route Handler has no React request cache): the
+  // member and the affaire are read once, first, and the loader reuses them. Measured before the bounds.
+  const open = async (panel: AffaireHubPanel) => {
+    const opened = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel), { routeHandler: true });
     expect(opened.result.status, panel).toBe(200);
-    costs[panel] = opened.calls;
     console.info(`open ${panel}: ${opened.calls} PostgREST requests, ${opened.rounds} rounds\n  ${opened.targets.join("\n  ")}`);
+    const [member, affaire, ...reads] = opened.requests;
+    expect([member.target, affaire.target], panel).toEqual(["GET tenant_memberships", "GET estimate_projects"]);
+    expect(opened.targets.filter((target) => target === "GET tenant_memberships"), panel).toHaveLength(1);
+    for (const read of reads) expect(read.start, `${panel} ${read.target}`).toBeGreaterThanOrEqual(affaire.end);
+    return opened.calls;
+  };
+  const timeline = await open("timeline");
+  // At the bounds' commit: timeline 7 (5 inside the page, plus the member and the affaire), margin 5 (2 inside the page,
+  // plus the member, the affaire and the tenant's feature flags, which the page's first response reads anyway).
+  expect(timeline).toBeLessThanOrEqual(7);
+  psql(`update public.profiles set ui_mode = 'expert' where id = '${viewers.engineer.userId}'`);
+  try {
+    const margin = await open("margin");
+    expect(margin).toBeLessThanOrEqual(5);
+    // A member who opens every section, after the first response (the same for an expert, whose dossier shows no margin
+    // card), pays at most what the page cost on main, which read them all in it: 73 requests.
+    console.info(`every section: ${typicalFirstPaint + timeline} requests, expert ${typicalFirstPaint + timeline + margin} (main: 73)`);
+    expect(typicalFirstPaint + timeline).toBeLessThanOrEqual(73);
+    expect(typicalFirstPaint + timeline + margin).toBeLessThanOrEqual(73);
+  } finally {
+    psql(`update public.profiles set ui_mode = 'simplified' where id = '${viewers.engineer.userId}'`);
   }
-  // Measured at the bounds' commit: each loader resolves the member's tenant and checks the affaire again.
-  const bounds: Record<AffaireHubPanel, number> = { timeline: 8, margin: 5, register: 11, journal: 8, "finish-line": 27 };
-  for (const panel of AFFAIRE_HUB_PANELS) expect(costs[panel], panel).toBeLessThanOrEqual(bounds[panel]);
 }, 120_000);

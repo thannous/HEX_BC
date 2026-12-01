@@ -690,7 +690,7 @@
           "Affaires"
         ],
         "summary": "Lire un panneau de l'affaire à son ouverture",
-        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Mêmes lecteurs, mêmes arguments et même contrôle de l'affaire que la page : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page et la version courante qu'elle affiche. Chaque panneau répond la forme décrite par son schéma (oneOf).",
+        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Mêmes lecteurs, mêmes arguments et même contrôle de l'affaire que la page, vérifié une fois par appel avant toute lecture du panneau : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
         "parameters": [
           {
             "name": "projectId",
@@ -711,102 +711,12 @@
             }
           },
           {
-            "name": "versionId",
-            "in": "query",
-            "description": "Version courante affichée par la page (register, journal, finish-line) ; 409 VERSION_CONFLICT quand elle a changé.",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelVersionIdParameter"
-            }
-          },
-          {
             "name": "timelinePage",
             "in": "query",
             "description": "Page de la timeline (timeline).",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ReadAffaireHubPanelTimelinePageParameter"
-            }
-          },
-          {
-            "name": "registerStatus",
-            "in": "query",
-            "description": "Filtre de statut du registre (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterStatusParameter"
-            }
-          },
-          {
-            "name": "registerSeverity",
-            "in": "query",
-            "description": "Filtre de sévérité du registre (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterSeverityParameter"
-            }
-          },
-          {
-            "name": "registerKind",
-            "in": "query",
-            "description": "Filtre de type du registre (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterKindParameter"
-            }
-          },
-          {
-            "name": "registerRevalidation",
-            "in": "query",
-            "description": "Points à revalider seulement (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterRevalidationParameter"
-            }
-          },
-          {
-            "name": "registerBlocking",
-            "in": "query",
-            "description": "Points bloquants seulement (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterBlockingParameter"
-            }
-          },
-          {
-            "name": "registerCursor",
-            "in": "query",
-            "description": "Curseur opaque de la page du registre (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterCursorParameter"
-            }
-          },
-          {
-            "name": "registerFocus",
-            "in": "query",
-            "description": "Point du registre à inclure dans la page (register).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelRegisterFocusParameter"
-            }
-          },
-          {
-            "name": "approvalJournalAuthor",
-            "in": "query",
-            "description": "Auteur des décisions du journal (journal).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelApprovalJournalAuthorParameter"
-            }
-          },
-          {
-            "name": "approvalJournalStatus",
-            "in": "query",
-            "description": "Décision du journal (journal).",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ReadAffaireHubPanelApprovalJournalStatusParameter"
             }
           }
         ],
@@ -862,11 +772,11 @@
             }
           },
           "409": {
-            "description": "La version courante de l'affaire a changé depuis l'affichage de la page.",
+            "description": "Conflit metier ou de concurrence.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                  "$ref": "#/components/schemas/ApiFailureResponse"
                 }
               }
             }
@@ -38478,73 +38388,12 @@
         "type": "string",
         "enum": [
           "timeline",
-          "margin",
-          "register",
-          "journal",
-          "finish-line"
+          "margin"
         ]
-      },
-      "ReadAffaireHubPanelVersionIdParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "ReadAffaireHubPanelTimelinePageParameter": {
         "type": "string",
         "pattern": "^[1-9]\\d*$"
-      },
-      "ReadAffaireHubPanelRegisterStatusParameter": {
-        "type": "string",
-        "enum": [
-          "open",
-          "validated",
-          "rejected",
-          "clarify_with_client"
-        ]
-      },
-      "ReadAffaireHubPanelRegisterSeverityParameter": {
-        "type": "string",
-        "enum": [
-          "info",
-          "warning",
-          "critical"
-        ]
-      },
-      "ReadAffaireHubPanelRegisterKindParameter": {
-        "type": "string",
-        "enum": [
-          "assumption",
-          "missing_piece"
-        ]
-      },
-      "ReadAffaireHubPanelRegisterRevalidationParameter": {
-        "type": "string",
-        "const": "required"
-      },
-      "ReadAffaireHubPanelRegisterBlockingParameter": {
-        "type": "string",
-        "const": "1"
-      },
-      "ReadAffaireHubPanelRegisterCursorParameter": {
-        "type": "string"
-      },
-      "ReadAffaireHubPanelRegisterFocusParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReadAffaireHubPanelApprovalJournalAuthorParameter": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "ReadAffaireHubPanelApprovalJournalStatusParameter": {
-        "type": "string",
-        "enum": [
-          "approved",
-          "approved_with_reservations",
-          "changes_requested"
-        ]
       },
       "AffaireHubPanelResponse": {
         "type": "object",
@@ -38806,387 +38655,6 @@
                   }
                 ],
                 "description": "margin: the margin analysis, the engine 3 notice alone, or null when nothing is calculable."
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "page": {
-                    "type": "object",
-                    "properties": {
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {}
-                        }
-                      },
-                      "nextCursor": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "summary": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {}
-                      },
-                      "timeline": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {}
-                        }
-                      },
-                      "filters": {
-                        "type": "object",
-                        "properties": {
-                          "status": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "open",
-                                  "validated",
-                                  "rejected",
-                                  "clarify_with_client"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "severity": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "info",
-                                  "warning",
-                                  "critical"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "kind": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "assumption",
-                                  "missing_piece"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "revalidationRequired": {
-                            "type": "boolean"
-                          },
-                          "blockingOnly": {
-                            "type": "boolean"
-                          },
-                          "cursor": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "focusEntryId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "status",
-                          "severity",
-                          "kind",
-                          "revalidationRequired",
-                          "cursor",
-                          "focusEntryId"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "items",
-                      "nextCursor",
-                      "summary",
-                      "timeline",
-                      "filters"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "scopeOptions": {
-                    "type": "object",
-                    "properties": {
-                      "lots": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {}
-                        }
-                      },
-                      "lines": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {}
-                        }
-                      }
-                    },
-                    "required": [
-                      "lots",
-                      "lines"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "page",
-                  "scopeOptions"
-                ],
-                "additionalProperties": false,
-                "description": "register: the register's page as the address filters it, with its history and events, and its scope options."
-              },
-              {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "events": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {}
-                        }
-                      },
-                      "availableAuthors": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "userId": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            "actorName": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "userId",
-                            "actorName"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "filters": {
-                        "type": "object",
-                        "properties": {
-                          "actorUserId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "decision": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "approved",
-                                  "approved_with_reservations",
-                                  "changes_requested"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "actorUserId",
-                          "decision"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "events",
-                      "availableAuthors",
-                      "filters"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "journal: the decision journal of the current version, as the address filters it; null without a version."
-              },
-              {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "versionId": {
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      },
-                      "submissionReadiness": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {}
-                      },
-                      "readyToSend": {
-                        "type": "object",
-                        "properties": {
-                          "status": {
-                            "type": "string",
-                            "enum": [
-                              "ready",
-                              "blocked",
-                              "warning",
-                              "waiting",
-                              "unavailable"
-                            ]
-                          },
-                          "blockingFlags": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string"
-                              },
-                              "additionalProperties": {}
-                            }
-                          },
-                          "warningFlags": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string"
-                              },
-                              "additionalProperties": {}
-                            }
-                          },
-                          "checkedAt": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "stalePriceDays": {
-                            "type": [
-                              "number",
-                              "null"
-                            ]
-                          },
-                          "errorMessage": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "status",
-                          "blockingFlags",
-                          "warningFlags",
-                          "checkedAt",
-                          "stalePriceDays",
-                          "errorMessage"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "readyToOrder": {
-                        "type": "object",
-                        "properties": {
-                          "status": {
-                            "type": "string",
-                            "enum": [
-                              "ready",
-                              "warning",
-                              "blocked",
-                              "prepared",
-                              "waiting",
-                              "checking",
-                              "unavailable"
-                            ]
-                          },
-                          "counts": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "propertyNames": {
-                                  "type": "string"
-                                },
-                                "additionalProperties": {}
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "errorMessage": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "status",
-                          "counts",
-                          "errorMessage"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "versionId",
-                      "readyToSend",
-                      "readyToOrder"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "finish-line: send gating and order readiness of the current version; null without a version."
               }
             ]
           }
@@ -39197,7 +38665,6 @@
         ],
         "additionalProperties": false
       },
-      "ApiGenericErrorResponse": {},
       "ReadAffaireIntakeWorkspaceProjectIdParameter": {
         "type": "string",
         "format": "uuid",
@@ -50884,6 +50351,7 @@
         ],
         "additionalProperties": false
       },
+      "ApiGenericErrorResponse": {},
       "EditAffaireTakeoffCountMarksProjectIdParameter": {
         "type": "string",
         "format": "uuid",

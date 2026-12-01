@@ -1,10 +1,4 @@
-import type { AffaireRegisterPageResult, AffaireRegisterScopeOptions } from "@/lib/affaires/register";
-import type {
-  AffaireHubFinishLineSummaryResult,
-  AffaireHubMarginCardData,
-  AffaireHubTimelineResult,
-} from "@/lib/affaires/server";
-import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
+import type { AffaireHubMarginCardData, AffaireHubTimelineResult } from "@/lib/affaires/server";
 
 // The affaire page's sections and the panels it reads only once a section shows them. Shared by the page on the
 // server (what the first response carries) and by the hub in the browser (what it reads when a section opens).
@@ -30,39 +24,29 @@ export function affaireSectionFromLocation(params: URLSearchParams, hash: string
   return "dossier";
 }
 
-/** A panel of the page read when its section opens, through `/api/affaires/[projectId]/hub/[panel]`. */
-export type AffaireHubPanel = "timeline" | "margin" | "register" | "journal" | "finish-line";
+/**
+ * A panel of the page read when its section opens, through `/api/affaires/[projectId]/hub/[panel]`. Only the panels a
+ * call reads for about what the page paid for them: the register, the decision journal and the finish line share most
+ * of their reads with the first response (the approval summary's checks, the current version, the register's entries),
+ * which a separate call would read again, so the first response carries them.
+ */
+export type AffaireHubPanel = "timeline" | "margin";
 
-export const AFFAIRE_HUB_PANELS: readonly AffaireHubPanel[] = ["timeline", "margin", "register", "journal", "finish-line"];
+export const AFFAIRE_HUB_PANELS: readonly AffaireHubPanel[] = ["timeline", "margin"];
 
 /** What each panel's read answers: the values the page passes to the hub when it reads them in its first response. */
 export type AffaireHubPanelData = {
   timeline: AffaireHubTimelineResult;
   margin: AffaireHubMarginCardData;
-  register: { page: AffaireRegisterPageResult; scopeOptions: AffaireRegisterScopeOptions };
-  journal: EstimateApprovalDecisionJournal | null;
-  "finish-line": AffaireHubFinishLineSummaryResult | null;
 };
 
-/**
- * Whether a section shows the panel. The margin card shows in « Chiffrage » to an expert only. The finish line feeds the
- * pilotage panel (« Vue d’ensemble », « Remise ») and, on an accepted version, the stage named in the page's heading.
- */
-export function affaireSectionShowsPanel(
-  panel: AffaireHubPanel,
-  section: AffaireWorkbenchSection,
-  viewer: { expert: boolean; acceptedVersion: boolean },
-) {
+/** Whether a section shows the panel, for the page (read it in the first response) and the hub (read it on opening). */
+export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection, viewer: { expert: boolean }) {
   switch (panel) {
     case "timeline":
       return section === "estimate";
     case "margin":
+      // The margin card shows in « Chiffrage » to an expert only.
       return section === "estimate" && viewer.expert;
-    case "register":
-      return section === "register";
-    case "journal":
-      return section === "submission";
-    case "finish-line":
-      return viewer.acceptedVersion || section === "overview" || section === "submission";
   }
 }

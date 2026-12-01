@@ -81,10 +81,11 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const address = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) for (const item of [value ?? []].flat()) address.append(key, item);
   const initialSection = affaireSectionFromLocation(address, "");
-  // A panel behind a closed section is read when the member opens it (/api/affaires/[projectId]/hub/[panel]). The made-up
-  // data of a development scenario cannot be read there: its page reads every panel.
-  const readsPanel = (panel: AffaireHubPanel, acceptedVersion = false) => devHubScenario !== null ||
-    affaireSectionShowsPanel(panel, initialSection, { expert: profile?.ui_mode === "expert", acceptedVersion });
+  // The timeline and the margin card behind a closed section are read when the member opens it
+  // (/api/affaires/[projectId]/hub/[panel]). The made-up data of a development scenario cannot be read there: its page
+  // reads every panel.
+  const readsPanel = (panel: AffaireHubPanel) => devHubScenario !== null ||
+    affaireSectionShowsPanel(panel, initialSection, { expert: profile?.ui_mode === "expert" });
 
   const initialDataPromise = fetchAffaireHubCoreData(projectId);
   const timelinePromise = readsPanel("timeline") ? fetchAffaireHubTimeline(projectId, query.timelinePage) : null;
@@ -112,9 +113,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       versionId
         ? fetchDirectionProjectSignals(projectId, versionId)
         : Promise.resolve({ latestJobId: null, alerts: [] }),
-      // The dossier lists the register's critical entries; their history waits for « Points à traiter ».
-      readAffaireHubRegisterPage(projectId, versionId, query, readsPanel("register")),
-      readsPanel("register") ? fetchAffaireRegisterScopeOptions({ projectId, versionId }) : Promise.resolve(null),
+      readAffaireHubRegisterPage(projectId, versionId, query),
+      fetchAffaireRegisterScopeOptions({ projectId, versionId }),
       versionId && currentVersion?.status === "draft" && isEstimateAiDraftEnabled()
         ? fetchVersionZeroDraftSummary({ versionId })
         : Promise.resolve(null),
@@ -127,7 +127,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     const versionId = currentVersion?.id ?? null;
     return Promise.allSettled([
       versionId ? readApprovalSummaryForPage(versionId) : Promise.resolve(null),
-      versionId && readsPanel("journal") ? readAffaireHubJournal(versionId, query) : Promise.resolve(null),
+      versionId ? readAffaireHubJournal(versionId, query) : Promise.resolve(null),
     ]);
   });
 
@@ -136,9 +136,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     return fetchAffaireHubCurrentVersionAfterApproval(projectId, currentVersion?.id ?? null);
   });
   const finishLineDataPromise = currentVersionAfterApprovalPromise.then((currentVersion) =>
-    currentVersion && readsPanel("finish-line", currentVersion.status === "accepted")
-      ? fetchAffaireHubFinishLineSummary(currentVersion.id)
-      : null
+    currentVersion ? fetchAffaireHubFinishLineSummary(currentVersion.id) : null
   );
 
   const [initialDataResult, takeoffEnabledResult, intakeWorkspaceResult,
@@ -209,7 +207,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const registerPage =
     registerPageResult.status === "fulfilled" ? registerPageResult.value : null;
   const registerScopeOptions =
-    registerScopeOptionsResult.status === "fulfilled" && registerScopeOptionsResult.value
+    registerScopeOptionsResult.status === "fulfilled"
       ? registerScopeOptionsResult.value
       : { lots: [], lines: [] };
   const versionZeroSummary =
@@ -376,7 +374,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       finishLineSummary={effectiveFinishLineSummary}
       cockpitSuggestions={cockpitSuggestions}
       cockpitPreferences={effectiveCockpitPreferences}
-      deferredPanels={AFFAIRE_HUB_PANELS.filter((panel) => !readsPanel(panel, summary.currentVersion?.status === "accepted"))}
+      deferredPanels={AFFAIRE_HUB_PANELS.filter((panel) => !readsPanel(panel))}
       liveDossier={devHubScenario === null}
       viewerProfileId={profile?.id ?? null}
       takeoffZone={takeoffZone}

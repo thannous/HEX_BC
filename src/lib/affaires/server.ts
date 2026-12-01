@@ -2,7 +2,7 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { requestMemo } from "@/lib/supabase/request-memo";
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { affaireOwnerFilter, readAffaireRow } from "@/lib/affaires/access-server";
@@ -674,7 +674,7 @@ function toAffaireHubVersionSummary(row: AffaireHubVersionRow, v3Evidence?: V3Ma
  * (`resolveDirectionMarginBp`) ; `null` (indisponible) si le calcul course. Une seule fois par rendu pour une même
  * révision : le résumé et sa relecture après les contrôles d'approbation la partagent.
  */
-const loadAffaireHubV3MarginEvidence = cache(async (
+const loadAffaireHubV3MarginEvidence = requestCache(async (
   context: AffaireContext,
   projectUserId: string,
   versionId: string,
@@ -881,7 +881,7 @@ export function buildAffaireHubReadinessSnapshot(input: {
 const PLAN_FILE_SUM_BATCH_SIZE = 500;
 const AFFAIRE_PROJECT_VERSIONS_BATCH_SIZE = 1000;
 
-export const findReadableAffaireProject = cache(async (
+export const findReadableAffaireProject = requestCache(async (
   context: AffaireContext,
   projectId: string
 ): Promise<AffaireHubProjectRow | null> => {
@@ -897,7 +897,7 @@ export const findReadableAffaireProject = cache(async (
   return data as AffaireHubProjectRow;
 });
 
-const fetchAffaireHubProjectOrThrow = cache(async (context: AffaireContext, projectId: string) => {
+const fetchAffaireHubProjectOrThrow = requestCache(async (context: AffaireContext, projectId: string) => {
   const project = await findReadableAffaireProject(context, projectId);
   if (!project) {
     throw notFound("Affaire introuvable.");
@@ -1165,7 +1165,7 @@ async function fetchAffaireHubSummaryWithContext(
   };
 }
 
-const fetchAffaireHubDpgfSourceWithContext = cache(async (
+const fetchAffaireHubDpgfSourceWithContext = requestCache(async (
   context: AffaireContext,
   project: AffaireHubProjectRow
 ): Promise<AffaireHubDpgfSourceResult> => {
@@ -2096,7 +2096,7 @@ export async function fetchAffairePageData(
   };
 }
 
-export const fetchAffaireProjectBasic = cache(
+export const fetchAffaireProjectBasic = requestCache(
   async (projectId: string): Promise<AffaireHubProject> => {
     const context = await getAuthenticatedContext();
     const row = await fetchAffaireHubProjectOrThrow(context, projectId);
@@ -2158,7 +2158,7 @@ export async function fetchAffaireHubDpgfSource(
   return fetchAffaireHubDpgfSourceWithContext(context, project);
 }
 
-export const fetchAffaireHubPlansSummary = cache(
+export const fetchAffaireHubPlansSummary = requestCache(
   async (projectId: string): Promise<AffaireHubPlansSummaryResult> => {
     const context = await getAuthenticatedContext();
     const project = await fetchAffaireHubProjectOrThrow(context, projectId);
@@ -2422,7 +2422,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
 /** Sous-lot 2.10a (N3) : le moteur de chaque version dit aux entrées du métré si elle peut en être la cible. */
 export type AffaireProjectVersionListItem = { id: string; version_number: number; calc_engine_version: number | null };
 
-export const fetchProjectVersionList = cache(
+export const fetchProjectVersionList = requestCache(
   async (
     projectId: string
   ): Promise<AffaireProjectVersionListItem[]> => {
