@@ -293,10 +293,9 @@ describe("CI and local quality guardrails", () => {
   // A browser cannot observe its parent CI's verdict or the local gate's
   // command selection. Execute the actual workflow shell and package chain;
   // only the child npm commands are controlled, without running other suites.
-  const qualityJobs = ["static", "recipes", "typecheck", "tests", "node-tests", "build"];
+  const qualityJobs = ["static", "typecheck", "tests", "node-tests", "build"];
   it.each([
     { event: "pull_request", job: "static", status: "skipped" },
-    { event: "pull_request", job: "recipes", status: "skipped" },
     { event: "pull_request", job: "typecheck", status: "skipped" },
     { event: "pull_request", job: "tests", status: "skipped" },
     { event: "pull_request", job: "node-tests", status: "skipped" },
@@ -354,7 +353,7 @@ describe("CI and local quality guardrails", () => {
     { command: "audit:dependencies", job: "static" },
     { command: "audit:signatures", job: "static" },
     { command: "check:architecture", job: "static" },
-    { command: "check:army-recipes", job: "recipes" },
+    { command: "check:army-recipes", job: "static" },
     { command: "test:critical-coverage", job: "tests" },
   ])("runs $command and propagates its child failure in the CI gate", ({ command, job }) => {
     const jobs = workflowJobs(read(".github/workflows/quality-gate.yml"));
