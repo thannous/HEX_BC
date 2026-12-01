@@ -71,7 +71,8 @@ armyTest(
     for (const [index, product] of fixture.products.entries()) {
       const unit = screen.getByLabel(`Unité pour ${title}`, { exact: true });
       await expect(unit).toBeEnabled({ timeout: 30_000 });
-      await unit.fill("lot");
+      const expectedUnit = product.unit === "m" ? "ml" : product.unit;
+      await unit.fill(expectedUnit);
       await unit.press("Tab");
 
       await screen.getByRole("button", `Plus d'actions pour ${title}`, { exact: true }).tap();
@@ -86,7 +87,7 @@ armyTest(
       await search.fill(product.designation);
       await screen.getByText(product.designation, { exact: true }).first().tap();
       title = product.designation;
-      await expect(screen.getByLabel(`Unité pour ${title}`, { exact: true })).toHaveValue(product.unit);
+      await expect(screen.getByLabel(`Unité pour ${title}`, { exact: true })).toHaveValue(expectedUnit);
 
       const expectedTotals = index === 0 ? [3085, 617, 3702] : [6250, 1250, 7500];
       const saved = await waitForAutoSave(ui, ids.versionId, (snapshot) =>
@@ -97,14 +98,14 @@ armyTest(
         snapshot.version.total_ttc_cents === expectedTotals[2], army, { flush: true });
       await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toContainText("À jour", { timeout: 30_000 });
       const item = saved.items.find((candidate) => candidate.id === line.id)!;
-      expect(item.description).toBe(product.unit);
+      expect(item.unit_code).toBe(expectedUnit);
       expect(item.title).toBe(title);
       expect(item.quantity).toBe(2.5);
 
       await browser.goto(editUrl, { waitUntil: "domcontentloaded" });
       await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
       const reloadedUnit = await screen.getByLabel(`Unité pour ${title}`, { exact: true }).inputValue();
-      expect(reloadedUnit).toBe(product.unit);
+      expect(reloadedUnit).toBe(expectedUnit);
       expect(Number((await screen.getByLabel(`Quantité pour ${title}`, { exact: true }).inputValue()).replace(",", "."))).toBe(2.5);
       const price = await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).inputValue();
       expect(Math.round(Number(price.replace(/\s/g, "").replace(",", ".")) * 100)).toBe(product.unit_price_cents);
@@ -123,17 +124,17 @@ armyTest(
       expect(rows).toHaveLength(1);
       const exported = {
         unit: rows[0].getCell(5).text.trim(), quantity: rows[0].getCell(4).value,
-        price: rows[0].getCell(6).value, path: path.relative(downloadRoot, file),
+        price: rows[0].getCell(8).value, path: path.relative(downloadRoot, file),
         sha256: createHash("sha256").update(await readFile(file)).digest("hex"),
       };
       observations.push({
         stage: index === 0 ? "association" : "replacement", product,
-        persisted: { unit: item.description, quantity: item.quantity, price: item.unit_price_ht_cents },
+        persisted: { unit: item.unit_code, quantity: item.quantity, price: item.unit_price_ht_cents },
         totals: [saved.version.total_ht_cents, saved.version.total_tax_cents, saved.version.total_ttc_cents],
         reloadedUnit, exported,
       });
       await saveEvidence();
-      expect(exported.unit).toBe(product.unit);
+      expect(exported.unit).toBe(expectedUnit);
       expect(exported.quantity).toBe(2.5);
       expect(exported.price).toBe(product.unit_price_cents / 100);
     }

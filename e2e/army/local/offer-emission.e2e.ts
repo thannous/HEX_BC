@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, secrets, type App, type Screen } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 
-import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, type ArmyItem, type ArmyState } from "../critical/fixtures";
+import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, showEstimateColumn, type ArmyItem, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { allowOfferLaborRoleUpdate, allowOfferLifecycleTransition, offerTest, recordOfferEvidence } from "./offer-emission-fixtures";
 import { readJsonlWitness } from "./jsonl-witness";
@@ -248,6 +248,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u");
   await ui.browser.keyboard.press("Tab");
   await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
+  await showEstimateColumn(ui.screen, "K FO");
   const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
   await supplyCoefficient.fill("1");
   await supplyCoefficient.press("Tab");

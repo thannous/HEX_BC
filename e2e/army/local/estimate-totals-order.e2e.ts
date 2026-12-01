@@ -18,6 +18,7 @@ test("canonical save keeps the discount and exact VAT when display order changes
   await restrictCriticalBrowser(browser, app);
   await app.open(`/dashboard/estimates/${f.versionId}/edit`);
   await expect(screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/À jour|Sauvegardé/);
   const before = await readEstimate(browser, f.versionId);
   expect(before.version.discount_bp).toBe(1667);
   expect(before.items.filter((i) => i.item_type === "line").sort((a, b) => a.position - b.position).map((i) => [i.id, i.position, i.tax_rate_bp])).toEqual([[f.lineA, 1, 2000], [f.lineB, 2, 0]]);
@@ -49,9 +50,10 @@ test("canonical save keeps the discount and exact VAT when display order changes
   const summary = workbook.getWorksheet("Resume"); expect(Boolean(summary)).toBe(true);
   const footer: Record<string, ExcelJS.CellValue> = {};
   summary!.eachRow((row) => { footer[row.getCell(1).text] = row.getCell(2).value; });
-  const actual = Object.fromEntries(["Total HT", "Total TVA", "Total TTC"].map((label) => [label, footer[label]]));
-  await recordEvidence(army, "position-tax-export", { artifact: { path: absolutePath, sha256: createHash("sha256").update(bytes).digest("hex") }, actual, expected: { "Total HT": 0.05, "Total TVA": 0.01, "Total TTC": 0.06 } });
-  expect(actual).toEqual({ "Total HT": 0.05, "Total TVA": 0.01, "Total TTC": 0.06 });
+  const expected = { "Total HT net": 0.05, "Total TVA": 0.01, "Total TTC": 0.06 };
+  const actual = Object.fromEntries(Object.keys(expected).map((label) => [label, footer[label]]));
+  await recordEvidence(army, "position-tax-export", { artifact: { path: absolutePath, sha256: createHash("sha256").update(bytes).digest("hex") }, actual, expected });
+  expect(actual).toEqual(expected);
   // Reorder the same persisted identities through the current batch endpoint.
   const current = await readEstimate(browser, f.versionId);
   const swapped = JSON.parse(await browser.evaluate(async (input) => {
@@ -75,7 +77,7 @@ test("canonical save keeps the discount and exact VAT when display order changes
   await swappedWorkbook.xlsx.readFile(swappedPath);
   const swappedFooter: Record<string, ExcelJS.CellValue> = {};
   swappedWorkbook.getWorksheet("Resume")!.eachRow((row) => { swappedFooter[row.getCell(1).text] = row.getCell(2).value; });
-  const swappedActual = Object.fromEntries(["Total HT", "Total TVA", "Total TTC"].map((label) => [label, swappedFooter[label]]));
+  const swappedActual = Object.fromEntries(Object.keys(expected).map((label) => [label, swappedFooter[label]]));
   await recordEvidence(army, "position-tax-reordered-export", { artifact: { path: swappedPath, sha256: createHash("sha256").update(swappedBytes).digest("hex") }, actual: swappedActual });
-  expect(swappedActual).toEqual({ "Total HT": 0.05, "Total TVA": 0.01, "Total TTC": 0.06 });
+  expect(swappedActual).toEqual(expected);
 });

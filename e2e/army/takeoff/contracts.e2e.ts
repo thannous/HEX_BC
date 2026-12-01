@@ -311,7 +311,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   const csv = { filename: csvFile.suggestedFilename, column: header.at(-1) ?? null, lines: titles.map(title => [title, provisionOf(title)]) };
   await recordEvidence(army, "takeoff-ui-forced-apply-csv", { ids, engine: after.version.calc_engine_version, path: csvPath,
     bytes: csvBytes.length, csv });
-  expect(csv).toEqual({ filename: expect.stringMatching(/\.csv$/), column: "Provision métré",
+  expect(csv).toEqual({ filename: expect.stringMatching(/\.csv$/), column: "Mention provisionnelle",
     lines: [[titles[0], "Provision interne"], [titles[1], "Provision interne"], [titles[2], ""], [titles[3], ""]] });
 });
 

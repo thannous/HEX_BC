@@ -213,7 +213,7 @@ async function suggestionJourney(
   // A tenant-wide rule, in the owner's own tenant; the exact title as keyword targets this line.
   const created = await createdData(await apiRequest<Envelope<Record<string, { id: string }>>>(
     browser, "POST", `/api/estimates/${ids.versionId}/suggestion-rules`,
-    { name: `${army.runPrefix} ${label} K FO`, match_value: title, k_fo: 1.3, is_active: true },
+    { name: `${army.runPrefix} ${label} K FO`, match_value: title, k_fo: 1.3, apply_kfo_manually: true, is_active: true },
   ));
   const rule = created.suggestion_rule ?? created.suggestionRule ?? created.rule ?? (created as unknown as { id: string });
   expect(rule.id).toMatch(/^[0-9a-f-]{36}$/i);

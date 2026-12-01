@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
 import { expect } from "e2e";
 
+import { seedLegacyAffaire, seedLegacyLines, signUpCreatorOwner } from "../local/engine-v3-creators-support";
+
 import {
   apiRequest,
   armyTest,
@@ -20,8 +22,7 @@ import {
 type Ui = Parameters<typeof createEstimateViaWizard>[0];
 
 // Failure plan and independent centime oracles: docs/testing/commercial-rounding.md.
-// The existing storage contract includes commercial rounding in total_tax_cents.
-// Actual accounting TVA is asserted on the printed document and XLSX separately.
+// Engine 3 rounds net HT before calculating TVA. The historical modes have their own journey.
 async function expectSavedRounding(
   ui: Ui,
   versionId: string,
@@ -96,9 +97,11 @@ armyTest(
     await screen.getByLabel(/Nom du projet/).fill(army.projectName);
     await screen.getByLabel(/Titre de la version/).fill(`${army.runPrefix} rounding`);
     await screen.getByRole("button", "Suivant", { exact: true }).tap();
-    await screen.getByRole("button", "Marge fixe", { exact: true }).tap();
-    await screen.getByLabel("Marge (%)", { exact: true }).fill("0");
-    await screen.getByLabel("Marge (%)", { exact: true }).press("Tab");
+    for (const component of ["FO", "MO"]) {
+      const field = screen.getByLabel(`Coefficient de vente ${component}`, { exact: true });
+      await field.fill("1");
+      await field.press("Tab");
+    }
     await screen.getByLabel(/TVA \(%\)/).fill("20");
     await screen.getByLabel(/TVA \(%\)/).press("Tab");
     await screen.getByLabel("Arrondi", { exact: true }).selectOption({ value: "100" });
@@ -124,16 +127,16 @@ armyTest(
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "760,63" });
     await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
-    await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76063, ttc: 91200 }, army, "created");
+    await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76000, ttc: 91200 }, army, "created");
     await openSettings(ui, ids.versionId);
     await expect(screen.getByLabel("Arrondi", { exact: true })).toHaveValue("100");
 
-    for (const [step, ttc] of [[1000, 91000], [5000, 90000], [10000, 90000], [1, 91276], [100, 91200]]) {
+    for (const [step, ht, ttc] of [[1000, 76000, 91200], [5000, 75000, 90000], [10000, 70000, 84000], [1, 76063, 91276], [100, 76000, 91200]]) {
       const mode = step === 1 ? "none" : "down";
       const value = step === 1 ? "none" : String(step);
       await screen.getByLabel("Arrondi", { exact: true }).selectOption({ value });
       await saveSettings(ui);
-      await expectSavedRounding(ui, ids.versionId, { mode, step, ht: 76063, ttc }, army, `step-${step}`);
+      await expectSavedRounding(ui, ids.versionId, { mode, step, ht, ttc }, army, `step-${step}`);
       await openSettings(ui, ids.versionId);
       await expect(screen.getByLabel("Arrondi", { exact: true })).toHaveValue(value);
     }
@@ -146,7 +149,9 @@ armyTest(
     expect(Boolean(summary)).toBe(true);
     const footer: Record<string, ExcelJS.CellValue> = {};
     summary!.eachRow((row) => { footer[row.getCell(1).text] = row.getCell(2).value; });
-    const expectedFooter = { "Total HT": 760.63, "Total TVA": 152.13, "TTC calculé": 912.76, "Arrondi commercial": -0.76, "Montant à payer": 912 };
+    const taxLabel = Object.keys(footer).find((label) => /^TVA 20 % sur 760,00/.test(label));
+    expect(taxLabel).toBeDefined();
+    const expectedFooter = { "Total HT brut": 760.63, "Arrondi commercial": -0.63, "Total HT net": 760, [taxLabel!]: 152, "Total TTC": 912 };
     const actualFooter = Object.fromEntries(Object.keys(expectedFooter).map((key) => [key, footer[key]]));
     await recordEvidence(army, "rounding-xlsx", { artifact: standard.artifact, expected: expectedFooter, actual: actualFooter });
     expect(actualFooter).toEqual(expectedFooter);
@@ -156,46 +161,35 @@ armyTest(
     ));
     const dpgfRows: ExcelJS.CellValue[][] = [];
     dpgf.workbook.getWorksheet("Données")!.eachRow((row) => {
-      if (row.getCell(3).text.trim() === title) dpgfRows.push([4, 5, 6].map((column) => row.getCell(column).value));
+      if (row.getCell(3).text.trim() === title) dpgfRows.push([4, 5, 8].map((column) => row.getCell(column).value));
     });
     await recordEvidence(army, "rounding-dpgf", { artifact: dpgf.artifact, rows: dpgfRows });
     expect(dpgfRows).toEqual([[1, "u", 760.63]]);
     await browser.goto(`/dashboard/estimates/${ids.versionId}/print?price_mode=unit_and_total&detail_level=lines`, { waitUntil: "domcontentloaded" });
     await expect(screen.getByRole("heading", "Devis", { exact: true })).toBeVisible();
-    const print = await browser.evaluate(() => {
-      const normalize = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
-      const labels = ["Total HT", "TVA", "TTC calculé", "Arrondi commercial", "Montant à payer"];
-      return Array.from(document.querySelectorAll("span"))
-        // The streamed document can retain a second copy under a hidden div.
-        // Visible duplicates still fail the exact five-row oracle below.
-        .filter((span) => span.closest(".estimate-document") && span.getClientRects().length > 0 && labels.includes(normalize(span.textContent)))
-        .map((span) => ({ label: normalize(span.textContent), value: normalize(span.parentElement?.children[1]?.textContent) }));
-    });
+    await expect(screen.getByTestId("estimate-v3-document-totals")).toBeVisible();
+    const print = await browser.evaluate(() => Array.from(
+      document.querySelectorAll('[data-testid="estimate-v3-document-totals"] dt')
+    ).filter(term => term.getClientRects().length > 0).map(term => ({
+      label: (term.textContent ?? "").replace(/\s+/g, " ").trim(),
+      value: (term.nextElementSibling?.textContent ?? "").replace(/\s+/g, " ").trim(),
+    })));
     await recordEvidence(army, "rounding-print", { versionId: ids.versionId, footer: print });
-    await recordEvidence(army, "rounding-print-scope", await browser.evaluate(() => {
-      const labels = ["Total HT", "TVA", "TTC calculé", "Arrondi commercial", "Montant à payer"];
-      return Array.from(document.querySelectorAll("span"))
-        .filter((span) => labels.includes((span.textContent ?? "").trim()))
-        .map((span) => ({
-          label: span.textContent?.trim() ?? "",
-          inEstimateDocument: Boolean(span.closest(".estimate-document")),
-          visible: span.getClientRects().length > 0,
-          hiddenAncestor: span.closest('[hidden],[aria-hidden="true"]')?.tagName ?? null,
-          parentClasses: span.parentElement?.className ?? null,
-        }));
-    }));
     expect(print).toEqual([
-      { label: "Total HT", value: "760,63 €" }, { label: "TVA", value: "152,13 €" },
-      { label: "TTC calculé", value: "912,76 €" }, { label: "Arrondi commercial", value: "-0,76 €" },
-      { label: "Montant à payer", value: "912,00 €" },
+      { label: "Total HT brut", value: "760,63 €" },
+      { label: "Arrondi commercial", value: "−0,63 €" },
+      { label: "Total HT net", value: "760,00 €" },
+      { label: "TVA 20 % sur 760,00 €", value: "152,00 €" },
+      { label: "Total TTC", value: "912,00 €" },
     ]);
     await browser.goto(`/dashboard/estimates/${ids.versionId}/edit`, { waitUntil: "domcontentloaded" });
-    await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "760,83" });
+    await waitForEditorLease(ui);
+    await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "761,00" });
     // Explicit save qualifies the exact-multiple boundary; autosave has its own suite.
     await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
-    await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76083, ttc: 91300 }, army, "exact-multiple");
+    await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76100, ttc: 91320 }, army, "exact-multiple");
     await browser.reload();
-    await expect(screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("760.83");
+    await expect(screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("761");
   },
 );
 
@@ -204,8 +198,13 @@ armyTest(
   { session: "army", tags: ["critical", "commercial-rounding"], timeout: 180_000 },
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const ids = await createEstimateViaWizard(ui, { projectName: army.projectName, title: `${army.runPrefix} historical rounding` }, army);
-    await createLineViaApi(browser, ids.versionId, `${army.runPrefix} historical line`, { unit_price_ht_cents: 76063 });
+    const owner = await signUpCreatorOwner(ui, army);
+    const ids = await seedLegacyAffaire(army, owner, army.projectName, { title: `${army.runPrefix} historical rounding` });
+    await seedLegacyLines(ui, ids.versionId, [{
+      title: `${army.runPrefix} historical line`, item_type: "line", line_nature: "supply_only",
+      quantity: 1, unit_price_ht_cents: 76063, tax_rate_bp: 2000, k_fo: 1,
+    }]);
+    await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     for (const [mode, step, ttc, optionLabel] of [
       ["nearest", 100, 91300, "Réglage conservé : au plus proche, pas de 1,00 €"],
       ["up", 1000, 92000, "Réglage conservé : au palier supérieur, pas de 10,00 €"],

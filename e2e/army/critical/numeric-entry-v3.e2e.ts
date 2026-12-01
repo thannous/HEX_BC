@@ -58,23 +58,22 @@ armyTest(
     await discount.fill("1.250");
     await discount.press("Tab");
     await expect(discount).toHaveAttribute("aria-invalid", "true");
-    await expect(discount).toHaveAttribute("title", refusal);
-    await expect.poll(() => describedReason("#estimate-discount")).toBe(refusal);
+    await expect.poll(() => describedReason("#estimate-v3-discount-amount")).toBe(refusal);
     await discount.fill("1 000");
     await discount.press("Tab");
     await expect(discount).not.toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => describedReason("#estimate-discount")).toBe("");
+    await expect.poll(() => describedReason("#estimate-v3-discount-amount")).toBe("");
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.discount_amount_cents).toBe(100000);
     await browser.reload();
     await expect(grid).toBeVisible();
     expect((await readEstimate(browser, ids.versionId)).version.discount_amount_cents).toBe(100000);
 
-    // 3. v1 column help: h MO is the line's total hours, not hours per unit (C-01, D11).
+    // 3. V3 column help explains that the line total is derived from hours per unit.
     await screen.getByTestId("estimate-columns-help-button", { visible: true }).click();
     const help = screen.getByTestId("estimate-columns-help-panel");
     await expect(help).toBeVisible();
-    await expect.soft(help).toContainText("heures totales de la ligne");
+    await expect(help).toContainText("Qté × h MO / u");
     await screen.getByRole("button", "Fermer l’aide des colonnes", { exact: true }).click();
     await expect(help).toBeHidden();
 

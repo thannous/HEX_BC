@@ -809,6 +809,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     // hand stay empty.
     await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
     const exportMenu = screen.getByRole("button", "Exporter", { exact: true });
     await expect(exportMenu).toBeEnabled({ timeout: 30_000 });
     await exportMenu.tap();
@@ -826,7 +827,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     const csv = { column: header.at(-1) ?? null, lines: titles.map((title) => [title, provisionOf(title)]) };
     await recordEvidence(army, "TKR08-csv", { ids, engine: estimate.version.calc_engine_version, path: csvPath,
       bytes: csvBytes.length, csv });
-    expect(csv).toEqual({ column: "Provision métré", lines: [[titles[0], "Hypothèse"], [titles[1], ""], [titles[2], ""]] });
+    expect(csv).toEqual({ column: "Mention provisionnelle", lines: [[titles[0], "Hypothèse"], [titles[1], ""], [titles[2], ""]] });
 
     // The printed estimate: an ordinary priced line, never the hypothesis (H9).
     await browser.goto(`/dashboard/estimates/${ids.versionId}/print?price_mode=unit_and_total&detail_level=lines`, { waitUntil: "domcontentloaded" });

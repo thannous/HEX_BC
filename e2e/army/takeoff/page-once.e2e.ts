@@ -190,7 +190,9 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     expect(copiedLines.error).toBeNull();
     expect(copiedLines.data).toHaveLength(1);
     expect((await apiRequest(ui.browser, "POST", `/api/estimates/${copy}/lock`)).status).toBe(201);
-    const removed = await apiRequest(ui.browser, "DELETE", `/api/estimates/${copy}/items`, { id: (copiedLines.data as Array<{ id: string }>)[0].id });
+    const removed = await apiRequest(ui.browser, "POST", `/api/estimates/${copy}/batch`, {
+      operation_key: randomUUID(), operations: [{ op: "delete", id: copiedLines.data![0].id }],
+    }, { "If-Match": (await readEstimate(ui.browser, copy)).version.updated_at });
     expect(removed.status).toBe(200);
     const underCopy = await readPages(ui, first, copy);
     expect(underCopy).toMatchObject({ version_id: copy, pages: [], other_takeoff_line_count: 0 });

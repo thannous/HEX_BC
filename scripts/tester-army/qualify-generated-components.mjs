@@ -72,7 +72,7 @@ try {
     for (const [index, id] of ["AT01", "AT02"].entries()) for (const target of ["primary", "target"]) for (const mode of ["standard", "dpgf"]) {
       const source = fixture.scenarios[index], data = target === "primary" ? find(id + "-exports-primary-" + mode).actual : find(source.label + "-assembly-total-exports-" + mode);
       const api = target === "primary" ? find(id + "-applied-reload").actual.state.estimate : find(id + "-reload").actual.api;
-      const expected = target === "primary" ? [1250, 250, 1500] : index ? [2925, 585, 3510] : [3250, 650, 3900];
+      const expected = target === "primary" ? [1250, 250, 1500] : index ? [3075, 615, 3690] : [3275, 655, 3930];
       const artifact = manifest.artifacts.filter((entry) => entry.sha256 === data.sha256); check(artifact.length === 1 && !exported.has(artifact[0].path), "distinct-real-AT-xlsx"); exported.add(artifact[0].path);
       await inspectCctpWorkbook(await readFile(await ignoredFile(artifact[0].path)), data.sheets, source.components.slice(1).map((component) => component.designation));
       validateNumericExportCells(data, api, expected); check(true, "exact-AT-xlsx-own-api-cells");

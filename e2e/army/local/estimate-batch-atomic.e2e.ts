@@ -230,8 +230,8 @@ armyTest("WFC01 failed ordinary batch preserves current line allocations and foo
           expect(rows).toHaveLength(1);
 
         }
-        for (const [label, expected] of [["Total HT net", 0.05], ["Total TVA", 0.01], ["Total TTC", 0.06]]) {
-          expect(sheets.Resume.filter((row) => row[0] === label).map((row) => row[1])).toEqual([expected]);
+        for (const [label, expected] of [[/^Total HT net$/, 0.05], [/^TVA 20 % sur /, 0.01], [/^Total TTC$/, 0.06]] as const) {
+          expect(sheets.Resume.filter((row) => label.test(String(row[0]))).map((row) => row[1])).toEqual([expected]);
         }
       } else {
         for (const line of before.items.filter((item) => item.item_type === "line")) {

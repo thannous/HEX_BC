@@ -32,7 +32,7 @@ export async function prepare(ui: Ui, label: string) {
   const initial = await readEstimate(ui.browser, s.versionId);
   await recordEvidence(ui.army, `${label}-initial`, { fixtureSha256: createHash("sha256").update(bytes).digest("hex"), scenario: s, initial });
   expect(initial.items.map((item) => item.id)).toEqual([s.sectionId]);
-  expect([initial.version.calc_engine_version, initial.version.discount_bp, ...totals(initial.version)]).toEqual([3, 0, 0, 0, 0]);
+  expect([initial.version.calc_engine_version, initial.version.discount_bp, ...totals(initial.version)]).toEqual([1, 0, 0, 0, 0]);
   const client = createClient(f.apiUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   const login = await client.auth.signInWithPassword({ email: process.env.E2E_LOGIN_EMAIL!, password: process.env.E2E_LOGIN_PASSWORD! });
   if (login.error || login.data.user?.id !== f.owner.userId) throw new Error("Ordinary observation identity differs.");

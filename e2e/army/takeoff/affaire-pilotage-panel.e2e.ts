@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
 import type { Locator } from "e2e";
 import { randomUUID } from "node:crypto";
 import { waitForHydration } from "../critical/hydration-support";
@@ -724,7 +724,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("US51-FINISH"),
       title: "US-5.1 Finish line",
     });
@@ -750,7 +750,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
   test("regroupe PDF, email et BDC dans une seule zone de sortie affaire", async ({ ui: page }) => {
     const projectName = buildEstimateName("US52-SORTIE");
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName,
       title: "US-5.2 Sortie finish line",
     });
@@ -793,7 +793,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("prepare des brouillons commandes par fournisseur sans cacher les lignes bloquees", async ({ ui: page }) => {
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("US53-COMMANDES"),
       title: "US-5.3 Brouillons commandes",
     });

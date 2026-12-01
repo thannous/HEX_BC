@@ -253,7 +253,7 @@ armyTest(
     const title = `${army.projectName} PCT`;
     const sheet = XLSX.utils.aoa_to_sheet([
       ["Désignation", "Qté", "Unité", "PR FO", "h MO", "Majoration MO (%)"],
-      [title, 2, "u", 10, 3, 1.15],
+      [title, 2, "u", 10, 1.5, 1.15],
     ]);
     sheet.F2!.z = "0%";
     const fixture = await writeWorkbookFixture(army, "majoration-pourcentage", sheet);
@@ -269,6 +269,7 @@ armyTest(
       importId = uploaded.importId;
       const sourceRow = (header: string) => screen.getByRole("row").filter({ has: screen.getByText(header, { exact: true }) });
       await expect(sourceRow("Majoration_MO_pct").getByRole("combobox")).toHaveValue("h_mo_majoration_percent");
+      await sourceRow("h_MO").getByRole("combobox").selectOption({ value: "labor_hours_per_unit" });
       await uploaded.nextMapping.tap();
 
       stage = "confirm-import";
@@ -278,7 +279,7 @@ armyTest(
       const saved = await readEstimate(browser, versionId);
       const line = saved.items.find((item) => item.title === title);
       await recordEvidence(army, "percent-cell-result", { importId, versionId, line });
-      expect(line).toMatchObject({ quantity: 2, unit_price_ht_cents: 1000, h_mo: 3, h_mo_majoration: 1.15 });
+      expect(line).toMatchObject({ quantity: 2, unit_price_ht_cents: 1000, h_mo: 3, h_mo_per_unit: 1.5, h_mo_majoration: 1.15 });
       stage = "complete";
     } finally {
       await recordEvidence(army, "percent-cell-owned-identities", {

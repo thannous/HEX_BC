@@ -1,11 +1,11 @@
 import { expect } from "e2e";
-import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, setLineCoreValues, type ArmyItem } from "../critical/fixtures";
+import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, setLineCoreValues, showEstimateColumn, type ArmyItem } from "../critical/fixtures";
 import { amounts, componentExports, openComponents, prepareComponents } from "./generated-ouvrage-components-support";
 import { numericField, persistNumeric, retainNumeric, type NumericContext, type NumericOracle } from "./numeric-entry-support";
 
 // Current contract: docs/metier/regles-de-calcul.md and EstimateSettingsPanel.
-// Entering EUR creates a fixed amount. After the gross grows from 20 to 32.50,
-// a 2 EUR discount stays 2 EUR; treating it as 10% would incorrectly yield 29.25.
+// The added 12.50 EUR supply uses the automatic K FO of 1.02. The gross grows
+// from 20 to 32.75 EUR and the fixed 2 EUR discount stays 2 EUR.
 if (process.env.E2E_GENERATED_COMPONENTS_SELECTION !== "assembly-totals") throw new Error("Explicit assembly-totals selection required.");
 const options = { session: "army", trace: "off" as const, tags: ["source-coverage", "generated-components", "assembly-totals"], timeout: 420000 };
 const sourceOracle: NumericOracle = { retainedIndices: [0], components: [{ index: 0, costType: "material", quantity: 1, unit: "u", unitCostHtCents: 1250,
@@ -16,10 +16,10 @@ const lineTotals = (row: ArmyItem) => [row.line_total_ht_cents, row.line_tax_cen
 
 for (const specification of [
   { caseId: "AT01", fixture: "GC01", title: "AT01 assembly insertion persists nonempty fixed footer before any save", discountAmountCents: 0,
-    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], oldRow: /20[,.]00\s*€/, added: [1250, 250, 1500], totals: [3250, 650, 3900], footer: /32[,.]50\s*€/ },
+    old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], oldRow: /20[,.]00\s*€/, added: [1275, 255, 1530], totals: [3275, 655, 3930], footer: /32[,.]75\s*€/ },
   { caseId: "AT02", fixture: "GC02", title: "AT02 assembly insertion preserves the fixed euro discount and reallocates exact lines before any save", discountAmountCents: 200,
-    old: [1800, 360, 2160], existingAfter: [1877, 375, 2252], oldRow: /18[,.]77\s*€/,
-    added: [1173, 235, 1408], totals: [3050, 610, 3660], footer: /30[,.]50\s*€/ },
+    old: [1800, 360, 2160], existingAfter: [1878, 376, 2254], oldRow: /18[,.]78\s*€/,
+    added: [1197, 239, 1436], totals: [3075, 615, 3690], footer: /30[,.]75\s*€/ },
 ]) armyTest(specification.title, options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const p = await prepareComponents(ui, specification.fixture), c: NumericContext = { ui, p, caseId: specification.caseId, oracle: sourceOracle };
@@ -79,6 +79,7 @@ for (const specification of [
     await ui.screen.getByTestId("estimate-line-title-input").fill(oldTitle); await ui.browser.keyboard.press("Tab");
     await ui.screen.getByLabel(`Unité pour ${oldTitle}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
     await setLineCoreValues(ui, oldTitle, { quantity: "1", unitPriceHt: "20.00" });
+    await showEstimateColumn(ui.screen, "K FO");
     const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${oldTitle}`, { exact: true });
     await supplyCoefficient.fill("1");
     await supplyCoefficient.press("Tab");
@@ -134,7 +135,7 @@ for (const specification of [
       expect(immediate.version.discount_amount_cents).toBe(200);
       expect(ordinary.version.discount_amount_cents).toBe(200);
       // Counterexample: 10% follows the larger base, while the entered 2 EUR must not.
-      expect(amounts(immediate.version)).not.toEqual([2925, 585, 3510]);
+      expect(amounts(immediate.version)).not.toEqual([2947, 589, 3536]);
     }
     const lines = immediate.items.filter((row) => row.item_type === "line"); expect(lines).toHaveLength(2);
     const previous = lines.find((row) => row.id === old[0].id)!; expect(business(previous)).toEqual(business(old[0])); expect(lineTotals(previous)).toEqual(specification.existingAfter);

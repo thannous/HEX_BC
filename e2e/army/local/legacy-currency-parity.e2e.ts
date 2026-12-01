@@ -164,14 +164,14 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
       return {
         rows: Array.from(document.querySelectorAll('[aria-label="Lignes du devis"] tbody tr'))
           .map(row => Array.from(row.querySelectorAll("td")).map(cell => clean(cell.textContent))),
-        footer: Array.from(document.querySelectorAll("span"))
-          .filter(span => ["Total HT", "TVA", "Total TTC"].includes(clean(span.textContent)))
-          .map(span => ({ label: clean(span.textContent), value: clean(span.parentElement?.children[1]?.textContent ?? null) })),
+        footer: Array.from(document.querySelectorAll('[data-testid="estimate-v3-document-totals"] dt'))
+          .filter(term => term.getClientRects().length > 0)
+          .map(term => ({ label: clean(term.textContent), value: clean(term.nextElementSibling?.textContent ?? null) })),
       };
     });
     expect(printed.rows.filter(row => row[0] === title)).toEqual([[title, "1", "u", "$1,234.56", "$1,234.56"]]);
-    expect(printed.footer).toEqual([{ label: "Total HT", value: "$1,234.56" },
-      { label: "TVA", value: "$246.91" }, { label: "Total TTC", value: "$1,481.47" }]);
+    expect(printed.footer).toEqual([{ label: "Total HT brut", value: "$1,234.56" },
+      { label: "Total HT net", value: "$1,234.56" }, { label: "TVA 20 % sur $1,234.56", value: "$246.91" }, { label: "Total TTC", value: "$1,481.47" }]);
     const reloaded = await readEstimate(browser, ids.versionId);
     expect(reloaded.items).toEqual(saved.items);
     expect(reloaded.version.currency).toBe("USD");

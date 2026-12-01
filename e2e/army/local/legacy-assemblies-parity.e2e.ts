@@ -116,13 +116,13 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     expect(lines).toHaveLength(1);
     expect(sections[0]).toMatchObject({ title: name, parent_id: null });
     expect(lines[0]).toMatchObject({ title: lineTitle, parent_id: sections[0].id, quantity: 2.5,
-      description: "ml", unit_price_ht_cents: 1234, k_fo: 1, h_mo: 0, k_mo: 1,
-      line_total_ht_cents: 3085, line_tax_cents: 617, line_total_ttc_cents: 3702,
+      unit_code: "ml", unit_price_ht_cents: 1234, k_fo: 1.02, h_mo: 0, k_mo: 1,
+      line_total_ht_cents: 3148, line_tax_cents: 630, line_total_ttc_cents: 3778,
       source_provider: "assembly_library" });
     expect(lines[0].source_metadata).toMatchObject({ kind: "assembly_library",
       library_origin: { assembly_id: assembly.id, assembly_item_id: assembly.items[0].id } });
     expect([inserted.version.total_ht_cents, inserted.version.total_tax_cents, inserted.version.total_ttc_cents])
-      .toEqual([3085, 617, 3702]);
+      .toEqual([3148, 630, 3778]);
     expect(receipt.data.items.map(item => item.id).sort()).toEqual(inserted.items.map(item => item.id).sort());
     await expect(screen.getByTestId("estimate-section-title-input")).toHaveValue(name);
     await expect(screen.getByTestId("estimate-line-title-input")).toHaveCount(0);
@@ -132,7 +132,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     const reloaded = await readEstimate(browser, ids.versionId);
     expect(reloaded.items).toEqual(inserted.items);
     expect([reloaded.version.total_ht_cents, reloaded.version.total_tax_cents, reloaded.version.total_ttc_cents])
-      .toEqual([3085, 617, 3702]);
+      .toEqual([3148, 630, 3778]);
     await expect(screen.getByTestId("estimate-section-title-input")).toHaveValue(name);
     await expect(screen.getByTestId("estimate-line-title-input")).toHaveCount(0);
     // The actual stored contract-1 PDF must retain the same hidden-kit presentation.
@@ -146,6 +146,6 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     await recordEvidence(army, "legacy-kit-pdf", downloaded);
     await recordEvidence(army, "legacy-assembly-created-searched-inserted", {
       ...ids, tenantId: owner.tenantId, assembly, creationRequests, receipt: receipt.data, inserted, reloaded,
-      expected: { quantity: 2.5, unit: "ml", unitCostCents: 1234, totals: [3085, 617, 3702] },
+      expected: { quantity: 2.5, unit: "ml", unitCostCents: 1234, totals: [3148, 630, 3778] },
     });
   });

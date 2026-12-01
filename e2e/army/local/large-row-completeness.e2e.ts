@@ -5,7 +5,8 @@ import { signUpDedicatedOwner } from "./dedicated-owner";
 type Envelope<T> = { ok: boolean; data: T };
 type Created = { project: { id: string }; version: ArmyVersion };
 const settings = { margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
-  discount_bp: 0, global_coefficient: 1, rounding_mode: "none", rounding_step_cents: 1 };
+  discount_bp: 0, global_coefficient: 1, rounding_mode: "none", rounding_step_cents: 1,
+  expected_calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1 };
 
 armyTest("PG1000 a 2501-row DPGF keeps late duplicates, every item, exact money and its full template", {
   session: "army", tags: ["critical", "large-row-completeness"], trace: "off", timeout: 600_000,
@@ -45,7 +46,7 @@ armyTest("PG1000 a 2501-row DPGF keeps late duplicates, every item, exact money 
   expect(lines).toHaveLength(2501); expect(new Set(lines.map(line => line.id)).size).toBe(2501);
   expect(lines.filter(line => line.title === "Poste 0")).toHaveLength(2);
   expect(lines.some(line => line.title === "Poste 2499")).toBe(true);
-  expect([state.version.total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents]).toEqual([250100, 50020, 300120]);
+  expect([state.version.total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents]).toEqual([255102, 51020, 306122]);
   const saved = await apiRequest<Envelope<{ template: { id: string } }>>(browser, "POST", "/api/estimates/templates", {
     source_version_id: state.version.id, name: `${army.runPrefix}-modele-complet`,
   });
@@ -60,7 +61,7 @@ armyTest("PG1000 a 2501-row DPGF keeps late duplicates, every item, exact money 
   ownEstimate(army, { projectId: instantiated.body.data.projectId, versionId: instantiated.body.data.versionId });
   const copy = await readEstimate(browser, instantiated.body.data.versionId);
   expect(copy.items.filter(item => item.item_type === "line")).toHaveLength(2501);
-  expect([copy.version.total_ht_cents, copy.version.total_tax_cents, copy.version.total_ttc_cents]).toEqual([250100, 50020, 300120]);
+  expect([copy.version.total_ht_cents, copy.version.total_tax_cents, copy.version.total_ttc_cents]).toEqual([255102, 51020, 306122]);
   await recordEvidence(army, "pg1000-complete", { importId: imported.body.data.id, templateId, expected: 2501,
     actualIds: lines.map(line => line.id), templateItems: template.body.data.template.items.length,
     totals: [copy.version.total_ht_cents, copy.version.total_tax_cents, copy.version.total_ttc_cents] });

@@ -488,17 +488,17 @@ armyTest("LEP02 Shift range and bulk actions preserve exact row and resource ide
     const afterDeletion = await readEstimate(browser, ids.versionId);
     expect(afterDeletion.items.filter((item) => item.item_type === "line").map((item) => item.id).sort()).toEqual(retainedIds);
     // The two unselected fixture lines each retain 1 × 10 EUR, no labor role,
-    // and 20% VAT. A stale pre-deletion footer must fail even if the badge says saved.
+    // and 20% VAT. The document sale coefficient is 1.30. A stale pre-deletion footer must fail even if the badge says saved.
     for (const line of lines.slice(2)) expect(afterDeletion.items.find((item) => item.id === line.id)).toMatchObject({
       parent_id: line.parent_id, quantity: 1, unit_price_ht_cents: 1000, h_mo: 1, h_mo_majoration: 1,
-      category_id: null, labor_role_id: null, line_total_ht_cents: 1000, line_tax_cents: 200, line_total_ttc_cents: 1200,
+      category_id: null, labor_role_id: null, line_total_ht_cents: 1300, line_tax_cents: 260, line_total_ttc_cents: 1560,
     });
     expect([afterDeletion.version.total_ht_cents, afterDeletion.version.total_tax_cents, afterDeletion.version.total_ttc_cents])
-      .toEqual([2000, 400, 2400]);
+      .toEqual([2600, 520, 3120]);
     await recordEvidence(army, "lep02-selection-bulk-reloaded", {
       ...ids, selectedLineIds, retainedIds, categoryId, roleId, sourceSectionId: source.id, targetSectionId: targetId,
       methods: ["ControlOrMeta click", "Shift range", "ControlOrMeta+A", "Escape", "Delete then explicit confirmation"],
-      expectedAfterDeletionTotals: [2000, 400, 2400],
+      expectedAfterDeletionTotals: [2600, 520, 3120],
       changed, reloaded, afterDeletion,
     });
   });

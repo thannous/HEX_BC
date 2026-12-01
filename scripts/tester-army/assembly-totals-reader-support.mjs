@@ -26,8 +26,8 @@ const business = (row) => Object.fromEntries(["id", "parent_id", "position", "ti
 export function validateAssemblyTotalsBusiness(find, fixture) {
   const targets = [];
   for (const [index, caseId] of ["AT01", "AT02"].entries()) {
-    const expected = index ? { discount: 200, old: [1800, 360, 2160], added: [1173, 235, 1408], footer: [3050, 610, 3660], ui: /30[,.]50\s*€/ }
-      : { discount: 0, old: [2000, 400, 2400], added: [1250, 250, 1500], footer: [3250, 650, 3900], ui: /32[,.]50\s*€/ };
+    const expected = index ? { discount: 200, old: [1800, 360, 2160], existingAfter: [1878, 376, 2254], added: [1197, 239, 1436], footer: [3075, 615, 3690], ui: /30[,.]75\s*€/, oldRow: /18[,.]78\s*€/ }
+      : { discount: 0, old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], added: [1275, 255, 1530], footer: [3275, 655, 3930], ui: /32[,.]75\s*€/, oldRow: /20[,.]00\s*€/ };
     const source = find(`${caseId}-applied-reload`).actual.state;
     validateNumericApplied(source, fixture.scenarios[index], numericContracts.NI01, fixture.owner);
     const baseline = find(`${caseId}-baseline`), immediate = find(`${caseId}-immediate`), reload = find(`${caseId}-reload`), ui = find(`${caseId}-ui`);
@@ -62,24 +62,24 @@ export function validateAssemblyTotalsBusiness(find, fixture) {
       same(actual.requests, ["POST"], "AT insertion replay observed.");
       const previous = lines.find((row) => row.id === old[0].id), added = lines.find((row) => row.id !== old[0].id);
       if (witness === immediate) same(immediate.actual.reply.data.items.filter((row) => row.item_type === "line").map((row) => row.id), [added.id], "AT reply inserted IDs differ.");
-      same(business(previous), business(old[0]), "Old business fields changed during financial finalization."); same(lineTotals(previous), expected.old, "Existing line allocation differs."); same(lineTotals(added), expected.added, "Added line allocation differs.");
+      same(business(previous), business(old[0]), "Old business fields changed during financial finalization."); same(lineTotals(previous), expected.existingAfter, "Existing line allocation differs."); same(lineTotals(added), expected.added, "Added line allocation differs.");
       requireValue(added.source_provider === "assembly_library" && added.quantity === 1 && added.unit_price_ht_cents === 1250 && added.h_mo === 0, "Inserted raw business fields differ.");
       same(added.source_metadata, { kind: "assembly_library", library_origin: { assembly_id: source.objects.assemblies[0].id, assembly_item_id: library.id, source_metadata: library.source_metadata } }, "AT library identity/provenance differs.");
       for (const line of lines) { const row = actual.ordinary.items.find((item) => item.id === line.id); same(business(row), business(line), "AT API/RLS business differs."); same(lineTotals(row), lineTotals(line), "AT API/RLS financial differs."); }
       same(lines.reduce((sum, row) => sum.map((value, index) => value + lineTotals(row)[index]), [0, 0, 0]), expected.footer, "AT allocations do not reconcile to footer.");
     }
-    requireValue(expected.ui.test(ui.actual.footerText) && (index ? /18[,.]00\s*€/ : /20[,.]00\s*€/).test(ui.actual.oldRowText), "Actual AT UI footer/old row differs.");
+    requireValue(expected.ui.test(ui.actual.footerText) && expected.oldRow.test(ui.actual.oldRowText), "Actual AT UI footer/old row differs.");
     requireValue(/^(À jour|Sauvegardé)$/.test(ui.actual.statusText), "AT canonical header is visibly synchronized before reload.");
     if (index) {
       const discount = find(`${caseId}-discount-synchronized`);
       requireValue(discount.caseId === caseId && discount.target.versionId === baseline.target.versionId &&
-        discount.actual.equivalentInput === "3.25" && discount.actual.expectedBp === 1000, "AT saved percentage discount equivalent must be synchronized in actual settings.");
+        discount.actual.fixedAmountInput === "2" && discount.actual.expectedAmountCents === 200, "AT saved fixed discount must be synchronized in actual settings.");
     }
     same(ui.actual.requests, ["POST"], "AT UI caused a replay."); same(reload.actual.api.items, immediate.actual.api.items, "AT identities/data changed on reload.");
     const reloadedUi = find(`${caseId}-ui-reload`);
     requireValue(reloadedUi.caseId === caseId && reloadedUi.target.versionId === baseline.target.versionId &&
-      expected.ui.test(reloadedUi.actual.footerText) && (index ? /18[,.]00\s*€/ : /20[,.]00\s*€/).test(reloadedUi.actual.oldRowText) &&
-      reloadedUi.actual.reloadedDiscount === (index ? "3.25" : null), "AT actual UI footer/row/discount must survive reload.");
+      expected.ui.test(reloadedUi.actual.footerText) && expected.oldRow.test(reloadedUi.actual.oldRowText) &&
+      reloadedUi.actual.reloadedDiscount === (index ? "2" : null), "AT actual UI footer/row/discount must survive reload.");
     same(reloadedUi.actual.requests, ["POST"], "AT reloaded UI replayed insertion.");
     same(reload.actual.ordinary.items, immediate.actual.ordinary.items, "AT ordinary rows changed on reload.");
     const synchronized = find(`${caseId}-synchronized`);

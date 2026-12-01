@@ -325,9 +325,10 @@ armyTest("RL05 a new estimate created from a linked DPGF of 1 001 priced rows ho
     const observed = { response: responseOf(created), sql: createdId ? await versionTruth(createdId) : null };
     await recordEvidence(army, "rl05-linked-dpgf-creation", { projectId, importId, createdId: createdId ?? null, elapsedMs: { seed: seedMs, create: ms },
       observed });
-    // Rows 1 to 1 001: 2 507 505 cents HT.
+    // Rows 1 to 1 001 use automatic K FO 1.02 and individually rounded prices.
+    const totals = [2557705, 511541, 3069246];
     expect(observed).toEqual({
       response: [201, true, null],
-      sql: { engine: 3, stored: range(1, 1001), lines: 1001, lineSums: range(1, 1001) },
+      sql: { engine: 3, stored: totals, lines: 1001, lineSums: totals },
     });
   });

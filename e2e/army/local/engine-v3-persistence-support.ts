@@ -126,7 +126,7 @@ FROM public.tenant_calc_policies p WHERE p.tenant_id = '${owner.tenantId}' AND c
  * Sets the typed tenant policy as service_role, the only writer of lot 2 (P-13), through
  * public.set_tenant_calc_policy with named arguments (contract in the 2.5 E2E doc).
  */
-export async function setTenantCalcPolicy(owner: V3Owner, input: { engine: 2 | 3; fo: string; mo: string; reason: string }) {
+export async function setTenantCalcPolicy(owner: V3Owner, input: { engine: 3; fo: string; mo: string; reason: string }) {
   assertOwner(owner);
   if (!/^\d\.\d{2}$/.test(input.fo) || !/^\d\.\d{2}$/.test(input.mo) || !/^ARMY-[A-Za-z0-9 :.,'()-]{5,200}$/.test(input.reason)) {
     throw new Error("Invalid tenant calc policy fixture input.");

@@ -785,7 +785,7 @@ export async function previewUnifiedImportFlowLines(
         .slice(0, PREVIEW_LINE_LIMIT),
     },
     perUnitDurationsAsLineHours: findPerUnitDurationsMappedToLineHours(parsed.data.mapping),
-    engine: saleCoefficients ? 3 : 2,
+    engine: 3,
     saleCoefficients,
   };
 }
