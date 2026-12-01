@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { Button } from "@/components/ui/button";
 import {
   CCTP_LINE_TREATMENTS, CCTP_PRESELECTION_THRESHOLD, cctpArbitrationHref, cctpRequirementHref, cctpTreatmentLabels, type CctpSuggestion,
 } from "@/lib/assistant/cctp-suggestion";
@@ -84,10 +85,10 @@ export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
     <AssistantCard label={`Exigence à arbitrer ${count}`} titleRef={title}
       title={<>Exigence à arbitrer <span className="tabular-nums">{count}</span></>}
       meta={item.citation ? (
-        <button type="button" onClick={() => openReview(page, item.id)}
-          className="cursor-pointer text-start text-(--workbook-composer-send) underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <Button type="button" variant="link" size="xs" onClick={() => openReview(page, item.id)}
+          className="h-auto cursor-pointer justify-start whitespace-normal rounded-none p-0 text-start font-[inherit] text-[length:inherit] text-(color:--workbook-composer-send) underline underline-offset-2 active:not-aria-[haspopup]:scale-100">
           {item.citation.fileName ?? "Copie du CCTP"}, p. {item.citation.page}
-        </button>
+        </Button>
       ) : "Aucune citation consultable"}
       footer={<>
         {canDecide ? <>
