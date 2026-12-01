@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFinancialReviewPosts, buildTakeoffItemPricing, engineTwoUnitPrice } from "@/lib/takeoff/financial-review";
+import { buildFinancialReviewPosts, buildTakeoffItemPricing, unitPriceFromLegacyBreakdown } from "@/lib/takeoff/financial-review";
 
 describe("TI-681 financial review across priced lots", () => {
   it("uses the post's own lot and includes priced manual lines without a DPGF", () => {
@@ -84,11 +84,11 @@ describe("TI-701 takeoff line pricing", () => {
   // Review of TI-701: engine 2 reads every line « Chiffrée » (the column defaults to it) and gives 0 as the unit price
   // of a line without quantity, which read as a free line: neither large nor unpriced.
   it("gives an engine 2 line without quantity no unit price", () => {
-    expect(engineTwoUnitPrice(3, 1250)).toBe(1250);
-    expect(engineTwoUnitPrice(0, 0)).toBeNull();
-    expect(engineTwoUnitPrice(null, 0)).toBeNull();
+    expect(unitPriceFromLegacyBreakdown(3, 1250)).toBe(1250);
+    expect(unitPriceFromLegacyBreakdown(0, 0)).toBeNull();
+    expect(unitPriceFromLegacyBreakdown(null, 0)).toBeNull();
     const legacy = [{ id: "legacy0", parent_id: null, item_type: "line", title: "Ligne v2 sans quantité", quantity: 0, pricing_status: "priced" }] as const;
-    expect(buildTakeoffItemPricing(legacy, new Map([["legacy0", engineTwoUnitPrice(0, 0)]]),
+    expect(buildTakeoffItemPricing(legacy, new Map([["legacy0", unitPriceFromLegacyBreakdown(0, 0)]]),
       [{ line_id: "legacy0", item_ids: ["a"], delta_absolute: null }])[0]).toMatchObject({ pricing_status: "priced", unit_price_cents: null });
   });
 });

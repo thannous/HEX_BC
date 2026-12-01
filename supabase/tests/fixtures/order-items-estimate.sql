@@ -50,7 +50,7 @@ begin
     line_total_ttc_cents, source_provider, source_metadata
   )
   select item.id, p_id, item.parent_id, item.item_type, item.position, item.title, item.description,
-    item.quantity, item.unit_price_ht_cents, item.tax_rate_bp, item.k_fo, item.h_mo, item.h_mo_majoration,
+    item.quantity, item.unit_price_ht_cents, item.tax_rate_bp, item.k_fo, item.h_mo, coalesce(item.h_mo_majoration, 1),
     item.k_mo, item.pu_ht_cents, item.line_total_ht_cents, item.line_tax_cents, item.line_total_ttc_cents,
     item.source_provider, coalesce(item.source_metadata, '{}'::jsonb)
   from jsonb_array_elements(p_items) with ordinality as entry(value, position)

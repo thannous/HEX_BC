@@ -154,6 +154,14 @@ begin
       where version.id = p_version_id and version.tenant_id = p_tenant_id
         and version.calc_engine_version in (1, 3)
     ))$new$),
+    ('public.read_takeoff_risk_alerts(uuid,uuid,uuid)'::regprocedure, 1,
+      'and alert.version_id = p_version_id',
+      $new$and alert.version_id = p_version_id
+    and (select exists (
+      select 1 from public.estimate_versions version
+      where version.id = p_version_id and version.tenant_id = p_tenant_id
+        and version.calc_engine_version in (1, 3)
+    ))$new$),
     ('public.claim_portal_estimate_decision(uuid,text,inet,text,text,jsonb)'::regprocedure, 1,
       'where v.id=token.version_id and v.tenant_id=token.tenant_id for update of v,t;',
       'where v.id=token.version_id and v.tenant_id=token.tenant_id and v.calc_engine_version in (1,3) for update of v,t;'),
@@ -181,6 +189,7 @@ alter table public.tenant_calc_policies
   add constraint tenant_calc_policy_current_engine check (new_estimate_calc_engine = 3) not valid;
 
 alter table public.estimate_versions
+  alter column calc_engine_version set default 1,
   add constraint estimate_version_supported_engine check (calc_engine_version in (1, 3)) not valid;
 
 create policy estimate_version_supported_engine

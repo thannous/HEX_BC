@@ -5,7 +5,7 @@ import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-
 import { computeTakeoffDpgfRows } from "@/lib/takeoff/dpgf-compare";
 import { readAllEstimateItems, assertEstimateVersionUnchanged } from "@/lib/estimates/read-all-items-server";
 import { calculateEstimateBreakdownForItems, calculateEstimateV3SnapshotForItems } from "@/lib/estimates/version-totals";
-import { buildFinancialReviewPosts, buildTakeoffItemPricing, engineTwoUnitPrice } from "@/lib/takeoff/financial-review";
+import { buildFinancialReviewPosts, buildTakeoffItemPricing, unitPriceFromLegacyBreakdown } from "@/lib/takeoff/financial-review";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { haveComparableQuantities } from "@/lib/takeoff/quantity-compatibility";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
@@ -69,7 +69,7 @@ export async function getTakeoffReviewContext(jobId: string) {
     const quantities = new Map(items.map(item => [item.id, item.quantity]));
     for (const [id, line] of result.lineById) {
       amounts.set(id, line.saleNetHtCents);
-      unitPrices.set(id, engineTwoUnitPrice(quantities.get(id) ?? null, line.puNetHtCents));
+      unitPrices.set(id, unitPriceFromLegacyBreakdown(quantities.get(id) ?? null, line.puNetHtCents));
     }
   }
   const matches = rows.map(row => ({ line_id: row.line_id,

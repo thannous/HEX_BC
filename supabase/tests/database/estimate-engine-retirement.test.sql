@@ -38,9 +38,10 @@ begin
   set local session_replication_role = replica;
   insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, total_ht_cents, total_ttc_cents) values
     ('912e0000-0000-4000-8000-000000000021', current_setting('test.retirement_tenant_id')::uuid,
-      '912e0000-0000-4000-8000-000000000011', 1, 2, 12345, 12345),
+      '912e0000-0000-4000-8000-000000000011', 1, 2, 12345, 12345);
+  insert into public.estimate_versions (id, tenant_id, project_id, version_number, total_ht_cents, total_ttc_cents) values
     ('912e0000-0000-4000-8000-000000000022', current_setting('test.retirement_tenant_id')::uuid,
-      '912e0000-0000-4000-8000-000000000011', 2, 1, 15000, 15000);
+      '912e0000-0000-4000-8000-000000000011', 2, 15000, 15000);
   insert into public.estimate_items (id, tenant_id, version_id, item_type, title, position, fo_provision) values
     ('912e0000-0000-4000-8000-000000000031', current_setting('test.retirement_tenant_id')::uuid,
       '912e0000-0000-4000-8000-000000000021', 'section', 'Lot conservé', 1, 1);
