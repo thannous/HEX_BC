@@ -183,6 +183,7 @@ armyTest(
     await expect(original.getByRole("heading", "Message reçu", { exact: true })).toBeVisible();
     expect((await read()).lines).toEqual([]);
     await original.getByRole("button", "Découper le texte en lignes", { exact: true }).tap();
+    await original.getByRole("button", "Ajouter les lignes", { exact: true }).tap();
     await expect.poll(async () => (await read()).lines.length, { timeout: 30_000 }).toBe(8);
     await original.getByRole("button", "Fermer", { exact: true }).tap();
 
@@ -575,6 +576,7 @@ armyTest(
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     await showOriginal.tap({ timeout: 60_000 });
     await original.getByRole("button", "Découper le texte en lignes", { exact: true }).tap();
+    await original.getByRole("button", "Ajouter les lignes", { exact: true }).tap();
     await expect.poll(readLines, { timeout: 30_000 }).toEqual([
       [1, "50 coudes DN50", 50, "u", "DN 50", "coudes"],
       [2, "10 manchons DN15,", 10, "u", "DN 15", "manchons"],
@@ -646,5 +648,72 @@ armyTest(
     await recordEvidence(army, "material-request-resplit", {
       ...ids, requestId, first, second: second.lines.map((line) => line.id), kept: kept.body.error,
     });
+  },
+);
+
+armyTest(
+  "MR13 a pasted request keeps existing lines until corrected drafts are confirmed",
+  { session: "army", tags: ["critical", "material-requests"], timeout: 240_000 },
+  async ({ app, screen, browser, army }) => {
+    const ids = await createEstimateViaWizard({ app, screen, browser }, {
+      projectName: army.projectName,
+      title: army.runPrefix + " aperçu avant ajout",
+    }, army);
+    ownEstimate(army, ids);
+    const base = "/api/affaires/" + ids.projectId + "/material-requests";
+    const created = await apiRequest<Envelope<Detail>>(browser, "POST", base, {});
+    expect(created.status).toBe(201);
+    const requestId = created.body.data.request.id;
+    const endpoint = base + "/" + requestId;
+    const added = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "POST", endpoint + "/lines", {
+      lines: [{ quantity: 3, unit: "u", product_type: "Manchon", dimension: "DN 20" }],
+    });
+    expect(added.status).toBe(201);
+
+    async function read() {
+      const result = await apiRequest<Envelope<Detail>>(browser, "GET", endpoint);
+      expect(result.status).toBe(200);
+      return result.body.data;
+    }
+    const before = await read();
+    const text = "6 tés inox 304L Ø22/18 + 2 tubes inox 304L Ø42 de 6 m\nLivrer côté cour";
+    await browser.goto("/dashboard/affaires/" + ids.projectId + "/demandes-materiel/" + requestId, { waitUntil: "domcontentloaded" });
+    await screen.getByRole("button", "Voir l’original", { exact: true }).tap({ timeout: 60_000 });
+    const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
+    const region = original.getByRole("region", "Lignes proposées", { exact: true });
+    const paste = original.getByRole("button", "Coller un message", { exact: true });
+    async function propose() {
+      await paste.tap();
+      await original.getByLabel("Message reçu, tel quel", { exact: true }).fill(text);
+      await expect(region.getByLabel("Quantité", { exact: true })).toHaveValue("6");
+    }
+
+    await propose();
+    await region.getByRole("button", "Fusionner avec la suivante", { exact: true }).tap();
+    await expect(region.getByLabel("Quantité", { exact: true })).toHaveValue("");
+    await region.getByRole("button", "Scinder", { exact: true }).tap();
+    await region.getByLabel("Première partie", { exact: true }).fill("6 tés inox 304L Ø22/18");
+    await region.getByLabel("Deuxième partie", { exact: true }).fill("2 tubes inox 304L Ø42 de 6 m");
+    await region.getByRole("button", "Relire les deux parties", { exact: true }).tap();
+    await expect(region.getByLabel("Quantité", { exact: true })).toHaveValue("6");
+    await region.getByLabel("Quantité", { exact: true }).fill("8");
+    await region.getByRole("button", "Annuler l’aperçu", { exact: true }).tap();
+    await original.getByRole("button", "Annuler", { exact: true }).tap();
+    expect((await read()).lines).toEqual(before.lines);
+    expect((await read()).request).toEqual(before.request);
+
+    await propose();
+    await region.getByLabel("Quantité", { exact: true }).fill("7");
+    await region.getByRole("button", "Ligne proposée 3", { exact: true }).tap();
+    await region.getByRole("button", "Retirer", { exact: true }).tap();
+    expect((await read()).lines).toEqual(before.lines);
+    await region.getByRole("button", "Enregistrer le message et ajouter les lignes", { exact: true }).tap();
+    await expect.poll(async () => (await read()).lines.length, { timeout: 30_000 }).toBe(3);
+    const result = await read();
+    expect(result.request).toMatchObject({ source_text: text });
+    expect(result.lines[0]).toEqual(before.lines[0]);
+    expect(result.lines.slice(1).map((line) => [line.status, line.product_type, line.quantity, line.unit, line.dimension, line.material]))
+      .toEqual([["draft", "tés", 7, "u", "Ø 22/18", "Inox 304L"], ["draft", "tubes de 6 m", 2, "u", "Ø 42", "Inox 304L"]]);
+    await recordEvidence(army, "material-request-edit-preview", { unchangedId: before.lines[0].id, drafts: result.lines.slice(1) });
   },
 );
