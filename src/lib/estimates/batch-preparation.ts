@@ -314,7 +314,7 @@ export async function prepareEstimateBatch(input: {
     bulkPreloadReferences(initialPendingRefs),
   ]);
   const initialLines = input.dryRun ? sortedBatchLines(items.values()) : undefined;
-  const structuralPreviewLines = input.dryRun ? new Set<string>() : undefined;
+  const deletedPreviewLines = input.dryRun ? new Set<string>() : undefined;
 
   if (aidPolicyRes.error) throw unavailable();
   if (preferences.error) throw unavailable();
@@ -742,7 +742,7 @@ export async function prepareEstimateBatch(input: {
           if (childIds) {
             for (const childId of childIds) pending.push(childId);
           }
-          if (item.item_type === "line") structuralPreviewLines?.add(id);
+          if (item.item_type === "line") deletedPreviewLines?.add(id);
           removeItemFromIndexes(item);
           items.delete(id);
         }
@@ -761,9 +761,7 @@ export async function prepareEstimateBatch(input: {
         const positions = new Map<number, string>();
         operation.data.ordered_ids.forEach((id, itemIndex) => {
           const position = itemIndex + 1;
-          const item = items.get(id)!;
-          if (item.item_type === "line" && item.position !== position) structuralPreviewLines?.add(id);
-          items.set(id, { ...item, position });
+          items.set(id, { ...items.get(id)!, position });
           positions.set(position, id);
         });
         positionMapByParent.set(parentId, positions);
@@ -782,7 +780,7 @@ export async function prepareEstimateBatch(input: {
     readAfterCost: () => (id: string) => number | undefined,
     readBefore: (lines: Item[], referenceDependencies: EstimateCalculationDependencies) => Promise<BatchPreviewSnapshot>,
   ) {
-    if (initialLines && structuralPreviewLines) {
+    if (initialLines && deletedPreviewLines) {
       let before: BatchPreviewSnapshot;
       try {
         before = await readBefore(initialLines, prepared.calculationContext);
@@ -794,8 +792,8 @@ export async function prepareEstimateBatch(input: {
             [id, { pu_ht_cents, line_total_ht_cents }])) };
       }
       prepared.preview = projectEstimateBatchPreview({
-        lineIds: new Set([...changedLineIds, ...structuralPreviewLines]),
-        items, itemUpdates: prepared.itemUpdates, createdIds,
+        lineIds: new Set([...changedLineIds, ...deletedPreviewLines]),
+        itemUpdates: prepared.itemUpdates, createdIds,
         before,
         afterCost: readAfterCost(), totalHtAfter: prepared.versionPatch.total_ht_cents,
       });

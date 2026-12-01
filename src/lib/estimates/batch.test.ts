@@ -394,6 +394,36 @@ describe("executeEstimateBatch", () => {
     expect(valid).toEqual(previewed);
   });
 
+  it("excludes lines only reordered even when they tie for a v3 discount cent", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      discount_amount_cents: 1, total_ht_cents: 5, total_tax_cents: 0, total_ttc_cents: 5,
+    });
+    const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", tax_rate_bp: 0,
+      pricing_status: "priced", fo_provision: 1, k_fo_manual: true, unit_price_ht_cents: 3, pu_ht_cents: 3 };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, line_total_ht_cents: 2 },
+      { ...line(CHILD_ID, 2), ...priced, line_total_ht_cents: 3 }];
+    const operations: BatchOperationInput[] = [
+      { op: "reorder", data: { parent_id: SECTION_ID, ordered_ids: [CHILD_ID, ITEM_ID] } },
+    ];
+    const response = await postDryRun(operations);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: {
+      results: [{ index: 0, op: "reorder", status: "ok", data: { dry_run: true } }],
+      preview: { before_basis: "computed", lines: [], total_ht_cents: { before: 5, after: 5 } },
+    } });
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+    expect(db.commit.mock.calls[0][0]).toMatchObject({
+      p_operations: operations,
+      p_item_updates: [
+        { id: CHILD_ID, line_total_ht_cents: 3 },
+        { id: ITEM_ID, line_total_ht_cents: 2 },
+      ],
+    });
+  });
+
   it("returns each component deleted with its section, including a line created in the same batch", async () => {
     db.rows.estimate_items.push(line(CHILD_ID, 2));
     Object.assign(db.version, { total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 });

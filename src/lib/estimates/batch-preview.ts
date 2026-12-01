@@ -23,7 +23,6 @@ function lineAmounts(line: StoredLineAmounts, costCents: number | undefined) {
 export function projectEstimateBatchPreview(input: {
   lineIds: ReadonlySet<string>;
   before: BatchPreviewSnapshot;
-  items: ReadonlyMap<string, StoredLineAmounts>;
   itemUpdates: ReadonlyArray<StoredLineAmounts & { id: string }>;
   createdIds: ReadonlyArray<{ id: string; index: number }>;
   afterCost: (id: string) => number | undefined;
@@ -34,7 +33,7 @@ export function projectEstimateBatchPreview(input: {
   const lines: EstimateBatchPreview["lines"] = [];
   for (const id of input.lineIds) {
     const createIndex = creations.get(id);
-    const after = projections.get(id) ?? input.items.get(id);
+    const after = projections.get(id);
     const finalAmounts = after ? lineAmounts(after, input.afterCost(id)) : null;
     if (createIndex !== undefined) {
       lines.push({ create_index: createIndex, before: null, after: finalAmounts });
