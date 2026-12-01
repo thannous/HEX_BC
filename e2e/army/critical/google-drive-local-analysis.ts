@@ -40,7 +40,7 @@ export async function localDriveIntakeWorker(runPrefix: string) {
 
   async function simulateGoogle<Result>(
     files: ReadonlyMap<string, DriveFile>,
-    bytesForFile: (file: DriveFile) => Uint8Array<ArrayBuffer>,
+    bytesForFile: (file: DriveFile) => Uint8Array,
     action: (worker: Worker, refreshToken: string) => Promise<Result>,
   ) {
     const environment = {
@@ -75,7 +75,7 @@ export async function localDriveIntakeWorker(runPrefix: string) {
         if (!file) return new Response(null, { status: 404 });
         if (url.searchParams.get("alt") !== "media") return Response.json(file);
         downloads.push(file.id);
-        return new Response(bytesForFile(file), { headers: { "content-type": file.mimeType } });
+        return new Response(new Uint8Array(bytesForFile(file)), { headers: { "content-type": file.mimeType } });
       }
       throw new Error("Unexpected outbound request in the owned Drive analysis fixture.");
     };

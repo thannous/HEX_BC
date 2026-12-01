@@ -74,7 +74,7 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
       { purpose: "read", generation: await worker.readDriveAuthorizationGeneration(access.context) },
     )).toBe(account.id);
   });
-  async function analyze(pieceCount: number) {
+  async function analyze(pieceCount: number, dossierSize: number) {
     const launch = await server.rpc("start_affaire_intake_ai_batch", {
       p_project_id: ids.projectId, p_tenant_id: scope.tenantId, p_payer_id: userId,
       p_selection: { source: "rules_only" }, p_retry: false,
@@ -90,7 +90,7 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
       .eq("project_id", ids.projectId);
     expect(briefs.error).toBeNull();
     expect(briefs.data).toHaveLength(1);
-    expect(briefs.data![0].received_pieces).toHaveLength(pieceCount === 42 ? 42 : 45);
+    expect(briefs.data![0].received_pieces).toHaveLength(dossierSize);
     return briefs.data![0].id;
   }
   const state = { enabled: true, projectName: "Dossier complet", connections: [account], folder: null };
@@ -116,12 +116,14 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
     const request = JSON.parse(route.request.postData ?? "{}");
     if (request.action === "list") {
       const id = request.location.folderId as string;
+      const locationFolder = foldersById.get(id);
+      if (!locationFolder) throw new Error("Unknown fictional Drive folder.");
       const files = id === root.id ? [mainFolder, otherFolder]
         : id === mainFolder.id && !request.pageToken ? [childFolder, ...parentFirst]
         : id === mainFolder.id ? parentSecond
         : id === otherFolder.id ? otherFiles
         : [childFile, { id: "native", name: "Document Google", mimeType: "application/vnd.google-apps.document", version: "1" }];
-      await route.fulfill({ json: { ok: true, data: { listing: { location: request.location, folder: foldersById.get(id), files, ...(id === mainFolder.id && !request.pageToken ? { nextPageToken: "next" } : {}) } } } });
+      await route.fulfill({ json: { ok: true, data: { listing: { location: request.location, folder: locationFolder, files, ...(id === mainFolder.id && !request.pageToken ? { nextPageToken: "next" } : {}) } } } });
       return;
     }
     if (request.action === "link_files") {
@@ -163,7 +165,7 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
   await screen.getByRole("button", "Lier à l’affaire", { exact: true }).click();
   await expect(screen.getByText("Liens enregistrés avec des fichiers à reprendre", { exact: true })).toBeVisible();
   expect((await store.readDriveLinks(access)).length).toBe(42);
-  const briefId = await analyze(42);
+  const briefId = await analyze(42, 42);
   expect([...fixture.downloads].sort()).toEqual(selectedFiles
     .filter(({ id }) => !retryIds.includes(id)).map(({ id }) => id).sort());
   fixture.downloads.length = 0;
@@ -180,7 +182,7 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
   const persisted = await store.readDriveLinks(access);
   expect(persisted.map(({ source }) => [source.fileId, source.revision]).sort())
     .toEqual(selectedFiles.map(({ id }) => [id, "1"]).sort());
-  expect(await analyze(3)).toBe(briefId);
+  expect(await analyze(3, 45)).toBe(briefId);
   // A plan may also be read to create its takeoff working copy.
   expect([...new Set(fixture.downloads)].sort()).toEqual([...retryIds].sort());
   await browser.reload();
@@ -209,7 +211,8 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
   await fixture.simulateGoogle(filesById, bytesForFile, async (worker) => {
     await worker.disconnectDriveConnection(access.context, account.id, grant.data!.grant_version);
     const plan = classified.data!.find((document) => document.drive_file_id === "file_44")!;
-    await expect(worker.readLinkedDriveDocument(plan)).rejects.toMatchObject({ code: "DRIVE_CONNECTION_REMOVED" });
+    const read = await worker.readLinkedDriveDocument(plan).then(() => null, (error: unknown) => error);
+    expect(read).toMatchObject({ code: "DRIVE_CONNECTION_REMOVED" });
   });
   expect(fixture.revoked()).toBe(true);
   await recordEvidence(army, "DRV03-folder-selection", {
