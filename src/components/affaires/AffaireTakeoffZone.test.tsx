@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -141,3 +141,126 @@ describe("AffaireTakeoffZone", () => {
     expect(screen.queryByRole("button", { name: /Prendre en charge|Options du métré/ })).not.toBeInTheDocument();
   });
 });
+
+// The zone is read again when the affaire's takeoff marker moved, never on a timer of its own: one check per browser
+// every 8 s while a plan is read, none while nothing runs, none in a hidden tab (takeoff-activity-feed.ts).
+describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
+  const marker = { value: "m1", pace: "reading" as "reading" | "waiting" | null };
+  const checks: number[] = [];
+  const running = () => ({ ...blocked({ state: "admitted", reason: null, action: "none", canStart: false, admittedAt: "2026-11-21T08:01:00.000Z",
+    units: { expected: 2, succeeded: 0, failed: 0, canceled: 0 } }), activityMarker: marker.value });
+  const ended = () => ({ ...blocked({ state: "closed", reason: null, action: "none", canStart: false, admittedAt: "2026-11-21T08:01:00.000Z",
+    closedAt: "2026-11-21T08:20:00.000Z", outcome: "success", units: { expected: 2, succeeded: 2, failed: 0, canceled: 0 } }),
+  activityMarker: marker.value });
+  let visibility: ReturnType<typeof vi.spyOn> | null = null;
+  const setVisibility = (state: DocumentVisibilityState) => {
+    visibility?.mockRestore();
+    visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T08:10:00.000Z"));
+    Object.assign(marker, { value: "m1", pace: "reading" });
+    checks.length = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      expect(url).toBe(`/api/takeoff/activity-center/marker?project_id=${projectId}`);
+      checks.push(Date.now());
+      return new Response(JSON.stringify({ ok: true, data: { marker: marker.value, pace: marker.pace, viewer: OPERATOR } }));
+    }));
+  });
+  afterEach(() => {
+    visibility?.mockRestore();
+    visibility = null;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("reads nothing more while nothing runs", async () => {
+    marker.pace = null;
+    showAs(OPERATOR, ended(), new Map());
+    await advance(30 * 60_000);
+    expect(checks).toHaveLength(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("checks the marker every 8 s while a plan is read, and shows its end within 10 s", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(60_000);
+    expect(checks).toHaveLength(8);
+    expect(read).not.toHaveBeenCalled();
+    const before = screen.getByText("Métré de l’affaire").parentElement!.textContent;
+
+    marker.value = "m2";
+    marker.pace = null;
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    await advance(10_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith({ projectId });
+    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).not.toBe(before);
+    await advance(30 * 60_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(checks).toHaveLength(9);
+  });
+
+  it("reads nothing in a hidden tab, then checks once and reads the zone once when it is shown", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    setVisibility("hidden");
+    const checked = checks.length;
+    marker.value = "m2";
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    await advance(10 * 60_000);
+    expect(checks).toHaveLength(checked);
+    expect(read).not.toHaveBeenCalled();
+    setVisibility("visible");
+    await advance(1_000);
+    expect(checks).toHaveLength(checked + 1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reads the zone twice at once, nor in a tab hidden while it read", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    // A slow read: the marker moves again while it is read.
+    const settle: Array<() => void> = [];
+    let inFlight = 0, maxInFlight = 0;
+    read.mockImplementation(() => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      const answer = running();
+      return new Promise((resolve) => settle.push(() => { inFlight--; resolve({ ok: true, data: answer }); }));
+    });
+    marker.value = "m2";
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    marker.value = "m3";
+    await advance(16_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    // Hidden before its read answers (with the marker m2): nothing more is read while hidden.
+    setVisibility("hidden");
+    await act(async () => { settle.shift()!(); await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(read).toHaveBeenCalledTimes(1);
+    // Shown again: one check, which finds m3, and one read.
+    setVisibility("visible");
+    await advance(1_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(maxInFlight).toBe(1);
+  });
+
+  it("reads the zone again on a return to the tab after 5 minutes, whatever the marker", async () => {
+    marker.pace = null;
+    showAs(OPERATOR, ended(), new Map());
+    await advance(4 * 60_000);
+    window.dispatchEvent(new Event("focus"));
+    await advance(1_000);
+    expect(read).not.toHaveBeenCalled();
+    await advance(60_000);
+    window.dispatchEvent(new Event("focus"));
+    await advance(1_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
