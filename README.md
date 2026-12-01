@@ -71,8 +71,9 @@ compilateur par défaut (Turbopack) compile l'éditeur de devis et ses routes AP
 | Besoin | Commande |
 |---|---|
 | Types / lint | `npm run typecheck` / `npm run lint` |
-| Boucle rapide pendant une itération | `npm run verify:fast` |
-| Qualité avant livraison de code | `npm run verify:pr` |
+| Test ciblé pendant une itération | `npm test -- <fichier>` |
+| Contrôle complet de la PR | `quality-gate` sur GitHub |
+| Contrôle complet en local si nécessaire | `npm run verify:pr` |
 | Parcours affecté sur pile locale jetable | `npm run e2e:army:local -- --grep '<pattern>'` |
 | Migrations et RLS locales | `npm run db:ci:local` |
 | Préparer une publication (ne déploie rien) | `npm run check:release` |

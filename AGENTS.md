@@ -40,6 +40,16 @@ platform APIs), follow Modern Web Guidance. Keep `src/styles/tokens.css` as
 the color token source (`shadcn-bridge.css` is alias-only) and keep
 `src/styles/estimate-frozen.css` outside `@layer`.
 
+## Iteration and verification
+
+Run focused local checks during implementation. Reuse the development
+server for UI edits or an owned TesterArmy dev loop for repeated journeys.
+Use Storage Guard's `clone_deps.sh` first for new worktrees.
+
+When the change is ready, use `mergeone-verification` to choose the affected
+checks. GitHub `quality-gate` runs the full PR checks. Run `npm run verify:pr`
+locally when diagnosing CI or when a full local verdict is needed.
+
 ## Tests
 
 A test must turn red when the behavior it names breaks: before committing a new
@@ -57,6 +67,8 @@ A test that no command or workflow runs is deleted or wired in the same PR.
 
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
+Start required review alongside final local checks and batch review fixes
+before pushing. Use `mergeone-delivery` when the change is ready for PR delivery.
 
 When a run fails on an unchanged commit, rerun only its failed jobs
 (`gh run rerun <run-id> --failed`); their dependents, such as the final
