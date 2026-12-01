@@ -27,16 +27,17 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   of an A0 sheet stays within, and is then reported as inconsistent.
 // - Consistent within max(2 %, half the rounding unit of the cote) (starting
 //   value, Max may change it). Rounding unit: 10^-decimals of the printed unit.
-// - Scale bar (TI-750, rule 3): two or more numbers (zero included) beside one
-//   line as a cote's text is, each centred within half a text height on a tick
-//   crossing that line (anywhere along it), are its graduations, never cotes
-//   of the whole line. Each graduation is a cote of its interval from the
-//   bar's smallest graduation (« 0 m – 4 m »), consistent within 2 % (the
-//   graduations are exact: no rounding unit); a graduation without unit takes
-//   the bar's one printed unit (« 0 1 2 5 m »). A bar whose intervals
-//   contradict each other or the cartouche has an inconsistent cote; a bar
-//   whose every interval lies beyond the plausible ratio is not read. A single
-//   number on a tick stays an ordinary cote candidate.
+// - Scale bar (TI-750, rule 3): two or more numbers beside one line as a
+//   cote's text is, each centred within half a text height on a tick crossing
+//   that line (anywhere along it), one of them « 0 » (a cote never prints 0),
+//   are its graduations, never cotes of the whole line. Each graduation is a
+//   cote of its interval from the zero (« 0 m – 4 m »), consistent within 2 %
+//   (the graduations are exact: no rounding unit); a graduation without unit
+//   takes the bar's one printed unit (« 0 1 2 5 m »). A bar whose intervals
+//   contradict each other or the cartouche has an inconsistent cote. A bar
+//   whose every interval lies beyond the plausible ratio is not read, and its
+//   numbers stay cote candidates, as do a single number on a tick and numbers
+//   on ticks without a zero: a bar never hides a cote.
 // - Status: « calibrated » with a page calibration (conventions.calibration
 //   lifts the block); otherwise « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -211,7 +212,8 @@ type Graduation = { text: VectorText; number: PrintedNumber; t: number };
  * The graduations of the page's scale bars, by bar line: a number (zero
  * included) placed beside a line as a cote's text is, whose centre faces,
  * within half a text height, a stroke crossing that line (a tick, as a cote's,
- * anywhere along the line). A line with one graduation only is no bar.
+ * anywhere along the line). A line is a bar with two graduations or more, one
+ * of them 0: two cotes printed on ticks of one line are no bar.
  */
 function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segment, Graduation[]> {
   const bars = new Map<Segment, Graduation[]>();
@@ -236,15 +238,15 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
     }
     if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t }]);
   }
-  return new Map([...bars].filter(([, graduations]) => graduations.length >= 2));
+  return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
 }
 
 /**
  * A scale bar as cotes: each graduation against its interval from the bar's
- * smallest graduation (its zero), within COTE_RELATIVE_TOLERANCE (a bar's
+ * zero (its smallest graduation), within COTE_RELATIVE_TOLERANCE (a bar's
  * graduations are exact: no rounding unit). A graduation without unit takes
  * the one unit the bar prints (« 0 1 2 5 m »). A bar whose every interval is
- * implausible as a cote is not read.
+ * implausible as a cote is not read: no cote.
  */
 function barCotes(line: Segment, graduations: readonly Graduation[], denominator: number): Cote[] {
   const units = [...new Set(graduations.flatMap((graduation) => (graduation.number.unit ? [graduation.number.unit] : [])))];
@@ -268,8 +270,10 @@ function barCotes(line: Segment, graduations: readonly Graduation[], denominator
 export function findCotes(texts: readonly VectorText[], index: SegmentIndex, denominator: number): Cote[] {
   const cotes: Cote[] = [];
   const segments = index.segments;
-  const bars = scaleBars(texts, index);
-  const graduated = new Set([...bars.values()].flatMap((graduations) => graduations.map((graduation) => graduation.text)));
+  // A bar that is not read gives its numbers back to the cotes.
+  const bars = [...scaleBars(texts, index)].map(([line, graduations]) => ({ graduations, cotes: barCotes(line, graduations, denominator) }))
+    .filter((bar) => bar.cotes.length > 0);
+  const graduated = new Set(bars.flatMap((bar) => bar.graduations.map((graduation) => graduation.text)));
   for (const text of texts) {
     if (graduated.has(text)) continue;
     const parsed = parseCote(text.str);
@@ -299,7 +303,7 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
     cotes.push({ text: text.str.trim(), value_m: parsed.value_m, measured_m: Math.round(measured * 1e4) / 1e4,
       deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4, consistent: deviation <= tolerance + 1e-9 });
   }
-  for (const [line, graduations] of bars) cotes.push(...barCotes(line, graduations, denominator));
+  for (const bar of bars) cotes.push(...bar.cotes);
   return cotes;
 }
 

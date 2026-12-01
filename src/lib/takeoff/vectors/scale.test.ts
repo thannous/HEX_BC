@@ -589,6 +589,28 @@ describe("graduated scale bar (TI-750)", () => {
     expect(read(page).cotes.map((cote) => cote.text)).toEqual(["2,00", "3,00"]);
   });
 
+  it("reads cotes printed on the ticks of one line, without a « 0 », as cotes, never as a bar", () => {
+    // A 6 m line ticked every 2 m (1/100), « 2,00 » and « 4,00 » centred on the 2 m and 4 m ticks: as a bar from
+    // « 2,00 », 2 m between them would verify the page; as cotes, each against the whole line, both are inconsistent.
+    const page = barPage([["2,00", 2], ["4,00", 4]]);
+    const x = (metres: number) => 400 + sheetPoints(metres, 100);
+    page.segments[0] = { x0: x(0), y0: 600, x1: x(6), y1: 600 };
+    page.segments.push(tick({ x: x(0), y: 600 }), tick({ x: x(6), y: 600 }));
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "dimension_mismatch", cotes: [
+      { text: "2,00", measured_m: 6, consistent: false }, { text: "4,00", measured_m: 6, consistent: false },
+    ] });
+  });
+
+  it("gives the numbers of a bar it cannot read back to the cotes, so that an implausible bar hides no inconsistent cote", () => {
+    // An 8 m line ticked at its ends (1/100), « 0 » and « 6,00 » centred on ticks at 3 m and 3.5 m: as a bar, 6 m
+    // drawn 0.5 m is implausible; « 6,00 » is then a cote of the whole line, inconsistent.
+    const page = barPage([["0", 3], ["6,00", 3.5]]);
+    const x = (metres: number) => 400 + sheetPoints(metres, 100);
+    page.segments[0] = { x0: x(0), y0: 600, x1: x(8), y1: 600 };
+    page.segments.push(tick({ x: x(0), y: 600 }), tick({ x: x(8), y: 600 }));
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "dimension_mismatch", cotes: [{ text: "6,00", value_m: 6, measured_m: 8, consistent: false }] });
+  });
+
   it("reads a bar drawn right to left, with a subdivided head and graduations that take the bar's unit (« 5 0 5 10 m »)", () => {
     const page = barPage([["5", -5], ["0", 0], ["5", 5], ["10 m", 10]], { reversed: true });
     expect(read(page)).toMatchObject({ status: "verified", reason: null, denominator: 100, cotes: [

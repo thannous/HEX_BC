@@ -67,10 +67,11 @@ est une constante nommée et versionnée dans le code.
      - La cote est incohérente au-delà de max(2 %, une demi-unité d'arrondi).
    - Une barre d'échelle graduée contrôle aussi l'échelle (règle d'échelle 3, TI-750).
      - Une barre, c'est au moins deux nombres le long d'une même ligne, chacun
-       centré sur un trait qui la barre (à une demi-hauteur de texte près). Ses
-       graduations ne sont jamais lues comme des cotes de la barre entière.
-     - Chaque graduation est une cote de son intervalle depuis la plus petite
-       graduation : « 0 m – 4 m » vaut 4 m, mesurés entre ces deux traits.
+       centré sur un trait qui la barre (à une demi-hauteur de texte près), dont
+       un « 0 » : une cote n'imprime jamais 0. Ses graduations ne sont jamais
+       lues comme des cotes de la barre entière.
+     - Chaque graduation est une cote de son intervalle depuis le zéro :
+       « 0 m – 4 m » vaut 4 m, mesurés entre ces deux traits.
      - L'intervalle est incohérent au-delà de 2 % : les graduations d'une barre
        sont exactes, sans unité d'arrondi.
      - Une graduation sans unité prend l'unité que la barre imprime (« 0 1 2 5 m »).
@@ -78,9 +79,10 @@ est une constante nommée et versionnée dans le code.
        cartouche, a une cote incohérente.
      - Une barre dont tous les intervalles sont invraisemblables (plus de 4 fois,
        ou moins du quart de leur valeur) n'est pas lue, comme une barre sans unité
-       lue en millimètres.
-     - Un nombre seul sur un trait reste une cote ordinaire. Les nombres d'une
-       chaîne de cotes, centrés entre les traits, aussi.
+       lue en millimètres : ses nombres redeviennent des cotes possibles.
+     - Une barre ne cache donc jamais une cote. Un nombre seul sur un trait, des
+       cotes posées sur les traits d'une ligne sans « 0 » et les nombres d'une
+       chaîne de cotes, centrés entre les traits, restent des cotes ordinaires.
    - Statut de la page :
      - **vérifiée** : au moins une cote cohérente (un intervalle de barre en est
        une), aucune incohérente ;
