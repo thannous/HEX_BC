@@ -196,7 +196,7 @@ it("offers no « Réessayer » while the voice runs, and offers it again once th
   expect(screen.getByTestId("assistant-retry")).toBeVisible();
 });
 
-it("sends the selected line of the estimate on screen with a written question, and opens the preview its answer sends", async () => {
+it("sends the selected line of the estimate on screen with a written question, and opens only a well-formed preview of its answer", async () => {
   const user = userEvent.setup();
   const versionId = "33333333-3333-4333-8333-333333333331";
   const lineId = "33333333-3333-4333-8333-333333333332";
@@ -204,11 +204,13 @@ it("sends the selected line of the estimate on screen with a written question, a
   Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
   const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null }, openFirst: false };
   const post = vi.fn<typeof fetch>(async () => new Response([
+    { type: "workflow", id: "33333333-3333-4333-8333-333333333334", workflow: { ...workflow, versionId: "devis-inconnu" } },
     { type: "workflow", id: "33333333-3333-4333-8333-333333333333", workflow },
     { type: "done", message: null, error: null },
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")));
   vi.stubGlobal("fetch", post);
   const showWorkflow = vi.fn(() => true);
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
   render(<SWRConfig value={{ provider: () => swrCache }}>
     <AssistantInteractionContext.Provider value={{ selection: { versionId, lineId, label: "Tube cuivre" }, materialDraftOnPage: false, showWorkflow }}>
       <AssistantPanel scope={{ projectId: "fixture-project", screen: { screen: "estimate_editor", versionId } }} activeThreadId="fixture-thread"
@@ -216,7 +218,6 @@ it("sends the selected line of the estimate on screen with a written question, a
         voiceContext={`/dashboard/estimates/${versionId}/edit`} />
     </AssistantInteractionContext.Provider>
   </SWRConfig>);
-  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre");
   await user.type(screen.getByRole("textbox", { name: "Votre question" }), "Que reste-t-il du CCTP ?");
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
