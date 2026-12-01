@@ -351,5 +351,72 @@ select is((select count(*) from public.takeoff_items i
   where i.id = pg_temp.fixture(63)), 1::bigint, 'a versionless guided action accepts its current rule evaluation');
 reset role;
 
+-- TI-758: simulate a read in each scope and a later write after a change to the revision inputs only.
+update public.takeoff_jobs set status = 'completed' where id = pg_temp.fixture(77);
+insert into public.takeoff_items(id, tenant_id, job_id, designation, quantity, unit)
+values (pg_temp.fixture(78), pg_temp.fixture(10), pg_temp.fixture(77), 'EF cuivre DN 22', 5, 'ml');
+update public.plan_files set file_hash = repeat('d', 64), metadata = '{"revision":"D","logical_document_id":"P-101"}'
+where id = pg_temp.fixture(50);
+update public.plan_files set file_hash = repeat('e', 64), metadata = '{"revision":"E","logical_document_id":"P-101"}'
+where id = pg_temp.fixture(51);
+
+create function pg_temp.revision_stamp(scope text) returns text language sql as $$
+  select case scope when 'job' then public.takeoff_rule_job_stamp(pg_temp.fixture(10), pg_temp.fixture(20), pg_temp.fixture(61))
+    else public.takeoff_rule_version_stamp(pg_temp.fixture(10), pg_temp.fixture(30)) end
+$$;
+create function pg_temp.write_revision_rules(scope text, stamp text) returns bigint language plpgsql as $$
+declare
+  payload jsonb;
+begin
+  select jsonb_build_array(jsonb_build_object('id', id, 'expected_updated_at', updated_at, 'expected_stale_at', rules_stale_at,
+    'results', '[{"rule":"plan_revision","status":"fail","code":"PLAN_REVISION_CONFLICT","version":1,"acceptable":true,"reason":"Le détail est à vérifier."}]'::jsonb))
+  into payload from public.takeoff_items where id = pg_temp.fixture(case scope when 'job' then 63 else 78 end);
+  if scope = 'job' then
+    return (select count(*) from public.write_takeoff_job_rule_results(
+      pg_temp.fixture(10), pg_temp.fixture(20), pg_temp.fixture(61), payload, '[]', stamp));
+  end if;
+  return (select count(*) from public.write_takeoff_rule_results(pg_temp.fixture(10), pg_temp.fixture(30), payload, '[]', stamp));
+end;
+$$;
+create temp table revision_stamps as
+select scope, pg_temp.revision_stamp(scope) as stamp from (values ('job'), ('version')) runs(scope);
+grant select on revision_stamps to service_role;
+
+insert into public.plan_files(id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
+values (pg_temp.fixture(59), pg_temp.fixture(10), pg_temp.fixture(41), 'other.pdf',
+  concat_ws('/', pg_temp.fixture(10), pg_temp.fixture(41), pg_temp.fixture(59), 'other.pdf'), 'application/pdf', 8, 1);
+select is(pg_temp.revision_stamp(scope), stamp, scope || ': changes in another affaire do not affect the stamp')
+from revision_stamps;
+
+update public.takeoff_preparations set revision = revision + 1, draft = draft || jsonb_build_object('plan_revision_decisions',
+  jsonb_build_array(jsonb_build_object('choice', 'right',
+    'left', jsonb_build_object('document_id', pg_temp.fixture(50), 'content_hash', repeat('d', 64)),
+    'right', jsonb_build_object('document_id', pg_temp.fixture(51), 'content_hash', repeat('e', 64)))))
+where project_id = pg_temp.fixture(20);
+set local role service_role;
+select is(pg_temp.write_revision_rules(scope, stamp), 0::bigint, scope || ': a saved choice rejects results computed before it')
+from revision_stamps;
+reset role;
+
+update revision_stamps set stamp = pg_temp.revision_stamp(scope);
+update public.plan_files set metadata = jsonb_build_object('revision', 'F', 'logical_document_id', 'P-101')
+where id = pg_temp.fixture(51);
+set local role service_role;
+select is(pg_temp.write_revision_rules(scope, stamp), 0::bigint, scope || ': a changed library plan rejects results computed before it')
+from revision_stamps;
+select is((select count(*) from public.takeoff_items where id in (pg_temp.fixture(63), pg_temp.fixture(78))
+  and rule_results @> '[{"code":"PLAN_REVISION_CONFLICT"}]'), 0::bigint, 'neither stale write persists the result');
+select is(pg_temp.write_revision_rules(scope, pg_temp.revision_stamp(scope)), 1::bigint,
+  scope || ': a read after the revision changes can publish its result') from revision_stamps;
+select is((select count(*) from public.takeoff_items where id in (pg_temp.fixture(63), pg_temp.fixture(78))
+  and rule_results @> '[{"code":"PLAN_REVISION_CONFLICT"}]'), 2::bigint, 'both refreshed writes persist the result');
+reset role;
+
+select ok(not has_function_privilege('authenticated', 'public.takeoff_rule_job_stamp(uuid,uuid,uuid)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public.takeoff_rule_version_stamp(uuid,uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.takeoff_rule_job_stamp(uuid,uuid,uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.takeoff_rule_version_stamp(uuid,uuid)', 'EXECUTE'),
+  'the richer stamps remain available only to the server');
+
 select * from finish();
 rollback;

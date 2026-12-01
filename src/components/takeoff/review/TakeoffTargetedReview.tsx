@@ -960,13 +960,13 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             ) : null}
             {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
               <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. La longueur
+                Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
                 commune se retire de cette ligne, pas de celle du plan agrandi.
               </p>
             ) : null}
             {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "overview") ? (
               <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre à indice cohérent : la correction revient à la
+                Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre : la correction revient à la
                 ligne du plan d’ensemble.
               </p>
             ) : null}

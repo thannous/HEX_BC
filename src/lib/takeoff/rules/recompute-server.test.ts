@@ -5,6 +5,9 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn()
 import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
 import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-utils";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
+import { createEmptyTakeoffPreparation, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
+import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import {
   evaluateTakeoffRulesForDestination, recomputeTakeoffRulesForJob, recomputeTakeoffRulesForVersion, recomputeTakeoffRulesQuietly,
   writeTakeoffRuleResultChunks,
@@ -48,6 +51,18 @@ describe("writing a version's rule results in chunks", () => {
     });
     expect(stamps).toEqual(["stamp-read", "stamp-read"]);
     expect(result).toEqual({ written: 0, reopened: 0 });
+  });
+
+  it("stops the computation when a returned stamp incorporates a different plan revision", async () => {
+    const rpc = vi.fn(async (_fn: string, args: { p_stamp: string; p_items: Array<{ id: string }> }) => ({
+      data: args.p_items.map((item) => ({ item_id: item.id, version_stamp: "other-plans:after-reopen", reopened: true })), error: null,
+    }));
+    const writes = ["first", "second"].map((id) => ({ id, results: [], expected_updated_at: "t", expected_stale_at: null }));
+
+    await expect(writeTakeoffRuleResultChunks({ supabase: { rpc } as never, tenantId: "t", estimateVersionId: "v",
+      writes, transforms: [], stamp: "read-plans:before-reopen", chunk: 1 })).resolves.toEqual({ written: 1, reopened: 1 });
+    expect(rpc.mock.calls.map(([, args]) => [args.p_stamp, args.p_items.map((entry) => entry.id)]))
+      .toEqual([["read-plans:before-reopen", ["first"]]]);
   });
 
   it("counts only real reopenings returned by the writer", async () => {
@@ -173,10 +188,10 @@ describe("reading the plan page of each vector page", () => {
   });
 
   async function recompute(sources: (job: string) => unknown, names = ["R+1.pdf", "R+1 relance.pdf"], planFileId: string | null = null, versionless = false,
-    carried = false) {
+    carried = false, dossier?: { files: Array<PreparationPlanFile & { tenant_id: string }>; draft: TakeoffPreparation; detailFileId: string | null }) {
     const rows = [item(M1, names[0], forced), item(M2, names[1], [])];
     const selected = versionless ? rows.slice(1) : rows;
-    const written: Array<{ id: string; results: Array<{ rule: string; status: string; code: string }> }> = [];
+    const written: Array<{ id: string; results: TakeoffRuleResult[] }> = [];
     const write = (args: unknown) => {
       const items = (args as { p_items: typeof written }).p_items;
       written.push(...items);
@@ -192,19 +207,31 @@ describe("reading the plan page of each vector page", () => {
         // Carried: M2 is the copy's own takeoff, M1 the one its lines come from, attached to the version it was applied to
         // and carried over to the copy (takeoff_version_links), read by its id.
         takeoff_jobs: (query) => {
-          const m1 = { id: M1, status: "applied", created_at: "2026-11-12T09:00:00.000Z", sources: sources(M1) };
-          const m2 = { id: M2, status: "completed", created_at: "2026-11-12T09:30:00.000Z", sources: sources(M2) };
+          const m1 = { id: M1, status: dossier ? "completed" : "applied", created_at: "2026-11-12T09:00:00.000Z", sources: sources(M1), project_id: "p" };
+          const m2 = { id: M2, status: "completed", created_at: "2026-11-12T09:30:00.000Z", sources: sources(M2), project_id: "p" };
           if (carried) return { data: query.filters.some((filter) => filter.column === "estimate_version_id") ? [m2] : [m1], error: null, count: 1 };
           const served = [...(versionless ? [] : [m1]), m2];
           return { data: served, error: null, count: served.length };
         },
         takeoff_version_links: () => ({ data: carried ? [{ id: "link-1", takeoff_job_id: M1 }] : [], error: null, count: carried ? 1 : 0 }),
         takeoff_items: (query) => ({ data: ofJobs(query), error: null, count: ofJobs(query).length }),
-        takeoff_vector_pages: (query) => ({ data: ofJobs(query).map((row) => ({ id: `page-${row.job_id}`, job_id: row.job_id, plan_file_id: planFileId,
-          source_file_name: row.source_file_name, source_page: 1, reading, rule_anchors: anchors })), error: null, count: ofJobs(query).length }),
+        takeoff_vector_pages: (query) => ({ data: ofJobs(query).map((row) => ({ id: `page-${row.job_id}`, job_id: row.job_id,
+          plan_file_id: dossier ? (row.job_id === M1 ? dossier.files[0].id : dossier.detailFileId) : planFileId,
+          source_file_name: row.source_file_name, source_page: 1,
+          reading: dossier && row.job_id === M1 ? { ...reading, scale: { ...reading.scale, denominator: 100 } } : reading,
+          rule_anchors: anchors })), error: null, count: ofJobs(query).length }),
         takeoff_item_geometries: (query) => ({ data: ofJobs(query).map((row) => ({ takeoff_item_id: row.id, job_id: row.job_id, vector_page_id: `page-${row.job_id}`,
           geometry: { schema_version: 1, kind: "network", network: "EF", material: "inox-316l", dn: 22, zone: "Z1", level: "R+1", groups: [],
             segments_m: [[0, 1, 5, 1]], polygon_m: null, length_m: 5, area_m2: null, transform: null } })), error: null }),
+        ...(dossier ? {
+          plan_sets: (query) => servedRows([{ id: "set-overview", project_id: "p", tenant_id: "t" },
+            { id: "set-detail", project_id: "p", tenant_id: "t" }], query),
+          plan_files: (query) => servedRows(dossier.files, query),
+          takeoff_preparations: (query) => {
+            const { data } = servedRows([{ project_id: "p", tenant_id: "t", draft: dossier.draft }], query);
+            return { data: (data as unknown[])[0] ?? null, error: null };
+          },
+        } satisfies Parameters<typeof createSupabaseFake>[0]["tables"] : {}),
       },
       rpc: {
         takeoff_rule_version_has_inputs: () => ({ data: true, error: null }),
@@ -217,8 +244,70 @@ describe("reading the plan page of each vector page", () => {
     if (versionless) await recomputeTakeoffRulesForJob({ tenantId: "t", projectId: "p", jobId: M2, supabase: fake.client as never });
     else await recomputeTakeoffRulesForVersion({ tenantId: "t", estimateVersionId: "v", supabase: fake.client as never });
     const jobSelect = fake.queries.find((query) => query.table === "takeoff_jobs")?.columns ?? "";
-    return { written, rows, jobSelect };
+    return { written, rows, jobSelect, queries: fake.queries };
   }
+
+  it.each([
+    { name: "distinct sheets with indices A and D", index: "D", competitor: false, replaced: false, issue: null },
+    { name: "known detail replaced after the job was read", index: "D", competitor: true, replaced: true, issue: "replaced" },
+    { name: "detail from a job upload replaced after the job was read", index: "D", competitor: true, replaced: true, issue: "replaced", detailUpload: true },
+    { name: "detail from a historical snapshot without the current preparation fields", index: "D", competitor: true, replaced: true, issue: "replaced", legacy: true },
+    { name: "historical detail replaced twice with its original file removed", index: "D", competitor: true, replaced: true, issue: "replaced", historical: true },
+    { name: "unknown index with another version of that sheet", index: null, competitor: true, replaced: false, issue: "unknown_index" },
+    { name: "unknown index on a sheet with no competing version", index: null, competitor: false, replaced: false, issue: null },
+  ])("recomputes $name from the job and the affaire", async ({ index, competitor, replaced, issue, historical, detailUpload, legacy }) => {
+    const file = (id: string, name: string, sheet: string, index: string | null, hash: string) => ({
+      id, plan_set_id: `set-${sheet}`, file_path: `${id}.pdf`, file_name: name, file_size_bytes: 123, page_count: 1,
+      file_hash: hash.repeat(64), metadata: { revision: index, logical_document_id: sheet }, tenant_id: "t",
+    });
+    const a = file("10000000-0000-4000-8000-000000000001", "Ensemble.pdf", "overview", "A", "a");
+    const d = file("10000000-0000-4000-8000-000000000002", "Détail historique.pdf", "detail", index, "d");
+    const e = file("10000000-0000-4000-8000-000000000003", "Détail courant.pdf", "detail", "E", "e");
+    const f = file("10000000-0000-4000-8000-000000000004", "Détail retenu.pdf", "detail", "F", "f");
+    const g = file("10000000-0000-4000-8000-000000000005", "Plan déclaré distinct.pdf", "detail", "G", "b");
+    const source = (row: typeof a) => ({ ...toPreparationPlanSource(row), active: true, confirmed: true, content_hash: row.file_hash });
+    const files = historical ? [a, e, f, g] : competitor ? [a, d, e] : [a, d];
+    const draft = createEmptyTakeoffPreparation();
+    draft.sources = files.map(source);
+    const fingerprint = ({ id, file_hash }: typeof a) => ({ document_id: id, content_hash: file_hash });
+    if (replaced) draft.plan_revision_decisions = [{ left: fingerprint(d), right: fingerprint(e), choice: "right" }];
+    if (historical) draft.plan_revision_decisions?.push(
+      { left: fingerprint(e), right: fingerprint(f), choice: "right" },
+      { left: fingerprint(d), right: fingerprint(g), choice: "distinct" },
+    );
+
+    const detail = legacy || detailUpload ? {
+      document_id: detailUpload ? `upload:${d.file_hash}` : d.id,
+      document_name: d.file_name, kind: "plan", active: true,
+      content_hash: d.file_hash, logical_document_id: "detail", revision: index,
+    } : source(d);
+    const { written, queries } = await recompute((job) => [job === M1 ? source(a) : detail], [a.file_name, d.file_name],
+      null, false, false, { files, draft, detailFileId: detailUpload ? null : d.id });
+
+    expect(queries.filter((query) => ["plan_sets", "plan_files", "takeoff_preparations"].includes(query.table))
+      .map(({ table, filters }) => [table, filters.map(({ column, value }) => [column, value])])).toEqual(expect.arrayContaining([
+      ["plan_sets", [["tenant_id", "t"], ["project_id", "p"]]],
+      ["plan_files", [["tenant_id", "t"], ["plan_set_id", ["set-overview", "set-detail"]]]],
+      ["takeoff_preparations", [["tenant_id", "t"], ["project_id", "p"]]],
+    ]));
+    expect(written).toHaveLength(2);
+    const results = written[0].results;
+    const warning = results.find((rule) => rule.rule === "plan_revision");
+    const overlap = results.find((rule) => rule.rule === "zone_overlap");
+    expect(overlap?.code).toBe("ZONE_OVERLAP_DUPLICATE");
+    if (issue === null) {
+      expect(warning).toBeUndefined();
+      expect(overlap?.details?.partners?.[0]?.plan).toBe("enlarged");
+    } else {
+      expect(results.find((rule) => rule.rule === "zone_coverage")?.code).not.toBe("ZONE_COVERAGE_COMPLETE");
+      expect(overlap?.details?.partners?.[0]?.plan).toBeUndefined();
+      const retained = historical ? f : e;
+      expect(warning).toMatchObject({ status: "fail", code: "PLAN_REVISION_CONFLICT",
+        details: { plan_revision_issues: [{ issue,
+          read: { document_name: d.file_name, revision: index, version: d.file_hash },
+          other: { document_name: retained.file_name, revision: retained.metadata.revision, version: retained.file_hash } }] } });
+    }
+  });
 
   it("records that a second job on the same floor has not been ruled out", async () => {
     const { written } = await recompute(() => null, ["R+1.pdf", "R+1.pdf"], null, true);

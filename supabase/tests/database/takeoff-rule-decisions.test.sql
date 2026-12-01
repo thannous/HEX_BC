@@ -267,6 +267,10 @@ set local role authenticated;
 select pg_temp.as_user('9d000000-0000-4000-8000-000000000001');
 reset role;
 select ok(not public.takeoff_item_rule_blocked((select rule_results from public.takeoff_items where id='9d000000-0000-4000-8000-000000000401'),false,false), 'TI-681: a reopened quantity warning remains visible without mandatory acknowledgement');
+
+select ok(not public.takeoff_item_rule_blocked(
+  '[{"rule":"plan_revision","code":"PLAN_REVISION_CONFLICT","status":"fail","acceptable":true,"version":1}]', false, false),
+  'TI-758: a conflict between plan versions is a review warning without mandatory acknowledgement');
 reset role;
 select pg_temp.decisions_clear();
 

@@ -1,5 +1,6 @@
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { ResolvedSize, SizeCandidate } from "@/lib/takeoff/rules/network-diameters";
+import type { PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
 
 // Fixed quantity rules of the takeoff (TI-664, TI-658 pipeline step 6): « the
 // model proposes, fixed rules decide, the user settles what fails ». Each rule
@@ -21,6 +22,7 @@ export const TAKEOFF_RULE_IDS = [
   "dn_network",
   "zone_overlap",
   "zone_coverage",
+  "plan_revision",
   "scale_dimension",
   "area_printed",
   "room_overlap",
@@ -51,6 +53,7 @@ export const TAKEOFF_RULE_CODES = {
     pass: ["ZONE_COVERAGE_COMPLETE", "ZONE_COVERAGE_RESOLVED"],
     fail: ["ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN"],
   },
+  plan_revision: { pass: [], fail: ["PLAN_REVISION_CONFLICT"] },
   scale_dimension: { pass: ["SCALE_DIMENSION_CONSISTENT"], fail: ["SCALE_DIMENSION_MISMATCH"] },
   area_printed: { pass: ["AREA_PRINTED_CONSISTENT"], fail: ["AREA_PRINTED_MISMATCH"] },
   room_overlap: { pass: ["ROOM_OVERLAP_NONE"], fail: ["ROOM_OVERLAP"] },
@@ -136,6 +139,7 @@ export type TakeoffRuleDetails = {
    * enlarged plans that do not draw the run and its uncovered length, so that a longer run or another plan does too.
    */
   quantity_context_key?: string;
+  plan_revision_issues?: PlanRevisionIssue[];
 };
 
 export type TakeoffRuleResult = {

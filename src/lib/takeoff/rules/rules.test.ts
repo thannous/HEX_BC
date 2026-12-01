@@ -598,7 +598,7 @@ describe("duplicate runs between zones", () => {
       const [d, o] = [zoneRule(results, "D"), zoneRule(results, "O")];
       expect(o).toMatchObject({ status: "fail", acceptable: true, details: { overlap_m: 3, partner_count: 1 } });
       expect(plans(results, "O")).toEqual(["D:enlarged:false"]);
-      expect(o?.reason).toContain("le plan agrandi fait foi");
+      expect(o?.reason).toMatch(/le plan agrandi fait foi/i);
       expect(o?.reason).toContain("retirez cette longueur de cette ligne");
       expect(d).toMatchObject({ status: "fail", acceptable: true, details: { overlap_m: 3, partner_count: 1 } });
       expect(plans(results, "D")).toEqual(["O:overview:false"]);

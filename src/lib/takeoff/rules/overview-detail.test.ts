@@ -94,6 +94,25 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     expect(coverage?.reason).toContain("Z2");
   });
 
+  it("keeps the ordinary overlap and names a replaced detail instead of giving it priority", () => {
+    const revision = { issue: "replaced" as const,
+      read: { document_id: "detail-a", document_name: "Détail A.pdf", revision: "A", version: "a" },
+      other: { document_id: "detail-b", document_name: "Détail B.pdf", revision: "B", version: "b" } };
+    const { results } = evaluateTakeoffRules({ lines, pages: pages.map((page) => page.job_id === "detail"
+      ? { ...page, revisionIssues: [revision] } : page) });
+    for (const line of [overview, detail]) {
+      const rules = results.get(line.id) ?? [];
+      const warning = rules.find((entry) => entry.rule === "plan_revision");
+      expect(warning?.reason).toContain("le détail ne peut faire foi");
+      expect(warning?.reason).toContain("« Détail A.pdf » (indice A)");
+      expect(warning?.reason).toContain("« Détail B.pdf » (indice B)");
+      expect(rules.find((entry) => entry.rule === "zone_coverage")).toBeUndefined();
+      const overlap = rules.find((entry) => entry.rule === "zone_overlap");
+      expect(overlap?.code).toBe("ZONE_OVERLAP_DUPLICATE");
+      expect(overlap?.details?.partners?.[0]?.plan).toBeUndefined();
+    }
+  });
+
   it("keeps a sample three centimetres outside the detail from activating coverage for the whole network", () => {
     const sample = lines.find((line) => line.designation !== designation)!;
     const walls = pages.find((page) => page.job_id === "detail")!.anchors!.lines;
