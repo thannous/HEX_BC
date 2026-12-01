@@ -138,6 +138,126 @@ function expectBox(group: GroupStats, box: { x0: number; y0: number; x1: number;
   expect(group.bbox.y1).toBeCloseTo(box.y1, 2);
 }
 
+describe("vector reading from a fictional PDF", () => {
+  it.each([false, true])("follows a fragmented neutral leader only through an unambiguous elbow (fork: %s)", SPAWN, async (fork) => {
+    const bytes = await buildPdf(async (doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      addRawPage(doc, [420, 260], [
+        "1 0.5 0 RG 0.5 w 70 100 m 350 100 l S",
+        "0 G 0.25 w",
+        // The elbow is remote from both the text and the pipe. Each leg was stroked separately.
+        "98 198 m 98 144 l S 98 144 m 130 100 l S",
+        "270 100 m 238 144 l S 238 144 m 238 198 l S",
+        ...(fork ? ["98 144 m 70 153 l S 238 144 m 207 153 l S"] : []),
+        "BT /F1 6 Tf 100 200 Td (EF - cuivre DN 20) Tj 140 0 Td (EF - cuivre DN 20) Tj ET",
+      ], fontResources(doc, font));
+    });
+    const extraction = await extractVectorPage(bytes, 1);
+    const reading = readVectorPage(extraction, { calibration: { page: 1, denominator: 50, source: "test" } });
+    expect(reading.networks?.totals).toEqual(fork ? [] : [expect.objectContaining({
+      network: "EF", material: "cuivre", dn: 20, runs: 1, length_pt: 280, length_m: 4.939,
+    })]);
+  });
+
+  it("measures EF DN20 in both drawing orders when navy leaders end on an orange pipe", SPAWN, async () => {
+    const bytes = await buildPdf(async (doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const resources = fontResources(doc, font);
+      const pipe = "1 0.5 0 RG 0.5 w 70 100 m 350 100 l S";
+      const leaders = [
+        "0.098039 0.098039 0.301961 RG 0.25 w",
+        "98 158 m 148 158 l S", // Separate underline in the same style, joined at the label.
+        "98 158 m 98 125 l 130 100 l S",
+        "270 100 m 238 125 l 238 158 l S", // The source path can run towards the label.
+      ];
+      const labels = "BT /F1 6 Tf 100 160 Td (EF - cuivre DN 20) Tj 140 0 Td (EF - cuivre DN 20) Tj ET";
+      addRawPage(doc, [420, 260], [pipe, ...leaders, labels], resources);
+      addRawPage(doc, [420, 260], [...leaders, pipe, labels], resources);
+    });
+    const [pipeFirst, leadersFirst] = await Promise.all([1, 2].map(async (page) => {
+      const extraction = await extractVectorPage(bytes, page);
+      return readVectorPage(extraction, { calibration: { page, denominator: 50, source: "test" } });
+    }));
+
+    expect(pipeFirst.networks?.totals).toEqual([expect.objectContaining({
+      network: "EF", material: "cuivre", dn: 20, notation: "DN", runs: 1, length_pt: 280, length_m: 4.939,
+    })]);
+    expect(leadersFirst.networks?.totals).toEqual(pipeFirst.networks?.totals);
+  });
+
+  it.each([
+    { source: "a different stroke width", width: 0.5 },
+    { source: "the same source style", width: 0.25 },
+  ])("stops a navy leader on a navy pipe with $source", SPAWN, async ({ width }) => {
+    const bytes = await buildPdf(async (doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      addRawPage(doc, [420, 260], [
+        "1 0.5 0 RG 0.5 w 20 60 m 400 60 l S",
+        "0.098039 0.098039 0.301961 RG 0.25 w",
+        "98 158 m 98 125 l 130 100 l S",
+        "238 158 m 238 125 l 270 100 l S",
+        `${width} w 130 100 m 130 62 l S 270 100 m 270 62 l S`,
+        "BT /F1 6 Tf 100 160 Td (EF - cuivre DN 20) Tj 140 0 Td (EF - cuivre DN 20) Tj ET",
+      ], fontResources(doc, font));
+    });
+    const extraction = await extractVectorPage(bytes, 1);
+    const [, firstLeader, secondLeader, firstPipe, secondPipe] = subpaths(extraction);
+    expect([firstLeader.at(-1), secondLeader.at(-1)]).toEqual([firstPipe[0], secondPipe[0]]);
+    expect(extraction.paths.slice(1).map(({ group }) => extraction.groups[group])).toEqual([0.25, 0.25, width, width]
+      .map((width) => ({ layer: null, color: "#19194d", width, dash: null })));
+    const calibration = { page: 1, denominator: 50, source: "test" };
+    const reading = readVectorPage(extraction, { calibration });
+
+    const orange = reading.groups.find((group) => group.colors.includes("#ff8000"))!;
+    // An independently classified pipe still must not borrow a DN from the remote leader.
+    const mapped = readVectorPage(extraction, { calibration, correspondences: new Map([[orange.id, "EF"]]) });
+    expect({ orange, inferred: reading.networks?.totals, mapped: mapped.networks?.totals }).toMatchObject({
+      orange: { class: null, length_pt: 380 },
+      inferred: [],
+      mapped: [{ network: "EF", material: null, dn: null, runs: 1, length_pt: 380, length_m: 6.703 }],
+    });
+  });
+
+  it("keeps dark pipes on separate layers and maps an unlisted fluid at the end of its same-colour leader", SPAWN, async () => {
+    const unlistedLayer = "FICTIF_TRACES_A";
+    const bytes = await buildPdf(async (doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const parent = doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of("FICTIF_RESEAUX") }));
+      const hidden = doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of("FICTIF_MASQUE") }));
+      const ef = doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of("FICTIF_RES_EF") }));
+      const unlisted = doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(unlistedLayer) }));
+      doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({
+        OCGs: [parent, hidden, ef, unlisted], D: { Order: [parent, [hidden, ef, unlisted]], OFF: [hidden] },
+      }));
+      addRawPage(doc, [420, 260], [
+        "0.098039 0.098039 0.301961 RG 0.5 w",
+        "/OC /parent BDC /OC /hidden BDC 98 60 m 98 20 l S EMC EMC",
+        // The tip lies on an earlier leg of the same leader as well as on the pipe.
+        "98 108 m 98 60 l 106 60 l 106 61 l 104 60 l S",
+        "238 183 m 238 160 l 255 135 l S",
+        "/OC /parent BDC",
+        "/OC /ef BDC 190 135 m 370 135 l S EMC",
+        "/OC /unlisted BDC 70 60 m 190 60 l S EMC",
+        "EMC",
+        "BT /F1 6 Tf 100 110 Td (E-M. - cuivre DN 20) Tj 140 75 Td (EF - cuivre DN 25) Tj ET",
+      ], { ...fontResources(doc, font), Properties: doc.context.obj({ parent, hidden, ef, unlisted }) });
+    });
+    const extraction = await extractVectorPage(bytes, 1);
+    const calibration = { page: 1, denominator: 50, source: "test" } as const;
+    const reading = readVectorPage(extraction, { calibration });
+    const target = reading.groups.find((group) => group.layerName === unlistedLayer)!;
+    expect(target).toMatchObject({ class: null, proposal: "Réseau à rattacher : eau mitigée · DN 20" });
+    const ef = expect.objectContaining({ network: "EF", material: "cuivre", dn: 25, runs: 1, length_pt: 180, length_m: 3.175 });
+    expect(reading.networks?.totals).toEqual([ef]);
+
+    const mapped = readVectorPage(extraction, { calibration, correspondences: new Map([[target.id, "ECS"]]) });
+    expect(mapped.networks?.totals).toHaveLength(2);
+    expect(mapped.networks?.totals).toEqual(expect.arrayContaining([ef, expect.objectContaining({
+      network: "ECS", material: "cuivre", dn: 20, notation: "DN", runs: 1, length_pt: 120, length_m: 2.117,
+    })]));
+  });
+});
+
 describe("extractVectorPage", () => {
   it("measures a stroke inside q … cm … Q with the CTM and drops it after Q", SPAWN, async () => {
     const bytes = await buildPdf((doc) => {

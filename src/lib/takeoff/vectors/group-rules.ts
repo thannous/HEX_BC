@@ -1,5 +1,5 @@
 import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
+import { agreesWithLabels, isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { GROUP_EVIDENCE, labelHeadCode, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
@@ -43,14 +43,15 @@ export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale">
 }
 
 /** The class the rules give a candidate before any model, or null: same colour, then band. */
-export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules">): RuleClass | null {
+export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules" | "labelNetworks">): RuleClass | null {
   if (!mayTakeRule(candidate)) return null;
   const same = single(candidate.rules.same_colour);
-  if (same) return { class: same, rule: "same_colour" };
+  if (same) return agreesWithLabels(same, candidate.labelNetworks) ? { class: same, rule: "same_colour" } : null;
   const { band } = candidate.rules;
   if (band.network && band.share >= GROUP_EVIDENCE.band.minShare && (band.agreement ?? 0) >= GROUP_EVIDENCE.band.minAgreement) {
     // The family, never a direction: a band along a supply alone may be the return beside it.
-    return { class: PARENT_NETWORK[band.network] ?? band.network, rule: "band" };
+    const family = PARENT_NETWORK[band.network] ?? band.network;
+    return agreesWithLabels(family, candidate.labelNetworks) ? { class: family, rule: "band" } : null;
   }
   return null;
 }
@@ -138,24 +139,25 @@ export type ChainEntry = {
  * Propagation (module comment) over a page's candidates: `entries` by group id, each accepted when `accepted` says so;
  * returns the groups it gave a network, with that network. `colours` are the candidates' own colours.
  */
-export function propagateSameColour(candidates: ReadonlyArray<Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors">>, entries: Map<string, ChainEntry>,
+export function propagateSameColour(candidates: ReadonlyArray<Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors" | "labelNetworks">>, entries: Map<string, ChainEntry>,
   accepted: (entry: ChainEntry) => boolean) {
   const given = new Map<string, NetworkCode>();
   for (let round = 0; round < candidates.length + 1; round += 1) {
     const byColour = new Map<string, Set<NetworkCode>>();
     for (const candidate of candidates) {
       const entry = entries.get(candidate.id);
-      if (!entry || !accepted(entry) || !isNetworkClass(entry.class)) continue;
+      if (!entry || !accepted(entry) || !isNetworkClass(entry.class) || !agreesWithLabels(entry.class, candidate.labelNetworks)) continue;
       for (const color of candidate.keyColors) byColour.set(color, new Set([...(byColour.get(color) ?? []), entry.class]));
     }
     let changed = false;
     for (const candidate of candidates) {
       const entry = entries.get(candidate.id);
-      if ((entry && accepted(entry)) || !mayTakeRule(candidate)) continue;
+      if (entry?.proposal || (entry && accepted(entry)) || !mayTakeRule(candidate)) continue;
       if (candidate.keyColors.length === 0 || !candidate.keyColors.every((color) => byColour.has(color))) continue;
       const networks = new Set(candidate.keyColors.flatMap((color) => [...(byColour.get(color) ?? [])]));
       if (networks.size !== 1) continue;
       const [network] = networks;
+      if (!agreesWithLabels(network, candidate.labelNetworks)) continue;
       entries.set(candidate.id, { class: network, confidence: null, source: "rule", rule: "propagated" });
       given.set(candidate.id, network);
       changed = true;
@@ -165,7 +167,7 @@ export function propagateSameColour(candidates: ReadonlyArray<Pick<CandidateEvid
   return given;
 }
 
-/** Whether a network answer of the model is dropped by the pale guard (a colour page, every visible colour pale). */
-export function paleGuardDrops(evidence: Pick<PageEvidence, "mode">, candidate: Pick<CandidateEvidence, "pale">, value: VectorClass | null) {
-  return evidence.mode === "colours" && candidate.pale && isNetworkClass(value);
+/** Reject an unsupported model network before recording it or propagating it to another group. */
+export function rejectsModelNetwork(evidence: Pick<PageEvidence, "mode">, candidate: Pick<CandidateEvidence, "pale" | "labelNetworks">, value: VectorClass | null) {
+  return isNetworkClass(value) && ((evidence.mode === "colours" && candidate.pale) || !agreesWithLabels(value, candidate.labelNetworks));
 }

@@ -12,7 +12,7 @@ import {
 } from "@/lib/takeoff/vectors/group-evidence";
 import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendImages } from "@/lib/takeoff/vectors/group-evidence-images";
 import {
-  classOfAnswer, horsListeProposal, paleGuardDrops, propagateSameColour, readAnswerDistribution, ruleClassOf, type ChainEntry,
+  classOfAnswer, horsListeProposal, rejectsModelNetwork, propagateSameColour, readAnswerDistribution, ruleClassOf, type ChainEntry,
 } from "@/lib/takeoff/vectors/group-rules";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
@@ -294,7 +294,7 @@ describe("answers read as a distribution over classes (group-rules.ts, group-dec
   it("drops a network answer on a pale group of a colour page only, and reads a call's answers by alias", () => {
     const { evidence, of } = evidenceOf(page([...NETWORKS.strokes, line(BEIGE, 300, 600, 900, 600), line(MAGENTA, 300, 650, 900, 650)], NETWORKS.texts));
     const beige = of(BEIGE), magenta = of(MAGENTA);
-    expect([paleGuardDrops({ mode: "colours" }, beige, "EU"), paleGuardDrops({ mode: "layers" }, beige, "EU"), paleGuardDrops({ mode: "colours" }, beige, "fond")])
+    expect([rejectsModelNetwork({ mode: "colours" }, beige, "EU"), rejectsModelNetwork({ mode: "layers" }, beige, "EU"), rejectsModelNetwork({ mode: "colours" }, beige, "fond")])
       .toEqual([true, false, false]);
     const answers = readGroupAnswers(evidence, [beige, magenta], [answer(beige.alias, { EU: 0.9, fond: 0.1 }), answer(magenta.alias, { EU: 0.9, fond: 0.1 })]);
     expect(answers.get(beige.id)).toEqual({ class: null, confidence: null, status: "answered", proposal: null });

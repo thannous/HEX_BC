@@ -20,8 +20,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // read (texts, scale) but no network is measured from them; the level C
 // reading stays the source (TI-658 pipeline step 5).
 
-// 11 (TI-683): runs and totals keep the notation their labels print a size in.
-export const VECTOR_READING_VERSION = 11;
+// 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
+export const VECTOR_READING_VERSION = 12;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -73,10 +73,12 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   const scale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], boxes: [] };
   // The legend's own codes are not pipe labels.
-  const labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
+  let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
   let classes: GroupClass[] = classifyByKeywords(model, legend);
-  if (mode === "colours") classes = classifyByLabels(model, classes, labels);
+  if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
+    ({ classes, labels } = classifyByLabels(model, classes, labels, options.correspondences));
+  }
   if (mode !== "raster" && options.decisions && options.decisions.size > 0) classes = applyDecisions(model, classes, options.decisions);
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");

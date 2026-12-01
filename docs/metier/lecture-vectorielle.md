@@ -102,6 +102,21 @@ est une constante nommée et versionnée dans le code.
        tronçons raccordés la laissent « à revoir » ;
    - **libellés** : une couleur sans légende prend le réseau de ses libellés. Il faut au
      moins 2 libellés, d'accord à 80 %, dont la ligne de rappel finit sur elle.
+     Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
+     même si une couleur voisine reste à classer.
+     - Un rappel qui nomme un fluide hors nomenclature et son diamètre laisse le groupe
+       en relecture. Le lecteur reconnaît « eau mitigée » et « E-M. ». Il conserve aussi
+       un code en capitales suivi d’un séparateur, d’un matériau reconnu et d’un diamètre.
+       Les teintes et contours parallèles du même tuyau, à 2,5 points de l’extrémité du
+       rappel au plus, portent la même proposition. Une correspondance explicite du
+       document ou de l’utilisateur permet d’imputer le fluide au réseau du devis avec
+       le diamètre, la notation et le calorifuge du libellé. Un rappel au croisement de
+       deux réseaux à distance indiscernable laisse le diamètre en relecture. Le lecteur
+       rattache un rappel aux traits de son calque. Si deux conduites indépendantes
+       utilisent le même style et que leurs rappels nomment des fluides différents,
+       chaque composante suit son propre libellé. Une correspondance attribuant l’eau
+       mitigée à l’ECS conserve ainsi l’EU et son diamètre sur une branche identifiée EU.
+       Les composantes dont les rappels se contredisent restent en relecture.
      - Un tuyau est dessiné en bande, son contour dans une couleur et son fond dans une
        teinte de celle-ci, et une ligne de rappel peut finir sur le tuyau voisin. Une
        couleur dont les libellés sont d'accord à moins de 80 % prend quand même le réseau
@@ -171,7 +186,10 @@ est une constante nommée et versionnée dans le code.
      4 pt au plus, d'accord à 80 %) donne la famille (CHW le long d'un aller, d'un retour
      ou des deux : la bande ne montre pas le sens). Jamais sur un groupe gris ni sur un groupe dont toutes les couleurs sont
      pâles (luminosité au-dessus de 0,85, ou de 0,75 avec une saturation sous 0,45).
-     Source « règles », toujours retenue.
+     Une règle de couleur, de bande ou de propagation doit être compatible avec les
+     réseaux imprimés dont les rappels aboutissent à cette bande. Une réponse explicite
+     « hors liste » reste en relecture lors de la propagation. Les décisions issues de
+     ces règles portent la source « règles ».
    - Les autres candidats sont demandés à **Decisions** (`gpt-6-luna`), 20 par appel,
      10 appels par page au plus :
      - un message développeur fixe, puis le JSON de la page (glossaire des classes, codes
@@ -271,7 +289,17 @@ est une constante nommée et versionnée dans le code.
        tant qu'ils sont à moins de 2,5 pt l'un de l'autre, dans une bande de 7 pt au
        plus : un trait parallèle ailleurs sur la feuille ne coupe jamais une bande ;
      - intervalles fusionnés au-delà des trous de 1 pt au plus ;
-     - un trait en double ne compte qu'une fois ;
+     - une paire de rives en tirets qui encadre un axe du même tuyau compte une
+       seule fois sur leur longueur commune. Les prolongements comptent sur leur
+       propre axe. Les calques distincts et les flèches qui désignent deux
+       conduites de caractéristiques différentes préservent leurs deux longueurs.
+       Voir [le regroupement des traits](../../src/lib/takeoff/vectors/pipe-strokes.ts).
+     - si deux contours s’écartent durablement de chaque côté d’un raccord,
+       la mesure s’arrête à la face du changement de diamètre. Un coude ou un
+       té ne suffit pas à transmettre le diamètre à la sortie du raccord.
+       Deux diamètres concurrents sur la même section et une flèche ambiguë
+       demandent une relecture. Le diamètre chiffré provient d’une inscription.
+       Voir [la détection des changements de largeur](../../src/lib/takeoff/vectors/pipe-profile.ts).
      - un tuyau dont les traits tombent dans un réseau parent et un de ses membres
        (ses contours lus comme un départ par ses libellés, sa teinte comme son parent
        par la légende) ne compte qu'une fois, au membre. La partie d'un tronçon du
