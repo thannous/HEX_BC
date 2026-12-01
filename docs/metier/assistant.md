@@ -82,12 +82,13 @@ tableur ou DWG, fonctionner sur le site hébergé.
   Boutons : « Ouvrir la ligne » (focus dans l'éditeur), « Comparer les
   fournisseurs » (le panneau de l'éditeur, quand l'éditeur le permet pour
   cette ligne) et « Que dit le CCTP ? », qui envoie cette question écrite avec
-  les réglages en cours. Une seule lecture à la fois : la pastille attend que
-  la carte précédente soit rendue. La carte vit en mémoire le temps de la page,
-  dans la conversation où elle a été demandée (pas dans « Aide »), pour le
-  membre et l'entreprise ouverts : elle n'est ni gardée dans l'onglet ni
-  envoyée au modèle avec l'historique, car un montant relu plus tard serait
-  périmé.
+  les réglages en cours. Une seule lecture de carte à la fois : tant qu'une
+  carte se lit, « Expliquer ce calcul » et « Ce qui bloque l’envoi » sont
+  désactivées, de façon visible et annoncée, et gardent le focus. La carte
+  vit en mémoire le temps de la page, dans la conversation où elle a été
+  demandée (pas dans « Aide »), pour le membre et l'entreprise ouverts : elle
+  n'est ni gardée dans l'onglet ni envoyée au modèle avec l'historique, car un
+  montant relu plus tard serait périmé.
 - **Carte du contrôle d'envoi** : « Ce qui bloque l’envoi » ajoute au fil la
   question « Qu’est-ce qui bloque l’envoi ? » et une carte rendue par
   l'application, **sans appel IA**, à partir du contrôle d'envoi relu au

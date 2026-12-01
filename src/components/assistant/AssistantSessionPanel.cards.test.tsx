@@ -173,6 +173,7 @@ it("reads what blocks the send at the click, once per gesture, and draws its car
   expect(readEstimateSendBlockersFromPage).toHaveBeenCalledTimes(1);
   expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
   expect(chip).toHaveAttribute("aria-busy", "true");
+  expect(within(actions).getByRole("button", { name: "Expliquer ce calcul" })).toHaveAttribute("aria-disabled", "true");
   expect(screen.getByText("Lecture du contrôle d’envoi…")).toBeVisible();
 
   await act(async () => resolve({ ok: true, data: {
@@ -306,8 +307,9 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   const user = userEvent.setup();
   let resolve: (value: Awaited<ReturnType<typeof readSelectedEstimateLineFromPage>>) => void = () => {};
   vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
-  render(<Panel interaction={base()} />);
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
+  const send = screen.getByRole("button", { name: "Ce qui bloque l’envoi 2" });
   // From the keyboard: the chip keeps the focus and says it is busy, without becoming disabled.
   explain.focus();
   await user.keyboard("{Enter}");
@@ -318,11 +320,21 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   expect(explain).toBeEnabled();
   expect(explain).toHaveAttribute("aria-disabled", "true");
   expect(explain).toHaveAttribute("aria-busy", "true");
+  // The other card chip says it is disabled too, rather than dropping a click in silence; it keeps the focus it gets.
+  expect(send).toHaveAttribute("aria-disabled", "true");
+  expect(send).not.toHaveAttribute("aria-busy");
+  expect(screen.getByRole("button", { name: "12 lignes sans prix" })).not.toHaveAttribute("aria-disabled");
+  send.focus();
+  await user.keyboard("{Enter}");
+  expect(readEstimateSendBlockersFromPage).not.toHaveBeenCalled();
+  expect(send).toHaveFocus();
+  explain.focus();
 
   await act(async () => resolve({ ok: true, data: estimateLineDetail(reading, lineId) }));
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(explain).toHaveFocus();
   expect(explain).not.toHaveAttribute("aria-disabled", "true");
+  expect(send).not.toHaveAttribute("aria-disabled", "true");
 });
 
 it("keeps a calculation card in the conversation of its page, not in general help", async () => {
