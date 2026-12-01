@@ -61,6 +61,8 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
   tenantId: string;
   projectUserId: string;
   authorizedVersion: AuthorizedVersion;
+  /** Items already read for this authorized version, before the revision checks below. */
+  items?: Item[];
 }): Promise<CanonicalFixedDiscountEvidence | null> {
   if (input.authorizedVersion.discount_amount_cents == null) return null;
   const { data, error } = await input.supabase.from("estimate_versions").select("*")
@@ -83,7 +85,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
 
   // Finalized estimates must use the actual frozen capture, never a live reconstruction.
 
-  const items = await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
+  const items = input.items ?? await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
   let baseCents: number;
   let appliedCents: number;
   let source: CanonicalFixedDiscountEvidence["source"];
