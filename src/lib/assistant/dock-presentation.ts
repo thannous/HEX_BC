@@ -91,9 +91,14 @@ export function isAssistantShortcut(event: ShortcutEvent) {
   return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j";
 }
 
-const MODAL = "[data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='alert-dialog-content'], [aria-modal='true'], dialog[open]";
+// Base UI marks an open popup `data-open`; a popup kept mounted while closed stays in the page with
+// `data-closed` and `hidden`, so only the open state counts.
+const MODAL = [
+  "[data-slot='dialog-content'][data-open]", "[data-slot='sheet-content'][data-open]", "[data-slot='alert-dialog-content'][data-open]",
+  "[aria-modal='true']:not([hidden])", "dialog[open]:modal",
+].join(", ");
 
-/** A modal dialog holds the keyboard: the shortcut leaves it alone. */
+/** An open modal dialog holds the keyboard: the shortcut leaves it alone. */
 export function modalDialogOpen(root: ParentNode = document) {
   return root.querySelector(MODAL) !== null;
 }

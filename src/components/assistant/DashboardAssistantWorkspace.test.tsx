@@ -88,6 +88,30 @@ it("opens with Ctrl+J into the composer, folds back to its button, and leaves a 
   expect(chatbox).not.toBeVisible();
 });
 
+it("answers Ctrl+J beside a dialog kept mounted while it is closed, and leaves it alone once it opens", async () => {
+  const user = userEvent.setup();
+  const page = (open: boolean) => (
+    <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant">
+      <WorkbookPage loaded={false} />
+      <Dialog open={open}><DialogContent keepMounted><DialogTitle>Original de la demande</DialogTitle></DialogContent></Dialog>
+    </DashboardAssistantWorkspace>
+  );
+  const { rerender } = render(page(false));
+  const chatbox = screen.getByRole("region", { name: "Assistant MergeOne", hidden: true });
+  // Base UI keeps the closed popup in the page, hidden.
+  expect(document.querySelector("[data-slot='dialog-content']")).toHaveAttribute("hidden");
+
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox).toBeVisible();
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox).not.toBeVisible();
+
+  rerender(page(true));
+  await screen.findByRole("dialog", { name: "Original de la demande" });
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox).not.toBeVisible();
+});
+
 it("opens the analysis of the workbook from the page's own button, the assistant closed (lot 4b)", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><WorkbookPage loaded /></DashboardAssistantWorkspace>);
