@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Pagination faults are covered with the real SDK in read-all.test.ts.
-vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => ({ marker: "marker-fictif", pace: null }) }));
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: vi.fn(async () => ({ marker: "marker-fictif", pace: null })) }));
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 
 
@@ -29,6 +29,7 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { listActivityCenterJobs } from "@/lib/takeoff/activity-center";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { takeoffActivityCenterResponseSchema } from "@/lib/takeoff/activity-center-contracts";
 import { getTakeoffJobDetails } from "@/lib/takeoff/job-read-server";
 
@@ -452,6 +453,23 @@ describe("listActivityCenterJobs", () => {
       tenantRole: "admin",
       supabase: createSupabaseMock() as never,
     } as unknown as Awaited<ReturnType<typeof getAuthenticatedContext>>);
+  });
+
+  // The screens read a page again when the affaire's marker moved: the page carries the marker read after the access
+  // and the module checks and before any of its own reads, so that a change made meanwhile moves the next marker.
+  it("carries the affaire's marker, read before the page", async () => {
+    const supabase = createSupabaseMock();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ tenantId: TENANT_ID, tenantRole: "admin", supabase } as never);
+    const response = await listActivityCenterJobs({ project_id: PROJECT_ID });
+    expect(response.activityMarker).toBe("marker-fictif");
+    const marker = vi.mocked(readTakeoffActivityMarker).mock.invocationCallOrder.at(-1)!;
+    const reads = [
+      ...supabase.from.mock.calls.map(([table], index) => [table, supabase.from.mock.invocationCallOrder[index]!] as const),
+      ...supabase.rpc.mock.calls.map(([name], index) => [name, supabase.rpc.mock.invocationCallOrder[index]!] as const),
+    ].filter(([table]) => table !== "estimate_projects");
+    expect(reads.length).toBeGreaterThan(0);
+    expect(Math.min(...reads.map(([, order]) => order))).toBeGreaterThan(marker);
+    expect(vi.mocked(assertTakeoffEnabled).mock.invocationCallOrder.at(-1)!).toBeLessThan(marker);
   });
 
   it("returns just the shared end when a non-owner director cannot read the job", async () => {

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => ({ marker: "marker-fictif", pace: null }) }));
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: vi.fn(async () => ({ marker: "marker-fictif", pace: null })) }));
 vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: async () => true }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/takeoff/launch-request-server", () => ({ readAffaireTakeoffLaunchState: vi.fn() }));
 vi.mock("@/lib/takeoff/preparation-repository", () => ({ assertPreparationProjectAccess: vi.fn() }));
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { buildAffaireTakeoffZone, describeAffaireTakeoffRequest } from "@/lib/takeoff/affaire-takeoff-zone";
 import { readAffaireTakeoffZone, toAffaireTakeoffCoverage } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
@@ -113,6 +114,16 @@ describe("readAffaireTakeoffZone", () => {
   // An analysis launched outside any request (before the activation) that something will still move: the database answers a
   // launch with it, and the zone only saves the options while it runs. The zone reads that rule from the database
   // (public.takeoff_running_analysis_outside_request, whose cases its pgTAP holds), never a copy of it.
+  // The zone is read again when the affaire's marker moved: it carries the marker read before any of its own reads, so
+  // that a change made while it is read moves the next marker and never hides behind this one.
+  it("carries the affaire's marker, read before the zone", async () => {
+    const zone = await read({ owner: true });
+    expect(zone.activityMarker).toBe("marker-fictif");
+    expect(vi.mocked(readTakeoffActivityMarker)).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT, userId: VIEWER }), PROJECT);
+    expect(vi.mocked(readTakeoffActivityMarker).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(readAffaireTakeoffLaunchState).mock.invocationCallOrder[0]!);
+  });
+
   it("counts as running the analysis outside any request the database counts", async () => {
     running = JOB;
     expect((await read({ owner: true })).unrequestedRunning).toBe(true);

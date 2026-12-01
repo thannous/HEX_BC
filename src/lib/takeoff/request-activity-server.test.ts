@@ -89,7 +89,11 @@ function client(scope: "member" | "service") {
   };
 }
 
-vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => ({ marker: "marker-fictif", pace: null }) }));
+// The affaire's takeoff marker is one statement of its own (activity-marker-server.test.ts reads it).
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => {
+  db.statements.push("service:marker");
+  return { marker: "marker-fictif", pace: null };
+} }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => client("member") }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => client("service") }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ host: "127.0.0.1:3000" })) }));
@@ -225,10 +229,16 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     expect([...db.statements].sort()).toEqual(one);
     expect(one).toEqual([
       "member:estimate_projects", "member:feature_flags", "member:rpc:can_access_takeoff_project", "member:takeoff_jobs",
-      "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships",
+      "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships", "service:marker",
       "service:rpc:read_takeoff_launch_unknown_calls", "service:takeoff_jobs", "service:takeoff_jobs",
       "service:takeoff_launch_requests",
     ]);
+    // The marker is read after the access and the module checks, before any read of the payload: a change made while
+    // the payload is read moves the next marker.
+    expect(db.statements.indexOf("service:marker")).toBeGreaterThan(db.statements.indexOf("member:feature_flags"));
+    expect(db.statements.indexOf("service:marker")).toBeLessThan(Math.min(...db.statements
+      .map((statement, index) => (/takeoff_(jobs|launch_requests)|read_takeoff/.test(statement) ? index : Infinity))));
+    expect(many.activityMarker).toBe("marker-fictif");
     expect(many.current?.units?.coverage).toMatchObject({ expected: 20, failed: 3, succeeded: 1, running: 1, queued: 15 });
   });
 
@@ -280,7 +290,8 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     // Only the position (plan sets, plan files, pieces) was read, never the dossier's rows again (the unit sources, with
     // their calls of unknown consumption, are read at each poll).
     expect(db.statements.filter((statement) => statement.startsWith("service:") && !statement.endsWith("takeoff_jobs")
-      && !statement.endsWith("takeoff_launch_requests") && !statement.endsWith("read_takeoff_launch_unknown_calls")).sort()).toEqual([
+      && !statement.endsWith("takeoff_launch_requests") && !statement.endsWith("read_takeoff_launch_unknown_calls")
+      && statement !== "service:marker").sort()).toEqual([
       "service:affaire_intake_documents", "service:plan_files", "service:plan_sets",
     ]);
     db.service.plan_files.push({ id: id("50000000", 10), tenant_id: TENANT, plan_set_id: PLAN_SET, file_name: "Encore un.pdf",
