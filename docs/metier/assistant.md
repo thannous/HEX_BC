@@ -129,7 +129,9 @@ tableur ou DWG, fonctionner sur le site hébergé.
    `preparer_demande_materiel` ouvre l'aperçu d'un brouillon de demande de
    matériel que le membre vérifie : rien n'est enregistré sans son clic sur
    « Enregistrer le brouillon ». Aucun outil ne crée, ne modifie ni ne
-   supprime.
+   supprime. Seule réserve, celle de la route qu'il reprend :
+   `lire_blocages_envoi` peut mettre à jour le statut d'un brouillon de V0
+   actif, comme le préchargement de l'éditeur.
 2. **Les chiffres viennent des moteurs de calcul.** Un brouillon est calculé par
    son moteur épinglé, comme l'éditeur. Un devis émis est lu sur ses montants
    figés et n'est jamais recalculé aux prix du jour. Les totaux de section et
