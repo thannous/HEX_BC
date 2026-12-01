@@ -17,6 +17,7 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
 
 import { loadAssistantAiOptions, loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import AssistantPanel from "@/components/assistant/AssistantPanel";
+import { AssistantInteractionContext } from "@/components/assistant/interaction-context";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 
 const connectionId = "11111111-1111-4111-8111-111111111111";
@@ -195,3 +196,33 @@ it("offers no « Réessayer » while the voice runs, and offers it again once th
   expect(screen.getByTestId("assistant-retry")).toBeVisible();
 });
 
+it("sends the selected line of the estimate on screen with a written question, and opens the preview its answer sends", async () => {
+  const user = userEvent.setup();
+  const versionId = "33333333-3333-4333-8333-333333333331";
+  const lineId = "33333333-3333-4333-8333-333333333332";
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null }, openFirst: false };
+  const post = vi.fn<typeof fetch>(async () => new Response([
+    { type: "workflow", id: "33333333-3333-4333-8333-333333333333", workflow },
+    { type: "done", message: null, error: null },
+  ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")));
+  vi.stubGlobal("fetch", post);
+  const showWorkflow = vi.fn(() => true);
+  render(<SWRConfig value={{ provider: () => swrCache }}>
+    <AssistantInteractionContext.Provider value={{ selection: { versionId, lineId, label: "Tube cuivre" }, materialDraftOnPage: false, showWorkflow }}>
+      <AssistantPanel scope={{ projectId: "fixture-project", screen: { screen: "estimate_editor", versionId } }} activeThreadId="fixture-thread"
+        onActiveThreadChange={vi.fn()} onClose={vi.fn()} embedded owner={{ userId: "fixture-member", tenantId: "fixture-tenant" }}
+        voiceContext={`/dashboard/estimates/${versionId}/edit`} />
+    </AssistantInteractionContext.Provider>
+  </SWRConfig>);
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre");
+  await user.type(screen.getByRole("textbox", { name: "Votre question" }), "Que reste-t-il du CCTP ?");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Envoyer" }));
+  await waitFor(() => expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow));
+  expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toMatchObject({
+    content: "Que reste-t-il du CCTP ?", screen: { screen: "estimate_editor", versionId }, page: "estimate", selectedLineId: lineId,
+  });
+});

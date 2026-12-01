@@ -416,3 +416,35 @@ it("refuses the home Web MCP question while the voice runs", async () => {
   }
 });
 
+it("sends the line its chip names with a written question, and opens only a well-formed preview of the answer", async () => {
+  const user = userEvent.setup();
+  const showWorkflow = vi.fn(() => true);
+  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null }, openFirst: false };
+  const answer = (text: string) => new Response([
+    { type: "workflow", id: "2d394786-f391-4cc7-9052-c48f8f104206", workflow: { ...workflow, versionId: "devis-inconnu" } },
+    { type: "workflow", id: "2d394786-f391-4cc7-9052-c48f8f104207", workflow },
+    { type: "done", message: { content: text, status: "complete" } },
+  ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+  ask.mockResolvedValueOnce(answer("Aucune exigence sans lien.")).mockResolvedValueOnce(answer("Sélectionnez une ligne."));
+  const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true })} />);
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
+  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  await user.type(field, "Pourquoi ce prix pour cette ligne ?");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Envoyer" }));
+  expect(await screen.findByText("Aucune exigence sans lien.")).toBeVisible();
+  expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow);
+  expect(JSON.parse(String(ask.mock.calls[0]?.[1].body))).toMatchObject({
+    context: { kind: "estimate", versionId }, page: "estimate", selectedLineId: lineId, materialDraftOnPage: true,
+  });
+
+  // Without a selected line the chip promises none, and the question carries none.
+  rerender(<Panel interaction={base({ showWorkflow, selection: { versionId, lineId: null } })} />);
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Devis");
+  await user.type(field, "Et cette ligne ?");
+  await user.click(screen.getByRole("button", { name: "Envoyer" }));
+  expect(await screen.findByText("Sélectionnez une ligne.")).toBeVisible();
+  const second = JSON.parse(String(ask.mock.calls[1]?.[1].body));
+  expect(second).toMatchObject({ selectedLineId: null });
+  expect(second).not.toHaveProperty("materialDraftOnPage");
+});
