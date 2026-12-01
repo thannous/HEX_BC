@@ -20,8 +20,6 @@
     "e2e": "npm run e2e:army",
     "e2e:validate-env": "node --import tsx scripts/validate-e2e-environment.ts",
     "e2e:army": "node scripts/run-tester-army.mjs smoke",
-    "e2e:army:sharded": "node scripts/run-tester-army.mjs smoke-sharded",
-    "e2e:army:mcp-smoke": "node scripts/tester-army/anonymous-mcp-smoke.mjs",
     "e2e:army:agent": "node scripts/run-tester-army.mjs agent",
     "e2e:army:core": "node --import tsx scripts/tester-army/core-diagnostic.mts",
     "e2e:army:critical": "node scripts/run-tester-army.mjs critical",

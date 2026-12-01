@@ -35,10 +35,10 @@ jobs:
       # Browsers for the playwright-core version @e2e-dev/web pins, not the root playwright package.
       - run: npx @e2e-dev/web install chromium
       - name: Run and merge the two native smoke shards
-        run: npm run e2e:army:sharded
+        run: node scripts/run-tester-army.mjs smoke-sharded
       - name: Check the local e2e MCP session on MergeOne
         shell: bash
-        run: npm run --silent e2e:army:mcp-smoke | tee .e2e/army/mcp-smoke.json
+        run: node scripts/tester-army/anonymous-mcp-smoke.mjs | tee .e2e/army/mcp-smoke.json
       - name: Retain anonymous evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

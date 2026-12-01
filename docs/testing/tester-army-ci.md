@@ -24,8 +24,8 @@ la connexion réelle de MergeOne, vérifie un locator par `run_code`, le retrouv
 dans `test_lines` et ferme la session. Ces contrôles utilisent Chromium local,+des données anonymes et aucun appel au modèle.
 
 ```sh
-E2E_ARMY_BASE_URL=http://localhost:3194 npm run e2e:army:sharded
-E2E_ARMY_BASE_URL=http://localhost:3194 npm run e2e:army:mcp-smoke
+E2E_ARMY_BASE_URL=http://localhost:3194 node scripts/run-tester-army.mjs smoke-sharded
+E2E_ARMY_BASE_URL=http://localhost:3194 node scripts/tester-army/anonymous-mcp-smoke.mjs
 ```
 
 Les suites authentifiées gardent l'agrégateur MergeOne qui vérifie leurs plans,
