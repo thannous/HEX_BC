@@ -16,7 +16,7 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
-import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
+import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
@@ -243,68 +243,50 @@ type Projected = { lo: number; hi: number; offset: number; member: RawSegment };
  * they are within BAND_GAP_PT across and overlap (or touch within RUN_GAP_PT)
  * along; a group wider than BAND_MAX_PT (pipes side by side) is then split by
  * offset within itself only. An unrelated parallel stroke elsewhere on the
- * sheet never moves where a band starts. The sides of a closed outline's band
- * belong together at any distance, with every stroke lying between them; two
- * such bands are never one, and a band joins nearby strokes only when the
- * whole still fits in BAND_MAX_PT.
+ * sheet never moves where a band starts. A filled outline's band is first taken
+ * apart (pipe-outlines.ts): its sides and the strokes lying between them, at any
+ * distance from a side, are one cluster; two such bands are never one, and a
+ * band never takes a stroke outside its sides. An outline holding two groups of
+ * strokes (a sleeve) is no band: its edges are clustered as any strokes.
  */
 function localClusters(projected: readonly Projected[]): Projected[][] {
-  const parent = projected.map((_, index) => index);
+  const { bands, rest } = outlineBandClusters(projected, BAND_GAP_PT);
+  const parent = rest.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   const bins = new Map<number, number[]>();
-  projected.forEach((entry, index) => {
+  rest.forEach((entry, index) => {
     const key = Math.floor(entry.offset / BAND_GAP_PT);
     const list = bins.get(key);
     if (list) list.push(index);
     else bins.set(key, [index]);
   });
   for (const [key, list] of bins) {
-    const pool = [...list, ...(bins.get(key + 1) ?? [])].sort((left, right) => projected[left].lo - projected[right].lo);
+    const pool = [...list, ...(bins.get(key + 1) ?? [])].sort((left, right) => rest[left].lo - rest[right].lo);
     let active: number[] = [];
     for (const index of pool) {
-      const entry = projected[index];
-      active = active.filter((other) => projected[other].hi + RUN_GAP_PT >= entry.lo);
+      const entry = rest[index];
+      active = active.filter((other) => rest[other].hi + RUN_GAP_PT >= entry.lo);
       for (const other of active) {
-        if (Math.abs(projected[other].offset - entry.offset) <= BAND_GAP_PT) parent[find(index)] = find(other);
+        if (Math.abs(rest[other].offset - entry.offset) <= BAND_GAP_PT) parent[find(index)] = find(other);
       }
       active.push(index);
     }
   }
-  const sides = new Map<number, number>();
-  projected.forEach((entry, index) => {
-    const { band } = entry.member;
-    if (band === undefined) return;
-    const known = sides.get(band);
-    if (known === undefined) sides.set(band, index);
-    else parent[find(index)] = find(known);
-  });
   const components = new Map<number, Projected[]>();
-  projected.forEach((entry, index) => {
+  rest.forEach((entry, index) => {
     const root = find(index);
     const list = components.get(root);
     if (list) list.push(entry);
     else components.set(root, [entry]);
   });
-  const clusters: Projected[][] = [];
+  const clusters: Projected[][] = [...bands];
   for (const component of components.values()) {
     const byOffset = [...component].sort((left, right) => left.offset - right.offset);
-    /** The far side of each closed outline's band. */
-    const far = new Map<number, number>();
-    for (const entry of byOffset) if (entry.member.band !== undefined) far.set(entry.member.band, entry.offset);
     let start = 0;
     while (start < byOffset.length) {
-      let end = start, open = -Infinity, outlined = false;
-      for (; end < byOffset.length; end += 1) {
-        const { offset, member: { band } } = byOffset[end];
-        const reach = band === undefined ? offset : far.get(band) as number;
-        // Past the first stroke: inside an outline's band already held, or near the last stroke as any two strokes are.
-        if (end > start && offset > open && (byOffset[end].offset - byOffset[end - 1].offset > BAND_GAP_PT
-          || reach - byOffset[start].offset > BAND_MAX_PT || (band !== undefined && outlined))) break;
-        if (band !== undefined) {
-          open = Math.max(open, reach);
-          outlined = true;
-        }
-      }
+      let end = start + 1;
+      while (end < byOffset.length && byOffset[end].offset - byOffset[end - 1].offset <= BAND_GAP_PT
+        && byOffset[end].offset - byOffset[start].offset <= BAND_MAX_PT) end += 1;
       clusters.push(byOffset.slice(start, end));
       start = end;
     }
