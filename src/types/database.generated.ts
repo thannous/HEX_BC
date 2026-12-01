@@ -8456,6 +8456,9 @@ isOneToOne: false
 "save_assistant_material_draft":
 { Args: { "p_dimension"?: string,"p_id": string,"p_needed_on"?: string,"p_product_type": string,"p_project_id": string,"p_quantity": number,"p_technician_id": string,"p_unit"?: string }; Returns: string
                            },
+"save_assistant_material_request":
+{ Args: { "p_id": string,"p_is_urgent"?: boolean,"p_lines": Json,"p_needed_on"?: string,"p_project_id": string,"p_technician_id"?: string }; Returns: string
+                           },
 "save_estimate_settings_atomic":
 { Args: { "p_actor_user_id": string,"p_draft_lock_session_id": string,"p_expected_content_revision": number,"p_expected_dependencies": Json,"p_expected_updated_at": string,"p_line_projections": Json,"p_settings_patch": Json,"p_tenant_id": string,"p_totals": Json,"p_version_id": string }; Returns: Json
                            },
