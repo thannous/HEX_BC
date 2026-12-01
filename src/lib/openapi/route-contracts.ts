@@ -14,6 +14,7 @@ import { driveIdSchema,driveRequestSchema,driveConnectionRequestSchema,driveConn
 import { purchaseOrderItemsResponseSchema } from "@/lib/purchase-orders/schemas";
 import { createSupplyTypeSchema } from "@/lib/catalogue/supply-types";
 import { catalogueImportContracts } from "@/lib/openapi/route-contracts-catalogue-import";
+import { affaireHubContracts } from "@/lib/openapi/route-contracts-affaire-hub";
 
 import {
   productActionSchema,
@@ -476,14 +477,6 @@ const administrationContracts: RouteContract[] = [
     pathParameters: [projectIdParameter],
     queryParameters: [{ name: "plans", schema: z.literal("1"), description: "Ajouter le résumé des plans et métrés de l'affaire." }],
     success: [{ status: "200", description: "Dossier de l'affaire, avec Cache-Control private/no-store." }],
-  },
-  {
-    id: "read-affaire-hub-panel", method: "get", path: "/api/affaires/{projectId}/hub/{panel}",
-    summary: "Lire un panneau de l'affaire à son ouverture", tags: ["Affaires"],
-    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section : timeline des versions, analyse de marge, registre avec son historique et son périmètre, journal de décision, sortie devis et commandes. Mêmes lecteurs et même contrôle de l'affaire que la page (404 pour un membre qu'elle refuse). La requête reprend l'adresse de la page (timelinePage, filtres register*, filtres du journal) et la version courante affichée ; 409 VERSION_CONFLICT quand elle a changé.",
-    pathParameters: [projectIdParameter, { name: "panel", schema: z.enum(["timeline", "margin", "register", "journal", "finish-line"]), description: "Panneau à lire." }],
-    queryParameters: [{ name: "versionId", schema: uuidSchema, description: "Version courante affichée par la page (registre, journal, sortie devis)." }],
-    success: [{ status: "200", description: "Panneau de l'affaire, avec Cache-Control private/no-store." }],
   },
   {
     id: "reconcile-affaire-plan-dossier", method: "post", path: "/api/affaires/{projectId}/intake/reconcile-plans",
@@ -1197,5 +1190,6 @@ export const baseAdditionalOpenApiOperationsRegistry: OpenApiOperationDefinition
   ...importAndMembershipContracts,
   ...directoryAndOrdersContracts,
   ...catalogueImportContracts,
+  ...affaireHubContracts,
   ...estimateEmailDispatchContracts,
 ].map(buildOpenApiRouteOperation);

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { ComponentProps, ReactElement } from "react";
 import type { AffaireHub } from "@/components/affaires/AffaireHub";
 import { AFFAIRE_HUB_PANELS, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { AFFAIRE_HUB_PANEL_RESPONSE_SCHEMAS } from "@/lib/openapi/route-contracts-affaire-hub";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
@@ -234,6 +235,8 @@ it.runIf(enabled)("reads a closed panel when it opens with what a link to its se
     const { result } = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, { ...search, versionId }));
     expect(result.status, panel).toBe(200);
     expect(undated(result.body.data), panel).toEqual(undated(shown));
+    // What the OpenAPI contract documents for the panel.
+    expect(AFFAIRE_HUB_PANEL_RESPONSE_SCHEMAS[panel].safeParse(result.body.data).error, panel).toBeUndefined();
   };
 
   const estimate = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
