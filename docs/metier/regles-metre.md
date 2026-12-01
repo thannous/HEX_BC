@@ -2136,13 +2136,14 @@ avant la réserve) :
 
 Règle `zone_coverage` (TI-684, décision D14 du 6 nov. 2026 : « à indice cohérent, le détail
 agrandi fait foi dans son périmètre, et le plan d'ensemble contrôle la couverture » ;
-version 1, écrite 101 avec celle du recalage). Elle lit les mêmes lignes que
+version 2, écrite 201 avec celle du recalage). Elle lit les mêmes lignes que
 `zone_overlap` : les tuyaux et les calorifuges d'une lecture vectorielle, au réseau lu, par
 niveau.
 
 - **Ce qu'elle cherche** : un tronçon que le plan d'ensemble dessine dans le périmètre d'un plan agrandi et que celui-ci ne dessine pas. C'est soit un tronçon que la lecture du plan agrandi a manqué, soit un tracé du plan d'ensemble qui n'existe pas (ou plus) à l'échelle du détail, soit une copie dessinée trop loin de son double pour être un doublon. Avant cette règle, il comptait sans alerte.
 - **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. Deux pages de même échelle, une échelle non lue ou deux pages sans repère commun ne donnent aucun résultat.
-- **Périmètre** : pour un genre (tuyau ou calorifuge) et un réseau, le rectangle qui contient tout ce que le plan agrandi en dessine, lignes exclues comprises (une exclusion règle une quantité, le tracé reste sur la page).
+- **Périmètre** : la règle cherche un contour orthogonal fermé et unique qui contient les traits du bâti utilisés pour le recalage. Elle le découpe en bandes qui conservent les creux du contour. Un trait de réseau à l'extérieur (par exemple un échantillon de légende) n'agrandit pas ce périmètre et ne suffit pas à lui seul à établir que le réseau est dessiné dans le détail.
+  - Quand les repères ne permettent pas d'établir ce contour, la règle conserve le rectangle historique des traits de chaque réseau et genre (tuyau ou calorifuge). Dans les deux cas, les lignes exclues restent du tracé visible.
   - Un plan agrandi qui ne montre qu'un réseau ne dit rien des autres : une ligne d'eau chaude n'est pas contrôlée par un détail qui ne dessine que de l'eau froide.
   - Une zone sans plan agrandi reste au plan d'ensemble : ce qui est hors de tout périmètre n'est pas lu.
   - Un tronçon appartient au périmètre quand son axe y est. Un tracé qui longe un bord (parallèle à 2° près) y est encore à D = 5 cm du bord : c'est la copie du tronçon qui dessine ce bord, recalée à 1 ou 2 cm près. Tout autre tracé qui sort du périmètre s'arrête au bord, au millimètre ; un tracé à moins de 2° d'un bord est lu jusqu'à 5 cm au-delà de ce bord.
@@ -2169,17 +2170,18 @@ niveau.
   - **exclusion** : une ligne exclue ne bloque jamais.
   - C'est un avertissement de quantité (TI-681) : il ne bloque pas l'application, et V ne demande pas de motif.
 - **Ce qu'un V accepte** : les plans agrandis nommés et la longueur non dessinée, au millimètre (`details.quantity_context_key`, lue par `takeoff_rule_failure_keys`). Un autre plan agrandi ou une autre longueur non dessinée (plus longue ou plus courte) est un nouvel échec, qui retire la vérification ; les doublons de la ligne n'entrent pas dans cette identité.
+- **Changement de version** : au recalcul, un avertissement qui persiste avec la version 201 rouvre la vérification des lignes des métrés non appliqués qui l'avaient accepté dans la version 101.
 - **Deux échecs sur une ligne** : `zone_overlap` et `zone_coverage` sont deux règles, donc deux résultats. Une ligne du plan d'ensemble peut porter un doublon et un tronçon non dessiné ; la revue ciblée demande de régler le doublon d'abord.
 - **Revue ciblée** : la section « Couverture des plans agrandis » donne la longueur non dessinée encore comptée et propose « Retirer X m » quand aucun doublon ouvert ne demande encore de réduction à la ligne (`owed_m`) ; sinon elle renvoie au doublon. Un doublon ouvert qui se retire d'une autre ligne (la copie d'un plan d'ensemble qui cède) n'empêche pas la réduction. Quand rien ne resterait de la ligne, elle dit de l'exclure. V reste celui de la ligne : sur une ligne qui porte aussi un doublon, il accepte les deux échecs.
 - **Limites connues** :
-  - le périmètre est le rectangle de tous les traits lus du réseau : une zone en L couvre une partie du voisin, et un trait isolé (un échantillon de légende que la lecture aurait retenu) l'étend jusqu'à lui ; les tronçons du plan d'ensemble qui s'y trouvent sont signalés à tort (à accepter par V) ;
-  - un plan agrandi qui ne dessine qu'un tronçon d'un réseau a un périmètre réduit à ce tronçon : une copie du plan d'ensemble dessinée à plus de 5 cm de lui n'est signalée ni comme doublon ni ici ;
+  - lorsque les repères ne donnent pas de contour exploitable, le rectangle historique peut encore couvrir le creux d'une zone en L ou être étendu par un trait isolé ; les longueurs ainsi signalées à tort peuvent être acceptées par V ;
+  - avec ce même repli, si le détail ne dessine qu'un tronçon du réseau, une copie à plus de 5 cm peut échapper aux deux règles ;
   - une interruption du tracé du plan agrandi d'au moins le minimum (un appareil dessiné à l'échelle, 45 cm au 1/100) laisse cette longueur non dessinée : la ligne s'accepte par V ;
   - un plan agrandi dont la lecture n'a retenu aucune ligne d'un réseau n'a pas de périmètre pour lui : ce qu'il a entièrement manqué n'est pas signalé ;
   - une ligne dont le réseau n'est pas lu n'est pas contrôlée ;
   - la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa couverture. La réduction d'une ligne partenaire paie d'abord son propre tronçon non dessiné, même accepté par V : la ligne doit alors plus qu'il ne faut à leur paire (elle s'accepte par V). Exclure la copie du plan agrandi libère la réduction que la ligne avait faite pour ce doublon : elle règle alors la couverture sans autre geste ;
   - l'indice des plans n'est pas lu ; l'échelle sert telle qu'elle est lue ;
-  - la règle n'a pas été mesurée sur un plan réel : ses seuils sont ceux du doublon.
+  - sur les deux feuilles fictives TI-699 au 1/100 et au 1/50, la règle signale les 3 m absents du détail, sur 46 m lus dans l'ensemble et 36 m dans le détail. Avec le rectangle, elle en signalait 10 m (dont 4 m dans le creux du L et 3 m ajoutés par l'étendue vers la légende). La mesure sur un couple réel reste à faire.
 - **Base de données** : `takeoff_item_rule_blocked` tient ce code pour un avertissement de quantité depuis la migration `20261111233221_takeoff_zone_coverage_warning.sql`. Sans elle, le code est inconnu de la garde de la base, qui bloque l'application de la ligne tant qu'elle n'est pas vérifiée ou exclue, alors que l'application la tient pour un avertissement : la migration s'applique avant le déploiement du code.
 
 ### Échelle du cartouche cohérente avec les cotes
