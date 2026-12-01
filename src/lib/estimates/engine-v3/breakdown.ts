@@ -61,6 +61,7 @@ import type {
   EstimateV3Input,
   EstimateV3ItemInput,
   EstimateV3LineResult,
+  EstimateV3PricingStatus,
   EstimateV3ResolvedParams,
   EstimateV3TaxBreakdownRow,
   EstimateV3Warning,
