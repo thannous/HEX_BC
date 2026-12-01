@@ -216,6 +216,7 @@ export async function getVersionAccessOrThrow(
   const { data, error } = await (query.reportReadFailure ? request.maybeSingle() : request.single());
 
   if (query.reportReadFailure && error) {
+    console.error("estimate_version_access_read_failed", error);
     throw internalError("Impossible de vérifier l’accès au chiffrage.");
   }
   if (error || !data) {

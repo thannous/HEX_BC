@@ -101,24 +101,31 @@ describe("GET estimate send gating version access", () => {
     expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
   });
 
-  it("returns a generic server error when the access query fails", async () => {
+  it("logs the database error only on the server when the access query fails", async () => {
+    const databaseError = {
+      code: "57014", message: "private database error", details: "private table detail", hint: "private hint",
+    };
     const { client, requests } = createInMemoryRestApi({}, {
-      estimate_versions: () => Response.json({
-        code: "57014", message: "private database error", details: "private table detail", hint: "private hint",
-      }, { status: 500 }),
+      estimate_versions: () => Response.json(databaseError, { status: 500 }),
     });
     vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
       supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
     } as never);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const response = await request();
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de vérifier l’accès au chiffrage." },
-    });
-    expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
-    expect(requests.map(({ table, url }) => [table, url.searchParams.get("id"), url.searchParams.get("tenant_id")]))
-      .toEqual([["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`]]);
+    try {
+      const response = await request();
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toEqual({
+        ok: false, error: { code: "INTERNAL_ERROR", message: "Impossible de vérifier l’accès au chiffrage." },
+      });
+      expect(log).toHaveBeenCalledExactlyOnceWith("estimate_version_access_read_failed", expect.objectContaining(databaseError));
+      expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
+      expect(requests.map(({ table, url }) => [table, url.searchParams.get("id"), url.searchParams.get("tenant_id")]))
+        .toEqual([["estimate_versions", `eq.${VERSION_ID}`, `eq.${TENANT_ID}`]]);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
