@@ -65,8 +65,8 @@ d'une conduite d'un autre réseau, sauf raccord voulu par le cas (le bouclage de
 `d-plan-79`). Toutes les planches sont au format A3, au 1/100 sauf le détail de
 `d-plan-75`, avec une cote de contrôle de 26,00 m.
 
-État de la lecture par mots-clés au 1er décembre 2026 (commit `1c96b3c41`,
-jeu `297c0aa9…`, jugement à ±10 % de la longueur du générateur) :
+État de la lecture par mots-clés au 1er décembre 2026 (jeu `297c0aa9…`,
+jugement à ±10 % de la longueur du générateur) :
 
 | Planche | Ce qu'elle change | Lecture | Ticket |
 | --- | --- | --- | --- |
