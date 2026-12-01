@@ -58,7 +58,19 @@ export async function fillTakeoffPreparation(
     await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
   }
   await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
-  await dialog.getByLabel("Objectif du métré", { exact: true }).selectOption({ value: input.objective ?? "count" });
+  const labels = {
+    count: "Compter sur les plans",
+    measure_length: "Mesurer des longueurs",
+    measure_area: "Mesurer des surfaces",
+    compare_dpgf: "Comparer au DPGF",
+    prepare_purchase: "Préparer les achats",
+    extract_quantities: "Lire des quantités documentaires",
+  };
+  const selectedLabel = labels[input.objective ?? "count"];
+  for (const label of Object.values(labels)) {
+    if (label !== selectedLabel) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
+  }
+  await dialog.getByRole("checkbox", { name: selectedLabel, exact: true }).check();
   if (input.confirm !== false) await dialog.getByLabel("Je confirme cet objectif", { exact: true }).check();
   await dialog.getByLabel("Lots", { exact: true }).fill("Plomberie");
   await dialog.getByLabel("Niveaux", { exact: true }).fill(input.levels ?? "R+1");

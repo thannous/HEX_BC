@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import {
-  TAKEOFF_PREPARATION_OBJECTIVES,
+  changeTakeoffObjective,
+  takeoffObjectiveSchema,
   takeoffPreparationSchema,
   type TakeoffPreparation,
 } from "@/lib/takeoff/preparation";
@@ -83,12 +84,12 @@ export function applyTakeoffPreparationProposal(
   const values = [...new Set(proposal.values.map((value) => value.trim()).filter(Boolean))];
   if (!values.length) return preparation;
   if (proposal.field === "objective") {
-    const objective = values[0];
-    if (preparation.objective || preparation.objective_confirmed || !Object.hasOwn(TAKEOFF_PREPARATION_OBJECTIVES, objective)) return preparation;
-    return takeoffPreparationSchema.parse({ ...preparation, objective });
+    if (preparation.objective || preparation.objective_confirmed) return preparation;
+    const parsed = takeoffObjectiveSchema.safeParse(values.length === 1 ? values[0] : values);
+    return parsed.success ? changeTakeoffObjective(preparation, parsed.data) : preparation;
   }
   if (proposal.field === "conventions.unit") {
-    if (preparation.conventions.confirmed || preparation.conventions.unit) return preparation;
+    if (preparation.conventions.confirmed || preparation.conventions.unit_mode === "per_item" || preparation.conventions.unit) return preparation;
     return takeoffPreparationSchema.parse({ ...preparation, conventions: { ...preparation.conventions, unit: values[0] } });
   }
   if (preparation.scope.confirmed) return preparation;

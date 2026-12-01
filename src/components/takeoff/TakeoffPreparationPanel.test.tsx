@@ -353,9 +353,9 @@ describe("TakeoffPreparationPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Mes documents/ }));
     fireEvent.change(screen.getByLabelText(`Pages de ${SOURCE.document_name}`), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /Ce que je veux mesurer/ }));
-    fireEvent.change(screen.getByLabelText("Objectif du métré"), { target: { value: "extract_quantities" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lire des quantités documentaires" }));
 
-    expect(screen.getByLabelText("Objectif du métré")).toHaveValue("extract_quantities");
+    expect(screen.getByRole("checkbox", { name: "Lire des quantités documentaires" })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: /Mes documents/ }));
     expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("");
   });

@@ -64,7 +64,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await ui.browser.reload();
     dialog = await openTakeoffPreparation(ui);
     await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
-    await expect(dialog.getByLabel("Objectif du métré", { exact: true })).toHaveValue("count");
+    await expect(dialog.getByRole("checkbox", { name: "Compter sur les plans", exact: true })).toBeChecked();
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
     await expect(dialog.getByLabel("Je confirme ce périmètre", { exact: true })).toBeChecked();
     await dialog.getByRole("button", /Vérifier et lancer$/).click();
@@ -196,7 +196,7 @@ armyTest("PRE07 visiting the steps sends nothing the save or the assistance woul
 
 armyTest("PRE01 geometry requires a usable measurement basis and DPGF is required only for comparison", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { estimate, file, jobs } = await setup(ui, "PRE01");
+  const { estimate, file, read, jobs } = await setup(ui, "PRE01");
   const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", unit: "m" });
   const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
   await expect(launch).toBeDisabled();
@@ -207,8 +207,9 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await expect(launch).toBeEnabled();
   await dialog.getByRole("button", /Ce que je veux mesurer$/).click();
-  await dialog.getByLabel("Objectif du métré", { exact: true }).selectOption({ value: "compare_dpgf" });
-  await dialog.getByLabel("Je confirme cet objectif", { exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "Comparer au DPGF", exact: true }).check();
+  await expect(dialog.getByRole("checkbox", { name: "Mesurer des longueurs", exact: true })).toBeChecked();
+  await dialog.getByLabel("Je confirme ces objectifs", { exact: true }).check();
   await dialog.getByRole("button", /Points à préciser$/).click();
   await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
@@ -216,7 +217,15 @@ armyTest("PRE01 geometry requires a usable measurement basis and DPGF is require
   await expect(dialog.getByText("La comparaison nécessite le DPGF de référence.", { exact: true })).toBeVisible();
   expect(await jobs.list()).toEqual([]);
   await saveTakeoffPreparation(ui);
-  await recordEvidence(ui.army, "PRE01-conditional-prerequisites", { estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, dimensionedGeometryReady: true, comparisonWithoutDpgfBlocked: true });
+  const saved = await read();
+  expect(saved.draft).toMatchObject({
+    objective: ["measure_length", "compare_dpgf"], objective_confirmed: true,
+    conventions: { unit: null, unit_mode: "per_item", measurement_basis: "dimensioned" },
+  });
+  await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
+    estimate, noJobCreated: true, geometricWithoutCalibrationBlocked: true, dimensionedGeometryReady: true,
+    comparisonWithoutDpgfBlocked: true, savedObjectives: saved.draft.objective,
+  });
 });
 
 armyTest("PRE02 purchase preparation retains unknown losses across reload and accepts an explicit zero", options, async ({ app, screen, browser, army }) => {
