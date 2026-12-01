@@ -44,6 +44,8 @@ export type PageModel = {
   segments: Segment[];
   /** Group (index in `groups`) of each segment. */
   segmentGroup: Int32Array;
+  /** Original ink (index in extraction.groups) of each visible segment, even on a multicolour layer. */
+  segmentStyle: Int32Array;
   /** 1 when the segment's own stroke colour is near-white (inside a layer of other colours too). */
   segmentNearWhite: Uint8Array;
   /** Stroke length of the page without near-white groups (detection badge denominator). */
@@ -79,6 +81,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
   const { points } = extraction;
   const segments: Segment[] = [];
   const segmentGroups: number[] = [];
+  const segmentStyles: number[] = [];
   const segmentNearWhite: number[] = [];
   const keyNearWhite = extraction.groups.map((key) => isNearWhite(key.color));
   const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
@@ -95,6 +98,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
       segments.push({ x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] });
       segmentGroups.push(groupOf[path.group]);
+      segmentStyles.push(path.group);
       segmentNearWhite.push(keyNearWhite[path.group] ? 1 : 0);
     }
   }
@@ -105,6 +109,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     group.grey = group.colors.every((color) => isGrey(color) || isNearWhite(color));
     if (!group.hidden) visibleLength += group.visibleLength_pt;
   }
-  return { extraction, groups, groupOf, segments, segmentGroup: Int32Array.from(segmentGroups), segmentNearWhite: Uint8Array.from(segmentNearWhite),
+  return { extraction, groups, groupOf, segments, segmentGroup: Int32Array.from(segmentGroups),
+    segmentStyle: Int32Array.from(segmentStyles), segmentNearWhite: Uint8Array.from(segmentNearWhite),
     visibleLength_pt: visibleLength };
 }

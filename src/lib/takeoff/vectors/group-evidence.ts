@@ -82,6 +82,8 @@ export type CandidateEvidence = {
    * the same way). The black strokes most layers hold never tie two of them.
    */
   keyColors: string[];
+  /** Physical constraints from keyword reading, also covering the tints at a label tip; internal to the rules. */
+  labelNetworks?: NetworkCode[];
   focus: { detail: Box; context: Box };
 };
 
@@ -500,6 +502,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
       legend_matches: legendMatches,
       pale: visible.length > 0 && visible.every(isPaleColor),
       keyColors,
+      labelNetworks: reading.groups[candidate.group]?.labelNetworks,
       focus: candidateFocus,
     };
   });

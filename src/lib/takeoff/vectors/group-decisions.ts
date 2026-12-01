@@ -1,8 +1,8 @@
 import type { OpenAiDecisionAnswer, OpenAiDecisionImage, OpenAiDecisionQuestion } from "@/lib/ai/decisions";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { DECISIONS_ACCEPTED_MARGIN, DECISIONS_MIN_SHARE, type DecisionsAnswer } from "@/lib/takeoff/vectors/classify";
+import { DECISIONS_ACCEPTED_MARGIN, DECISIONS_MIN_SHARE, needsNetworkMapping, type DecisionsAnswer } from "@/lib/takeoff/vectors/classify";
 import { groupAnswerChoices, groupJson, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
-import { paleGuardDrops, readAnswerDistribution } from "@/lib/takeoff/vectors/group-rules";
+import { rejectsModelNetwork, readAnswerDistribution } from "@/lib/takeoff/vectors/group-rules";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
@@ -35,8 +35,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // networks): 29 networks at parent level, 18 exact, no false network in the
 // experiment; 29 and 15 on the product bench, where a band gives the family.
 
-// 3 (TI-704): the rules classify before Decisions, which then reads each group with its own image (v2 questions).
-export const GROUP_DECISIONS_VERSION = 3;
+// 4: a named fluid outside the nomenclature awaits its mapping, including the other strokes of its band.
+export const GROUP_DECISIONS_VERSION = 4;
 /** Version of the questions and evidence sent per call; bump on any change. */
 export const GROUP_DECISIONS_PROMPT_VERSION = "takeoff-vector-groups-v2";
 export const GROUP_DECISIONS_LIMITS = {
@@ -98,7 +98,7 @@ export function selectDecisionCandidates(model: PageModel, reading: VectorPageRe
   const unclassed = model.groups.flatMap((group, index) => {
     const entry = reading.groups[index];
     if (!entry || entry.id !== group.id) return [];
-    if (group.hidden || group.nearWhite || entry.class !== null || entry.candidates.length > 0) return [];
+    if (group.hidden || group.nearWhite || entry.class !== null || entry.candidates.length > 0 || needsNetworkMapping(entry)) return [];
     const share = group.visibleLength_pt / model.visibleLength_pt;
     return share >= limits.minShare ? [{ group: index, id: group.id, visibleLength_pt: group.visibleLength_pt, share }] : [];
   }).sort(byLength);
@@ -167,7 +167,7 @@ export function readGroupAnswers(evidence: Pick<PageEvidence, "mode">, candidate
       continue;
     }
     const read = readAnswerDistribution(probabilities, threshold, candidate);
-    if (paleGuardDrops(evidence, candidate, read.class)) {
+    if (rejectsModelNetwork(evidence, candidate, read.class)) {
       result.set(candidate.id, { class: null, confidence: null, status: "answered", proposal: null });
       continue;
     }

@@ -165,6 +165,8 @@ export function printedSize(dn: number, notation: SizeNotation | null | undefine
 }
 
 export type PipeLabel = {
+  /** Physical fluid printed on the pipe which has no class in the estimate vocabulary. */
+  unlistedFluid?: string;
   network: NetworkCode | null;
   material: MaterialCode | null;
   materialLabel: string | null;
@@ -182,7 +184,7 @@ export type PipeLabel = {
  * two words), so that a material or a note never reads as a network.
  */
 export function parsePipeLabel(text: string): PipeLabel {
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
   const head = clean.split(/\s-\s|\s–\s/)[0] ?? clean;
   const headSegments = head.split(/[\s\-/.]+/).slice(0, 3).map(normalizeToken).filter(Boolean);
   let network = networkOfSegments(headSegments.slice(0, 2));
@@ -193,6 +195,17 @@ export function parsePipeLabel(text: string): PipeLabel {
   const value = dnMatch ? Number(dnMatch[1].replace(",", ".")) : null;
   const dn = value !== null && Number.isFinite(value) ? value : null;
   const insulated = /\+\s*c\s*\d{2}\b|\+\s*calo\b|\bcalorifug/i.test(clean);
-  return { network, material: material?.code ?? null, materialLabel: material?.label ?? null, dn,
+  // An unfamiliar abbreviation needs the syntax of a pipe label: uppercase designator, material and size.
+  // Ordinary notes, bare sizes and material headings are not names of fluids.
+  const code = /^([A-Z][A-Z0-9]{1,5}(?:[-.][A-Z0-9]{1,4})*\.?)\s+[-–—]\s+(.+)$/.exec(clean);
+  let unlistedFluid: string | null = null;
+  if (/^(?:EAU\s+MITIGEE|E[-.]M\.?)(?=$|[\s–—-])/u.test(normalizeToken(clean))) {
+    unlistedFluid = "eau mitigée";
+  } else if (network === null && dn !== null && code && !/^(?:DN|AXE|TYPE|REP|NOTE|NOTA|VOIR|COUPE|DETAIL|TUBE)$/.test(code[1])
+    && !MATERIAL_PATTERNS.some(({ pattern }) => pattern.test(code[1]))
+    && MATERIAL_PATTERNS.some(({ pattern }) => pattern.exec(code[2])?.index === 0)) {
+    unlistedFluid = code[1];
+  }
+  return { ...(unlistedFluid ? { unlistedFluid } : {}), network, material: material?.code ?? null, materialLabel: material?.label ?? null, dn,
     notation: dn === null ? null : nominal ? "DN" : "Ø", insulated };
 }

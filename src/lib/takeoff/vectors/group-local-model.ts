@@ -3,7 +3,7 @@ import { z } from "zod";
 import { NETWORK_CODES, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { GROUP_DECISIONS_DEVELOPER } from "@/lib/takeoff/vectors/group-decisions";
 import { groupJson, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
-import { classOfAnswer, horsListeProposal, paleGuardDrops } from "@/lib/takeoff/vectors/group-rules";
+import { classOfAnswer, horsListeProposal, rejectsModelNetwork } from "@/lib/takeoff/vectors/group-rules";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector groups read by a reasoning model through the local ChatGPT plan
@@ -130,7 +130,7 @@ export function readLocalModelAnswer(evidence: Pick<PageEvidence, "mode">, group
       result.set(group.id, { class: null, confidence: entry.probabilite, proposal: horsListeProposal(group), status: "answered" });
       continue;
     }
-    if (paleGuardDrops(evidence, group, value)) {
+    if (rejectsModelNetwork(evidence, group, value)) {
       result.set(group.id, { class: null, confidence: null, proposal: null, status: "answered" });
       continue;
     }

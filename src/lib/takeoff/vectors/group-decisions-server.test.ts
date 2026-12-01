@@ -310,7 +310,122 @@ const SAME_COLOUR: Extra = {
     { key: { layer: null, color: "#0000ff", width: 1.2, dash: null }, points: [100, 760, 1000, 760] }],
 };
 
+function pipeBesideDrain(fluid: string, size: string) {
+  const flow = ["#ef701f", "#f39457", "#f8b890"];
+  const drain = "#a4a400";
+  const stroke = (color: string, points: number[]) => ({ key: { layer: null, color, width: 0.5, dash: null }, points });
+  const text = (str: string, x: number, y: number) => ({ str, x, y, width: str.length * 3, height: 6, angle: 0 });
+  const extraction = page(0, 0, {
+    strokes: [stroke(drain, [68,57,102,57]), stroke(drain, [70,81,104,81]), stroke(drain, [120,303,620,303]),
+      ...flow.map((color, i) => stroke(color, [120,299 + i,620,299 + i])),
+      stroke("#000000", [224,265,270,300]), stroke("#000000", [420,342,440,303]), stroke("#000000", [520,342,540,303])],
+    texts: [text("EU",40,60), text("EU/EV",40,84), text(fluid,190,262), text(size,190,269),
+      text("EU - PVC DN 40",400,345), text("EU - PVC DN 40",500,345)],
+  });
+  return { extraction, flow };
+}
+
 describe("classification of a page (group-decisions-server.ts classifyVectorGroups, TI-704 v2)", () => {
+  it("keeps a labelled mixed-water pipe and its tints out of the adjacent drainage family in both readings", async () => {
+    const { extraction, flow } = pipeBesideDrain("E-M. – Fluxo", "DN 16 + calo");
+    const { reading: keywords, outcome } = run(extraction, { decide: fakeDecide(() => ({ value: "EUV", margin: 0.9 })).decide });
+    const decisions = readVectorPage(extraction, { decisions: decisionsOfOutcome(await outcome) });
+    for (const reading of [keywords, decisions]) {
+      expect(reading.groups.filter((g) => flow.includes(g.colors[0])).map((g) => [g.class, g.proposal]))
+        .toEqual(flow.map(() => [null, expect.stringMatching(/eau mitigée.*DN 16/i)]));
+      expect(reading.networks?.totals.map((line) => [line.network, line.dn, line.material])).toEqual([["EUV", 40, "pvc"]]);
+    }
+  });
+
+  it("uses the mixed-water label's own insulated diameter with an explicit document mapping", () => {
+    const { extraction, flow } = pipeBesideDrain("Eau mitigée – multicouche", "DN 16 + calo");
+    const mapped = new Map(flow.map((color) => [`c:${color}|w:0.5|d:`, "ECS" as const]));
+    const reading = readVectorPage(extraction, { correspondences: mapped, calibration: { page: 1, denominator: 50, source: "fixture" } });
+    const supply = reading.networks?.totals.find((item) => item.network === "ECS");
+    expect(supply).toMatchObject({ dn: 16, notation: "DN", material: "multicouche", insulated_m: expect.closeTo(8.82, 2) });
+  });
+
+  it("recognizes mixed water printed with a typographic hyphen and an external diameter", () => {
+    const { extraction, flow } = pipeBesideDrain("E‑M. – multicouche", "Ø 20");
+    const reading = readVectorPage(extraction);
+    expect(reading.groups.filter((group) => flow.includes(group.colors[0])).map((group) => group.proposal))
+      .toEqual(flow.map(() => expect.stringMatching(/eau mitigée.*Ø 20/)));
+  });
+
+  it("keeps a leader explicitly naming a different unlisted code for the estimator's mapping", async () => {
+    const { extraction, flow } = pipeBesideDrain("QXZ – cuivre", "DN 25");
+    const outcome = await run(extraction, { decide: fakeDecide(() => ({ value: "EUV", margin: 0.9 })).decide }).outcome;
+    const reading = readVectorPage(extraction, { decisions: decisionsOfOutcome(outcome) });
+    expect(reading.groups.filter((g) => flow.includes(g.colors[0])).map((g) => [g.class, g.proposal]))
+      .toEqual(flow.map(() => [null, expect.stringMatching(/QXZ.*DN 25/)]));
+  });
+
+  it("withholds the printed diameter when a mixed-water leader ends at two different pipe axes", () => {
+    const { extraction, flow } = pipeBesideDrain("E-M. – multicouche", "DN 16 + calo");
+    const crossing = "#23c0a3";
+    extraction.groups.push({ color: crossing, layer: null, width: 0.5, dash: null });
+    extraction.paths.push({ group: extraction.groups.length - 1, start: extraction.points.length / 2, count: 2, closed: false });
+    extraction.points = Float32Array.from([...extraction.points, 270, 200, 270, 400]);
+    const correspondences = new Map<string, "EF" | "ECS">(flow.map((color) => [`c:${color}|w:0.5|d:`, "ECS"]));
+    correspondences.set(`c:${crossing}|w:0.5|d:`, "EF");
+    const reading = readVectorPage(extraction, { correspondences });
+    const supply = reading.networks?.totals.filter((line) => line.network === "ECS" || line.network === "EF");
+    expect(supply?.map((line) => line.dn)).toEqual([null, null]);
+  });
+
+  it("withholds a drainage band when its neighbour's own leader names potable water", async () => {
+    const { extraction, flow } = pipeBesideDrain("EF – cuivre", "DN 25");
+    const { outcome } = run(extraction, { decide: fakeDecide(() => ({ value: "inconnu", margin: 0.9 })).decide });
+    const answers = decisionsOfOutcome(await outcome);
+    expect(flow.map((color) => answers.get(`c:${color}|w:0.5|d:`)?.class ?? null)).toEqual([null, null, null]);
+  });
+
+  it.each(["#ef701f", "#b23a66"])("keeps independent pipes of the same colour %s on different layers", (ink) => {
+    const stroke = (layer: string | null, color: string, points: number[]) => ({ key: { layer, color, width: 0.5, dash: null }, points });
+    const extraction = page(0, 0, { layers: [{ id: "m", name: "Tubes" }, { id: "u", name: "RES_EU" }],
+      strokes: [stroke("m", ink, [120,300,470,300]), stroke("u", ink, [120,301.5,470,301.5]), stroke("u", ink, [120,470,470,470]),
+        stroke(null, "#000000", [224,265,280,300]), stroke(null, "#000000", [224,435,280,470])],
+      texts: [{ str: "E-M. – multicouche DN 16", x: 190, y: 265, width: 82, height: 6, angle: 0 },
+        { str: "EU - PVC DN 40", x: 190, y: 435, width: 62, height: 6, angle: 0 }] });
+    const reading = readVectorPage(extraction);
+    expect(reading.groups.find((group) => group.id === "oc:m")).toMatchObject({ class: null, proposal: expect.stringMatching(/eau mitigée.*DN 16/i) });
+    expect(reading.groups.find((group) => group.id === "oc:u")).toMatchObject({ class: "EU", source: "keyword" });
+    expect(reading.networks?.runs.filter((run) => run.network === "EU").map((run) => [run.segment.y0, run.dn])).toEqual([[301.5, null], [470, 40]]);
+  });
+
+  it("measures the labelled components of a reused CAD style independently", () => {
+    const key = { layer: null, color: "#ef701f", width: 0.5, dash: null };
+    const leader = { ...key, color: "#000000" };
+    const extraction = page(0, 0, { strokes: [{ key, points: [120,300,470,300] }, { key, points: [120,470,470,470] },
+      { key: leader, points: [224,265,280,300] }, { key: leader, points: [224,435,280,470] }],
+      texts: [{ str: "E-M. – multicouche DN 16", x: 190, y: 265, width: 82, height: 6, angle: 0 },
+        { str: "EU - PVC DN 40", x: 190, y: 435, width: 62, height: 6, angle: 0 }] });
+    const id = "c:#ef701f|w:0.5|d:";
+    const keywords = readVectorPage(extraction);
+    expect(keywords.groups.find((group) => group.id === id)).toMatchObject({ class: null, proposal: expect.stringContaining("eau mitigée") });
+    expect(keywords.networks?.totals.map((line) => [line.network, line.dn, line.length_pt])).toEqual([["EU", 40, 350]]);
+    const mapped = readVectorPage(extraction, { correspondences: new Map([[id, "ECS"]]) });
+    expect(mapped.networks?.totals.map((line) => [line.network, line.dn, line.length_pt])).toEqual([["ECS", 16, 350], ["EU", 40, 350]]);
+  });
+
+  it("never propagates a model's incompatible network from a labelled source to another group of its colour", async () => {
+    const key = { layer: null, color: "#dc7853", width: 0.5, dash: null };
+    const extraction = page(0, 0, { strokes: [{ key, points: [120,300,680,300] }, { key: { ...key, width: 1.2 }, points: [120,470,470,470] },
+      { key: { ...key, color: "#000000" }, points: [224,265,280,300] }], texts: [
+      { str: "EF - cuivre DN 20", x: 190, y: 265, width: 65, height: 6, angle: 0 }] });
+    const { decide } = fakeDecide((alias) => ({ value: alias === "groupe_01" ? "EUV" : "inconnu", margin: 0.98 }));
+    const outcome = await run(extraction, { decide }).outcome;
+    expect([...outcome.answers.values()].map((answer) => [answer.class, answer.via])).toEqual([[null, "batch"], [null, "batch"]]);
+  });
+
+  it("retains an explicit out-of-list answer when another stroke of the same colour was accepted", async () => {
+    const stroke = (width: number, y: number) => ({ key: { layer: null, color: "#be4965", width, dash: null }, points: [120, y, 620, y] });
+    const { decide } = fakeDecide((alias) => ({ value: alias === "groupe_01" ? "EU" : "hors_liste", margin: 0.9 }));
+    const { outcome } = run(page(0, 0, { strokes: [stroke(0.5, 200), stroke(0.7, 400)] }), { decide });
+    const other = [...(await outcome).answers.values()].find((answer) => answer.alias === "groupe_02");
+    expect(other).toMatchObject({ class: null, via: "batch", proposal: "canalisation hors nomenclature" });
+  });
+
   it("classes by the rules first, asks the others 20 per call with their own image and the developer message, and draws them once", async () => {
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     const { render, plans, sessions } = fakeRender();

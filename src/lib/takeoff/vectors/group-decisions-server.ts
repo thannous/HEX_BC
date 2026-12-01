@@ -339,7 +339,8 @@ export async function classifyVectorGroups(input: {
     const propagate = () => {
       const entries = new Map<string, ChainEntry>();
       for (const [id, answer] of outcome.answers) {
-        if (answer.status === "answered") entries.set(id, { class: answer.class, confidence: answer.confidence, source: answer.via === "rule" ? "rule" : "model" });
+        if (answer.status === "answered") entries.set(id, { class: answer.class, confidence: answer.confidence,
+          source: answer.via === "rule" ? "rule" : "model", proposal: answer.proposal ?? undefined });
       }
       const accepted = (entry: ChainEntry) => entry.class !== null && (entry.source === "rule" || (entry.confidence ?? 0) >= DECISIONS_ACCEPTED_MARGIN);
       for (const [id, network] of propagateSameColour(evidence.candidates, entries, accepted)) {
