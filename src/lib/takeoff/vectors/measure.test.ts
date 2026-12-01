@@ -616,6 +616,30 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(lengths(reading)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
   });
 
+  it("measures once an outline drawn twice over itself", () => {
+    // The same filled and stroked rectangle repeated in one network and layer: one pipe of 300 pt.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 2), outline(100, 400, 300, 2)] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
+  });
+
+  it("measures an outline whose two sides are cut at different points as one pipe of its whole length", () => {
+    // 300 pt by 2 pt, a vertex at x 250 on its top edge and at x 253 on its bottom edge.
+    const reading = read(page([...LEGEND, { strokes: [filledRing([100, 299, 250, 299, 400, 299, 400, 301, 253, 301, 100, 301, 100, 299])] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
+  });
+
+  it("keeps the two legs of an H-shaped outline as two pipes, though their stem joins them at the middle", () => {
+    // Legs 2 pt wide along y 300 and y 305, x 100 to 400, joined by a stem from x 249 to 251: 5 pt across the whole.
+    const reading = read(page([...LEGEND, { strokes: [filledRing([
+      100, 299, 400, 299, 400, 301, 251, 301, 251, 304, 400, 304, 400, 306, 100, 306, 100, 304, 249, 304, 249, 301, 100, 301, 100, 299,
+    ])] }]));
+    const legs = (reading.networks?.runs ?? []).filter((run) => run.length_pt > 100);
+    expect(legs.map((run) => [run.segment.y0, run.length_pt])).toEqual([
+      [expect.closeTo(300, 2), expect.closeTo(300, 2)],
+      [expect.closeTo(305, 2), expect.closeTo(300, 2)],
+    ]);
+  });
+
   it("leaves an outline of more edges than it pairs to its strokes", () => {
     // A 3 pt band whose right end is a round cap exported as 600 chords: past the bound, its long edges stay two pipes.
     const cap = Array.from({ length: 601 }, (_, index) => {

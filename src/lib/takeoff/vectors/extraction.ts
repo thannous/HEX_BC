@@ -20,8 +20,8 @@ import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 //   closeEOFillStroke). The symbol reader may also ask for small closed fills. Neither path measures clipping;
 // - a closed stroked subpath is flagged as drawn over its own fill (TI-751: a pipe exported as a filled polygon
 //   and its outline) when its paint also fills it (fillStroke family, at ca above 0), or when an earlier fill-only
-//   paint (f, f*), printed (no hidden level, ca above 0, outside a group painted at ca 0), drew a subpath with the
-//   same bounding box to FILL_MATCH_PT. A pattern fill is a fill. Only the last FILL_MEMORY fill subpaths are
+//   paint (f, f*), printed (no hidden level, ca above 0, outside a group painted at ca 0) and shown whole by its clip,
+//   drew a subpath with the same bounding box to FILL_MATCH_PT. A pattern fill is a fill. Only the last FILL_MEMORY fill subpaths are
 //   remembered. A stroke a clip cuts into open pieces is neither closed nor flagged;
 // - only the visible page is read: the viewport is the CropBox (pdfjs's
 //   page.view), and what the drawing holds outside it (a stroke crossing its
@@ -404,7 +404,11 @@ async function main() {
             }
           }
           end(false);
-          if (fillUnder) for (const sub of subpaths) rememberFill(boxOf(sub.coords));
+          // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
+          if (fillUnder) for (const sub of subpaths) {
+            const box = boxOf(sub.coords), clip = state.clip;
+            if (box[0] >= clip[0] - EDGE && box[1] >= clip[1] - EDGE && box[2] <= clip[2] + EDGE && box[3] <= clip[3] + EDGE) rememberFill(box);
+          }
           if (stroked || filled) {
             const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
             let layer = null;

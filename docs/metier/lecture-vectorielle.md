@@ -24,8 +24,8 @@ est une constante nommée et versionnée dans le code.
    - Les surfaces seulement remplies et les tracés de détourage ne sont pas mesurés.
      Un trait fermé tracé sur son propre remplissage est marqué comme tel (TI-751) :
      la même peinture le remplit et le trace, ou un remplissage seul imprimé avant lui
-     (ni masqué, ni à opacité nulle ; un motif compte) a la même emprise, à 0,05 pt
-     près. Les 20 000 derniers remplissages seuls sont retenus. Un trait coupé en
+     (ni masqué, ni à opacité nulle, montré en entier par son détourage ; un motif
+     compte) a la même emprise, à 0,05 pt près. Les 20 000 derniers remplissages seuls sont retenus. Un trait coupé en
      morceaux ouverts par un détourage n'est ni fermé ni marqué.
    - Seule la page visible (sa CropBox) est lue. Ce que le dessin porte au-delà n'est pas
      imprimé : un trait qui passe le bord est coupé au bord, un trait ou un texte tout
@@ -398,9 +398,13 @@ est une constante nommée et versionnée dans le code.
        de l'autre, le contour est un fourreau qui contient des tuyaux : ses bords
        redeviennent des traits ordinaires. Deux contours restent deux tuyaux, même
        quand leurs largeurs se recouvrent, et une bande ne prend jamais un trait
-       hors de ses rives. Restent aussi deux tuyaux : deux bords qui se font face
-       par l'extérieur du contour ou de part et d'autre d'un autre de ses bords
-       (l'aller et le retour d'une bande repliée), et deux traits simples à plus de
+       hors de ses rives. Deux bandes dont les rives se superposent, à 0,05 pt
+       près, et qui se recouvrent ou se touchent en long sont un seul tuyau : un
+       contour tracé deux fois, ou dont les deux rives sont coupées à des endroits
+       différents. Restent aussi deux tuyaux : deux bords qui se font face par
+       l'extérieur du contour, ou avec un autre de ses bords entre eux en un point
+       quelconque de leur recouvrement (l'aller et le retour d'une bande repliée,
+       les deux jambes d'un H reliées par une traverse), et deux traits simples à plus de
        2,5 pt l'un de l'autre sans trait entre eux. Un contour plus large qu'une
        bande, plus court que deux fois sa largeur (un carré) ou de plus de 400
        arêtes garde ses traits. Limites : les bords du demi-tour d'une bande

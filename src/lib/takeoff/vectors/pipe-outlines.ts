@@ -12,10 +12,13 @@ import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 // halfway between the two, which is where its axis ends or turns. The edges closing the outline then lie across
 // the end of a band, where the measure drops a run as short as a cap (dropCapsAndFittings).
 // Edges facing each other across the outside of the outline (the two legs of a band that turns back on itself),
-// or with another edge of the outline between them (the outer edges of those two legs), are two pipes, and an
-// outline wider than a band, or shorter than twice its width, keeps its strokes.
+// or with another edge of the outline anywhere between them along their overlap (the outer edges of those two legs,
+// even where a branch joins them), are two pipes, and an outline wider than a band, or shorter than twice its
+// width, keeps its strokes.
 // The measure then takes a band's sides together with the strokes of its network lying between them, alongside
-// them (its axis, its core): one pipe (outlineBandClusters). Strokes between them in two groups or more, further
+// them (its axis, its core): one pipe (outlineBandClusters). Two bands whose sides lie on each other's and that
+// overlap or meet along are one pipe too: an outline drawn twice, or one whose sides are cut at different points.
+// Strokes between them in two groups or more, further
 // apart than two strokes of one band, are pipes in a sleeve: the outline is no band, its edges are strokes again.
 // Limits: the turnaround edges of a band folded back on itself are measured as pipe, and a corner sharper than a
 // right angle is not cut, its outer edges running past the axis's turn.
@@ -37,10 +40,26 @@ const MIN_BAND_PT = 0.05;
 type Edge = { id: number; segment: Segment; length: number; theta: number; ux: number; uy: number;
   box: { x0: number; y0: number; x1: number; y1: number } };
 
-/** Whether `edge` passes between the two ends of `way`: it reaches or crosses the line of `way`, strictly between its ends. */
-function crosses(way: Segment, edge: Segment) {
-  const hand = (line: Segment, x: number, y: number) => (line.x1 - line.x0) * (y - line.y0) - (line.y1 - line.y0) * (x - line.x0);
-  return hand(way, edge.x0, edge.y0) * hand(way, edge.x1, edge.y1) <= 0 && hand(edge, way.x0, way.y0) * hand(edge, way.x1, way.y1) < 0;
+/** Whether the segment from (px, py) to (qx, qy) enters the open box x0 < x < x1, y0 < y < y1 (Liang-Barsky). */
+function entersBox(px: number, py: number, qx: number, qy: number, box: { x0: number; y0: number; x1: number; y1: number }) {
+  if (box.x1 <= box.x0 || box.y1 <= box.y0) return false;
+  let t0 = 0, t1 = 1;
+  const dx = qx - px, dy = qy - py;
+  for (const [p, q] of [[-dx, px - box.x0], [dx, box.x1 - px], [-dy, py - box.y0], [dy, box.y1 - py]]) {
+    if (p === 0) {
+      if (q <= 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      t0 = Math.max(t0, r);
+    } else {
+      if (r < t0) return false;
+      t1 = Math.min(t1, r);
+    }
+  }
+  return t0 < t1;
 }
 
 /** For each edge, the edges after it (by index, ascending) whose orientation lies within `angle` of its own. */
@@ -111,16 +130,26 @@ export function closedOutlineBands(model: PageModel, measured: ReadonlySet<numbe
         const bEnd = along(b.segment.x0, b.segment.y0), bStart = along(b.segment.x1, b.segment.y1);
         const low = Math.max(0, bStart), high = Math.min(a.length, bEnd);
         if (high <= low) continue;
-        const middle = (low + high) / 2, ratio = (middle - bEnd) / (bStart - bEnd);
-        const facing = { x0: a.segment.x0 + middle * a.ux, y0: a.segment.y0 + middle * a.uy,
-          x1: b.segment.x0 + ratio * (b.segment.x1 - b.segment.x0), y1: b.segment.y0 + ratio * (b.segment.y1 - b.segment.y0) };
-        const gap = across(facing.x1, facing.y1);
+        // b's point at a given position along a.
+        const onB = (at: number) => {
+          const t = (at - bEnd) / (bStart - bEnd);
+          return { x: b.segment.x0 + t * (b.segment.x1 - b.segment.x0), y: b.segment.y0 + t * (b.segment.y1 - b.segment.y0) };
+        };
+        const facing = onB((low + high) / 2);
+        const gap = across(facing.x, facing.y);
         if (gap < MIN_BAND_PT || gap > limits.width || high - low < 2 * gap) continue;
-        // Another edge of the outline between the two puts its outside between them: the outer edges of two legs.
-        const x0 = Math.min(facing.x0, facing.x1), x1 = Math.max(facing.x0, facing.x1);
-        const y0 = Math.min(facing.y0, facing.y1), y1 = Math.max(facing.y0, facing.y1);
+        // Another edge of the outline anywhere between the two, along all their overlap, puts its outside between
+        // them: the outer edges of two legs, side by side or joined by a branch.
+        const bLow = onB(low), bHigh = onB(high);
+        const strip = { x0: low + MIN_BAND_PT / 2, y0: MIN_BAND_PT / 2, x1: high - MIN_BAND_PT / 2,
+          y1: Math.min(across(bLow.x, bLow.y), across(bHigh.x, bHigh.y)) - MIN_BAND_PT / 2 };
+        const corners = [a.segment.x0 + low * a.ux, a.segment.y0 + low * a.uy, a.segment.x0 + high * a.ux, a.segment.y0 + high * a.uy,
+          bLow.x, bLow.y, bHigh.x, bHigh.y];
+        const x0 = Math.min(corners[0], corners[2], corners[4], corners[6]), x1 = Math.max(corners[0], corners[2], corners[4], corners[6]);
+        const y0 = Math.min(corners[1], corners[3], corners[5], corners[7]), y1 = Math.max(corners[1], corners[3], corners[5], corners[7]);
         if (edges.some((edge, k) => k !== i && k !== j && edge.box.x1 >= x0 && edge.box.x0 <= x1 && edge.box.y1 >= y0 && edge.box.y0 <= y1
-          && crosses(facing, edge.segment))) continue;
+          && entersBox(along(edge.segment.x0, edge.segment.y0), across(edge.segment.x0, edge.segment.y0),
+            along(edge.segment.x1, edge.segment.y1), across(edge.segment.x1, edge.segment.y1), strip))) continue;
         side[find(i)] = find(j);
         isSide[i] = isSide[j] = true;
         const reach = 1.05 * gap + 0.1;
@@ -155,7 +184,8 @@ type Projected = { lo: number; hi: number; offset: number; member: { band?: numb
  * between them (to MIN_BAND_PT of a side) that overlap them along. A band whose strictly inner strokes fall in two
  * groups or more across, further apart than `gap`, holds pipes (a sleeve): it is no band, and its sides stay in
  * `rest` with every stroke no band holds, in their order, for the measure's ordinary clusters. Two bands are
- * never one, whatever their widths share; a stroke held by two goes to the first.
+ * never one, whatever their widths share, unless both their sides lie on each other's (to MIN_BAND_PT) and they
+ * overlap or meet along; a stroke held by two goes to the first.
  */
 export function outlineBandClusters<T extends Projected>(projected: readonly T[], gap: number): { bands: T[][]; rest: T[] } {
   type Extent = { low: number; high: number; from: number; to: number; sides: T[]; held: T[] };
@@ -175,10 +205,35 @@ export function outlineBandClusters<T extends Projected>(projected: readonly T[]
     known.sides.push(entry);
   }
   if (extents.size === 0) return { bands: [], rest: [...projected] };
+  // Two bands whose sides lie on each other's and that overlap or meet along are one pipe: an outline drawn twice
+  // over itself, or the pieces of one outline whose two sides are cut at different points.
+  const sorted = [...extents.values()].sort((left, right) => left.low - right.low);
+  const parent = sorted.map((_, index) => index);
+  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
+  for (let i = 0; i < sorted.length; i += 1) {
+    for (let j = i + 1; j < sorted.length && sorted[j].low <= sorted[i].low + MIN_BAND_PT; j += 1) {
+      if (Math.abs(sorted[j].high - sorted[i].high) <= MIN_BAND_PT && sorted[j].from <= sorted[i].to + MIN_BAND_PT
+        && sorted[i].from <= sorted[j].to + MIN_BAND_PT) parent[find(j)] = find(i);
+    }
+  }
+  const merged = new Map<number, Extent>();
+  sorted.forEach((extent, index) => {
+    const root = find(index);
+    const known = merged.get(root);
+    if (!known) {
+      merged.set(root, extent);
+      return;
+    }
+    known.low = Math.min(known.low, extent.low);
+    known.high = Math.max(known.high, extent.high);
+    known.from = Math.min(known.from, extent.from);
+    known.to = Math.max(known.to, extent.to);
+    known.sides.push(...extent.sides);
+  });
   const free = projected.filter((entry) => entry.member.band === undefined).sort((left, right) => left.offset - right.offset);
   const bands: T[][] = [];
   const taken = new Set<T>();
-  for (const extent of extents.values()) {
+  for (const extent of merged.values()) {
     let first = 0, past = free.length;
     while (first < past) {
       const middle = (first + past) >> 1;

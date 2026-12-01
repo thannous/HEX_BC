@@ -80,8 +80,8 @@
 // TI-751:
 // 22. A closed stroke drawn over its own fill (B, or a fill then a stroke of the
 //     same ring as two paints) not flagged, so a pipe outline reads as a loop;
-//     or a stroke alone, a stroke over a fill of another shape, or the open
-//     pieces of a clipped outline flagged.
+//     or a stroke alone, a stroke over a fill of another shape, the open
+//     pieces of a clipped outline, or a stroke over a fill its clip hid, flagged.
 
 import { countLegendSymbols } from "@/lib/takeoff/bench/count-pins/legend";
 import {
@@ -426,6 +426,8 @@ describe("extractVectorPage", () => {
         `q 0.8 0.8 1 rg 370 86 100 20 re f Q q 1 0 1 RG ${ring(370)} S Q`,
         // Filled and stroked by one paint, cut by a clip into open pieces.
         "q 490 0 50 300 re W n 0 1 1 RG 0.8 0.8 1 rg 490 100 100 6 re B Q",
+        // Filled under a clip that shows none of it, then stroked alone once the clip is restored.
+        `q 600 0 10 10 re W n 0.8 0.8 1 rg ${ring(560)} f Q q 1 1 0 RG ${ring(560)} S Q`,
       ]);
     });
 
@@ -438,6 +440,7 @@ describe("extractVectorPage", () => {
       ["#ff00ff", true, false],
       ["#00ffff", false, false],
       ["#00ffff", false, false],
+      ["#ffff00", true, false],
     ]);
   });
 
