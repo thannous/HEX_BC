@@ -148,6 +148,7 @@ armyTest("V3S02 rejects a retired calculation policy and refuses to create its e
     assertOwnedLocalBackend();
     const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S02" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
+    await app.open("/dashboard/affaires");
     const before = await policyState(owner);
 
     const policyRefusal = await setTenantCalcPolicy(owner, {
