@@ -3,7 +3,7 @@ import { isGrey, isNearWhite, parseHexColor } from "@/lib/takeoff/vectors/colors
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { emptyBox, extendBox, textFrame, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { airDuctOfLegendCode, networkOfLegendCode } from "@/lib/takeoff/vectors/vocabulary";
+import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
 // text that is a network code alone (« ECS », « EU/EV », « EG VC »),
@@ -21,6 +21,18 @@ import { airDuctOfLegendCode, networkOfLegendCode } from "@/lib/takeoff/vectors/
 // (a longer run is a pipe tagged inline on the plan): their colours are the
 // network's. Black, grey and near-white strokes are never a network colour
 // (table lines, frames, background).
+// - Version 4 (TI-755): the text of a row may also name its network in full
+//   (« Eau froide », « Retour eau glacée »), or describe it before its code in
+//   brackets (« Eau froide (EF) »): vocabulary.ts networkOfLegendText. A text
+//   naming two networks is no entry. The sample may also come before the text:
+//   it ends before the text starts, within 40 heights and after the end of the
+//   previous text on the row, and the entry's box reaches the end of the text.
+//   A legend is read with its samples after its texts and before them, along
+//   both axes; the reading with more entries is kept (on a tie, samples after,
+//   then the characters' axis). Any row but a code alone followed by its sample
+//   counts only beside another row of its reading starting on the same column
+//   (within one text height along the row, at most 8 heights across): a name or
+//   a code after a short run of pipe on the plan is no legend row.
 // - A colour drawn in the samples of one network is that network's. A colour
 //   drawn for two networks is shared: when one network contains the others
 //   (EUV contains EU and EV; CHW contains CHW-S and CHW-R…), the colour is that
@@ -29,7 +41,7 @@ import { airDuctOfLegendCode, networkOfLegendCode } from "@/lib/takeoff/vectors/
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 3;
+export const LEGEND_RULE_VERSION = 4;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -73,21 +85,29 @@ export type LegendColor = { color: string; network: NetworkCode | null; candidat
 export type PageLegend = { version: number; entries: LegendEntry[]; colors: LegendColor[]; boxes: Box[] };
 
 export function readLegend(model: PageModel): PageLegend {
-  // The legend along each page axis; the one with more entries is the sheet's (the characters' axis on a tie).
+  // The legend along each page axis, its samples after or before its texts; the reading with more entries is the
+  // sheet's. On a tie, samples after their texts (TI-662) first, then the characters' axis.
   const preferred = readingAxis(model.extraction.texts);
-  const first = readLegendAlong(model, preferred);
-  const other = readLegendAlong(model, 1 - preferred);
-  return other.entries.length > first.entries.length ? other : first;
+  const readings = (["after", "before"] as const).flatMap((side) => [readLegendAlong(model, preferred, side), readLegendAlong(model, 1 - preferred, side)]);
+  return readings.reduce((best, reading) => (reading.entries.length > best.entries.length ? reading : best));
 }
 
-/** A row of a legend: a code text, what it names, and the colours drawn on its row after it. */
-type LegendRow<T> = { text: VectorText; value: T; colors: string[]; box: Box; sampleLength_pt: number };
+/** A row of a legend: a code text, what it names, and the colours drawn on its row after it (or before it). */
+type LegendRow<T> = {
+  text: VectorText; value: T; colors: string[]; box: Box; sampleLength_pt: number;
+  /** In the text's own frame: its reading direction along the sheet's axis, its start along its row, its row's centre line across it, its height. */
+  sign: number; start: number; centre: number; height: number;
+};
+
+/** Where a legend draws a row's sample: after its text (« EF ——— »), or before it (« ——— Eau froide (EF) »). */
+type SampleSide = "after" | "before";
 
 /**
  * The rows of a legend along one axis (0: the sheet's horizontal along page x, 1: along page y): every text that
- * `codeOf` reads as a code, with the colours of its samples (none black, grey or near-white).
+ * `codeOf` reads as a code, with the colours of its samples (none black, grey or near-white), drawn on its row after
+ * the text or before it.
  */
-function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: string) => T | null): LegendRow<T>[] {
+function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: string) => T | null, side: SampleSide = "after"): LegendRow<T>[] {
   const { extraction, segments, segmentGroup, segmentNearWhite, groups } = model;
   // Rows are read in the sheet's frame (along its horizontal, up across it), reversed for a code that reads the other way.
   const sheet = textFrame((axis * Math.PI) / 2);
@@ -98,14 +118,23 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     const sign = quarter === axis ? 1 : -1;
     const start = sign * sheet.along(text.x, text.y);
     // In the code's frame: its row's centre line half a height above its baseline, its end one width along it.
-    return [{ text, value, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, end: start + text.width, h: text.height }];
+    return [{ text, value, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
   if (codes.length === 0) return [];
-  // A row's samples end before the next text on that row (a multi-column legend puts the next code there).
-  const windowEnd = codes.map((code) => Math.min(code.end + 40 * code.h, ...extraction.texts
-    .filter((text) => text !== code.text && code.sign * sheet.along(text.x, text.y) > code.end
-      && Math.abs(code.sign * sheet.up(text.x, text.y) + code.h / 2 - code.cu) <= 0.6 * code.h)
-    .map((text) => code.sign * sheet.along(text.x, text.y))));
+  // The other texts of a code's row, in its frame.
+  const rowTexts = (code: (typeof codes)[number]) => extraction.texts
+    .filter((text) => text !== code.text && Math.abs(code.sign * sheet.up(text.x, text.y) + code.h / 2 - code.cu) <= 0.6 * code.h);
+  // After its text, a row's samples end before the next text on that row (a multi-column legend puts the next code there).
+  // Before its text, they start after the end of the previous text on that row, within 40 heights.
+  const windows = codes.map((code) => {
+    if (side === "after") {
+      return { from: code.end, to: Math.min(code.end + 40 * code.h, ...rowTexts(code)
+        .filter((text) => code.sign * sheet.along(text.x, text.y) > code.end).map((text) => code.sign * sheet.along(text.x, text.y))) };
+    }
+    const ends = rowTexts(code).map((text) => Math.max(code.sign * sheet.along(text.x, text.y),
+      code.sign * sheet.along(text.x + text.width * Math.cos(text.angle), text.y + text.width * Math.sin(text.angle))));
+    return { from: Math.max(code.start - 40 * code.h, ...ends.filter((end) => end <= code.start)), to: code.start };
+  });
   const samples = codes.map(() => ({ colors: new Set<string>(), box: emptyBox(), first: Infinity, last: -Infinity }));
   segments.forEach((segment, id) => {
     const top = Math.min(segment.y0, segment.y1), bottom = Math.max(segment.y0, segment.y1);
@@ -119,7 +148,9 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       const first = code.sign > 0 ? a0 : -a1, last = code.sign > 0 ? a1 : -a0;
       const low = code.sign > 0 ? u0 : -u1, high = code.sign > 0 ? u1 : -u0;
       if (high - low > 1.5 * code.h || Math.abs((low + high) / 2 - code.cu) > 0.6 * code.h) continue;
-      if (first < code.end || first > windowEnd[index] || last > windowEnd[index] + code.h) continue;
+      const window = windows[index];
+      if (side === "after" && (first < window.from || first > window.to || last > window.to + code.h)) continue;
+      if (side === "before" && (last > window.to || last < window.from || first < window.from - code.h)) continue;
       // The segment's own colour: its group's, unless near-white; a layer of several colours does not tell it, and
       // its sample is not read (only the air-duct legend reads a page with layers).
       if (segmentNearWhite[id]) continue;
@@ -140,14 +171,34 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     const box = { ...sample.box };
     // The top of the code's glyphs at its start: they rise along (sin, −cos) of its frame.
     extendBox(box, code.text.x + code.sign * sheet.sin * code.h, code.text.y - code.sign * sheet.cos * code.h);
-    rows.push({ text: code.text, value: code.value, colors: [...sample.colors].sort(), box, sampleLength_pt: Math.max(0, sample.last - sample.first) });
+    // A sample before its text: the box reaches the end of the text's baseline, past the sample.
+    if (side === "before") extendBox(box, code.text.x + code.sign * sheet.cos * code.text.width, code.text.y + code.sign * sheet.sin * code.text.width);
+    rows.push({ text: code.text, value: code.value, colors: [...sample.colors].sort(), box, sampleLength_pt: Math.max(0, sample.last - sample.first),
+      sign: code.sign, start: code.start, centre: code.cu, height: code.h });
   }
   return rows;
 }
 
-/** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1). */
-function readLegendAlong(model: PageModel, axis: number): PageLegend {
-  const entries: LegendEntry[] = legendRowsAlong(model, axis, networkOfLegendCode).map((row) => ({
+/** Furthest across a column, in text heights, between a row and the next row of its legend. */
+const LEGEND_COLUMN_GAP_HEIGHTS = 8;
+
+/**
+ * The rows of one legend layout that count. A code alone with its sample after it counts on its own (TI-662). Any
+ * other row (a name in full, a description with its code in brackets, or a sample before its text) counts only beside
+ * another row of the layout starting on the same column (within one text height along the row), on another row at
+ * most 8 heights away: a network name or code after a short run of pipe on the plan is no legend.
+ */
+function columnRows(rows: readonly LegendRow<NetworkCode>[], side: SampleSide) {
+  return rows.filter((row) => (side === "after" && networkOfLegendCode(row.text.str) !== null) || rows.some((other) => {
+    const height = Math.max(row.height, other.height), across = Math.abs(other.centre - row.centre);
+    return other !== row && other.sign === row.sign && Math.abs(other.start - row.start) <= height
+      && across > 0.6 * height && across <= LEGEND_COLUMN_GAP_HEIGHTS * height;
+  }));
+}
+
+/** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
+function readLegendAlong(model: PageModel, axis: number, side: SampleSide): PageLegend {
+  const entries: LegendEntry[] = columnRows(legendRowsAlong(model, axis, networkOfLegendText, side), side).map((row) => ({
     text: row.text.str.trim(), network: row.value, colors: row.colors, box: row.box, sampleLength_pt: row.sampleLength_pt,
   }));
   const byColor = new Map<string, NetworkCode[]>();

@@ -88,7 +88,7 @@ jugement à ±10 % de la longueur du générateur) :
 | `d-plan-75` deux échelles | Un détail encadré au 1/50 d'une zone laissée vide sur le plan | 0 sur 6 : échelle ambiguë | TI-753 |
 | `d-plan-76` hors liste | Un réseau « eau mitigée » (EM) en légende et sur le plan | 3 sur 3 ; EM reste « à revoir » | |
 | `d-plan-77` leurres | Axes de trame, traits de fond, gaine d'air, eau froide existante d'une teinte plus claire | 3 sur 3 ; l'existant ajoute 20,8 m sans DN | TI-754 |
-| `d-plan-78` légende à échantillon avant | L'échantillon, puis « Eau froide (EF) » | 0 sur 3 : légende non lue | TI-755 |
+| `d-plan-78` légende à échantillon avant | L'échantillon, puis « Eau froide (EF) » | 3 sur 3, au centimètre | |
 | `d-plan-79` bouclage de la même teinte | Un bouclage (RECS) en tirets dans le rouge de l'eau chaude | EF et EU lues ; ECS et RECS « à revoir » | TI-756 |
 | `d-plan-80` calques | Le même dessin sur des calques nommés | 3 sur 3, au centimètre | |
 
