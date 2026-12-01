@@ -94,7 +94,7 @@ type EstimateEditorPasteControllerInput = {
   /**
    * Lot 2, sous-lot 2.8, règle 2 (lève le refus F26-31 du 2.6) : sur une v3, les lignes collées portent leurs saisies
    * v3 (unité du référentiel ou statut, heures par unité, rôle MO choisi dans l'aperçu) et passent par l'écrivain de lot,
-   * comme leur repositionnement et l'annulation du collage ; absent en v1/v2.
+   * comme leur repositionnement et l'annulation du collage ; absent en v1.
    */
   v3Writer?: EstimateV3EditorWriter;
 };
@@ -606,7 +606,7 @@ export function useEstimateEditorPasteController({
             };
             return v3Payload as EstimateItemInsertPayload;
           }
-          // Sub-lot 2.8 (P-16): a v1/v2 stores the line's hours; pasted hours per unit become h/u × Q.
+          // Sub-lot 2.8 (P-16): a v1 stores the line's hours; pasted hours per unit become h/u × Q.
           const hMo = row.h_mo_per_unit !== null && row.h_mo_per_unit !== undefined
             ? (computeLineHoursFromHoursPerUnit(quantity, Math.max(row.h_mo_per_unit, 0)) ?? 0)
             : Math.max(toFiniteNumber(row.h_mo, 0), 0);

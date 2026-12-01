@@ -1,3 +1,5 @@
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { signUpDedicatedOwner } from "./dedicated-owner";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,12 +39,12 @@ import {
 //         et « h MO / unité » lu en heures de ligne y ajoute la main-d'oeuvre au rôle choisi (2 ml à 135,00 € reviennent
 //         à 175,00 € avec 1 h au lieu de 2). Attendu : le DPGF v3 est reconnu comme tel ; ses saisies sont lues (PR FO
 //         en prix de fourniture, h/u en heures par unité, majoration), ses PU et PT de vente en contrôles, jamais en
-//         montant. Sur une cible v2, qui n'a pas les coefficients de vente, l'aperçu signale l'écart de PU de chaque ligne.
+//         montant. Avec des coefficients de vente différents, l'aperçu signale l'écart de PU de chaque ligne.
 
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const normalized = (text: unknown) => String(text ?? "").replace(/[\s  ]+/g, " ").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NEUTRAL_V2 = {
+const NEUTRAL_VERSION = {
   margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [],
   global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1,
   currency: "EUR", contractor_role: "principal",
@@ -169,7 +171,7 @@ function expectedStandardCells(line: (typeof ROUND_TRIP)[number]) {
 }
 
 const importedLine = (item: ArmyItem) => ({
-  title: item.title, description: item.description ?? null, quantity: Number(item.quantity), unit_price_ht_cents: item.unit_price_ht_cents,
+  title: item.title, unit: item.unit_code ?? null, quantity: Number(item.quantity), unit_price_ht_cents: item.unit_price_ht_cents,
   h_mo: Number(item.h_mo ?? 0), labor_role_id: item.labor_role_id ?? null, line_total_ht_cents: item.line_total_ht_cents,
 });
 const totalsOf = (state: ArmyEstimate) => [state.version.total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents];
@@ -284,11 +286,11 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
           dpgf: { sha256: dpgf.sha256, bytes: dpgf.bytes.length }, standard: { sha256: standard.sha256, bytes: standard.bytes.length }, exported });
 
         stage = "import-target";
-        // Politique remise à 2 par prepareV3Draft : l'import crée une v2 (les imports v3 relèvent de 2.8, D16).
         const target = await apiRequest<Envelope<{ project: { id: string }; version: { id: string; calc_engine_version: number } }>>(
           browser, "POST", "/api/estimates", { project: { name: `ARMY-L2-V3X01-import-${army.runPrefix}` },
-            version: { ...NEUTRAL_V2, title: `${army.runPrefix} V3X01 cible` } });
-        expect([target.status, target.body.ok, target.body.data?.version?.calc_engine_version]).toEqual([201, true, 2]);
+            version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} V3X01 cible`, expected_calc_engine_version: 3,
+              sale_coefficient_fo: 1, sale_coefficient_mo: 1 } });
+        expect([target.status, target.body.ok, target.body.data?.version?.calc_engine_version]).toEqual([201, true, 3]);
         Object.assign(ids, { targetProjectId: target.body.data.project.id, targetVersionId: target.body.data.version.id });
         ownEstimate(army, { projectId: target.body.data.project.id, versionId: target.body.data.version.id });
 
@@ -380,9 +382,9 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
           preview: { refused: preview.refused, ready: preview.ready, controls: preview.controls },
           imported: { engine: imported.version.calc_engine_version, totals: totalsOf(imported), lines: importedLines.map(importedLine) },
         };
-        // Après réimport, seules les lignes chiffrées portent un montant, calculé par la v2 cible depuis leurs saisies :
+        // Après réimport, seules les lignes chiffrées portent un montant, calculé à partir des prix et des heures importés :
         // PR FO en prix de fourniture, h/u × Q en heures de ligne au rôle choisi, majoration 100 % (V3X-07, §13.9). Leur PU
-        // de vente v3 (« PU vente HT », contrôle) diffère du PU v2 recalculé, sans coefficient de vente : trois écarts
+        // de vente v3 (« PU vente HT », contrôle) diffère du PU recalculé, sans coefficient de vente : trois écarts
         // signalés. Chaque ligne non chiffrée est refusée par l'import, son prix portant le libellé de son statut (§13.8).
         const expected = {
           exported: {
@@ -392,8 +394,8 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
           },
           proposed: { columns: EXPECTED_DPGF_MAPPING, lineHoursOrAmount: [] },
           preview: { refused: 3, ready: 3, controls: { checked: 3, gaps: 3 } },
-          imported: { engine: 2, totals: IMPORTED_TOTALS, lines: ROUND_TRIP.filter((line) => line.status === "priced").map((line) => ({
-            title: title(line.ref), description: line.unit, quantity: line.quantity, unit_price_ht_cents: line.prFo,
+          imported: { engine: 3, totals: IMPORTED_TOTALS, lines: ROUND_TRIP.filter((line) => line.status === "priced").map((line) => ({
+            title: title(line.ref), unit: line.unit, quantity: line.quantity, unit_price_ht_cents: line.prFo,
             h_mo: line.hPerUnit * line.quantity, labor_role_id: line.hPerUnit > 0 ? draft.tuyauteurId : null,
             line_total_ht_cents: line.quantity * (line.prFo + line.hPerUnit * TUYAUTEUR_RATE_CENTS) })) },
         };
@@ -439,7 +441,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 //  V3X-09 Le CSV d'une v3 est construit dans le navigateur (editor-export.ts) : totaux du client nuls sur une v3,
 //         unité lue dans description, PU et total recalculés ou absents ; attendu : le serveur l'écrit depuis le
 //         document v3 (GET …/export?format=csv), mêmes lignes, PU, bruts et pied que le classeur standard.
-//  V3X-10 Une v3 est lue par le moteur v1/v2 du BDC (computeEstimateLineValues) ou par le garde du gel v2 : montants
+//  V3X-10 Une v3 est lue par le moteur v1 du BDC (computeEstimateLineValues) ou par le garde du gel v2 : montants
 //         recalculés en TS, différents du document (D12).
 //  V3X-11 Unité tirée de description au lieu de unit_code ; h/u perdues (V1.1 n'a que « h MO » de ligne).
 //  V3X-12 Une ligne non chiffrée (incluse, hors lot, pour mémoire) exportée chiffrée : PR FO, heures ou PU de vente
@@ -448,13 +450,13 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 //         v3 ajoutées à la fin.
 //  V3X-14 Remise comptée deux fois ou oubliée ; brouillon modifié depuis son gel présenté comme figé.
 //  V3X-15 Prix fournisseur d'une offre convertie (2.9, barre de 3 ml) non ramené à l'unité de la ligne.
-//  V3X-16 Régression v1/v2 : le CSV de l'éditeur ou le BDC d'une v2 change de colonnes ou de valeurs (garde V3X06,
+//  V3X-16 Régression v1 : le CSV de l'éditeur ou le BDC d'une v2 change de colonnes ou de valeurs (garde V3X06,
 //         verte avant).
 // Ajouté à la revue de 37440c82 (V3X07) :
 //  V3X-17 Ventilation atelier/chantier d'une v3 : le CSV n'a pas les colonnes atelier/chantier et garde h/u, rôle et
 //         K MO de la ligne, que le moteur ignore ; le BDC juge la ventilation autrement que le moteur (`uses_split` :
 //         drapeau du calcul et heures, rôle ou K MO atelier/chantier) et écrit le K MO saisi au lieu du K MO pondéré
-//         par les heures, comme une v1/v2. Une ligne qui ne porte qu'un rôle atelier y garde ses heures et son rôle.
+//         par les heures, comme une v1. Une ligne qui ne porte qu'un rôle atelier y garde ses heures et son rôle.
 
 /** Réponse brute d'une route d'export, lue dans le navigateur (statut, en-têtes, octets, corps JSON d'un refus). */
 async function fetchExport(browser: Browser, versionId: string, query: string) {
@@ -513,7 +515,7 @@ const ROUND_TRIP_SPLIT: Record<(typeof ROUND_TRIP)[number]["ref"], { fo: number;
 };
 
 /**
- * Cellules BDC attendues d'une ligne v3 (V1.1 puis colonnes v3) ; fournisseur 1 éventuel. Comme le BDC V1.1 d'une v1/v2
+ * Cellules BDC attendues d'une ligne v3 (V1.1 puis colonnes v3) ; fournisseur 1 éventuel. Comme le BDC V1.1 d'une v1
  * (V3X06), une cellule texte vide est écrite "" et relue "" ; une cellule numérique absente est relue null.
  */
 function expectedBdcLine(line: (typeof ROUND_TRIP)[number], supplier: { name: string; price: number; ref: string } | null) {
@@ -724,15 +726,14 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       expect(actual, "the hub BDC of a v3 equals the document values").toEqual(expected);
     });
 
-  armyTest("V3X06 guard: the editor CSV and the BDC V1.1 of a v2 keep their columns and values",
+  armyTest("V3X06 guard: the editor CSV and the BDC V1.1 of a historical estimate keep their columns and values",
     { session: "army", tags: ["critical", "local", "engine-v3"], timeout: 300_000 }, async ({ app, screen, browser, army }) => {
       const record = (label: string, data: unknown) => recordEvidence(army, `v3x06-${label}`, data);
       await app.open("/dashboard/affaires");
-      const created = await apiRequest<Envelope<{ project: { id: string }; version: { id: string; calc_engine_version: number } }>>(
-        browser, "POST", "/api/estimates", { project: { name: `ARMY-L2-V3X06-${army.runPrefix}` }, version: { ...NEUTRAL_V2, title: `${army.runPrefix} V3X06 v2` } });
-      expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 2]);
-      const versionId = created.body.data.version.id;
-      ownEstimate(army, { projectId: created.body.data.project.id, versionId });
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3X06" });
+      const { versionId } = await seedLegacyAffaire(army, owner, `ARMY-L2-V3X06-${army.runPrefix}`, {
+        title: `${army.runPrefix} export historique`,
+      });
       const lineTitle = `${army.runPrefix} V3X06 tube`;
       // 2 ml × 15,00 € × K FO 1,2 = 36,00 € (marge 1, sans main-d'oeuvre) ; TVA 20 % 7,20 ; TTC 43,20.
       const line = await createLineViaApi(browser, versionId, lineTitle, { description: "ml", quantity: 2, unit_price_ht_cents: 1500, k_fo: 1.2 });
@@ -751,7 +752,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await compact.tap();
       const csvItem = screen.getByRole("button", "Fichier CSV (.csv)", { exact: true });
       await expect(csvItem).toBeEnabled({ timeout: 30_000 });
-      // CSV v1/v2 : construit par le navigateur (editor-export.ts), sans requête d'export CSV au serveur.
+      // CSV v1 : construit par le navigateur (editor-export.ts), sans requête d'export CSV au serveur.
       const csvFile = await browser.waitForDownload(() => csvItem.tap(), { timeout: 60_000 });
       const csvPath = await resolveDownload(csvFile);
       const csvBytes = await readFile(csvPath);
@@ -790,7 +791,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
             "Fournisseur 3 Nom": "", "Fournisseur 3 Prix EUR": null, "Fournisseur 3 Ref": "", "Fournisseur 3 URL": "" },
           formats: Array.from({ length: 4 }, () => CURRENCY_FORMATS.EUR) },
       };
-      await record("v2-exports", { versionId, csv: { filename: csvFile.suggestedFilename, path: csvPath, bytes: csvBytes.length, sha256: digest(csvBytes), rows: csvRows },
+      await record("legacy-exports", { versionId, csv: { filename: csvFile.suggestedFilename, path: csvPath, bytes: csvBytes.length, sha256: digest(csvBytes), rows: csvRows },
         bdc: { url: bdc.url, filename: bdc.filename, path: bdc.path, bytes: bdc.bytes.length, sha256: bdc.sha256 }, expected, actual });
       expect(actual, "the v2 editor CSV and BDC V1.1 are unchanged (V3X-16)").toEqual(expected);
     });

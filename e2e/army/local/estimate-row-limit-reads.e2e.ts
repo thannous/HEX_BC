@@ -1,17 +1,19 @@
+import type { App } from "e2e";
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
 import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
-import { ownedEstimateContext, querySql } from "./calculation-gate-support";
+import { querySql } from "./calculation-gate-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1-draft-support";
 
 // Reads of src/lib/estimates/server.ts past the API row limit (PostgREST max_rows = 1 000,
 // supabase/config.toml), docs/testing/row-limit-reads.md. Observable failures, written before the fix and
 // red on main 36c5158c. The complete reads of 33c7031b (readAllRows) fix LR1 to LR4; LR5 is fixed with it here.
-//  LR1  The variant comparison of the summary page (/dashboard/estimates/{id}) counts the lines of a v2
+//  LR1  The variant comparison of the summary page (/dashboard/estimates/{id}) counts the lines of a v1
 //       and its variant in one read: with 600 and 500 lines it shows counts summing to 1 000.
 //  LR2  Reordering a section of 1 001 lines reads its siblings in one unordered read (1 000 ids): it refuses
 //       the complete list as obsolete (409), and a list missing the last line passes the check when the read
@@ -34,19 +36,14 @@ import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1
 const options = { session: "army", tags: ["critical", "local", "row-limit-reads"], timeout: 300_000 } as const;
 type Triple = [number, number, number];
 type Totals = { total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number };
-type Created = { project: { id: string }; version: { id: string } };
 type Seeded = { sectionId: string; lineIds: string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LABEL = /^ARMY-[A-Za-z0-9-]{1,80} [a-z ]{1,40}$/;
 const LARGE = 1001;
 const SEED_BATCH = 250;
-// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v2 totals.
-const NEUTRAL_V2 = {
-  margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [],
-  global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 3,
-  currency: "EUR", contractor_role: "principal", expected_calc_engine_version: 2,
-};
+// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v1 totals.
+
 // Line g (position g) of a seeded section: 1 u at 5·g cents, no hours, so 5·g HT, g VAT and 6·g TTC.
 // `range(from, to)` sums g over [from, to].
 const range = (from: number, to: number): Triple => {
@@ -74,21 +71,17 @@ async function retakeLease(browser: Browser, versionId: string) {
   expect([200, 201]).toContain(lease.status);
 }
 
-/** An owned affaire with a v2 draft of neutral settings. */
-async function v2Draft(browser: Browser, army: ArmyState, label: string) {
+async function legacyDraft(app: App, browser: Browser, army: ArmyState, label: string) {
   assertOwnedLocalBackend();
-  const created = await createdData(await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
-    project: { name: `ARMY-LR-${label}-${army.runPrefix}` }, version: { ...NEUTRAL_V2, title: `${army.runPrefix} ${label}` },
-  }));
-  const projectId = created.project.id;
-  const versionId = created.version.id;
-  ownEstimate(army, { projectId, versionId });
-  const owner = await ownedEstimateContext(projectId);
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LR" });
+  const { projectId, versionId } = await seedLegacyAffaire(army, owner, `ARMY-LR-${label}-${army.runPrefix}`, {
+    title: `${army.runPrefix} ${label}`, max_section_depth: 3,
+  });
   return { projectId, versionId, owner };
 }
 
 /**
- * Root sections written in SQL, in this order, after the root items of a v2 draft: `emptyBefore` empty sections
+ * Root sections written in SQL, in this order, after the root items of a v1 draft: `emptyBefore` empty sections
  * titled `${label} vide n`, then section `${label} s` holding `lines[s-1]` lines, its line g (position g) titled
  * `${label} s ligne g`. Every written row runs the per-row effects, whose cost grows with the rows written in one
  * transaction: the rows go in order, in transactions of at most SEED_BATCH rows, each far below the 30 s of querySql.
@@ -98,7 +91,7 @@ async function seedSections(tenantId: string, versionId: string, label: string, 
     !lines.every((count) => Number.isSafeInteger(count) && count >= 0 && count <= 2000) ||
     !Number.isSafeInteger(emptyBefore) || emptyBefore < 0 || emptyBefore > 2000) throw new Error("Invalid seeded sections input.");
   const ids = lines.map(() => randomUUID());
-  const ofVersion = `v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 2`;
+  const ofVersion = `v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 1`;
   const nextRoot = "(SELECT coalesce(max(r.position), 0) FROM public.estimate_items r WHERE r.version_id = v.id AND r.parent_id IS NULL)";
   const runs = (count: number) => Array.from({ length: Math.ceil(count / SEED_BATCH) }, (_, index) =>
     [index * SEED_BATCH + 1, Math.min(count, (index + 1) * SEED_BATCH)] as const);
@@ -138,7 +131,7 @@ FROM public.estimate_items s WHERE s.id = ANY(ARRAY[${ids.map((id) => `'${id}'::
 `);
   const seeded = JSON.parse(output.at(-1) ?? "[]") as Seeded[];
   if (seeded.length !== lines.length || seeded.some((section, index) => section.sectionId !== ids[index] ||
-    section.lineIds.length !== lines[index])) throw new Error("The seeded v2 sections were not persisted.");
+    section.lineIds.length !== lines[index])) throw new Error("The seeded v1 sections were not persisted.");
   return seeded;
 }
 
@@ -193,14 +186,14 @@ async function storeSeededTotals(versionId: string) {
   await querySql(`UPDATE public.estimate_versions v SET total_ht_cents = t.ht, total_tax_cents = t.tax, total_ttc_cents = t.ttc
 FROM (SELECT coalesce(sum(line_total_ht_cents), 0) AS ht, coalesce(sum(line_tax_cents), 0) AS tax, coalesce(sum(line_total_ttc_cents), 0) AS ttc
   FROM public.estimate_items WHERE version_id = '${versionId}'::uuid AND item_type = 'line') AS t
-WHERE v.id = '${versionId}'::uuid AND v.calc_engine_version = 2 AND v.status = 'draft';
+WHERE v.id = '${versionId}'::uuid AND v.calc_engine_version = 1 AND v.status = 'draft';
 `);
 }
 
-armyTest("LR01 the variant comparison of a v2 and its variant holding 1 100 lines counts every line of each", options,
+armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 lines counts every line of each", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { projectId, versionId: baseId, owner } = await v2Draft(browser, army, "variants");
+    const { projectId, versionId: baseId, owner } = await legacyDraft(app, browser, army, "variants");
     type Variant = { version_id: string };
     const variant = await createdData(await apiRequest<Envelope<Variant>>(browser, "POST", `/api/estimates/${baseId}/variants`, {}));
     const variantId = variant.version_id;
@@ -229,14 +222,14 @@ armyTest("LR01 the variant comparison of a v2 and its variant holding 1 100 line
     await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
       sql: { base: 600, variant: 500 },
-      table: [["Version 1", "600"], ["Variante A · V2", "500"]],
+      table: [["Version 1", "600"], ["Variante A · V1", "500"]],
     });
   });
 
 armyTest("LR02 a section of 1 001 lines refuses a reorder list missing its last line, then is reversed completely", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "reorder");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "reorder");
     const { result: [section], ms: seedMs } = await timed(() => seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [LARGE]));
     await storeSeededTotals(versionId);
     await retakeLease(browser, versionId);
@@ -274,14 +267,14 @@ armyTest("LR02 a section of 1 001 lines refuses a reorder list missing its last 
         updated: LARGE,
         section: { inRequestedOrder: true, count: LARGE, distinctPositions: LARGE, positions: [1, LARGE], reversed: LARGE },
       },
-      sql: { engine: 2, stored: range(1, LARGE), lines: LARGE, lineSums: range(1, LARGE) },
+      sql: { engine: 1, stored: range(1, LARGE), lines: LARGE, lineSums: range(1, LARGE) },
     });
   });
 
 armyTest("LR03 a move out of a section of 1 001 lines is checked against every sibling, then line 1 001 moves out", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "move");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "move");
     // The target section comes first, so the version's hierarchy read reaches it whatever the row limit.
     const { result: [target, source], ms: seedMs } = await timed(() =>
       seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [1, LARGE]));
@@ -335,14 +328,14 @@ armyTest("LR03 a move out of a section of 1 001 lines is checked against every s
         source: { inRequestedOrder: true, count: LARGE - 1, distinctPositions: LARGE - 1, positions: [1, LARGE - 1] },
         target: { inRequestedOrder: true, count: 2, distinctPositions: 2, positions: [1, 2] },
       },
-      sql: { engine: 2, stored: all, lines: LARGE + 1, lineSums: all },
+      sql: { engine: 1, stored: all, lines: LARGE + 1, lineSums: all },
     });
   });
 
-armyTest("LR04 a line is created under a section that follows 1 001 sections of a v2", options,
+armyTest("LR04 a line is created under a section that follows 1 001 sections of a v1", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "create");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "create");
     // Empty sections: the hierarchy read counts every item, and a new line re-projects only the version's lines.
     const { result: [section], ms: seedMs } = await timed(() => seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [0], LARGE));
     const ranks = { section: await physicalRank(versionId, section.sectionId) };
@@ -369,7 +362,7 @@ armyTest("LR04 a line is created under a section that follows 1 001 sections of 
       item: [section.sectionId, 1],
       section: { count: 1, positions: [1, 1], sums: line },
       read: line,
-      sql: { engine: 2, stored: line, lines: 1, lineSums: line },
+      sql: { engine: 1, stored: line, lines: 1, lineSums: line },
     });
   });
 
@@ -379,11 +372,11 @@ armyTest("LR05 the import dialog offers every version of the tenant past 1 000, 
     // A tenant of its own: the list spans the tenant, which the campaign's two workers share.
     const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LR05" });
     await app.open("/dashboard/affaires");
-    const { projectId, versionId, owner } = await v2Draft(browser, army, "sources");
+    const { projectId, versionId, owner } = await legacyDraft(app, browser, army, "sources");
     expect({ tenantId: owner.tenantId, userId: owner.userId }).toEqual({ tenantId: dedicated.tenantId, userId: dedicated.userId });
     const label = `${army.runPrefix} source`;
     if (!LABEL.test(label)) throw new Error("Invalid source version label.");
-    // 1 001 empty v2 drafts beside the current one, updated in 2001 one minute apart: the dialog must offer all of
+    // 1 001 empty v1 drafts beside the current one, updated in 2001 one minute apart: the dialog must offer all of
     // them, most recently updated first, so the first one written comes last.
     const { result: seeded, ms: seedMs } = await timed(async () => JSON.parse((await querySql(`BEGIN;
 INSERT INTO public.estimate_versions (tenant_id, project_id, version_number, status, calc_engine_version, title, currency,

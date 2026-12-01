@@ -3,7 +3,7 @@ import { requireValue } from "./local-recipe-common.mjs";
 import { validateNumericApplied } from "./generated-numeric-reader-support.mjs";
 import { numericContracts } from "./generated-numeric-plan.mjs";
 const same = (a, b, label) => requireValue(isDeepStrictEqual(a, b), label);
-export const assemblyTotalsTitles = ["AT01 assembly insertion persists nonempty fixed footer before any save", "AT02 assembly insertion persists V2 global discount allocation before any save"];
+export const assemblyTotalsTitles = ["AT01 assembly insertion persists nonempty fixed footer before any save", "AT02 assembly insertion preserves the fixed euro discount and reallocates exact lines before any save"];
 export function validateAssemblyTotalsResults(report) {
   const run = report.run, titles = ["authenticate the existing E2E account without provisioning memberships", ...assemblyTotalsTitles];
   same(run.results.map((result) => result.titlePath.join(" > ")), titles, "Exact Auth+AT01+AT02 titles required.");
@@ -26,7 +26,7 @@ const business = (row) => Object.fromEntries(["id", "parent_id", "position", "ti
 export function validateAssemblyTotalsBusiness(find, fixture) {
   const targets = [];
   for (const [index, caseId] of ["AT01", "AT02"].entries()) {
-    const expected = index ? { discount: 1000, old: [1800, 360, 2160], added: [1125, 225, 1350], footer: [2925, 585, 3510], ui: /29[,.]25\s*€/ }
+    const expected = index ? { discount: 200, old: [1800, 360, 2160], added: [1173, 235, 1408], footer: [3050, 610, 3660], ui: /30[,.]50\s*€/ }
       : { discount: 0, old: [2000, 400, 2400], added: [1250, 250, 1500], footer: [3250, 650, 3900], ui: /32[,.]50\s*€/ };
     const source = find(`${caseId}-applied-reload`).actual.state;
     validateNumericApplied(source, fixture.scenarios[index], numericContracts.NI01, fixture.owner);
@@ -42,8 +42,8 @@ export function validateAssemblyTotalsBusiness(find, fixture) {
       creation.parentHeld === true && creation.pendingButtonEnabled === false && creation.creationRequests === 2 &&
       creation.parentStatus === 201 && creation.lineStatus === 201 && creation.childParentId === creation.parentId &&
       /^[a-f0-9-]{36}$/i.test(creation.parentId) && /^[a-f0-9-]{36}$/i.test(creation.lineId), "Real parent barrier and confirmed child creation required.");
-    const old = baseline.actual.api.items.filter((row) => row.item_type === "line"); requireValue(old.length === 1 && baseline.actual.api.version.calc_engine_version === 2 &&
-      baseline.actual.api.version.discount_bp === expected.discount && old[0].quantity === 1 && old[0].unit_price_ht_cents === 2000, "Real nonempty V2 precondition required.");
+    const old = baseline.actual.api.items.filter((row) => row.item_type === "line"); requireValue(old.length === 1 && baseline.actual.api.version.calc_engine_version === 3 &&
+      (baseline.actual.api.version.discount_amount_cents ?? 0) === expected.discount && old[0].quantity === 1 && old[0].unit_price_ht_cents === 2000, "Real nonempty current draft precondition required.");
     requireValue(old[0].id === creation.lineId && old[0].parent_id === creation.parentId, "AT priced row is the confirmed child.");
     same(totals(baseline.actual.api.version), expected.old, "AT baseline footer differs.");
     if (!index) same(lineTotals(old[0]), expected.old, "AT fixed baseline row differs.");

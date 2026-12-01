@@ -184,6 +184,32 @@ begin
 end
 $migration$;
 
+-- These service procedures performed the retired calculation. The active
+-- document contract and its engine-3 writer have their own procedures.
+drop function public.freeze_estimate_v2_document_snapshot(uuid,uuid,timestamptz,bigint,uuid,uuid,jsonb,jsonb,jsonb);
+drop function public.freeze_estimate_v2_snapshot(uuid,uuid,timestamptz,bigint,uuid,text,jsonb,jsonb,jsonb);
+drop function public.freeze_estimate_v2_snapshot_without_explicit_rounding(uuid,uuid,timestamptz,bigint,uuid,text,jsonb,jsonb,jsonb);
+
+create or replace function private.calc_engine_freezes_snapshot(p_calc_engine_version smallint)
+returns boolean language sql immutable security invoker set search_path = ''
+as $$ select coalesce(p_calc_engine_version = 3, false); $$;
+
+comment on function private.calc_engine_freezes_snapshot(smallint) is
+  'Engine 3 freezes calculation snapshots.';
+
+alter function public.invalidate_estimate_v2_snapshot_context() rename to invalidate_estimate_snapshot_context;
+alter function public.require_fresh_v2_snapshot_for_publication() rename to require_fresh_snapshot_for_publication;
+alter function public.guard_estimate_v2_snapshot_columns() rename to guard_estimate_snapshot_columns;
+alter function public.guard_estimate_project_v2_owner_change() rename to guard_estimate_project_snapshot_owner_change;
+alter function public.guard_labor_role_v2_owner_change() rename to guard_labor_role_snapshot_owner_change;
+alter trigger aad_require_fresh_v2_snapshot_for_publication on public.estimate_versions rename to aad_require_fresh_snapshot_for_publication;
+alter trigger aaz_guard_estimate_project_v2_owner_change on public.estimate_projects rename to aaz_guard_estimate_project_snapshot_owner_change;
+alter trigger aaz_guard_estimate_v2_snapshot_columns on public.estimate_items rename to aaz_guard_estimate_snapshot_columns;
+alter trigger aaz_guard_labor_role_v2_owner_change on public.labor_roles rename to aaz_guard_labor_role_snapshot_owner_change;
+alter trigger invalidate_estimate_v2_snapshot_from_margin_tiers on public.margin_tiers rename to invalidate_estimate_snapshot_from_margin_tiers;
+alter trigger invalidate_estimate_v2_snapshot_from_labor_roles on public.labor_roles rename to invalidate_estimate_snapshot_from_labor_roles;
+alter trigger invalidate_estimate_v2_snapshot_from_feature_flags on public.feature_flags rename to invalidate_estimate_snapshot_from_feature_flags;
+
 alter table public.tenant_calc_policies
   alter column new_estimate_calc_engine set default 3,
   add constraint tenant_calc_policy_current_engine check (new_estimate_calc_engine = 3) not valid;

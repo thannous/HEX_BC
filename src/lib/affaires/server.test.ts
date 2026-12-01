@@ -1841,7 +1841,7 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
     discount_steps: [],
     global_coefficient: 1,
     updated_at: V3_UPDATED_AT,
-    calc_engine_version: 2,
+    calc_engine_version: 1,
   });
 
   const v3Version = (id: string, versionNumber: number, overrides: Record<string, unknown>) => ({

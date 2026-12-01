@@ -12,7 +12,7 @@ import {
  * Lot 2, sous-lot 2.7 - pied du PDF d'une v3 (conception D7, D8 ; §14 « 2.7 ») : brut, ligne
  * « Remise commerciale », arrondi commercial, « Total HT net », TVA de chaque taux sur sa base
  * nette et TTC, lus sur le contrat client 2 (jamais recalculés). Même présentation que le pied
- * v1/v2 (`pdf-totals-card.tsx`, inchangé).
+ * v1 (`pdf-totals-card.tsx`, inchangé).
  */
 
 const styles = StyleSheet.create({

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Locator } from "e2e";
 
 import { apiRequest, readEstimate, recordEvidence, type ArmyItem, type ArmyState } from "../critical/fixtures";
-import { closePolicy, createLaborRole, createV2Affaire, createV3Version, openPolicy3, type Ui } from "./engine-v3-creators-support";
+import { createLaborRole, seedLegacyAffaire, createV3Version, openPolicy3, type Ui } from "./engine-v3-creators-support";
 import {
   checkpoint, eur, lineView, lockVersion, normalized, openV3Editor, readConsistent, releaseVersion, switchToExpertMode,
   waitForDraftLease, type Envelope, type LineView, type V3Draft,
@@ -59,19 +59,13 @@ async function seedSection(ui: Ui, army: ArmyState, versionId: string, title: st
 
 /** Both affaires, the « Tuyauteur » role at 4 000 c/h, two v3 created under policy 3 (1,30 / 1,20), then policy 2 again. */
 export async function preparePriceReuseFixture(ui: Ui, army: ArmyState, owner: V3Owner, label: string): Promise<PriceReuseFixture> {
-  const target = await createV2Affaire(ui, army, `ARMY-PRX-${label}-plomberie-${army.runPrefix}`);
-  const reference = await createV2Affaire(ui, army, `ARMY-PRX-${label}-hydraulique-${army.runPrefix}`);
+  const target = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-plomberie-${army.runPrefix}`);
+  const reference = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-hydraulique-${army.runPrefix}`);
   const tuyauteurId = await createLaborRole(ui, army, target.versionId, "Tuyauteur", 4000, `${label.toLowerCase()}-labor-role`);
   await openPolicy3(owner, army, label);
-  let targetVersionId: string;
-  let referenceVersionId: string;
-  try {
-    targetVersionId = await createV3Version(ui, army, target.projectId, `${army.runPrefix} ${label} consultation plomberie`);
-    referenceVersionId = await createV3Version(ui, army, reference.projectId, `${army.runPrefix} ${label} contrat hydraulique`,
-      label === "PRX01" ? { sale_coefficient_fo: 1 } : {});
-  } finally {
-    await closePolicy(owner, army, label);
-  }
+  const targetVersionId = await createV3Version(ui, army, target.projectId, `${army.runPrefix} ${label} consultation plomberie`);
+  const referenceVersionId = await createV3Version(ui, army, reference.projectId, `${army.runPrefix} ${label} contrat hydraulique`,
+    label === "PRX01" ? { sale_coefficient_fo: 1 } : {});
   const [R1, R2, R3, R4, R5, R6, R7] = await seedSection(ui, army, referenceVersionId, REFERENCE_SECTION, [
     withLabor("Tube cuivre Ø22x1 calorifugé ép. 13 mm", "ml", 1, 1250, 0.35, tuyauteurId),
     withLabor("Vanne d'arrêt RBS DN32x25", "u", 1, 2900, 0.65, tuyauteurId),

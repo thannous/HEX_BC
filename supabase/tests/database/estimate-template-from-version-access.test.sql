@@ -90,7 +90,7 @@ select throws_ok(
 -- The v2 owner-change guard refuses this swap because the lines cite the engineer's labour
 -- roles; that guard is not the boundary under test, so only it is suspended for the swap.
 select set_config('role', 'none', true);
-alter table public.estimate_projects disable trigger aaz_guard_estimate_project_v2_owner_change;
+alter table public.estimate_projects disable trigger aaz_guard_estimate_project_snapshot_owner_change;
 update public.estimate_projects set user_id = '29300000-0000-4000-8000-000000000004'
 where id = '29300000-0000-4000-8000-000000000010';
 select pg_temp.tpl_as('29300000-0000-4000-8000-000000000004');
@@ -101,7 +101,7 @@ select throws_ok(
 select set_config('role', 'none', true);
 update public.estimate_projects set user_id = '29300000-0000-4000-8000-000000000001'
 where id = '29300000-0000-4000-8000-000000000010';
-alter table public.estimate_projects enable trigger aaz_guard_estimate_project_v2_owner_change;
+alter table public.estimate_projects enable trigger aaz_guard_estimate_project_snapshot_owner_change;
 
 -- The owner saves all 2 502 items inside the API roles' 8 s statement timeout.
 select pg_temp.tpl_as('29300000-0000-4000-8000-000000000001');

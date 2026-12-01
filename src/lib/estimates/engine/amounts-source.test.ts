@@ -21,13 +21,13 @@ const SNAPSHOTS = {
 } as const;
 
 type Snapshot = keyof typeof SNAPSHOTS;
-type Row = readonly [1 | 2 | 3, string, Snapshot, "frozen" | "live"];
+type Row = readonly [1 | 3, string, Snapshot, "frozen" | "live"];
 
 const NOT_DRAFT = ["sending", "sent", "accepted", "archived"] as const;
 const ALL_SNAPSHOTS = Object.keys(SNAPSHOTS) as Snapshot[];
 
 // Every status that is not a draft is read frozen, whatever the engine and the snapshot.
-const notDraftRows = (engine: 1 | 2 | 3): Row[] =>
+const notDraftRows = (engine: 1 | 3): Row[] =>
   NOT_DRAFT.flatMap((status) => ALL_SNAPSHOTS.map((snapshot): Row => [engine, status, snapshot, "frozen"]));
 
 const AMOUNTS: Row[] = [
@@ -35,16 +35,11 @@ const AMOUNTS: Row[] = [
   [1, "draft", "stale", "live"],
   [1, "draft", "absent", "live"],
   [1, "draft", "revision 0", "live"],
-  [2, "draft", "fresh", "frozen"],
-  [2, "draft", "stale", "live"],
-  [2, "draft", "absent", "live"],
-  [2, "draft", "revision 0", "live"],
   [3, "draft", "fresh", "frozen"],
   [3, "draft", "stale", "live"],
   [3, "draft", "absent", "live"],
   [3, "draft", "revision 0", "live"],
   ...notDraftRows(1),
-  ...notDraftRows(2),
   ...notDraftRows(3),
 ];
 

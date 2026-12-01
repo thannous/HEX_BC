@@ -21,7 +21,7 @@ export function componentsRecords(plan) {
   const add = (table, row) => records.push({ table, row });
   const base = (s, label) => {
     add("estimate_projects", { ...common, id: s.projectId, user_id: plan.owner.userId, name: `${plan.prefix} ${label}` });
-    add("estimate_versions", { ...common, id: s.versionId, project_id: s.projectId, version_number: 1, title: label, status: "draft", currency: "EUR", calc_engine_version: 2,
+    add("estimate_versions", { ...common, id: s.versionId, project_id: s.projectId, version_number: 1, title: label, status: "draft", currency: "EUR", calc_engine_version: 1,
       max_section_depth: 3, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1,
       tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, total_ht_cents: 0, total_tax_cents: 0, total_ttc_cents: 0 });
     add("estimate_items", { ...common, id: s.sectionId, version_id: s.versionId, item_type: "section", title: `${plan.prefix} ${label} S`, position: 1, parent_id: null });

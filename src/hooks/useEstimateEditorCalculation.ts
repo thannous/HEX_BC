@@ -6,7 +6,7 @@ import {
   computeInitialDiscountCents,
   type EstimateTotals,
 } from "@/lib/estimate-calculations";
-import { type CalcEngineVersion, isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
+import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
 import { applyEstimateV3PreviewToItems, indexEstimateV3Lines } from "@/lib/estimates/v3-editor";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
@@ -32,7 +32,7 @@ type EstimateEditorCalculationInput = {
   laborRateChantierById: Map<string, number>;
   /**
    * Lot 2, sous-lot 2.6 : présent (même nul) seulement sur une v3. L'aperçu du moteur pur
-   * (`useEstimateV3Settings`) remplace alors tout calcul historique : aucun total v1/v2.
+   * (`useEstimateV3Settings`) remplace alors tout calcul historique : aucun total v1.
    */
   v3Breakdown?: EstimateV3Breakdown | null;
 };
@@ -65,10 +65,7 @@ export function computeDraftBreakdown(input: {
           discount_steps: input.settings.discount_steps ?? [],
           global_coefficient: input.settings.global_coefficient ?? 1,
         }, input.items, input.laborRateById, input.isLaborSplitEnabled,
-        input.laborRateAtelierById, input.laborRateChantierById, {
-          calcEngineVersion: input.calcEngineVersion,
-          marginTiers: input.settings.margin_tiers ?? [],
-        })
+        input.laborRateAtelierById, input.laborRateChantierById)
       : input.settings.discount_cents);
   return computeEstimateBreakdown({
     items: input.items,
@@ -272,36 +269,8 @@ export function useEstimateEditorCalculation(
 
   const editorDisplayItems = useMemo(() => {
     if (isV3) return applyEstimateV3PreviewToItems(items, indexEstimateV3Lines(v3Breakdown));
-    if (!isUnifiedEngine(calcEngineVersion)) return items;
-    if (isReadOnly) {
-      return items.map((item) =>
-        item.item_type === "line" && item.snapshot_pu_ht_cents != null && item.pu_ht_cents !== item.snapshot_pu_ht_cents
-          ? { ...item, pu_ht_cents: item.snapshot_pu_ht_cents }
-          : item
-      );
-    }
-    if (!calculationBreakdown) return items;
-    return items.map((item) => {
-      const line = calculationBreakdown.lineById.get(item.id);
-      return line && (item.pu_ht_cents !== line.puNetHtCents || item.line_total_ht_cents !== line.saleNetHtCents ||
-        item.line_tax_cents !== line.taxCents || item.line_total_ttc_cents !== line.saleNetHtCents + line.taxCents)
-        ? {
-            ...item,
-            pu_ht_cents: line.puNetHtCents,
-            line_total_ht_cents: line.saleNetHtCents,
-            line_tax_cents: line.taxCents,
-            line_total_ttc_cents: line.saleNetHtCents + line.taxCents,
-          }
-        : item;
-    });
-  }, [
-    calculationBreakdown,
-    calcEngineVersion,
-    isReadOnly,
-    isV3,
-    items,
-    v3Breakdown,
-  ]);
+    return items;
+  }, [isV3, items, v3Breakdown]);
 
   const computePersistedTotals = useCallback(
     (nextItems: EditorEstimateItem[]) => {

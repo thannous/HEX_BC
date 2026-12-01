@@ -5,7 +5,7 @@
  * il ne doit dependre d'aucun module chargeant `next/headers` ni Supabase, afin
  * de rester testable en pur, sans le moindre mock.
  *
- * `CalcEngineVersion` reste le domaine du moteur historique (1 | 2). Depuis le
+ * `CalcEngineVersion` reste le domaine du moteur historique (1). Depuis le
  * lot 2 (sous-lot 2.1), une version peut porter le moteur 3 : elle n'est jamais
  * relue comme une v1 (voir `engine/capabilities.ts`).
  */
@@ -25,15 +25,13 @@ const LEGACY_CALC_ENGINE_VERSION: CalcEngineVersion = 1;
  */
 export const NEW_ESTIMATE_CALC_ENGINE_VERSION = 3 as const satisfies EstimateEngineVersion;
 
-const SUPPORTED_CALC_ENGINE_VERSIONS: readonly CalcEngineVersion[] = [1, 2];
-
 /**
  * Resout le moteur historique d'une version de devis.
  *
  * Tolerant pour les valeurs heritees : absente, non finie ou inferieure a 1,
  * elle retombe sur le moteur historique (1) ; les valeurs fractionnaires sont
  * tronquees vers zero avant controle. Le moteur 3 n'est jamais relu comme une
- * v1 : il leve `EstimateEngineUnavailableError` ; au-dela, la valeur est
+ * v1 : il leve `EstimateEngineUnavailableError` ; tout autre moteur positif est
  * refusee (`ESTIMATE_CALC_ENGINE_UNSUPPORTED`).
  */
 export function resolveCalcEngineVersion(
@@ -42,11 +40,8 @@ export function resolveCalcEngineVersion(
   const raw = version?.calc_engine_version;
   if (!Number.isFinite(raw ?? NaN)) return LEGACY_CALC_ENGINE_VERSION;
   const normalized = Math.trunc(raw as number);
-  if (SUPPORTED_CALC_ENGINE_VERSIONS.includes(normalized as CalcEngineVersion)) {
-    return normalized as CalcEngineVersion;
-  }
   if (normalized === 3) throw new EstimateEngineUnavailableError();
-  if (normalized > 3) {
+  if (normalized > 1) {
     throw new EstimateEngineVersionError(
       "ESTIMATE_CALC_ENGINE_UNSUPPORTED",
       `Moteur de calcul non pris en charge : ${normalized}.`
@@ -57,7 +52,7 @@ export function resolveCalcEngineVersion(
 
 /**
  * Lot 2, sous-lot 2.5 : meme tolerance historique que `resolveCalcEngineVersion`
- * pour les moteurs 1 et 2 (resultat identique), mais une v3 est rendue comme 3,
+ * pour le moteur 1, mais une v3 est rendue comme 3,
  * pour les chemins qui savent desormais l'aiguiller. Au-dela de 3 : refus.
  */
 export function resolveEstimateEngineVersion(

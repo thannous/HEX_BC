@@ -72,7 +72,7 @@ describe("TI-534 FO provision mirror", () => {
     const server = { item_type: "line", supply_type_id: RACCORD, fo_provision: 1.01 };
     const recovered = { ...server, supply_type_id: TUBE };
     expect(withBufferedFoProvision(server, recovered, PROVISIONS, true).fo_provision).toBe(1.03);
-    // Pending edits that keep the type keep the stored provision; a v1/v2 line or a section keeps 1.000.
+    // Pending edits that keep the type keep the stored provision; a v1 line or a section keeps 1.000.
     expect(withBufferedFoProvision(server, { ...server, fo_provision: 1.01 }, PROVISIONS, true).fo_provision).toBe(1.01);
     expect(withBufferedFoProvision({ ...server, fo_provision: 1 }, { ...recovered, fo_provision: 1 }, PROVISIONS, false))
       .toEqual({ ...recovered, fo_provision: 1 });

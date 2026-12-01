@@ -43,11 +43,11 @@ async function prepare(ui: Ui, army: ArmyState, tag: string, count: number,
       line_nature: "supply_and_labor", h_mo: 1,
     }));
   }
-  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(2);
+  expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   expect(lines.every((line) => UUID.test(line.id))).toBe(true);
   await recordEvidence(army, `${tag.toLowerCase()}-fixture`, {
     ...ids, owner: { tenantId: owner.tenantId, userId: owner.userId },
-    engine: 2, lineIds: lines.map((line) => line.id), sourceSectionId: lines[0].parent_id,
+    engine: 3, lineIds: lines.map((line) => line.id), sourceSectionId: lines[0].parent_id,
   });
   return { ids, lines, owner };
 }

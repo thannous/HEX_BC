@@ -204,7 +204,7 @@ export async function patchEstimateStatus(
       versionId,
       requireSealed: false,
     });
-    // Contrat 1 (v1/v2) ou contrat 2 (v3) : l'appariement au moteur est prouvé par la relecture.
+    // Contrat 1 (v1) ou contrat 2 (v3) : l'appariement au moteur est prouvé par la relecture.
     if (offer.proof.clientContractVersion === null) {
       throw badRequest("La nouvelle émission exige une copie commerciale complète.", undefined, "OFFER_DOCUMENT_CONTRACT_INVALID");
     }

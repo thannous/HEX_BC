@@ -4,7 +4,7 @@ export const estimateExportFormatQueryParameter = {
   name: "format",
   in: "query" as const,
   description:
-    "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1/v2 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
+    "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
   schemaName: "ExportFormatQueryParameter",
   schema: z.enum(["xlsx", "csv"]),
   required: false,

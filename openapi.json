@@ -12189,7 +12189,7 @@
             }
           },
           "400": {
-            "description": "Requete invalide ou payload non conforme. ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED : version.sale_coefficient_fo ou version.sale_coefficient_mo fourni pour une version en moteur 2 ; rien n'est cree. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
+            "description": "Requete invalide ou payload non conforme. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13770,7 +13770,7 @@
           {
             "name": "format",
             "in": "query",
-            "description": "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1/v2 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
+            "description": "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExportFormatQueryParameter"
@@ -14079,7 +14079,7 @@
           "Estimates"
         ],
         "summary": "Importer des sections d'une autre version",
-        "description": "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1/v2 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
+        "description": "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
         "parameters": [
           {
             "name": "versionId",
@@ -17336,7 +17336,7 @@
           "Estimates"
         ],
         "summary": "Dupliquer une section de devis",
-        "description": "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1/v2 avec converted_lines, un seul lot atomique). Section v3 vers une v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
+        "description": "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1 avec converted_lines, un seul lot atomique). Section v3 vers une v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
         "parameters": [
           {
             "name": "versionId",
@@ -66250,21 +66250,10 @@
                     "maximum": 4
                   },
                   "expected_calc_engine_version": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
-                        "const": 3
-                      }
-                    ],
-                    "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
                   },
                   "sale_coefficient_fo": {
                     "type": "number",
@@ -66439,21 +66428,10 @@
                     "maximum": 4
                   },
                   "expected_calc_engine_version": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
-                        "const": 3
-                      }
-                    ],
-                    "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
                   },
                   "sale_coefficient_fo": {
                     "type": "number",
@@ -66620,10 +66598,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -66998,10 +66972,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -69214,10 +69184,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -76427,7 +76393,7 @@
                       ]
                     },
                     "unit_code": {
-                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1/v2.",
+                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1.",
                       "type": [
                         "string",
                         "null"
@@ -96728,10 +96694,6 @@
                       },
                       {
                         "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
                         "const": 3
                       }
                     ]
@@ -100364,10 +100326,6 @@
                       },
                       {
                         "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
                         "const": 3
                       }
                     ]
@@ -102230,7 +102188,7 @@
                       ]
                     },
                     "unit_code": {
-                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1/v2.",
+                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1.",
                       "type": [
                         "string",
                         "null"
@@ -103232,21 +103190,10 @@
                 ]
               },
               "expected_calc_engine_version": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "const": 1
-                  },
-                  {
-                    "type": "number",
-                    "const": 2
-                  },
-                  {
-                    "type": "number",
-                    "const": 3
-                  }
-                ],
-                "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
               }
             },
             "required": [
@@ -103297,21 +103244,10 @@
                 ]
               },
               "expected_calc_engine_version": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "const": 1
-                  },
-                  {
-                    "type": "number",
-                    "const": 2
-                  },
-                  {
-                    "type": "number",
-                    "const": 3
-                  }
-                ],
-                "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
               }
             },
             "required": [

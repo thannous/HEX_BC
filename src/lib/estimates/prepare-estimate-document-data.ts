@@ -8,12 +8,10 @@ import {
   type EstimateVersionForCalc,
   type SectionTotals,
 } from "@/lib/estimate-calculations";
-import { buildStoredEstimateBreakdown } from "@/lib/estimate-v2-snapshot";
-import { aggregateEstimateV2Sections } from "@/lib/estimate-v2-snapshot";
+import { aggregateEstimateDocumentSections } from "@/lib/estimates/document-section-totals";
 import {
   type CalcEngineVersion,
   isLegacyEngine,
-  isUnifiedEngine,
   usesSaleCoefficients,
   type EstimateEngineVersion,
 } from "@/lib/estimates/engine/capabilities";
@@ -158,26 +156,10 @@ export type EstimateDocumentV3PreparedData = EstimateDocumentPreparedData & {
 
 const ROOT_KEY = "root";
 
-/**
- * EST-E26 (T6, étape 12) : le rendu document reste sur le moteur historique tant
- * que la bascule `calc_engine_version` n'a pas eu lieu — les devis existants sont
- * tous en v1, et une version `sent`/`accepted` ne doit pas changer de total.
- */
+/** Moteur des documents historiques qui précèdent les coefficients de vente. */
 export const DOCUMENT_CALC_ENGINE_VERSION: CalcEngineVersion = 1;
 
-/**
- * Construit le breakdown du document à partir des grandeurs déjà résolues par
- * l'appelant.
- *
- * La marge, les paliers et la cascade sont neutralisés parce que les appelants
- * fournissent déjà le multiplicateur résolu et le montant de remise absolu. Le
- * coefficient reste neutralisé en v1 pour préserver le rendu historique ; en
- * v2 il est transmis au moteur afin que lignes, sections et pied restent
- * réconciliés.
- *
- * Remplacé par `buildEstimateRenderModel` à l'étape 14, qui portera les vraies
- * grandeurs de version.
- */
+/** Prépare les montants du document historique à partir d'une version et de ses lignes. */
 export function buildLegacyDocumentBreakdown({
   items,
   marginMultiplier,
@@ -202,11 +184,7 @@ export function buildLegacyDocumentBreakdown({
    * en portée (tests, aperçus).
    */
   calcEngineVersion?: CalcEngineVersion;
-  /**
-   * Le moteur v2 répartit le coefficient sur les lignes et sections. Le moteur
-   * v1 conserve son rendu historique, où cette grandeur était déjà absorbée
-   * dans les totaux stockés mais pas redescendue dans le détail.
-   */
+  /** Coefficient déjà absorbé dans les totaux stockés. */
   globalCoefficient?: number | null;
   preserveStoredSnapshot?: boolean;
   versionTotals?: {
@@ -217,7 +195,7 @@ export function buildLegacyDocumentBreakdown({
     rounding_adjustment_cents?: number | null;
   } & EstimateDocumentCalculationVersion;
 }): EstimateBreakdown {
-  if (isLegacyEngine(calcEngineVersion) && preserveStoredSnapshot) {
+  if (preserveStoredSnapshot) {
     const version: EstimateVersionForCalc = {
       ...versionTotals,
       margin_multiplier: marginMultiplier,
@@ -264,9 +242,7 @@ export function buildLegacyDocumentBreakdown({
         taxCents: item.line_tax_cents ?? 0,
       });
     }
-    // This is only tree aggregation; V2's net-line/footer invariant does not
-    // apply to the historical V1 gross-line document.
-    const sections = aggregateEstimateV2Sections(items, lineById);
+    const sections = aggregateEstimateDocumentSections(items, lineById);
     return {
       totals,
       lineById,
@@ -277,28 +253,7 @@ export function buildLegacyDocumentBreakdown({
       },
     };
   }
-  if (isUnifiedEngine(calcEngineVersion) && preserveStoredSnapshot) {
-    return buildStoredEstimateBreakdown({
-      items: items as EstimateItemRecord[],
-      version: {
-        discount_amount_cents: versionTotals?.discount_amount_cents,
-        calc_engine_version: versionTotals?.calc_engine_version,
-        content_revision: versionTotals?.content_revision,
-        calc_snapshot_content_revision: versionTotals?.calc_snapshot_content_revision,
-        calc_snapshot_context: versionTotals?.calc_snapshot_context,
-        margin_multiplier: marginMultiplier,
-        discount_mode: "simple",
-        global_coefficient: globalCoefficient,
-        total_ht_cents: versionTotals?.total_ht_cents,
-        total_tax_cents:
-          (versionTotals?.total_tax_cents ?? 0) +
-          (versionTotals?.rounding_adjustment_cents ?? 0),
-        total_ttc_cents: versionTotals?.total_ttc_cents,
-        rounding_adjustment_cents:
-          versionTotals?.rounding_adjustment_cents,
-      },
-    });
-  }
+
   const laborRateMap = new Map(Object.entries(laborRateById));
   return computeEstimateBreakdown({
     items: items as EstimateItemRecord[],
@@ -306,7 +261,7 @@ export function buildLegacyDocumentBreakdown({
     marginMode: "fixed",
     marginTiers: [],
     globalCoefficient:
-      isUnifiedEngine(calcEngineVersion) ? (globalCoefficient ?? 1) : 1,
+      1,
     discountMode: "simple",
     discountCents,
     discountStepsBp: [],
@@ -729,20 +684,7 @@ function prepareHistoricalEstimateDocumentData({
           return [item.id, { foTotalCents: 0, moTotalCents: 0, totalHtCents: 0 }];
         }
 
-        if (isUnifiedEngine(calcEngineVersion)) {
-          // Moteur réconcilié : la ligne est déjà NETTE de coefficient et de
-          // remise, donc Σ lignes === Σ sections === pied, au centime.
-          return [
-            item.id,
-            {
-              foTotalCents: line.foNetCents,
-              moTotalCents: line.moNetCents,
-              totalHtCents: line.saleNetHtCents,
-            },
-          ];
-        }
-
-        // SHIM DE COMPATIBILITÉ v1 — supprimable à la bascule v2.
+        // Les documents historiques peuvent contenir un PU issu du chiffrage d'origine.
         // Le moteur historique ne redescend ni le coefficient ni la remise : la
         // ligne recalculée ne somme pas au pied stocké. On conserve donc le
         // rebasage sur `line_total_ht_cents` (comportement d'avant EST-E26), au
@@ -773,12 +715,7 @@ function prepareHistoricalEstimateDocumentData({
       .filter((item) => item.item_type === "line")
       .map((item) => [
         item.id,
-        isUnifiedEngine(calcEngineVersion)
-          ? (breakdown.lineById.get(item.id)?.puNetHtCents ??
-            item.snapshot_pu_ht_cents ??
-            item.pu_ht_cents ??
-            0)
-          : (item.pu_ht_cents ?? 0),
+        (item.pu_ht_cents ?? 0),
       ])
   );
 

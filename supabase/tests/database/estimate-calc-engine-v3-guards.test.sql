@@ -63,14 +63,12 @@ values
   ('public.persist_estimate_creation_atomic', 'création canonique (M4) : moteur attendu du client dans 1-3, comparé à la politique (absente = 3 depuis M8, sous-lot 2.10b), contrat canonical_v3 sous politique 3'),
   ('public.list_approval_queue', 'marge v1 lue en margin_bp (texte = 1 conservé) ; v3 : marque nette d''un gel v3 frais, sinon NULL (M4)'),
   ('public.estimate_offer_client_items_match', 'branche v1/v2 inchangée ; faux pour tout moteur hors {1,2} depuis M1'),
-  ('public.require_fresh_v2_snapshot_for_publication', 'gouvernance de fraîcheur v2 héritée par la v3 (in (2, 3), invoker) ; v3 : bruts figés complets et Σ bruts = brut de version ; refus M1 ESTIMATE_V3_EMISSION_NOT_READY retiré en M5'),
+  ('public.require_fresh_snapshot_for_publication', 'gouvernance de fraîcheur v2 héritée par la v3 (in (2, 3), invoker) ; v3 : bruts figés complets et Σ bruts = brut de version ; refus M1 ESTIMATE_V3_EMISSION_NOT_READY retiré en M5'),
   ('public.estimate_offer_engine_client_contract', 'règle unique d''appariement moteur ⇔ contrat client (M5) : v3 ⇔ contrat 2, v1/v2 ⇔ contrat 1'),
   ('public.estimate_offer_document_valid', 'contrat attendu par le moteur (M5) : aucun document historique sans contrat pour une v3 ; branche du contrat 1 inchangée'),
   ('public.publish_estimate_pdf_generation', 'publication (M5) : contrat présenté = contrat du moteur, puis ancres du contrat 1 ou appariement exact du contrat 2'),
   ('public.estimate_offer_client_items_match_v2', 'appariement du contrat 2 (M5) : faux pour tout moteur autre que 3'),
   ('public.freeze_estimate_v3_document_snapshot', 'gel documentaire v3 (M5) : refuse tout moteur autre que 3'),
-  ('public.freeze_estimate_v2_snapshot_without_explicit_rounding', 'gel v2 : refuse tout moteur autre que 2 (inchangé)'),
-  ('public.freeze_estimate_v2_document_snapshot', 'gel documentaire v2 : refuse tout moteur autre que 2 (inchangé)'),
   ('public.save_estimate_settings_atomic', 'branches v1 et v2/v3 (in (2, 3), invoker) ; branche v3 sous contrat d''écrivain (M4)'),
   ('public.commit_estimate_batch', 'branche v3 sous contrat d''écrivain (M4) ; v2/v3 par le prédicat d''héritage'),
   ('public.atomic_create_estimate_item', 'branches v1 et v2/v3 (in (2, 3), invoker) ; branche v3 sous contrat d''écrivain (M4)'),
@@ -92,9 +90,9 @@ values
   ('public.guard_estimate_item_engine_columns', 'contrat d''écrivain v3 sur les lignes (M1)'),
   ('public.guard_estimate_version_engine_v3_writer', 'contrat d''écrivain v3 sur les versions (M1)'),
   ('private.calc_engine_freezes_snapshot', 'prédicat d''héritage de la gouvernance v2 (M1)'),
-  ('public.guard_estimate_v2_snapshot_columns', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1) ; = 3 : suppression d''une ligne v3 sous contrat d''écrivain (M4, revue de la PR #33)'),
-  ('public.guard_estimate_project_v2_owner_change', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
-  ('public.guard_labor_role_v2_owner_change', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
+  ('public.guard_estimate_snapshot_columns', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1) ; = 3 : suppression d''une ligne v3 sous contrat d''écrivain (M4, revue de la PR #33)'),
+  ('public.guard_estimate_project_snapshot_owner_change', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
+  ('public.guard_labor_role_snapshot_owner_change', 'prédicat d''héritage en ligne in (2, 3) : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
   ('public.open_estimate_review_cycle', 'prédicat d''héritage en ligne in (2, 3) : security invoker, schéma private fermé à authenticated/service_role (M1)'),
   ('public.duplicate_estimate_version_without_product_id', 'duplication (M4) : une v3 se duplique par le contrat duplicate_source_v3 sous contrat d''écrivain ; v1/v2 inchangées (P-15)'),
   ('public.freeze_estimate_v3_snapshot', 'gel v3 (M4) : refuse tout moteur autre que 3'),
@@ -107,7 +105,7 @@ values
   ('public.read_takeoff_risk_alerts', 'les devis retirés sont exclus de la lecture des alertes de métré'),
   ('public.claim_portal_estimate_decision', 'un devis retiré ne peut faire l’objet d’une décision via le portail'),
   ('private.takeoff_send_execute', 'les aperçus et les confirmations excluent les devis retirés'),
-  ('public.invalidate_estimate_v2_snapshot_context', 'invalide les instantanés des devis pris en charge sans modifier les archives'),
+  ('public.invalidate_estimate_snapshot_context', 'invalide les instantanés des devis pris en charge sans modifier les archives'),
   ('private.retire_empty_accepted_legacy_estimate', 'maintenance ponctuelle réservée à postgres : cible unique acceptée, vide et non scellée, avec restauration du garde dans la transaction ; fonction retirée par la migration V3 suivante');
 
 select is(
@@ -148,8 +146,8 @@ select is(
     null,
     $a$select array_agg(private.calc_engine_freezes_snapshot(engine::smallint) order by engine)::text from generate_series(1, 3) engine$a$
   ),
-  'ok:{f,t,t}',
-  'F-SQL-03 the inheritance predicate freezes snapshots for engines 2 and 3 only'
+  'ok:{f,f,t}',
+  'F-SQL-03 only the current engine freezes calculation snapshots'
 );
 
 -- ---------------------------------------------------------------------------
@@ -826,44 +824,6 @@ select is(
   ),
   'ok:false',
   'F-SQL-09 the client-contract item match is false for a v3, even when the rows match'
-);
-
-select is(
-  pg_temp.v3_probe(array[
-    'set local role service_role',
-    $s$select public.freeze_estimate_v2_snapshot(
-         'a3210000-0000-4000-8000-000000000106',
-         (select tenant_id from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         (select updated_at from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         (select content_revision from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         'a3210000-0000-4000-8000-000000000001',
-         'approval',
-         '{}'::jsonb,
-         '[]'::jsonb,
-         '{"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0,"rounding_adjustment_cents":0}'::jsonb
-       )$s$
-  ]),
-  '42501 ESTIMATE_V2_SNAPSHOT_REQUIRES_DRAFT',
-  'F-SQL-12 the v2 snapshot freeze still refuses a v3 (unchanged)'
-);
-
-select is(
-  pg_temp.v3_probe(array[
-    'set local role service_role',
-    $s$select public.freeze_estimate_v2_document_snapshot(
-         'a3210000-0000-4000-8000-000000000106',
-         (select tenant_id from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         (select updated_at from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         (select content_revision from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000106'),
-         'a3210000-0000-4000-8000-000000000001',
-         'a3210000-0000-4000-8000-000000000303',
-         '{}'::jsonb,
-         '[]'::jsonb,
-         '{"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0,"rounding_adjustment_cents":0}'::jsonb
-       )$s$
-  ]),
-  '42501 ESTIMATE_V2_SNAPSHOT_REQUIRES_DRAFT',
-  'F-SQL-12 the v2 document snapshot freeze still refuses a v3 (unchanged)'
 );
 
 -- ---------------------------------------------------------------------------

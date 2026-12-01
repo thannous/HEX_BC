@@ -11,7 +11,7 @@ type LaborRole = { id: string; name: string; hourly_rate_cents: number; is_activ
 
 /**
  * The owned CI tenant has exactly one active labour role at 40 €/h, created for this run's account
- * (run-tester-army-ci.ts), as import-optima-v2 reads it. Journeys that price labour use it.
+ * (run-tester-army-ci.ts), used by the OPTIMA import. Journeys that price labour use it.
  */
 export async function basisLaborRole(browser: Browser, versionId: string) {
   const details = await apiRequest<Envelope<{ labor_roles: LaborRole[] }>>(browser, "GET", `/api/estimates/${versionId}`);

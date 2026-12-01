@@ -1,10 +1,16 @@
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Browser } from "@e2e-dev/web";
 import { expect, type App, type Screen } from "e2e";
 import {
-  apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence,
-  type ArmyItem, type ArmyState, type ArmyVersion,
+  apiRequest,
+  armyTest,
+  readEstimate,
+  recordEvidence,
+  type ArmyItem,
+  type ArmyState,
+  type ArmyVersion,
 } from "../critical/fixtures";
 
 // Failures/oracles precede implementation: docs/testing/estimate-batch-client-e2e.md.
@@ -60,22 +66,15 @@ async function lock(browser: Browser, versionId: string, release = false) {
 async function prepare(ui: Ui, label: string, bodies: Json[]) {
   const fixture = await owner();
   await ui.app.open("/dashboard/estimates");
-  const created = await apiRequest<Envelope<{ project: { id: string; tenant_id: string; user_id: string }; version: ArmyVersion }>>(
-    ui.browser, "POST", "/api/estimates", { project: { name: `${fixture.prefix}-${ui.army.runPrefix}-${label}` },
-      version: { title: label, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0,
-        discount_mode: "simple", discount_steps: [], global_coefficient: 1, tax_rate_bp: 2000,
-        rounding_mode: "none", rounding_step_cents: 1, currency: "EUR", contractor_role: "principal" } });
-  await recordEvidence(ui.army, `${label}-created-version`, created);
-  expect(created.status).toBe(201); expect(created.body.ok).toBe(true);
-  expect([created.body.data.project.tenant_id, created.body.data.project.user_id]).toEqual([fixture.owner.tenantId, fixture.owner.userId]);
-  const versionId = created.body.data.version.id;
-  ownEstimate(ui.army, { projectId: created.body.data.project.id, versionId });
+  const { projectId, versionId } = await seedLegacyAffaire(ui.army, fixture.owner,
+    `${fixture.prefix}-${ui.army.runPrefix}-${label}`, { title: label });
+  await recordEvidence(ui.army, `${label}-historical-version`, { projectId, versionId });
   const acquired = await lock(ui.browser, versionId);
   expect([acquired.status, acquired.ok, acquired.current, acquired.versionMatches, acquired.sessionMatches]).toEqual([201, true, true, true, true]);
   const items: ArmyItem[] = [];
   try {
     const initial = await readEstimate(ui.browser, versionId);
-    expect(initial.items).toHaveLength(0); expect(initial.version.calc_engine_version).toBe(2);
+    expect(initial.items).toHaveLength(0); expect(initial.version.calc_engine_version).toBe(1);
     const sectionResponse = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `${apiBase(versionId)}/items`, {
       item_type: "section", title: `${label} lot`, position: 1,
     }, { "if-match": initial.version.updated_at });

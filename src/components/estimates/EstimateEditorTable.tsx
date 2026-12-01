@@ -1463,7 +1463,7 @@ export function EstimateEditorTable({
     [onPatchItem]
   );
 
-  // v3 : tous les éléments en un seul lot (lot 3.2, entrée 1), `false` sur un refus que le contrôleur signale ; v1/v2 : un par un.
+  // v3 : tous les éléments en un seul lot (lot 3.2, entrée 1), `false` sur un refus que le contrôleur signale ; v1 : un par un.
   const convertItemsInPlace = useCallback(
     async (itemIds: readonly string[], target: "section" | "line") => {
       if (onConvertItems) return onConvertItems(itemIds, target);

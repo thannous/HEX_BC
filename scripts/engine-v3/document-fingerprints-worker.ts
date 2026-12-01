@@ -43,7 +43,7 @@ import {
 } from "@/lib/estimates/prepare-estimate-document-data";
 import {
   corpusDigest,
-  ACTIVE_DOCUMENT_FAMILIES,
+  FAMILIES,
   familyVersionId,
   LOCK_SESSION_ID,
   OWNER,
@@ -627,8 +627,6 @@ async function runFamily(environment: WorkerEnvironment, family: FamilySpec) {
     case "historical-v1":
       await step("issued", () => issuedStage(environment, family));
       break;
-    case "historical-v2":
-      throw new Error("An archived family cannot run on the current stack.");
   }
   return stages;
 }
@@ -695,7 +693,7 @@ async function main() {
   try {
     await ownerContext();
     const families: FingerprintSet = {};
-    for (const family of ACTIVE_DOCUMENT_FAMILIES) {
+    for (const family of FAMILIES) {
       log(`family ${family.key} (${family.flow})`);
       const stages = await runFamily(environment, family);
       families[family.key] = {

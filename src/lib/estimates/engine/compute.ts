@@ -35,7 +35,7 @@ export type VersionBreakdown = EstimateBreakdown | EstimateV3Breakdown;
 /**
  * Facade de calcul d'une version (conception D1) : les moteurs 1 et 2 passent par le
  * moteur historique, a l'identique ; le moteur 3 passe par le moteur v3 pur (2.4) et rend
- * son propre type. Un appel v3 de forme v1/v2 (appelant non adapte, sans entree `v3`) est
+ * son propre type. Un appel v3 de forme v1 (appelant non adapte, sans entree `v3`) est
  * refuse par son nom ; toute autre valeur est refusee, jamais calculee comme une v1.
  */
 export function computeVersionBreakdown(input: HistoricalVersionComputationInput): EstimateBreakdown;
@@ -44,8 +44,7 @@ export function computeVersionBreakdown(input: VersionComputationInput): Version
 export function computeVersionBreakdown(input: VersionComputationInput): VersionBreakdown {
   switch (input.calcEngineVersion) {
     case 1:
-    case 2:
-      return computeEstimateBreakdown({ ...input, calcEngineVersion: input.calcEngineVersion });
+    return computeEstimateBreakdown({ ...input, calcEngineVersion: input.calcEngineVersion });
     case 3: {
       const v3 = (input as Partial<EstimateV3VersionComputationInput>).v3;
       if (!v3) throw new EstimateEngineUnavailableError();

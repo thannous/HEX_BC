@@ -2,10 +2,9 @@ import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
-import { resolveCalcEngineVersion, resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
-import { badRequest, conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { projectUnifiedKfo, loadSupplyTypeFoProvisions } from "@/lib/estimates/fo-provision";
 import {
   assertHistoricalItemHasNoV3Columns,
@@ -66,7 +65,7 @@ export async function persistAtomicEstimateItem(input: {
     items.push(...(data ?? []));
     if (!data || data.length < pageSize) break;
   }
-  // Lot 2, sous-lot 2.5 : une v3 a ses propres colonnes et son moteur ; une v1/v2 n'en porte aucune.
+  // Lot 2, sous-lot 2.5 : une v3 a ses propres colonnes et son moteur ; une v1 n'en porte aucune.
   if (usesPerUnitLabor(resolveEstimateEngineVersion(version))) {
     return persistAtomicEstimateV3Item({ ...input, version, lines: items });
   }
@@ -102,34 +101,12 @@ export async function persistAtomicEstimateItem(input: {
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
 
   let item = input.item;
-  let updates: Array<{
-    id: string;
-    pu_ht_cents: number;
-    line_total_ht_cents: number;
-    line_tax_cents: number;
-    line_total_ttc_cents: number;
-  }> = [];
   const totals = {
     total_ht_cents: breakdown.totals.saleTotalCents,
     total_tax_cents: breakdown.totals.adjustedTaxCents,
     total_ttc_cents: breakdown.totals.roundedTtcCents,
   };
-  if (isUnifiedEngine(resolveCalcEngineVersion(version))) {
-    if (!breakdown.invariants.matchesFooter) {
-      throw badRequest("Le calcul des lignes ne correspond pas au pied du devis.");
-    }
-    const projection = buildEstimateV2SnapshotProjection({ items, breakdown });
-    updates = projection.items.map((line) => ({
-      id: line.id,
-      pu_ht_cents: line.snapshot_pu_ht_cents,
-      line_total_ht_cents: line.line_total_ht_cents,
-      line_tax_cents: line.line_tax_cents,
-      line_total_ttc_cents: line.line_total_ttc_cents,
-    }));
-    // The INSERT must satisfy line constraints before the bulk projection runs.
-    const created = updates.find((line) => line.id === item.id);
-    if (created) item = { ...item, ...created };
-  } else if (item.item_type === "line") {
+  if (item.item_type === "line") {
     // V1 stores gross lines; global discounts and rounding remain in the footer.
     const line = breakdown.lineById.get(item.id);
     if (!line) throw internalError("Projection de la nouvelle ligne indisponible.");
@@ -144,7 +121,7 @@ export async function persistAtomicEstimateItem(input: {
   const { data, error } = await supabase.rpc("atomic_create_estimate_item", {
     p_version_id: versionId,
     p_item: item as Json,
-    p_item_updates: updates as Json,
+    p_item_updates: [],
     p_version_patch: totals,
     p_expected_updated_at: input.expectedUpdatedAt,
     p_draft_lock_session_id: input.draftLockSessionId,

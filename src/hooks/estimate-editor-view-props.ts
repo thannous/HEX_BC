@@ -339,11 +339,11 @@ export type EstimateEditorDrawerProps = {
   provisionalQuantityMentions?: readonly string[];
   onChangeSettings: (patch: Partial<EstimateSettingsState>) => void;
   onSaveSettings: () => void;
-  /** Lot 2, sous-lot 2.6 : réglages d'une v3 (`useEstimateV3Settings`), nuls en v1/v2. */
+  /** Lot 2, sous-lot 2.6 : réglages d'une v3 (`useEstimateV3Settings`), nuls en v1. */
   v3Settings?: EstimateV3SettingsController | null;
   /**
    * Lot 2, sous-lot 2.6 : faux pour une v3, dont le moteur n'applique aucun barème (repère seulement,
-   * F26-12) ; le gestionnaire v1/v2 décrit l'application du barème et son barème par défaut.
+   * F26-12) ; le gestionnaire v1 décrit l'application du barème et son barème par défaut.
    */
   showMarginTiers?: boolean;
   laborRoles: LaborRole[];

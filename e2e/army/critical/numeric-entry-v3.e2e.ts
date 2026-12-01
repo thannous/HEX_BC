@@ -70,7 +70,7 @@ armyTest(
     await expect(grid).toBeVisible();
     expect((await readEstimate(browser, ids.versionId)).version.discount_amount_cents).toBe(100000);
 
-    // 3. v1/v2 column help: h MO is the line's total hours, not hours per unit (C-01, D11).
+    // 3. v1 column help: h MO is the line's total hours, not hours per unit (C-01, D11).
     await screen.getByTestId("estimate-columns-help-button", { visible: true }).click();
     const help = screen.getByTestId("estimate-columns-help-panel");
     await expect(help).toBeVisible();

@@ -40,7 +40,7 @@ import { asRecord } from "@/lib/value-guards";
 
 type JsonRecord = Record<string, unknown>;
 
-/** Labour role priced on imported lines that carry hours (v1/v2 read the role's rate, else 0 €/h). */
+/** Labour role priced on imported lines that carry hours (v1 read the role's rate, else 0 €/h). */
 export type ImportFlowLaborRole = {
   id: string;
   hourlyRateCents: number;
@@ -90,7 +90,7 @@ export type ValidImportFlowLine = {
   unitPriceHtCents: number;
   taxRateBp: number;
   kFo: number;
-  // Stored v1/v2 line hours: the total of the line, never per unit.
+  // Stored v1 line hours: the total of the line, never per unit.
   hMo: number;
   // P-16: hours per unit read from the source when the line hours were computed as h/u × Q.
   // Engine 3 (2.8): the stored hours per unit; hMo is then only their derived total, for display.
@@ -267,7 +267,7 @@ const HALF_PRODUCT_UNIT = BigInt(HOURS_PER_UNIT_SCALE / 2);
 const ZERO_UNITS = BigInt(0);
 
 /**
- * P-16: v1/v2 store the line's total hours (numeric(12,3)). Hours per unit (4 decimals) times
+ * P-16: v1 store the line's total hours (numeric(12,3)). Hours per unit (4 decimals) times
  * the quantity (3 decimals) is exact in 1e-7 h, then rounded half up to the stored 0,001 h.
  */
 export function computeLineHoursFromHoursPerUnit(quantity: number, hoursPerUnit: number): number | null {
@@ -611,7 +611,7 @@ export function normalizeMappedRowsForEstimateCreation(
     }
     const taxRateBp = taxRateField.value ?? context.defaultTaxRateBp;
 
-    // K FO and K MO are stored numeric(12,3) in v1/v2 (2.3 review): a fourth decimal is refused.
+    // K FO and K MO are stored numeric(12,3) in v1 (2.3 review): a fourth decimal is refused.
     const kFoField = readNumericField(row.mappedRow.k_fo, parseStoredCoefficient);
     const kMoField = readNumericField(row.mappedRow.k_mo, parseStoredCoefficient);
     if (kFoField.status === "invalid" || kMoField.status === "invalid") {

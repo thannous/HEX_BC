@@ -4,8 +4,6 @@ import { hasActiveLaborSplitPayload } from "@/lib/estimate-calculations";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import {
   EstimateEngineUnavailableError,
-  isUnifiedEngine,
-  requireHistoricalEngine,
   usesSaleCoefficients,
 } from "@/lib/estimates/engine/capabilities";
 import type { Database, Json } from "@/types/database";
@@ -55,7 +53,7 @@ export type EstimateSealVersionFields = Pick<
   | "seal_hash"
 > & {
   discount_amount_cents?: EstimateVersionRow["discount_amount_cents"];
-  /** Colonnes du moteur 3 (M4), nulles en v1/v2 ; seule la charge 6 les lit. */
+  /** Colonnes du moteur 3 (M4), nulles en v1 ; seule la charge 6 les lit. */
   sale_coefficient_fo?: EstimateVersionRow["sale_coefficient_fo"];
   sale_coefficient_mo?: EstimateVersionRow["sale_coefficient_mo"];
   gross_ht_cents?: EstimateVersionRow["gross_ht_cents"];
@@ -63,7 +61,7 @@ export type EstimateSealVersionFields = Pick<
   commercial_rounding_cents?: EstimateVersionRow["commercial_rounding_cents"];
 };
 
-/** Charge de sceau inconnue, ou charge d'un autre moteur (v3 hors charge 6, v1/v2 en charge 6). */
+/** Charge de sceau inconnue, ou charge d'un autre moteur (v3 hors charge 6, v1 en charge 6). */
 export class EstimateSealPayloadUnsupportedError extends Error {
   readonly code = "ESTIMATE_SEAL_PAYLOAD_UNSUPPORTED";
   readonly status = 500;
@@ -167,7 +165,7 @@ export type EstimateSealPayload = {
 const HISTORICAL_SEAL_PAYLOAD_VERSIONS: readonly number[] = [1, 2, 3, 4];
 
 /**
- * Interface canonique du sceau. Les payloads v1/v2 restent strictement
+ * Interface canonique du sceau. Les payloads v1 restent strictement
  * compatibles tandis que v3 couvre tout le contrat calcule et son snapshot.
  */
 export function buildCanonicalEstimateSealPayload(
@@ -181,8 +179,8 @@ export function buildCanonicalEstimateSealPayload(
     includeCalcEngineVersion?: boolean;
   }
 ): EstimateSealPayload {
-  // Lot 2, sous-lots 2.1 puis 2.7 : une v3 n'est jamais scellée par une charge v1/v2 (refus nommé
-  // de 2.1 conservé) ; elle l'est par la charge 6, seule. Une v1/v2 ne l'est jamais par la charge 6.
+  // Lot 2, sous-lots 2.1 puis 2.7 : une v3 n'est jamais scellée par une charge v1 (refus nommé
+  // de 2.1 conservé) ; elle l'est par la charge 6, seule. Une v1 ne l'est jamais par la charge 6.
   const engine = resolveEstimateEngineVersion(input.version);
   if (usesSaleCoefficients(engine)) {
     const requested = options?.payloadVersion ?? ENGINE_V3_ESTIMATE_SEAL_PAYLOAD_VERSION;
@@ -193,12 +191,7 @@ export function buildCanonicalEstimateSealPayload(
   if (options?.payloadVersion !== undefined && !HISTORICAL_SEAL_PAYLOAD_VERSIONS.includes(options.payloadVersion)) {
     throw new EstimateSealPayloadUnsupportedError(options.payloadVersion);
   }
-  const calcEngineVersion = requireHistoricalEngine(engine);
-  const payloadVersion =
-    options?.payloadVersion ??
-    (isUnifiedEngine(calcEngineVersion)
-      ? CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION
-      : PREVIOUS_ESTIMATE_SEAL_PAYLOAD_VERSION);
+  const payloadVersion = options?.payloadVersion ?? PREVIOUS_ESTIMATE_SEAL_PAYLOAD_VERSION;
   const includeLaborSplit = options?.includeLaborSplit ?? true;
   const includeCalcEngineVersion = options?.includeCalcEngineVersion ?? true;
   const includeUnifiedEngineContract = payloadVersion >= 3;

@@ -28,12 +28,11 @@ import {
   computeReadOnlyTotals,
   computeStoredDiscountCents,
 } from "@/lib/estimate-calculations";
-import { buildStoredEstimateBreakdown } from "@/lib/estimate-v2-snapshot";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { readStoredEstimateV3DraftSummary } from "@/lib/estimates/v3-editor";
 import {
   loadMarginTiersForTotals,
@@ -190,7 +189,7 @@ async function resolveSealIntegrity(
 
 /**
  * Lot 2 : fiche d'une v3 en lecture (2.6), brouillon ou émise depuis 2.7. Totaux stockés (vérifiés à
- * chaque sauvegarde, D12, figés à l'émission), TVA par taux, lignes. Comme une v1/v2 : sceau vérifié,
+ * chaque sauvegarde, D12, figés à l'émission), TVA par taux, lignes. Comme une v1 : sceau vérifié,
  * actions de statut et d'envoi, PDF et impression du document client (contrat client 2), et depuis le
  * lot 3.2 l'enregistrement comme modèle (copie v3 de M6).
  */
@@ -379,7 +378,7 @@ export default async function EstimateDetailPage({
     notFound();
   }
   // Lot 2, sous-lots 2.1, 2.6 puis 2.7 : une v3 n'est jamais relue en moteur 1. Une v3 se lit sur ses
-  // montants stockés (TVA par taux), sans calcul, et s'émet comme une v1/v2 (renderEstimateV3Detail) ;
+  // montants stockés (TVA par taux), sans calcul, et s'émet comme une v1 (renderEstimateV3Detail) ;
   // seul un moteur inconnu garde le bandeau du moteur.
   const estimateEngine = resolveEstimateEngineVersionForDisplay(version);
   if (estimateEngine === null) {
@@ -484,8 +483,7 @@ export default async function EstimateDetailPage({
       ? await loadMarginTiersForTotals({ supabase, tenantId: version.tenant_id })
       : [];
   const computedTotals = preserveStoredSnapshot
-    ? isLegacyEngine(calcEngineVersion)
-      ? computeReadOnlyTotals({
+    ? computeReadOnlyTotals({
           items,
           version,
           discountCents: computeStoredDiscountCents(version, items),
@@ -496,7 +494,6 @@ export default async function EstimateDetailPage({
           roundingStepCents: version.rounding_step_cents,
           calcEngineVersion,
         })
-      : buildStoredEstimateBreakdown({ items, version }).totals
     : (() => {
         const baseTotals = computeEstimateTotals({
           lineItems: lineItemsForTotals,

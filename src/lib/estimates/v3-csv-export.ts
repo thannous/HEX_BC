@@ -38,14 +38,14 @@ import {
  * PU et brut de ligne publiés, pied du document (brut, remise, arrondi commercial, HT net, TVA par taux, TTC). Unité du
  * référentiel (`unit_code`), heures par unité, statut ; une ligne non chiffrée porte le libellé de son statut au lieu
  * d'un prix (même convention que le DPGF v3 du 2.7). Document chiffré avec la ventilation atelier/chantier : colonnes
- * atelier et chantier ajoutées à la fin, comme le CSV v1/v2 ; sur une ligne ventilée (`uses_split` du moteur), h/u, rôle
- * et K MO de la ligne, que le moteur ignore, restent vides. Le CSV d'une v1/v2 reste construit par l'éditeur
+ * atelier et chantier ajoutées à la fin, comme le CSV v1 ; sur une ligne ventilée (`uses_split` du moteur), h/u, rôle
+ * et K MO de la ligne, que le moteur ignore, restent vides. Le CSV d'une v1 reste construit par l'éditeur
  * (`editor-export.ts`) : cette route le refuse par un 409 nommé. Même écriture que ce CSV (SheetJS, « ; », BOM UTF-8).
  * TI-682 lot C : dernière colonne « Provision métré » (marqueur `takeoff_provision` de la ligne), après toutes les autres,
  * ventilation comprise ; le CSV est interne, les classeurs DPGF, standard et BDC ne la portent pas.
  * TI-682 lot C, PR 3 : puis « Motif interne » (motif d'une ligne exclue après « Non chiffrée », `status_reason`), dernière
- * colonne ; même règle, aucun classeur client ou fournisseur ne la porte. Moteur 3 seulement (le CSV v1/v2 n'en a pas :
- * aucune ligne v1/v2 ne porte de statut ni de motif).
+ * colonne ; même règle, aucun classeur client ou fournisseur ne la porte. Moteur 3 seulement (le CSV v1 n'en a pas :
+ * aucune ligne v1 ne porte de statut ni de motif).
  * TI-682 lot C, PR 4 : puis « Réserve dans l'offre » (base, motif et précision de la réserve écrite d'une ligne « Non
  * chiffrée », `offer_choice`), dernière colonne ; même règle.
  * TI-682 lot C, PR 5 : puis « Mention provisionnelle » (base, « établie sur » et « à confirmer selon » de la quantité
@@ -58,7 +58,7 @@ export const ESTIMATE_CSV_EXPORT_V3_ONLY = "ESTIMATE_CSV_EXPORT_V3_ONLY";
 
 type CsvCell = string | number;
 
-/** Colonnes atelier/chantier, ajoutées à la fin quand le document est chiffré avec la ventilation (comme en v1/v2). */
+/** Colonnes atelier/chantier, ajoutées à la fin quand le document est chiffré avec la ventilation (comme en v1). */
 const LABOR_SPLIT_HEADER = ["h MO atelier / unité", "Rôle MO atelier", "K MO atelier", "h MO chantier / unité", "Rôle MO chantier",
   "K MO chantier"];
 
@@ -153,17 +153,17 @@ export function buildEstimateV3CsvRows(input: {
   return rows;
 }
 
-/** Texte CSV : même écriture que le CSV v1/v2 de l'éditeur (`exportToCSV` : SheetJS, séparateur « ; », BOM UTF-8). */
+/** Texte CSV : même écriture que le CSV v1 de l'éditeur (`exportToCSV` : SheetJS, séparateur « ; », BOM UTF-8). */
 export function writeEstimateV3Csv(rows: CsvCell[][]): string {
   return `\ufeff${serializeSpreadsheetCsv(rows, XLSX.utils)}`;
 }
 
-/** CSV de l'export standard d'une v3 (GET …/export?format=csv) ; une v1/v2 reçoit un 409 nommé. */
+/** CSV de l'export standard d'une v3 (GET …/export?format=csv) ; une v1 reçoit un 409 nommé. */
 export async function exportEstimateVersionV3Csv(versionId: string) {
   const details = await getEstimateVersionDetails(versionId, { includeExportCalculationContext: true, includeItems: false });
   if (!usesSaleCoefficients(resolveEstimateEngineVersion(details.version))) {
     throw conflict(
-      "L'export CSV par le serveur est réservé aux devis du moteur de calcul 3 ; l'éditeur construit le CSV d'une version v1/v2.",
+      "L'export CSV par le serveur est réservé aux devis du moteur de calcul 3 ; l'éditeur construit le CSV d'une version v1.",
       undefined,
       ESTIMATE_CSV_EXPORT_V3_ONLY,
     );

@@ -1604,7 +1604,7 @@ select is(
 -- F25-23 (revue Codex de la PR #33, §10.6) : un gel v3 écrit par public.freeze_estimate_v3_snapshot
 -- devient périmé quand le taux horaire d'un rôle cité par une ligne change, ou quand le drapeau
 -- EST_031_LABOR_SPLIT bascule (insertion, puis mise à jour d'un drapeau existant) : marqueur et
--- contexte remis à NULL par invalidate_estimate_v2_snapshot_context (hérité par
+-- contexte remis à NULL par invalidate_estimate_snapshot_context (hérité par
 -- private.calc_engine_freezes_snapshot depuis M1), marque de la file d'approbation NULL. Le TS lit ce
 -- marqueur NULL comme une marque « indisponible » (resolveV3NetMarginBp ; Vitest R-01, même forme).
 -- ---------------------------------------------------------------------------

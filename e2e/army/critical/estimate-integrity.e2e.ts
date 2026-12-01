@@ -106,7 +106,7 @@ function evidence(snapshot: ArmyEstimate) {
 
 function assertFinancialSnapshot(snapshot: ArmyEstimate, expected: LineOracle[], copied = false) {
   expect(settings(snapshot)).toEqual({
-    calc_engine_version: 2, currency: "EUR", margin_mode: "fixed", margin_multiplier: 1,
+    calc_engine_version: 1, currency: "EUR", margin_mode: "fixed", margin_multiplier: 1,
     discount_bp: 0, discount_mode: "simple", global_coefficient: 1, tax_rate_bp: 2000,
     rounding_mode: "none", contractor_role: "principal",
   });

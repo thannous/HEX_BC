@@ -199,9 +199,9 @@ describe("document / read / sync / history integration", () => {
     expect(io.save).not.toHaveBeenCalled();
   });
 
-  it.each([1, 2] as const)("keeps restored engine %s settings in draft until they are saved or discarded before sending", async (engine) => {
+  it("keeps restored historical settings in draft until they are saved or discarded before sending", async () => {
     const incoming = data();
-    incoming.version.calc_engine_version = engine;
+    incoming.version.calc_engine_version = 1;
     io.read.mockResolvedValue(incoming);
     io.status.mockImplementation(async () => ({ ...incoming.version, status: "sent" }));
     const settings = prepareEstimateEditorRead(incoming, false).draft.settings;

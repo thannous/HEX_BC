@@ -27,7 +27,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
       projectName: `${army.runPrefix} bibliothèque`, title: `${army.runPrefix} insertion ouvrage`,
     }, army);
     const baseline = await readEstimate(browser, ids.versionId);
-    expect(baseline.version.calc_engine_version).toBe(2);
+    expect(baseline.version.calc_engine_version).toBe(3);
     expect(baseline.items).toEqual([]);
     const name = `${army.runPrefix} ouvrage tube`;
     const lineTitle = `${army.runPrefix} tube PVC`;

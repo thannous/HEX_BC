@@ -81,7 +81,7 @@ import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import {
-  reconcilesEditorTotals, resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
+  resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
   resolveEditorQualityItems,
 } from "@/lib/estimates/editor-engine";
 import {
@@ -178,7 +178,7 @@ export type EstimateEditorStateModel = {
         kind: "ready";
         projectId: string | null;
         canRetryHistoryRecovery: boolean;
-        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1/v2. */
+        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1. */
         v3Grid: EstimateV3GridModel | null;
         toolbarProps: EstimateEditorToolbarProps;
         alertsProps: EstimateEditorAlertsProps;
@@ -459,9 +459,6 @@ export function useEstimateEditorState({
     isViewerReadOnly,
     hasPendingSettingsChanges: hasUnsavedSettings,
     isSavingSettings,
-    allowManualTotalsReconciliation:
-      !isLoading && !loadError && Boolean(settings && savedSettings) &&
-      version?.id === resolvedVersionId && reconcilesEditorTotals(version),
     savePendingSettings: async () => {
       return (await handleSaveSettings()) === true;
     },
@@ -842,22 +839,8 @@ export function useEstimateEditorState({
     persistedTotalsRef.current = persistedTotals;
   }, [persistedTotals]);
 
-  // A reload can discover committed structural writes whose header has not
-  // yet been reconciled. Show the discrepancy without scheduling a new write.
-  const calculatedVersionTotals = buildVersionTotalsPatch(persistedTotals);
-  const hasStoredTotalsMismatch = Boolean(
-    !isLoading && !loadError && version?.id === resolvedVersionId &&
-    version.status === "draft" && reconcilesEditorTotals(version) && calculatedVersionTotals &&
-    (version.total_ht_cents !== calculatedVersionTotals.total_ht_cents ||
-      version.total_tax_cents !== calculatedVersionTotals.total_tax_cents ||
-      version.total_ttc_cents !== calculatedVersionTotals.total_ttc_cents)
-  );
-  const showTotalsReconciliation = hasStoredTotalsMismatch &&
-    (syncAutoSaveStatus === "idle" || syncAutoSaveStatus === "saved" || syncAutoSaveStatus === "disabled");
-  const autoSaveStatus = showTotalsReconciliation ? "pending" : syncAutoSaveStatus;
-  const autoSaveStatusLabel = showTotalsReconciliation
-    ? "Totaux à synchroniser"
-    : syncAutoSaveStatusLabel;
+  const autoSaveStatus = syncAutoSaveStatus;
+  const autoSaveStatusLabel = syncAutoSaveStatusLabel;
 
   const autoSaveStatusClassName = useMemo(
     () => estimateEditorAutoSaveStatusClassName(autoSaveStatus),
@@ -1542,12 +1525,10 @@ export function useEstimateEditorState({
       discountMode: settings?.discount_mode ?? "simple",
       discountStepsBp: settings?.discount_steps ?? [],
       calcEngineVersion,
-      // v3 : les sections somment les nets de l'aperçu, sans calcul v2.
-      preserveStoredSnapshot: isReadOnly || isV3,
+      useStoredLineAmounts: isV3,
     }),
     [
       calcEngineVersion,
-      isReadOnly,
       isV3,
       settings?.discount_mode,
       settings?.discount_steps,
@@ -1806,7 +1787,7 @@ export function useEstimateEditorState({
         hasPendingChanges,
         lastSavedAt: resolveLatestSavedAt(lastSavedAt, version.updated_at),
         isSaveNowDisabled:
-          (!hasPendingChanges && (!hasStoredTotalsMismatch || hasRestorableDraft)) ||
+          !hasPendingChanges ||
           isSaveBlocked ||
           isAutoSaveSaving ||
           isSavingSettings,
@@ -1953,7 +1934,7 @@ export function useEstimateEditorState({
     [handleOpenSettingsDrawer, isExpert, qualityCounts.byFlag.missing_price, settings, totals, v3Breakdown]
   );
 
-  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, calcEngineVersion, version, settings });
+  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, settings });
 
   const drawerProps: EstimateEditorDrawerProps | null =
     version && settings

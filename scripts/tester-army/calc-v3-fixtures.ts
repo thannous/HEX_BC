@@ -216,13 +216,15 @@ export async function journeysFixtures(context: CalcV3FixtureContext, campaign: 
   const records: PlanRecord[] = [
     { table: "estimate_projects", row: { ...common, id: order.projectId, user_id: owner.userId, name: order.prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: order.versionId, project_id: order.projectId, title: order.prefix,
-      calc_engine_version: 2, max_section_depth: 1, discount_bp: 1667 } },
-    { table: "estimate_items", row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0,
+      max_section_depth: 1, discount_bp: 1667 } },
+    { table: "estimate_items", writer: order.versionId, row: { ...common, id: order.sectionId, version_id: order.versionId, parent_id: null, item_type: "section",
       position: 0, title: `${order.prefix} lot` } },
     ...[{ id: order.lineA, position: 1, tax_rate_bp: 2000, unit_price_ht_cents: 2, title: `${order.prefix} A` },
       { id: order.lineB, position: 2, tax_rate_bp: 0, unit_price_ht_cents: 3, title: `${order.prefix} B` }].map((line) => ({
-      table: "estimate_items", row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
-        line_nature: "supply_only", description: "u", quantity: 1, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
+      table: "estimate_items", writer: order.versionId, row: { ...common, ...line, version_id: order.versionId, parent_id: order.sectionId, item_type: "line",
+        line_nature: "supply_only", unit_code: "u", pricing_status: "priced", fo_provision: 1, h_mo_per_unit: 0, quantity: 1, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
         pu_ht_cents: line.unit_price_ht_cents, line_total_ht_cents: line.unit_price_ht_cents, line_tax_cents: 0,
         line_total_ttc_cents: line.unit_price_ht_cents },
     })),
@@ -301,7 +303,7 @@ function generatedScenario(records: PlanRecord[], label: string, who: GrOwner, p
   records.push(
     { table: "estimate_projects", row: { ...common, id: projectId, user_id: who.userId, name: prefix } },
     { table: "estimate_versions", row: { ...common, ...versionDefaults, id: versionId, project_id: projectId, title: prefix,
-      calc_engine_version: 2, max_section_depth: 1, discount_bp: 0 } },
+      calc_engine_version: 1, max_section_depth: 1, discount_bp: 0 } },
     { table: "estimate_items", row: { ...common, id: sectionA, version_id: versionId, item_type: "section", title: `${prefix} SA`, position: 1, parent_id: null } },
     { table: "estimate_items", row: { ...common, id: sectionB, version_id: versionId, item_type: "section", title: `${prefix} SB`, position: 2, parent_id: null } },
   );
@@ -581,7 +583,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
             : v3
               ? { calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0,
                 discount_applied_cents: 0, commercial_rounding_cents: 0 }
-              : { calc_engine_version: 2 }) } },
+              : { calc_engine_version: 1 }) } },
         { table: "estimate_items", ...(v3 ? { writer: entry.versionId } : {}), row: { ...common, id: entry.sectionId,
           version_id: entry.versionId, parent_id: null, item_type: "section", position: 0, title: `${prefix} ${key} lot` } },
       ];
@@ -621,7 +623,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
 // tenant policy is at engine 3 (1,30 / 1,20, rates 20 / 10 / 5,5 / 2,1 %), set by service_role
 // through set_tenant_calc_policy, the only writer of lot 2 (P-13), with one active labor role at
 // exactly 4,000 cents an hour (§5.1). Its v3 estimates are created by the journey through the
-// application. The policy governs only new versions: one v2 draft witness (one 1 u line at
+// application. The policy governs only new versions: one engine-1 draft witness (one 1 u line at
 // 20,00 € HT, 20 % VAT, no snapshot) is seeded in the same tenant so that the journey issues a
 // contract 1 offer before any v3 and re-verifies it after the v3 emissions. One more affaire
 // (V3M03, review of 2.7) carries its own active approval rule at 5,000 EUR HT (scope "client",

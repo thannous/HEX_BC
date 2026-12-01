@@ -178,7 +178,7 @@ describe("estimate editor export of a converted offer", () => {
   });
 });
 
-// TI-682 lot C, PR 1 (H12 lifted for the CSV): the CSV a v1/v2 editor writes says which lines come from a takeoff
+// TI-682 lot C, PR 1 (H12 lifted for the CSV): the CSV a v1 editor writes says which lines come from a takeoff
 // provision, as the v3 server CSV does. The marker lives in source_metadata.takeoff_provision (readTakeoffProvision).
 describe("estimate editor CSV takeoff provision column (TI-682)", () => {
   beforeEach(() => vi.clearAllMocks());

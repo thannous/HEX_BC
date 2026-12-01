@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Isolated regression for copies into a v1/v2, written before their fix (docs/testing/copy-row-limit-v2.md).
+// Isolated regression for copies into a v1, written before their fix (docs/testing/copy-row-limit-v2.md).
 // The copies read each version by pages of 500, in several requests. Ways that can fail:
 //  P1 the source version is edited between two pages, its item count unchanged: the duplicated section mixes two
 //     revisions and the copy still answers 201;
@@ -47,7 +47,7 @@ function v2Draft(versionId: string, lines: number, sectionId = itemId(versionId,
     line_total_ht_cents: 100, line_tax_cents: 20, line_total_ttc_cents: 120,
   }))];
   const row = {
-    id: versionId, tenant_id: TENANT_ID, project_id: PROJECT_ID, status: "draft", calc_engine_version: 2,
+    id: versionId, tenant_id: TENANT_ID, project_id: PROJECT_ID, status: "draft", calc_engine_version: 1,
     updated_at: "2026-10-18T10:00:00.000Z", content_revision: 7, estimate_projects: { id: PROJECT_ID, tenant_id: TENANT_ID, user_id: USER_ID },
   } as unknown as VersionAccessRow;
   return { row, items, editAfterFirstPage: false };
@@ -105,7 +105,7 @@ function fakeSupabase(versions: Map<string, VersionState>) {
     };
     return builder;
   };
-  // The v1/v2 copies write through public.copy_estimate_items_atomic (docs/testing/copy-large-v2.md): a write is an insert too.
+  // The v1 copies write through public.copy_estimate_items_atomic (docs/testing/copy-large-v2.md): a write is an insert too.
   // Their reads go through public.read_estimate_version_items, served as a read of the version's items.
   const rpc = (name: string, args: Record<string, unknown>) => {
     if (name === "read_estimate_version_items") {
@@ -131,7 +131,7 @@ function arrange(versions: VersionState[]) {
 
 const VERSION_CONFLICT = { status: 409, code: "VERSION_CONFLICT" };
 
-describe("copies into a v1/v2 read pinned versions", () => {
+describe("copies into a v1 read pinned versions", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("P1, P4: refuses to duplicate a section whose v2 version changes between two pages, before any insert", async () => {

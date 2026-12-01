@@ -1,13 +1,16 @@
+import type { App } from "e2e";
+import { signUpDedicatedOwner } from "./dedicated-owner";
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { apiRequest, armyTest, ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
-import { ownedEstimateContext, querySql } from "./calculation-gate-support";
-import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1-draft-support";
+import { apiRequest, armyTest, recordEvidence, type ArmyState } from "../critical/fixtures";
+import { querySql } from "./calculation-gate-support";
+import { assertOwnedLocalBackend, type Envelope } from "./legacy-v1-draft-support";
 
-// Reorder and move of ~1 000 siblings in a v2 draft, docs/testing/reorder-move-large-v2.md. Observable failures,
+// Reorder and move of ~1 000 siblings in a v1 draft, docs/testing/reorder-move-large-v2.md. Observable failures,
 // written before the fix. Both RPCs rewrite every sibling of the parents they touch twice (a negative position first),
 // and every written row ran the per-row effects of estimate_items under the API roles' RLS: a content revision step
 // of the version with its audit row, an item audit row, the coverage check and the BEFORE guards. About 1 000
@@ -25,7 +28,6 @@ import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1
 // The large sections are seeded in SQL on the owned native stack, in transactions of at most SEED_BATCH rows.
 const options = { session: "army", tags: ["critical", "local", "reorder-move-large"], timeout: 300_000 } as const;
 type Triple = [number, number, number];
-type Created = { project: { id: string }; version: { id: string } };
 type Seeded = { sectionId: string; lineIds: string[] };
 type Reordered = { updated_count: number };
 type Moved = { updated_count: number };
@@ -33,12 +35,8 @@ type Moved = { updated_count: number };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LABEL = /^ARMY-[A-Za-z0-9-]{1,80} [a-z ]{1,40}$/;
 const SEED_BATCH = 250;
-// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v2 totals.
-const NEUTRAL_V2 = {
-  margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, discount_bp: 0, discount_mode: "simple", discount_steps: [],
-  global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 3,
-  currency: "EUR", contractor_role: "principal", expected_calc_engine_version: 2,
-};
+// Fixed margin x1, 20 % VAT, no discount, no rounding: a line's stored totals are its v1 totals.
+
 // Line g (position g) of a seeded section: 1 u at 5·g cents, no hours, so 5·g HT, g VAT and 6·g TTC.
 const range = (from: number, to: number): Triple => {
   const base = ((from + to) * (to - from + 1)) / 2;
@@ -60,21 +58,17 @@ async function retakeLease(browser: Browser, versionId: string) {
   expect([200, 201]).toContain(lease.status);
 }
 
-/** An owned affaire with a v2 draft of neutral settings. */
-async function v2Draft(browser: Browser, army: ArmyState, label: string) {
+async function legacyDraft(app: App, browser: Browser, army: ArmyState, label: string) {
   assertOwnedLocalBackend();
-  const created = await createdData(await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
-    project: { name: `ARMY-RM-${label}-${army.runPrefix}` }, version: { ...NEUTRAL_V2, title: `${army.runPrefix} ${label}` },
-  }));
-  const projectId = created.project.id;
-  const versionId = created.version.id;
-  ownEstimate(army, { projectId, versionId });
-  const owner = await ownedEstimateContext(projectId);
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "RM" });
+  const { projectId, versionId } = await seedLegacyAffaire(army, owner, `ARMY-RM-${label}-${army.runPrefix}`, {
+    title: `${army.runPrefix} ${label}`, max_section_depth: 3,
+  });
   return { projectId, versionId, owner };
 }
 
 /**
- * Root sections written in SQL after the root items of a v2 draft, in this order: section `${label} s` holding
+ * Root sections written in SQL after the root items of a v1 draft, in this order: section `${label} s` holding
  * `lines[s-1]` lines, its line g (position g) titled `${label} s ligne g`. In transactions of at most SEED_BATCH rows.
  */
 async function seedSections(tenantId: string, versionId: string, label: string, lines: number[]): Promise<Seeded[]> {
@@ -83,7 +77,7 @@ async function seedSections(tenantId: string, versionId: string, label: string, 
     throw new Error("Invalid seeded sections input.");
   }
   const ids = lines.map(() => randomUUID());
-  const ofVersion = `v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 2`;
+  const ofVersion = `v.id = '${versionId}'::uuid AND v.tenant_id = '${tenantId}'::uuid AND v.calc_engine_version = 1`;
   const nextRoot = "(SELECT coalesce(max(r.position), 0) FROM public.estimate_items r WHERE r.version_id = v.id AND r.parent_id IS NULL)";
   const runs = (count: number) => Array.from({ length: Math.ceil(count / SEED_BATCH) }, (_, index) =>
     [index * SEED_BATCH + 1, Math.min(count, (index + 1) * SEED_BATCH)] as const);
@@ -116,7 +110,7 @@ FROM public.estimate_items s WHERE s.id = '${id}'::uuid;
     if (output.length) seeded.push(JSON.parse(output.at(-1)!) as Seeded);
   }
   if (seeded.length !== lines.length || seeded.some((section, index) => section.sectionId !== ids[index] ||
-    section.lineIds.length !== lines[index])) throw new Error("The seeded v2 sections were not persisted.");
+    section.lineIds.length !== lines[index])) throw new Error("The seeded v1 sections were not persisted.");
   return seeded;
 }
 
@@ -126,7 +120,7 @@ async function storeSeededTotals(versionId: string) {
   await querySql(`UPDATE public.estimate_versions v SET total_ht_cents = t.ht, total_tax_cents = t.tax, total_ttc_cents = t.ttc
 FROM (SELECT coalesce(sum(line_total_ht_cents), 0) AS ht, coalesce(sum(line_tax_cents), 0) AS tax, coalesce(sum(line_total_ttc_cents), 0) AS ttc
   FROM public.estimate_items WHERE version_id = '${versionId}'::uuid AND item_type = 'line') AS t
-WHERE v.id = '${versionId}'::uuid AND v.calc_engine_version = 2 AND v.status = 'draft';
+WHERE v.id = '${versionId}'::uuid AND v.calc_engine_version = 1 AND v.status = 'draft';
 `);
 }
 
@@ -216,11 +210,11 @@ async function move(browser: Browser, versionId: string, body: {
   return timed(() => apiRequest<Envelope<Moved>>(browser, "POST", `/api/estimates/${versionId}/items/move`, body));
 }
 
-armyTest("RM01 the 1 000 lines of a section of a v2 draft are reversed with their per-row effects", options,
+armyTest("RM01 the 1 000 lines of a section of a v1 draft are reversed with their per-row effects", options,
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
     const lines = 1000;
-    const { versionId, owner } = await v2Draft(browser, army, "reorder");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "reorder");
     const { result: [section], ms: seedMs } = await timed(() => seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [lines]));
     await storeSeededTotals(versionId);
     const reversed = [...section.lineIds].reverse();
@@ -240,7 +234,7 @@ armyTest("RM01 the 1 000 lines of a section of a v2 draft are reversed with thei
       response: [200, true, null],
       updated: lines,
       section: { inRequestedOrder: true, count: lines, distinctPositions: lines, positions: [1, lines] },
-      sql: { engine: 2, stored: range(1, lines), lines, lineSums: range(1, lines) },
+      sql: { engine: 1, stored: range(1, lines), lines, lineSums: range(1, lines) },
       effects: effectsOf(2 * lines, lines, lines, owner.userId),
     });
   });
@@ -248,7 +242,7 @@ armyTest("RM01 the 1 000 lines of a section of a v2 draft are reversed with thei
 armyTest("RM02 a line moved out of a section of 1 000 lines into a section of 3 lines rewrites both with their per-row effects",
   options, async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "move");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "move");
     const { result: [source, target], ms: seedMs } = await timed(() =>
       seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [1000, 3]));
     await storeSeededTotals(versionId);
@@ -279,7 +273,7 @@ armyTest("RM02 a line moved out of a section of 1 000 lines into a section of 3 
       updated: 999 + 4,
       source: { inRequestedOrder: true, count: 999, distinctPositions: 999, positions: [1, 999] },
       target: { inRequestedOrder: true, count: 4, distinctPositions: 4, positions: [1, 4] },
-      sql: { engine: 2, stored: all, lines: 1003, lineSums: all },
+      sql: { engine: 1, stored: all, lines: 1003, lineSums: all },
       effects: effectsOf(999 + 3 + 1 + 999 + 4, 1003, 999 + 3 + 1, owner.userId),
     });
   });
@@ -287,7 +281,7 @@ armyTest("RM02 a line moved out of a section of 1 000 lines into a section of 3 
 armyTest("RM03 a section of 12 lines reversed, then its first line moved into a section of 3 lines, keep their per-row effects (control)",
   options, async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "small");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "small");
     const [source, target] = await seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [12, 3]);
     await storeSeededTotals(versionId);
     await retakeLease(browser, versionId);
@@ -322,14 +316,14 @@ armyTest("RM03 a section of 12 lines reversed, then its first line moved into a 
         target: { inRequestedOrder: true, count: 4, distinctPositions: 4, positions: [1, 4] },
         effects: effectsOf(11 + 3 + 1 + 11 + 4, 15, 11 + 3 + 1, owner.userId),
       },
-      sql: { engine: 2, stored: all, lines: 15, lineSums: all },
+      sql: { engine: 1, stored: all, lines: 15, lineSums: all },
     });
   });
 
 armyTest("RM04 a line moved between two sections of about 1 000 lines rewrites both with their per-row effects",
   options, async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
-    const { versionId, owner } = await v2Draft(browser, army, "move-large");
+    const { versionId, owner } = await legacyDraft(app, browser, army, "move-large");
     const { result: [source, target], ms: seedMs } = await timed(() =>
       seedSections(owner.tenantId, versionId, `${army.runPrefix} lot`, [1000, 999]));
     await storeSeededTotals(versionId);
@@ -360,7 +354,7 @@ armyTest("RM04 a line moved between two sections of about 1 000 lines rewrites b
       updated: 999 + 1000,
       source: { inRequestedOrder: true, count: 999, distinctPositions: 999, positions: [1, 999] },
       target: { inRequestedOrder: true, count: 1000, distinctPositions: 1000, positions: [1, 1000] },
-      sql: { engine: 2, stored: all, lines: 1999, lineSums: all },
+      sql: { engine: 1, stored: all, lines: 1999, lineSums: all },
       effects: effectsOf(999 + 999 + 1 + 999 + 1000, 1999, 999 + 999 + 1, owner.userId),
     });
   });

@@ -429,6 +429,6 @@
     "20261130182155_share_purchase_order_checkout_charges.sql": "bb91a800807b80868c4df42d01a05c76aca2ce3c4252b155e1539f7d44790bad",
     "20261130183007_configure_company_kfo_transport.sql": "3bca15bc2f6fc36190cd3474467b4dfa1c4dd67c246215e2efab00fd6c841df4",
     "20261130223249_local_takeoff_host_pulse.sql": "12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47",
-    "20261201001051_retire_estimate_engine_2.sql": "f7a839129dc166c221e752617c80cc92ad2507815235b389050eede13beddbd5"
+    "20261201001051_retire_estimate_engine_2.sql": "d5cc7ce86aede9d9d3d90434265fc96e47d82083431efc21d8ae0e1ff558ffd4"
   }
 }

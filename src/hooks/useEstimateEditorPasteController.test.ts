@@ -277,7 +277,7 @@ describe("useEstimateEditorPasteController validation barrier", () => {
 });
 
 describe("useEstimateEditorPasteController anchors and payloads", () => {
-  it("2.8: stores pasted hours per unit on a v1/v2 as line hours h/u × Q (P-16)", async () => {
+  it("2.8: stores pasted hours per unit on a v1 as line hours h/u × Q (P-16)", async () => {
     const harness = createHarness({ items: [] });
 
     await act(async () => {

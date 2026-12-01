@@ -108,7 +108,7 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LCUR02" });
     const projectName = `${army.runPrefix} USD`;
     const ids = await createEstimateViaWizard(ui, { projectName, title: `${army.runPrefix} prix USD` }, army);
-    expect((await readEstimate(browser, ids.versionId)).version.calc_engine_version).toBe(2);
+    expect((await readEstimate(browser, ids.versionId)).version.calc_engine_version).toBe(3);
     await waitForDraftLease(ui);
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
@@ -177,6 +177,6 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
     expect(reloaded.version.currency).toBe("USD");
     await recordEvidence(army, "legacy-currency-usd-persisted-list-print", {
       ...ids, tenantId: owner.tenantId, input: "1,234.56", saved, reloaded, cardText, listText, printed,
-      expected: { engine: 2, currency: "USD", priceCents: 123456, totals: [123456, 24691, 148147] },
+      expected: { engine: 3, currency: "USD", priceCents: 123456, totals: [123456, 24691, 148147] },
     });
   });

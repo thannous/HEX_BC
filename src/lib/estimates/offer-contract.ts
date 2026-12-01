@@ -1,7 +1,6 @@
 import { offerHierarchyWithinLimits } from "@/lib/estimates/offer-hierarchy";
 import { createHash } from "node:crypto";
 
-import { isLegacyEngine } from "@/lib/estimates/engine/capabilities";
 import {
   address,
   canonicalJson,
@@ -72,7 +71,7 @@ export type ClientContract1 = {
     projectId: string;
     number: number;
     contentRevision: number;
-    calcEngineVersion: 1 | 2;
+    calcEngineVersion: 1;
     dateDevis: string;
     validiteJours: number;
     currency: "EUR" | "USD" | "GBP";
@@ -163,7 +162,7 @@ export type Seal5 = {
     tenantId: string;
     projectId: string;
     contentRevision: number;
-    calcEngineVersion: 1 | 2;
+    calcEngineVersion: 1;
   };
   calculation: { payloadVersion: 4; sha256: string };
   clientContract: ClientContract1;
@@ -218,7 +217,7 @@ function addCents(left: number, right: number): number {
   return cents(left + right, "rows.aggregate");
 }
 
-function validateRows(rows: CommercialRow1[], contract: ClientContract1): void {
+function validateRows(rows: CommercialRow1[]): void {
   const byId = new Map(rows.map((entry) => [entry.id, entry]));
   if (byId.size !== rows.length) invalid("rows.duplicate");
   const portions = rows.length > 0 && hasPortions(rows[0]);
@@ -229,33 +228,7 @@ function validateRows(rows: CommercialRow1[], contract: ClientContract1): void {
     if (entry.depth !== (parent ? parent.depth + 1 : 0)) invalid("rows.depth");
   }
   if (!offerHierarchyWithinLimits(rows)) invalid("rows.depth");
-  // Positive parent-depth increments with bounded depth exclude all cycles.
-  // Engine1 deliberately retains its original presented detail/footer mismatch.
-  if (isLegacyEngine(contract.version.calcEngineVersion)) return;
-  const sectionTotals = new Map<string, { ht: number; fo: number; mo: number }>();
-  for (const entry of rows) if (entry.kind === "section") sectionTotals.set(entry.id, { ht: 0, fo: 0, mo: 0 });
-  let totalHt = 0;
-  for (const entry of rows) {
-    if (entry.kind !== "line") continue;
-    totalHt = addCents(totalHt, entry.saleHtCents);
-    let parentId = entry.parentId;
-    while (parentId !== null) {
-      const totals = sectionTotals.get(parentId)!;
-      totals.ht = addCents(totals.ht, entry.saleHtCents);
-      if (hasPortions(entry)) {
-        totals.fo = addCents(totals.fo, entry.foSaleHtCents);
-        totals.mo = addCents(totals.mo, entry.moSaleHtCents);
-      }
-      parentId = byId.get(parentId)!.parentId;
-    }
-  }
-  if (totalHt !== contract.totals.saleHtCents) invalid("totals.saleHtCents");
-  for (const entry of rows) {
-    if (entry.kind !== "section") continue;
-    const totals = sectionTotals.get(entry.id)!;
-    if (entry.saleHtCents !== totals.ht || (hasPortions(entry)
-      && (entry.foSaleHtCents !== totals.fo || entry.moSaleHtCents !== totals.mo))) invalid("rows.section totals");
-  }
+
 }
 
 function parseSnapshot(value: unknown): ClientContract1 {
@@ -285,7 +258,7 @@ function parseSnapshot(value: unknown): ClientContract1 {
       id: uuid(version.id, "version.id"), tenantId: uuid(version.tenantId, "version.tenantId"),
       projectId: uuid(version.projectId, "version.projectId"), number: integer(version.number, 1, MAX_CENTS, "version.number"),
       contentRevision: integer(version.contentRevision, 1, Number.MAX_SAFE_INTEGER, "version.contentRevision"),
-      calcEngineVersion: choice(version.calcEngineVersion, [1, 2], "version.calcEngineVersion"),
+      calcEngineVersion: choice(version.calcEngineVersion, [1], "version.calcEngineVersion"),
       dateDevis: date(version.dateDevis, "version.dateDevis"), validiteJours: integer(version.validiteJours, 0, MAX_CENTS, "version.validiteJours"),
       currency: choice(version.currency, ["EUR", "USD", "GBP"], "version.currency"),
       contractorRole: choice(version.contractorRole, ["principal", "subcontractor"], "version.contractorRole"),
@@ -311,7 +284,7 @@ function parseSnapshot(value: unknown): ClientContract1 {
   if (addCents(amounts.saleHtCents, amounts.taxCents) !== amounts.calculatedTtcCents
     || amounts.calculatedTtcCents + amounts.roundingAdjustmentCents !== amounts.payableTtcCents) invalid("totals");
   if (parsed.version.contractorRole === "subcontractor" && (amounts.taxCents !== 0 || amounts.roundingAdjustmentCents !== 0)) invalid("totals.reverse charge");
-  validateRows(parsed.rows, parsed);
+  validateRows(parsed.rows);
   return parsed;
 }
 

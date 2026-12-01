@@ -57,7 +57,7 @@ function thrownBy(read: () => unknown) {
 
 describe("computeVersionBreakdown", () => {
   it("refuses a historical-shaped call for engine 3 with a named, displayable error", () => {
-    // 2.4 : un appelant non adapté (entrée v1/v2 sans entrée v3) échoue fermé, par son nom.
+    // 2.4 : un appelant non adapté (entrée v1 sans entrée v3) échoue fermé, par son nom.
     const error = thrownBy(() =>
       computeVersionBreakdown({ ...baseInput, calcEngineVersion: 3 } as never)
     );

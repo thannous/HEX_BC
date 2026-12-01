@@ -3,19 +3,18 @@
 import { useCallback, useMemo } from "react";
 
 import {
-  computeDraftBreakdown,
   computeLineValuesWithLaborContext as computeLineValuesWithLaborContextFromMaps,
 } from "@/hooks/useEstimateEditorCalculation";
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import type { EditorEstimateItem, EstimateItem } from "@/lib/estimates/editor-items";
 import type { EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
-import { isUnifiedEngine, type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
+import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { withRederivedFoProvision, type FoProvisionBySupplyTypeId } from "@/lib/estimates/fo-provision";
 import { applyOfferChoiceRules } from "@/lib/estimates/offer-choice";
 import { applyStatusReasonRules } from "@/lib/estimates/status-reason";
 
 /**
- * A line priced at the editor's labor rates, and a patched line normalized before it is written: its v1/v2
+ * A line priced at the editor's labor rates, and a patched line normalized before it is written: its v1
  * amounts recomputed, or its v3 entries kept with the status, reserve and FO provision the database keeps.
  */
 export function useEstimateEditorLineNormalization({
@@ -24,7 +23,6 @@ export function useEstimateEditorLineNormalization({
   laborRateChantierById,
   isLaborSplitEnabled,
   isV3,
-  calcEngineVersion,
   settings,
   editorDocument,
   getItemsSnapshot,
@@ -90,20 +88,8 @@ export function useEstimateEditorLineNormalization({
       }
       const taxRate =
         item.tax_rate_bp ?? settings?.tax_rate_bp ?? 0;
-      let marginMultiplier = settings?.margin_multiplier ?? 1;
-      if (isUnifiedEngine(calcEngineVersion) && settings?.margin_mode === "tiered") {
-        const currentItems = getItemsSnapshot();
-        const postPatchItems = currentItems.some((current) => current.id === item.id)
-          ? currentItems.map((current) => current.id === item.id ? item : current)
-          : [...currentItems, item];
-        marginMultiplier = computeDraftBreakdown({
-            items: postPatchItems,
-            settings,
-            calcEngineVersion,
-            isLaborSplitEnabled,
-            ...laborRateMaps,
-        }).totals.appliedMarginMultiplier;
-      }
+      const marginMultiplier = settings?.margin_multiplier ?? 1;
+
       const { lineInput, lineValues } = computeLineValuesWithLaborContext(item, {
         marginMultiplier,
         taxRateBp: taxRate,
@@ -122,14 +108,11 @@ export function useEstimateEditorLineNormalization({
       };
     },
     [
-      calcEngineVersion,
-      computeLineValuesWithLaborContext,
+          computeLineValuesWithLaborContext,
       editorDocument,
       foProvisionBySupplyTypeId,
       getItemsSnapshot,
-      isLaborSplitEnabled,
       isV3,
-      laborRateMaps,
       settings,
     ]
   );

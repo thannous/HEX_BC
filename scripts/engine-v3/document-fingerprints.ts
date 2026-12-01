@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { runLocalSupabaseCi } from "../../src/test/local-supabase-ci";
 import { createLocalCiEnvironment, type SupabaseEnvironment } from "../../src/test/supabase-cli";
 import { buildSourceEvidence, redactOutput, sqlInventory } from "../tester-army/local-recipe-common.mjs";
-import { ACTIVE_DOCUMENT_FAMILIES, corpusDigest } from "./document-fingerprints-corpus";
+import { FAMILIES, corpusDigest } from "./document-fingerprints-corpus";
 import {
   aggregateFingerprints,
   assertComparatorSensitivity,
@@ -123,7 +123,7 @@ async function main() {
     platform: `${process.platform}-${process.arch}`,
     startedAt: new Date().toISOString(),
     corpusSha256: corpusDigest(),
-    families: ACTIVE_DOCUMENT_FAMILIES.map((family) => family.key),
+    families: FAMILIES.map((family) => family.key),
     status: "preparing",
     source: await buildSourceEvidence(),
     database: { migrations },
@@ -203,7 +203,7 @@ async function main() {
     });
     const result = JSON.parse(fs.readFileSync(path.join(evidence, "worker-result.json"), "utf8")) as WorkerResult;
     if (result.schemaVersion !== "engine-document-fingerprints-worker-1" || result.corpusSha256 !== corpusDigest() ||
-      Object.keys(result.families).sort().join() !== ACTIVE_DOCUMENT_FAMILIES.map((family) => family.key).sort().join()) {
+      Object.keys(result.families).sort().join() !== FAMILIES.map((family) => family.key).sort().join()) {
       throw new Error("The worker result does not cover exactly the corpus families.");
     }
     manifest.comparatorControl = assertComparatorSensitivity(result.families);
@@ -238,7 +238,7 @@ async function main() {
       manifest.status = "recorded";
     } else {
       fs.writeFileSync(path.join(evidence, "after.json"), text);
-      const supportedKeys = new Set(ACTIVE_DOCUMENT_FAMILIES.map((family) => family.key));
+      const supportedKeys = new Set(FAMILIES.map((family) => family.key));
       const supportedBaseline = Object.fromEntries(
         Object.entries(baseline!.fingerprints).filter(([key]) => supportedKeys.has(key))
       );

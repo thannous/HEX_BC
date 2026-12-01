@@ -661,7 +661,7 @@ select is(
 
 -- TI-698: exercise the two status changes used by manual and email dispatch on persisted rows.
 -- The fixture isolates classification from the financial snapshot check, exercised by estimate-offer-contract-v2.
-alter table public.estimate_versions disable trigger aad_require_fresh_v2_snapshot_for_publication;
+alter table public.estimate_versions disable trigger aad_require_fresh_snapshot_for_publication;
 select is(
   array[
     pg_temp.oc_probe(array[
@@ -688,7 +688,7 @@ select is(
     '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
   'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
 );
-alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
+alter table public.estimate_versions enable trigger aad_require_fresh_snapshot_for_publication;
 
 create function pg_temp.oc_paste_and_undo(p_change text)
 returns text language plpgsql as $$

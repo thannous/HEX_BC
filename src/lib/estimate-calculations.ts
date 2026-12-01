@@ -1,10 +1,5 @@
 import { bankersRound, computeTaxCents, MAX_CENTS } from "@/lib/money";
-import { allocateProRata } from "@/lib/estimate-allocation";
-import {
-  aggregateEstimateV2Sections,
-  buildStoredEstimateBreakdown,
-  UNASSIGNED_SUPPLY_TYPE_KEY,
-} from "@/lib/estimate-v2-snapshot";
+import { aggregateStoredEstimateSections, UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimates/document-section-totals";
 import {
   resolveMarginMultiplier,
   type MarginTier,
@@ -620,7 +615,7 @@ export type ComputeAllSectionTotalsInput = {
   laborRateAtelierById?: Map<string, number>;
   laborRateChantierById?: Map<string, number>;
   /** Utilise exclusivement les montants ligne figes, sans tarif ni flag live. */
-  preserveStoredSnapshot?: boolean;
+  useStoredLineAmounts?: boolean;
   sectionIds?: Iterable<string>;
 };
 
@@ -960,56 +955,15 @@ export function computeAllSectionTotals({
   marginMultiplier,
   taxRateBp,
   discountCents,
-  marginMode,
-  marginTiers,
-  globalCoefficient,
-  discountMode,
-  discountStepsBp,
-  calcEngineVersion,
   laborRateById,
   isLaborSplitEnabled,
   laborRateAtelierById = laborRateById,
   laborRateChantierById = laborRateById,
-  preserveStoredSnapshot = false,
+  useStoredLineAmounts = false,
   sectionIds,
 }: ComputeAllSectionTotalsInput): Map<string, SectionTotals> {
-  // EST-E26 (T6, étape 9) : en version 2, les sections DÉRIVENT du moteur unifié
-  // (agrégation nette réconciliée, le coefficient global entre enfin dans les
-  // sections). En version 1, chemin historique strictement inchangé ci-dessous.
-  if (calcEngineVersion === 2) {
-    const breakdown = preserveStoredSnapshot
-      ? buildStoredEstimateBreakdown({ items })
-      : computeEstimateBreakdown({
-          items,
-          marginMultiplier,
-          marginMode,
-          marginTiers,
-          globalCoefficient,
-          discountMode,
-          discountCents,
-          discountStepsBp,
-          taxRateBp,
-          roundingMode: "none",
-          roundingStepCents: 0,
-          isLaborSplitEnabled,
-          laborRateById,
-          laborRateAtelierById,
-          laborRateChantierById,
-          calcEngineVersion,
-        });
-    if (!sectionIds) return breakdown.sectionById;
-    const filtered = new Map<string, SectionTotals>();
-    for (const sectionId of sectionIds) {
-      filtered.set(
-        sectionId,
-        breakdown.sectionById.get(sectionId) ?? {
-          ...ZERO_SECTION_TOTALS,
-          supplyTypeFoTotalsCents: {},
-        }
-      );
-    }
-    return filtered;
-  }
+  if (useStoredLineAmounts) return aggregateStoredEstimateSections(items, sectionIds);
+
 
   const result = new Map<string, SectionTotals>();
   if (items.length === 0) {
@@ -1249,7 +1203,6 @@ export function computeEstimateBreakdown(
     laborRateAtelierById,
     laborRateChantierById,
     taxRateBp,
-    calcEngineVersion,
   } = input;
   const effectiveTaxRateBp = input.vatReverseCharge ? 0 : taxRateBp;
 
@@ -1309,59 +1262,16 @@ export function computeEstimateBreakdown(
   );
   const grossSale = splits.map((split) => split.saleLineCents);
 
-  let coefficientShare: number[];
-  let discountShare: number[];
-  let saleNet: number[];
-  let foNet: number[];
-  let moNet: number[];
-  let moAtelierNet: number[];
-  let moChantierNet: number[];
-  let taxNet: number[];
 
-  if (calcEngineVersion === 2) {
-    // Allocation descendante : coefficient puis remise redescendus par ligne
-    // au plus grand reste, puis FO/MO rebasés sur le net.
-    coefficientShare = allocateProRata(footer.saleSubtotalCents, grossSale);
-    discountShare = allocateProRata(footer.discountCents, coefficientShare);
-    saleNet = coefficientShare.map((share, index) => share - discountShare[index]);
-    foNet = [];
-    moNet = [];
-    moAtelierNet = [];
-    moChantierNet = [];
-    taxNet = [];
-    lines.forEach((item, index) => {
-      const [fo, mo] = allocateProRata(saleNet[index], [
-        splits[index].foSaleLineCents,
-        splits[index].moSaleLineCents,
-      ]);
-      const [atelier, chantier] = allocateProRata(mo, [
-        splits[index].moAtelierSaleLineCents,
-        splits[index].moChantierSaleLineCents,
-      ]);
-      foNet.push(fo);
-      moNet.push(mo);
-      moAtelierNet.push(atelier);
-      moChantierNet.push(chantier);
-      taxNet.push(
-        computeTaxCents(
-          saleNet[index],
-          input.vatReverseCharge
-            ? 0
-            : (item.tax_rate_bp ?? taxRateBp)
-        )
-      );
-    });
-  } else {
-    // Version 1 : chemin historique, aucune allocation (net = brut).
-    coefficientShare = grossSale.slice();
-    discountShare = grossSale.map(() => 0);
-    saleNet = grossSale.slice();
-    foNet = splits.map((split) => split.foSaleLineCents);
-    moNet = splits.map((split) => split.moSaleLineCents);
-    moAtelierNet = splits.map((split) => split.moAtelierSaleLineCents);
-    moChantierNet = splits.map((split) => split.moChantierSaleLineCents);
-    taxNet = splits.map((split) => split.taxLineCents);
-  }
+  // Version 1 : chemin historique, aucune allocation (net = brut).
+  const coefficientShare = grossSale.slice();
+  const discountShare = grossSale.map(() => 0);
+  const saleNet = grossSale.slice();
+  const foNet = splits.map((split) => split.foSaleLineCents);
+  const moNet = splits.map((split) => split.moSaleLineCents);
+  const moAtelierNet = splits.map((split) => split.moAtelierSaleLineCents);
+  const moChantierNet = splits.map((split) => split.moChantierSaleLineCents);
+  const taxNet = splits.map((split) => split.taxLineCents);
 
   const lineById = new Map<string, EstimateLineBreakdown>();
   lines.forEach((item, index) => {
@@ -1383,67 +1293,40 @@ export function computeEstimateBreakdown(
 
   const sumAllocatedHtCents = saleNet.reduce((sum, value) => sum + value, 0);
 
-  let sectionById: Map<string, SectionTotals>;
-  let rootLineIds: string[];
-  let totals: EstimateTotals;
+  const sectionById = computeAllSectionTotals({
+    items,
+    marginMultiplier: footer.appliedMarginMultiplier,
+    taxRateBp,
+    discountCents: footer.discountCents,
+    // Grandeurs de version ignorées par le corps v1 ; `calcEngineVersion: 1`
+    // force le chemin historique (pas de récursion vers le breakdown).
+    marginMode: input.marginMode,
+    marginTiers: input.marginTiers,
+    globalCoefficient: input.globalCoefficient,
+    discountMode: input.discountMode,
+    discountStepsBp: input.discountStepsBp,
+    calcEngineVersion: 1,
+    laborRateById,
+    isLaborSplitEnabled,
+    laborRateAtelierById,
+    laborRateChantierById,
+  });
+  const sectionSet = new Set(
+    items.filter((item) => item.item_type === "section").map((item) => item.id)
+  );
+  const rootLineIds = lines
+    .filter((item) => !item.parent_id || !sectionSet.has(item.parent_id))
+    .map((item) => item.id);
 
-  if (calcEngineVersion === 2) {
-    ({ sectionById, rootLineIds } = aggregateEstimateV2Sections(
-      items,
-      lineById
-    ));
-    // TVA par ligne sur le net : supprime la double branche coefficient===1.
-    const taxCents = taxNet.reduce((sum, value) => sum + value, 0);
-    const ttcCents = footer.saleTotalCents + taxCents;
-    const roundedTtcCents = input.vatReverseCharge ? ttcCents : Math.max(
-      applyRounding(ttcCents, input.roundingMode, input.roundingStepCents),
-      footer.saleTotalCents
-    );
-    totals = {
-      ...footer,
-      taxCents,
-      ttcCents,
-      roundedTtcCents,
-      roundingAdjustmentCents: roundedTtcCents - ttcCents,
-      adjustedTaxCents: roundedTtcCents - footer.saleTotalCents,
-    };
-  } else {
-    sectionById = computeAllSectionTotals({
-      items,
-      marginMultiplier: footer.appliedMarginMultiplier,
-      taxRateBp,
-      discountCents: footer.discountCents,
-      // Grandeurs de version ignorées par le corps v1 ; `calcEngineVersion: 1`
-      // force le chemin historique (pas de récursion vers le breakdown).
-      marginMode: input.marginMode,
-      marginTiers: input.marginTiers,
-      globalCoefficient: input.globalCoefficient,
-      discountMode: input.discountMode,
-      discountStepsBp: input.discountStepsBp,
-      calcEngineVersion: 1,
-      laborRateById,
-      isLaborSplitEnabled,
-      laborRateAtelierById,
-      laborRateChantierById,
-    });
-    const sectionSet = new Set(
-      items.filter((item) => item.item_type === "section").map((item) => item.id)
-    );
-    rootLineIds = lines
-      .filter((item) => !item.parent_id || !sectionSet.has(item.parent_id))
-      .map((item) => item.id);
-    totals = footer;
-  }
 
   return {
-    totals,
+    totals: footer,
     lineById,
     sectionById,
     rootLineIds,
     invariants: {
       sumAllocatedHtCents,
-      matchesFooter:
-        calcEngineVersion === 2 && sumAllocatedHtCents === totals.saleTotalCents,
+      matchesFooter: false,
     },
   };
 }
@@ -1470,10 +1353,6 @@ export function computeInitialDiscountCents(
   isLaborSplitEnabled: boolean,
   laborRateAtelierById?: Map<string, number>,
   laborRateChantierById?: Map<string, number>,
-  calculation?: {
-    calcEngineVersion: CalcEngineVersion;
-    marginTiers: MarginTier[];
-  }
 ): number {
   if (version.discount_amount_cents != null) {
     return version.discount_amount_cents;
@@ -1515,22 +1394,7 @@ export function computeInitialDiscountCents(
   if (!saleSubtotal) return 0;
 
   const saleSubtotalAfterCoefficientCents =
-    calculation?.calcEngineVersion === 2
-      ? computeEstimateTotals({
-          lineItems,
-          marginMultiplier: version.margin_multiplier,
-          marginMode: version.margin_mode ?? "fixed",
-          marginTiers: calculation.marginTiers,
-          discountCents: 0,
-          discountMode: "simple",
-          discountStepsBp: [],
-          globalCoefficient: version.global_coefficient ?? 1,
-          taxRateBp: version.tax_rate_bp,
-          roundingMode: "none",
-          roundingStepCents: 0,
-          isLaborSplitEnabled,
-        }).saleSubtotalCents
-      : clampNonNegative(
+    clampNonNegative(
           capCents(
             roundActiveCoefficientProduct(
               saleSubtotal, clampGlobalCoefficient(version.global_coefficient)
@@ -1621,7 +1485,6 @@ export function normalizeDraftItems<
   rateAtelierById,
   rateChantierById,
   isLaborSplitEnabled,
-  calcEngineVersion = 1,
 }: {
   items: T[];
   version: EstimateVersionForCalc;
@@ -1638,7 +1501,6 @@ export function normalizeDraftItems<
   rateAtelierById?: Map<string, number>;
   rateChantierById?: Map<string, number>;
   isLaborSplitEnabled: boolean;
-  /** Version stockee : v1 impose le taux global, v2 preserve le taux de ligne. */
   calcEngineVersion?: CalcEngineVersion;
 }): T[] {
   return items.map((item) => {
@@ -1663,9 +1525,7 @@ export function normalizeDraftItems<
           0)
       : 0;
     const taxRate =
-      calcEngineVersion === 2
-        ? (item.tax_rate_bp ?? version.tax_rate_bp ?? 0)
-        : (version.tax_rate_bp ?? item.tax_rate_bp ?? 0);
+      (version.tax_rate_bp ?? item.tax_rate_bp ?? 0);
     const lineValues = computeEstimateLineValues(
       {
         ...item,
@@ -1687,7 +1547,7 @@ export function normalizeDraftItems<
     return {
       ...item,
       tax_rate_bp:
-        calcEngineVersion === 2 ? item.tax_rate_bp : taxRate,
+        taxRate,
       k_fo: kFo,
       h_mo: hMo,
       h_mo_majoration: hMoMajoration,
@@ -1709,14 +1569,6 @@ export function computeReadOnlyTotals({
   discountCents,
   laborRateById,
   isLaborSplitEnabled,
-  marginTiers,
-  roundingMode,
-  roundingStepCents,
-  calcEngineVersion,
-  preserveStoredSnapshot = false,
-  vatReverseCharge,
-  laborRateAtelierById = laborRateById,
-  laborRateChantierById = laborRateById,
 }: {
   items: EstimateItemRecord[];
   version: EstimateVersionForCalc;
@@ -1740,35 +1592,7 @@ export function computeReadOnlyTotals({
   laborRateAtelierById?: Map<string, number>;
   laborRateChantierById?: Map<string, number>;
 }): EstimateTotals {
-  if (calcEngineVersion === 2 && preserveStoredSnapshot) {
-    return buildStoredEstimateBreakdown({ items, version }).totals;
-  }
 
-  // EST-E26 (T6, etape 9, dernier wrapper) : en version 2, le pied DERIVE du
-  // moteur unifie et cesse donc de renvoyer les colonnes figees
-  // (`total_ht_cents` / `total_tax_cents` / `total_ttc_cents`). En version 1,
-  // corps historique strictement inchange ci-dessous.
-  if (calcEngineVersion === 2) {
-    return computeEstimateBreakdown({
-      items,
-      marginMultiplier: version.margin_multiplier,
-      marginMode: version.margin_mode ?? "fixed",
-      marginTiers,
-      globalCoefficient: clampGlobalCoefficient(version.global_coefficient),
-      discountMode: version.discount_mode === "cascade" ? "cascade" : "simple",
-      discountCents,
-      discountStepsBp: normalizeDiscountStepsBp(version.discount_steps),
-      taxRateBp: version.tax_rate_bp,
-      roundingMode,
-      roundingStepCents,
-      isLaborSplitEnabled,
-      laborRateById,
-      laborRateAtelierById,
-      laborRateChantierById,
-      calcEngineVersion,
-      vatReverseCharge,
-    }).totals;
-  }
 
   const costSubtotalCents = items.reduce((sum, item) => {
     if (item.item_type !== "line") return sum;

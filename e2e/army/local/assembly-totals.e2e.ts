@@ -17,7 +17,7 @@ const lineTotals = (row: ArmyItem) => [row.line_total_ht_cents, row.line_tax_cen
 for (const specification of [
   { caseId: "AT01", fixture: "GC01", title: "AT01 assembly insertion persists nonempty fixed footer before any save", discountAmountCents: 0,
     old: [2000, 400, 2400], existingAfter: [2000, 400, 2400], oldRow: /20[,.]00\s*€/, added: [1250, 250, 1500], totals: [3250, 650, 3900], footer: /32[,.]50\s*€/ },
-  { caseId: "AT02", fixture: "GC02", title: "AT02 assembly insertion preserves the fixed V2 euro discount and reallocates exact lines before any save", discountAmountCents: 200,
+  { caseId: "AT02", fixture: "GC02", title: "AT02 assembly insertion preserves the fixed euro discount and reallocates exact lines before any save", discountAmountCents: 200,
     old: [1800, 360, 2160], existingAfter: [1877, 375, 2252], oldRow: /18[,.]77\s*€/,
     added: [1173, 235, 1408], totals: [3050, 610, 3660], footer: /30[,.]50\s*€/ },
 ]) armyTest(specification.title, options, async ({ app, screen, browser, army }) => {
@@ -79,6 +79,9 @@ for (const specification of [
     await ui.screen.getByTestId("estimate-line-title-input").fill(oldTitle); await ui.browser.keyboard.press("Tab");
     await ui.screen.getByLabel(`Unité pour ${oldTitle}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
     await setLineCoreValues(ui, oldTitle, { quantity: "1", unitPriceHt: "20.00" });
+    const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${oldTitle}`, { exact: true });
+    await supplyCoefficient.fill("1");
+    await supplyCoefficient.press("Tab");
     await ui.browser.keyboard.press("Control+s");
     await expect.poll(async () => amounts((await readEstimate(ui.browser, target.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
     if (specification.discountAmountCents) {
@@ -91,7 +94,7 @@ for (const specification of [
     }
     const before = await readEstimate(ui.browser, target.versionId), old = before.items.filter((row) => row.item_type === "line"); expect(old).toHaveLength(1);
     if (!specification.discountAmountCents) expect(lineTotals(old[0])).toEqual(specification.old);
-    expect(amounts(before.version)).toEqual(specification.old); expect(before.version.calc_engine_version).toBe(2);
+    expect(amounts(before.version)).toEqual(specification.old); expect(before.version.calc_engine_version).toBe(3);
     if (specification.discountAmountCents) expect(before.version.discount_amount_cents).toBe(specification.discountAmountCents);
     expect([old[0].quantity, old[0].unit_price_ht_cents, old[0].tax_rate_bp]).toEqual([1, 2000, 2000]);
     const ordinaryBefore = { items: await p.versionRows(target.versionId), version: await p.versionRow(target.versionId) };

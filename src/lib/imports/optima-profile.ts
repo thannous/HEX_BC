@@ -6,7 +6,7 @@ import { SUPPORTED_ESTIMATE_CURRENCIES } from "@/lib/money";
  * Declared import profiles (D11, sub-lot 2.3). A profile is recognised from the header row the
  * upload stored, then declares the meaning of each of its columns instead of letting the generic
  * heuristic guess them. It never reinterprets a stored amount: the conversion of hours per unit
- * into v1/v2 line hours, the majoration convention and the controls live in the import flow.
+ * into v1 line hours, the majoration convention and the controls live in the import flow.
  *
  * - OPTIMA (Feuil1!A1:O1 of the workbooks in docs/prd_file): "Prix Unitaire" and the other
  *   computed columns are controls, "Coeff FO", "Coeff MO" and "Taux horaire" are parameters
@@ -164,7 +164,7 @@ const DPGF_V3_EXPORT_PROFILE: DeclaredProfile = {
     ...perCurrency("PU vente HT", "control_unit_price"),
     ...perCurrency("Total HT brut", "control_total_price"),
   ],
-  // "Statut" and "h MO / unité" are absent from the v1/v2 DPGF export, whose "h MO" this file lacks.
+  // "Statut" and "h MO / unité" are absent from the v1 DPGF export, whose "h MO" this file lacks.
   signature: ["AID", "Statut", "h MO / unité", "Rôle MO"],
 };
 

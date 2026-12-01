@@ -72,7 +72,7 @@ export async function duplicateSectionFromVersion(
     context
   );
   // Lot 2, sous-lot 2.8b (A6, D-e) : une section entre dans une v3 par l'écrivain de lot (v3-section-copy.ts) ;
-  // une section v3 n'entre pas dans une v1/v2, refus nommé avant toute écriture.
+  // une section v3 n'entre pas dans une v1, refus nommé avant toute écriture.
   const sourceIsV3 = usesPerUnitLabor(resolveEstimateEngineVersion(sourceVersion));
   const targetIsV3 = usesPerUnitLabor(resolveEstimateEngineVersion(targetVersion));
   if (sourceIsV3 && !targetIsV3) throw estimateV3SectionCopyToHistoricalError();
@@ -170,7 +170,7 @@ export async function importSectionsFromVersion(
     context
   );
   // Lot 2, sous-lot 2.8b (A7) : une section d'une autre version entre dans une v3 par l'écrivain de lot, convertie
-  // par la règle P-12 depuis une v1/v2 (v3-section-copy.ts).
+  // par la règle P-12 depuis une v1 (v3-section-copy.ts).
   const targetIsV3 = usesPerUnitLabor(resolveEstimateEngineVersion(targetVersion));
   assertDraftStatus(targetVersion.status);
   const targetLock = await assertDraftLockOwnedByCurrentUser({
@@ -185,7 +185,7 @@ export async function importSectionsFromVersion(
     input.source_version_id,
     context
   );
-  // D-e : une section d'une v3 ne se copie pas vers une v1/v2 (lignes non chiffrées), refus nommé.
+  // D-e : une section d'une v3 ne se copie pas vers une v1 (lignes non chiffrées), refus nommé.
   const sourceIsV3 = usesPerUnitLabor(resolveEstimateEngineVersion(sourceVersion));
   if (sourceIsV3 && !targetIsV3) throw estimateV3SectionCopyToHistoricalError();
 

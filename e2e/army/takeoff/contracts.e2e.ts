@@ -290,7 +290,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
     designation: item.designation, quantity: after.items.find(row => row.title === item.designation)?.quantity ?? null,
     qtyStatus: truth(item.designation) ?? null })) });
   // TI-682 lot C (H12 lifted for the CSV): the CSV the editor downloads names both forced lines « Provision interne »; the
-  // admitted line and the line created by hand stay empty. The editor writes it for a v1/v2 (this campaign's engine 2) and
+  // admitted line and the line created by hand stay empty. The editor writes it for a v1 (this campaign's engine 2) and
   // the server for a v3. The client and supplier workbooks never carry it (TKF02, takeoff-provision-exports.test.ts).
   await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
   await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });

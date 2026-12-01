@@ -19,7 +19,7 @@ type SupplierComparisonContextMenuState = {
 };
 
 type SupplierComparisonPatch = {
-  /** v1/v2 only: the unit of a v3 line is its referential unit_code (sub-lot 2.6, F26-20). */
+  /** v1 only: the unit of a v3 line is its referential unit_code (sub-lot 2.6, F26-20). */
   description?: string | null;
   unit_price_ht_cents: number;
   selected_supplier_price_id: string | null;
@@ -178,7 +178,7 @@ export function useEstimateSupplierComparison({
     return item && item.item_type === "line" ? item : null;
   }, [itemById, supplierComparisonPanelItemId]);
   // Lot 2, sub-lot 2.6 (F26-20): the unit of a v3 line is its referential unit_code, never description
-  // (empty on a v3 line); v1/v2 keep description. Every offer is judged and priced in that unit.
+  // (empty on a v3 line); v1 keep description. Every offer is judged and priced in that unit.
   const isV3 = useEstimateV3Grid() !== null;
   const activeSupplierComparisonUnit = activeSupplierComparisonItem
     ? (isV3 ? activeSupplierComparisonItem.unit_code : activeSupplierComparisonItem.description)

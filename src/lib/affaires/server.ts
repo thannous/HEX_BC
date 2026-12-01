@@ -175,7 +175,7 @@ type AffaireHubVersionRow = Pick<
   | "calc_snapshot_context"
 >;
 
-/** Colonnes lues par le hub pour une version (marge v1/v2, marque nette d'un gel v3 frais ou de sa preuve vivante). */
+/** Colonnes lues par le hub pour une version (marge v1, marque nette d'un gel v3 frais ou de sa preuve vivante). */
 const AFFAIRE_HUB_VERSION_COLUMNS =
   "id, tenant_id, project_id, version_number, status, total_ht_cents, margin_multiplier, updated_at, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context";
 
@@ -213,9 +213,9 @@ export type AffaireHubVersionSummary = {
   versionNumber: number;
   status: AffaireStatus;
   totalHtCents: number;
-  /** Multiplicateur de marge v1/v2 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
+  /** Multiplicateur de marge v1 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
   marginMultiplier: number | null;
-  /** Marge v1/v2, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
+  /** Marge v1, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
   marginPercent: number | null;
   updatedAt: string;
   /** Sous-lot 2.10a (N3) : moteur de la version, `null` s'il est illisible (le métré et la structure IA l'ignorent depuis M2 et le lot 3.2). */

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine, requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { canUseDevelopmentEstimateTerms } from "@/lib/estimates/pdf-terms-server";
@@ -150,7 +150,7 @@ export async function loadVerifiedOfferDocument(input: {
   let sealPayloadVersion: VerifiedOfferDocument["sealPayloadVersion"];
   let calculationPayloadVersion: VerifiedOfferDocument["calculationPayloadVersion"];
   // Lot 2, sous-lot 2.7 (D14, F2) : le marqueur 5 lie la charge de calcul du moteur à son contrat,
-  // charge 4 et contrat 1 en v1/v2, charge 6 et contrat 2 en v3 ; aucun appariement croisé.
+  // charge 4 et contrat 1 en v1, charge 6 et contrat 2 en v3 ; aucun appariement croisé.
   if (proof.clientContractVersion === 1 || proof.clientContractVersion === 2) {
     if (proof.clientContractVersion === 1) {
       if (!contract1MatchesVersion(proof.clientContractSnapshot, version)) unavailable();
@@ -179,13 +179,11 @@ export async function loadVerifiedOfferDocument(input: {
     // Historical copies are admissible only after a real historical seal; no
     // live identity is reconstructed and no new draft can enter this path.
     if (!["sent", "accepted", "archived"].includes(version.status) || version.seal_payload_version === 5 || !storedHash) unavailable();
-    // Lot 2, sous-lot 2.7 (D14) : les candidats historiques se limitent à la v1/v2 ; une v3
+    // Lot 2, sous-lot 2.7 (D14) : les candidats historiques se limitent à la v1 ; une v3
     // n'est scellée que sous le marqueur 5, avec le contrat 2.
     const engine = resolveEstimateEngineVersion(version);
     if (usesSaleCoefficients(engine)) unavailable();
-    const candidates = isUnifiedEngine(requireHistoricalEngine(engine))
-      ? [4, 3, 2].map((payloadVersion) => ({ payloadVersion, hash: computeEstimateSealHash(buildCanonicalEstimateSealPayload(source, { payloadVersion })) }))
-      : [
+    const candidates = [
         { payloadVersion: 2, hash: computeEstimateSealHash(buildCanonicalEstimateSealPayload(source, { payloadVersion: 2 })) },
         { payloadVersion: 1, hash: computeEstimateSealHash(buildCanonicalEstimateSealPayload(source, { payloadVersion: 1, includeCalcEngineVersion: false })) },
         { payloadVersion: 1, hash: computeEstimateSealHash(buildCanonicalEstimateSealPayload(source, { payloadVersion: 1, includeCalcEngineVersion: false, includeLaborSplit: false })) },

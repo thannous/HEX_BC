@@ -150,7 +150,7 @@ export function resolveMetricForRule(input: {
 
   if (rule.rule_type === "min_margin") {
     // Lot 2, sous-lot 2.5 (D5, F20) : marque nette v3 depuis sa preuve ou un gel frais ; sans elle,
-    // le signal est indisponible, jamais une marge de 0. Les v1/v2 ne changent pas.
+    // le signal est indisponible, jamais une marge de 0. Les v1 ne changent pas.
     const engine = resolveEstimateEngineVersionForDisplay(version);
     if (engine !== null && usesSaleCoefficients(engine)) {
       const netMarginBp = resolveV3NetMarginBp(version, input.v3MarginEvidence);

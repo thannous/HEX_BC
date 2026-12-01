@@ -74,7 +74,7 @@ export type EstimateDocumentProps = {
   maxVisibleSectionLevel?: number | null;
   /**
    * Lot 2, sous-lot 2.7 : version v3 figée. Le document relit alors son gel (lignes brutes, pied
-   * v3) au lieu du moteur historique ; les grandeurs v1/v2 ci-dessus sont ignorées.
+   * v3) au lieu du moteur historique ; les grandeurs v1 ci-dessus sont ignorées.
    */
   v3Version?: PrepareEstimateDocumentV3Input["version"];
   /**

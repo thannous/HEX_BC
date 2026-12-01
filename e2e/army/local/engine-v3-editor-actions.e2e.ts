@@ -1074,7 +1074,7 @@ armyTest("V3E13 pasting rows into a v3 grid writes their v3 inputs through the v
     const order = (state: ArmyEstimate) => state.items.filter((item) => item.item_type === "line")
       .sort((left, right) => Number(left.position) - Number(right.position)).map((item) => item.title);
 
-    // F26-31, levé par le 2.8 : le collage v1/v2 écrirait l'unité dans description (unit_code perdu) et des heures
+    // F26-31, levé par le 2.8 : le collage v1 écrirait l'unité dans description (unit_code perdu) et des heures
     // totales (refusées). Sur une v3, l'unité passe par le référentiel (« ml » → unit_code), l'aperçu montre la valeur
     // interprétée et la ligne est écrite par l'écrivain de lot v3 juste après la ligne active (repositionnement par le
     // lot) : 2 × 10,00 € × 1,01 × 1,30 = 26,26 € HT.
@@ -1287,7 +1287,7 @@ armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no
       blocking: ["no_pdf_generated"], canSend: false, missingPrice: [], missingLaborTime: [],
     });
 
-    // Garde v1/v2 : une ligne v2 « HL » à 0 € (mention dans description) reste un prix manquant qui bloque l'envoi.
+    // Garde v1 : une ligne v2 « HL » à 0 € (mention dans description) reste un prix manquant qui bloque l'envoi.
     // Avant toute navigation : le bail de l'ancre v2, pris par ensureTuyauteur, appartient à la session de ce document.
     await lockVersion(browser, draft.anchorId);
     const anchor = await readEstimate(browser, draft.anchorId);
@@ -1487,7 +1487,7 @@ armyTest("V3E17 at phone width the mobile line editor of a v3 writes unit_code f
     // À 375 px, la grille cède la place à la liste mobile (MobileEstimateList) : chaque ligne ouvre l'éditeur mobile.
     const trigger = browser.locator(`[data-testid="estimate-mobile-line-${line.id}"]`);
     await expect(trigger).toBeVisible({ timeout: 30_000 });
-    // Revue 2.6b : la liste ne prête pas l'unité « u » d'une v1/v2 à une ligne v3 sans unité (le gel la refuserait),
+    // Revue 2.6b : la liste ne prête pas l'unité « u » d'une v1 à une ligne v3 sans unité (le gel la refuserait),
     // ni à une ligne de statut, qui affiche son statut.
     const listMetaOf = (id: string) => browser.evaluate((lineId) => document
       .querySelector(`[data-testid="estimate-mobile-line-${lineId}"] .estimate-mobile-line__meta .tabular-nums`)?.textContent?.trim() ?? null, id);

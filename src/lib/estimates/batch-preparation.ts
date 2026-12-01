@@ -7,9 +7,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
-import { resolveCalcEngineVersion, resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, notFound } from "@/lib/http/api-response";
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
@@ -52,7 +51,7 @@ export type EstimateBatchItem = Item;
 export type PreparedEstimateBatch = {
   createdIds: EstimateBatchCreatedId[];
   itemUpdates: ItemProjection[];
-  /** v1/v2 : trois totaux ; v3 : les six totaux de `EstimateV3VersionTotals`. */
+  /** v1 : trois totaux ; v3 : les six totaux de `EstimateV3VersionTotals`. */
   versionPatch: CalculatedEstimateTotals | EstimateV3VersionTotals;
   calculationContext: EstimateCalculationDependencies;
   expectedAidPolicy: EstimateBatchAidPolicy;
@@ -112,7 +111,7 @@ export async function prepareEstimateBatch(input: {
   if (versionError) throw unavailable();
   if (!versionData) throw notFound("Version de chiffrage introuvable.");
   const version: Version = versionData;
-  // Lot 2, sous-lot 2.5 : une v3 reçoit ses colonnes de saisie (D4, D9) ; une v1/v2 aucune.
+  // Lot 2, sous-lot 2.5 : une v3 reçoit ses colonnes de saisie (D4, D9) ; une v1 aucune.
   const perUnitLabor = usesPerUnitLabor(resolveEstimateEngineVersion(version));
   const engineItemWrite = <T extends Record<string, unknown>>(data: T, itemType: "section" | "line"): T => {
     if (perUnitLabor) return normalizeV3ItemWrite(data, itemType);
@@ -186,7 +185,7 @@ export async function prepareEstimateBatch(input: {
   const changedLineIds = new Set<string>();
   const checkedReferences = new Map<string, Promise<void>>();
   // TI-534: the supply type provisions read by the reference checks, for the mirror of
-  // private.derive_estimate_item_fo_provision (1.000 on v1/v2 and on sections).
+  // private.derive_estimate_item_fo_provision (1.000 on v1 and on sections).
   const supplyTypeProvisions = new Map<string, FoProvisionValue>();
   const preferences = perUnitLabor ? await supabase.from("estimate_fo_preferences").select("supply_type_id, coefficient").eq("tenant_id", tenantId).eq("user_id", input.projectUserId) : { data: [], error: null };
   if (preferences.error) throw unavailable();
@@ -456,21 +455,12 @@ export async function prepareEstimateBatch(input: {
     lineItems: lines, captureDependencies: true,
   });
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
-  let itemUpdates: ItemProjection[];
-  if (isUnifiedEngine(resolveCalcEngineVersion(version))) {
-    if (!breakdown.invariants.matchesFooter) throw badRequest("Le calcul des lignes ne correspond pas au pied du devis.");
-    itemUpdates = buildEstimateV2SnapshotProjection({ items: lines, breakdown }).items.map((item) => ({
-      id: item.id, pu_ht_cents: item.snapshot_pu_ht_cents, line_total_ht_cents: item.line_total_ht_cents,
-      line_tax_cents: item.line_tax_cents, line_total_ttc_cents: item.line_total_ttc_cents,
-    }));
-  } else {
-    itemUpdates = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
-      const line = breakdown.lineById.get(item.id);
-      if (!line) throw internalError("Projection de ligne indisponible.");
-      return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
-        line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
-    });
-  }
+  const itemUpdates: ItemProjection[] = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
+    const line = breakdown.lineById.get(item.id);
+    if (!line) throw internalError("Projection de ligne indisponible.");
+    return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
+      line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
+  });
   await assertBatchVersionUnchanged();
   return { createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
     versionPatch: { total_ht_cents: breakdown.totals.saleTotalCents,
