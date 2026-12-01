@@ -746,6 +746,24 @@ const takeoffOperationsContracts: RouteContract[] = [
     } }],
   },
   {
+    id: "get-takeoff-activity-center-marker",
+    method: "get",
+    path: "/api/takeoff/activity-center/marker",
+    summary: "Savoir si le métré d’une affaire a bougé",
+    description: "Marqueur des demandes de lancement et des analyses de l’affaire, lu par le serveur en une requête : il change quand une demande est créée, évaluée, bloquée, admise, close ou mise de côté, quand ses compteurs d’unités ou son payeur changent, et quand une analyse est créée, supprimée, mise en file, lue, terminée, en échec, reprogrammée ou reportée au devis, jamais au renouvellement d’un bail. Il ne couvre ni les pièces du dossier, ni le brief, ni les drapeaux, ni les droits sur chaque plan. pace dit à quel rythme l’affaire peut bouger d’elle-même : reading (un plan lu ou en file), waiting (le Mac, une admission, une clôture, un fournisseur ou une reprise attendus) ou null (rien : aucun écran ne relit sur un minuteur). marker est nul quand il ne peut pas répondre de l’affaire (plus de 50 demandes ou analyses en cours) : chaque lecture compte alors comme un changement.",
+    tags: ["Takeoff"],
+    queryParameters: [
+      { name: "project_id", schema: uuidSchema, description: "Affaire cible.", required: true },
+    ],
+    success: [{ status: "200", description: "Marqueur, rythme et membre pour qui il a été lu.", schema: {
+      schemaName: "ApiTakeoffActivityMarkerResponse", schema: z.object({ ok: z.literal(true), data: z.object({
+        marker: z.string().nullable(),
+        pace: z.enum(["reading", "waiting"]).nullable(),
+        viewer: z.object({ tenantId: uuidSchema, userId: uuidSchema }),
+      }) }), io: "output",
+    } }],
+  },
+  {
     id: "get-takeoff-analysis-settings",
     method: "get",
     path: "/api/takeoff/activity-center/analysis-settings",

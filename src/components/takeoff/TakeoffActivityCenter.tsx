@@ -39,6 +39,7 @@ import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
+import { useRefreshOnReturn } from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
 import {
@@ -263,7 +264,8 @@ function TakeoffActivityCenterView({
     isLoading: isSummaryLoading,
     mutate: mutateSummary,
   } = useSWR(summaryKey, fetchActivityPage, {
-    revalidateOnFocus: true,
+    // Read again when the light read reports a transition, after an action, and on a return to the tab after 5 minutes.
+    revalidateOnFocus: false,
     revalidateOnReconnect: true,
     shouldRetryOnError: false,
   });
@@ -287,12 +289,15 @@ function TakeoffActivityCenterView({
       : null,
     fetchActivityPage,
     {
-      revalidateOnFocus: true,
+      revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
       shouldRetryOnError: false,
     }
   );
+  useRefreshOnReturn(useCallback(() => {
+    void mutateAll((key: unknown) => Array.isArray(key) && key[0] === "activity-center");
+  }, [mutateAll]));
   // A refusal of any of the centre's reads (no right on the affaire any more) withdraws the three views together and shows
   // the refusal, never an earlier state.
   const refusal = [requestActivity.error, summaryError, listError].find(isTakeoffReadRefusal);
@@ -480,7 +485,7 @@ function TakeoffActivityCenterView({
       viewerKey={viewerKey}
       live={{
         data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
-        refused, refreshMs: requestActivity.refreshMs, refresh: refreshEverything,
+        refused, refreshMs: requestActivity.refreshMs, checkedAt: requestActivity.checkedAt, refresh: refreshEverything,
       }}
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,

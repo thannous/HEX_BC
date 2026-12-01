@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { assertTakeoffEnabledForPolledRead } from "@/lib/takeoff/feature-flags";
 import { readDossierChangeSinceAnalysis } from "@/lib/takeoff/launch-request-server";
 import {
@@ -144,6 +145,8 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   const { supabase, tenantId } = context;
   // A read of the module's flag that failed is a read to try again, never a module turned off.
   await assertTakeoffEnabledForPolledRead(tenantId, { supabase, failedRead: transientReadError });
+  // Read before the payload: a change made while the payload is read moves the next marker, never hides behind this one.
+  const { marker: activityMarker } = await readTakeoffActivityMarker(context, input.projectId);
   // The member's Mac and connection, read once for every row (no SQL, nothing written).
   const executionRead = readTakeoffExecution(context);
   const now = new Date();
@@ -271,6 +274,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
     observedAt: now.toISOString(),
     live: false,
     signature: signatureOf([...listed, ...(elsewhere ? [elsewhere] : [])], unitSources.jobs, memberJobs, standalone),
+    activityMarker,
     current: currentView,
     history: historyViews,
     historyHasOlder,

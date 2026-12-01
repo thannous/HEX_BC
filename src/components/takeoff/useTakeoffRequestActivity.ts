@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import useSWR from "swr";
 
+import { useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey } from "@/components/takeoff/useTakeoffActivityFeed";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { takeoffRequestRefreshInterval, TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activity";
 import { fetchTakeoffRequestActivity } from "@/lib/takeoff/request-activity-client";
@@ -33,14 +34,14 @@ type Memo = {
 };
 
 /**
- * The affaire's request activity, read once and, when `poll`, read again only while something can change by itself: every
- * 5 s while a plan is read, every 30 s while the Mac, a retry, a closure or a dossier is awaited, never once all is final.
- * A read that failed (the network, the server, a timeout) is tried again 30 s later, the page showing the last known state
- * meanwhile (SWR suspends its interval while an error is cached); a refusal withdraws what was shown and stops. A hidden
- * tab or a lost connection pauses it; the focus and the reconnection read it at once. One poll per page: the other views
- * are read again when this one's signature moves. The dossier's difference and the gesture before an admission are not
- * computed again when they did not move (the page sends what it last read). `ownRequestOnly`: the review of a plan
- * follows its own request, not the rest of the affaire.
+ * The affaire's request activity, read once and, when `poll`, read again only when the affaire's takeoff marker moved
+ * (useTakeoffActivityFeed: one check per browser, every 8 s while a plan is read, every 30 s while the Mac, a retry, a
+ * closure or an admission is awaited, never once all is final nor in a hidden tab). A read that failed (the network, the
+ * server, a timeout) is tried again 30 s later, the page showing the last known state meanwhile; a refusal withdraws what
+ * was shown and stops. A return to the tab after 5 minutes and the reconnection read it at once. The other views of the
+ * page are read again when this one's signature moves. The dossier's difference and the gesture before an admission are
+ * not computed again when they did not move (the page sends what it last read). `ownRequestOnly`: the review of a plan
+ * follows its own request, not the rest of the affaire (only for the freshness it announces).
  */
 export function useTakeoffRequestActivity(input: {
   viewerKey: string;
@@ -54,8 +55,6 @@ export function useTakeoffRequestActivity(input: {
   includeStandaloneHistory?: boolean;
   standaloneOffset?: number;
 }) {
-  // SWR reads a function interval once per key, on the empty cache: the interval is state set from each answer instead.
-  const [refreshMs, setRefreshMs] = useState(0);
   const memos = useRef(new Map<string, Memo>());
   const fetchActivity = useCallback(async (key: TakeoffRequestActivityKey) => {
     const [, , projectId, view, target, offset, includeStandaloneHistory, standaloneOffset] = key;
@@ -78,11 +77,8 @@ export function useTakeoffRequestActivity(input: {
   const key: TakeoffRequestActivityKey | null = input.enabled === false ? null
     : ["takeoff-request-activity", input.viewerKey, input.projectId, input.view, input.target ?? "", input.offset ?? 0, input.includeStandaloneHistory === true, input.standaloneOffset ?? 0];
   const result = useSWR(key, fetchActivity, {
-    revalidateOnFocus: true,
+    revalidateOnFocus: false,
     revalidateOnReconnect: true,
-    refreshWhenHidden: false,
-    refreshWhenOffline: false,
-    refreshInterval: input.poll ? refreshMs : 0,
     // Only the history pages keep their previous answer while the next page loads; the page remounts for another member.
     keepPreviousData: input.view === "history",
     shouldRetryOnError: input.poll,
@@ -96,9 +92,16 @@ export function useTakeoffRequestActivity(input: {
   });
   const refused = isTakeoffReadRefusal(result.error);
   const data = refused ? undefined : result.data;
-  const wantsMs = input.poll && !refused
-    ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly })
-    : 0;
-  useEffect(() => { setRefreshMs(wantsMs); }, [wantsMs]);
-  return { ...result, data, refused, refreshMs: wantsMs };
+  const follows = input.poll && key !== null && !refused;
+  const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
+  const { mutate } = result;
+  const reread = useCallback(() => { void mutate(); }, [mutate]);
+  useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
+    busy: result.isValidating, enabled: follows });
+  // How often the page says it reads (its freshness line); the reads themselves follow the marker.
+  const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
+  // The last instant the marker vouched for this answer: the state shown is that recent.
+  const checkedAt = follows && activity?.checkedAt && !activity.failed && activity.marker !== null
+    && activity.marker === data?.activityMarker ? new Date(activity.checkedAt).toISOString() : null;
+  return { ...result, data, refused, refreshMs, checkedAt };
 }

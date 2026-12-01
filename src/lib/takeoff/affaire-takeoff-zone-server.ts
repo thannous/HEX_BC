@@ -7,6 +7,7 @@ import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob, AffaireTakeoffZoneR
 import { toTakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
 import type { TakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
 import { takeoffRequestStoppedAtKeyLimit } from "@/lib/takeoff/launch-request";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
@@ -118,6 +119,9 @@ export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisi
  * latest end of analysis, the event the members' notifications show. Reading never spends and never writes.
  */
 export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext, projectId: string): Promise<AffaireTakeoffZoneData> {
+  // The marker is read before the zone (a change made meanwhile moves the next one) and answered only once the reads that
+  // follow checked the member's access to the affaire.
+  const { marker: activityMarker } = await readTakeoffActivityMarker(context, projectId);
   // Checks the member's access to the affaire first.
   const launch = await readAffaireTakeoffLaunchState(context, projectId);
   const requestId = launch.request?.id ?? null;
@@ -192,5 +196,6 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     latestEnd: events.find((event) => event.eventId === completionEventId) ?? events[0] ?? null,
     unrequestedRunning: Boolean(unrequested.data),
     viewer: { tenantId: context.tenantId, userId: context.userId },
+    activityMarker,
   };
 }

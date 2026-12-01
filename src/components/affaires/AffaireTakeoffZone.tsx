@@ -9,6 +9,7 @@ import {
 } from "@/app/dashboard/affaires/_actions/takeoff";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
+import { useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useToast } from "@/components/feedback/toast-provider";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -32,8 +33,6 @@ export const AFFAIRE_TAKEOFF_ZONE_ID = "metre";
 const TONE_BADGE: Record<AffaireTakeoffZoneTone, NonNullable<BadgeProps["variant"]>> = {
   neutral: "neutral", info: "info", progress: "brand", success: "success", warning: "warning", danger: "danger",
 };
-// A request or an analysis in flight changes without a gesture of this member: read it again while it is shown.
-const LIVE_REFRESH_MS = 15_000;
 const ACTION_CLASS = "min-h-11 max-sm:w-full sm:min-h-9";
 
 const OMITTED_PLAN: Record<string, string> = {
@@ -99,17 +98,20 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const zoneOf = useCallback((zoneData: AffaireTakeoffZoneData | null) => buildAffaireTakeoffZone({
     projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, canOperate,
   }), [canOperate, projectId, props.dossier, props.planFileCount]);
-  // Stable while its inputs are: SWR restarts its polling timer whenever this function changes.
-  const refreshInterval = useCallback((latest: AffaireTakeoffZoneData | undefined) =>
-    (zoneOf(ownData(latest) ?? initialData)?.live ? LIVE_REFRESH_MS : 0), [initialData, ownData, zoneOf]);
-  const { data, error, mutate } = useSWR(["affaire-takeoff-zone", viewerTenantId, viewerUserId, projectId], () => readZone(projectId), {
+  // A request or an analysis in flight changes without a gesture of this member: the zone is read again when the
+  // affaire's takeoff marker moved (checked every 8 s while a plan is read, every 30 s while something is awaited, never
+  // when nothing runs), not on a timer of its own.
+  const { data, error, mutate, isValidating } = useSWR(["affaire-takeoff-zone", viewerTenantId, viewerUserId, projectId], () => readZone(projectId), {
     fallbackData: initialData ?? undefined,
-    // The server read failed: try again once the zone is shown, then on focus.
+    // The server read failed: try again once the zone is shown.
     revalidateOnMount: initialData === null,
-    revalidateOnFocus: true,
-    refreshInterval,
+    revalidateOnFocus: false,
     keepPreviousData: true,
   });
+  const activity = useTakeoffActivityFeed({ tenantId: viewerTenantId, userId: viewerUserId, projectId });
+  const reread = useCallback(() => { void mutate(); }, [mutate]);
+  useFollowTakeoffActivity({ state: activity, marker: ownData(data)?.activityMarker ?? (data ? null : undefined), refresh: reread,
+    busy: isValidating });
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   // Everything below renders from this answer alone, validated for this member.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),

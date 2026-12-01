@@ -279,6 +279,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     /** The member may not read this affaire's takeoff any more: nothing earlier is shown. */
     refused: boolean;
     refreshMs: number;
+    /** The last check of the affaire's takeoff that found this answer current, when later than its read. */
+    checkedAt?: string | null;
     refresh: () => void;
   };
   /** The request a link names (?request=), or the analysis whose request it opens (?job=). */
@@ -407,7 +409,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     const right = reads.map(takeoffItemSendRight).find((value) => value !== null) ?? null;
     return (sending.redistribution ? named?.canRedistributeItems : named?.canSendItems) === true && right !== false;
   })();
-  const observedAt = live.data?.observedAt;
+  const observedAt = live.checkedAt && live.data && live.checkedAt > live.data.observedAt ? live.checkedAt : live.data?.observedAt;
   const failedRead = Boolean(live.error) && Boolean(live.data);
 
   const requestPanel = (

@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { FlagIcon, RefreshCwIcon } from "lucide-react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
+import { featureFlagsKey } from "@/hooks/useFeatureFlag";
 
 type FeatureFlagRecord = {
   tenant_id: string;
@@ -135,6 +136,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
   const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const { mutate: mutateGlobal } = useSWRConfig();
   const swrKey = ["/api/feature-flags", tenantId, "include-inactive"] as const;
   const { data, error, isLoading, isValidating, mutate } = useSWR<FeatureFlagsResponse>(
     swrKey,
@@ -182,6 +184,8 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
   }
 
   async function updateCachedFlag(updatedFlag: FeatureFlagRecord) {
+    // The screens of this tab read the active flags at most every 5 minutes: they read them again now.
+    void mutateGlobal(featureFlagsKey(tenantId));
     await mutate(
       (current) => {
         if (!current) return current;
