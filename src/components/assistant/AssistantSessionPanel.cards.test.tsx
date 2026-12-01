@@ -608,7 +608,7 @@ it("sends the line its chip names with a written question, and opens only a well
     { type: "done", message: { content: text, status: "complete" } },
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
   ask.mockResolvedValueOnce(answer("Aucune exigence sans lien.")).mockResolvedValueOnce(answer("Sélectionnez une ligne."));
-  const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true })} />);
+  const { rerender } = render(<Panel interaction={base({ showWorkflow, materialDraftOnPage: true, materialDraftBlocked: () => "pending" })} />);
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
   const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
   await user.type(field, "Pourquoi ce prix pour cette ligne ?");
@@ -618,6 +618,7 @@ it("sends the line its chip names with a written question, and opens only a well
   expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow);
   expect(JSON.parse(String(ask.mock.calls[0]?.[1].body))).toMatchObject({
     context: { kind: "estimate", versionId }, page: "estimate", selectedLineId: lineId, materialDraftOnPage: true,
+    materialDraftBlocked: "pending",
   });
 
   // Without a selected line the chip promises none, and the question carries none.
@@ -629,4 +630,5 @@ it("sends the line its chip names with a written question, and opens only a well
   const second = JSON.parse(String(ask.mock.calls[1]?.[1].body));
   expect(second).toMatchObject({ selectedLineId: null });
   expect(second).not.toHaveProperty("materialDraftOnPage");
+  expect(second).not.toHaveProperty("materialDraftBlocked");
 });

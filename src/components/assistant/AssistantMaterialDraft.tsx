@@ -20,6 +20,7 @@ import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
+import { forgetAttempt, materialReceiptKey, rememberAttempt, rememberedAttempt } from "./material-draft-receipt";
 
 const SAVE_UNCONFIRMED = "L’enregistrement n’a pas été confirmé. Vous pouvez réessayer avec les mêmes informations.";
 const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
@@ -38,33 +39,6 @@ type DraftRow = MaterialLineReviewRow & { proposed: string; dimensionToCheck: bo
 type Form = { technicianId: string; neededOn: string; urgent: boolean; rows: DraftRow[] };
 /** What the member did on the card, kept by the chatbox when the card is drawn in another conversation. */
 type Kept = { form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number };
-
-function rememberedAttempt(key: string, projectId: string): MaterialAttempt | undefined {
-  try {
-    const stored = sessionStorage.getItem(key);
-    if (!stored) return undefined;
-    const attempt = assistantMaterialSubmitSchema.safeParse(JSON.parse(stored)).data;
-    return attempt?.projectId === projectId ? attempt : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function rememberAttempt(key: string, attempt: MaterialAttempt) {
-  try {
-    const stored = JSON.stringify(attempt);
-    sessionStorage.setItem(key, stored);
-    return sessionStorage.getItem(key) === stored;
-  } catch {
-    return false;
-  }
-}
-
-function forgetAttempt(key: string, attempt: MaterialAttempt) {
-  try {
-    if (rememberedAttempt(key, attempt.projectId)?.id === attempt.id) sessionStorage.removeItem(key);
-  } catch { /* The same confirmation can still be recovered. */ }
-}
 
 function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefined): Form {
   const rows = attempt ? attempt.lines.map((line) => ({ ...line, check: null })) : draft.lines;
@@ -114,7 +88,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 }) {
   const fieldId = useId();
   const { projectId, draft } = workflow;
-  const receiptKey = `assistant-material-draft:${owner.tenantId}:${owner.userId}:${projectId}`;
+  const receiptKey = materialReceiptKey(owner, projectId);
   const [attempt, setAttempt] = useState(() => rememberedAttempt(receiptKey, projectId));
   const [kept] = useState(() => memory?.read() as Kept | undefined);
   const [recoveryStep, setRecoveryStep] = useState(kept?.recoveryStep ?? "pending");
@@ -296,7 +270,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             <AssistantCardButton type="button" onClick={onClose} disabled={busy}>{recovery ? "Fermer" : "Abandonner"}</AssistantCardButton>
           </>}>
           <div className="space-y-2">
-            {notice && !attempt ? <p role="status" className="text-(--workbook-composer-muted)">{notice}</p> : null}
+            {notice ? <p role="status" className="text-(--workbook-composer-muted)">{notice}</p> : null}
             {recovery && !saving ? (
               <div className="space-y-1.5 rounded-[10px] border border-(--workbook-composer-border) p-2">
                 <p>Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
@@ -310,7 +284,16 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                       setError(undefined);
                     }}>Corriger le brouillon</AssistantCardButton>
                   ) : null}
+                  {attempt ? (
+                    <AssistantCardButton type="button" disabled={busy} onClick={() => {
+                      forgetAttempt(receiptKey, attempt);
+                      onClose();
+                    }}>Abandonner l’enregistrement</AssistantCardButton>
+                  ) : null}
                 </div>
+                <p className="text-[11.5px] text-(--workbook-composer-muted)">
+                  Abandonné, l’enregistrement n’est plus repris ici ; une demande déjà enregistrée reste dans les demandes de matériel.
+                </p>
               </div>
             ) : null}
             {optionsError ? (

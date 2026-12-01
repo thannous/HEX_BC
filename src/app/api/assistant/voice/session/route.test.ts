@@ -400,7 +400,7 @@ it("stages a material draft checked against the spoken words, once per answer", 
     return stream(say(JSON.parse(output.output ?? "{}").message));
   };
   const spoken = "Nouvelle demande, douze coudes DN 50 pour jeudi, urgent, pour L. Martin.";
-  expect(await question(spoken)).toMatchObject({ content: expect.stringContaining("vérifier et confirmer l’aperçu") });
+  expect(await question(spoken)).toMatchObject({ content: expect.stringContaining("Le brouillon est envoyé à l’écran.") });
   expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, spoken);
   expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, draft }]);
 });

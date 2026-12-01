@@ -273,7 +273,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, context: turnContext, history: toolSignal ? [] : history, userId, tenantId,
           ...(toolSignal ? { webMcp: true } : {}),
-          ...(toolSignal ? {} : pageRequest),
+          ...(toolSignal ? {} : { ...pageRequest, ...materialBlocked() }),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -394,6 +394,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+  };
+  /** Why this page would refuse a new material draft, read when the question leaves. */
+  const materialBlocked = () => {
+    const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
+    return blocked ? { materialDraftBlocked: blocked } : {};
   };
   const tools = interaction?.estimateTools ?? null;
   const chips = help ? [] : assistantActionChips({

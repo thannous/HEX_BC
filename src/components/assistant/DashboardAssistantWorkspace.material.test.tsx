@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useCallback, useContext } from "react";
-import { expect, it, vi } from "vitest";
+import { useCallback, useContext, useState } from "react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { AssistantMaterialDraft } from "@/lib/assistant/workflow-contract";
+
+import { saveAssistantMaterialFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 
 import DashboardAssistantWorkspace from "./DashboardAssistantWorkspace";
 import { useDashboardAssistant } from "./dock-context";
@@ -32,13 +34,18 @@ vi.mock("./AssistantSessionPanel", () => ({
     const interaction = useContext(AssistantInteractionContext);
     const register = interaction?.materialCardSlot;
     const slot = useCallback((element: HTMLElement | null) => register?.("page", element), [register]);
+    const [opened, setOpened] = useState("");
+    const [reason, setReason] = useState("");
     return <div hidden={!visible}>
       <div role="log" aria-label="Conversation">
         <p>Question précédente</p>
         <div ref={slot} />
       </div>
       <textarea aria-label="Votre message à l’assistant" />
-      <button type="button" onClick={() => interaction?.showWorkflow(dictated)}>Dicter la demande</button>
+      <button type="button" onClick={() => setOpened(String(interaction?.showWorkflow(dictated)))}>Dicter la demande</button>
+      <output role="status" aria-label="Dictée ouverte">{opened}</output>
+      <button type="button" onClick={() => setReason(interaction?.materialDraftBlocked?.() ?? "aucune")}>Lire la raison du refus</button>
+      <output role="status" aria-label="Raison du refus">{reason}</output>
     </div>;
   },
 }));
@@ -50,6 +57,8 @@ const dictated: AssistantMaterialDraft = { kind: "material", projectId, draft: {
   ],
   urgent: true, neededOn: null, technicianId: martin.id, technicianName: "L. Martin",
 } };
+
+afterEach(() => sessionStorage.clear());
 
 function Page() {
   const dock = useDashboardAssistant();
@@ -87,4 +96,59 @@ it("keeps the member's corrections when the chatbox folds and reopens, and refus
   await user.click(within(draft).getByRole("button", { name: "Abandonner" }));
   expect(draft).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
+});
+
+const DRAFT = { name: "Brouillon de demande de matériel" };
+const PENDING = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
+
+it("opens an earlier save left unresolved instead of a new dictation, says so, and lets the member abandon it", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/demandes-materiel`);
+  const attempt = {
+    id: crypto.randomUUID(), projectId, technicianId: null, neededOn: null, urgent: false,
+    lines: [{ productType: "Manchon cuivre", quantity: 4, unit: "u", dimension: null }],
+  };
+  const key = `assistant-material-draft:fixture-tenant:fixture-user:${projectId}`;
+  sessionStorage.setItem(key, JSON.stringify(attempt));
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>);
+  await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await user.click(await screen.findByRole("button", { name: "Lire la raison du refus" }));
+  expect(screen.getByRole("status", { name: "Raison du refus" })).toHaveTextContent("pending");
+
+  await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+  const draft = await screen.findByRole("form", DRAFT);
+  expect(within(draft).getByRole("status")).toHaveTextContent(PENDING);
+  expect(within(draft).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Manchon cuivre4u"]);
+  expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
+
+  await user.click(within(draft).getByRole("button", { name: "Abandonner l’enregistrement" }));
+  expect(draft).not.toBeInTheDocument();
+  expect(sessionStorage.getItem(key)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+  const next = await screen.findByRole("form", DRAFT);
+  expect(within(next).queryByRole("status")).not.toBeInTheDocument();
+  expect(within(next).getAllByRole("listitem")).toHaveLength(2);
+  expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("true");
+});
+
+it("leaves room for the next dictation once a request is saved", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/demandes-materiel`);
+  vi.mocked(saveAssistantMaterialFromPage).mockImplementation(async (_owner, form) => ({ ok: true, data: (form as { id: string }).id }));
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>);
+  await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
+  const draft = await screen.findByRole("form", DRAFT);
+  await within(draft).findByRole("option", { name: "L. Martin" });
+  await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));
+  await user.click(within(draft).getByRole("button", { name: "Marquer la quantité vérifiée" }));
+  await user.click(within(draft).getByRole("button", { name: "Enregistrer le brouillon" }));
+  expect(await screen.findByRole("link", { name: "Ouvrir la demande" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Lire la raison du refus" }));
+  expect(screen.getByRole("status", { name: "Raison du refus" })).toHaveTextContent("aucune");
+
+  await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+  const next = await screen.findByRole("form", DRAFT);
+  expect(within(next).queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("true");
 });

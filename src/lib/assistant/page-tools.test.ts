@@ -12,6 +12,7 @@ import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
 import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { buildAssistantTools } from "@/lib/assistant/tools";
+import { ASSISTANT_MATERIAL_DRAFT_BLOCKED } from "@/lib/assistant/workflow-contract";
 import { getAuthenticatedContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
@@ -83,7 +84,7 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   const projectId = context.kind === "materials" ? undefined : AFFAIRE;
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
-    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId,
+    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
     readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
   }) };
@@ -155,6 +156,8 @@ describe("page tools of a written or spoken question", () => {
     const vanne = { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" };
     const tube = { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42x1,5" };
     const published = (publish: ReturnType<typeof vi.fn>) => publish.mock.calls.map(([event]) => event.workflow.draft);
+    const pick = (draft: { technicianId: string | null; urgent: boolean; neededOn: string | null } | undefined) =>
+      ({ technicianId: draft?.technicianId, urgent: draft?.urgent, neededOn: draft?.neededOn });
 
     it("publishes once per answer the lines in order, each figure checked against the question, after reading the technicians", async () => {
       const publish = vi.fn();
@@ -188,7 +191,8 @@ describe("page tools of a written or spoken question", () => {
         const publish = vi.fn();
         const { tools } = pageTools(materials, onPage, { publish, question: QUESTION });
         await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [coude], technicianName });
-        expect({ why, technicianId: published(publish)[0]?.technicianId }).toEqual({ why, technicianId: expected });
+        // Neither said urgent nor dated: the draft is neither.
+        expect({ why, ...pick(published(publish)[0]) }).toEqual({ why, technicianId: expected, urgent: false, neededOn: null });
       }
     });
 
@@ -199,6 +203,17 @@ describe("page tools of a written or spoken question", () => {
       expect(JSON.parse(result.output).message).toContain("nouvelle demande ou d’une correction");
       expect(publish).not.toHaveBeenCalled();
       expect(requests.map(({ table }) => table)).not.toContain("estimate_projects");
+    });
+
+    it("prepares nothing when the page already holds a draft or an earlier save, and tells the model why", async () => {
+      for (const blocked of ["open", "pending"] as const) {
+        const publish = vi.fn();
+        const { tools, requests } = pageTools(materials, { ...onPage, materialDraftBlocked: blocked }, { publish, question: QUESTION });
+        const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [coude] });
+        expect({ blocked, output: JSON.parse(result.output) }).toEqual({ blocked, output: { message: ASSISTANT_MATERIAL_DRAFT_BLOCKED[blocked] } });
+        expect(publish).not.toHaveBeenCalled();
+        expect(requests.map(({ table }) => table)).not.toContain("material_request_technicians");
+      }
     });
 
     it("refuses more than fifty lines without showing a draft", async () => {

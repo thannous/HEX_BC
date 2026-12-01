@@ -96,7 +96,7 @@ export function useAssistantWorkflowWebMcpTools({
         if (!("draft" in result.data)) return { clarification: result.data.message };
         return showWorkflow({ kind: "material", projectId: materialProjectId, draft: result.data.draft })
           ? { message: "Vérifiez et confirmez le brouillon de matériel à l’écran." }
-          : { message: "Un brouillon de matériel attend déjà une décision à l’écran." };
+          : { message: "Un brouillon ou un enregistrement précédent de demande de matériel attend déjà une décision à l’écran : rien n’a été ouvert." };
       },
     });
     return tools;

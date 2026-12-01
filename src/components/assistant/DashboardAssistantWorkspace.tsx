@@ -13,13 +13,16 @@ import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import { assistantWorkflowScope, type AssistantCctpReview as CctpWorkflow, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
+import {
+  assistantWorkflowScope, type AssistantCctpReview as CctpWorkflow, type AssistantMaterialDraftBlocked, type AssistantWorkflow,
+} from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
 import { AssistantContextTabs, type AssistantContextTab } from "./AssistantContextTabs";
 import { AssistantInteractionContext } from "./interaction-context";
+import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt";
 import {
   AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools, type WorkbookStatus,
 } from "./dock-context";
@@ -29,6 +32,7 @@ const noSubscription = () => () => undefined;
 const isMacPlatform = () => /mac|iphone|ipad|ipod/i.test(navigator.userAgent);
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
+const MATERIAL_PENDING_NOTICE = "Votre nouvelle demande n’a pas été ouverte : un enregistrement précédent attend. Retrouvez la demande ou abandonnez l’enregistrement d’abord.";
 const AssistantPanel = dynamic(() => import("./AssistantPanel"), { ssr: false });
 const AssistantSessionPanel = dynamic(() => import("./AssistantSessionPanel"), { ssr: false });
 const AssistantCctpReview = dynamic(() => import("./AssistantCctpReview"), { ssr: false });
@@ -107,7 +111,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setPresentation(current);
       return false;
     }
-    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow };
+    // An earlier save whose outcome is unknown comes first: its card opens, the new dictation does not.
+    const pending = workflow.kind === "material"
+      && rememberedAttempt(materialReceiptKey(workflowScope, workflow.projectId), workflow.projectId);
+    const next = { scope: workflowScope, id: crypto.randomUUID(), workflow, ...(pending ? { notice: MATERIAL_PENDING_NOTICE } : {}) };
     presented.current = next;
     setPresentation(next);
     // The material draft is a card of the chatbox: it opens the chatbox to be seen.
@@ -115,7 +122,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setVisited(true);
       setOpen(true);
     }
-    return true;
+    return !pending;
+  }, [workflowScope]);
+  const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
+    const projectId = workflowScope.materialProjectId;
+    if (!projectId) return undefined;
+    const shown = presented.current;
+    if (shown?.scope === workflowScope && shown.workflow.kind === "material" && !shown.saved) return "open";
+    return rememberedAttempt(materialReceiptKey(workflowScope, projectId), projectId) ? "pending" : undefined;
   }, [workflowScope]);
   const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
   const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
@@ -160,8 +174,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
     estimateTools: tools && tools.versionId === versionId ? tools : null, cctp,
-    materialCardSlot, materialCardOpen,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, materialCardSlot, materialCardOpen]);
+    materialCardSlot, materialCardOpen, materialDraftBlocked,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, materialCardSlot, materialCardOpen, materialDraftBlocked]);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
     canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,

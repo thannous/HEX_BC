@@ -135,9 +135,20 @@ export function assistantWorkflowScope(context: AssistantSessionContext, page: A
   };
 }
 
+/**
+ * Why the page would refuse a new material draft: a draft open on screen, or an earlier save whose outcome is
+ * unknown (its request may exist). The page shows the refusal; the model is told the same, and prepares nothing.
+ */
+export const ASSISTANT_MATERIAL_DRAFT_BLOCKED = {
+  open: "Un brouillon de demande de matériel est déjà ouvert à l’écran : l’utilisateur doit le terminer ou l’abandonner avant une nouvelle demande. Rien n’a été préparé.",
+  pending: "Un enregistrement précédent de demande de matériel attend à l’écran : l’utilisateur doit retrouver cette demande ou abandonner l’enregistrement avant une nouvelle demande. Rien n’a été préparé.",
+} as const;
+export type AssistantMaterialDraftBlocked = keyof typeof ASSISTANT_MATERIAL_DRAFT_BLOCKED;
+
 /** What a question carries from its page, by voice or in writing. The server checks each against the conversation. */
 export const assistantPageRequestSchema = z.object({
   page: assistantPageSchema.optional(),
   selectedLineId: z.uuid().nullable().optional(),
   materialDraftOnPage: z.boolean().optional(),
+  materialDraftBlocked: z.enum(["open", "pending"]).optional(),
 });

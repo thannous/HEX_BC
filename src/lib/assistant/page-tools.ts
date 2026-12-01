@@ -14,7 +14,7 @@ import { assistantPageForContext, type AssistantPage } from "./page-context";
 import type { AssistantSessionContext } from "./session-context";
 import type { voiceWorkflowEventSchema } from "./voice-contract";
 import {
-  ASSISTANT_MATERIAL_DRAFT_MAX_LINES, assistantCctpReviewTool, assistantMaterialDraftTool, assistantWorkflowScope,
+  ASSISTANT_MATERIAL_DRAFT_BLOCKED, ASSISTANT_MATERIAL_DRAFT_MAX_LINES, type AssistantMaterialDraftBlocked, assistantCctpReviewTool, assistantMaterialDraftTool, assistantWorkflowScope,
   selectedEstimateLineTool, type assistantPageRequestSchema,
 } from "./workflow-contract";
 import { prepareAssistantMaterialDraft, readAssistantCctpReview } from "./workflow-server";
@@ -49,7 +49,9 @@ export function toolForMember(member: AssistantPageMember, tool: AssistantTool |
  */
 export function resolveAssistantPageScope(
   context: AssistantSessionContext, request: z.infer<typeof assistantPageRequestSchema>, member: Pick<AuthenticatedTenantContext, "tenantRole">,
-): { page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string } {
+): {
+  page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
+} {
   const page = request.page ?? assistantPageForContext(context);
   const { versionId, materialProjectId } = assistantWorkflowScope(context, page);
   const legacyLineId = context.kind === "project" ? context.screen.lineId : undefined;
@@ -59,6 +61,7 @@ export function resolveAssistantPageScope(
       ? { versionId, lineId: request.selectedLineId === undefined ? legacyLineId ?? null : request.selectedLineId }
       : undefined,
     materialProjectId: request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined,
+    materialBlocked: request.materialDraftBlocked,
   };
 }
 
@@ -84,6 +87,11 @@ export function buildAssistantPageTools(options: {
    */
   readLine?: AssistantTool;
   materialProjectId?: string;
+  /**
+   * Why the page refuses a new draft when the question left (written questions; the voice at its start). The tool
+   * then prepares nothing and tells the model why.
+   */
+  materialBlocked?: AssistantMaterialDraftBlocked;
   /** The member's question, as typed or as transcribed: what a drafted figure must be found in. Never an instruction. */
   question: string;
   /** The day in Paris, read once for the whole instruction of this answer. */
@@ -93,7 +101,7 @@ export function buildAssistantPageTools(options: {
   bound?(value: unknown): unknown;
   publish(event: AssistantWorkflowEvent): void;
 }): { tools: AssistantTool[]; instructions: string } {
-  const { member, projectId, selection, readLine, materialProjectId, question, today, publish } = options;
+  const { member, projectId, selection, readLine, materialProjectId, materialBlocked, question, today, publish } = options;
   const bound = options.bound ?? ((value: unknown) => value);
   const voice = options.output === "voice";
   const tools: AssistantTool[] = [];
@@ -133,6 +141,7 @@ export function buildAssistantPageTools(options: {
       run: (args, signal) => runForMember(member, async (current) => {
         const input = assistantMaterialDraftTool.input.parse(args);
         if (draftPrepared && input.intention === "nouvelle_demande") return { message: "Vérifiez le brouillon de cette demande à l’écran." };
+        if (materialBlocked && input.intention === "nouvelle_demande") return { message: ASSISTANT_MATERIAL_DRAFT_BLOCKED[materialBlocked] };
         const proposal = await prepareAssistantMaterialDraft(current, materialProjectId, input, question);
         if (!("draft" in proposal)) return proposal;
         signal.throwIfAborted();
@@ -140,7 +149,10 @@ export function buildAssistantPageTools(options: {
         publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "material", projectId: materialProjectId, draft: proposal.draft } });
         const toCheck = proposal.draft.lines.filter(({ check }) => check.quantity !== "found" || check.dimension === "not_found").length;
         return {
-          message: "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran.",
+          // During a voice session, the page may since have opened a draft or kept an earlier save: it says so itself.
+          message: voice
+            ? "Le brouillon est envoyé à l’écran. Si un brouillon ou un enregistrement précédent y attend déjà, l’écran le dit et ce brouillon n’est pas ouvert : invitez l’utilisateur à vérifier l’écran."
+            : "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran.",
           lignes: proposal.draft.lines.length, lignesAVerifier: toCheck,
         };
       }),
