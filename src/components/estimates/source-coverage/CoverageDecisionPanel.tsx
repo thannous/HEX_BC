@@ -13,11 +13,14 @@ import { coverageDecisionInputSchema, type CoverageDecisionMutation, type Covera
 import { CoverageDecisionEvidence, CoverageFact } from "./CoverageFacts";
 import { treatmentLabels, validityLabels } from "./source-coverage-client";
 
-export function CoverageDecisionPanel({ requirement, preview, disabled, dirty, unavailable, onPreview, onDecide }: Readonly<{
-  requirement: CoverageRequirement; preview: CoveragePreview | null; disabled: boolean; dirty: boolean; unavailable: boolean;
+export function CoverageDecisionPanel({ requirement, proposedTreatment = null, preview, disabled, dirty, unavailable, onPreview, onDecide }: Readonly<{
+  requirement: CoverageRequirement;
+  /** A treatment the assistant's card proposed: selected in the form, decided only by the member's confirmation. */
+  proposedTreatment?: CoverageRequirement["treatment"] | null;
+  preview: CoveragePreview | null; disabled: boolean; dirty: boolean; unavailable: boolean;
   onPreview: () => void; onDecide: (request: CoverageDecisionMutation) => void;
 }>) {
-  const [treatment, setTreatment] = useState(requirement.treatment);
+  const [treatment, setTreatment] = useState(proposedTreatment ?? requirement.treatment);
   const [reason, setReason] = useState("");
   const [otherLot, setOtherLot] = useState("");
   const [uncertainty, setUncertainty] = useState("");
@@ -42,6 +45,7 @@ export function CoverageDecisionPanel({ requirement, preview, disabled, dirty, u
     {last ? <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Faits de la dernière décision — {sourceReferenceDate(last.occurredAt)}</summary>
       <div className="mt-3"><CoverageDecisionEvidence decision={last} /></div></details> : null}
     <fieldset disabled={disabled || dirty} className="space-y-3"><legend className="sr-only">Nouveau traitement</legend>
+      {proposedTreatment ? <p className="text-sm text-muted-foreground">Traitement présélectionné depuis l’assistant : vérifiez les faits et confirmez-le vous-même.</p> : null}
       <label className="block space-y-1 text-sm"><span>Traitement</span><NativeSelect value={treatment} onChange={(event) => { setTreatment(event.target.value as typeof treatment); setAcknowledged(null); }}>{Object.entries(treatmentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect></label>
       <label className="block space-y-1 text-sm"><span>Motif de décision</span><Textarea value={reason} maxLength={1000} onChange={(event) => { setReason(event.target.value); setAcknowledged(null); }} /></label>
       {treatment === "other_lot" ? <label className="block space-y-1 text-sm"><span>Lot destinataire</span><Input value={otherLot} maxLength={200} onChange={(event) => { setOtherLot(event.target.value); setAcknowledged(null); }} /></label> : null}

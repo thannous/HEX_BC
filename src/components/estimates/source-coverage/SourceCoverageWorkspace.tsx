@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { sourceReferenceDate, type SourceReferenceScope } from "@/components/estimates/source-reference/source-reference-state";
 import type { CoverageRequirementPayload, CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
+import type { CoverageProposal } from "@/lib/estimates/source-coverage-proposal";
 
 import { CoverageDecisionPanel } from "./CoverageDecisionPanel";
 import { CoverageDecisionEvidence } from "./CoverageFacts";
@@ -18,7 +19,11 @@ import { useSourceCoverage } from "./useSourceCoverage";
 
 const panel = "rounded-xl border border-border bg-surface p-5 sm:p-6";
 
-export function SourceCoverageWorkspace({ scope, initialWorkspace }: Readonly<{ scope: SourceReferenceScope; initialWorkspace: CoverageWorkspace }>) {
+export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = null }: Readonly<{
+  scope: SourceReferenceScope; initialWorkspace: CoverageWorkspace;
+  /** What the assistant's card proposed for the opened requirement: preselected, never saved. */
+  proposal?: CoverageProposal | null;
+}>) {
   const controller = useSourceCoverage(scope, initialWorkspace);
   const workspace = controller.workspace;
   const selected = workspace.selectedRequirement;
@@ -35,6 +40,9 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace }: Readonly<{ 
   const created = creating && selected?.id === newId;
   const actualValue = created ? selected : editorValue;
   const referenceAvailable = workspace.activeCopyId !== null;
+  // The proposal applies to its requirement while it is still to arbitrate, and never to a new one.
+  const proposed = !creating && proposal && actualValue?.id === proposal.requirementId && actualValue.treatment === "unresolved" && !actualValue.archived
+    ? proposal : null;
 
   useEffect(() => {
     if (!dirty) return;
@@ -85,10 +93,11 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace }: Readonly<{ 
     {editorId ? <section aria-label="Exigence sélectionnée" data-testid={`coverage-editor-${editorId}`} className={panel}>
       <h2 className="mb-5 text-lg font-semibold">{actualValue ? "Revue de l’exigence" : "Nouvelle exigence"}</h2>
       <CoverageRequirementForm key={`${editorId}:${actualValue?.revision ?? "new"}`} versionId={scope.versionId} value={actualValue} activeCopyId={workspace.activeCopyId} dimensions={workspace.dimensions}
+        proposedTarget={proposed?.target ?? null}
         disabled={disabled || Boolean(actualValue?.archived)} onSave={save} onDirty={setDirty} onChanged={controller.invalidatePreview}
         onDimension={(request) => void controller.mutate({ kind: "dimension", actorId: scope.actorId, versionId: scope.versionId, request })}
         onConsult={(citation) => { if (actualValue) void controller.consult(citation, actualValue.revision); }} />
-      {actualValue ? <div className="mt-6 space-y-6"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}`} requirement={actualValue} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
+      {actualValue ? <div className="mt-6 space-y-6"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}`} requirement={actualValue} proposedTreatment={proposed?.treatment ?? null} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
         onPreview={() => void controller.prepareDecision(actualValue.id)} onDecide={(request) => void controller.mutate({ kind: "decision", actorId: scope.actorId, versionId: scope.versionId, request })} />
         <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">{actualValue.archived ? "Réouvrir l’exigence" : "Archiver l’exigence"}</summary><p className="mt-2 text-sm text-muted-foreground">L’historique est conservé. Une exigence archivée sort des comptes actifs sans devenir une exclusion technique.</p>
           <label className="mt-3 block space-y-1 text-sm"><span>Motif d’archivage ou de réouverture</span><Textarea value={archiveReason} maxLength={1000} disabled={disabled || dirty} onChange={(event) => setArchiveReason(event.target.value)} /></label>
