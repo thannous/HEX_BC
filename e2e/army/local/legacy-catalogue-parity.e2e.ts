@@ -192,7 +192,7 @@ armyTest("LEGCAT03 settings create a real labor role and suggestion rule; explic
     const createdEstimate = await createV3Fixture(ui, "règle UI");
     const ids = { projectId: createdEstimate.project.id, versionId: createdEstimate.version.id };
     const line = await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} planches bois`, {
-      k_fo_manual: false, unit_code: null,
+      k_fo_manual: false,
       quantity: 2, unit_code: null, description: null, category_id: null, labor_role_id: null,
       unit_price_ht_cents: 1000, pricing_status: "priced", h_mo_per_unit: null, k_fo: 1, k_mo: 1,
     });
