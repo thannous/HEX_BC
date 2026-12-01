@@ -910,11 +910,11 @@ caractérisent les cas qu'il contient.
 Le dépôt porte un jeu de développement de dix planches de plomberie fictives
 ([guide](../testing/takeoff-fictional-plans.md), TI-747). Chaque longueur
 attendue y sort du générateur : la somme des segments d'axe, prise avant le
-rendu du PDF. Chaque planche change une seule chose à une planche témoin que la
-lecture rend au centimètre : barre d'échelle graduée, conduite en contour et
-remplissage, tirets, deux échelles, réseau hors liste, leurres, légende à
-échantillon avant le libellé, bouclage de la même teinte, calques. Une longueur
-fausse y nomme donc sa cause.
+rendu du PDF. Chaque planche reprend les conduites d'une planche témoin que la
+lecture rend au centimètre et change une seule chose : barre d'échelle graduée,
+conduite en contour et remplissage, tirets, deux échelles, réseau hors liste,
+leurres, légende à échantillon avant le libellé, bouclage de la même teinte,
+calques. Une longueur fausse y nomme donc sa cause.
 
 - Le jeu se lit au banc comme tout autre :
   `npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-fictional-plans --docs all --out <run>`.
