@@ -18,7 +18,8 @@ import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import { voiceEstimateVersion, voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
+import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
+import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import {
   ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
@@ -329,8 +330,9 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   }
 
   const help = context.kind === "help";
-  // The chip names the line a written question carries: the one selected in this conversation's estimate.
-  const contextVersion = voiceEstimateVersion({ kind: "page", context });
+  // The chip names the line a written question carries: the one selected in this conversation's estimate, found by
+  // the server's own rule.
+  const contextVersion = assistantWorkflowScope(context, assistantPageForPath(pathname)).versionId;
   const selected = interaction?.selection?.lineId && interaction.selection.versionId === contextVersion ? interaction.selection : null;
   const pageRequest = {
     page: assistantPageForPath(pathname),
