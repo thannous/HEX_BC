@@ -17,7 +17,7 @@ import { requirementPayload } from "./source-coverage-client";
 
 export function CoverageRequirementForm({ versionId, value, activeCopyId, dimensions, disabled, proposedTarget = null, onSave, onDimension, onDirty, onConsult, onChanged }: Readonly<{
   versionId: string; value: CoverageRequirement | null; activeCopyId: string | null; dimensions: CoverageDimension[]; disabled: boolean;
-  /** A line the assistant's card proposed: offered in the target picker, linked only by the member's own gesture. */
+  /** A line the opening link proposed: offered in the target picker, linked only by the member's own gesture. */
   proposedTarget?: { id: string; title: string; fact: CoverageTargetFact } | null;
   onSave: (payload: CoverageRequirementPayload) => void;
   onDimension: (request: CoverageDimensionMutation) => void;
@@ -117,8 +117,8 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       <Button type="button" variant="outline" disabled={disabled || form.links.length >= 100} onClick={() => setShowTargets(!showTargets)}>Ajouter un lien</Button>
       {showTargets ? <div className="space-y-3"><label className="block space-y-1 text-sm"><span>Justification du lien</span><Textarea value={justification} maxLength={1000} disabled={disabled} onChange={(event) => setJustification(event.target.value)} /></label>
         {proposedTarget && !form.links.some((link) => link.kind === "line" && link.itemId === proposedTarget.id) ? (
-          <section aria-label="Cible proposée par l’assistant" className="space-y-2 rounded-lg border border-border p-3">
-            <p className="text-sm font-medium">Cible proposée par l’assistant, non liée</p>
+          <section aria-label="Cible proposée" className="space-y-2 rounded-lg border border-border p-3">
+            <p className="text-sm font-medium">Cible proposée, non liée</p>
             <CoverageFact fact={proposedTarget.fact} />
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => linkTarget(proposedTarget.fact)}>Lier cette cible</Button>
           </section>

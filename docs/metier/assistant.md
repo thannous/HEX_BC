@@ -288,7 +288,9 @@ recherche de cibles, **non liée**). La page vérifie ces paramètres côté
 serveur : ils ne valent que pour l'exigence ouverte, encore à arbitrer, dans une
 revue que le membre peut écrire, et la ligne est relue par la recherche de
 cibles de la revue ; un paramètre invalide, inconnu ou qui ne correspond pas
-est ignoré. Le chiffreur écrit ensuite la justification du lien, le lie,
+est ignoré. Une telle adresse peut venir de n'importe où : la page annonce
+« Traitement présélectionné par le lien d’ouverture » et « Cible proposée, non
+liée », sans les attribuer à l'assistant. Le chiffreur écrit ensuite la justification du lien, le lie,
 enregistre, vérifie la citation, clique « Préparer la décision », coche « J’ai
 examiné les faits et le traitement proposé » et confirme, avec les contrôles
 habituels de la revue. « Autre traitement » ouvre la même page sans

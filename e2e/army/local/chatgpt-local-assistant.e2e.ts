@@ -1042,7 +1042,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
     .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}&treatment=priced&targetKind=line&targetId=${calorifuge.id}`);
   await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
-  const proposal = screen.getByRole("region", "Cible proposée par l’assistant", { exact: true });
+  const proposal = screen.getByRole("region", "Cible proposée", { exact: true });
   await expect(proposal.getByText("Calorifuge ECS DN 50 ARMY", { exact: true })).toBeVisible();
   const sourcePath = `/api/estimates/${versionId}/source-review/requirements`;
   const selected = async () => {

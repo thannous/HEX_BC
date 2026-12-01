@@ -21,7 +21,7 @@ const panel = "rounded-xl border border-border bg-surface p-5 sm:p-6";
 
 export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = null }: Readonly<{
   scope: SourceReferenceScope; initialWorkspace: CoverageWorkspace;
-  /** What the assistant's card proposed for the opened requirement: preselected, never saved. */
+  /** What the opening link proposed for the opened requirement (it may come from anywhere): preselected, never saved. */
   proposal?: CoverageProposal | null;
 }>) {
   const controller = useSourceCoverage(scope, initialWorkspace);

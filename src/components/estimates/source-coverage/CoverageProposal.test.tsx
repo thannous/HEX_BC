@@ -26,7 +26,7 @@ it("opens the decision form with the proposed treatment selected, and prepares o
   render(<CoverageDecisionPanel requirement={requirement} proposedTreatment="priced" preview={null} disabled={false} dirty={false}
     unavailable={false} onPreview={onPreview} onDecide={onDecide} />);
   expect(screen.getByLabelText("Traitement")).toHaveValue("priced");
-  expect(screen.getByText("Traitement présélectionné depuis l’assistant : vérifiez les faits et confirmez-le vous-même.")).toBeVisible();
+  expect(screen.getByText("Traitement présélectionné par le lien d’ouverture : vérifiez les faits et confirmez-le vous-même.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le traitement" })).toBeDisabled();
   expect(onPreview).not.toHaveBeenCalled();
   expect(onDecide).not.toHaveBeenCalled();
@@ -45,8 +45,8 @@ it("proposes the line in the target picker unlinked, and links it only with a ju
   render(<CoverageRequirementForm versionId={id(9)} value={requirement} activeCopyId={id(3)} dimensions={[]} disabled={false}
     proposedTarget={{ id: lineFact.itemId, title: lineFact.title, fact: lineFact }}
     onSave={onSave} onDimension={vi.fn()} onDirty={onDirty} onConsult={vi.fn()} onChanged={vi.fn()} />);
-  const proposal = screen.getByRole("region", { name: "Cible proposée par l’assistant" });
-  expect(within(proposal).getByText("Cible proposée par l’assistant, non liée")).toBeVisible();
+  const proposal = screen.getByRole("region", { name: "Cible proposée" });
+  expect(within(proposal).getByText("Cible proposée, non liée")).toBeVisible();
   expect(within(proposal).getByText("Calorifuge ECS DN 50")).toBeVisible();
   expect(screen.queryAllByTestId(/^coverage-link-/)).toEqual([]);
   expect(onDirty).toHaveBeenLastCalledWith(false);
@@ -58,7 +58,7 @@ it("proposes the line in the target picker unlinked, and links it only with a ju
   await user.type(screen.getByLabelText("Justification du lien"), "Ligne de calorifuge du lot.");
   await user.click(within(proposal).getByRole("button", { name: "Lier cette cible" }));
   expect(screen.getAllByTestId(/^coverage-link-/)).toHaveLength(1);
-  expect(screen.queryByRole("region", { name: "Cible proposée par l’assistant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Cible proposée" })).not.toBeInTheDocument();
   expect(onDirty).toHaveBeenLastCalledWith(true);
   expect(onSave).not.toHaveBeenCalled();
 });
