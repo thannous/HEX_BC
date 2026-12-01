@@ -129,25 +129,37 @@ function invalidateTenantFeatureFlagsCache(supabase: Supabase, tenantId: string)
   getRequestTenantFlagsCache().get(supabase as object)?.delete(tenantId);
 }
 
-async function loadTenantFeatureFlagsSnapshot(
+type SingleKeyFallbackQuery = {
+  eq?: (column: string, value: string) => {
+    maybeSingle?: () => PromiseLike<{ data: unknown; error: unknown }>;
+  };
+};
+
+type TenantFlagsLoadResult =
+  | { status: "ok"; byKey: Map<string, TenantFlagEntry> }
+  | { status: "failed" }
+  | { status: "unsupported"; fallbackQuery?: SingleKeyFallbackQuery };
+
+async function loadTenantFeatureFlagsInternal(
   supabase: Supabase,
   tenantId: string
-): Promise<TenantFlagsSnapshot> {
+): Promise<TenantFlagsLoadResult> {
   try {
     const query = supabase
       .from(FEATURE_FLAGS_TABLE)
       .select("flag_key, enabled, value")
       .eq("tenant_id", tenantId);
+    const fallbackQuery = query as unknown as SingleKeyFallbackQuery;
     // Narrow unit-test mocks only implement `.eq("tenant_id", ...).eq("flag_key", ...).maybeSingle()`.
     if (typeof (query as { then?: unknown })?.then !== "function") {
-      return { status: "unsupported" };
+      return { status: "unsupported", fallbackQuery };
     }
     const { data, error } = await query;
     if (error) {
       return { status: "failed" };
     }
     if (!Array.isArray(data)) {
-      return { status: "unsupported" };
+      return { status: "unsupported", fallbackQuery };
     }
     const byKey = new Map<string, TenantFlagEntry>();
     for (const rawRow of data as unknown[]) {
@@ -167,12 +179,16 @@ async function loadTenantFeatureFlagsSnapshot(
   }
 }
 
+function stripFallbackQuery(result: TenantFlagsLoadResult): TenantFlagsSnapshot {
+  return result.status === "unsupported" ? { status: "unsupported" } : result;
+}
+
 export async function readTenantFeatureFlags(
   supabase: Supabase,
   tenantId: string
 ): Promise<TenantFlagsSnapshot> {
   if (scopedSupabaseReadClient()) {
-    return loadTenantFeatureFlagsSnapshot(supabase, tenantId);
+    return stripFallbackQuery(await loadTenantFeatureFlagsInternal(supabase, tenantId));
   }
   const tenantFlagsCache = getRequestTenantFlagsCache();
   const clientKey = supabase as object;
@@ -183,16 +199,102 @@ export async function readTenantFeatureFlags(
   }
   let pending = byTenant.get(tenantId);
   if (!pending) {
-    pending = loadTenantFeatureFlagsSnapshot(supabase, tenantId).then((snapshot) => {
-      if (snapshot.status === "failed") {
+    pending = loadTenantFeatureFlagsInternal(supabase, tenantId).then((result) => {
+      if (result.status === "failed") {
         // Never pin a transient failure inside the request cache.
         byTenant?.delete(tenantId);
       }
-      return snapshot;
+      return stripFallbackQuery(result);
     });
     byTenant.set(tenantId, pending);
   }
   return pending;
+}
+
+async function readSingleKeyFeatureFlag(
+  supabase: Supabase,
+  tenantId: string,
+  key: string,
+  selectColumns: "enabled" | "enabled, value",
+  reusableQuery?: SingleKeyFallbackQuery
+): Promise<{ data: unknown; error: unknown }> {
+  if (typeof reusableQuery?.eq === "function") {
+    const narrowed = reusableQuery.eq("flag_key", key);
+    if (typeof narrowed?.maybeSingle === "function") {
+      return await narrowed.maybeSingle();
+    }
+  }
+  return await supabase
+    .from(FEATURE_FLAGS_TABLE)
+    .select(selectColumns)
+    .eq("tenant_id", tenantId)
+    .eq("flag_key", key)
+    .maybeSingle();
+}
+
+async function resolveTenantFlagEntry(
+  supabase: Supabase,
+  tenantId: string,
+  key: string,
+  selectColumns: "enabled" | "enabled, value"
+): Promise<{ status: "ok"; entry: TenantFlagEntry | null } | { status: "failed" }> {
+  let result: TenantFlagsLoadResult;
+  if (scopedSupabaseReadClient()) {
+    result = await loadTenantFeatureFlagsInternal(supabase, tenantId);
+  } else {
+    const tenantFlagsCache = getRequestTenantFlagsCache();
+    const clientKey = supabase as object;
+    let byTenant = tenantFlagsCache.get(clientKey);
+    if (!byTenant) {
+      byTenant = new Map();
+      tenantFlagsCache.set(clientKey, byTenant);
+    }
+    const existing = byTenant.get(tenantId);
+    if (existing) {
+      result = await existing;
+    } else {
+      const loadPromise = loadTenantFeatureFlagsInternal(supabase, tenantId);
+      const cachedPromise = loadPromise.then((loaded) => {
+        if (loaded.status === "failed") {
+          byTenant?.delete(tenantId);
+        }
+        return stripFallbackQuery(loaded);
+      });
+      byTenant.set(tenantId, cachedPromise);
+      result = await loadPromise;
+    }
+  }
+
+  if (result.status === "ok") {
+    return { status: "ok", entry: result.byKey.get(key) ?? null };
+  }
+  if (result.status === "failed") {
+    return { status: "failed" };
+  }
+
+  // Reuse the already-constructed query builder when a mock only supports single-key `.maybeSingle()`
+  // so queue-based mocks do not consume an extra `from("feature_flags")` call.
+  const { data, error } = await readSingleKeyFeatureFlag(
+    supabase,
+    tenantId,
+    key,
+    selectColumns,
+    result.fallbackQuery
+  );
+  if (error) {
+    return { status: "failed" };
+  }
+  if (!data || typeof data !== "object") {
+    return { status: "ok", entry: null };
+  }
+  const record = data as { enabled?: unknown; value?: unknown };
+  return {
+    status: "ok",
+    entry: {
+      enabled: record.enabled === true,
+      value: toNonEmptyString(record.value ?? null),
+    },
+  };
 }
 
 export async function listFeatureFlagsForTenant(
@@ -309,32 +411,11 @@ export async function readFeatureEnabled(
 
   try {
     const supabase = await getSupabase(input?.supabase);
-    const snapshot = await readTenantFeatureFlags(supabase, parsedTenantId.data);
-    if (snapshot.status === "ok") {
-      const entry = snapshot.byKey.get(parsedKey.data);
-      return { enabled: entry?.enabled === true, failed: false };
-    }
-    if (snapshot.status === "failed") {
+    const resolved = await resolveTenantFlagEntry(supabase, parsedTenantId.data, parsedKey.data, "enabled");
+    if (resolved.status === "failed") {
       return { enabled: false, failed: true };
     }
-
-    const { data, error } = await supabase
-      .from(FEATURE_FLAGS_TABLE)
-      .select("enabled")
-      .eq("tenant_id", parsedTenantId.data)
-      .eq("flag_key", parsedKey.data)
-      .maybeSingle();
-
-    if (error) {
-      return { enabled: false, failed: true };
-    }
-
-    if (!data || typeof data !== "object") {
-      return { enabled: false, failed: false };
-    }
-
-    const enabledValue = (data as { enabled?: unknown }).enabled;
-    return { enabled: enabledValue === true, failed: false };
+    return { enabled: resolved.entry?.enabled === true, failed: false };
   } catch {
     return { enabled: false, failed: true };
   }
@@ -354,32 +435,11 @@ export async function getFeatureFlagValueForTenant(
 
   try {
     const supabase = await getSupabase(input?.supabase);
-    const snapshot = await readTenantFeatureFlags(supabase, parsedTenantId.data);
-    if (snapshot.status === "ok") {
-      const entry = snapshot.byKey.get(parsedKey.data);
-      return entry?.enabled === true ? entry.value : null;
-    }
-    if (snapshot.status === "failed") {
+    const resolved = await resolveTenantFlagEntry(supabase, parsedTenantId.data, parsedKey.data, "enabled, value");
+    if (resolved.status === "failed") {
       return null;
     }
-
-    const { data, error } = await supabase
-      .from(FEATURE_FLAGS_TABLE)
-      .select("enabled, value")
-      .eq("tenant_id", parsedTenantId.data)
-      .eq("flag_key", parsedKey.data)
-      .maybeSingle();
-
-    if (error || !data || typeof data !== "object") {
-      return null;
-    }
-
-    const enabledValue = (data as { enabled?: unknown }).enabled;
-    if (enabledValue !== true) {
-      return null;
-    }
-
-    return toNonEmptyString((data as { value?: unknown }).value);
+    return resolved.entry?.enabled === true ? resolved.entry.value : null;
   } catch {
     return null;
   }

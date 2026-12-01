@@ -260,4 +260,38 @@ describe("request-scoped tenant feature flag batching", () => {
     });
     expect(flagReadsByTenant).toHaveLength(4);
   });
+
+  it("reuses the same builder on single-scenario queue mocks when tenant-wide await returns non-array data", async () => {
+    // Mirrors src/lib/affaires/server.test.ts's createFromMock FIFO queue where only one
+    // feature_flags scenario exists and `then` returns `{ data: null, error: null }` while
+    // `.eq("flag_key", ...).maybeSingle()` returns `{ data: { enabled: true }, error: null }`.
+    const queue = [{ maybeSingle: { data: { enabled: true }, error: null } }];
+    const eqCalls: Array<[string, string]> = [];
+    const from = vi.fn((table: string) => {
+      if (table !== "feature_flags" || queue.length === 0) {
+        throw new Error(`Unexpected from() table call: ${table}`);
+      }
+      const scenario = queue.shift()!;
+      const builder = {
+        select: () => builder,
+        eq: (column: string, value: string) => {
+          eqCalls.push([column, value]);
+          return builder;
+        },
+        maybeSingle: async () => scenario.maybeSingle,
+        then: <T, U>(resolve: (value: { data: null; error: null }) => T, reject?: (reason: unknown) => U) =>
+          Promise.resolve({ data: null, error: null }).then(resolve, reject),
+      };
+      return builder;
+    });
+
+    await expect(
+      isFeatureEnabled(TENANT_ID, "EST_031_LABOR_SPLIT", { supabase: { from } as never })
+    ).resolves.toBe(true);
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(eqCalls).toEqual([
+      ["tenant_id", TENANT_ID],
+      ["flag_key", "EST_031_LABOR_SPLIT"],
+    ]);
+  });
 });
