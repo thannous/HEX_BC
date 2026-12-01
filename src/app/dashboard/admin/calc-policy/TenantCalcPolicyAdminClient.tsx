@@ -80,8 +80,8 @@ function TextField({ id, field, label, hint, value, error, disabled, multiline =
 }
 
 /**
- * Lot 3.2, entrée 5 (P-13) : un administrateur règle les coefficients de vente par défaut et les taux de TVA autorisés
- * de son entreprise. Le moteur des nouveaux devis est affiché sans être modifiable : il reste le levier de l'équipe.
+ * Un administrateur règle les coefficients de vente par défaut et les taux
+ * de TVA autorisés de son entreprise.
  */
 export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonly<TenantCalcPolicyAdminClientProps>) {
   const router = useRouter();

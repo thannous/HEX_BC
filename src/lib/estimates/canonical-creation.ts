@@ -157,9 +157,8 @@ type CanonicalCreationSource =
       kind: "template";
       items: CanonicalTemplateItem[];
       /**
-       * Sous-lot 2.10a (A1, D-h) : réglages du modèle. En v2, ceux de la version créée ; en v3, seuls ceux
-       * qu'elle sait représenter, les autres listés (`templateConversion`), et les coefficients du modèle
-       * issu d'une v3, sinon ceux de la politique.
+       * Réglages représentables du modèle et coefficients du modèle s’ils existent.
+       * La conversion liste les réglages écartés. Les coefficients d’entreprise servent de défaut.
        */
       settings?: CanonicalTemplateSettings;
     }
@@ -185,8 +184,8 @@ export type PersistCanonicalEstimateInput = {
   version?: CanonicalVersionOverrides;
   source: CanonicalCreationSource;
   /**
-   * Lot 2, sous-lot 2.5 (D3) : moteur que le client attend pour ses projections. Absent = 2 ;
-   * tout écart avec la politique de l'entreprise lève `CONTEXT_CHANGED` sans rien écrire.
+   * Moteur pour lequel le client a préparé ses projections. Une attente absente ou
+   * incompatible lève `CONTEXT_CHANGED`.
    */
   expectedCalcEngineVersion?: number | null;
   /**
@@ -663,7 +662,7 @@ function resolveCreationSectionDepth(input: {
   return depth;
 }
 
-/** Réglages neutres repris de la dernière version de l'affaire pour une v3 (jamais sa marge v2). */
+/** Réglages de la dernière version que la nouvelle version reprend. */
 const V3_INHERITED_SETTINGS = [
   "date_devis",
   "validite_jours",
@@ -673,14 +672,14 @@ const V3_INHERITED_SETTINGS = [
   "contractor_role",
 ] as const satisfies ReadonlyArray<keyof LatestVersionDefaults>;
 
-/** Réglages de création propres au moteur 3 (D5) : fournis ou ceux de la politique ; refusés sur une v2. */
+/** Coefficients issus de la saisie ou des réglages de l’entreprise. */
 const V3_CREATION_SETTINGS = ["sale_coefficient_fo", "sale_coefficient_mo"] as const;
 
 /**
  * Lot 2, sous-lot 2.5 - charge de version v3 (D5 à D7, §6.2). Une v3 naît en marge fixe à 1,
  * coefficient global 1, remise simple, avec les coefficients de vente fournis ou ceux de la
- * politique ; elle ne reprend de la dernière version que des réglages neutres (une v2 peut porter
- * un palier, un coefficient global ou deux intentions de remise que la v3 interdit).
+ * politique. Elle reprend la date, la validité, la devise, la TVA, la profondeur des sections
+ * et le rôle de la dernière version.
  */
 function resolveV3VersionPayload(input: {
   overrides?: CanonicalVersionOverrides;
@@ -805,9 +804,8 @@ function resolveCanonicalSource(source: CanonicalCreationSource): CanonicalSourc
 }
 
 /**
- * Sous-lot 2.10a (A1, D-h) : réglages de la version créée depuis un modèle. En v2, ceux du modèle tels quels (comme
- * avant 2.10a) ; en v3, ceux qu'elle sait représenter, les autres listés, et les coefficients du modèle issu
- * d'une v3, sinon ceux de la politique (fournis : les montants des lignes en dépendent).
+ * Réglages repris lors de la création depuis un modèle. Les coefficients du modèle
+ * ou de l’entreprise servent au calcul des montants des lignes.
  */
 function resolveCreationVersionOverrides(input: PersistCanonicalEstimateInput, policy: TenantCalcPolicy): {
   overrides: CanonicalVersionOverrides | undefined;
@@ -845,10 +843,8 @@ export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEs
       : null;
   const projectUserId = existingContext?.projectUserId ?? input.actorUserId;
   const policy = await readTenantCalcPolicy(input.supabase, input.tenantId);
-  // Sous-lot 2.8 (D16) : sous politique 3, seuls une v3 vierge, un modèle (2.10a, converti ci-dessous) et un import
-  // normalisé pour le moteur 3 entrent ; tout autre chemin (import normalisé pour la v2) reçoit un refus nommé et
-  // définitif avant la comparaison des attentes : un chemin sans attente ne doit pas recevoir le CONTEXT_CHANGED
-  // « rechargez la page », qui boucle (revue 2.5).
+  // Le refus d’un import préparé pour un autre moteur précède la vérification de
+  // l’attente client. Un tel import doit être préparé à nouveau avant la création.
   const entersV3 = input.source.kind === "blank" || input.source.kind === "template" ||
     (input.source.kind === "import" && input.source.engine === 3);
   if (!entersV3) throw new EstimateEngineUnavailableError();

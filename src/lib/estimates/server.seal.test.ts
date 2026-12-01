@@ -854,58 +854,16 @@ describe("estimate status seal flow", () => {
     expect(supabase.__mocks.updatePayloads).toEqual([]);
   });
 
-  it("blocks a v2 seal when the stored footer is stale", async () => {
-    const accessVersion = {
-      ...createVersionAccessRow("draft"),
-      calc_engine_version: 2,
-    };
+  it("refuses to open or send a quote from the retired engine", async () => {
+    const accessVersion = { ...createVersionAccessRow("draft"), calc_engine_version: 2 };
     const supabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: accessVersion, error: null },
-        {
-          data: {
-            id: VERSION_ID,
-            margin_multiplier: 1.2,
-            margin_mode: "fixed",
-            tax_rate_bp: 2_000,
-            discount_bp: 0,
-            discount_mode: "simple",
-            discount_steps: [],
-            global_coefficient: 1,
-            rounding_mode: "none",
-            rounding_step_cents: 1,
-            calc_engine_version: 2,
-            contractor_role: "principal",
-            estimate_projects: { user_id: USER_ID },
-          },
-          error: null,
-        },
-      ],
-      estimateItemsResult: { data: [], error: null },
+      versionSelectResponses: [{ data: accessVersion, error: null }],
     });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-    vi.mocked(calculateEstimateSnapshotForItems).mockResolvedValueOnce({
-      context: {
-        effective_margin_multiplier: 1,
-        labor_split_enabled: false,
-        labor_roles: [],
-        margin_tiers: [],
-      },
-      breakdown: {
-        totals: {} as never,
-        lineById: new Map(),
-        sectionById: new Map(),
-        rootLineIds: [],
-        invariants: { sumAllocatedHtCents: 9_000, matchesFooter: false },
-      },
-    });
 
     await expect(
       patchEstimateStatus(VERSION_ID, { status: "sent" }, UPDATED_AT, { draftLockSessionId: LOCK_SESSION_ID })
-    ).rejects.toMatchObject({
-      status: 400,
-      code: "ESTIMATE_TOTALS_OUT_OF_SYNC",
-    });
+    ).rejects.toMatchObject({ status: 404 });
 
     expect(vi.mocked(generateEstimatePdfNow)).not.toHaveBeenCalled();
     expect(mockServiceRoleRpc).not.toHaveBeenCalledWith(

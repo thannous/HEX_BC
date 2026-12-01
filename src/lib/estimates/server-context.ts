@@ -217,6 +217,7 @@ export async function getVersionAccessOrThrow(
   }
 
   const row = data as unknown as {
+    calc_engine_version?: number;
     estimate_projects: ProjectAccessColumns | ProjectAccessColumns[] | null;
   };
   const project = resolveEmbeddedOne(row.estimate_projects);
@@ -224,7 +225,8 @@ export async function getVersionAccessOrThrow(
   if (
     !project ||
     project.tenant_id !== context.tenantId ||
-    !canReachVersion(query.mode, context, project)
+    !canReachVersion(query.mode, context, project) ||
+    row.calc_engine_version === 2
   ) {
     throw notFound("Version de chiffrage introuvable.");
   }

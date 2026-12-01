@@ -1,47 +1,12 @@
 -- TI-534: expected prices use the current untyped supply coefficient 1.02.
--- Lot 2, sub-lot 2.10b (M8): engine 3 is the engine of new versions for a tenant without a policy row.
--- Design: docs/audit-independant-2026-10-14/lot2/conception-lot2-moteur-v3.md §6.1 M8, D3, D17, P-02, P-07.
--- Failure modes and contract: docs/testing/estimate-engine-v3-2.10.md (F210-01 to F210-09).
---
--- Written red before M8: F210-01 (absent policy + expectation 3 gives a v3 at 1,30 / 1,20) and F210-02
--- (absent policy + no expectation is refused) fail on the 2.5 contract (absent = 2). The other assertions
--- are guards that already hold and must keep holding after M8: an absent expectation is never read as 3, an
--- explicit row 2 stays v2, an explicit row 3 keeps its coefficients, a duplicated v2 stays v2 whatever the
--- policy, no policy row is written, no other version or line is rewritten, the column default stays 2.
--- Every write goes through pg_temp.def_probe (sub-block always rolled back) or pg_temp.def_try (sub-block
--- kept when it succeeds), so a red assertion fails on its own reason and the suite runs to the end.
--- Fixtures inserted by postgres inside the transaction, rolled back at the end.
+-- New estimates use engine 3, including in an affaire whose company saved
+-- settings before the retirement. Old clients are refused before any write.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
-
-create function pg_temp.def_probe(p_statements text[], p_action text default null)
-returns text
-language plpgsql
-as $probe$
-declare
-  probe_statement text;
-  action_result text;
-begin
-  begin
-    foreach probe_statement in array coalesce(p_statements, '{}'::text[]) loop
-      execute probe_statement;
-    end loop;
-    if p_action is not null then
-      execute p_action into action_result;
-    end if;
-    raise exception using errcode = 'P0001', message = 'DEF_PROBE_ROLLBACK';
-  exception when others then
-    if sqlerrm = 'DEF_PROBE_ROLLBACK' then
-      return 'ok' || coalesce(':' || action_result, '');
-    end if;
-    return sqlstate || ' ' || sqlerrm;
-  end;
-end;
-$probe$;
 
 create function pg_temp.def_try(p_statements text[])
 returns text
@@ -64,11 +29,8 @@ end;
 $try$;
 
 -- ---------------------------------------------------------------------------
--- Identities: ...8000-00000000000N owner of tenant N (1 absent policy, 2 explicit row 2, 3 explicit row 3
--- at 1,10 / 1,05, 4 duplication: v2 created under a row 2, row then removed); ...01N project of tenant N.
--- Versions: ...NVV of tenant N. Lines: "-8001-" group, then the version's last three digits and the rank on
--- three digits (000 = section), so two versions of one tenant never share a line identity.
--- ---------------------------------------------------------------------------
+-- Each personal tenant has one affaire: absent settings, saved legacy settings,
+-- and explicit coefficients for current creation.
 create temporary table def_fx (key text primary key, id uuid not null) on commit drop;
 
 create function pg_temp.fx(p_key text)
@@ -112,8 +74,7 @@ from (
   values
     ('a32a0000-0000-4000-8000-000000000001'::uuid, 'v3-default-absent@example.test'),
     ('a32a0000-0000-4000-8000-000000000002'::uuid, 'v3-default-row2@example.test'),
-    ('a32a0000-0000-4000-8000-000000000003'::uuid, 'v3-default-row3@example.test'),
-    ('a32a0000-0000-4000-8000-000000000004'::uuid, 'v3-default-duplication@example.test')
+    ('a32a0000-0000-4000-8000-000000000003'::uuid, 'v3-default-row3@example.test')
 ) as fixture(id, email);
 
 insert into def_fx (key, id)
@@ -121,13 +82,13 @@ select 'tenant_' || right(membership.user_id::text, 1), membership.tenant_id
 from public.tenant_memberships membership
 where membership.user_id in (
     'a32a0000-0000-4000-8000-000000000001', 'a32a0000-0000-4000-8000-000000000002',
-    'a32a0000-0000-4000-8000-000000000003', 'a32a0000-0000-4000-8000-000000000004'
+    'a32a0000-0000-4000-8000-000000000003'
   )
   and membership.is_default;
 
 select is(
   (select count(*)::integer from def_fx),
-  4,
+  3,
   'fixture: each owner has its own personal default tenant'
 );
 
@@ -138,7 +99,7 @@ select
   ('a32a0000-0000-4000-8000-00000000000' || n)::uuid,
   'Projet moteur par défaut ' || n,
   false
-from generate_series(1, 4) as n;
+from generate_series(1, 3) as n;
 
 create function pg_temp.def_create_sql(p_tenant integer, p_version jsonb, p_items jsonb)
 returns text
@@ -172,37 +133,6 @@ as $$
     '{2000,1000,550,210}',
     'Fixture 2.10b, politique explicite ' || p_engine,
     ('a32a0000-0000-4000-8000-00000000000' || p_tenant)::uuid
-  )
-$$;
-
--- Historical v2 payload: no engine expectation, no v3 key (same shape as the 2.5 F25-01 witness).
-create function pg_temp.def_v2_version(p_version uuid, p_title text)
-returns jsonb
-language sql
-immutable
-as $$
-  select jsonb_build_object(
-    'id', p_version, 'title', p_title, 'date_devis', '2026-10-18', 'validite_jours', 30,
-    'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0,
-    'discount_amount_cents', null, 'discount_mode', 'simple', 'discount_steps', '[]'::jsonb,
-    'global_coefficient', 1, 'tax_rate_bp', 2000, 'rounding_mode', 'none', 'rounding_step_cents', 1,
-    'max_section_depth', 3, 'contractor_role', 'principal',
-    'total_ht_cents', 100, 'total_tax_cents', 20, 'total_ttc_cents', 120
-  )
-$$;
-
-create function pg_temp.def_v2_items(p_version uuid)
-returns jsonb
-language sql
-immutable
-as $$
-  select jsonb_build_array(
-    jsonb_build_object('id', pg_temp.def_item(p_version, 0), 'parent_id', null, 'item_type', 'section',
-      'position', 1, 'title', 'Lot v2'),
-    jsonb_build_object('id', pg_temp.def_item(p_version, 1), 'parent_id', pg_temp.def_item(p_version, 0),
-      'item_type', 'line', 'position', 1, 'title', 'Ligne v2', 'description', 'u', 'quantity', 1,
-      'unit_price_ht_cents', 100, 'tax_rate_bp', 2000, 'k_fo', 1, 'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1,
-      'pu_ht_cents', 100, 'line_total_ht_cents', 100, 'line_tax_cents', 20, 'line_total_ttc_cents', 120)
   )
 $$;
 
@@ -251,16 +181,9 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- F210-09: M8 changes no column default and writes no policy row.
--- ---------------------------------------------------------------------------
-select col_default_is(
-  'public', 'tenant_calc_policies', 'new_estimate_calc_engine', '2',
-  'F210-09 the column default of the policy engine stays 2 (a default of 3 would violate the v3 defaults check)'
-);
-
 select is(
   (select count(*)::integer from public.tenant_calc_policies
-   where tenant_id in (pg_temp.fx('tenant_1'), pg_temp.fx('tenant_2'), pg_temp.fx('tenant_3'), pg_temp.fx('tenant_4'))),
+   where tenant_id in (pg_temp.fx('tenant_1'), pg_temp.fx('tenant_2'), pg_temp.fx('tenant_3'))),
   0,
   'F210-09 a new tenant has no policy row: nothing backfills one'
 );
@@ -303,8 +226,8 @@ select is(
   pg_temp.def_try(array[
     'set local role service_role',
     pg_temp.def_create_sql(1,
-      pg_temp.def_v2_version('a32a0000-0000-4000-8000-000000000102', 'Ancien bundle'),
-      pg_temp.def_v2_items('a32a0000-0000-4000-8000-000000000102'))
+      pg_temp.def_v3_version('a32a0000-0000-4000-8000-000000000102', 'Ancien bundle', 1326) - 'calc_engine_version',
+      pg_temp.def_v3_items('a32a0000-0000-4000-8000-000000000102', 1326))
   ]),
   '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
   'F210-02 without a policy row, a creation without engine expectation fails closed with CONTEXT_CHANGED'
@@ -314,9 +237,9 @@ select is(
   pg_temp.def_try(array[
     'set local role service_role',
     pg_temp.def_create_sql(1,
-      pg_temp.def_v2_version('a32a0000-0000-4000-8000-000000000103', 'Attente 2')
+      pg_temp.def_v3_version('a32a0000-0000-4000-8000-000000000103', 'Moteur retiré', 1326)
         || '{"calc_engine_version":2}'::jsonb,
-      pg_temp.def_v2_items('a32a0000-0000-4000-8000-000000000103'))
+      pg_temp.def_v3_items('a32a0000-0000-4000-8000-000000000103', 1326))
   ]),
   '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
   'F210-03 without a policy row, a creation expecting engine 2 is refused, never silently given a v3'
@@ -329,42 +252,42 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- F210-04, F210-05: explicit row 2 (per-tenant opt-out and rollback lever) -> v2; expectation 3 refused.
--- ---------------------------------------------------------------------------
-select is(
-  pg_temp.def_try(array['set local role service_role', pg_temp.def_policy_sql(2, 2, null, null)]),
-  'ok',
-  'F210-04 fixture: service_role sets tenant 2 to an explicit policy 2'
-);
+-- Reproduce the stored settings of an upgraded company. The guard is restored
+-- before the application writer runs. This fixture rolls back with the suite.
+do $fixture$
+declare
+  guard text;
+begin
+  select pg_get_constraintdef(oid) into guard
+  from pg_constraint where conrelid = 'public.tenant_calc_policies'::regclass
+    and conname = 'tenant_calc_policy_current_engine';
+  if guard is not null then
+    alter table public.tenant_calc_policies drop constraint tenant_calc_policy_current_engine;
+  end if;
+  insert into public.tenant_calc_policies (tenant_id, new_estimate_calc_engine, change_reason, updated_by)
+  values (pg_temp.fx('tenant_2'), 2, 'Réglages antérieurs au retrait', 'a32a0000-0000-4000-8000-000000000002');
+  if guard is not null then
+    execute format('alter table public.tenant_calc_policies add constraint tenant_calc_policy_current_engine %s', guard);
+  end if;
+end
+$fixture$;
 
 select is(
   pg_temp.def_try(array[
     'set local role service_role',
     pg_temp.def_create_sql(2,
-      pg_temp.def_v2_version('a32a0000-0000-4000-8000-000000000201', 'Politique 2 explicite'),
-      pg_temp.def_v2_items('a32a0000-0000-4000-8000-000000000201'))
-  ]),
-  'ok',
-  'F210-04 under an explicit row 2, a creation without engine expectation succeeds'
-);
-
-select is(
-  (select concat_ws('|', calc_engine_version, coalesce(sale_coefficient_fo::text, 'null'),
-     coalesce(sale_coefficient_mo::text, 'null'), total_ht_cents)
-   from public.estimate_versions where id = 'a32a0000-0000-4000-8000-000000000201'),
-  '2|null|null|100',
-  'F210-04 an explicit row 2 still creates a v2 after the switch'
-);
-
-select is(
-  pg_temp.def_probe(array[
-    'set local role service_role',
-    pg_temp.def_create_sql(2,
-      pg_temp.def_v3_version('a32a0000-0000-4000-8000-000000000202', 'Attente 3 sous 2', 1326),
+      pg_temp.def_v3_version('a32a0000-0000-4000-8000-000000000202', 'Création après retrait', 1326),
       pg_temp.def_v3_items('a32a0000-0000-4000-8000-000000000202', 1326))
   ]),
-  '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
-  'F210-05 under an explicit row 2, a creation expecting engine 3 is refused'
+  'ok',
+  'an upgraded company creates a quote with the current engine'
+);
+
+select is(
+  (select concat_ws('|', calc_engine_version, sale_coefficient_fo, sale_coefficient_mo, total_ht_cents)
+   from public.estimate_versions where id = 'a32a0000-0000-4000-8000-000000000202'),
+  '3|1.3000|1.2000|1326',
+  'missing coefficients on old settings use the documented defaults'
 );
 
 -- ---------------------------------------------------------------------------
@@ -392,67 +315,6 @@ select is(
    from public.estimate_versions where id = 'a32a0000-0000-4000-8000-000000000301'),
   '3|1.1000|1.0500|1122',
   'F210-06 an explicit row 3 keeps its own coefficients (1,10 / 1,05)'
-);
-
--- ---------------------------------------------------------------------------
--- F210-07: a v2 duplicated under an absent policy stays a v2 (I4, P-15), source untouched.
--- ---------------------------------------------------------------------------
-select is(
-  pg_temp.def_try(array[
-    'set local role service_role',
-    pg_temp.def_policy_sql(4, 2, null, null),
-    pg_temp.def_create_sql(4,
-      pg_temp.def_v2_version('a32a0000-0000-4000-8000-000000000401', 'Source v2'),
-      pg_temp.def_v2_items('a32a0000-0000-4000-8000-000000000401'))
-  ]),
-  'ok',
-  'F210-07 fixture: a v2 is created in tenant 4 under an explicit row 2'
-);
-
--- The row is removed by postgres (fixture only, never an application path): tenant 4 is back to absent.
-delete from public.tenant_calc_policies where tenant_id = pg_temp.fx('tenant_4');
-
-create temporary table def_source on commit drop as
-select to_jsonb(version) as version_image,
-  (select jsonb_agg(to_jsonb(item) order by item.id) from public.estimate_items item where item.version_id = version.id)
-    as items_image
-from public.estimate_versions version
-where version.id = 'a32a0000-0000-4000-8000-000000000401';
-
-select is(
-  pg_temp.def_try(array[
-    'set local role authenticated',
-    $s$select set_config('request.jwt.claim.sub', 'a32a0000-0000-4000-8000-000000000004', true)$s$,
-    $s$select set_config('def_test.duplicate_id', public.duplicate_estimate_version('a32a0000-0000-4000-8000-000000000401', false)::text, true)$s$
-  ]),
-  'ok',
-  'F210-07 the owner duplicates its v2 while its tenant has no policy row'
-);
-
-select is(
-  (select concat_ws('|', version.calc_engine_version, coalesce(version.sale_coefficient_fo::text, 'null'),
-     version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents,
-     (select count(*) from public.estimate_items item where item.version_id = version.id))
-   from public.estimate_versions version
-   where version.id = nullif(current_setting('def_test.duplicate_id', true), '')::uuid),
-  '2|null|100|20|120|2',
-  'F210-07 the duplicate of a v2 is a v2 with the same amounts, whatever the policy'
-);
-
-select is(
-  (select version_image = (select to_jsonb(version) from public.estimate_versions version
-       where version.id = 'a32a0000-0000-4000-8000-000000000401')
-     and items_image = (select jsonb_agg(to_jsonb(item) order by item.id) from public.estimate_items item
-       where item.version_id = 'a32a0000-0000-4000-8000-000000000401')
-   from def_source),
-  true,
-  'F210-07 the duplicated v2 source is untouched (amounts, content_revision, lines)'
-);
-
-select is(
-  (select count(*)::integer from public.tenant_calc_policies where tenant_id = pg_temp.fx('tenant_4')),
-  0,
-  'F210-07 duplication reads no policy and writes none'
 );
 
 -- ---------------------------------------------------------------------------

@@ -71,11 +71,25 @@ from (
     ('a35c0000-0000-4000-8000-000000000031'::uuid, 'a35c0000-0000-4000-8000-000000000003'::uuid, 'viewer'::public.tenant_role)
 ) as fixture(id, user_id, role);
 
--- Tenant B starts at the explicit policy 2 (the per-tenant opt-out of 2.10b), from the team's writer.
-select public.set_tenant_calc_policy(
-  p_tenant_id => pg_temp.fx('tenant_b'), p_new_estimate_calc_engine => 2::smallint,
-  p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null, p_allowed_tax_rates_bp => null,
-  p_change_reason => 'Fixture lot 3.2, politique 2', p_actor_user_id => 'a35c0000-0000-4000-8000-000000000004'::uuid);
+-- Tenant B has an old settings row. Provision it as pre-existing data in this
+-- rolled-back fixture, then let the admin use the real settings writer below.
+do $fixture$
+declare
+  guard text;
+begin
+  select pg_get_constraintdef(oid) into guard
+  from pg_constraint where conrelid = 'public.tenant_calc_policies'::regclass
+    and conname = 'tenant_calc_policy_current_engine';
+  if guard is not null then
+    alter table public.tenant_calc_policies drop constraint tenant_calc_policy_current_engine;
+  end if;
+  insert into public.tenant_calc_policies (tenant_id, new_estimate_calc_engine, change_reason, updated_by)
+  values (pg_temp.fx('tenant_b'), 2, 'Réglages antérieurs au retrait', 'a35c0000-0000-4000-8000-000000000004');
+  if guard is not null then
+    execute format('alter table public.tenant_calc_policies add constraint tenant_calc_policy_current_engine %s', guard);
+  end if;
+end
+$fixture$;
 
 create temporary table cd_policy_before on commit drop as
 select policy.tenant_id, to_jsonb(policy) as image
@@ -225,8 +239,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- F32-05b: the admin writes the defaults; an absent policy becomes an explicit row at engine 3 (its effective
--- engine since M8), a row 2 stays at engine 2, and each write leaves one journal event.
+-- The admin writes the defaults at the current engine. Each actual write leaves one journal event.
 -- ---------------------------------------------------------------------------
 select is(
   pg_temp.cd_call('authenticated', 'a35c0000-0000-4000-8000-000000000001', pg_temp.fx('tenant_a'),
@@ -252,11 +265,11 @@ select is(
   'one journal event names the admin, the reason and the engine 3 kept'
 );
 
--- The team moves tenant A to engine 2; the admin's next write keeps the team's engine.
+-- The team edits tenant A's defaults. The admin can then update the same row.
 select public.set_tenant_calc_policy(
-  p_tenant_id => pg_temp.fx('tenant_a'), p_new_estimate_calc_engine => 2::smallint,
+  p_tenant_id => pg_temp.fx('tenant_a'), p_new_estimate_calc_engine => 3::smallint,
   p_default_sale_coefficient_fo => 1.35, p_default_sale_coefficient_mo => 1.25, p_allowed_tax_rates_bp => '{2000,1000,550}',
-  p_change_reason => 'Fixture lot 3.2, retour au moteur 2', p_actor_user_id => 'a35c0000-0000-4000-8000-000000000001'::uuid);
+  p_change_reason => 'Fixture de réglages par le service', p_actor_user_id => 'a35c0000-0000-4000-8000-000000000001'::uuid);
 
 select is(
   pg_temp.cd_call('authenticated', 'a35c0000-0000-4000-8000-000000000001', pg_temp.fx('tenant_a'),
@@ -267,8 +280,8 @@ select is(
 
 select is(
   pg_temp.cd_policy(pg_temp.fx('tenant_a')) - 'updated_by' - 'reason',
-  jsonb_build_object('engine', 2, 'fo', '1.4000', 'mo', '1.3000', 'rates', jsonb_build_array(2000, 550)),
-  'the engine chosen by the team (2) is kept; only the defaults change'
+  jsonb_build_object('engine', 3, 'fo', '1.4000', 'mo', '1.3000', 'rates', jsonb_build_array(2000, 550)),
+  'the admin updates the defaults under the current engine'
 );
 
 select is(
@@ -286,13 +299,13 @@ select is(
 
 select is(
   pg_temp.cd_policy(pg_temp.fx('tenant_b')) - 'updated_by' - 'reason',
-  jsonb_build_object('engine', 2, 'fo', '1.1500', 'mo', '1.1000', 'rates', jsonb_build_array(2000)),
-  'a tenant at the explicit policy 2 stays at engine 2'
+  jsonb_build_object('engine', 3, 'fo', '1.1500', 'mo', '1.1000', 'rates', jsonb_build_array(2000)),
+  'the settings update records the current engine for a company with old settings'
 );
 
 select is(
   pg_temp.cd_policy(pg_temp.fx('tenant_a')) - 'updated_by' - 'reason',
-  jsonb_build_object('engine', 2, 'fo', '1.4000', 'mo', '1.3000', 'rates', jsonb_build_array(2000, 550)),
+  jsonb_build_object('engine', 3, 'fo', '1.4000', 'mo', '1.3000', 'rates', jsonb_build_array(2000, 550)),
   'tenant B''s write leaves tenant A untouched'
 );
 
