@@ -59,6 +59,7 @@ window.history.replaceState = (data: unknown, unused: string, url?: string | URL
   if (!marked) for (const listener of address.listeners) listener();
 };
 
+import { APP_SWR_CONFIG } from "@/app/providers";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import * as itemClient from "@/lib/takeoff/item-table-client";
 import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
@@ -799,7 +800,31 @@ describe("the retention panel checks the current measure", () => {
     expect(evidence().queryByText(/^Retenu : [0-9]/)).toBeNull();
     expect(evidence().queryByText(/^Accepté par /)).toBeNull();
   }
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("reads the review again when the window regains focus, under the application's SWR settings", async () => {
+    // Date and the timers are SWR's: the focus throttle and the dedupe window are passed as a member coming back would.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    const read = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(retained);
+    const url = new URL(takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC,
+      from: `postePlan=${PLAN_RDC}` }), "https://app.test");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: ({ children }) =>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>{children}</SWRConfig> });
+    await screen.findByText("Retenu sur ce plan · 3 u");
+    const readsBefore = read.mock.calls.length;
+    // Another session changed the measured row while the detail stayed mounted.
+    read.mockResolvedValue({ ...retained, revision: "b".repeat(64), quantity: 4, gap: 3, effective_decision: null, retained: null,
+      reason: null });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(read).toHaveBeenCalledTimes(readsBefore);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(readsBefore + 1));
+    expect(read).toHaveBeenLastCalledWith(DETAIL_PROJECT, basin.answer!.answerId);
+    expect(await evidence().findByText("Quantité observée · 4 u")).toBeInTheDocument();
+    expect(evidence().getByText(expiry)).toBeInTheDocument();
+    expectNoAcceptance();
+  });
 
   it("withdraws cached acceptance on a failed re-read and checks again on retry", async () => {
     const read = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(retained);
