@@ -7,7 +7,7 @@ import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { z } from "zod";
 
-import { assistantWorkflowSchema } from "./workflow-contract";
+import { assistantWorkflowSchema, assistantWorkflowScope } from "./workflow-contract";
 
 export const VOICE_MAX_SECONDS = 600;
 export const VOICE_SILENCE_MS = 60_000;
@@ -39,11 +39,10 @@ export type VoiceStart = {
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };
 
+/** The open estimate of a voice session, by the rule of the page tools (`assistantWorkflowScope`). */
 export function voiceEstimateVersion(scope: VoiceScope) {
-  if (scope.kind === "page" && scope.context.kind === "estimate") return scope.context.versionId;
-  const screen = scope.kind === "affaire" ? scope.screen
-    : scope.context.kind === "project" ? scope.context.screen : null;
-  return screen?.screen === "estimate_editor" ? screen.versionId : undefined;
+  return assistantWorkflowScope(scope.kind === "page" ? scope.context
+    : { kind: "project", projectId: scope.projectId, screen: scope.screen }, undefined).versionId;
 }
 
 export const voiceSelectionUpdateSchema = z.strictObject({

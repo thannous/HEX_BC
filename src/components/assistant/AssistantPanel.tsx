@@ -28,6 +28,7 @@ import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSetti
 import { readAssistantStream, splitAssistantText } from "@/lib/assistant/client-stream";
 import { assistantContextChip } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
+import { voiceWorkflowEventSchema } from "@/lib/assistant/voice-contract";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantActivity, AssistantMessage } from "@/lib/assistant/threads-server";
 import { cn } from "@/lib/utils";
@@ -185,6 +186,14 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
     root, returnFocus: () => inputRef.current, onAnswer: addVoiceAnswer,
   });
   useEffect(() => { onVoiceActiveChange?.(voice.active); }, [voice.active, onVoiceActiveChange]);
+  // What a written question carries from its page, as the voice does: the line selected in the open estimate (the one
+  // the composer's chip names) and whether this page can open a material draft. The server checks both.
+  const editing = screen.screen === "estimate_editor";
+  const selection = editing && interaction?.selection && interaction.selection.versionId === screen.versionId ? interaction.selection : null;
+  const selectedLineId = selection?.lineId ?? null;
+  const page = voiceContext ? assistantPageForPath(voiceContext) : undefined;
+  const materialDraftOnPage = Boolean(interaction?.materialDraftOnPage);
+  const showWorkflow = interaction?.showWorkflow;
 
   useEffect(() => {
     setConfirmingDelete(false);
@@ -257,7 +266,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       const response = await fetch(`/api/assistant/threads/${threadId}/messages`, {
         method: "POST", credentials: "same-origin", signal: controller.signal,
         headers: { "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ content: question, screen, aiSettings, ...(retryOf ? { retryOf } : {}) }),
+        body: JSON.stringify({ content: question, screen, aiSettings, ...(retryOf ? { retryOf } : {}), page,
+          ...(editing ? { selectedLineId } : {}), ...(materialDraftOnPage ? { materialDraftOnPage } : {}) }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
@@ -269,6 +279,10 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         } else if (event.type === "text") {
           written += event.delta;
           setDraft({ text: written, activity, running: null });
+        } else if (event.type === "workflow") {
+          // A preview the screen refuses (another one waits for the member) leaves the answer running.
+          const preview = voiceWorkflowEventSchema.safeParse(event);
+          if (preview.success) showWorkflow?.(preview.data.workflow);
         } else if (event.type === "tool_started") {
           running.set(event.callId, { name: event.name, activity: event.activity });
           setDraft({ text: written, activity, running: event.activity });
@@ -314,7 +328,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       setDraft(null);
       void threads.mutate();
     }
-  }, [activeThreadId, ai, canSend, loading, onActiveThreadChange, options, projectId, screen, settings, threads, voice.active]);
+  }, [activeThreadId, ai, canSend, editing, loading, materialDraftOnPage, onActiveThreadChange, options, page, projectId, screen,
+    selectedLineId, settings, showWorkflow, threads, voice.active]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;
   // A voice answer is shown for the page only: retrying follows the conversation's own last message.
@@ -374,8 +389,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         ? " · " + formatUsdCeiling(ASSISTANT_KEY_CEILING) + " au plus par message" : "")
       : "Choisissez une source et un modèle disponibles dans Réglages IA."
     : ai.error || ai.data?.ok === false ? (ai.data?.ok === false ? ai.data.message : CONNECTION_FAILED) : "Chargement des réglages IA…";
-  const selectedLine = interaction?.selection?.lineId && screen.screen === "estimate_editor" && interaction.selection.versionId === screen.versionId
-    ? interaction.selection.label : null;
+  const selectedLine = selection?.lineId ? selection.label : null;
   const sendControl = sending ? (
     <IconButton
       label="Arrêter la réponse" icon={<Square aria-hidden="true" className="size-3.5 fill-current" />} variant={embedded ? "ghost" : "secondary"} size="icon"

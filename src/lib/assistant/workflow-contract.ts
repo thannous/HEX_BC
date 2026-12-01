@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts";
 
+import { assistantPageSchema, type AssistantPage } from "./page-context";
+import type { AssistantSessionContext } from "./session-context";
+
 export const selectedEstimateLineTool = {
   name: "lire_ligne_selectionnee",
   description: "Lit le calcul enregistré de la seule ligne actuellement sélectionnée dans le devis ouvert.",
@@ -69,11 +72,27 @@ export type AssistantCctpCitation = z.infer<typeof citationSchema>;
 export type AssistantMaterialDraft = z.infer<typeof materialWorkflowSchema>;
 export type AssistantWorkflow = z.infer<typeof assistantWorkflowSchema>;
 
-export function materialDraftProjectForPath(pathname: string) {
-  const [, root, section, projectId, detail, ...rest] = pathname.replace(/\/$/, "").split("/");
-  if (root !== "dashboard" || section !== "affaires" || rest.length || (detail && detail !== "demandes-materiel")) return;
-  return z.uuid().safeParse(projectId).data;
+/**
+ * What the page tools may work on from a page: its open estimate, and the affaire whose new material request the page
+ * can draft (the affaire's page or its material requests, not one request). One rule for WebMCP, the voice and the
+ * written assistant; the server applies it to the context it checked, never to the page's word.
+ */
+export function assistantWorkflowScope(context: AssistantSessionContext, page: AssistantPage | undefined) {
+  const screen = context.kind === "project" ? context.screen : null;
+  return {
+    versionId: context.kind === "estimate" ? context.versionId
+      : screen?.screen === "estimate_editor" ? screen.versionId : undefined,
+    materialProjectId: context.kind === "materials" ? page === "materials" && !context.requestId ? context.projectId : undefined
+      : context.kind === "project" && page === "project" && screen?.screen === "affaire" ? context.projectId : undefined,
+  };
 }
+
+/** What a question carries from its page, by voice or in writing. The server checks each against the conversation. */
+export const assistantPageRequestSchema = z.object({
+  page: assistantPageSchema.optional(),
+  selectedLineId: z.uuid().nullable().optional(),
+  materialDraftOnPage: z.boolean().optional(),
+});
 
 export function prepareAssistantMaterialFields(input: z.infer<typeof assistantMaterialDraftTool.input>, transcript?: string) {
   if (input.intention !== "nouvelle_demande") return {

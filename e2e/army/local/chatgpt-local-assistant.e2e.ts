@@ -690,7 +690,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
   }
 });
 
-if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection, opens a CCTP citation and stages material before a real save", {
+if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions follow estimate selection, open the CCTP review and stage material before a real save", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
 }, async ({ app, screen, browser }) => {
   await browser.addInitScript(() => {
@@ -848,6 +848,77 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   expect(await browser.evaluate(() => window.document.querySelectorAll("[data-slot='dialog-content'][hidden]").length > 0)).toBe(true);
   await ui.browser.keyboard.press("Control+j");
   await expect(screen.getByRole("region", "Assistant MergeOne", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+
+  // The same three usages answer a written question in the chatbox, under the same conditions: the line its chip
+  // names, the CCTP review of the open estimate, and a material draft whose source is the member's question.
+  if (!await preparePlanFixture()) throw new Error("ASSIST07 requires its own temporary ChatGPT fixture for its written questions.");
+  try {
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+    const chip = assistant.getByTestId("assistant-context-chip");
+    const write = async (question: string) => {
+      const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+      await field.fill(question);
+      await field.press("Enter");
+    };
+    await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    await assistant.getByRole("tab", "Ce devis", { exact: true }).click(DEV_SERVER_WORK);
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(chip).toHaveText("Devis");
+    const lineQuestion = "ASSIST07-LIGNE Pourquoi ce prix pour cette ligne ?";
+    await write(lineQuestion);
+    await expect(conversation).toContainText("Refus : Sélectionnez une seule ligne dans le devis.", DEV_SERVER_WORK);
+    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${second.title}"])`).click(DEV_SERVER_WORK);
+    await expect(chip).toHaveText(`Ligne · ${second.title}`, DEV_SERVER_WORK);
+    await write(lineQuestion);
+    await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);
+
+    await write("ASSIST07-CCTP Que reste-t-il à couvrir du CCTP ?");
+    await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
+    await expect(conversation).toContainText("1 exigence sans lien : Calfeutrement ARMY.", DEV_SERVER_WORK);
+    const writtenReview = await app.screenshot("assistant-written-cctp-review");
+    await sheet.getByRole("button", "Fermer", { exact: true }).click();
+
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const materialQuestion = "ASSIST07-MATERIEL Prépare une nouvelle demande de 12 coudes DN 50 pour le 3 décembre.";
+    await write(materialQuestion);
+    await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12", DEV_SERVER_WORK);
+    await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+    expect(await requests()).toHaveLength(1);
+    await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
+    await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(2);
+    const writtenId = (await requests()).find(({ id }) => id !== requestId)!.id;
+    const written = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${writtenId}`);
+    expect(written.status).toBe(200);
+    expect(written.body.data).toMatchObject({
+      request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: "2026-12-03" },
+      lines: [{ quantity: 12, dimension: "DN 50", product_type: "Coude", status: "draft" }],
+    });
+
+    // What reached the provider: each page's own page tools, nothing that writes.
+    const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-page" && entry.step === 0);
+    const pageTools = ["lire_ligne_selectionnee", "revoir_exigences_cctp", "preparer_demande_materiel"];
+    expect(sent.map(({ question, tools }) => [String(question).split(" ")[0], pageTools.filter((name) => (tools as string[]).includes(name))]))
+      .toEqual([
+        ["ASSIST07-LIGNE", ["lire_ligne_selectionnee", "revoir_exigences_cctp"]],
+        ["ASSIST07-LIGNE", ["lire_ligne_selectionnee", "revoir_exigences_cctp"]],
+        ["ASSIST07-CCTP", ["lire_ligne_selectionnee", "revoir_exigences_cctp"]],
+        ["ASSIST07-MATERIEL", ["preparer_demande_materiel"]],
+      ]);
+    await recordEvidence(army, "assistant-written-workflows", {
+      projectId, versionId, lineId: second.id, writtenRequest: written.body.data.request, writtenLines: written.body.data.lines,
+      providerRequests: sent.length, provider: "fixture", liveModel: false, screenshot: writtenReview,
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
 
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,

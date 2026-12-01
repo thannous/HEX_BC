@@ -8,6 +8,8 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
   readChatGptStore: vi.fn(async () => ({ selectedId: "fixture", profiles: [{ id: "fixture", authorizationId: "fixture-authorization" }] })),
 }));
 vi.mock("@/lib/ai/request-settings-server", () => ({ resolveAiRequest: vi.fn() }));
+vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
+vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), requireAssistantMaterialAccess: vi.fn() }));
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -19,6 +21,8 @@ import { buildAssistantTools } from "@/lib/assistant/tools";
 import { createAssistantModel } from "@/lib/assistant/model";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import { appendAssistantMessage, readAssistantThread, type AssistantMessage } from "@/lib/assistant/threads-server";
+import { readAssistantCctpReview, requireAssistantMaterialAccess } from "@/lib/assistant/workflow-server";
+import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 
 const context = { userId: "user-1", tenantId: "tenant-1" };
 const project = { id: "project-1", name: "Chaufferie", reference: null, client_name: null };
@@ -324,5 +328,99 @@ describe("assistant conversation", () => {
       role: "assistant", status: "failed", errorCode: "AI_PROVIDER_FAILED",
     }));
     expect(events.at(-1)).toMatchObject({ type: "done", error: { code: "AI_PROVIDER_FAILED" } });
+  });
+});
+
+describe("page tools in an affaire conversation", () => {
+  const VERSION = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0001";
+  const LINE = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0002";
+  const member = { ...context, tenantRole: "engineer", supabase: {} };
+  const report = { items: [{ id: "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0003", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(resolveAiRequest).mockResolvedValue({
+      ok: true, source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: "high" }, connection: null,
+    });
+    vi.mocked(appendAssistantMessage).mockImplementation(async (_context, input) =>
+      ({ ...message("saved", input.role, input.content, input.status ?? "complete"), activity: input.activity ?? [], errorCode: null }));
+    vi.mocked(readAssistantThread).mockResolvedValue({ context: member, project, thread, messages: [] } as never);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(member as never);
+    vi.mocked(readAssistantCctpReview).mockResolvedValue(report);
+    vi.mocked(requireAssistantMaterialAccess).mockResolvedValue({} as never);
+  });
+  /** The model calls `name` once, then answers with what the tool returned. */
+  function modelCalling(name: string, args: unknown, answer: (output: Record<string, unknown>) => string) {
+    return modelAnswering(async (request, onDelta) => {
+      const output = request.input.find((item): item is { type: string; output: string } =>
+        (item as { type?: string }).type === "function_call_output");
+      if (!output) return { text: "", toolCalls: [{ callId: "c1", name, arguments: JSON.stringify(args) }], replayItems: [], usage };
+      const text = answer(JSON.parse(output.output));
+      onDelta({ type: "text", delta: text });
+      return { text, toolCalls: [], replayItems: [], usage };
+    });
+  }
+  const savedAnswer = () => vi.mocked(appendAssistantMessage).mock.calls.at(-1)?.[1];
+
+  it("opens the CCTP review of the estimate on screen and saves only the written answer", async () => {
+    modelCalling("revoir_exigences_cctp", { ouvrirPremiere: true }, ({ items }) => `${(items as unknown[]).length} exigence sans lien.`);
+    const events = await reply(await prepareAssistantReply("thread-1", {
+      content: "Que reste-t-il du CCTP ?", screen: { screen: "estimate_editor", versionId: VERSION }, selectedLineId: null,
+    }));
+    expect(readAssistantCctpReview).toHaveBeenCalledExactlyOnceWith(member, VERSION, { ouvrirPremiere: true }, project.id, expect.any(AbortSignal));
+    expect(events.filter(({ type }) => type === "workflow")).toEqual([{
+      type: "workflow", id: expect.any(String), workflow: { kind: "cctp", versionId: VERSION, report, openFirst: true },
+    }]);
+    expect(savedAnswer()).toMatchObject({ role: "assistant", status: "complete", content: "1 exigence sans lien." });
+    expect(JSON.stringify(savedAnswer())).not.toContain("Calfeutrement fictif");
+  });
+
+  it("stages a material draft from the affaire's page with the member's question as its source, kept out of the saved answer", async () => {
+    const question = "Prépare une demande de 12 coudes DN 50.";
+    modelCalling("preparer_demande_materiel", {
+      intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte choisi par le modèle",
+    }, () => "Le brouillon est à vérifier à l’écran.");
+    const events = await reply(await prepareAssistantReply("thread-1", {
+      content: question, screen: { screen: "affaire" }, page: "project", materialDraftOnPage: true,
+    }));
+    expect(requireAssistantMaterialAccess).toHaveBeenCalledExactlyOnceWith(project.id, member);
+    expect(events.filter(({ type }) => type === "workflow").map((event) => (event as { workflow: unknown }).workflow)).toEqual([{
+      kind: "material", projectId: project.id,
+      fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: question },
+    }]);
+    expect(savedAnswer()).toMatchObject({ content: "Le brouillon est à vérifier à l’écran." });
+    expect(JSON.stringify(savedAnswer())).not.toContain("DN 50");
+  });
+
+  it("dates the whole instruction in Paris when Paris is already on the next day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T23:30:00Z") });
+    try {
+      modelAnswering(async () => ({ text: "Pour quelle date ?", toolCalls: [], replayItems: [], usage }));
+      await reply(await prepareAssistantReply("thread-1", {
+        content: "Prépare 12 coudes DN 50 pour demain.", screen: { screen: "affaire" }, page: "project", materialDraftOnPage: true,
+      }));
+    } finally {
+      vi.useRealTimers();
+    }
+    const { instructions } = vi.mocked(createAssistantModel).mock.calls[0][0];
+    expect(instructions).toContain("Date du jour : 2026-12-02.");
+    expect(instructions).toContain("La date à Paris est 2026-12-02");
+    expect(instructions).not.toContain("2026-12-01");
+  });
+
+  it("reads the line selected in the estimate on screen when the question says « cette ligne »", async () => {
+    const readLine = vi.fn(async () => ({ total_ht: "950,00 € HT" }));
+    vi.mocked(buildAssistantTools).mockImplementationOnce(() => [{
+      name: "lire_ligne_devis", description: "Lit une ligne.", activity: "Lecture du calcul d’une ligne",
+      input: z.object({ versionId: z.string(), lineId: z.string() }).strict(), run: readLine,
+    }]);
+    modelCalling("lire_ligne_selectionnee", {}, (output) => String(output.total_ht ?? output.erreur));
+    await reply(await prepareAssistantReply("thread-1", {
+      content: "Pourquoi ce prix pour cette ligne ?", screen: { screen: "estimate_editor", versionId: VERSION }, selectedLineId: LINE,
+    }));
+    expect(readLine).toHaveBeenCalledExactlyOnceWith({ versionId: VERSION, lineId: LINE }, expect.any(AbortSignal));
+    // The active member is re-checked once, before the line is read.
+    expect(getAuthenticatedContext).toHaveBeenCalledTimes(1);
+    expect(savedAnswer()).toMatchObject({ content: "950,00 € HT" });
   });
 });

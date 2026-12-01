@@ -43,7 +43,9 @@ tableur ou DWG, fonctionner sur le site hébergé.
   l'effort.
 - **Zone de saisie** : une puce dit à quoi s'adresse le message (« Ligne ·
   désignation » quand une ligne est sélectionnée dans l'éditeur, sinon le nom
-  de la page, « Aide générale » en mode aide). En bas : joindre des fichiers,
+  de la page, « Aide générale » en mode aide). Une question écrite transporte
+  la ligne que nomme la puce : « cette ligne » désigne celle-là, relue dans le
+  devis de la conversation. En bas : joindre des fichiers,
   la source IA et son plafond, « Réglages IA », le micro et l'envoi (« Arrêter
   la réponse » pendant une réponse).
 - **Pastilles d'action** de la conversation de la page, au-dessus de la zone
@@ -91,8 +93,12 @@ tableur ou DWG, fonctionner sur le site hébergé.
 
 ## Règles
 
-1. **Lecture seule.** Les outils donnés au modèle ne font que lire. Aucun ne
-   crée, ne modifie ni ne supprime.
+1. **Rien n'est enregistré sans le membre.** Les outils donnés au modèle
+   lisent. `revoir_exigences_cctp` ouvre en plus la revue du CCTP à l'écran, et
+   `preparer_demande_materiel` ouvre l'aperçu d'un brouillon de demande de
+   matériel que le membre vérifie : rien n'est enregistré sans son clic sur
+   « Enregistrer le brouillon ». Aucun outil ne crée, ne modifie ni ne
+   supprime.
 2. **Les chiffres viennent des moteurs de calcul.** Un brouillon est calculé par
    son moteur épinglé, comme l'éditeur. Un devis émis est lu sur ses montants
    figés et n'est jamais recalculé aux prix du jour. Les totaux de section et
@@ -142,8 +148,10 @@ tableur ou DWG, fonctionner sur le site hébergé.
    message qui dit ce qu'elles sont (une donnée lue par un outil, pas
    l'utilisateur) ; le contenu d'un fichier texte arrive comme une chaîne entre
    guillemets dans le résultat de l'outil, comme les désignations. Jamais parmi
-   les règles. Lire une pièce ne change ni les règles ni la liste des outils :
-   une pièce qui demande une écriture ne trouve aucun outil pour la faire.
+   les règles. Lire une pièce ne change ni les règles ni la liste des outils.
+   Aucun outil n'écrit : une pièce ou une désignation qui demande une écriture
+   peut au plus faire ouvrir l'aperçu de matériel, qui attend la confirmation
+   du membre à l'écran.
 5. **Une conversation est privée.** Seul son auteur la lit, la poursuit et la
    supprime ; ni un administrateur ni les autres lecteurs de l'affaire ne la
    voient. Elle cesse d'être lisible si son auteur perd l'accès à l'affaire :
@@ -183,10 +191,21 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lister_pieces` | Les pièces du dossier que l'on peut ouvrir : nom, type donné par le classement (CCTP, DPGF, BPU / DQE, Plans, Annexes…), pièce principale ou non, taille, et si l'assistant sait la lire. Le nombre de pages est connu à la lecture |
 | `lire_piece` | Une pièce, ou une plage de pages d'un PDF (`pageDebut`, `pageFin`) : au plus 10 pages et 8 Mo par lecture ; une lecture coupée dit à quelle page reprendre |
 | `lire_brief_registre` | Le brief de l'affaire et les 25 dernières entrées de son registre (questions, hypothèses, pièces manquantes, avec gravité, statut et pièce source) |
+| `lire_ligne_selectionnee` | Outil de page, quand un devis est ouvert : le calcul enregistré de la ligne sélectionnée, celle que nomme la puce, par `lire_ligne_devis` dans l'affaire de la conversation. Sans une seule ligne sélectionnée, il répond « Sélectionnez une seule ligne dans le devis. » |
+| `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP sans lien avec ce devis, 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande |
+| `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : ne lit rien et n'enregistre rien. Il ouvre l'aperçu modifiable d'une nouvelle demande, un par réponse, avec la question du membre comme texte source, après avoir vérifié son droit d'écrire sur l'affaire |
 
-Les outils sont une liste fermée de lectures. La recherche dans le catalogue ou
-dans les prix des fournisseurs, et toute proposition ou écriture, viendront au
-lot 3.
+Les trois outils de page valent pour une question écrite, dans la conversation
+de la page comme dans un fil d'affaire, et pour la voix, avec les mêmes
+conditions. Le serveur ne croit pas la page sur parole : il vérifie la ligne
+dans le devis de la conversation, le devis dans son affaire et le droit
+d'écrire, puis revérifie le membre actif avant chaque outil. Chacun compte
+comme une lecture dans les bornes de la réponse. Un aperçu n'est ni enregistré
+avec la réponse d'un fil, ni renvoyé au modèle avec l'historique. L'outil
+Web MCP de l'accueil n'en reçoit aucun.
+
+Les outils sont une liste fermée. La recherche dans le catalogue ou dans les
+prix des fournisseurs, et toute écriture, viendront au lot 3.
 
 ## Pièces du dossier
 
@@ -347,9 +366,10 @@ restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
 transcription, et la session OpenAI utilise `store: false`. Les pièces trop
 volumineuses restent consultables avec l’assistant écrit.
 
-La dictée de matériel prépare un brouillon modifiable dans l’affaire ouverte.
-**Enregistrer le brouillon** confirme la création de la demande.
-En cas de réponse interrompue, seuls les champs confirmés du formulaire
+La voix reçoit les mêmes outils de page que l’écrit (voir [Outils donnés au
+modèle](#outils-donnés-au-modèle)) ; le texte source d’un brouillon de
+matériel y est la transcription de la question.
+En cas de réponse interrompue à l’enregistrement d’un brouillon, seuls les champs confirmés du formulaire
 restent dans l’onglet pour reprendre le même enregistrement. Ils sont effacés
 quand la demande est retrouvée ou l’enregistrement est confirmé.
 
@@ -420,7 +440,10 @@ persistance et la suppression, puis la chatbox de l'éditeur : `Ctrl J`, la
 carte de calcul d'une ligne sélectionnée, dont le prix unitaire et le total
 sont ceux de la grille, et la pastille des lignes sans prix qui filtre la
 grille ; `ASSIST06` prouve la barre vocale et le fil unique avec un pair WebRTC
-simulé ; `ASSIST04` prouve la liste des pièces, la
+simulé ; `ASSIST07` prouve les outils de page par Web MCP puis par des
+questions écrites : la ligne que nomme la puce (et le refus sans ligne), la
+revue du CCTP ouverte à l'écran, et un brouillon de matériel enregistré par le
+membre puis retrouvé ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des
