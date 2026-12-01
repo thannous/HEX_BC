@@ -76,7 +76,7 @@ function sameOwner(a: Pick<Member, "userId" | "tenantId">, b: Pick<Member, "user
 async function prepareVoiceScope(scope: Scope, member: Member, readThread: boolean, documents = new AssistantDocumentLedger()): Promise<{
   projectId?: string; tools: AssistantTool[]; instructions: string; messages?: AssistantMessage[];
 }> {
-  if (scope.kind === "page") return prepareSessionTools(scope.context, member, documents, () => {}, undefined, "voice");
+  if (scope.kind === "page") return prepareSessionTools(scope.context, member, documents, () => {}, parisToday(), undefined, "voice");
   const thread = readThread && scope.threadId ? await readAssistantThread(scope.threadId) : null;
   const { context, project } = thread ?? await requireAssistantProject(scope.projectId);
   if (!sameOwner(member, context) || project.id !== scope.projectId) throw notFound("Affaire introuvable.");
@@ -140,7 +140,7 @@ function prepareVoiceAnswer(options: {
     // The selection is read when the question is asked: the line the member had selected while speaking.
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: selection && { versionId: selection.versionId, lineId: lineId ?? null },
-      readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, output: "voice",
+      readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, today: parisToday(), output: "voice",
       bound: boundVoiceOutput, publish,
     });
     tools.push(...pageTools.tools);

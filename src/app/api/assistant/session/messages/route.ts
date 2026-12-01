@@ -21,6 +21,7 @@ import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
 import { badRequest, conflict, forbidden, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 import { isJsonContentType } from "@/lib/http/request";
+import { parisToday } from "@/lib/purchase-orders/lifecycle";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,9 +66,10 @@ export async function POST(request: Request) {
     const files = prepareSessionFiles(input.files, documents);
     const links = new Map<string, AssistantSourceLink>();
     let workbookExclusion: string | undefined;
+    const today = parisToday();
     const prepared = await prepareSessionTools(input.context, member, documents, (link) => {
       if (links.size < 8) links.set(link.href, link);
-    }, input.workbookLoaded ? (criterion) => { workbookExclusion ??= criterion; } : undefined);
+    }, today, input.workbookLoaded ? (criterion) => { workbookExclusion ??= criterion; } : undefined);
     request.signal.throwIfAborted();
     const access = await resolveAssistantAccess(owner, input.aiSettings, input.webMcp ? "profile" : undefined);
     request.signal.throwIfAborted();
@@ -79,7 +81,7 @@ export async function POST(request: Request) {
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      readLine: prepared.tools.find(({ name }) => name === "lire_ligne_devis"), question: input.content, output: "text",
+      readLine: prepared.tools.find(({ name }) => name === "lire_ligne_devis"), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });
     const tools = [...prepared.tools, ...pageTools.tools, ...(files ? [files.tool] : [])];

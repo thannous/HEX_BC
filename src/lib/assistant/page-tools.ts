@@ -6,7 +6,6 @@ import type { z } from "zod";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { forbidden } from "@/lib/http/api-response";
 import { canWriteTechnicians } from "@/lib/material-requests/server-shared";
-import { parisToday } from "@/lib/purchase-orders/lifecycle";
 import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import type { Database } from "@/types/database";
 
@@ -78,12 +77,14 @@ export function buildAssistantPageTools(options: {
   materialProjectId?: string;
   /** The member's question, as typed or as transcribed: the draft's source text. */
   question: string;
+  /** The day in Paris, read once for the whole instruction of this answer. */
+  today: string;
   output: "voice" | "text";
   /** Bounds what a read returns, for the voice. */
   bound?(value: unknown): unknown;
   publish(event: AssistantWorkflowEvent): void;
 }): { tools: AssistantTool[]; instructions: string } {
-  const { member, projectId, selection, readLine, materialProjectId, question, publish } = options;
+  const { member, projectId, selection, readLine, materialProjectId, question, today, publish } = options;
   const bound = options.bound ?? ((value: unknown) => value);
   const voice = options.output === "voice";
   const tools: AssistantTool[] = [];
@@ -134,7 +135,7 @@ export function buildAssistantPageTools(options: {
         return { message: "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran." };
       }),
     });
-    rules.push(`Pour une demande de matériel ${voice ? "dictée" : "écrite"}, appelle preparer_demande_materiel. Si c’est une correction, si plusieurs articles sont ${voice ? "dictés" : "demandés"}, ou si le sens est ambigu, demande une précision. Mets seulement les champs explicitement demandés ou ceux déjà précisés dans cet échange. La date à Paris est ${parisToday()} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, sans annoncer d’enregistrement.`
+    rules.push(`Pour une demande de matériel ${voice ? "dictée" : "écrite"}, appelle preparer_demande_materiel. Si c’est une correction, si plusieurs articles sont ${voice ? "dictés" : "demandés"}, ou si le sens est ambigu, demande une précision. Mets seulement les champs explicitement demandés ou ceux déjà précisés dans cet échange. La date à Paris est ${today} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, sans annoncer d’enregistrement.`
       + (voice ? "" : " Cet outil n’enregistre rien : il ouvre un aperçu que l’utilisateur vérifie, puis enregistre lui-même à l’écran."));
   }
   return { tools, instructions: rules.join("\n") };

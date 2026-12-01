@@ -71,7 +71,7 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   return { requests, ...buildAssistantPageTools({
     member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId,
     readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: options.question ?? "Une question",
-    output: "text", publish: options.publish ?? vi.fn(),
+    today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
   }) };
 }
 

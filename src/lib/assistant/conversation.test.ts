@@ -392,6 +392,22 @@ describe("page tools in an affaire conversation", () => {
     expect(JSON.stringify(savedAnswer())).not.toContain("DN 50");
   });
 
+  it("dates the whole instruction in Paris when Paris is already on the next day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T23:30:00Z") });
+    try {
+      modelAnswering(async () => ({ text: "Pour quelle date ?", toolCalls: [], replayItems: [], usage }));
+      await reply(await prepareAssistantReply("thread-1", {
+        content: "Prépare 12 coudes DN 50 pour demain.", screen: { screen: "affaire" }, page: "project", materialDraftOnPage: true,
+      }));
+    } finally {
+      vi.useRealTimers();
+    }
+    const { instructions } = vi.mocked(createAssistantModel).mock.calls[0][0];
+    expect(instructions).toContain("Date du jour : 2026-12-02.");
+    expect(instructions).toContain("La date à Paris est 2026-12-02");
+    expect(instructions).not.toContain("2026-12-01");
+  });
+
   it("reads the line selected in the estimate on screen when the question says « cette ligne »", async () => {
     const readLine = vi.fn(async () => ({ total_ht: "950,00 € HT" }));
     vi.mocked(buildAssistantTools).mockImplementationOnce(() => [{

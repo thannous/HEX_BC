@@ -116,6 +116,23 @@ it("reads the line the composer's chip names, and asks for one when the page has
   expect(mocks.readLine).not.toHaveBeenCalled();
 });
 
+it("dates the page conversation's whole instruction in Paris when Paris is already on the next day", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T23:30:00Z") });
+  mocks.session.mockImplementationOnce(async (_context: unknown, _member: unknown, _documents: unknown, _source: unknown, today: unknown) => ({
+    projectId, tools: [], instructions: `Règles de l’affaire. Date du jour : ${today}.`,
+  }));
+  script = { call: ["aide_mergeone", {}], answer: () => "Pour quelle date ?" };
+  try {
+    await events(await ask({ content: "Prépare 12 coudes DN 50 pour demain.", page: "project", materialDraftOnPage: true,
+      context: { kind: "project", projectId, screen: { screen: "affaire" } } }));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(instructions).toContain("Date du jour : 2026-12-02.");
+  expect(instructions).toContain("La date à Paris est 2026-12-02");
+  expect(instructions).not.toContain("2026-12-01");
+});
+
 it("keeps the home Web MCP question a question alone, without the page's selection or draft", async () => {
   const response = await ask({ content: "Où suis-je ?", context: { kind: "home" }, webMcp: true, materialDraftOnPage: true });
   expect(response.status).toBe(400);

@@ -15,7 +15,7 @@ import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-pric
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { listMaterialRequests } from "@/lib/material-requests/server";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
-import { parisToday, PURCHASE_ORDER_STATUSES, PURCHASE_ORDER_STATUS_LABELS } from "@/lib/purchase-orders/lifecycle";
+import { PURCHASE_ORDER_STATUSES, PURCHASE_ORDER_STATUS_LABELS } from "@/lib/purchase-orders/lifecycle";
 import { listOrderItems, listOrdersPage } from "@/lib/purchase-orders/list";
 import { ordersListQuerySchema } from "@/lib/purchase-orders/schemas";
 
@@ -68,6 +68,8 @@ function helpTopics(member: AuthenticatedTenantContext): Array<AssistantSourceLi
 export async function prepareSessionTools(
   screenContext: AssistantSessionContext, member: AuthenticatedTenantContext, documents: AssistantDocumentLedger,
   addSource: (link: AssistantSourceLink) => void,
+  /** The day in Paris, read once for the whole instruction of this answer. */
+  today: string,
   proposeWorkbookExclusion?: (criterion: string) => void,
   output?: "voice",
 ): Promise<{ tools: AssistantTool[]; instructions: string; projectId?: string }> {
@@ -114,7 +116,7 @@ export async function prepareSessionTools(
       tools: [...tools, ...buildAssistantTools({ context, projectId: project.id, documents })],
       instructions: buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
-        screen: projectScope.screen, today: output === "voice" ? parisToday() : new Date().toISOString().slice(0, 10), output,
+        screen: projectScope.screen, today, output,
       }) + "\nPour les questions de navigation, appelle aide_mergeone et réponds à partir de son résultat.",
     };
   }

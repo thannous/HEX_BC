@@ -21,6 +21,7 @@ import {
 import { buildAssistantTools } from "@/lib/assistant/tools";
 import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
 import { conflict } from "@/lib/http/api-response";
+import { parisToday } from "@/lib/purchase-orders/lifecycle";
 
 export const assistantTurnSettingsSchema = z.object({
   source: z.enum(ASSISTANT_AI_SOURCES),
@@ -215,9 +216,10 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
     const pageScope = prepared.screen
       ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
       : null;
+    const today = parisToday();
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
-      readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: prepared.question.content, output: "text",
+      readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: prepared.question.content, today, output: "text",
       publish: emit,
     });
     const tools = [...reads, ...pageTools.tools];
@@ -225,7 +227,7 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
       owner: { userId: context.userId, tenantId: context.tenantId }, access: prepared.access, tools,
       instructions: [buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
-        screen: prepared.screen, today: new Date().toISOString().slice(0, 10),
+        screen: prepared.screen, today,
       }), pageTools.instructions].filter(Boolean).join("\n"),
     });
     const result = await runAssistantLoop({
