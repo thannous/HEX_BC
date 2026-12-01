@@ -44,7 +44,10 @@ export async function runSignatureAudit({ audit, sleep, writeError }) {
 function npmAudit(npmCli, extraArgs) {
   const result = spawnSync(
     process.execPath,
-    [npmCli, "audit", "signatures", ...process.argv.slice(2), ...extraArgs, "--color=false"],
+    [
+      "--import", new URL("./audit-signature-workers.mjs", import.meta.url).href,
+      npmCli, "audit", "signatures", ...process.argv.slice(2), ...extraArgs, "--color=false",
+    ],
     { encoding: "utf8", stdio: ["inherit", "inherit", "pipe"] },
   );
   if (result.error) throw result.error;

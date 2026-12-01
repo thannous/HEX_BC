@@ -1,7 +1,10 @@
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 
 import { describe, expect, it } from "vitest";
 
@@ -127,6 +130,51 @@ describe("npm signature audit", () => {
       expect(result.status, result.stderr).toBe(1);
       expect(result.stderr).toBe(otherFetchError);
     } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("verifies with the scoped registry key and forwards a signature rejection", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "mergeone-signature-worker-"));
+    let worker: Worker | undefined;
+    try {
+      const source = join(folder, "registry-verifier.cjs");
+      writeFileSync(source, String.raw`
+        const { verify } = require("node:crypto");
+        module.exports = class {
+          verifySignatures(name, version, registry) {
+            const [key] = this.buildRegistryConfig(registry)[registry];
+            const { integrity, signature } = this.npm.flatOptions;
+            const content = Buffer.from(name + "@" + version + ":" + integrity);
+            if (!verify("sha256", content, key.pem, Buffer.from(signature, "base64"))) {
+              throw Object.assign(new Error("Fixture signature does not match"), { code: "EINTEGRITYSIGNATURE", integrity });
+            }
+            return { integrity, keyId: key.id };
+          }
+        };
+      `);
+      const activeWorker = new Worker(new URL("../../scripts/audit-signature-workers.mjs", import.meta.url), {
+        workerData: { source },
+      });
+      worker = activeWorker;
+      const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+      const registry = "https://registry.example.invalid/";
+      const registryConfig = { [registry]: [{ id: "fixture-key", pem: publicKey.export({ type: "spki", format: "pem" }) }] };
+      const signature = sign("sha256", Buffer.from("fixture@1.2.3:integrity-good"), privateKey).toString("base64");
+      async function verify(id: number, integrity: string) {
+        const reply = once(activeWorker, "message");
+        activeWorker.postMessage({ id, name: "fixture", version: "1.2.3", registry, registryConfig, options: { integrity, signature } });
+        const [result] = await reply;
+        return result;
+      }
+      await expect(verify(1, "integrity-good")).resolves.toEqual({
+        id: 1, result: { integrity: "integrity-good", keyId: "fixture-key" },
+      });
+      await expect(verify(2, "integrity-bad")).resolves.toMatchObject({
+        id: 2, error: { code: "EINTEGRITYSIGNATURE", integrity: "integrity-bad" },
+      });
+    } finally {
+      await worker?.terminate();
       rmSync(folder, { recursive: true, force: true });
     }
   });
