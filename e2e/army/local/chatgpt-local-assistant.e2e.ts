@@ -391,7 +391,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.keyboard.press("Control+j");
     await assistant.getByRole("tab", "Ce devis", { exact: true }).click();
     await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
-    await expect(assistant.getByTestId("assistant-context-chip")).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
+    // The affaire's panel stays mounted, hidden, once its conversation was opened: only the shown chip counts.
+    await expect(assistant.getByTestId("assistant-context-chip", { visible: true })).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
     const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
     await actions.getByRole("button", "Expliquer ce calcul", { exact: true }).click();
     const card = assistant.getByRole("article", `Calcul de la ligne ${line.title}`, { exact: true });
