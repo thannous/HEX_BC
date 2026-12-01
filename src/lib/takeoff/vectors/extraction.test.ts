@@ -407,6 +407,35 @@ describe("extractVectorPage", () => {
     expect(lengths[1]).toBeCloseTo(200, 2);
   });
 
+  it("flags a closed stroke drawn over its own fill, by the same paint or an earlier fill of its ring (TI-751)", SPAWN, async () => {
+    const ring = (x: number) => `${x} 100 m ${x + 100} 100 l ${x + 100} 106 l ${x} 106 l h`;
+    const bytes = await buildPdf((doc) => {
+      addRawPage(doc, [700, 300], [
+        // Filled and stroked by one paint (B).
+        "1 0 0 RG 0.8 0.8 1 rg 10 100 100 6 re B",
+        // Filled, then stroked as a second paint: how a drawing tool exports a pipe.
+        `q 0.8 0.8 1 rg ${ring(130)} f Q q 0 1 0 RG ${ring(130)} S Q`,
+        // Stroked alone.
+        `0 0 1 RG ${ring(250)} S`,
+        // Stroked over a fill of another shape.
+        `q 0.8 0.8 1 rg 370 100 100 20 re f Q q 1 0 1 RG ${ring(370)} S Q`,
+        // Filled and stroked by one paint, cut by a clip into open pieces.
+        "q 490 0 50 300 re W n 0 1 1 RG 0.8 0.8 1 rg 490 100 100 6 re B Q",
+      ]);
+    });
+
+    const extraction = await extractVectorPage(bytes, 1);
+
+    expect(extraction.paths.map((path) => [extraction.groups[path.group].color, path.closed, path.filled === true])).toEqual([
+      ["#ff0000", true, true],
+      ["#00ff00", true, true],
+      ["#0000ff", true, false],
+      ["#ff00ff", true, false],
+      ["#00ffff", false, false],
+      ["#00ffff", false, false],
+    ]);
+  });
+
   it("measures a Bezier quarter circle along its arc, not its chord", SPAWN, async () => {
     const k = 0.5522847498;
     const bytes = await buildPdf((doc) => {

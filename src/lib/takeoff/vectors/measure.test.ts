@@ -221,7 +221,9 @@ const GREY = "#808080";
 const NEAR_WHITE = "#e0e0e0";
 const BLACK = "#000000"; // leaders
 
-type Stroke = { color: string; points: readonly number[]; width?: number; dash?: string | null; layer?: string | null; closed?: boolean };
+type Stroke = { color: string; points: readonly number[]; width?: number; dash?: string | null; layer?: string | null; closed?: boolean;
+  /** Closed and drawn over its own fill, as the extraction flags it (TI-751). */
+  filled?: boolean };
 type Part = { strokes?: readonly Stroke[]; texts?: readonly VectorText[] };
 
 function line(color: string, x0: number, y0: number, x1: number, y1: number, style: Omit<Partial<Stroke>, "color" | "points"> = {}): Stroke {
@@ -248,7 +250,8 @@ function page(parts: readonly Part[], layers: ReadonlyArray<{ id: string; name: 
       groupIndex.set(id, group);
       groups.push(key);
     }
-    paths.push({ group, start: coordinates.length / 2, count: stroke.points.length / 2, closed: stroke.closed ?? false });
+    paths.push({ group, start: coordinates.length / 2, count: stroke.points.length / 2, closed: stroke.closed ?? false,
+      ...(stroke.filled ? { filled: true } : {}) });
     coordinates.push(...stroke.points);
   }
   return {
@@ -546,9 +549,13 @@ describe("network centrelines (measure.ts)", () => {
 });
 
 describe("a pipe drawn as a closed outline (TI-751)", () => {
-  /** The closed outline of a band `width` wide around the axis (x0, y) to (x1, y), its two caps drawn. */
-  const outline = (x0: number, x1: number, y: number, width: number): Stroke => ({ color: BLUE, closed: true,
-    points: [x0, y - width / 2, x1, y - width / 2, x1, y + width / 2, x0, y + width / 2, x0, y - width / 2] });
+  /** A closed ring through `points`, drawn over its own fill as the drawing tool exports a pipe. */
+  const filledRing = (points: readonly number[]): Stroke => ({ color: BLUE, closed: true, filled: true, points });
+  /** The rectangle (x0, y0) to (x1, y1) as a closed ring, clockwise from its top left corner. */
+  const rectangle = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+  /** The filled outline of a band `width` wide around the axis (x0, y) to (x1, y), its two caps drawn. */
+  const outline = (x0: number, x1: number, y: number, width: number) => filledRing(rectangle(x0, y - width / 2, x1, y + width / 2));
+  const lengths = (reading: VectorPageReading) => (reading.networks?.runs ?? []).map((run) => run.length_pt).sort((left, right) => left - right);
 
   it("measures once, on its axis and without its caps, an outline whose edges are further apart than two strokes of one band", () => {
     // 3 pt between the edges: as two strokes they would be two pipes of 5 m, and the caps 0.11 m more.
@@ -561,9 +568,8 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
 
   it("measures a mitred outline along its axis: each leg ends where the axis turns, not at the outer corner", () => {
     // Axis (100, 300) → (400, 300) → (400, 500), 4 pt wide: 500 pt. The outer edges are 302 and 202 pt long.
-    const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true,
-      points: [100, 298, 402, 298, 402, 500, 398, 500, 398, 302, 100, 302, 100, 298] }] }]));
-    expect(reading.networks?.runs.map((run) => run.length_pt).sort((left, right) => left - right)).toEqual([expect.closeTo(200, 2), expect.closeTo(300, 2)]);
+    const reading = read(page([...LEGEND, { strokes: [filledRing([100, 298, 402, 298, 402, 500, 398, 500, 398, 302, 100, 302, 100, 298])] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(200, 2), expect.closeTo(300, 2)]);
     expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(500, 50), 2);
   });
 
@@ -572,11 +578,43 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 2, length_m: expect.closeTo(10, 2) }]);
   });
 
+  it("measures all along a narrow closed loop of pipe drawn without a fill: only a fill makes an outline a band", () => {
+    // A single-line pipe drawn as one closed stroke, 300 pt by 6 pt: the shape of a pipe outline, but 612 pt of pipe.
+    const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true, points: rectangle(100, 300, 400, 306) }] }]));
+    expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(612, 50), 2);
+  });
+
+  it("counts once a stroke of the network drawn along the axis between the two sides of an outline", () => {
+    // The sides are 3 pt from the axis, further than two strokes of one band may be: still one pipe of 300 pt.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 6), line(BLUE, 100, 300, 400, 300)] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
+  });
+
+  it("reads an outline holding two pipes of the network side by side as those two pipes: a sleeve is not a band", () => {
+    // A filled sleeve 7 pt wide around two single-line pipes 3 pt apart.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 7), line(BLUE, 100, 298.5, 400, 298.5), line(BLUE, 100, 301.5, 400, 301.5)] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
+  });
+
+  it("keeps two outlines of one network as two pipes even where their widths overlap", () => {
+    const reading = read(page([...LEGEND, { strokes: [filledRing(rectangle(100, 298, 400, 302)), filledRing(rectangle(100, 301, 400, 305))] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
+  });
+
+  it("leaves an outline of more edges than it pairs to its strokes", () => {
+    // A 3 pt band whose right end is a round cap exported as 600 chords: past the bound, its long edges stay two pipes.
+    const cap = Array.from({ length: 601 }, (_, index) => {
+      const angle = -Math.PI / 2 + (Math.PI * index) / 600;
+      return [400 + 1.5 * Math.cos(angle), 300 + 1.5 * Math.sin(angle)];
+    }).flat();
+    const reading = read(page([...LEGEND, { strokes: [filledRing([100, 298.5, ...cap, 100, 301.5, 100, 298.5])] }]));
+    expect(lengths(reading).filter((length) => length > 100)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
+  });
+
   it("keeps the two legs of an outline that turns back on itself as two pipes, however near they run", () => {
     // A 2 pt band going out along y 300 and back along y 303: 1 pt of paper lies between the legs, outside the outline,
     // and the whole is 5 pt wide, no more than one band may be. Axis: 403 pt out, 3 pt across, 403 pt back.
-    const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true,
-      points: [100, 299, 504, 299, 504, 304, 100, 304, 100, 302, 502, 302, 502, 301, 100, 301, 100, 299] }] }]));
+    const reading = read(page([...LEGEND, { strokes: [filledRing([100, 299, 504, 299, 504, 304, 100, 304, 100, 302, 502, 302, 502, 301, 100, 301, 100, 299])] }]));
     const legs = (reading.networks?.runs ?? []).filter((run) => run.length_pt > 100);
     expect(legs.map((run) => [run.segment.y0, run.width_pt, run.length_pt])).toEqual([
       [expect.closeTo(300, 2), expect.closeTo(2, 2), expect.closeTo(403, 2)],
@@ -585,13 +623,13 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
   });
 
   it("leaves a closed outline no longer than twice its width to its strokes: a square is not a band", () => {
-    // A square of 6 pt: its edges face each other across its inside, but alongside for one width only.
+    // A filled square of 6 pt: its edges face each other across its inside, but alongside for one width only.
     const reading = read(page([...LEGEND, { strokes: [outline(100, 106, 300, 6)] }]));
     expect(reading.networks?.runs.map((run) => run.length_pt)).toEqual([6, 6, 6, 6].map((length) => expect.closeTo(length, 2)));
   });
 
   it("leaves a closed outline wider than a band to its strokes: a loop of pipe is measured all along", () => {
-    // A loop 300 pt by 20 pt drawn as one closed stroke: 640 pt of pipe.
+    // A filled loop 300 pt by 20 pt drawn as one closed stroke: 640 pt of pipe.
     const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 20)] }]));
     expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(640, 50), 2);
   });
