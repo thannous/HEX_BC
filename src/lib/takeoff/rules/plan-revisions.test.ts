@@ -76,10 +76,10 @@ describe("planRevisionSelection", () => {
     expect(select(differentSheet)).toEqual([]);
   });
 
-  it("leaves the choice unresolved when the same upload could address two library copies", () => {
+  it.each([2, 1, 0])("leaves the choice unresolved with two copies of the upload and %i still in the library", (availableCopies) => {
     const [a, b, c] = [plan("a"), plan("b"), plan("c")];
     const copy = { ...a, document_id: "copy" };
-    const select = planRevisionSelection([a, b, c, copy], [choose(a, b), choose(copy, c)]);
+    const select = planRevisionSelection([b, c, ...[a, copy].slice(0, availableCopies)], [choose(a, b), choose(copy, c)]);
     const upload = { ...a, document_id: `upload:${a.content_hash}` };
 
     expect(outcomes(select(upload))).toEqual([["unselected", "b", "B"], ["unselected", "c", "C"]]);

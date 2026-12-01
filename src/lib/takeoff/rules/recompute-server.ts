@@ -291,7 +291,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       const parsed = ReadPlanRevisionSchema.safeParse({ ...source, source_version: source.source_version ?? "",
         document_name: source.document_name ?? row.source_file_name, revision: source.revision ?? null,
         content_hash: identity?.document.content_hash ?? null });
-      if (parsed.success && (parsed.data.content_hash || parsed.data.source_version)) preparedPlan = parsed.data;
+      if (parsed.success) preparedPlan = parsed.data;
     }
     return { row, identity, projectId, preparedPlan };
   });

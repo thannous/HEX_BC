@@ -21,7 +21,7 @@ import {
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
-import { OVERVIEW_DETAIL_PLANS } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
 import { readTi699Pdf, readTi757Pdf, TI757_FILE_NAME } from "../../../src/lib/takeoff/bench/fictional-plans/detail-scale-fixture";
 import type { TakeoffReviewContext } from "../../../src/lib/takeoff/review-context-contracts";
 

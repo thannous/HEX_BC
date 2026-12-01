@@ -49,11 +49,17 @@ export function planRevisionSelection(plans: readonly PlanRevisionSource[], choi
   }
   const replacedBy = new Map<string, Set<string>>();
   const distinct = new Map<string, Set<string>>();
+  const historicalIdsByHash = new Map<string, Set<string>>();
   const add = (map: Map<string, Set<string>>, from: string, to: string) => {
     const ids = map.get(from) ?? new Set<string>();
     ids.add(to);
     map.set(from, ids);
   };
+  for (const { left, right } of choices) {
+    for (const { document_id, content_hash } of [left, right]) {
+      if (!byId.has(document_id)) add(historicalIdsByHash, content_hash, document_id);
+    }
+  }
   for (const { left, right, choice } of decisions) {
     if (choice === "distinct") {
       add(distinct, left.document_id, right.document_id);
@@ -77,20 +83,28 @@ export function planRevisionSelection(plans: readonly PlanRevisionSource[], choi
     if (cached) return cached;
     const issues: PlanRevisionIssue[] = [];
     const original = byId.get(read.document_id);
-    // A job upload can address a library choice only when the bytes and declared reference identify one copy.
-    const copies = !original && read.content_hash && getDeclaredPlanReference(read)
-      ? (plansByHash.get(read.content_hash) ?? []).filter((plan) => getDeclaredPlanReference(plan) && isSamePlanIdentity(read, plan)) : [];
-    const current = original ?? (copies.length === 1 ? copies[0] : undefined);
+    // An upload can recover a removed file's ID from a saved fingerprint. Apply choices only for a unique match.
+    const matchingHash = !original && getDeclaredPlanReference(read) ? read.content_hash : null;
+    const matchingIds = (matchingHash ? plansByHash.get(matchingHash) ?? [] : [])
+      .filter((plan) => getDeclaredPlanReference(plan) && isSamePlanIdentity(read, plan)).map((plan) => plan.document_id);
+    if (matchingHash && read.document_id.startsWith("upload:")) {
+      matchingIds.push(...(historicalIdsByHash.get(matchingHash) ?? []));
+    }
+    const matchingId = matchingIds.length === 1 ? matchingIds[0] : undefined;
+    const current = original ?? (matchingId ? byId.get(matchingId) : undefined);
     const sameCurrent = current && sameVersion(read, current) ? current : undefined;
+    const choiceDocumentId = matchingId ?? read.document_id;
     const historicalChoices = current ? [] : choices.filter(({ left, right }) =>
-      left.document_id === read.document_id || right.document_id === read.document_id);
+      left.document_id === choiceDocumentId || right.document_id === choiceDocumentId);
     const historicalDistinct = new Set<string>();
-    const reached = new Set(reachableById.get(current?.document_id ?? read.document_id));
+    const hasReadVersion = Boolean(read.content_hash || read.source_version);
+    const reached = new Set(hasReadVersion ? reachableById.get(current?.document_id ?? read.document_id) : undefined);
     // A disappeared file can still identify its own saved choices. Keep the current candidates, including a plan
     // previously discarded in favor of this missing file: that plan is available again, but has not been selected.
-    const validHistoricalChoices = historicalChoices.length > 0 ? validPlanRevisionDecisions([...plans, read], historicalChoices) : [];
+    const validHistoricalChoices = historicalChoices.length > 0
+      ? validPlanRevisionDecisions([...plans, { ...read, document_id: choiceDocumentId }], historicalChoices) : [];
     for (const { left, right, choice } of validHistoricalChoices) {
-      const readOnLeft = left.document_id === read.document_id;
+      const readOnLeft = left.document_id === choiceDocumentId;
       const other = readOnLeft ? right : left;
       if (choice === "distinct") historicalDistinct.add(other.document_id);
       else if (choice === (readOnLeft ? "right" : "left")) {
@@ -100,9 +114,10 @@ export function planRevisionSelection(plans: readonly PlanRevisionSource[], choi
     }
     const selected = candidates.filter(({ id }) => reached.has(id));
     const inheritDistinct = (sameCurrent || historicalChoices.length > 0) && selected.length > 0 && selected.every(({ cyclic }) => !cyclic);
-    const disappeared = !current && copies.length === 0 && historicalChoices.length === 0 && read.revision !== null;
+    const disappeared = hasReadVersion && !current && matchingIds.length === 0 && historicalChoices.length === 0 && read.revision !== null;
     for (const { id, plan: other, cyclic } of candidates) {
-      if (sameVersion(read, other)) continue;
+      // The row ID alone cannot distinguish the version read from the current file at that ID.
+      if (sameVersion(read, other) || (!hasReadVersion && read.document_id === id)) continue;
       const linked = read.document_id === id || reached.has(id);
       const explicitDistinct = historicalDistinct.has(id) || (sameCurrent && distinct.get(sameCurrent.document_id)?.has(id));
       if (!linked && (explicitDistinct || !isSamePlanIdentity(sameCurrent ?? read, other))) continue;
@@ -142,7 +157,9 @@ export function planRevisionWarning(issues: readonly PlanRevisionIssue[]) {
   const descriptions = proof.map(({ issue, read, other }) => {
     switch (issue) {
       case "replaced": return `${planLabel(read)} est remplacé par ${planLabel(other)}`;
-      case "unknown_index": return `${planLabel(read)} a une autre version dans l’affaire, ${planLabel(other)}`;
+      case "unknown_index": return read.version
+        ? `${planLabel(read)} a une autre version dans l’affaire, ${planLabel(other)}`
+        : `Pour ${planLabel(read)}, vérifiez le fichier concurrent ${planLabel(other)}. La version lue reste inconnue`;
       case "unselected": return `Choisissez la version retenue entre ${planLabel(read)} et ${planLabel(other)}`;
     }
   });

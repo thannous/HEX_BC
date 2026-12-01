@@ -353,6 +353,10 @@ reset role;
 
 -- TI-758: simulate a read in each scope and a later write after a change to the revision inputs only.
 update public.takeoff_jobs set status = 'completed' where id = pg_temp.fixture(77);
+insert into public.takeoff_results(id, tenant_id, job_id)
+values (pg_temp.fixture(780), pg_temp.fixture(10), pg_temp.fixture(77));
+insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, source_page, reading, schema_version)
+values (pg_temp.fixture(781), pg_temp.fixture(10), pg_temp.fixture(77), pg_temp.fixture(780), 1, '{}', 1);
 insert into public.takeoff_items(id, tenant_id, job_id, designation, quantity, unit)
 values (pg_temp.fixture(78), pg_temp.fixture(10), pg_temp.fixture(77), 'EF cuivre DN 22', 5, 'ml');
 update public.plan_files set file_hash = repeat('d', 64), metadata = '{"revision":"D","logical_document_id":"P-101"}'

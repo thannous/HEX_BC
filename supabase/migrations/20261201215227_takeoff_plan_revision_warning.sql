@@ -64,17 +64,20 @@ returns text language sql stable security invoker set search_path = pg_catalog a
     from job_ids join public.takeoff_jobs job on job.id = job_ids.id
     where job.tenant_id = p_tenant_id
       and job.status in ('completed'::public.takeoff_job_status, 'applied'::public.takeoff_job_status)
+  ), vector_jobs as materialized (
+    select job.* from jobs job where exists (select 1 from public.takeoff_vector_pages page
+      where page.tenant_id = p_tenant_id and page.job_id = job.id)
   ), projects as (
-    select distinct project_id from jobs where project_id is not null
+    select distinct project_id from vector_jobs where project_id is not null
   )
-  select encode(sha256(convert_to(jsonb_build_array(
+  select case when exists (select 1 from vector_jobs) then encode(sha256(convert_to(jsonb_build_array(
     (select string_agg(takeoff_internal.rule_dossier_revision_stamp(p_tenant_id, project_id), '' order by project_id) from projects),
     (select string_agg(encode(sha256(convert_to(jsonb_build_array(job.id, job.project_id, job.status, job.sources,
         (select string_agg(encode(sha256(convert_to(jsonb_build_array(page.id, page.plan_file_id, page.source_file_name,
             page.source_page)::text, 'UTF8')), 'hex'), '' order by page.id)
           from public.takeoff_vector_pages page where page.tenant_id = p_tenant_id and page.job_id = job.id)
-      )::text, 'UTF8')), 'hex'), '' order by job.id) from jobs job)
-  )::text, 'UTF8')), 'hex') || ':' || md5(
+      )::text, 'UTF8')), 'hex'), '' order by job.id) from vector_jobs job)
+  )::text, 'UTF8')), 'hex') || ':' else '' end || md5(
     coalesce((select string_agg(job.id::text || ':' || job.status::text, ',' order by job.id)
       from jobs job where job.estimate_version_id = p_estimate_version_id), '') || '|' ||
     coalesce((select string_agg(item.id::text || ':' || item.updated_at::text, ',' order by item.id)
@@ -93,7 +96,10 @@ $$;
 
 create or replace function public.takeoff_rule_job_stamp(p_tenant_id uuid, p_project_id uuid, p_job_id uuid)
 returns text language sql stable security invoker set search_path = '' as $$
-  select takeoff_internal.rule_dossier_revision_stamp(j.tenant_id, j.project_id) || ':' ||
+  -- A job without vector pages never reads plan revision choices. Keep its saved send receipts comparable.
+  select case when exists (select 1 from public.takeoff_vector_pages page
+    where page.tenant_id = j.tenant_id and page.job_id = j.id)
+    then takeoff_internal.rule_dossier_revision_stamp(j.tenant_id, j.project_id) || ':' else '' end ||
     md5((jsonb_build_array(j.id, j.status, j.preparation_snapshot,
     (select jsonb_agg(jsonb_build_array(i.id, i.updated_at, i.rules_stale_at, i.designation, i.quantity, i.unit,
         i.metadata, i.source_file_name, i.source_page, i.is_excluded, i.is_verified, i.quantity_entry_category) order by i.id)

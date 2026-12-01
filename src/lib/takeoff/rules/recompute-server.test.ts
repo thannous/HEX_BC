@@ -253,9 +253,12 @@ describe("reading the plan page of each vector page", () => {
     { name: "detail from a job upload replaced after the job was read", index: "D", competitor: true, replaced: true, issue: "replaced", detailUpload: true },
     { name: "detail from a historical snapshot without the current preparation fields", index: "D", competitor: true, replaced: true, issue: "replaced", legacy: true },
     { name: "historical detail replaced twice with its original file removed", index: "D", competitor: true, replaced: true, issue: "replaced", historical: true },
+    { name: "historical upload replaced twice with its original file removed", index: "D", competitor: true, replaced: true, issue: "replaced", historical: true, detailUpload: true },
     { name: "unknown index with another version of that sheet", index: null, competitor: true, replaced: false, issue: "unknown_index" },
     { name: "unknown index on a sheet with no competing version", index: null, competitor: false, replaced: false, issue: null },
-  ])("recomputes $name from the job and the affaire", async ({ index, competitor, replaced, issue, historical, detailUpload, legacy }) => {
+    { name: "unversioned historical detail with a competing version", index: null, competitor: true, replaced: false, issue: "unknown_index", unversioned: true },
+    { name: "unversioned historical detail without a competing version", index: null, competitor: false, replaced: false, issue: null, unversioned: true },
+  ])("recomputes $name from the job and the affaire", async ({ index, competitor, replaced, issue, historical, detailUpload, legacy, unversioned }) => {
     const file = (id: string, name: string, sheet: string, index: string | null, hash: string) => ({
       id, plan_set_id: `set-${sheet}`, file_path: `${id}.pdf`, file_name: name, file_size_bytes: 123, page_count: 1,
       file_hash: hash.repeat(64), metadata: { revision: index, logical_document_id: sheet }, tenant_id: "t",
@@ -276,10 +279,10 @@ describe("reading the plan page of each vector page", () => {
       { left: fingerprint(d), right: fingerprint(g), choice: "distinct" },
     );
 
-    const detail = legacy || detailUpload ? {
+    const detail = legacy || detailUpload || unversioned ? {
       document_id: detailUpload ? `upload:${d.file_hash}` : d.id,
       document_name: d.file_name, kind: "plan", active: true,
-      content_hash: d.file_hash, logical_document_id: "detail", revision: index,
+      ...(unversioned ? {} : { content_hash: d.file_hash }), logical_document_id: "detail", revision: index,
     } : source(d);
     const { written, queries } = await recompute((job) => [job === M1 ? source(a) : detail], [a.file_name, d.file_name],
       null, false, false, { files, draft, detailFileId: detailUpload ? null : d.id });
@@ -304,8 +307,9 @@ describe("reading the plan page of each vector page", () => {
       const retained = historical ? f : e;
       expect(warning).toMatchObject({ status: "fail", code: "PLAN_REVISION_CONFLICT",
         details: { plan_revision_issues: [{ issue,
-          read: { document_name: d.file_name, revision: index, version: d.file_hash },
+          read: { document_name: d.file_name, revision: index, version: unversioned ? "" : d.file_hash },
           other: { document_name: retained.file_name, revision: retained.metadata.revision, version: retained.file_hash } }] } });
+      if (unversioned) expect(warning?.reason).toContain("La version lue reste inconnue");
     }
   });
 
