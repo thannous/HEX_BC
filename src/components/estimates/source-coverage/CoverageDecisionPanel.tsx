@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,14 @@ import { coverageDecisionInputSchema, type CoverageDecisionMutation, type Covera
 import { CoverageDecisionEvidence, CoverageFact } from "./CoverageFacts";
 import { treatmentLabels, validityLabels } from "./source-coverage-client";
 
-export function CoverageDecisionPanel({ requirement, proposedTreatment = null, preview, disabled, dirty, unavailable, onPreview, onDecide }: Readonly<{
+export function CoverageDecisionPanel({ requirement, proposedTreatment = null, preview, disabled, dirty, unavailable, onPreview, onDecide, onDraft }: Readonly<{
   requirement: CoverageRequirement;
   /** A treatment the opening link proposed (the assistant's card, or any link): selected, decided only by the member's confirmation. */
   proposedTreatment?: CoverageRequirement["treatment"] | null;
   preview: CoveragePreview | null; disabled: boolean; dirty: boolean; unavailable: boolean;
   onPreview: () => void; onDecide: (request: CoverageDecisionMutation) => void;
+  /** Whether a decision is being written (a reason, a lot or an uncertainty typed), so that a link does not drop it unasked. */
+  onDraft?: (drafting: boolean) => void;
 }>) {
   const [treatment, setTreatment] = useState(proposedTreatment ?? requirement.treatment);
   const [reason, setReason] = useState("");
@@ -26,6 +28,11 @@ export function CoverageDecisionPanel({ requirement, proposedTreatment = null, p
   const [uncertainty, setUncertainty] = useState("");
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const drafting = Boolean(reason.trim() || otherLot.trim() || uncertainty.trim());
+  useEffect(() => {
+    onDraft?.(drafting);
+    return () => onDraft?.(false);
+  }, [drafting, onDraft]);
   const blockingReasons = preview ? [...new Set([...preview.blockingReasons, ...preview.treatmentBlockingReasons[treatment]])] : [];
   const last = requirement.lastDecision;
   function decide() {

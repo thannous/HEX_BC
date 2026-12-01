@@ -285,7 +285,11 @@ page des exigences ou la fin d'une session vocale redessinent la carte au même
 endroit sans redemander de suggestion. La pastille cliquée sur la page des
 exigences y dessine sa propre carte, avec sa propre mémoire : elle part de la
 première exigence et en demande la suggestion, sans toucher à la carte de
-l'éditeur. La chatbox garde ces mémoires pour quatre pages au plus (la moins
+l'éditeur. Ses deux liens ouvrent l'exigence demandée sur la page déjà affichée,
+avec la même présélection que depuis l'éditeur. Si une saisie est en cours
+(exigence modifiée, justification du lien ou motif de décision tapés, décision
+préparée), la page demande d'abord de la continuer ou de l'abandonner ; le lien
+n'enregistre ni ne prépare rien. La chatbox garde ces mémoires pour quatre pages au plus (la moins
 récemment utilisée sort) et les oublie au changement de membre ou
 d'entreprise. Quand la page relit la liste (après un
 arbitrage), une exigence arbitrée en sort avec sa suggestion et celles des

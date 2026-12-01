@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import { Alert } from "@/components/ui/alert";
@@ -30,7 +30,20 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
   const [creating, setCreating] = useState(false);
   const [newId, setNewId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [navigation, setNavigation] = useState<{ action: "new" | "select" | "refresh"; id?: string } | null>(null);
+  const [navigation, setNavigation] = useState<{ action: "new" | "select" | "refresh" | "address"; id?: string } | null>(null);
+  /*
+   * A link to this page while it is mounted (the assistant card's « Arbitrer dans la revue » or « Autre traitement »):
+   * the server reads the new address and hands a new workspace, which only a navigation does (selecting a requirement
+   * here does not change the address). It replaces the open requirement as the server read it, with its proposal; a
+   * requirement being edited, a justification or a decision being written, or a prepared decision is not dropped
+   * unasked: the member keeps it or gives it up first. Nothing is saved or prepared by the link.
+   */
+  const [address, setAddress] = useState({ seen: initialWorkspace, incoming: null as { workspace: CoverageWorkspace; proposal: CoverageProposal | null } | null,
+    proposal, count: 0 });
+  if (initialWorkspace !== address.seen) setAddress({ ...address, seen: initialWorkspace, incoming: { workspace: initialWorkspace, proposal } });
+  const [drafts, setDrafts] = useState({ form: false, decision: false });
+  const onFormDraft = useCallback((form: boolean) => setDrafts((current) => current.form === form ? current : { ...current, form }), []);
+  const onDecisionDraft = useCallback((decision: boolean) => setDrafts((current) => current.decision === decision ? current : { ...current, decision }), []);
   const [archiveReason, setArchiveReason] = useState("");
   const viewerHeading = useRef<HTMLHeadingElement>(null);
   const busy = controller.busy !== null;
@@ -41,8 +54,19 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
   const actualValue = created ? selected : editorValue;
   const referenceAvailable = workspace.activeCopyId !== null;
   // The proposal applies to its requirement while it is still to arbitrate, and never to a new one.
-  const proposed = !creating && proposal && actualValue?.id === proposal.requirementId && actualValue.treatment === "unresolved" && !actualValue.archived
-    ? proposal : null;
+  const applied = address.proposal;
+  const proposed = !creating && applied && actualValue?.id === applied.requirementId && actualValue.treatment === "unresolved" && !actualValue.archived
+    ? applied : null;
+  const writing = dirty || drafts.form || drafts.decision || controller.preview !== null;
+  const incoming = address.incoming;
+  useEffect(() => {
+    if (!incoming || busy || navigation) return;
+    if (writing) { setNavigation({ action: "address" }); return; }
+    if (!controller.adopt(incoming.workspace)) return;
+    controller.closeViewer();
+    setCreating(false);
+    setAddress((current) => ({ ...current, incoming: null, proposal: incoming.proposal, count: current.count + 1 }));
+  }, [incoming, busy, navigation, writing, controller]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -55,6 +79,7 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
   function navigate(next: NonNullable<typeof navigation>, discard = false) {
     if (dirty && !discard) { setNavigation(next); return; }
     setNavigation(null); setDirty(false); controller.invalidatePreview(); controller.closeViewer();
+    if (next.action === "address") { setDrafts({ form: false, decision: false }); return; }
     if (next.action === "new") { setNewId(crypto.randomUUID()); setCreating(true); }
     else { setCreating(false); void controller.refresh(next.id); }
   }
@@ -74,7 +99,7 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
     {controller.receipt ? <Alert variant="success"><p>{controller.receipt.replayed ? "Enregistrement déjà réalisé : le même reçu a été retrouvé." : "Enregistrement confirmé par le serveur."}</p><p className="mt-1 text-sm">Le reçu concerne cette action. Le traitement et la validité courants restent ceux de la dernière lecture réussie ci-dessous.</p></Alert> : null}
     {!workspace.canWrite ? <Alert variant="info">Revue en lecture seule : {workspace.readOnlyReason === "version" ? "le devis n’est plus un brouillon." : workspace.readOnlyReason === "archived" ? "l’affaire est archivée." : "votre rôle ne permet pas de modifier cette revue."}</Alert> : null}
     {!referenceAvailable ? <Alert variant="info">Confirmez d’abord la <Link className="underline" href={`/dashboard/estimates/${scope.versionId}/source-review`} prefetch={false}>référence CCTP</Link> avant d’ajouter des exigences.</Alert> : null}
-    {navigation ? <Alert variant="warning"><p>La saisie contient des modifications non enregistrées.</p><div className="mt-3 flex gap-2"><Button variant="outline" onClick={() => setNavigation(null)}>Continuer la saisie</Button><Button onClick={() => navigate(navigation, true)}>Abandonner les modifications</Button></div></Alert> : null}
+    {navigation ? <Alert variant="warning"><p>La saisie contient des modifications non enregistrées.</p>{navigation.action === "address" ? <p className="mt-1 text-sm">Le lien d’ouverture remplace l’exigence affichée. Rien n’est enregistré ni préparé par ce lien.</p> : null}<div className="mt-3 flex gap-2"><Button variant="outline" onClick={() => { if (navigation.action === "address") setAddress({ ...address, incoming: null }); setNavigation(null); }}>Continuer la saisie</Button><Button onClick={() => navigate(navigation, true)}>Abandonner les modifications</Button></div></Alert> : null}
 
     <section aria-label="Exigences identifiées" className={panel}>
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-semibold">Exigences identifiées</h2><p className="mt-1 text-sm text-muted-foreground">{workspace.counts.total} exigences actives · {workspace.counts.validities.needs_review} à revérifier. Ces compteurs ne mesurent pas l’exhaustivité du CCTP.</p></div>
@@ -92,12 +117,12 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
 
     {editorId ? <section aria-label="Exigence sélectionnée" data-testid={`coverage-editor-${editorId}`} className={panel}>
       <h2 className="mb-5 text-lg font-semibold">{actualValue ? "Revue de l’exigence" : "Nouvelle exigence"}</h2>
-      <CoverageRequirementForm key={`${editorId}:${actualValue?.revision ?? "new"}`} versionId={scope.versionId} value={actualValue} activeCopyId={workspace.activeCopyId} dimensions={workspace.dimensions}
+      <CoverageRequirementForm key={`${editorId}:${actualValue?.revision ?? "new"}:${address.count}`} versionId={scope.versionId} value={actualValue} activeCopyId={workspace.activeCopyId} dimensions={workspace.dimensions}
         proposedTarget={proposed?.target ?? null}
-        disabled={disabled || Boolean(actualValue?.archived)} onSave={save} onDirty={setDirty} onChanged={controller.invalidatePreview}
+        disabled={disabled || Boolean(actualValue?.archived)} onSave={save} onDirty={setDirty} onDraft={onFormDraft} onChanged={controller.invalidatePreview}
         onDimension={(request) => void controller.mutate({ kind: "dimension", actorId: scope.actorId, versionId: scope.versionId, request })}
         onConsult={(citation) => { if (actualValue) void controller.consult(citation, actualValue.revision); }} />
-      {actualValue ? <div className="mt-6 space-y-6"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}`} requirement={actualValue} proposedTreatment={proposed?.treatment ?? null} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
+      {actualValue ? <div className="mt-6 space-y-6"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}:${address.count}`} onDraft={onDecisionDraft} requirement={actualValue} proposedTreatment={proposed?.treatment ?? null} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
         onPreview={() => void controller.prepareDecision(actualValue.id)} onDecide={(request) => void controller.mutate({ kind: "decision", actorId: scope.actorId, versionId: scope.versionId, request })} />
         <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">{actualValue.archived ? "Réouvrir l’exigence" : "Archiver l’exigence"}</summary><p className="mt-2 text-sm text-muted-foreground">L’historique est conservé. Une exigence archivée sort des comptes actifs sans devenir une exclusion technique.</p>
           <label className="mt-3 block space-y-1 text-sm"><span>Motif d’archivage ou de réouverture</span><Textarea value={archiveReason} maxLength={1000} disabled={disabled || dirty} onChange={(event) => setArchiveReason(event.target.value)} /></label>

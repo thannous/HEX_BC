@@ -85,6 +85,16 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       await read(signal, current, query);
     });
   }
+  /**
+   * The workspace the server read for a new address of this page (a link to it): replaces the current one like a read
+   * of the client would, without a second read. Refused while an operation runs.
+   */
+  function adopt(next: CoverageWorkspace) {
+    if (operation.current) return false;
+    setFailure(null);
+    accept(next);
+    return true;
+  }
   function more(kind: "list" | "history") {
     return run(kind, async (signal, current) => {
       const value = workspaceRef.current;
@@ -169,5 +179,5 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return { workspace, busy, failure, workspaceUnavailable, storageError, pending, receipt, preview, viewer, humanVerified, setHumanVerified,
-    refresh, more, mutate, abandon, prepareDecision, consult, verify, closeViewer, invalidatePreview, retryStorage };
+    refresh, adopt, more, mutate, abandon, prepareDecision, consult, verify, closeViewer, invalidatePreview, retryStorage };
 }

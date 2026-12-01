@@ -1038,7 +1038,16 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   expect(keys.filter((key) => /prix|price|montant|amount|total|quantit|heure|hour/i.test(key))).toEqual([]);
   expect(JSON.stringify(evidence)).not.toMatch(/3250|1875|32,50|18,75/);
 
-  await card.getByRole("link", "Arbitrer dans la revue", { exact: true }).click();
+  // « Autre traitement » opens the review without a preselection; there, the chip draws the page's own card, whose
+  // « Arbitrer dans la revue » preselects on the page already mounted.
+  await card.getByRole("link", "Autre traitement", { exact: true }).click();
+  await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
+    .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}`);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("unresolved", DEV_SERVER_WORK);
+  await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const reviewCard = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
+  await expect(reviewCard.getByRole("status", { name: "Traitement suggéré" }).getByText(/^Chiffré · ligne/)).toBeVisible(DEV_SERVER_WORK);
+  await reviewCard.getByRole("link", "Arbitrer dans la revue", { exact: true }).click();
   await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
     .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}&treatment=priced&targetKind=line&targetId=${calorifuge.id}`);
   await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
