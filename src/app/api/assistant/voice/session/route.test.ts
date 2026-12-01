@@ -18,7 +18,7 @@ import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
-  readCctp: vi.fn(), materialAccess: vi.fn(), directory: "",
+  readCctp: vi.fn(), prepareMaterial: vi.fn(), directory: "",
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
@@ -36,7 +36,7 @@ vi.mock("@/lib/ai/chatgpt-local-store", async (original) => ({
 }));
 vi.mock("@/lib/assistant/workflow-server", () => ({
   readAssistantCctpReview: mocks.readCctp,
-  requireAssistantMaterialAccess: mocks.materialAccess,
+  prepareAssistantMaterialDraft: mocks.prepareMaterial,
 }));
 vi.mock("@/lib/assistant/tools", () => ({
   buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
@@ -383,24 +383,26 @@ it("reads the CCTP for the pinned estimate and passes the physical citation to t
   expect(await displayedWorkflows()).toEqual([{ kind: "cctp", versionId, report, openFirst: true }]);
 });
 
-it("asks about an ambiguous correction and stages only a new material draft with the spoken source", async () => {
+it("stages a material draft checked against the spoken words, once per answer", async () => {
   expect((await open({ ...start, materialDraftOnPage: true })).response.status).toBe(201);
-  const fields = { productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03" };
-  let args = { intention: "correction", ...fields };
+  const draft = {
+    lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", check: { quantity: "not_found", dimension: "found" } }],
+    urgent: true, neededOn: "2026-12-03", technicianId: null, technicianName: "L. Martin",
+  };
+  mocks.prepareMaterial.mockResolvedValue({ draft });
+  const args = {
+    intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50" }],
+    urgent: true, neededOn: "2026-12-03", technicianName: "L. Martin",
+  };
   respond = (body) => {
     const output = (body.input as Array<{ type?: string; output?: string }>).find(({ type }) => type === "function_call_output");
     if (!output) return stream(tool("preparer_demande_materiel", args));
     return stream(say(JSON.parse(output.output ?? "{}").message));
   };
-  expect(await question("Finalement douze, je crois.")).toMatchObject({
-    content: expect.stringContaining("nouvelle demande ou d’une correction"),
-  });
-  expect(mocks.materialAccess).not.toHaveBeenCalled();
-  args = { intention: "nouvelle_demande", ...fields };
-  const sourceText = "Nouvelle demande, douze coudes DN 50 pour jeudi.";
-  expect(await question(sourceText, 2)).toMatchObject({ content: expect.stringContaining("vérifier et confirmer l’aperçu") });
-  expect(mocks.materialAccess).toHaveBeenCalledExactlyOnceWith(projectId, member);
-  expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, fields: { ...fields, sourceText } }]);
+  const spoken = "Nouvelle demande, douze coudes DN 50 pour jeudi, urgent, pour L. Martin.";
+  expect(await question(spoken)).toMatchObject({ content: expect.stringContaining("vérifier et confirmer l’aperçu") });
+  expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, spoken);
+  expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, draft }]);
 });
 
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {

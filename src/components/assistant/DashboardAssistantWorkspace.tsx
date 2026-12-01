@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
@@ -94,14 +95,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const { versionId, materialProjectId } = assistantWorkflowScope(registered ? { kind: "project", ...registered } : routeContext, routePage);
   const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
     [pathname, userId, tenantId, versionId, materialProjectId]);
-  type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string };
+  type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string; saved?: boolean };
   const presented = useRef<Presentation | null>(null);
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const showWorkflow = useCallback((workflow: AssistantWorkflow) => {
     if (window.location.pathname !== workflowScope.pathname) return false;
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
-    if (presented.current?.scope === workflowScope && presented.current.workflow.kind === "material") {
+    if (presented.current?.scope === workflowScope && presented.current.workflow.kind === "material" && !presented.current.saved) {
       const current = { ...presented.current, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
       presented.current = current;
       setPresentation(current);
@@ -110,9 +111,19 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     const next = { scope: workflowScope, id: crypto.randomUUID(), workflow };
     presented.current = next;
     setPresentation(next);
+    // The material draft is a card of the chatbox: it opens the chatbox to be seen.
+    if (workflow.kind === "material") {
+      setVisited(true);
+      setOpen(true);
+    }
     return true;
   }, [workflowScope]);
   const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
+  const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
+  /** A saved draft leaves room for the next dictation. */
+  const markMaterialSaved = useCallback(() => {
+    if (presented.current?.workflow.kind === "material") presented.current = { ...presented.current, saved: true };
+  }, []);
   function closeWorkflow() {
     if (!activeWorkflow || presented.current?.id !== activeWorkflow.id) return;
     presented.current = null;
@@ -266,10 +277,6 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       {activeWorkflow?.workflow.kind === "cctp" ? (
         <AssistantCctpReview key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow} onClose={closeWorkflow} />
       ) : null}
-      {activeWorkflow?.workflow.kind === "material" ? (
-        <AssistantMaterialDraft key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow}
-          notice={activeWorkflow.notice} onClose={closeWorkflow} />
-      ) : null}
       {canShow && headerTarget ? createPortal(
         <Button
           ref={trigger}
@@ -304,7 +311,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
-            className="overflow-hidden rounded-[20px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-xl"
+            className={cn("overflow-hidden rounded-[20px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-xl",
+              materialCard && "max-h-[calc(100dvh-1.5rem)] overflow-y-auto")}
             onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
             <header hidden={voiceActive} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-3 py-2 text-(--workbook-composer-text)">
               <p className="me-auto flex items-center gap-1.5 font-[650]">
@@ -332,6 +340,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
+            {materialCard ? (
+              <div className="px-[14px] pt-3">
+                <AssistantMaterialDraft key={materialCard.id} owner={{ userId, tenantId }} workflow={materialCard.workflow}
+                  notice={materialCard.notice} onSaved={markMaterialSaved}
+                  onClose={() => { closeWorkflow(); focusComposer(); }} />
+              </div>
+            ) : null}
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
                 onHome={onHome} openHome={() => openPanel("page")}
