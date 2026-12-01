@@ -65,8 +65,25 @@ est une constante nommée et versionnée dans le code.
      extrémités sont barrées.
      - L'unité est le mètre si le nombre a des décimales, le millimètre sinon.
      - La cote est incohérente au-delà de max(2 %, une demi-unité d'arrondi).
+   - Une barre d'échelle graduée contrôle aussi l'échelle (règle d'échelle 3, TI-750).
+     - Une barre, c'est au moins deux nombres le long d'une même ligne, chacun
+       centré sur un trait qui la barre (à une demi-hauteur de texte près). Ses
+       graduations ne sont jamais lues comme des cotes de la barre entière.
+     - Chaque graduation est une cote de son intervalle depuis la plus petite
+       graduation : « 0 m – 4 m » vaut 4 m, mesurés entre ces deux traits.
+     - L'intervalle est incohérent au-delà de 2 % : les graduations d'une barre
+       sont exactes, sans unité d'arrondi.
+     - Une graduation sans unité prend l'unité que la barre imprime (« 0 1 2 5 m »).
+     - Une barre dont les intervalles se contredisent, entre eux ou avec le
+       cartouche, a une cote incohérente.
+     - Une barre dont tous les intervalles sont invraisemblables (plus de 4 fois,
+       ou moins du quart de leur valeur) n'est pas lue, comme une barre sans unité
+       lue en millimètres.
+     - Un nombre seul sur un trait reste une cote ordinaire. Les nombres d'une
+       chaîne de cotes, centrés entre les traits, aussi.
    - Statut de la page :
-     - **vérifiée** : au moins une cote cohérente, aucune incohérente ;
+     - **vérifiée** : au moins une cote cohérente (un intervalle de barre en est
+       une), aucune incohérente ;
      - **format** : aucune cote, et le format du cartouche est celui de la page ;
      - **calibrée** : la page a une calibration (`conventions.calibration` de la
        préparation confirmée, qui nomme ce plan et cette page : son fichier du jeu de
