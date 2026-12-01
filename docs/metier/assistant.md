@@ -294,8 +294,13 @@ traitement ») et `targetKind=line` avec `targetId` (la ligne proposée dans la
 recherche de cibles, **non liée**). La page vérifie ces paramètres côté
 serveur : ils ne valent que pour l'exigence ouverte, encore à arbitrer, dans une
 revue que le membre peut écrire, et la ligne est relue par la recherche de
-cibles de la revue ; un paramètre invalide, inconnu ou qui ne correspond pas
-est ignoré. Une telle adresse peut venir de n'importe où : la page annonce
+cibles de la revue. L'adresse s'applique en entier ou pas du tout : un
+traitement sans ligne (« Exclu », « Autre lot », « Provisoire ») vient seul ;
+« Chiffré » et « Inclus ailleurs » viennent avec une ligne de ce devis que
+l'exigence ne lie pas encore. Si une partie est invalide, inconnue ou ne
+correspond pas à cette exigence et à ce devis (ligne d'un autre devis, ligne
+déjà liée, `targetKind` sans `targetId` ou l'inverse), rien n'est présélectionné
+et le panneau s'ouvre sur « Non arbitré ». Une telle adresse peut venir de n'importe où : la page annonce
 « Traitement présélectionné par le lien d’ouverture » et « Cible proposée, non
 liée », sans les attribuer à l'assistant. Le chiffreur écrit ensuite la justification du lien, le lie,
 enregistre, vérifie la citation, clique « Préparer la décision », coche « J’ai

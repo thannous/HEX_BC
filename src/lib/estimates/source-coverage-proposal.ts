@@ -10,12 +10,12 @@ import {
 /**
  * What the address of the requirements page may preselect for the requirement it opens (TI-743): a treatment in the
  * decision form and a line proposed in the target picker. Neither is saved or prepared: the member still links,
- * justifies, verifies, prepares and confirms with the review's own controls. Anything invalid, unknown or that does
- * not fit the opened requirement is dropped, never applied.
+ * justifies, verifies, prepares and confirms with the review's own controls. An address with any part invalid,
+ * unknown or not fitting the opened requirement and estimate is dropped whole, never applied in part.
  */
 export type CoverageProposal = {
   requirementId: string;
-  treatment: Exclude<z.infer<typeof coverageTreatmentSchema>, "unresolved"> | null;
+  treatment: Exclude<z.infer<typeof coverageTreatmentSchema>, "unresolved">;
   target: { id: string; title: string; fact: Extract<CoverageTargetFact, { kind: "line" }> } | null;
 };
 
@@ -52,9 +52,15 @@ export async function readSourceCoverageProposal(auth: AuthenticatedTenantContex
   if (!requirement || requirement.archived || requirement.treatment !== "unresolved" || !workspace.canWrite) return null;
   const treatment = proposedTreatment.safeParse(single(params.treatment));
   if (!treatment.success) return null;
+  // An address is applied whole or not at all: a treatment without a line comes alone; « Chiffré » and « Inclus
+  // ailleurs » come with one line of this estimate that the requirement does not link yet.
+  if (!LINE_TREATMENTS.has(treatment.data)) {
+    return params.targetKind === undefined && params.targetId === undefined
+      ? { requirementId: requirement.id, treatment: treatment.data, target: null } : null;
+  }
   const targetId = z.uuid().safeParse(single(params.targetId));
-  const wantsLine = single(params.targetKind) === "line" && targetId.success && LINE_TREATMENTS.has(treatment.data);
-  const linked = wantsLine && requirement.links.some((link) => link.kind === "line" && link.itemId === targetId.data);
-  const target = wantsLine && !linked ? await proposedLine(auth, workspace.versionId, targetId.data, signal) : null;
-  return { requirementId: requirement.id, treatment: treatment.data, target };
+  if (single(params.targetKind) !== "line" || !targetId.success) return null;
+  if (requirement.links.some((link) => link.kind === "line" && link.itemId === targetId.data)) return null;
+  const target = await proposedLine(auth, workspace.versionId, targetId.data, signal);
+  return target ? { requirementId: requirement.id, treatment: treatment.data, target } : null;
 }

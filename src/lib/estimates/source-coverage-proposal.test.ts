@@ -68,22 +68,31 @@ describe("preselection carried by the requirements page address", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each([
-    ["a malformed line", { ...proposal, targetId: "ligne-1" }],
-    ["a target that is not a line", { ...proposal, targetKind: "register" }],
-    ["a line for a treatment without a line", { ...proposal, treatment: "excluded" }],
-    ["a line of another estimate", { ...proposal, targetId: OTHER_LINE }],
-  ])("keeps the treatment and ignores %s", async (_case, params) => {
-    const { auth } = member();
-    expect(await readSourceCoverageProposal(auth, workspace(), params)).toEqual({
-      requirementId: REQUIREMENT, treatment: params.treatment, target: null,
+  it("preselects a treatment that needs no line when it comes alone", async () => {
+    const { auth, calls } = member();
+    expect(await readSourceCoverageProposal(auth, workspace(), { treatment: "excluded" })).toEqual({
+      requirementId: REQUIREMENT, treatment: "excluded", target: null,
     });
+    expect(calls).toEqual([]);
   });
 
-  it("does not propose a line the requirement already links", async () => {
+  it.each([
+    ["a line of another estimate", { ...proposal, targetId: OTHER_LINE }],
+    ["a malformed line", { ...proposal, targetId: "ligne-1" }],
+    ["a target that is not a line", { ...proposal, targetKind: "register" }],
+    ["a target kind without its identifier", { treatment: "priced", targetKind: "line" }],
+    ["a target identifier without its kind", { treatment: "priced", targetId: LINE }],
+    ["« Chiffré » without a line", { treatment: "priced" }],
+    ["a line for a treatment without a line", { ...proposal, treatment: "excluded" }],
+  ])("ignores the whole address with %s", async (_case, params) => {
+    const { auth } = member();
+    expect(await readSourceCoverageProposal(auth, workspace(), params)).toBeNull();
+  });
+
+  it("ignores the whole address when the requirement already links its line", async () => {
     const { auth, calls } = member();
     const linked = requirement({ links: [{ id: OTHER_LINE, kind: "line", itemId: LINE, justification: "Déjà repris." }] });
-    expect(await readSourceCoverageProposal(auth, workspace({}, linked), proposal)).toMatchObject({ target: null });
+    expect(await readSourceCoverageProposal(auth, workspace({}, linked), proposal)).toBeNull();
     expect(calls).toEqual([]);
   });
 
