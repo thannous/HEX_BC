@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
@@ -6,6 +7,25 @@ export const QUALITY_WORKFLOW_PATH = ".github/workflows/quality-gate.yml";
 const API = `https://api.github.com/repos/${REPOSITORY}/actions`;
 const SHA = /^[0-9a-f]{40}$/u;
 const RECEIPT_NAME = /^Typecheck verified inputs ([0-9a-f]{64})$/u;
+
+function gitText(env, ...args) {
+  const result = spawnSync("git", ["--no-replace-objects", ...args], {
+    env, encoding: "utf8", timeout: 1_000, maxBuffer: 1024 * 1024,
+  });
+  return result.status === 0 ? result.stdout : "";
+}
+
+function testedPullRequestBase(env) {
+  const { GITHUB_SHA: merge, MERGEONE_TYPECHECK_HEAD_SHA: head } = env;
+  if (!SHA.test(merge ?? "") || !SHA.test(head ?? "")) return null;
+  if (gitText(env, "rev-parse", "--verify", "HEAD").trim() !== merge) return null;
+
+  // The PR event can name an older base. A shallow checkout still has the
+  // two parent headers in the commit GitHub asked this job to test.
+  const [header] = gitText(env, "cat-file", "commit", merge).split("\n\n", 1);
+  const parents = header.split("\n").filter((line) => line.startsWith("parent ")).map((line) => line.slice(7));
+  return parents.length === 2 && SHA.test(parents[0]) && parents[1] === head ? parents[0] : null;
+}
 
 export function ciTypecheckContext(env) {
   if (env.GITHUB_ACTIONS !== "true" || env.RUNNER_ENVIRONMENT !== "github-hosted" ||
@@ -18,9 +38,9 @@ export function ciTypecheckContext(env) {
       env.GITHUB_OUTPUT && isAbsolute(env.GITHUB_OUTPUT)) {
     return { runnerImage, output: env.GITHUB_OUTPUT };
   }
-  if (env.GITHUB_EVENT_NAME === "pull_request" && /^refs\/pull\/\d+\/merge$/u.test(env.GITHUB_REF) &&
-      SHA.test(env.MERGEONE_TYPECHECK_BASE_SHA ?? "")) {
-    return { runnerImage, base: env.MERGEONE_TYPECHECK_BASE_SHA };
+  if (env.GITHUB_EVENT_NAME === "pull_request" && /^refs\/pull\/\d+\/merge$/u.test(env.GITHUB_REF)) {
+    const base = testedPullRequestBase(env);
+    if (base) return { runnerImage, base };
   }
   return null;
 }

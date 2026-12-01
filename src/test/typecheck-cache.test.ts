@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -57,14 +57,27 @@ it("reuses a verified typecheck through a documentation edit and rejects changed
   });
 });
 
-it("reuses a published main check on CI only for identical compiler inputs", () => {
+it("reuses a published main check from the tested merge parent only for identical inputs", () => {
   withTypecheckFixtures((root, dependency) => {
     const repository = "thannous/HEX_BC";
     const workflow = ".github/workflows/quality-gate.yml";
     mkdirSync(join(root, dirname(workflow)), { recursive: true });
     copyFileSync(workflow, join(root, workflow));
     const output = join(root, "step-output.txt");
-    const base = "1".repeat(40);
+    function git(...args: string[]) {
+      const result = spawnSync("git", ["-c", "user.name=Typecheck fixture", "-c", "user.email=typecheck@example.invalid",
+        "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.trim();
+    }
+    git("init", "-q", "--object-format=sha1", "--template=");
+    git("add", "--", ".github", "scripts", "dependency.ts", "index.ts", "package.json", "package-lock.json", "tsconfig.json");
+    const tree = git("write-tree");
+    const eventBase = git("commit-tree", tree, "-m", "event base");
+    const base = git("commit-tree", tree, "-p", eventBase, "-m", "tested main");
+    const head = git("commit-tree", tree, "-p", eventBase, "-m", "pull request head");
+    const merge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "GitHub merge");
+    git("update-ref", "HEAD", base);
     const env = {
       ...process.env, CI: "1", MERGEONE_TYPECHECK_CI: "1", NODE_OPTIONS: "", NODE_PATH: "",
       GITHUB_REPOSITORY: repository, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted",
@@ -81,7 +94,7 @@ it("reuses a published main check on CI only for identical compiler inputs", () 
     const digest = /^verified_inputs=([0-9a-f]{64})$/mu.exec(readFileSync(output, "utf8"))?.[1];
     expect(digest).toBeDefined();
 
-    function runPR(event: string) {
+    function runPR(event: string, commit = merge, expectedHead = head) {
       const requestBase = `https://api.github.com/repos/${repository}/actions`;
       const runs = `${requestBase}/workflows/quality-gate.yml/runs?event=push&branch=main&head_sha=${base}&status=success&per_page=5`;
       const jobs = `${requestBase}/runs/72/attempts/2/jobs?per_page=20`;
@@ -108,18 +121,30 @@ it("reuses a published main check on CI only for identical compiler inputs", () 
       return spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(fakeApi)}`, cli], {
         cwd: root, encoding: "utf8", env: {
           ...env, GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/12/merge",
-          GITHUB_WORKFLOW_REF: `${repository}/${workflow}@refs/pull/12/merge`, MERGEONE_TYPECHECK_BASE_SHA: base,
+          GITHUB_WORKFLOW_REF: `${repository}/${workflow}@refs/pull/12/merge`, GITHUB_SHA: commit,
+          MERGEONE_TYPECHECK_BASE_SHA: eventBase, MERGEONE_TYPECHECK_HEAD_SHA: expectedHead,
         },
       });
     }
 
     writeFileSync(join(root, "README.md"), "# Documentation only\n");
+    const remote = join(root, "fixture-remote.git");
+    renameSync(join(root, ".git"), remote);
+    git("init", "-q", "--object-format=sha1", "--template=");
+    git("-c", "protocol.file.allow=always", "fetch", "-q", "--depth=1", pathToFileURL(remote).href, merge);
+    git("update-ref", "HEAD", "FETCH_HEAD");
+    expect(git("rev-list", "--parents", "-1", "HEAD")).toBe(merge);
+    expect(spawnSync("git", ["cat-file", "-e", `${base}^{commit}`], { cwd: root }).status).not.toBe(0);
     const reused = runPR("push");
     expect(reused.status, reused.stdout + reused.stderr).toBe(0);
     expect(reused.stdout).toContain("main workflow run 72");
     const fromPR = runPR("pull_request");
     expect(fromPR.status, fromPR.stdout + fromPR.stderr).toBe(0);
     expect(fromPR.stdout).not.toContain("Typecheck reused");
+    for (const mismatch of [runPR("push", head), runPR("push", merge, base)]) {
+      expect(mismatch.status, mismatch.stdout + mismatch.stderr).toBe(0);
+      expect(mismatch.stdout).not.toContain("Typecheck reused");
+    }
 
     writeFileSync(dependency, "export const answer = 42;\n");
     const changed = runPR("push");

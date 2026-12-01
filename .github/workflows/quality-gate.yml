@@ -135,7 +135,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           MERGEONE_TYPECHECK_CI: "1"
-          MERGEONE_TYPECHECK_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          MERGEONE_TYPECHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
         run: npm run typecheck
 
       # Only a green Typecheck from a push to main can supply a reusable result.
