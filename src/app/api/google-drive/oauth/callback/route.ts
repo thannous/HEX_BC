@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
   if (!authorization || parameters.get("state") !== authorization.state)
     return finish("expired");
   if (parameters.get("error")) return finish("refused");
+  if (configuration.readScope && authorization.purpose === "write") return finish("picker_unavailable");
   const code = parameters.get("code");
   if (!code || code.length > 2048) return finish("failed");
   try {
@@ -76,6 +77,7 @@ export async function GET(request: NextRequest) {
       code,
       verifier: authorization.verifier,
       purpose: authorization.purpose,
+      readScope: configuration.readScope,
       redirectUri: new URL(
         DRIVE_OAUTH_CALLBACK_PATH,
         request.nextUrl.origin,
