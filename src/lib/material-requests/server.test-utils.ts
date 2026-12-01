@@ -395,6 +395,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: options.userId ? { id: options.userId } : null }, error: null }),
     },
     from,

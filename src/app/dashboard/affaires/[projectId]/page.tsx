@@ -39,7 +39,7 @@ import {
   parseApprovalDecisionJournalStatusSearchParam,
 } from "@/lib/estimates/approval-decision-journal";
 import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
-import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { fetchCockpitCommandPreferences } from "@/lib/cockpit/preferences";
@@ -160,7 +160,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const approvalDataPromise = initialDataPromise.then(({ summary }) => {
     const versionId = summary.currentVersion?.id ?? null;
     return Promise.allSettled([
-      versionId ? getEstimateApprovalSummary(versionId) : Promise.resolve(null),
+      versionId ? readApprovalSummaryForPage(versionId) : Promise.resolve(null),
       versionId
         ? listEstimateApprovalDecisionJournal({
             versionId, actorUserId: approvalJournalAuthor, decision: approvalJournalDecision,
@@ -211,6 +211,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     throw approvalDataResult.reason;
   }
   const [approvalSummaryResult, approvalJournalResult] = approvalDataResult.value;
+  // Only the redirect to the login page, when Auth refused the session at the projection.
+  if (approvalSummaryResult.status === "rejected") throw approvalSummaryResult.reason;
   const [
     directionSignalsResult,
     registerPageResult,

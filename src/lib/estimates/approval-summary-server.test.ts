@@ -21,12 +21,23 @@ vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
   evaluateEstimateSendGating: vi.fn(),
 }));
 
+// Auth's answer at the write: the session check itself is tested in src/lib/auth/session-check.test.ts.
+vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/tenant-context")>()),
+  confirmSessionWithAuth: vi.fn(),
+}));
+
 vi.mock("@/lib/affaires/register-gate-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/affaires/register-gate-server")>()),
   fetchAffaireRegisterGateSummary: vi.fn(),
 }));
 
+import { isRedirectError } from "next/dist/client/components/redirect-error";
+
+import { confirmSessionWithAuth } from "@/lib/auth/tenant-context";
+import { unauthorized } from "@/lib/http/api-response";
 import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
+import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
@@ -227,6 +238,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
+  vi.mocked(confirmSessionWithAuth).mockResolvedValue({ id: USER_ID } as never);
   vi.mocked(fetchAffaireRegisterGateSummary).mockResolvedValue({
     openQuestionsCount: 1,
     criticalOpenEntries: [],
@@ -265,6 +277,7 @@ describe("getEstimateApprovalSummary", () => {
 
     expect(summary).toEqual(expectedPanel(STORED_EVALUATED_AT));
     expect(harness.writes()).toEqual([]);
+    expect(confirmSessionWithAuth).not.toHaveBeenCalled();
   });
 
   it("re-evaluates a stored summary that was never timed, and projects it", async () => {
@@ -309,11 +322,33 @@ describe("getEstimateApprovalSummary", () => {
     expect(harness.writes()).toEqual([]);
   });
 
-  it("projects a changed summary of a draft, then answers it", async () => {
+  it("writes nothing and answers 401 when Auth refuses the session at the projection", async () => {
+    const harness = setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+    expect(harness.writes()).toEqual([]);
+  });
+
+  it("sends a page whose session Auth refuses at the projection to the login page", async () => {
+    setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    const refused = await readApprovalSummaryForPage(VERSION_ID).catch((error: unknown) => error);
+    expect(isRedirectError(refused) && refused.digest.split(";")[2]).toBe("/login");
+
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(new Error("Auth unreachable"));
+    vi.mocked(createOptionalServiceRoleClient).mockReturnValue(null);
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(readApprovalSummaryForPage(VERSION_ID)).resolves.toBeNull();
+  });
+
+  it("projects a changed summary of a draft once Auth confirms the session, then answers it", async () => {
     const harness = setup();
 
     const summary = await getEstimateApprovalSummary(VERSION_ID);
 
+    expect(confirmSessionWithAuth).toHaveBeenCalledTimes(1);
     expect(summary).toEqual(expectedPanel(NOW));
     expect(harness.writes()).toEqual([
       {
@@ -376,6 +411,19 @@ describe("the approval reads in one server request", () => {
       "POST rpc/log_estimate_version_event",
       "POST rpc/log_estimate_version_event",
     ]);
+  });
+
+  it("refuses every reader of a request whose session Auth refuses at the projection, and records no write", async () => {
+    const harness = setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    await runInRequestScope(async () => {
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+    });
+    expect(harness.writes()).toEqual([]);
+    // Nothing was written: the version read before the refusal still serves the request.
+    expect(harness.approvalVersionReads()).toEqual([`eq.${VERSION_ID}`]);
   });
 
   it("shares no approval read between versions or with a background client", async () => {

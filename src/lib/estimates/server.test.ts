@@ -364,6 +364,7 @@ function createSupabaseMock(input: {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {
@@ -886,6 +887,7 @@ function createCreateItemSupabaseMock() {
   const supabase = {
     rpc: createItemRpc,
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {
@@ -1216,6 +1218,7 @@ function createAssemblyInsertSupabaseMock(input?: {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {
@@ -1603,6 +1606,7 @@ function createTemplateInsertSupabaseMock(input?: {
 
   const supabase = {
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: vi.fn().mockResolvedValue({
         data: {
           user: {
