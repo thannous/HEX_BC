@@ -32,6 +32,16 @@ const fixtureCli = `
 const fs = require("node:fs/promises");
 const path = require("node:path");
 (async () => {
+  if (process.env.HARNESS_SCENARIO === "native-missing-shard") {
+    const args = process.argv.slice(2);
+    if (args[0] === "merge-reports") {
+      process.stderr.write("missing shard 2 of 2\\n");
+      process.exitCode = 2;
+    } else {
+      process.stdout.write("attempted " + args[args.indexOf("--shard") + 1] + "\\n");
+    }
+    return;
+  }
   const critical = process.env.E2E_ARMY_SUITE === "critical";
   const output = path.join(process.cwd(), ".e2e/army", critical ? "critical" : "coverage");
   if (process.argv[2] === "list") { process.stdout.write(JSON.stringify({pairs:[]})); return; }
@@ -181,7 +191,8 @@ async function execute(f, scenario, extras = {}, mode = "coverage") {
   const invocation = `${scenario}-${randomUUID()}`;
   await writeFile(path.join(f.cwd, `${invocation}-stdout.log`), result.stdout);
   await writeFile(path.join(f.cwd, `${invocation}-stderr.log`), result.stderr);
-  const output = mode.startsWith("critical") ? path.join(f.cwd, ".e2e/army/critical") : f.output;
+  const output = mode.startsWith("critical") ? path.join(f.cwd, ".e2e/army/critical")
+    : mode === "smoke-sharded" ? path.join(f.cwd, ".e2e/army") : f.output;
   return { ...result, invocation, manifest: JSON.parse(await readFile(path.join(output, "manifest.json"), "utf8")) };
 }
 async function failures(f) { return (await readdir(path.join(f.output, "runs")).catch(error => { if (error.code === "ENOENT") return []; throw error; })).filter(name => name.endsWith("-setup-failed")); }
@@ -202,6 +213,19 @@ const cases = [];
 function test(name, body) {
   cases.push({ name, body });
 }
+if (!baseline) test("failed-native-merge-does-not-publish-stale-evidence", async (f) => {
+  const previous = path.join(f.cwd, ".e2e/army");
+  await mkdir(path.join(previous, "results"), { recursive: true });
+  await writeFile(path.join(previous, "report.json"), "previous run");
+  await writeFile(path.join(previous, "results", "trace.md"), "previous run");
+  const run = await execute(f, "native-missing-shard", { E2E_ARMY_SERVER_MODE: "production" }, "smoke-sharded");
+  assert.equal(run.exitCode, 2);
+  assert.match(run.stdout.toString(), /attempted 1\/2\n.*attempted 2\/2/su);
+  assert.match(run.stderr.toString(), /missing shard 2 of 2/u);
+  assert.equal(run.manifest.report, undefined);
+  await assert.rejects(readFile(path.join(previous, "report.json")), { code: "ENOENT" });
+  await assert.rejects(readdir(path.join(previous, "results")), { code: "ENOENT" });
+});
 async function runCase({ name, body }) {
   const f = await fixture(name);
   try { await body(f); return { name, status: "passed", directory: relative(f.cwd) }; }
