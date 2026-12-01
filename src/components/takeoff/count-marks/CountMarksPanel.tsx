@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountSymbolSearchSummary } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
@@ -529,10 +530,13 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
           Les repères de ce poste ne vous sont pas accessibles.
         </p>
       ) : marks.status === "outside" ? (
+        <div className="overflow-y-auto">
         <p className="px-3 py-2 text-xs text-muted-foreground">
           La page {marks.page} n’a pas été lue pour ce poste : elle n’a pas de repères.
           {marks.answer?.scopePages.length ? ` Pages lues : ${marks.answer.scopePages.join(", ")}.` : ""}
         </p>
+        <CountSymbolSearchSummary />
+        </div>
       ) : marks.status === "error" ? (
         <div className="px-3 py-2"><Alert variant="danger">Les repères de ce poste n’ont pas pu être lus.</Alert></div>
       ) : marks.status === "changing" ? (
@@ -573,6 +577,7 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === "list" ? (
               <>
+                <CountSymbolSearchSummary />
                 <MarksList marks={marks} numbers={numbers} />
                 <label className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
                   <input type="checkbox" checked={withRemoved} onChange={(event) => {

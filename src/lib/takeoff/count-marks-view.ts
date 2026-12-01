@@ -383,10 +383,11 @@ const who = (actorId: string | null, names: Names, viewerId: string | null) =>
 /** Where a mark comes from and who corrected it: « Ajouté par vous », « Proposé par l’analyse · Corrigé par … ». */
 export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "createdBy" | "movedBy"> & Partial<Pick<TakeoffCountMark, "proposals">>, names: Names,
   viewerId: string | null) {
+  const sources = mark.proposals ?? [];
+  const byExample = sources.some((source) => source.method.startsWith("symbol_"));
   const origin = mark.origin === "manual"
     ? (mark.createdBy && mark.createdBy === viewerId ? "Ajouté par vous" : `${TAKEOFF_COUNT_MARK_ORIGIN_LABELS.manual}${mark.createdBy ? ` par ${who(mark.createdBy, names, viewerId)}` : ""}`)
-    : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
-  const sources = mark.proposals ?? [];
+    : byExample ? "Proposé par recherche d’un exemple" : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
   const parts = [origin];
   if (sources.length) {
     const readers = new Set(sources.map((p) => p.method));
@@ -394,6 +395,10 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
       parts.push("Lectures en désaccord");
     } else if (readers.has("vector") && readers.has("tile")) parts.push("Deux lectures concordantes");
     for (const source of sources) {
+      if (source.method.startsWith("symbol_")) {
+        parts.push(source.method === "symbol_vector" ? "Dessin vectoriel" : "Image du plan");
+        continue;
+      }
       const variant = source.sourceRef?.split(":")[0];
       const draw = variant === "label" ? "libellé" : variant === "pipe" ? "raccordement" : "symbole";
       const tile = source.sourceRef?.match(/^tile:(\d+)$/)?.[1];
@@ -432,7 +437,7 @@ const pointOf = (value: Record<string, unknown> | null): CountMarkPoint | null =
 export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture" | "before" | "after" | "reasonCode" | "reasonText">) {
   const distinct = event.after?.object === "distinct" ? " (objet distinct)" : "";
   switch (event.gesture) {
-    case "proposed": return "Proposé par l’analyse";
+    case "proposed": return event.after?.symbol_example === true ? "Proposé par recherche d’un exemple" : "Proposé par l’analyse";
     case "add": {
       const at = pointOf(event.after);
       return `Ajouté${at ? ` à ${countMarkPlace(at)}` : ""}${distinct}`;

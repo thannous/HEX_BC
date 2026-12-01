@@ -169,6 +169,15 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
           </span>
         );
       })}
+      {drawn.filter((mark) => mark.markId === activeId && !mark.unsaved && mark.mark?.positionRevision === 1
+        && mark.mark.proposals.some(({ method }) => method.startsWith("symbol_")))
+        .map((mark) => {
+          const box = mark.mark?.box;
+          return box ? <span key={mark.markId} aria-hidden="true"
+            className="pointer-events-none absolute rounded-sm border-2 border-primary"
+            style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`,
+              width: `${(box[2] - box[0]) * 100}%`, height: `${(box[3] - box[1]) * 100}%` }} /> : null;
+        })}
       {mode.kind !== "idle" ? (
         <span data-testid="reperes-reticule" aria-hidden="true"
           className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary"

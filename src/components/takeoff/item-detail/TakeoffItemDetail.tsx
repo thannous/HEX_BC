@@ -16,6 +16,8 @@ import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLaye
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -517,6 +519,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : earlierAnswer && earlierJob ? { answerId: earlierAnswer.answerId, jobId: earlierJob, scopePages: earlierAnswer.scopePages }
       : null), [earlierAnswer, earlierJob, reading]);
   const sentJob = reading?.sent ? reading.answer?.jobId : null;
+  const symbolSource = canReview && !analysis && !sentJob && isTakeoffCountUnit(line?.expectedUnit)
+    && view?.document.kind === "attested" && reading?.answer && view.reading?.answer?.answerId === reading.answer.answerId
+    ? { answerId: reading.answer.answerId, page: opening.page } : null;
   const viewer = viewerKey ?? String(readerIdentity(reader));
   const revisionRead = useContributionRevisions(viewer, projectId, sentJob && !analysis ? [{ jobId:sentJob, itemId }] : []);
   useEffect(() => {
@@ -672,11 +677,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </aside>
           <CountMarksScope key={revisionVersion ?? "plan"} reader={revisionMarks} revisionVersion={revisionVersion} projectId={projectId} answer={marksAnswer} page={opening.page} itemLabels={itemLabels} onSaved={marksSaved}
             readOnly={earlierAnswer !== null || (!!sentJob && !revisionEditable)} onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
+            <CountSymbolSearchScope key={itemId} projectId={projectId} itemId={itemId} source={symbolSource}
+              readings={analysis || !line || !isTakeoffCountUnit(line.expectedUnit) ? [] : line.readings}
+              onSaved={(answerIds) => marksSaved(answerIds.map((answerId) => ({ answerId, itemId })))}
+              onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null })}>
             <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", hideItem && "hidden")}>
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
-                tools={<CountMarksTools />} layer={(frame) => <CountMarksLayer frame={frame} />} />
+                tools={<><CountMarksTools /><CountSymbolSearchTools /></>} layer={(frame) => (
+                  <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>
+                )} />
               {!analysis && canReview && line && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
                 <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
                   plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
@@ -709,6 +720,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 </p>
               ) : null}
             </div>
+            </CountSymbolSearchScope>
           </CountMarksScope>
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
           <div data-testid="poste-detail-evidence-panel" data-narrow-collapsed={String(!panels.evidence)} onKeyDown={onEvidenceKey}
