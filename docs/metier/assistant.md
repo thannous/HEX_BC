@@ -268,16 +268,24 @@ urgent, pour L. Martin » (TI-744).
   chiffres, dans le texte de la demande qu'il connaît lui-même (la
   transcription à la voix, le message à l'écrit), à la casse et aux espaces
   près, le signe × valant un x. Un chiffre voisin ne la fabrique pas : « 2 »
-  ne se retrouve ni dans « 12 », ni dans « 42 », ni dans « 1,25 ». Sinon la
-  ligne est « à vérifier » : la carte dit pourquoi, et le membre la marque
-  vérifiée (« Marquer la quantité vérifiée », geste de TI-740) avant
-  d'enregistrer. Limites connues : un nombre dit en lettres (« six ») donne
-  une ligne à vérifier, c'est voulu ; une quantité retrouvée dans la demande
-  n'est pas forcément celle de cet article (deux quantités échangées entre
-  deux articles passent toutes les deux pour sûres). La forme que prend une
-  vraie transcription (« douze », « DN 50 », « 42×1,5 ») n'a pas été vérifiée
-  en voix réelle. Par Web MCP, le serveur ne connaît aucun texte de la
-  demande : toutes les quantités et dimensions proposées sont à vérifier.
+  ne se retrouve ni dans « 12 », ni dans « 42 », ni dans « 1,25 ». Une valeur
+  en lettres ne se retrouve que comme mot entier : « M » n'est pas dans
+  « mètres », ni « Cu » dans « cuivre ». Sinon la ligne est « à vérifier » :
+  la carte dit pourquoi, et le membre la marque vérifiée (« Marquer la
+  quantité vérifiée », geste de TI-740) avant d'enregistrer.
+- **Ce que ce contrôle ne prouve pas.** N'importe quel nombre présent dans la
+  phrase suffit à tenir une valeur pour retrouvée. Sur « 12 coudes cuivre 42,
+  6 vannes DN 50, 30 mètres de tube 42×1,5 pour jeudi 3 décembre à 10h », une
+  quantité 42 (la cote « cuivre 42 »), 50 (« DN 50 »), 1,5 (« 42×1,5 »), 3
+  (« 3 décembre ») ou 10 (« 10h ») passerait pour sûre, comme une quantité et
+  une dimension inversées ou deux quantités échangées entre deux articles. Le
+  contrôle écarte une valeur que le membre n'a pas dite du tout ; il ne prouve
+  pas qu'elle appartient à cet article. C'est pourquoi rien ne s'enregistre
+  sans relecture à l'écran. Un nombre dit en lettres (« six ») donne une
+  ligne à vérifier : c'est voulu. La forme que prend une vraie transcription
+  (« douze », « DN 50 », « 42×1,5 ») n'a pas été vérifiée en voix réelle. Par
+  Web MCP, le serveur ne connaît aucun texte de la demande : toutes les
+  quantités et dimensions proposées sont à vérifier.
 - **Technicien.** Prérempli seulement si un seul technicien actif de
   l'entreprise, parmi ceux que le membre voit, porte le nom dit, sans tenir
   compte de la casse, des accents ni des espaces. Sans nom dit, celui dont
@@ -287,16 +295,31 @@ urgent, pour L. Martin » (TI-744).
   un nouveau technicien.
 - **Plafond.** 50 lignes par demande dictée, tenu par le contrat de l'outil et
   par la fonction d'enregistrement.
-- **La carte.** « Demande de matériel · brouillon » s'affiche en tête de la
-  chatbox, qu'elle ouvre : technicien, date de besoin, urgence, puis une ligne
+- **La carte.** « Demande de matériel · brouillon » s'affiche à la fin de la
+  conversation visible de la chatbox, qu'elle ouvre, comme les autres cartes :
+  l'en-tête et le champ de saisie restent à l'écran. Technicien, date de
+  besoin, urgence, puis une ligne
   par article (article, dimension, quantité, unité) que l'on ouvre pour la
   corriger ou la retirer ; « Ajouter une ligne » en ajoute une. La liste
   défile dans la carte. « Enregistrer le brouillon » reste grisé, avec la
   raison écrite, tant qu'une ligne est à vérifier ou incomplète. La carte
   garde ce que le membre a corrigé quand la chatbox est réduite puis rouverte,
-  vit le temps de la page et n'est jamais renvoyée au modèle. Une seconde
-  dictée pendant qu'un brouillon est ouvert est refusée ; une fois la demande
-  enregistrée, la carte donne son lien et laisse place à la suivante.
+  ou dessinée dans l'autre conversation (page ou affaire), vit le temps de la
+  page et n'est jamais renvoyée au modèle. « Entrée » dans un champ n'enregistre
+  rien. Une seconde dictée pendant qu'un brouillon est ouvert est refusée ; une
+  fois la demande enregistrée, la carte donne son lien et laisse place à la
+  suivante.
+- **Enregistrement en attente.** Si la réponse d'un enregistrement se perd, la
+  demande et ses lignes confirmées restent dans l'onglet sous le même
+  identifiant, pour la retrouver ou la renvoyer sans doublon. Tant que cet
+  enregistrement n'est ni confirmé, ni retrouvé, ni abandonné
+  (« Abandonner l'enregistrement »), une nouvelle dictée n'est pas ouverte : la
+  carte de l'enregistrement en attente s'affiche et dit que la nouvelle demande
+  n'a pas été ouverte. La page en informe le serveur avec chaque question
+  écrite et au démarrage de la voix : l'outil ne prépare alors rien et le dit
+  au modèle. Pendant une session vocale déjà lancée, la page ne le lui dit
+  pas : la voix annonce seulement un brouillon envoyé à l'écran, qui dit
+  lui-même s'il l'a ouvert.
 - **Enregistrement.** `save_assistant_material_request` crée la demande et
   toutes ses lignes en une transaction, ou rien : un refus (droit, plafond,
   ligne invalide, technicien d'une autre entreprise ou inactif) ne laisse ni
@@ -697,10 +720,12 @@ outils de page par Web MCP puis par des questions écrites : la ligne que nomme
 la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran (une exigence liée mais non arbitrée y
 reste), et un
 brouillon de matériel enregistré par le membre puis retrouvé : par Web MCP, le
-refus de 51 lignes et 50 lignes sans défilement horizontal à 390 px ; par une
-question écrite simulée, trois lignes dont une à vérifier, corrigée à l'écran,
-puis la demande ouverte avec ses trois lignes, son technicien, sa date et son
-urgence ; il lit aussi le
+refus de 51 lignes ; par une question écrite simulée, trois lignes dont une à
+vérifier, dessinées dans la conversation, corrigées à l'écran, puis la demande
+ouverte avec ses trois lignes, son technicien, sa date et son urgence ; après
+toute la conversation, une carte de 3 puis de 50 lignes à 1280×800 et à 390 px
+laisse l'en-tête et le champ de saisie de la chatbox visibles et cliquables, sa
+liste défile dans la carte, sans défilement horizontal ; il lit aussi le
 contrôle d'envoi par Web MCP ; `ASSIST08` prouve la carte d'une
 exigence à arbitrer avec Decisions simulé : la suggestion et sa probabilité,
 des preuves envoyées sans prix, la revue ouverte avec le traitement et la
