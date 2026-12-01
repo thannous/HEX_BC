@@ -5,8 +5,12 @@
  */
 export const TAKEOFF_ACTIVITY_MARKER_PATH = "/api/takeoff/activity-center/marker";
 
-/** reading: a plan is read or queued; waiting: the Mac, an admission, a closure, a provider or a retry is awaited. */
-export type TakeoffActivityPace = "reading" | "waiting" | null;
+/**
+ * reading: a plan is read, or queued in a queue that moves; watching: what the affaire's zone followed every 15 s (the
+ * request it shows evaluated, admitted or blocked for a passing reason, an analysis outside any request still running);
+ * waiting: any other open request or awaited analysis; null: nothing moves by itself (takeoffActivityPace).
+ */
+export type TakeoffActivityPace = "reading" | "watching" | "waiting" | null;
 
 export type TakeoffActivityMarkerAnswer = {
   marker: string | null;
@@ -16,7 +20,9 @@ export type TakeoffActivityMarkerAnswer = {
 
 /** While a plan is read: a change shows within this delay plus the reads, under the 10 s the members are promised. */
 export const TAKEOFF_ACTIVITY_READING_MS = 8_000;
-/** While only the Mac, an admission, a closure, a provider or a retry is awaited: as the activity's former slow pace. */
+/** What the affaire's zone re-read every 15 s while it was « live »: the same delay, now for a check of the marker. */
+export const TAKEOFF_ACTIVITY_WATCHING_MS = 15_000;
+/** Any other open request or awaited analysis: as the activity page's former slow pace. */
 export const TAKEOFF_ACTIVITY_WAITING_MS = 30_000;
 /**
  * What the marker does not cover (the dossier, the brief, the flags, the rights on each plan) is read again when the

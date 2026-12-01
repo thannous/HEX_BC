@@ -135,12 +135,15 @@ it.runIf(enabled)("moves the affaire's takeoff marker with every change its scre
   // the database answers by its clock moves it.
   await expectSeen("the request is evaluated again: nothing to take on yet", () => write(`update public.takeoff_launch_requests
     set updated_at = clock_timestamp() where id = '${ids.request}'`));
+  // Evaluated by its Mac, it is what the zone followed every 15 s.
+  expect((await readTakeoffActivityMarker(member() as never, ids.project)).pace).toBe("watching");
   await expectUnseen("14 minutes pass", () => write(`update public.takeoff_launch_requests
     set updated_at = clock_timestamp() - interval '14 minutes' where id = '${ids.request}'`));
   await expectSeen("15 minutes pass: the database's clock offers to take it on", () => write(`update public.takeoff_launch_requests
     set updated_at = clock_timestamp() - interval '16 minutes' where id = '${ids.request}'`));
   await expectSeen("the request is held for another analysis", () => write(`update public.takeoff_launch_requests
     set state = 'blocked', reason_code = 'ANOTHER_ANALYSIS_RUNNING', updated_at = ${now()} where id = '${ids.request}'`));
+  expect((await readTakeoffActivityMarker(member() as never, ids.project)).pace).toBe("watching");
   // Held for the member's brief: its Mac evaluates it again once the brief is confirmed, so it is still followed.
   await expectSeen("the request is held for its brief", () => write(`update public.takeoff_launch_requests
     set reason_code = 'BRIEF_NOT_CONFIRMED', updated_at = ${now()} where id = '${ids.request}'`));

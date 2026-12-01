@@ -3,6 +3,7 @@ import {
   TAKEOFF_ACTIVITY_MARKER_PATH,
   TAKEOFF_ACTIVITY_READING_MS,
   TAKEOFF_ACTIVITY_WAITING_MS,
+  TAKEOFF_ACTIVITY_WATCHING_MS,
   type TakeoffActivityMarkerAnswer,
   type TakeoffActivityPace,
 } from "@/lib/takeoff/activity-marker";
@@ -65,14 +66,17 @@ type FeedEnvironment = {
 };
 type Message = { type: "state"; state: TakeoffActivityState } | { type: "hello" } | { type: "wake"; urgent: boolean };
 
-const cadence = (pace: TakeoffActivityPace) =>
-  pace === "reading" ? TAKEOFF_ACTIVITY_READING_MS : pace === "waiting" ? TAKEOFF_ACTIVITY_WAITING_MS : null;
+const CADENCE: Record<NonNullable<TakeoffActivityPace>, number> = {
+  reading: TAKEOFF_ACTIVITY_READING_MS, watching: TAKEOFF_ACTIVITY_WATCHING_MS, waiting: TAKEOFF_ACTIVITY_WAITING_MS,
+};
+const cadence = (pace: TakeoffActivityPace) => (pace ? CADENCE[pace] : null);
 
 /**
  * One check of an affaire's takeoff marker at a time per browser, for one member. The visible tabs queue on a Web Lock:
  * its holder checks the marker and broadcasts each state; the others show it and ask the holder to check at once when
  * they regain focus or visibility, or when the member starts or takes on an analysis. While something can move, the
- * holder checks every 8 s (a plan is read) or every 30 s (something is awaited); with nothing to move it checks only on
+ * holder checks every 8 s (a plan is read), 15 s (what the zone shows is awaited) or 30 s (anything else is awaited); with
+ * nothing to move it checks only on
  * those wakes. A hidden tab leaves the queue and ignores the states, so nothing is read while every tab is hidden, and
  * a tab that is shown again checks once. Without Web Locks or BroadcastChannel, each visible tab checks for itself.
  */

@@ -6,12 +6,13 @@ import { canAccessAffaire } from "@/lib/affaires/access-server";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
+import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
+import { takeoffActivityPace, type TakeoffPaceJob, type TakeoffPaceRequest } from "@/lib/takeoff/activity-pace";
 import { readTakeoffExecution } from "@/lib/takeoff/resume-viewer-server";
 
 export type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 
-const VERSION = "tam2";
+const VERSION = "tam3";
 /**
  * Beyond this many open launch requests, analyses that can still move, analyses of the open requests or plan sets, the
  * marker cannot vouch for the affaire: each of these collections asks for one row more, so one cut short is recognised
@@ -31,24 +32,18 @@ const REQUEST_COLUMNS = "id, state, reason_code, reason_details, outcome, mandat
  * The columns of an analysis that can still move by itself (queued, read, or awaiting a programmed retry) that its
  * states are derived from. Never updated_at or a lease: an analysis renews them while it runs, and nothing shown moves.
  */
-const MOVING_JOB_COLUMNS = "id, status, launch_request_id, launch_unit_key, estimate_version_id, started_at, next_retry_at, "
+const MOVING_JOB_COLUMNS = "id, status, launch_request_id, launch_unit_key, estimate_version_id, created_at, started_at, next_retry_at, "
   + "analysis_queued_at, retry_count, error_code, analysis_outcome, processing_strategy, provider_batch_state, execution_host_id, "
   + "dispatch_status";
 const MOVING_JOB_FILTER = "status.in.(pending,processing),and(status.eq.failed,next_retry_at.not.is.null)";
 /** The final states an analysis moves between (a failure stopped, a result reported to the estimate): one count each. */
 const FINAL_JOB_STATES = ["completed", "applied", "failed", "canceled"] as const;
-const PROVIDER_WAITING = new Set(["submitted", "pending", "running"]);
 const PROJECT_JOBS = "takeoff_jobs!takeoff_jobs_project_tenant_fkey";
 const PROJECT_REQUESTS = "takeoff_launch_requests!takeoff_launch_requests_project_fkey";
 
-type RequestRow = { id: string; state: string; reason_code: string | null };
-type MovingJobRow = {
-  status: string; next_retry_at: string | null; processing_strategy: string | null; provider_batch_state: string | null;
-  launch_request_id: string | null;
-};
 type MarkerRow = {
   id: string; user_id: string; is_archived: boolean;
-  open?: RequestRow[]; recent?: RequestRow[]; moving?: MovingJobRow[]; sets?: unknown[];
+  open?: TakeoffPaceRequest[]; recent?: TakeoffPaceRequest[]; moving?: TakeoffPaceJob[]; sets?: unknown[];
 } & Record<string, unknown>;
 
 export type TakeoffActivityMarker = {
@@ -58,23 +53,16 @@ export type TakeoffActivityMarker = {
 };
 
 /**
- * How the affaire's takeoff can move by itself: a plan read or queued (reading, every 8 s); any open request, whatever
- * holds it (its Mac, its dossier, its brief, a member's gesture, its closure), a provider's batch or a programmed retry
- * (waiting, every 30 s, as the activity followed every open request before); else nothing, and nothing is read on a
- * timer.
+ * The two activation switches of the takeoff (the automatic start and the dispatch of plans): each answer, off or on, is
+ * kept 5 minutes by this server process, so a check does not pay two database calls for them. They are an operator's
+ * cut-over (an `active_from` instant set ahead in a private table), not a member's event. Before the marker, a screen
+ * learned one only when it read its own answer again: the zone every 15 s while it was live, otherwise on a focus or a
+ * navigation, the activity page never (it does not read them). 5 minutes is the delay this PR gives the browser's copy
+ * of the feature flags and the screens' read on a return to the tab, and a gesture never trusts a screen: the server
+ * actions read the activation themselves (_actions/takeoff.ts) before they launch.
  */
-export function takeoffActivityPace(open: readonly RequestRow[], moving: readonly MovingJobRow[]): TakeoffActivityPace {
-  const providerBatch = (job: MovingJobRow) => job.processing_strategy === "batch" && PROVIDER_WAITING.has(job.provider_batch_state ?? "");
-  if (moving.some((job) => (job.status === "pending" || job.status === "processing") && !providerBatch(job))) return "reading";
-  return moving.length > 0 || open.length > 0 ? "waiting" : null;
-}
-
-/**
- * The two activation switches of the takeoff (the automatic start and the dispatch of plans) turn on by the database's
- * clock at their scheduled instant, and nothing turns them back on the clock: once this server saw one on, it is not read
- * again.
- */
-const activationSeen = { launch: false, dispatch: false };
+const ACTIVATION_REREAD_MS = TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS;
+const activations = new Map<string, { value: boolean; at: number }>();
 
 /**
  * One read of the affaire by the server, after the member's own context: its owner and archive state, its open launch
@@ -88,7 +76,7 @@ async function readMarkerRow(tenantId: string, projectId: string) {
   const service = createServiceRoleClient();
   const query = service.from("estimate_projects").select([
     "id", "user_id", "is_archived",
-    `open:${PROJECT_REQUESTS}(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(id, items:takeoff_items!takeoff_items_job_id_fkey(count)))`,
+    `open:${PROJECT_REQUESTS}(${REQUEST_COLUMNS}, updated_at, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(id, items:takeoff_items!takeoff_items_job_id_fkey(count)))`,
     `recent:${PROJECT_REQUESTS}(${REQUEST_COLUMNS})`,
     `requests:${PROJECT_REQUESTS}(count)`,
     `moving:${PROJECT_JOBS}(${MOVING_JOB_COLUMNS})`,
@@ -102,11 +90,11 @@ async function readMarkerRow(tenantId: string, projectId: string) {
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
     .in("open.state", [...OPEN_STATES])
-    .order("created_at", { referencedTable: "open", ascending: false }).order("id", { referencedTable: "open" })
+    .order("created_at", { referencedTable: "open", ascending: false }).order("id", { referencedTable: "open", ascending: false })
     .limit(ROW_LIMIT + 1, { referencedTable: "open" })
     .order("id", { referencedTable: "open.jobs" }).limit(ROW_LIMIT + 1, { referencedTable: "open.jobs" })
     .eq("open.jobs.items.is_excluded", false)
-    .order("created_at", { referencedTable: "recent", ascending: false }).order("id", { referencedTable: "recent" })
+    .order("created_at", { referencedTable: "recent", ascending: false }).order("id", { referencedTable: "recent", ascending: false })
     .limit(RECENT_REQUESTS, { referencedTable: "recent" })
     .or(MOVING_JOB_FILTER, { referencedTable: "moving" })
     .order("id", { referencedTable: "moving" }).limit(ROW_LIMIT + 1, { referencedTable: "moving" });
@@ -121,18 +109,37 @@ async function readMarkerRow(tenantId: string, projectId: string) {
 }
 
 /**
+ * The database calls one check may hold at once. The production pool has four connections, and a pool waiting for one
+ * is the incident this marker answers: a check never takes more than half of it.
+ */
+export const TAKEOFF_MARKER_CONCURRENT_CALLS = 2;
+
+/** Runs the calls at most TAKEOFF_MARKER_CONCURRENT_CALLS at a time, in order, and answers in their order. */
+async function inTurn<T>(calls: ReadonlyArray<() => Promise<T>>): Promise<T[]> {
+  const answers: T[] = new Array(calls.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < calls.length) {
+      const index = next++;
+      answers[index] = await calls[index]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(TAKEOFF_MARKER_CONCURRENT_CALLS, calls.length) }, lane));
+  return answers;
+}
+
+/**
  * What the screens show that the database decides by its own clock, read from the database's own functions:
  * - the gesture it offers this member on the request shown (« Prendre en charge », « Reprendre »: 15 minutes after its
  *   last change while its Mac is awaited) and whether its automatic start can still begin;
  * - whether an analysis outside any request still runs (a programmed retry past the wait ceiling no longer does);
- * - the two activation switches, until this server saw them on.
+ * - the two activation switches, read again when this server's answer is 5 minutes old (ACTIVATION_REREAD_MS).
  * Read only when it can matter: the first for an open request not admitted yet, the second while such an analysis
- * awaits its retry.
+ * awaits its retry. At most TAKEOFF_MARKER_CONCURRENT_CALLS at once.
  */
-async function readClockFacts(tenantId: string, projectId: string, userId: string, row: MarkerRow) {
+async function readClockFacts(tenantId: string, projectId: string, userId: string, shown: TakeoffPaceRequest | null,
+  row: MarkerRow) {
   const service = createServiceRoleClient();
-  // The request the screens show: the newest one not set aside, other than a dossier whose analysis was not asked for.
-  const shown = (row.recent ?? []).find((request) => request.state !== "superseded" && request.reason_code !== "ANALYSIS_NOT_REQUESTED");
   const gesture = shown && ["evaluating", "not_eligible", "blocked"].includes(shown.state);
   const retrying = (row.moving ?? []).some((job) => job.launch_request_id === null && job.status === "failed");
   const rpc = async (name: string, args?: Record<string, unknown>) => {
@@ -140,32 +147,43 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
     if (error) throw mapSupabaseError(error, "Impossible de lire le métré de l’affaire.");
     return data as unknown;
   };
-  const [action, canStart, unrequested, launch, dispatch] = await Promise.all([
-    gesture ? rpc("takeoff_launch_request_action", { p_request_id: shown.id, p_actor: userId }) : null,
-    gesture ? rpc("takeoff_launch_request_can_start", { p_request_id: shown.id, p_actor: userId }) : null,
-    retrying ? rpc("takeoff_running_analysis_outside_request", { p_tenant_id: tenantId, p_project_id: projectId }) : null,
-    activationSeen.launch ? true : rpc("takeoff_launch_is_active"),
-    activationSeen.dispatch ? true : rpc("takeoff_plan_dispatch_is_active"),
+  const now = Date.now();
+  const activation = async (name: string) => {
+    const kept = activations.get(name);
+    if (kept && now - kept.at < ACTIVATION_REREAD_MS) return kept.value;
+    const value = (await rpc(name)) === true;
+    activations.set(name, { value, at: now });
+    return value;
+  };
+  const [action, canStart, unrequested, launch, dispatch] = await inTurn<unknown>([
+    async () => (gesture ? rpc("takeoff_launch_request_action", { p_request_id: shown.id, p_actor: userId }) : null),
+    async () => (gesture ? rpc("takeoff_launch_request_can_start", { p_request_id: shown.id, p_actor: userId }) : null),
+    async () => (retrying ? rpc("takeoff_running_analysis_outside_request", { p_tenant_id: tenantId, p_project_id: projectId }) : null),
+    () => activation("takeoff_launch_is_active"),
+    () => activation("takeoff_plan_dispatch_is_active"),
   ]);
-  if (launch === true) activationSeen.launch = true;
-  if (dispatch === true) activationSeen.dispatch = true;
-  return { action, canStart, unrequested, launch: launch === true, dispatch: dispatch === true, shownState: shown?.state ?? null };
+  return { action, canStart, unrequested, launch, dispatch };
 }
 
 async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" | "tenantRole">, projectId: string,
   row: MarkerRow, execution: unknown): Promise<TakeoffActivityMarker> {
   const open = row.open ?? [];
   const moving = row.moving ?? [];
-  const pace = takeoffActivityPace(open, moving);
-  const clock = await readClockFacts(context.tenantId, projectId, context.userId, row);
+  // The request the screens show: the newest one not set aside, other than a dossier whose analysis was not asked for.
+  const shown = (row.recent ?? []).find((request) => request.state !== "superseded" && request.reason_code !== "ANALYSIS_NOT_REQUESTED")
+    ?? null;
+  const clock = await readClockFacts(context.tenantId, projectId, context.userId, shown, row);
+  const pace = takeoffActivityPace({ open, shown, moving, unrequestedRunning: clock.unrequested != null, now: Date.now() });
   // The dossier's changes are shown (and computed) for an admitted request only.
   const { sets, documents, document_last: documentLast, ...rest } = row;
-  const dossier = clock.shownState === "admitted" ? { sets, documents, documentLast } : null;
+  const dossier = shown?.state === "admitted" ? { sets, documents, documentLast } : null;
   const cutShort = [open, moving, ...open.map((request) => (request as { jobs?: unknown[] }).jobs ?? []),
     ...(dossier ? [sets ?? []] : [])].some((rows) => rows.length > ROW_LIMIT);
   if (cutShort) return { marker: null, pace };
+  // A request's last change only paces the checks (a queue that stopped moving): the digest never carries it.
+  const hashed = { ...rest, open: open.map((request) => Object.fromEntries(Object.entries(request).filter(([key]) => key !== "updated_at"))) };
   const marker = createHash("sha256").update(JSON.stringify([
-    VERSION, context.tenantId, context.userId, context.tenantRole, execution, rest, dossier, clock,
+    VERSION, context.tenantId, context.userId, context.tenantRole, execution, hashed, dossier, { ...clock, shownState: shown?.state ?? null },
   ])).digest("base64url");
   return { marker, pace };
 }

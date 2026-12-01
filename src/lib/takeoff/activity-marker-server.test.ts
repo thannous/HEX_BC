@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TenantRole } from "@/lib/auth/tenant-context";
+import { takeoffActivityPace, type TakeoffPaceJob, type TakeoffPaceRequest } from "@/lib/takeoff/activity-pace";
 import type { Database } from "@/types/database";
 
 // The marker of an affaire's takeoff, read through a real supabase-js client whose fetch answers one PostgREST read of
@@ -16,6 +17,9 @@ const REQUEST = "10000000-0000-4000-8000-000000000001";
 type Row = Record<string, unknown> & { open: Record<string, unknown>[]; recent: Record<string, unknown>[]; moving: Record<string, unknown>[] };
 const db = vi.hoisted(() => ({
   sent: [] as Array<{ path: string; params: URLSearchParams; body: unknown }>,
+  /** Requests answered at the same time, and the most at once since the last reset. */
+  inFlight: 0,
+  maxInFlight: 0,
   violations: [] as string[],
   row: null as Row | null,
   rpc: {} as Record<string, unknown>,
@@ -51,10 +55,8 @@ function check(path: string, params: URLSearchParams, body: unknown) {
     if (!params.get("select")?.includes(embed)) missing.push(`select ∋ ${embed}`);
   }
   expect("open.state", "in.(evaluating,not_eligible,blocked,admitted)");
-  expect("open.order", "created_at.desc,id.asc");
   expect("open.limit", "51");
   expect("open.jobs.items.is_excluded", "eq.false");
-  expect("recent.order", "created_at.desc,id.asc");
   expect("recent.limit", "20");
   expect("moving.or", "(status.in.(pending,processing),and(status.eq.failed,next_retry_at.not.is.null))");
   expect("moving.order", "id.asc");
@@ -93,6 +95,18 @@ function parseSelect(select: string): Field[] {
   fields.push(...read());
   return fields;
 }
+/** An embedded collection in the order the read asks for (`created_at.desc,id.desc`), as PostgREST sorts it. */
+function sorted(rows: unknown, order: string | null) {
+  if (!Array.isArray(rows) || !order) return rows;
+  const keys = order.split(",").map((part) => part.split("."));
+  return [...rows].sort((left, right) => {
+    for (const [column, direction] of keys) {
+      const a = String(left[column!] ?? ""), b = String(right[column!] ?? "");
+      if (a !== b) return (a < b ? -1 : 1) * (direction === "desc" ? -1 : 1);
+    }
+    return 0;
+  });
+}
 /** The row as PostgREST answers the select: only the columns it names, in each embedded collection too. */
 function project(source: unknown, fields: Field[]): unknown {
   if (Array.isArray(source)) return source.map((entry) => project(entry, fields));
@@ -113,13 +127,20 @@ vi.mock("@/lib/supabase/service-role", () => ({
         const path = url.pathname.replace("/rest/v1/", "");
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         db.sent.push({ path, params: url.searchParams, body });
+        db.inFlight++;
+        db.maxInFlight = Math.max(db.maxInFlight, db.inFlight);
+        // Each answer takes a turn of the event loop, so that the requests a check sends together overlap here.
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        db.inFlight--;
         const missing = check(path, url.searchParams, body);
         if (missing.length) {
           db.violations.push(`${path}: ${missing.join(", ")}`);
           return new Response(JSON.stringify({ message: "Unexpected read", code: "FAKE" }), { status: 400 });
         }
+        const ordered = db.row && { ...db.row, open: sorted(db.row.open, url.searchParams.get("open.order")),
+          recent: sorted(db.row.recent, url.searchParams.get("recent.order")) };
         const answer = path.startsWith("rpc/") ? db.rpc[path.slice(4)] ?? null
-          : db.row ? [project(db.row, parseSelect(url.searchParams.get("select")!))] : [];
+          : ordered ? [project(ordered, parseSelect(url.searchParams.get("select")!))] : [];
         return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
       },
     },
@@ -163,6 +184,7 @@ const row = (patch: Partial<Row> = {}, requests = [request()]): Row => ({
 beforeEach(async () => {
   db.sent.length = 0;
   db.violations.length = 0;
+  db.maxInFlight = 0;
   db.row = row();
   db.rpc = { takeoff_launch_is_active: true, takeoff_plan_dispatch_is_active: true };
   Object.assign(viewer, { userId: OWNER, role: "engineer", execution: { hostId: null, planStatus: null } });
@@ -260,7 +282,7 @@ describe("readTakeoffActivityMarkerForMember", () => {
     db.row = row({ moving: [] }, awaited);
     db.rpc = { ...db.rpc, takeoff_launch_request_action: "none", takeoff_launch_request_can_start: true };
     const { marker: before, pace } = await read();
-    expect(pace).toBe("waiting");
+    expect(pace).toBe("watching");
     db.rpc.takeoff_launch_request_action = "take_on";
     expect((await read()).marker).not.toBe(before);
     db.rpc.takeoff_launch_request_action = "none";
@@ -297,25 +319,99 @@ describe("readTakeoffActivityMarkerForMember", () => {
     expect(rpcCalls("takeoff_running_analysis_outside_request")).toBe(0);
   });
 
-  it("moves when an activation switch turns on, and stops reading it once seen on", async () => {
-    db.rpc = { takeoff_launch_is_active: false, takeoff_plan_dispatch_is_active: false };
-    const { marker: before } = await read();
-    db.sent.length = 0;
-    expect((await read()).marker).toBe(before);
-    expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([1, 1]);
-    db.rpc.takeoff_launch_is_active = true;
-    const launched = (await read()).marker;
-    expect(launched).not.toBe(before);
-    db.rpc.takeoff_plan_dispatch_is_active = true;
-    expect((await read()).marker).not.toBe(launched);
+  // An operator's cut-over, not a member's event: each answer, off or on, is kept 5 minutes by the server process.
+  it("reads the activation switches once per 5 minutes, off or on, and moves when one turned on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+      db.rpc = { takeoff_launch_is_active: false, takeoff_plan_dispatch_is_active: false };
+      const { marker: before } = await read();
+      db.rpc = { takeoff_launch_is_active: true, takeoff_plan_dispatch_is_active: true };
+      db.sent.length = 0;
+      vi.setSystemTime(new Date("2026-11-30T10:04:59.000Z"));
+      expect((await read()).marker).toBe(before);
+      expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([0, 0]);
+      vi.setSystemTime(new Date("2026-11-30T10:05:00.000Z"));
+      const launched = (await read()).marker;
+      expect(launched).not.toBe(before);
+      expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([1, 1]);
+      db.sent.length = 0;
+      await read();
+      expect(db.sent.map(({ path }) => path)).toEqual(["estimate_projects"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A check holds at most two database requests at once (the production pool has four), whatever it has to read; and
+  // it reads only what can matter in each state. The member's own membership read comes before, alone.
+  it("reads at most two requests at once, and only what each state needs", async () => {
+    const reads = async () => {
+      db.sent.length = 0;
+      db.maxInFlight = 0;
+      await read();
+      return { calls: db.sent.length, atOnce: db.maxInFlight };
+    };
+    // First check of this server: the affaire and the two switches.
+    expect(await reads()).toEqual({ calls: 3, atOnce: 2 });
+    // A plan is read, an admitted request closes, nothing runs: the affaire alone.
+    expect(await reads()).toEqual({ calls: 1, atOnce: 1 });
+    db.row = row({ moving: [] }, [request({ state: "closed", outcome: "success" })]);
+    expect(await reads()).toEqual({ calls: 1, atOnce: 1 });
+    // Awaited before its admission: the gesture and whether it can start.
+    db.row = row({ moving: [] }, [request({ state: "evaluating", admitted_at: null })]);
+    db.rpc = { ...db.rpc, takeoff_launch_request_action: "none", takeoff_launch_request_can_start: true };
+    expect(await reads()).toEqual({ calls: 3, atOnce: 2 });
+    // A retry outside any request: whether the database still counts it.
+    const retry = job({ launch_request_id: null, status: "failed", next_retry_at: "2026-11-30T09:20:00.000Z" });
+    db.row = row({ moving: [retry] }, [request({ state: "closed", outcome: "success" })]);
+    expect(await reads()).toEqual({ calls: 2, atOnce: 1 });
+    // Everything at once, the switches due again: six requests, never more than two together.
+    vi.resetModules();
+    marker = await import("./activity-marker-server");
+    db.row = row({ moving: [retry] }, [request({ state: "evaluating", admitted_at: null })]);
+    expect(await reads()).toEqual({ calls: 6, atOnce: 2 });
+    expect(marker.TAKEOFF_MARKER_CONCURRENT_CALLS).toBe(2);
+    expect(db.violations).toEqual([]);
+  });
+
+  // The zone shows the newest request, and the newest of two created at the same instant by its id, descending
+  // (launch-request-server): the marker asks the database about that one.
+  it("asks the database about the request the zone shows when two were created at the same instant", async () => {
+    const other = "10000000-0000-4000-8000-000000000000";
+    db.row = row({ moving: [] }, [request({ id: other, state: "evaluating", admitted_at: null }),
+      request({ state: "evaluating", admitted_at: null })]);
+    db.rpc = { ...db.rpc, takeoff_launch_request_action: "take_on", takeoff_launch_request_can_start: true };
     db.sent.length = 0;
     await read();
-    expect([rpcCalls("takeoff_launch_is_active"), rpcCalls("takeoff_plan_dispatch_is_active")]).toEqual([0, 0]);
+    expect(db.sent.filter(({ path }) => path === "rpc/takeoff_launch_request_action").map(({ body }) => body))
+      .toEqual([{ p_request_id: REQUEST, p_actor: OWNER }]);
+    expect(db.violations).toEqual([]);
+  });
+
+  // An administrator who is not the affaire's owner: the gesture the database offers is the one it offers to them.
+  it("asks the database for the gesture it offers the member who reads, not the affaire's owner", async () => {
+    Object.assign(viewer, { userId: COLLEAGUE, role: "admin" });
+    db.row = row({ moving: [] }, [request({ state: "evaluating", admitted_at: null })]);
+    db.rpc = { ...db.rpc, takeoff_launch_request_action: "none", takeoff_launch_request_can_start: false };
+    const { marker: before } = await read();
+    db.rpc.takeoff_launch_request_action = "take_on";
+    expect((await read()).marker).not.toBe(before);
+    expect(db.violations).toEqual([]);
+  });
+
+  // A request's own last change paces the checks (a queue that stopped moving), never the marker: it is not shown.
+  it("never moves with a request's last change alone", async () => {
+    const { marker: before } = await read();
+    db.row = row({ open: row().open.map((entry) => ({ ...entry, updated_at: "2026-11-30T09:40:00.000Z" })) });
+    expect((await read()).marker).toBe(before);
+    expect(db.violations).toEqual([]);
   });
 
   // An affaire's history of requests grows without bound: the closed ones are counted, the newest twenty read.
   it("vouches for an affaire with 51 and more requests, and keeps its pace", async () => {
-    const history = Array.from({ length: 20 }, (_, index) => request({ id: `r-${index}`, state: "closed", outcome: "success" }));
+    const history = Array.from({ length: 20 }, (_, index) => request({ id: `r-${index}`, state: "closed", outcome: "success",
+      created_at: "2026-11-29T09:00:00.000Z" }));
     db.row = row({ moving: [], requests: count(60) }, history);
     const idle = await read();
     expect(idle).toMatchObject({ marker: expect.any(String), pace: null });
@@ -323,13 +419,13 @@ describe("readTakeoffActivityMarkerForMember", () => {
     db.rpc = { ...db.rpc, takeoff_launch_request_action: "none", takeoff_launch_request_can_start: false };
     const again = await read();
     expect(again.marker).not.toBe(idle.marker);
-    expect(again.pace).toBe("waiting");
+    expect(again.pace).toBe("watching");
     expect(db.violations).toEqual([]);
   });
 
   it("vouches for nothing beyond 50 open requests or analyses in flight, and keeps the affaire's own pace", async () => {
     db.row = row({ moving: [], open: Array.from({ length: 51 }, (_, index) => ({ ...request({ id: `r-${index}` }), jobs: [] })) });
-    await expect(read()).resolves.toMatchObject({ marker: null, pace: "waiting" });
+    await expect(read()).resolves.toMatchObject({ marker: null, pace: "watching" });
     db.row = row({ moving: Array.from({ length: 51 }, (_, index) => job({ id: `j-${index}` })) });
     await expect(read()).resolves.toMatchObject({ marker: null, pace: "reading" });
     db.row = row({ moving: Array.from({ length: 50 }, (_, index) => job({ id: `j-${index}` })) });
@@ -349,21 +445,60 @@ describe("readTakeoffActivityMarkerForMember", () => {
 });
 
 describe("takeoffActivityPace", () => {
+  const NOW = Date.parse("2026-11-30T10:00:00.000Z");
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+  const evaluating = request({ state: "evaluating", admitted_at: null });
   const blocked = (reason: string) => request({ state: "blocked", reason_code: reason, admitted_at: null });
-  it("reads every 8 s while a plan is read or queued, every 30 s while anything is open or awaited, never otherwise", () => {
-    expect(marker.takeoffActivityPace([request()], [job()])).toBe("reading");
-    expect(marker.takeoffActivityPace([], [job({ status: "pending", launch_request_id: null })])).toBe("reading");
-    // A provider's batch answers within hours: it is awaited, not read.
-    expect(marker.takeoffActivityPace([request()], [job({ processing_strategy: "batch", provider_batch_state: "running" })])).toBe("waiting");
-    expect(marker.takeoffActivityPace([], [job({ status: "failed", next_retry_at: "2026-11-30T09:20:00.000Z" })])).toBe("waiting");
-    expect(marker.takeoffActivityPace([request()], [])).toBe("waiting");
-    expect(marker.takeoffActivityPace([request({ state: "evaluating", admitted_at: null })], [])).toBe("waiting");
-    expect(marker.takeoffActivityPace([blocked("ANOTHER_ANALYSIS_RUNNING")], [])).toBe("waiting");
-    // Held for its dossier, its brief or a member: its Mac evaluates it again, a colleague acts on it.
-    expect(marker.takeoffActivityPace([blocked("BRIEF_NOT_CONFIRMED")], [])).toBe("waiting");
-    expect(marker.takeoffActivityPace([blocked("DOSSIER_PROCESSING")], [])).toBe("waiting");
-    expect(marker.takeoffActivityPace([request({ state: "not_eligible", reason_code: "NO_PLAN" })], [])).toBe("waiting");
-    // Nothing open (closed and set-aside requests are not read as open): nothing moves by itself.
-    expect(marker.takeoffActivityPace([], [])).toBeNull();
+  const admitted = request({ admitted_at: ago(10 * 60_000), updated_at: ago(10 * 60_000) });
+  const pace = (input: { open?: TakeoffPaceRequest[]; shown?: TakeoffPaceRequest | null; moving?: TakeoffPaceJob[];
+    unrequestedRunning?: boolean }) => takeoffActivityPace({
+    open: input.open ?? (input.shown ? [input.shown] : []), shown: input.shown ?? null, moving: input.moving ?? [],
+    unrequestedRunning: input.unrequestedRunning ?? false, now: NOW });
+
+  it("checks every 8 s while a plan is read, or queued in a queue that moved within the minute", () => {
+    expect(pace({ shown: admitted, moving: [job()] })).toBe("reading");
+    expect(pace({ shown: admitted, moving: [job({ status: "pending", started_at: null, created_at: ago(10_000) })] })).toBe("reading");
+    // The request counted a plan read 20 s ago: its queue moves.
+    expect(pace({ shown: { ...admitted, updated_at: ago(20_000) },
+      moving: [job({ status: "pending", started_at: null, created_at: ago(10 * 60_000) })] })).toBe("reading");
+    // A retry due 30 s ago put the plan back in its queue.
+    expect(pace({ shown: admitted, moving: [job({ status: "pending", started_at: null, created_at: ago(10 * 60_000),
+      next_retry_at: ago(30_000) })] })).toBe("reading");
+  });
+
+  // request-activity's rule before the marker: a queue that has not moved for a minute awaits a Mac that does not claim
+  // it (asleep, away). The zone followed its admitted request every 15 s, the activity page every 30 s.
+  it("follows a queue no Mac claimed for a minute as the zone did, every 15 s, not every 8 s", () => {
+    const asleep = job({ status: "pending", started_at: null, created_at: ago(10 * 60_000), analysis_queued_at: ago(61_000) });
+    expect(pace({ shown: admitted, moving: [asleep] })).toBe("watching");
+    // Not the request shown: the activity page alone followed it.
+    const newer = request({ id: "10000000-0000-4000-8000-000000000005", state: "not_eligible", reason_code: "NO_PLAN", admitted_at: null });
+    expect(pace({ open: [admitted, newer], shown: newer, moving: [asleep] })).toBe("waiting");
+  });
+
+  it("checks every 15 s what the affaire's zone re-read every 15 s", () => {
+    expect(pace({ shown: evaluating })).toBe("watching");
+    expect(pace({ shown: admitted })).toBe("watching");
+    expect(pace({ shown: blocked("ANOTHER_ANALYSIS_RUNNING") })).toBe("watching");
+    expect(pace({ shown: blocked("ADMISSION_LIMIT") })).toBe("watching");
+    // A provider's batch answers within hours: the request is awaited, not read.
+    expect(pace({ shown: admitted, moving: [job({ processing_strategy: "batch", provider_batch_state: "running" })] })).toBe("watching");
+    // Outside any request: queued or read, or awaiting a retry the database still counts.
+    expect(pace({ moving: [job({ launch_request_id: null, status: "pending", started_at: null, created_at: ago(10 * 60_000) })] }))
+      .toBe("watching");
+    const retry = job({ launch_request_id: null, status: "failed", next_retry_at: "2026-11-30T10:20:00.000Z" });
+    expect(pace({ moving: [retry], unrequestedRunning: true })).toBe("watching");
+  });
+
+  it("checks every 30 s what the activity page alone followed, and never when nothing moves", () => {
+    // Held on its dossier, its brief or a member, or not eligible: its Mac evaluates it again, a colleague acts on it.
+    expect(pace({ shown: blocked("BRIEF_NOT_CONFIRMED") })).toBe("waiting");
+    expect(pace({ shown: blocked("DOSSIER_PROCESSING") })).toBe("waiting");
+    expect(pace({ shown: request({ state: "not_eligible", reason_code: "NO_PLAN", admitted_at: null }) })).toBe("waiting");
+    // A retry past the database's ceiling: nothing counts it as running any more.
+    const retry = job({ launch_request_id: null, status: "failed", next_retry_at: "2026-11-30T10:20:00.000Z" });
+    expect(pace({ moving: [retry], unrequestedRunning: false })).toBe("waiting");
+    expect(pace({ shown: request({ state: "closed", outcome: "success" }), open: [] })).toBeNull();
+    expect(pace({})).toBeNull();
   });
 });

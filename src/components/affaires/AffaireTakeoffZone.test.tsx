@@ -4,7 +4,9 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AffaireTakeoffZone } from "@/components/affaires/AffaireTakeoffZone";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
+import { takeoffActivityPace } from "@/lib/takeoff/activity-pace";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
@@ -145,7 +147,7 @@ describe("AffaireTakeoffZone", () => {
 // The zone is read again when the affaire's takeoff marker moved, never on a timer of its own: one check per browser
 // every 8 s while a plan is read, none while nothing runs, none in a hidden tab (takeoff-activity-feed.ts).
 describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
-  const marker = { value: "m1" as string | null, pace: "reading" as "reading" | "waiting" | null, status: 200 };
+  const marker = { value: "m1" as string | null, pace: "reading" as "reading" | "watching" | "waiting" | null, status: 200 };
   const checks: number[] = [];
   const running = () => ({ ...blocked({ state: "admitted", reason: null, action: "none", canStart: false, admittedAt: "2026-11-21T08:01:00.000Z",
     units: { expected: 2, succeeded: 0, failed: 0, canceled: 0 } }), activityMarker: marker.value });
@@ -185,6 +187,35 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(30 * 60_000);
     expect(checks).toHaveLength(1);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  // The minute after a launch is the one members watch: the zone re-read itself every 15 s while its request was
+  // evaluated, and showed the admission within 15 s plus its read. The marker server answers the pace of what the
+  // database holds (takeoffActivityPace), and the zone shows the admission as soon.
+  it("shows an admission written 3 s after a launch within 15 s plus the read", async () => {
+    const launched = Date.now();
+    let admittedAt: string | null = null;
+    const serverPace = () => {
+      const shown = { id: requestId, state: admittedAt ? "admitted" : "evaluating", reason_code: null, admitted_at: admittedAt, updated_at: admittedAt };
+      return takeoffActivityPace({ open: [shown], shown, unrequestedRunning: false, now: Date.now(), moving: admittedAt
+        ? [{ status: "pending", launch_request_id: requestId, processing_strategy: "sync", provider_batch_state: null, created_at: admittedAt }] : [] });
+    };
+    marker.pace = serverPace();
+    const evaluating = { ...blocked({ state: "evaluating", reason: null, action: "none", canStart: true }), activityMarker: marker.value };
+    showAs(OPERATOR, evaluating, new Map());
+    await advance(100);
+    const before = screen.getByText("Métré de l’affaire").parentElement!.textContent;
+    // The launch from this page: its gesture wakes the check.
+    await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(100); });
+
+    await advance(launched + 3_000 - Date.now());
+    admittedAt = new Date().toISOString();
+    marker.value = "m2";
+    marker.pace = serverPace();
+    read.mockImplementation(async () => ({ ok: true, data: running() }));
+    await advance(15_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).not.toBe(before);
   });
 
   it("checks the marker every 8 s while a plan is read, and shows its end within 10 s", async () => {
