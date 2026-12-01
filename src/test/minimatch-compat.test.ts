@@ -7,7 +7,7 @@
 //
 // Ways this can fail, each covered below:
 // 1. A consumer still resolves minimatch 3.x or glob 7 (override path, hoisting), or a package
-//    resolves its own copy instead of delegating to minimatch 11.0.3 / glob 14.0.3.
+//    resolves its own copy instead of delegating to minimatch 11.0.3 / glob 14.0.7.
 // 2. A missing export or call shape: callable require() result, Babel `_interopRequireDefault`
 //    `.default`, `new Minimatch(pattern).match(path)`, `makeRe(pattern).test(string)` and
 //    `makeRe` returning false for comments and empty patterns; an ESM default import.
@@ -512,11 +512,11 @@ describe("glob 7 call surface for rimraf", () => {
     }).sort();
   const removed = (before: string[], after: string[]) => before.filter((file) => !after.includes(file));
 
-  it("is what rimraf resolves, and delegates to glob 14.0.3", () => {
+  it("is what rimraf resolves, and delegates to glob 14.0.7", () => {
     const resolved = packageOf(globEntry());
     expect(resolved.name).toBe("@mergeone/glob-v7-api");
     const delegate = packageOf(createRequire(path.join(resolved.directory, "index.cjs")).resolve("glob-14"));
-    expect([delegate.name, delegate.version]).toEqual(["glob", "14.0.3"]);
+    expect([delegate.name, delegate.version]).toEqual(["glob", "14.0.7"]);
   });
 
   it("detects glob characters like glob 7.2.3", () => {
@@ -548,8 +548,8 @@ describe("glob 7 call surface for rimraf", () => {
     const directory = fixture();
     const before = files(directory);
     try {
-      // glob 14.0.3 expands the braces that follow ${, glob 7.2.3 does not. glob 7.2.3 finds a literal
-      // portion after ** by stat, which follows the case rules of the file system; glob 14.0.3
+      // glob 14.0.7 expands the braces that follow ${, glob 7.2.3 does not. glob 7.2.3 finds a literal
+      // portion after ** by stat, which follows the case rules of the file system; glob 14.0.7
       // compares names. Braces could hide a ** or the portion after it.
       for (const pattern of ["x[ab].txt", "+(a|b).txt", "a\\*.txt", "{a1,}.txt", "**/**/a*", "sub/**", "sub/", "./a*",
         "${x}{a1,b}.txt", "**/a4.txt", "sub/**/deep/*.txt", "sub/**/{a*,b}.txt", "{sub/**,x}/*.txt", "{*,x}*/a4.txt",

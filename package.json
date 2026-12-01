@@ -183,7 +183,7 @@
       "minimatch": "file:../../../../tools/minimatch-v3-api"
     },
     "archiver-utils": {
-      "glob": "14.0.3"
+      "glob": "14.0.7"
     },
     "rimraf": {
       "glob": "file:../../tools/glob-v7-api"
