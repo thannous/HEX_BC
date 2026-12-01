@@ -273,6 +273,7 @@ export function DashboardShell({
       <header ref={topbarRef} className="no-print dashboard-global-topbar">
         <Link
           href="/dashboard"
+          prefetch={false}
           className="dashboard-global-topbar__brand"
         >
           <TimaxWordmark tenantName={tenantName} tenantClassName="hidden xl:inline" />
@@ -295,6 +296,7 @@ export function DashboardShell({
           </button>
           <Link
             href="/dashboard/profile"
+            prefetch={false}
             className="dashboard-global-topbar__profile"
             aria-label={`${userInitials} — Ouvrir le profil de ${displayName || "Compte"}`}
             title={displayName || "Compte"}
@@ -328,6 +330,7 @@ export function DashboardShell({
         <div className="flex h-20 items-center px-6 mt-2 sidebar-header">
           <Link
             href="/dashboard"
+            prefetch={false}
             className="sidebar-logo-link flex items-center gap-3 min-w-0"
             onClick={() => closeDrawer(false)}
           >
@@ -371,6 +374,7 @@ export function DashboardShell({
                     <Link
                       key={item.navId ?? item.href}
                       href={item.href}
+                      prefetch={false}
                       className={`sidebar-nav-item ${active ? "active" : ""}`}
                       aria-current={active ? "page" : undefined}
                       title={item.title}
@@ -410,6 +414,7 @@ export function DashboardShell({
           <div className="sidebar-footer-profile flex items-center gap-3 rounded-xl bg-white/5 p-3">
             <Link
               href="/dashboard/profile"
+              prefetch={false}
               className="flex flex-1 items-center gap-3 min-w-0 rounded-lg -m-1.5 p-1.5 transition-colors hover:bg-white/5"
               onClick={() => closeDrawer(false)}
             >
