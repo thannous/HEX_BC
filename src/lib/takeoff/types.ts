@@ -607,4 +607,6 @@ export type TakeoffActivityCenterResponse = {
   }>;
   analysisCompletionsHasOlder: boolean;
   pagination: { limit: number; offset: number; total: number };
+  /** The affaire's takeoff marker read before this page: its screens read it again when the marker moves. */
+  activityMarker?: string | null;
 };

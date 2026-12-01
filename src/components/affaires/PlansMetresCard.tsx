@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback } from "react";
 import useSWR from "swr";
 
 import { Badge } from "@/components/ui/badge";
 import type { BadgeProps } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
+import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
 import {
   buildTakeoffContinuitySnapshot,
@@ -28,6 +31,8 @@ type PlansMetresCardProps = {
   /** Leads to the takeoff's zone on the affaire, where its options and gestures are: nothing is launched from here. */
   onOpenTakeoffZone?: () => void;
   hideLaunchAction?: boolean;
+  /** The card is on view (the hub keeps it mounted in sections that hide it): it reads nothing while it is not. */
+  onView?: boolean;
 };
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
@@ -76,10 +81,12 @@ function getPlanSetContextCopy(input: {
 async function fetchTakeoffContinuityJobs(
   projectId: string,
   planSetId: string | null
-): Promise<TakeoffActivityCenterJobRow[]> {
+): Promise<{ jobs: TakeoffActivityCenterJobRow[]; marker: string | null }> {
   const jobs: TakeoffActivityCenterJobRow[] = [];
   let nextOffset = 0;
   let total = Number.POSITIVE_INFINITY;
+  // The first page's marker, read before every page: a change made while the pages are read moves the next marker.
+  let marker: string | null | undefined;
 
   while (nextOffset < total) {
     const response = await fetchTakeoffActivityCenter(projectId, {
@@ -90,6 +97,7 @@ async function fetchTakeoffContinuityJobs(
 
     jobs.push(...response.jobs);
     total = response.pagination.total;
+    if (marker === undefined) marker = response.activityMarker ?? null;
 
     if (response.jobs.length === 0) {
       break;
@@ -98,7 +106,7 @@ async function fetchTakeoffContinuityJobs(
     nextOffset += response.jobs.length;
   }
 
-  return jobs;
+  return { jobs, marker: marker ?? null };
 }
 
 export function PlansMetresCard({
@@ -107,6 +115,7 @@ export function PlansMetresCard({
   errorMessage,
   onOpenTakeoffZone,
   hideLaunchAction = false,
+  onView = true,
 }: PlansMetresCardProps) {
   const continuityPlanSetId =
     plans?.latestJob !== null && plans?.latestJob !== undefined
@@ -114,15 +123,26 @@ export function PlansMetresCard({
       : (plans?.defaultPlanSetId ?? null);
   const latestJobId = plans?.latestJob?.jobId ?? null;
   const hasPlans = (plans?.planSetCount ?? 0) > 0;
-  const { data: continuityJobs } = useSWR(
+  const { data: continuity, error: continuityError, mutate, isValidating } = useSWR(
     hasPlans ? ["plans-metres-continuity", projectId, continuityPlanSetId] : null,
     () => fetchTakeoffContinuityJobs(projectId, continuityPlanSetId),
     {
-      revalidateOnFocus: true,
+      revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
+      ...takeoffReadRetry,
     }
   );
+  const continuityJobs = continuity?.jobs;
+  // Read again when the affaire's takeoff moved, once its plans are no longer being read (a run is followed by the
+  // zone; this card catches up at its end, at the first check that finds nothing read), and on a return to the tab
+  // after 5 minutes. Never on a timer of its own.
+  const user = useOptionalUserContext();
+  const activity = useTakeoffActivityFeed({ tenantId: user?.tenantId ?? null, userId: user?.profile?.id ?? null, projectId,
+    enabled: hasPlans });
+  const reread = useCallback(() => { void mutate(); }, [mutate]);
+  useFollowTakeoffActivity({ state: activity, marker: continuity ? continuity.marker : undefined, refresh: reread,
+    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" || !onView, failed: continuityError !== undefined });
   const continuitySnapshot: TakeoffContinuitySnapshot | null = continuityJobs
     ? buildTakeoffContinuitySnapshot({
         jobs: continuityJobs,

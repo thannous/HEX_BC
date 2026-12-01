@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { assertTakeoffEnabledForPolledRead } from "@/lib/takeoff/feature-flags";
 import { readDossierChangeSinceAnalysis } from "@/lib/takeoff/launch-request-server";
 import {
@@ -102,7 +103,7 @@ export function toRequestActivityReadError(error: unknown) {
  * answer (its own retryable error, or a lookup that answers now) is a read to try again. The shared context reads it as
  * a 401 for every caller; this read owns its answer, from the same lookup.
  */
-async function toSessionReadError(error: unknown) {
+export async function toSessionReadError(error: unknown) {
   if (!(error instanceof ApiError) || error.status !== 401) return error;
   const { user, error: authError } = await readAuthenticatedUser();
   return isAuthRetryableFetchError(authError) || (user && !authError) ? transientReadError() : error;
@@ -144,6 +145,8 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   const { supabase, tenantId } = context;
   // A read of the module's flag that failed is a read to try again, never a module turned off.
   await assertTakeoffEnabledForPolledRead(tenantId, { supabase, failedRead: transientReadError });
+  // Read before the payload: a change made while the payload is read moves the next marker, never hides behind this one.
+  const { marker: activityMarker, facts: markerFacts } = await readTakeoffActivityMarker(context, input.projectId);
   // The member's Mac and connection, read once for every row (no SQL, nothing written).
   const executionRead = readTakeoffExecution(context);
   const now = new Date();
@@ -238,7 +241,9 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
       const seenAt = input.actionSeenAt ? Date.parse(input.actionSeenAt) : Number.NaN;
       const age = now.getTime() - seenAt;
       actionReused = input.actionSeen === actionKey && Number.isFinite(age) && age >= 0 && age < ACTION_REREAD_MS;
-      if (!actionReused) action = await readLaunchAction(service, current, context.userId, viewer);
+      // The marker read this request's gesture for this member a moment before: taken, not asked again.
+      const handed = markerFacts.shown?.requestId === current.id ? markerFacts.shown : null;
+      if (!actionReused) action = await readLaunchAction(service, current, context.userId, viewer, handed ? { data: handed.action } : undefined);
     }
     const currentUnits = unitsOf(current);
     const progress = takeoffRequestProgress({ state: current.state as TakeoffRequestActivity["state"], reason: null,
@@ -271,6 +276,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
     observedAt: now.toISOString(),
     live: false,
     signature: signatureOf([...listed, ...(elsewhere ? [elsewhere] : [])], unitSources.jobs, memberJobs, standalone),
+    activityMarker,
     current: currentView,
     history: historyViews,
     historyHasOlder,
@@ -446,8 +452,10 @@ function summarizeStandalone(jobs: StandaloneJob[], viewer: TakeoffResumeViewer,
  * The gesture the database allows this member on a request before its admission (public.takeoff_launch_request_action),
  * shown by the same rule as the affaire's options. None once admitted, closed or set aside.
  */
-async function readLaunchAction(service: Service, request: TakeoffRequestRow, actorId: string, viewer: TakeoffResumeViewer) {
-  const { data, error } = await service.rpc("takeoff_launch_request_action", { p_request_id: request.id, p_actor: actorId });
+async function readLaunchAction(service: Service, request: TakeoffRequestRow, actorId: string, viewer: TakeoffResumeViewer,
+  handed?: { data: unknown }) {
+  const { data, error } = handed ? { ...handed, error: null }
+    : await service.rpc("takeoff_launch_request_action", { p_request_id: request.id, p_actor: actorId });
   if (error) readError(error, "Impossible de lire le métré de l’affaire.");
   const kind = viewerLaunchAction(data, Boolean(viewer.executionHostId), request.state, request.reason_code);
   return { kind, label: describeTakeoffLaunchAction(kind), mandateRevision: request.mandate_revision };

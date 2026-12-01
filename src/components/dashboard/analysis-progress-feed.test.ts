@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
+import { channels, FakeChannel, FakeLocks } from "@/test/tab-coordination-fakes";
+
 import { createProgressReader, type FeedState, startAnalysisProgressFeed } from "./analysis-progress-feed";
 
 // The browser side of the poll over virtual time: which tab reads, when, and with which entity tag.
@@ -74,55 +76,6 @@ const server = {
     return this.sent.filter((request) => !tab || request.tab === tab).length;
   },
 };
-
-/** Web Locks with exclusive grants in request order, granted asynchronously as browsers do. */
-class FakeLocks {
-  private held = new Set<string>();
-  private queue: Array<{ name: string; callback: () => Promise<void>; resolve(): void; reject(error: unknown): void; signal?: AbortSignal }> = [];
-  request(name: string, options: { signal?: AbortSignal }, callback: () => Promise<void>) {
-    return new Promise<void>((resolve, reject) => {
-      const entry = { name, callback, resolve, reject, signal: options.signal };
-      options.signal?.addEventListener("abort", () => {
-        const index = this.queue.indexOf(entry);
-        if (index < 0) return;
-        this.queue.splice(index, 1);
-        reject(new DOMException("Aborted", "AbortError"));
-      });
-      this.queue.push(entry);
-      void Promise.resolve().then(() => this.grant());
-    });
-  }
-  private grant() {
-    for (const entry of [...this.queue]) {
-      if (this.held.has(entry.name)) continue;
-      this.queue.splice(this.queue.indexOf(entry), 1);
-      this.held.add(entry.name);
-      void entry.callback().then(() => {
-        this.held.delete(entry.name);
-        entry.resolve();
-        this.grant();
-      });
-    }
-  }
-}
-
-const channels = new Set<FakeChannel>();
-class FakeChannel {
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  constructor(private readonly name: string) {
-    channels.add(this);
-  }
-  postMessage(data: unknown) {
-    for (const other of channels) {
-      if (other === this || other.name !== this.name) continue;
-      const copy = structuredClone(data);
-      void Promise.resolve().then(() => other.onmessage?.(new MessageEvent("message", { data: copy })));
-    }
-  }
-  close() {
-    channels.delete(this);
-  }
-}
 
 type Tab = { name: string; document: EventTarget & { visibilityState: DocumentVisibilityState }; window: EventTarget; states: FeedState[]; dispose(): void };
 let tabs: Tab[] = [];

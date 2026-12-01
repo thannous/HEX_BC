@@ -104,6 +104,8 @@ export type AffaireTakeoffZoneData = {
   unrequestedRunning: boolean;
   /** Whom the server read this for: the page shows only its own member's zone. */
   viewer: { tenantId: string; userId: string };
+  /** The affaire's takeoff marker read before this answer: the zone reads itself again when the marker moves. */
+  activityMarker?: string | null;
 };
 
 export type AffaireTakeoffZoneInput = {

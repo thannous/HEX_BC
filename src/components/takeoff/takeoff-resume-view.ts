@@ -35,6 +35,23 @@ export function takeoffShowsBatchProgress(job: TakeoffActivityCenterJobRow) {
 }
 
 /**
+ * The first instant (the browser's clock) at which one of these decisions stops waiting, or +Infinity: a wait the server
+ * announces ends 1 s after its due time; a delay still announced after its end (the browser's clock ahead of the
+ * server's) is read again 2 s later, for a minute at most.
+ */
+export function nextTakeoffResumeDeadline(jobs: ReadonlyArray<{ resume?: TakeoffResumeDecision | null }>, now: number) {
+  let next = Number.POSITIVE_INFINITY;
+  for (const job of jobs) {
+    if (job.resume?.action !== "wait_retry") continue;
+    const dueAt = Date.parse(job.resume.availableAt ?? "");
+    if (!Number.isFinite(dueAt)) continue;
+    if (dueAt > now) next = Math.min(next, dueAt + 1_000);
+    else if (job.resume.reason === "retry_delay" && dueAt > now - LATE_DELAY_LIMIT_MS) next = Math.min(next, now + LATE_DELAY_REREAD_MS);
+  }
+  return next;
+}
+
+/**
  * Reads the list again once the first wait it announced is over: one timer for the whole list, whatever its number of
  * rows. The decision stays the server's, never the clock's. A delay still announced after its end (the browser's clock
  * ahead of the server's) is read again shortly; a scheduled retry is followed by the page's poll of the analyses in flight.
@@ -42,15 +59,7 @@ export function takeoffShowsBatchProgress(job: TakeoffActivityCenterJobRow) {
 export function useTakeoffResumeRefresh(jobs: readonly TakeoffActivityCenterJobRow[], refresh: () => void) {
   useEffect(() => {
     const now = Date.now();
-    let next = Number.POSITIVE_INFINITY;
-    for (const job of jobs) {
-      if (job.resume?.action !== "wait_retry") continue;
-      const dueAt = Date.parse(job.resume.availableAt ?? "");
-      if (!Number.isFinite(dueAt)) continue;
-      if (dueAt > now) next = Math.min(next, dueAt + 1_000);
-      else if (job.resume.reason === "retry_delay" && dueAt > now - LATE_DELAY_LIMIT_MS) next = Math.min(next, now + LATE_DELAY_REREAD_MS);
-    }
-    const delay = next - now;
+    const delay = nextTakeoffResumeDeadline(jobs, now) - now;
     if (!Number.isFinite(delay) || delay > MAX_TIMER_MS) return;
     const timer = setTimeout(refresh, delay);
     return () => clearTimeout(timer);

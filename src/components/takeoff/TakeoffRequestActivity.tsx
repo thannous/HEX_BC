@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +29,7 @@ import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
@@ -279,6 +280,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     /** The member may not read this affaire's takeoff any more: nothing earlier is shown. */
     refused: boolean;
     refreshMs: number;
+    /** The last check of the affaire's takeoff that found this answer current, when later than its read. */
+    checkedAt?: string | null;
     refresh: () => void;
   };
   /** The request a link names (?request=), or the analysis whose request it opens (?job=). */
@@ -300,16 +303,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   const [sending, setSending] = useState<SendTarget | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
-  // The older executions are not polled: they are read again when the latest one moved (a new request, a closure).
-  const signature = live.data?.signature;
-  const seenSignature = useRef(signature);
-  const reloadHistory = history.mutate;
-  useEffect(() => {
-    if (signature === undefined || seenSignature.current === signature) return;
-    const first = seenSignature.current === undefined;
-    seenSignature.current = signature;
-    if (!first) void reloadHistory();
-  }, [signature, reloadHistory]);
+  // The older executions follow the affaire's takeoff marker themselves (useTakeoffRequestActivity): a new request, a
+  // closure, an analysis reported to the estimate.
 
   const runCommand = async (command: Command) => {
     setPending(command);
@@ -317,6 +312,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     try {
       if (command.kind === "resubmit") await resubmitTakeoffJob(command.jobId);
       else await cancelTakeoffJob(command.jobId);
+      // The affaire's takeoff moved: the page's check follows the analysis queued again (or stopped) at once.
+      wakeAnalysisProgress();
     } catch (error) {
       setCommandError(isTakeoffApiError(error) ? error.message
         : command.kind === "resubmit" ? "Impossible de soumettre à nouveau cette analyse." : "Impossible d’annuler cette analyse.");
@@ -407,7 +404,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     const right = reads.map(takeoffItemSendRight).find((value) => value !== null) ?? null;
     return (sending.redistribution ? named?.canRedistributeItems : named?.canSendItems) === true && right !== false;
   })();
-  const observedAt = live.data?.observedAt;
+  const observedAt = live.checkedAt && live.data && live.checkedAt > live.data.observedAt ? live.checkedAt : live.data?.observedAt;
   const failedRead = Boolean(live.error) && Boolean(live.data);
 
   const requestPanel = (

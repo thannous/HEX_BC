@@ -14,6 +14,9 @@ const db = vi.hoisted(() => ({
   rpc: {} as Record<string, unknown>,
   /** Each call, with the arguments it was made with. */
   rpcCalls: [] as Array<[string, unknown]>,
+  /** What the marker hands over, as it read it just before. */
+  markerFacts: { unrequestedRunning: null, shown: null } as { unrequestedRunning: boolean | null;
+    shown: { requestId: string; action: unknown; canStart: unknown } | null },
   /** The Auth service's answer to the session lookup: a user, or this error. */
   authError: null as unknown,
   userId: "",
@@ -89,6 +92,11 @@ function client(scope: "member" | "service") {
   };
 }
 
+// The affaire's takeoff marker is one statement of its own (activity-marker-server.test.ts reads it).
+vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => {
+  db.statements.push("service:marker");
+  return { marker: "marker-fictif", pace: null, facts: db.markerFacts };
+} }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => client("member") }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => client("service") }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ host: "127.0.0.1:3000" })) }));
@@ -192,6 +200,7 @@ beforeEach(() => {
   db.statements = [];
   db.failures = {};
   db.rpcCalls = [];
+  db.markerFacts = { unrequestedRunning: null, shown: null };
   db.authError = null;
   db.host = HOST;
   vi.stubEnv("TAKEOFF_MODULE_FORCE_ENABLED", "");
@@ -224,10 +233,16 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     expect([...db.statements].sort()).toEqual(one);
     expect(one).toEqual([
       "member:estimate_projects", "member:feature_flags", "member:rpc:can_access_takeoff_project", "member:takeoff_jobs",
-      "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships",
+      "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships", "service:marker",
       "service:rpc:read_takeoff_launch_unknown_calls", "service:takeoff_jobs", "service:takeoff_jobs",
       "service:takeoff_launch_requests",
     ]);
+    // The marker is read after the access and the module checks, before any read of the payload: a change made while
+    // the payload is read moves the next marker.
+    expect(db.statements.indexOf("service:marker")).toBeGreaterThan(db.statements.indexOf("member:feature_flags"));
+    expect(db.statements.indexOf("service:marker")).toBeLessThan(Math.min(...db.statements
+      .map((statement, index) => (/takeoff_(jobs|launch_requests)|read_takeoff/.test(statement) ? index : Infinity))));
+    expect(many.activityMarker).toBe("marker-fictif");
     expect(many.current?.units?.coverage).toMatchObject({ expected: 20, failed: 3, succeeded: 1, running: 1, queued: 15 });
   });
 
@@ -279,7 +294,8 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     // Only the position (plan sets, plan files, pieces) was read, never the dossier's rows again (the unit sources, with
     // their calls of unknown consumption, are read at each poll).
     expect(db.statements.filter((statement) => statement.startsWith("service:") && !statement.endsWith("takeoff_jobs")
-      && !statement.endsWith("takeoff_launch_requests") && !statement.endsWith("read_takeoff_launch_unknown_calls")).sort()).toEqual([
+      && !statement.endsWith("takeoff_launch_requests") && !statement.endsWith("read_takeoff_launch_unknown_calls")
+      && statement !== "service:marker").sort()).toEqual([
       "service:affaire_intake_documents", "service:plan_files", "service:plan_sets",
     ]);
     db.service.plan_files.push({ id: id("50000000", 10), tenant_id: TENANT, plan_set_id: PLAN_SET, file_name: "Encore un.pdf",
@@ -304,6 +320,23 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     expect(db.statements).not.toContain("service:rpc:takeoff_launch_request_action");
     const stale = await read({ actionSeen: first.reused.actionKey, actionSeenAt: new Date(Date.now() - 31_000).toISOString() });
     expect(stale.reused.action).toBe(false);
+    expect(db.statements).toContain("service:rpc:takeoff_launch_request_action");
+  });
+
+  // The marker read the gesture of the request it shows a moment before: the page takes it instead of asking again.
+  it("takes the gesture the marker read for the request shown instead of reading it again", async () => {
+    seed({ count: 1 });
+    db.member.takeoff_launch_requests = [{ ...db.member.takeoff_launch_requests[0], state: "blocked", admitted_at: null,
+      reason_code: "MANDATE_REQUIRED" }];
+    db.rpc.takeoff_launch_request_action = "none";
+    db.markerFacts = { unrequestedRunning: false, shown: { requestId: REQUEST, action: "take_on", canStart: false } };
+    const handed = await read();
+    expect(handed.current?.action).toEqual({ kind: "take_on", label: "Prendre en charge avec mon forfait", mandateRevision: 1 });
+    expect(db.statements).not.toContain("service:rpc:takeoff_launch_request_action");
+    // Another request shown by the marker: this one's gesture is read.
+    db.markerFacts = { unrequestedRunning: false, shown: { requestId: "10000000-0000-4000-8000-000000000999", action: "take_on", canStart: false } };
+    db.statements = [];
+    expect((await read()).current?.action?.kind).toBe("none");
     expect(db.statements).toContain("service:rpc:takeoff_launch_request_action");
   });
 

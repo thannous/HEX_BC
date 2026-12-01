@@ -14,7 +14,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 
 import { getAffaireIntakeFileExtension } from "@/lib/affaires/intake";
-import { findIntakePlansWithoutWorkingCopy, isSameIntakePlanGeneration, type PlanFileRow, type SyncDocument } from "@/lib/affaires/intake-plan-sync";
+import { findIntakePlansWithoutWorkingCopy, type PlanFileRow, type SyncDocument } from "@/lib/affaires/intake-plan-sync";
+import { describeDossierChangeSinceAnalysis } from "@/lib/takeoff/dossier-change";
 import { DOCUMENT_SELECT, normalizeDocumentRow } from "@/lib/affaires/intake-rows";
 import { assertLocalChatGptHost, isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
@@ -1122,11 +1123,16 @@ type RequestRow = {
  * Reading never spends: it reads the requests the member may read and the plans of the dossier, nothing else. The
  * request shown is the affaire's latest execution, never hidden by an automatic start set aside for it.
  */
-export async function readAffaireTakeoffLaunchState(context: Context, projectId: string): Promise<AffaireTakeoffLaunchView> {
+export async function readAffaireTakeoffLaunchState(context: Context, projectId: string, known?: {
+  /** The launch activation, read by the caller a moment before. */
+  active: boolean;
+  /** The database's gesture for the request the takeoff marker showed, read by the marker just before (same request). */
+  shown: { requestId: string; action: unknown } | null;
+}): Promise<AffaireTakeoffLaunchView> {
   await assertPreparationProjectAccess(context, projectId);
   const service = createServiceRoleClient();
   const [active, requests, brief, viewers] = await Promise.all([
-    isTakeoffLaunchActive(service),
+    known ? known.active : isTakeoffLaunchActive(service),
     context.supabase.from("takeoff_launch_requests")
       .select("id, origin, state, reason_code, reason_details, payer_id, mandate_revision, created_at, updated_at, admitted_at, closed_at, outcome, units_expected, units_succeeded, units_failed, units_canceled, units_not_started")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId)
@@ -1154,8 +1160,10 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   // A piece is named only to a member who may read it.
   const pieces = named.length ? maskTakeoffPieces(named, await readTakeoffVisibleSources({ supabase: context.supabase,
     tenantId: context.tenantId, projectId, ids: named.map((piece) => piece.id) })) : named;
+  const handed = known?.shown?.requestId === latest.id ? known.shown : null;
   const [allowed, jobs, dossierChangedSinceAnalysis] = await Promise.all([
-    service.rpc("takeoff_launch_request_action", { p_request_id: latest.id, p_actor: context.userId }),
+    handed ? { data: handed.action, error: null }
+      : service.rpc("takeoff_launch_request_action", { p_request_id: latest.id, p_actor: context.userId }),
     // Its first unit by its place in the recorded order (a unit's key is a plan copy's identifier, not the members' order).
     latest.admitted_at ? service.rpc("read_takeoff_launch_request_units", { p_tenant_id: context.tenantId, p_project_id: projectId,
       p_request_id: latest.id })
@@ -1209,43 +1217,4 @@ export async function readDossierChangeSinceAnalysis(member: Pick<Context, "supa
   const visible = await readTakeoffVisibleSources({ supabase: member.supabase, tenantId, projectId,
     ids: [...change.added, ...change.replaced, ...change.removed].map((piece) => piece.id) });
   return maskTakeoffDossierChange(change, visible);
-}
-
-/** The dossier's plans and pieces against a request's sealed manifest: what was added, replaced or removed since. */
-export function describeDossierChangeSinceAnalysis(manifest: AnyTakeoffLaunchManifest | null,
-  current: Array<PlanFileRow & { file_name: string }>,
-  documents: Array<{ id: string; file_name: string; plan_copy_generation?: string | null }>) {
-  if (!manifest || !Array.isArray(manifest.plans)) return null;
-  // The plans a command did not name are compared as the plans it read: the analysis that read them stays.
-  const setAside = (manifest.coverage?.plans_omitted ?? []).filter((plan) => plan.reason === "not_requested")
-    .map((plan) => ({ plan_file_id: plan.id, name: plan.name, intake_document_id: plan.intake_document_id ?? null,
-      generation: plan.generation ?? null }));
-  const known: Array<{ plan_file_id: string; name: string; intake_document_id: string | null; generation: string | null }> = [
-    ...manifest.plans, ...setAside];
-  const sealed = new Map(known.map((plan) => [plan.plan_file_id, plan]));
-  const omitted = new Set((manifest.coverage?.plans_omitted ?? []).map((plan) => plan.id));
-  const currentIds = new Set(current.map((file) => file.id));
-  const nameOf = (file: { file_name: string; metadata: Record<string, unknown> }) => getPlanFileDisplayName(file);
-  const sealedDocuments = new Set(known.flatMap((plan) => plan.intake_document_id ? [plan.intake_document_id] : []));
-  const added = [
-    ...current.filter((file) => !sealed.has(file.id) && !omitted.has(file.id)).map((file) => ({ id: file.id, name: nameOf(file) })),
-    ...findIntakePlansWithoutWorkingCopy(documents as unknown as SyncDocument[], current)
-      .filter((document) => !sealedDocuments.has(document.id) && !omitted.has(document.id))
-      .map((document) => ({ id: document.id, name: document.file_name })),
-  ];
-  // A dossier piece sealed at one generation and now at another, whether or not its old copy is still in the set: the
-  // sealed copy still there is compared with the piece by the dossier sync's own rule (a copy made before generations were
-  // recorded included); a sealed copy gone, by the generation sealed with it.
-  const documentsById = new Map(documents.map((document) => [document.id, document]));
-  const currentById = new Map(current.map((file) => [file.id, file]));
-  const replaced = known.flatMap((plan) => {
-    const document = plan.intake_document_id ? documentsById.get(plan.intake_document_id) : undefined;
-    if (!document) return [];
-    const copy = currentById.get(plan.plan_file_id);
-    const stale = copy ? !isSameIntakePlanGeneration(copy, document as unknown as SyncDocument)
-      : plan.generation !== null && (document.plan_copy_generation ?? null) !== plan.generation;
-    return stale ? [{ id: document.id, name: document.file_name }] : [];
-  });
-  const removed = known.filter((plan) => !currentIds.has(plan.plan_file_id)).map((plan) => ({ id: plan.plan_file_id, name: plan.name }));
-  return added.length || replaced.length || removed.length ? { added, replaced, removed } : null;
 }

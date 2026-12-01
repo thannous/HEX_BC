@@ -7,7 +7,8 @@ import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob, AffaireTakeoffZoneR
 import { toTakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
 import type { TakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
 import { takeoffRequestStoppedAtKeyLimit } from "@/lib/takeoff/launch-request";
-import { readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
+import { isTakeoffLaunchActive, readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { isTakeoffSourceVisible, type TakeoffVisibleSources } from "@/lib/takeoff/request-activity";
@@ -118,8 +119,19 @@ export function toAffaireTakeoffCoverage(manifest: unknown, visible: TakeoffVisi
  * latest end of analysis, the event the members' notifications show. Reading never spends and never writes.
  */
 export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext, projectId: string): Promise<AffaireTakeoffZoneData> {
+  // The two activations the zone shows, read once: the marker takes them instead of reading them again. Plans are
+  // dispatched one by one only once the launch is active (takeoff_plan_dispatch_active requires it): the dispatch is asked
+  // only then, as before the marker, beside the marker's own read.
+  const launchActive = await isTakeoffLaunchActive();
+  const dispatchRead = launchActive ? isTakeoffPlanDispatchActive() : Promise.resolve(false);
+  dispatchRead.catch(() => undefined);
+  // The marker is read before the zone (a change made meanwhile moves the next one) and answered only once the reads that
+  // follow checked the member's access to the affaire. What it read that the zone would read again is handed over.
+  const { marker: activityMarker, facts } = await readTakeoffActivityMarker(context, projectId,
+    { launchActive, dispatchActive: dispatchRead });
+  const dispatchActive = await dispatchRead;
   // Checks the member's access to the affaire first.
-  const launch = await readAffaireTakeoffLaunchState(context, projectId);
+  const launch = await readAffaireTakeoffLaunchState(context, projectId, { active: launchActive, shown: facts.shown });
   const requestId = launch.request?.id ?? null;
   const jobs = () => context.supabase.from("takeoff_jobs").select(JOB_SELECT)
     .eq("tenant_id", context.tenantId).eq("project_id", projectId);
@@ -141,8 +153,9 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     context.supabase.rpc("list_affaire_takeoff_completions", { p_project_id: projectId, p_limit: 5, p_offset: 0 }),
     // An analysis outside any request that something will still move: the database's own rule, the one it applies before
     // admitting a launch (read by the server after the access check; only whether one runs reaches the member).
-    createServiceRoleClient().rpc("takeoff_running_analysis_outside_request", { p_tenant_id: context.tenantId, p_project_id: projectId }),
-    launch.active && isTakeoffPlanDispatchActive(),
+    facts.unrequestedRunning !== null ? { data: facts.unrequestedRunning, error: null }
+      : createServiceRoleClient().rpc("takeoff_running_analysis_outside_request", { p_tenant_id: context.tenantId, p_project_id: projectId }),
+    launch.active && dispatchActive,
   ]);
   for (const result of [requestRow, sealed, requestJobs, latest, latestReadable, ends, unrequested]) {
     if (result.error) readError(result.error);
@@ -165,7 +178,8 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId, projectId,
       ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf)] }),
     request?.origin === "automatic" && ["evaluating", "not_eligible", "blocked"].includes(request.state)
-      ? createServiceRoleClient().rpc("takeoff_launch_request_can_start", { p_request_id: request.id, p_actor: context.userId })
+      ? facts.shown?.requestId === request.id ? { data: facts.shown.canStart, error: null }
+        : createServiceRoleClient().rpc("takeoff_launch_request_can_start", { p_request_id: request.id, p_actor: context.userId })
       : Promise.resolve({ data: false, error: null }),
   ]);
   if (canStart.error) readError(canStart.error);
@@ -192,5 +206,6 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     latestEnd: events.find((event) => event.eventId === completionEventId) ?? events[0] ?? null,
     unrequestedRunning: Boolean(unrequested.data),
     viewer: { tenantId: context.tenantId, userId: context.userId },
+    activityMarker,
   };
 }

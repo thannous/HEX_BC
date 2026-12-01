@@ -17,6 +17,7 @@ import { fetchItemMeasureReadings, previewItemRemeasure, sendItemRemeasure } fro
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemMeasureReadings, type ItemRemeasureCommand, type ItemRemeasurePreview } from "@/lib/takeoff/item-table-contracts";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { TAKEOFF_NANO_USD_PER_CENT, TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 type Props = { projectId: string; line: ItemDetailLine; plan: ItemDetailPlanView["plan"]; page: number; listRevisionId: string | null;
   receipt: ItemDetailAddress["receipt"]; onFollow: (receipt: NonNullable<ItemDetailAddress["receipt"]>) => void;
@@ -171,6 +172,8 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
         setMessage("Une demande de métré est déjà active sur cette affaire. Votre sélection est conservée.");
         setNeedsPreview(true);
       } else {
+        // A new request reads the plans: the affaire's takeoff check follows it at once.
+        wakeAnalysisProgress();
         if (result.receipt && result.requestId) {
           readGeneration.current++;
           refreshWhenDone.current = result.receipt.jobId;

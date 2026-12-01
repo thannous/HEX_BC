@@ -3,6 +3,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureTakeoffPaymentOptions, FIXTURE_KEY_CONNECTION, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import {
   FIXTURE_ITEM_PROJECT,
@@ -626,8 +627,13 @@ describe("TakeoffItemTable", () => {
     expect(screen.getByTestId("poste-remeasure-reading")).toHaveTextContent(
       "1 poste lu sur 2 plans, en 2 appels payants. Budget réservé sur votre forfait : 66 000 jetons au plus (2 appels payants).");
     const reads = client.fetchItemTable.mock.calls.length;
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la demande sur mon forfait" }));
     await waitFor(() => expect(client.sendItemRemeasure).toHaveBeenCalledTimes(1));
+    // The new request reads the plans: the affaire's takeoff check follows it at once.
+    await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     expect(client.sendItemRemeasure.mock.calls[0][1]).toMatchObject({ item_ids: [fixtureItemId(5)], plan_keys: [RDC, R1],
       setting: null, preview_digest: "a".repeat(64), seen });
     expect(await screen.findByTestId("poste-notice")).toHaveTextContent("Nouvelle mesure demandée");

@@ -6,10 +6,13 @@ import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 
-// Disable focus-switch refetch storms globally while keeping SWR's deduping
-// window below the 5 s live-polling interval (useTakeoffRequestActivity) and
-// leaving keepPreviousData / focusThrottleInterval opt-in per hook so modals
-// never leak stale entity data and explicit revalidateOnFocus hooks stay responsive.
+// Disable focus-switch refetch storms globally and dedupe reads started by a
+// mount, a focus or a reconnection within 4 s, leaving keepPreviousData /
+// focusThrottleInterval opt-in per hook so modals never leak stale entity data
+// and explicit revalidateOnFocus hooks stay responsive. A `mutate()` is never
+// deduped: the takeoff screens, which read again when the affaire's takeoff
+// marker moves (useFollowTakeoffActivity) rather than on an interval, send each
+// read they ask for, even 1 s after the previous one (AffaireTakeoffZone.test).
 export const APP_SWR_CONFIG: SWRConfiguration = {
   revalidateOnFocus: false,
   dedupingInterval: 4_000,

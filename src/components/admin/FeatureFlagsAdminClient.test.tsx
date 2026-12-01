@@ -1,12 +1,13 @@
 import { cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
-const { mutateMock, swrMock } = vi.hoisted(() => ({
+const { mutateMock, globalMutateMock, swrMock } = vi.hoisted(() => ({
   mutateMock: vi.fn(),
+  globalMutateMock: vi.fn(),
   swrMock: vi.fn(),
 }));
 
-vi.mock("swr", () => ({ default: swrMock }));
+vi.mock("swr", () => ({ default: swrMock, useSWRConfig: () => ({ mutate: globalMutateMock }) }));
 
 import { FeatureFlagsAdminClient } from "@/app/dashboard/admin/flags/FeatureFlagsAdminClient";
 
@@ -79,5 +80,7 @@ describe("FeatureFlagsAdminClient", () => {
       enabled: false,
     });
     expect(valueInputs[0]).toHaveValue("missing_quantity");
+    // The screens of this tab, which read the active flags at most every 5 minutes, read them again at once.
+    await waitFor(() => expect(globalMutateMock).toHaveBeenCalledWith(["/api/feature-flags", "tenant-1"]));
   });
 });

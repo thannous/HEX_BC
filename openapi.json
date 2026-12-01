@@ -30412,6 +30412,98 @@
         }
       }
     },
+    "/api/takeoff/activity-center/marker": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Savoir si le métré d’une affaire a bougé",
+        "description": "Marqueur des demandes de lancement et des analyses de l’affaire, lu par le serveur : il change quand une demande est créée, évaluée, bloquée, admise, close ou mise de côté, quand ses compteurs d’unités, son payeur ou les lignes retenues de ses analyses changent, quand une analyse est créée, supprimée, mise en file, lue, terminée, en échec, reprogrammée, arrêtée ou reportée au devis, quand le dossier de la demande affichée change une fois celle-ci admise (close depuis ou non), quand l’état du brief, les drapeaux du tenant ou le rôle du membre changent, et quand l’horloge de la base change ce qu’elle décide : le geste offert sur la demande affichée (« Prendre en charge », « Reprendre », 15 minutes après son dernier changement tant que son Mac est attendu), le démarrage automatique possible, l’analyse hors demande encore en cours, les deux activations. Jamais au renouvellement d’un bail. Il bouge aussi pour une analyse que la règle de sa version cache au membre (son état d’unité lui reste montré) : le membre peut en déduire qu’une chose a bougé. pace dit à quel rythme l’affaire peut bouger d’elle-même : reading (un plan lu, ou en file dans une file qui a bougé depuis moins d’une minute ; toutes les 8 s), watching (la demande affichée évaluée, admise ou bloquée pour une raison passagère, ou une analyse hors demande encore en cours ; toutes les 15 s), waiting (toute autre demande ouverte, un fournisseur ou une reprise attendus ; toutes les 30 s) ou null (rien : aucun écran ne relit sur un minuteur). marker est nul quand il ne peut pas répondre de l’affaire (plus de 50 demandes ouvertes, analyses en cours, analyses d’une demande ouverte ou jeux de plans) : chaque lecture compte alors comme un changement ; l’historique des demandes est compté et ses vingt plus récentes lues.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GetTakeoffActivityCenterMarkerProjectIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marqueur, rythme et membre pour qui il a été lu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffActivityMarkerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/takeoff/activity-center/requests": {
       "get": {
         "tags": [
@@ -111250,6 +111342,13 @@
                   "total"
                 ],
                 "additionalProperties": false
+              },
+              "activityMarker": {
+                "description": "Marqueur du métré de l’affaire lu avant cette page (GET /api/takeoff/activity-center/marker) ; nul quand il ne peut pas répondre de l’affaire.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -111599,6 +111698,77 @@
         ],
         "additionalProperties": false
       },
+      "GetTakeoffActivityCenterMarkerProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffActivityMarkerResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "marker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pace": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "reading",
+                      "watching",
+                      "waiting"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "viewer": {
+                "type": "object",
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "tenantId",
+                  "userId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "marker",
+              "pace",
+              "viewer"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "GetTakeoffActivityCenterRequestsProjectIdParameter": {
         "type": "string",
         "format": "uuid",
@@ -111684,6 +111854,13 @@
               "signature": {
                 "type": "string",
                 "description": "Change à chaque transition lue, jamais sur un signal de vie : l’écran relit alors ses autres listes."
+              },
+              "activityMarker": {
+                "description": "Marqueur du métré de l’affaire lu avant cette réponse (GET /api/takeoff/activity-center/marker) : l’écran relit cette vue quand le marqueur change ; nul quand il ne peut pas répondre de l’affaire.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "current": {
                 "anyOf": [

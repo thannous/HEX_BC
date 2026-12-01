@@ -176,14 +176,16 @@ commit;`);
   const auditCount = async () => Number((await querySql(`select count(*) from public.audit_logs where tenant_id = '${tenantId}';`))[0]);
   const auditsBefore = await auditCount();
 
-  // Every read of the page's own API, by kind: the light read, the list of analyses, and a job's detail (read per plan).
-  const reads: Array<{ at: number; kind: "light" | "list" | "detail" | "other" }> = [];
+  // Every read of the page's own API, by kind: the affaire's takeoff marker, the light read, the list of analyses, and a
+  // job's detail (read per plan).
+  const reads: Array<{ at: number; kind: "marker" | "light" | "list" | "detail" | "other" }> = [];
   await ui.browser.route(/\/api\/takeoff\//, async (route) => {
     const url = new URL(route.request.url);
     if (route.request.method === "GET") {
-      reads.push({ at: Date.now(), kind: url.pathname === "/api/takeoff/activity-center/requests" && url.searchParams.get("view") === "current"
-        ? "light" : url.pathname === "/api/takeoff/activity-center" ? "list"
-          : /^\/api\/takeoff\/jobs\/[0-9a-f-]{36}$/.test(url.pathname) ? "detail" : "other" });
+      reads.push({ at: Date.now(), kind: url.pathname === "/api/takeoff/activity-center/marker" ? "marker"
+        : url.pathname === "/api/takeoff/activity-center/requests" && url.searchParams.get("view") === "current"
+          ? "light" : url.pathname === "/api/takeoff/activity-center" ? "list"
+            : /^\/api\/takeoff\/jobs\/[0-9a-f-]{36}$/.test(url.pathname) ? "detail" : "other" });
     }
     return route.fallback();
   });
@@ -258,13 +260,16 @@ commit;`);
   await ui.browser.evaluate(() => { document.querySelector("[data-testid='takeoff-request-activity']")?.scrollIntoView({ block: "start" }); return true; });
   const screenshotRunning = await ui.app.screenshot("takeoff-request-a-ready-b-read");
 
-  // 2. One poll: the light read is read again every 5 s while B is read; over more than 20 s (the list's former cadence)
-  // the list of analyses is not read again, and nothing reads a job's detail.
+  // 2. One poll, and a cheap one: the affaire's takeoff marker is checked every 8 s while B is read; over more than 20 s
+  // (the list's former cadence) nothing moves, so neither the light read nor the list of analyses is read again, and
+  // nothing reads a job's detail.
+  const markerBefore = count("marker");
   const lightBefore = count("light");
   const listBefore = count("list");
   const pollStart = Date.now();
-  await expect.poll(() => count("light"), { timeout: 40_000 }).toBeGreaterThanOrEqual(lightBefore + 5);
-  expect(Date.now() - pollStart).toBeGreaterThan(20_000);
+  await expect.poll(() => count("marker"), { timeout: 40_000 }).toBeGreaterThanOrEqual(markerBefore + 3);
+  expect(Date.now() - pollStart).toBeGreaterThan(16_000);
+  expect(count("light")).toBe(lightBefore);
   expect(count("list")).toBe(listBefore);
   expect(count("detail")).toBe(0);
 
@@ -345,15 +350,15 @@ update public.takeoff_launch_requests set state = 'closed', outcome = 'success',
 commit;`);
   await expect(coverage).toHaveText("3 plans lus sur 3", { timeout: 40_000 });
   await expect(ui.screen.getByTestId("takeoff-request-freshness")).toHaveCount(0);
-  const settled = count("light");
+  const settled = [count("marker"), count("light")];
   await new Promise((resolve) => setTimeout(resolve, 11_000));
-  expect(count("light")).toBe(settled);
+  expect([count("marker"), count("light")]).toEqual(settled);
   await expect(ui.screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   expect(detailsOnTheActivity).toBe(0);
   // Reading never wrote: no audit row since the fixture.
   expect(await auditCount()).toBe(auditsBefore);
 
   await recordEvidence(ui.army, "TKPA01-plan-analyses", { projectId, requestId, olderId, jobs, reads: {
-    light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader],
+    marker: count("marker"), light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader],
   boundary: "Owned stack; the request and its analyses written as fixtures (format 2 and format 1) with triggers off; no AI call, no e-mail, no worker." });
 });

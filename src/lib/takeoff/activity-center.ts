@@ -1,6 +1,7 @@
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
 import {
@@ -553,6 +554,8 @@ export async function listActivityCenterJobs(
   const { context, project } = await requireAffaireAccess(input.project_id, "read");
   const { supabase, tenantId } = context;
   await assertTakeoffEnabled(tenantId, { supabase });
+  // Read before the list: a change made while the list is read moves the next marker, never hides behind this one.
+  const { marker: activityMarker } = await readTakeoffActivityMarker(context, input.project_id);
   // The member's rights on this affaire and the Mac of this request, read once: every row is decided from them.
   const resumeViewer = readTakeoffExecution(context).then((execution) => toTakeoffResumeViewer(context, project, execution));
 
@@ -813,5 +816,6 @@ export async function listActivityCenterJobs(
     })) : analysisCompletions,
     analysisCompletionsHasOlder,
     pagination: { limit, offset: pageOffset, total },
+    activityMarker,
   };
 }

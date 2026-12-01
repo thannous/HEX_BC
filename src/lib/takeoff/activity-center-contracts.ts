@@ -62,4 +62,7 @@ export const takeoffActivityCenterResponseSchema = z.object({
   analysisCompletions: z.array(z.object({ eventId: uuid, outcome, finishedAt: timestamp, failureReason: z.string().nullable(), plans: plans.optional() })),
   analysisCompletionsHasOlder: z.boolean(),
   pagination: z.object({ limit: z.number().int().min(1), offset: count, total: count }),
+  activityMarker: z.string().nullable().optional().describe(
+    "Marqueur du métré de l’affaire lu avant cette page (GET /api/takeoff/activity-center/marker) ; nul quand il ne peut pas répondre de l’affaire.",
+  ),
 });

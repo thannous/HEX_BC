@@ -52,16 +52,33 @@ async function fetchFeatureFlags([
   return envelope.data;
 }
 
+/** The cache key of a tenant's active flags, shared by every useFeatureFlag of the tab and the flag settings screens. */
+export function featureFlagsKey(tenantId: string) {
+  return ["/api/feature-flags", tenantId] as const;
+}
+
+/** Five minutes, in milliseconds. */
+export const FEATURE_FLAGS_REFRESH_MS = 300_000;
+
+/**
+ * The flags are read at most once every 5 minutes per tab: by the first screen that needs them, then by a screen that
+ * mounts once they are 5 minutes old; never on focus, never on a timer, and a failed read is tried again after about
+ * 5 minutes. A change made in this tab (the flag settings screens, `refresh`) is read at once. The browser's copy only
+ * shapes the screens: every server decision reads the tenant's flag itself. (#815 set the same 5-minute window and no
+ * focus revalidation; this adds no reconnection read, the slow error retry and the shared key.)
+ */
 const FEATURE_FLAGS_SWR_OPTIONS = {
+  dedupingInterval: FEATURE_FLAGS_REFRESH_MS,
   revalidateOnFocus: false,
-  dedupingInterval: 300_000,
+  revalidateOnReconnect: false,
+  errorRetryInterval: FEATURE_FLAGS_REFRESH_MS,
 } as const;
 
 export function useFeatureFlag(key: string) {
   const { tenantId } = useUserContext();
   const normalizedKey = useMemo(() => normalizeFeatureFlagKey(key), [key]);
 
-  const swrKey = tenantId && normalizedKey ? (["/api/feature-flags", tenantId] as const) : null;
+  const swrKey = tenantId && normalizedKey ? featureFlagsKey(tenantId) : null;
   const { data, error, isLoading, mutate } = useSWR<FeatureFlagsResponse>(
     swrKey,
     fetchFeatureFlags,

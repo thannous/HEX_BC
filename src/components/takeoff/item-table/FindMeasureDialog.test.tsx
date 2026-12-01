@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_REVIEW_COMMAND_VERSION } from "@/lib/takeoff/item-table-contracts";
 import { FIXTURE_ITEM_PROJECT, fixtureItemId, fixtureRemeasurePreview } from "@/lib/takeoff/item-table.test-fixtures";
@@ -57,8 +58,13 @@ describe("FindMeasureDialog", () => {
     await waitFor(() => expect(client.previewItemRemeasure).toHaveBeenLastCalledWith(FIXTURE_ITEM_PROJECT, scope, [item], seen, undefined, true, chosen));
     const confirm = screen.getByRole("button", { name: "Confirmer la demande avec ma clé API" });
     await waitFor(() => expect(confirm).toBeEnabled());
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     fireEvent.click(confirm);
     await waitFor(() => expect(onSent).toHaveBeenCalled());
+    // The new request reads the plans: the affaire's takeoff check follows it at once.
+    expect(wakes).toHaveBeenCalledTimes(1);
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     expect(client.sendItemRemeasure).toHaveBeenCalledExactlyOnceWith(FIXTURE_ITEM_PROJECT, { command_version: ITEM_REVIEW_COMMAND_VERSION,
       scope, from_finds: true, item_ids: [item], plan_keys: [selection.plan], seen, intent_key: selection.intent,
       preview_digest: "a".repeat(64), setting: null, payment_choice: chosen });

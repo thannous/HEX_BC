@@ -1247,6 +1247,7 @@ export function AffaireHub({
                 availableVersions={projectVersions}
                 plansContext={plansSummary ?? null}
                 initialOptionsOpen={takeoffOptionsRequested}
+                onView={activeSection === "estimate" || activeSection === "overview"}
                 initialPlanSetId={takeoffOptionsPlanSetId}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
@@ -1459,6 +1460,7 @@ export function AffaireHub({
               }) ? (
                 <div id="plans" className="scroll-mt-24" hidden={activeSection !== "estimate"}>
                   <PlansMetresCard
+                    onView={activeSection === "estimate"}
                     plans={plansSummary ?? null}
                     projectId={summary.project.id}
                     errorMessage={plansError}

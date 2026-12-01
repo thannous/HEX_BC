@@ -119,6 +119,10 @@ export const takeoffRequestActivityResponseSchema = z.object({
   observedAt: timestamp.describe("Heure du serveur à la lecture."),
   live: z.boolean().describe("Une demande lue, ou une analyse sans demande, peut encore changer d’elle-même."),
   signature: z.string().describe("Change à chaque transition lue, jamais sur un signal de vie : l’écran relit alors ses autres listes."),
+  activityMarker: z.string().nullable().optional().describe(
+    "Marqueur du métré de l’affaire lu avant cette réponse (GET /api/takeoff/activity-center/marker) : l’écran relit cette "
+    + "vue quand le marqueur change ; nul quand il ne peut pas répondre de l’affaire.",
+  ),
   current: takeoffRequestActivitySchema.nullable()
     .describe("La dernière exécution de l’affaire (une demande mise de côté ne la cache pas), celle d’un lien ou celle d’une analyse."),
   history: z.array(takeoffRequestActivitySchema),
