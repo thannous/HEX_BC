@@ -325,6 +325,57 @@ describe("TakeoffActivityCenter polling", () => {
     expect(markerChecks).toHaveLength(1);
   });
 
+  // The requests listed below the current one carry their own retries: the end of one of their delays is read too.
+  it("reads the light read again when a retry's delay of an older request ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    const due = new Date(Date.now() + 20_000).toISOString();
+    const older = { ...fixtureRequest([fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { resume: { action: "wait_retry", reason: "retry_delay", availableAt: due } })]),
+    id: "30000000-0000-4000-8000-000000000002" };
+    fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureRequest([], []), { history: [older] }),
+      observedAt: new Date().toISOString(), activityMarker: marker.value }));
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_500); });
+    expect(currentReads()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(currentReads()).toBe(2);
+  });
+
+  // A new answer that pushes the retry later replaces the read planned for the former delay: nothing is read at its end.
+  it("reads at the end of the delay the latest answer announces, not at an earlier one it replaced", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    let due = new Date(Date.now() + 20_000).toISOString();
+    fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { resume: { action: "wait_retry", reason: "retry_delay", availableAt: due } })],
+    )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    // The retry failed again meanwhile: the marker moved, the new answer announces a delay ending in a minute.
+    due = new Date(Date.now() + 60_000).toISOString();
+    marker.value = "m2";
+    await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(100); });
+    expect(currentReads()).toBe(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(50_000); });
+    expect(currentReads()).toBe(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(currentReads()).toBe(3);
+  });
+
   it("reads the light read when a tab hidden as a retry's delay ended is shown again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
