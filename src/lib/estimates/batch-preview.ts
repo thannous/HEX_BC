@@ -7,6 +7,7 @@ type StoredLineAmounts = {
 };
 
 export type BatchPreviewSnapshot = {
+  basis: EstimateBatchPreview["before_basis"];
   lines: ReadonlyMap<string, StoredLineAmounts & { cost_ht_cents?: number }>;
   totalHt: number;
 };
@@ -43,5 +44,5 @@ export function projectEstimateBatchPreview(input: {
       lines.push({ item_id: id, before: lineAmounts(before, before.cost_ht_cents), after: finalAmounts });
     }
   }
-  return { before_basis: "computed", lines, total_ht_cents: { before: input.before.totalHt, after: input.totalHtAfter } };
+  return { before_basis: input.before.basis, lines, total_ht_cents: { before: input.before.totalHt, after: input.totalHtAfter } };
 }

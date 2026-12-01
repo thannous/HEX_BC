@@ -73954,8 +73954,11 @@
                     "properties": {
                       "before_basis": {
                         "type": "string",
-                        "const": "computed",
-                        "description": "Montants avant calculés par le moteur sur l’état de départ du lot."
+                        "enum": [
+                          "computed",
+                          "stored"
+                        ],
+                        "description": "Base commune des montants avant : computed pour le calcul moteur de départ, stored pour les valeurs enregistrées sans déboursé sec."
                       },
                       "lines": {
                         "type": "array",

@@ -112,6 +112,7 @@ function readOnlyDatabase() {
     const ordering: Array<{ column: string; ascending: boolean }> = [];
     const response = () => {
       let found = rows[table].filter((row) => filters.every((filter) => filter(row)));
+      const count = found.length;
       found = [...found].sort((a, b) => {
         for (const order of ordering) {
           const left = a[order.column];
@@ -122,7 +123,7 @@ function readOnlyDatabase() {
         }
         return 0;
       }).slice(start, end + 1);
-      return { data: structuredClone(one ? found[0] ?? null : found),
+      return { data: structuredClone(one ? found[0] ?? null : found), count,
         error: required && found.length !== 1
           ? { code: "PGRST116", message: "Missing row" } : null };
     };
@@ -306,6 +307,53 @@ describe("executeEstimateBatch", () => {
       }],
       total_ht_cents: { before: 270, after: db.version.total_ht_cents },
     });
+  });
+
+  it("uses stored before amounts for every line when the batch repairs an invalid v3 labor role", async () => {
+    const formerRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const currentRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      total_ht_cents: 870, total_tax_cents: 174, total_ttc_cents: 1044,
+    });
+    db.rows.labor_roles = [
+      { id: formerRole, tenant_id: TENANT_ID, user_id: CHILD_ID, hourly_rate_cents: 600 },
+      { id: currentRole, tenant_id: TENANT_ID, user_id: ACTOR_ID, hourly_rate_cents: 400 },
+    ];
+    const priced = { h_mo: null, unit_code: "u", pricing_status: "priced", fo_provision: 1, k_fo_manual: true };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, unit_price_ht_cents: 0, h_mo_per_unit: 1, labor_role_id: formerRole,
+        pu_ht_cents: 630, line_total_ht_cents: 600 },
+      { ...line(CHILD_ID, 2), ...priced, unit_price_ht_cents: 300, h_mo_per_unit: 0,
+        pu_ht_cents: 270, line_total_ht_cents: 270 }];
+    const operations: BatchOperationInput[] = [
+      { op: "update", id: ITEM_ID, data: { labor_role_id: currentRole } },
+      { op: "update", id: CHILD_ID, data: { title: "Ligne renommée" } },
+    ];
+    const response = await postDryRun(operations);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.preview).toEqual({
+      before_basis: "stored",
+      lines: [
+        { item_id: ITEM_ID, before: { pu_ht_cents: 630, line_total_ht_cents: 600 },
+          after: { pu_ht_cents: 400, line_total_ht_cents: 400, cost_ht_cents: 400 } },
+        { item_id: CHILD_ID, before: { pu_ht_cents: 270, line_total_ht_cents: 270 },
+          after: { pu_ht_cents: 300, line_total_ht_cents: 300, cost_ht_cents: 300 } },
+      ],
+      total_ht_cents: { before: 870, after: 700 },
+    });
+    expect(parseEstimateBatchResponse(payload.data, {
+      versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
+    })).toEqual(payload.data);
+    expect(db.rpc).not.toHaveBeenCalled();
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+    expect(db.commit).toHaveBeenCalledWith(expect.objectContaining({
+      p_version_id: VERSION_ID, p_expected_updated_at: UPDATED_AT, p_operations: operations,
+      p_item_updates: expect.arrayContaining([expect.objectContaining({ id: ITEM_ID, line_total_ht_cents: 400 })]),
+      p_version_patch: expect.objectContaining({ total_ht_cents: 700 }),
+    }));
   });
 
   it("uses the same v3 cent allocation in previews and commits when a created line ties an existing line", async () => {

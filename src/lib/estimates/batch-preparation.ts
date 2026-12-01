@@ -783,10 +783,20 @@ export async function prepareEstimateBatch(input: {
     readBefore: (lines: Item[], referenceDependencies: EstimateCalculationDependencies) => Promise<BatchPreviewSnapshot>,
   ) {
     if (initialLines && structuralPreviewLines) {
+      let before: BatchPreviewSnapshot;
+      try {
+        before = await readBefore(initialLines, prepared.calculationContext);
+      } catch (error) {
+        // The real lot may repair an invalid starting state. Its final calculation already passed.
+        if (!(error instanceof ApiError) || error.status >= 500) throw error;
+        before = { basis: "stored", totalHt: version.total_ht_cents,
+          lines: new Map(initialLines.map(({ id, pu_ht_cents, line_total_ht_cents }) =>
+            [id, { pu_ht_cents, line_total_ht_cents }])) };
+      }
       prepared.preview = projectEstimateBatchPreview({
         lineIds: new Set([...changedLineIds, ...structuralPreviewLines]),
         items, itemUpdates: prepared.itemUpdates, createdIds,
-        before: await readBefore(initialLines, prepared.calculationContext),
+        before,
         afterCost: readAfterCost(), totalHtAfter: prepared.versionPatch.total_ht_cents,
       });
     }
@@ -809,7 +819,7 @@ export async function prepareEstimateBatch(input: {
     },
     async (lineItems, referenceDependencies) => {
       const before = await calculateEstimateV3SnapshotForItems({ ...calculationInput, lineItems, referenceDependencies });
-      return { lines: new Map(before.breakdown.lines.map((line) => [line.id, line])),
+      return { basis: "computed", lines: new Map(before.breakdown.lines.map((line) => [line.id, line])),
         totalHt: before.breakdown.totals.total_ht_cents };
     });
   }
@@ -832,6 +842,6 @@ export async function prepareEstimateBatch(input: {
     const lines = new Map([...before.breakdown.lineById].map(([id, line]) => [
       id, { ...legacyLineSale(line), cost_ht_cents: line.costLineCents },
     ]));
-    return { lines, totalHt: before.breakdown.totals.saleTotalCents };
+    return { basis: "computed", lines, totalHt: before.breakdown.totals.saleTotalCents };
   });
 }
