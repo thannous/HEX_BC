@@ -3,9 +3,11 @@
 import { useCallback, useRef } from "react";
 import useSWR from "swr";
 
-import { useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey } from "@/components/takeoff/useTakeoffActivityFeed";
+import {
+  retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
+} from "@/components/takeoff/useTakeoffActivityFeed";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { takeoffRequestRefreshInterval, TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activity";
+import { takeoffRequestRefreshInterval } from "@/lib/takeoff/request-activity";
 import { fetchTakeoffRequestActivity } from "@/lib/takeoff/request-activity-client";
 import type {
   TakeoffRequestActivity,
@@ -82,13 +84,8 @@ export function useTakeoffRequestActivity(input: {
     // Only the history pages keep their previous answer while the next page loads; the page remounts for another member.
     keepPreviousData: input.view === "history",
     shouldRetryOnError: input.poll,
-    onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
-      if (isTakeoffReadRefusal(error)) return;
-      const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-      // A hidden tab is read again when it is shown (revalidateOnFocus), also when it was hidden meanwhile.
-      if (hidden()) return;
-      setTimeout(() => { if (!hidden()) void revalidate({ retryCount }); }, TAKEOFF_REQUEST_WAITING_REFRESH_MS);
-    },
+    // A failed read is tried again 30 s later, or once the tab is shown; a refusal withdraws what was shown and stops.
+    onErrorRetry: retryTakeoffReadWhenShown,
   });
   const refused = isTakeoffReadRefusal(result.error);
   const data = refused ? undefined : result.data;
@@ -96,13 +93,13 @@ export function useTakeoffRequestActivity(input: {
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
   const { mutate } = result;
   const reread = useCallback(() => { void mutate(); }, [mutate]);
-  // A failed read is tried again 30 s later (onErrorRetry), not at each check meanwhile.
+  // A failed read is tried again by its own retry, not at each check meanwhile.
   useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
-    busy: result.isValidating, enabled: follows, hold: result.error !== undefined });
+    busy: result.isValidating, enabled: follows, failed: result.error !== undefined });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
   const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
   // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.
-  const checkedAt = follows && activity?.checkedAt && activity.marker !== null
-    && activity.marker === data?.activityMarker ? new Date(activity.checkedAt).toISOString() : null;
+  const checkedAt = follows && activity?.checkedAt && activity.marker === data?.activityMarker
+    ? new Date(activity.checkedAt).toISOString() : null;
   return { ...result, data, refused, refreshMs, checkedAt };
 }

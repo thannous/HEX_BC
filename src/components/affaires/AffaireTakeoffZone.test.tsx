@@ -250,6 +250,25 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(maxInFlight).toBe(1);
   });
 
+  it("tries a failed read again 30 s later, not at each check meanwhile, keeping the state shown", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    read.mockImplementation(async () => { throw new Error("réseau"); });
+    marker.value = "m2";
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    marker.value = "m3";
+    await advance(16_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Métré de l’affaire")).toBeTruthy();
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    // The read failed at 8 s: it is tried again at 38 s.
+    await advance(12_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("reads the zone again on a return to the tab after 5 minutes, whatever the marker", async () => {
     marker.pace = null;
     showAs(OPERATOR, ended(), new Map());

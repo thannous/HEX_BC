@@ -359,7 +359,7 @@ describe("TakeoffActivityCenter polling", () => {
     expect([listReads(), currentReads()]).toEqual(settled);
   });
 
-  it("does not try a failed read again in a tab hidden meanwhile", async () => {
+  it("tries a failed read again in a tab hidden meanwhile only once it is shown", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
     fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
@@ -378,5 +378,10 @@ describe("TakeoffActivityCenter polling", () => {
     } finally {
       visibility.mockRestore();
     }
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "back"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(currentReads()).toBe(first + 1);
+    expect(screen.queryByText(/la lecture suivante a échoué/)).toBeNull();
   });
 });

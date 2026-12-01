@@ -101,6 +101,23 @@ describe("PlansMetresCard", () => {
     expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(2);
   });
 
+  it("tries a failed read again 30 s later, and only once the tab is shown", async () => {
+    marker.pace = null;
+    fetchTakeoffActivityCenter.mockImplementation(async () => { throw new Error("réseau"); });
+    show();
+    await advance(29_000);
+    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(1);
+    await advance(2_000);
+    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(2);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await advance(2 * 60_000);
+    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(2);
+    visibility.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await advance(100);
+    expect(fetchTakeoffActivityCenter).toHaveBeenCalledTimes(3);
+  });
+
   // The marker of the first page is read before every page: a change made while the later pages are read leaves the
   // card behind the next marker, which reads it again.
   it("keeps the first page's marker when the analyses take several pages", async () => {

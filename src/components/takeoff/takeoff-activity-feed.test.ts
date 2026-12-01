@@ -66,7 +66,7 @@ type Tab = {
 let tabs: Tab[] = [];
 let locks: FakeLocks;
 
-function openTab(name: string, { shared = true, userId = USER, answeredFor = userId } = {}): Tab {
+function openTab(name: string, { shared = true, userId = USER, answeredFor = userId }: { shared?: boolean; userId?: string; answeredFor?: string } = {}): Tab {
   const document = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
   const window = new EventTarget();
   const states: TakeoffActivityState[] = [];

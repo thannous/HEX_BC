@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import type { BadgeProps } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
-import { useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
+import { retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
 import {
@@ -127,6 +127,7 @@ export function PlansMetresCard({
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
+      onErrorRetry: retryTakeoffReadWhenShown,
     }
   );
   const continuityJobs = continuity?.jobs;
@@ -138,7 +139,7 @@ export function PlansMetresCard({
     enabled: hasPlans });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
   useFollowTakeoffActivity({ state: activity, marker: continuity ? continuity.marker : undefined, refresh: reread,
-    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" || continuityError !== undefined });
+    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading", failed: continuityError !== undefined });
   const continuitySnapshot: TakeoffContinuitySnapshot | null = continuityJobs
     ? buildTakeoffContinuitySnapshot({
         jobs: continuityJobs,
