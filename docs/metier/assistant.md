@@ -440,7 +440,10 @@ persistance et la suppression, puis la chatbox de l'éditeur : `Ctrl J`, la
 carte de calcul d'une ligne sélectionnée, dont le prix unitaire et le total
 sont ceux de la grille, et la pastille des lignes sans prix qui filtre la
 grille ; `ASSIST06` prouve la barre vocale et le fil unique avec un pair WebRTC
-simulé ; `ASSIST04` prouve la liste des pièces, la
+simulé ; `ASSIST07` prouve les outils de page par Web MCP puis par des
+questions écrites : la ligne que nomme la puce (et le refus sans ligne), la
+revue du CCTP ouverte à l'écran, et un brouillon de matériel enregistré par le
+membre puis retrouvé ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des

@@ -202,6 +202,36 @@ globalThis.fetch = async (input, init) => {
     // field is billed uncached at every request by the models from GPT-6.2 on.
     assert(!("instructions" in body), "The assistant's rules travel in the input, where the provider caches them.");
     const rules = body.input[0]?.role === "developer" && typeof body.input[0].content === "string" ? body.input[0].content : "";
+    // A document read comes back as a user message whose content is a list of parts (lot 2): the question is text.
+    const question = body.input.findLast(entry => entry.role === "user" && typeof entry.content === "string")?.content ?? "";
+    const outputs = body.input.filter(entry => entry.type === "function_call_output").map(entry => JSON.parse(entry.output));
+    const completed = { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 20, output_tokens: 8, total_tokens: 28 } } };
+    const sse = events => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+    const call = (name, args) => sse([{ type: "response.output_item.done", output_index: 0, item: {
+      type: "function_call", id: `fc_army_${outputs.length}`, call_id: `call_army_${outputs.length}`, name, arguments: JSON.stringify(args), status: "completed" } }, completed]);
+    // ASSIST07: a written question reaches the page tool of its page, with its rule, from the estimate or from the
+    // material requests page (no estimate there). The model calls it once, then answers with what it returned.
+    if (question.startsWith("ASSIST07-")) {
+      const tools = body.tools.map(tool => tool.name);
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-page",
+        step: outputs.length, question, tools }) + "\n");
+      const pageTool = { "ASSIST07-LIGNE": "lire_ligne_selectionnee", "ASSIST07-CCTP": "revoir_exigences_cctp",
+        "ASSIST07-MATERIEL": "preparer_demande_materiel" }[question.split(" ")[0]];
+      assert(pageTool && tools.includes(pageTool), `The page tool of « ${question} » must be offered.`);
+      assert(rules.includes(`appelle ${pageTool}`), "The page tool's rule must reach the plan request.");
+      assert(!tools.some(name => /modifier|supprimer|ecrire|enregistrer|appliquer/.test(name)), "No tool writes.");
+      if (outputs.length === 0) return call(pageTool, pageTool === "preparer_demande_materiel" ? {
+        intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03",
+        sourceText: "Texte choisi par le modèle",
+      } : {});
+      assert.equal(outputs.length, 1);
+      const [result] = outputs;
+      const text = result.erreur ? `Refus : ${result.erreur}`
+        : pageTool === "lire_ligne_selectionnee" ? `La ligne ${result.designation} vaut ${result.calcul.total_ht}.`
+          : pageTool === "revoir_exigences_cctp" ? `${result.items.length} exigence sans lien : ${result.items.map(item => item.prescription).join(", ")}.`
+            : result.message;
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
     assert(rules.includes("assistant de chiffrage"), "The assistant's rules must reach the plan request.");
     const tools = body.tools.map(tool => tool.name);
     assert(tools.includes("lire_devis") && tools.includes("lire_lignes_devis"), "The estimate reads must be offered.");
@@ -209,9 +239,6 @@ globalThis.fetch = async (input, init) => {
     assert(["lister_pieces", "lire_piece", "lire_brief_registre"].every(name => tools.includes(name)), "The dossier reads must be offered (lot 2).");
     const versionId = /Devis ouvert : versionId ([0-9a-f-]{36})/.exec(rules)?.[1];
     assert(versionId, "The open estimate must reach the assistant.");
-    // A document read comes back as a user message whose content is a list of parts (lot 2): the question is text.
-    const question = body.input.findLast(entry => entry.role === "user" && typeof entry.content === "string")?.content ?? "";
-    const outputs = body.input.filter(entry => entry.type === "function_call_output").map(entry => JSON.parse(entry.output));
     assert.equal(body.input.filter(entry => entry.type === "function_call").length, outputs.length, "Each tool result answers a replayed call.");
     // Whether a piece's automatic transcription reached the plan with its read (INTOCR02).
     const transcriptionSent = body.input.some(entry => Array.isArray(entry.content) && entry.content.some(part =>
@@ -219,10 +246,6 @@ globalThis.fetch = async (input, init) => {
     await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant",
       step: outputs.length, toolChoice: body.tool_choice, question, model: body.model,
       reasoningEffort: body.reasoning?.effort ?? null, transcriptionSent }) + "\n");
-    const completed = { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 20, output_tokens: 8, total_tokens: 28 } } };
-    const sse = events => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
-    const call = (name, args) => sse([{ type: "response.output_item.done", output_index: 0, item: {
-      type: "function_call", id: `fc_army_${outputs.length}`, call_id: `call_army_${outputs.length}`, name, arguments: JSON.stringify(args), status: "completed" } }, completed]);
     // Assistant lot 2 (ASSIST04): the model lists the dossier, reads pages 2 to 3 of its PDF, then cites page 2 and, to
     // prove the server's check, a page it never read. Asked from another affaire, the same document is refused.
     if (question.startsWith("ASSIST04 ")) {
