@@ -684,6 +684,116 @@
         }
       }
     },
+    "/api/affaires/{projectId}/hub/{panel}": {
+      "get": {
+        "tags": [
+          "Affaires"
+        ],
+        "summary": "Lire un panneau de l'affaire à son ouverture",
+        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section : timeline des versions, analyse de marge, registre avec son historique et son périmètre, journal de décision, sortie devis et commandes. Mêmes lecteurs et même contrôle de l'affaire que la page (404 pour un membre qu'elle refuse). La requête reprend l'adresse de la page (timelinePage, filtres register*, filtres du journal) et la version courante affichée ; 409 VERSION_CONFLICT quand elle a changé.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Identifiant UUID de l'affaire.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelProjectIdParameter"
+            }
+          },
+          {
+            "name": "panel",
+            "in": "path",
+            "description": "Panneau à lire.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelPanelParameter"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "query",
+            "description": "Version courante affichée par la page (registre, journal, sortie devis).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelVersionIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Panneau de l'affaire, avec Cache-Control private/no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/intake": {
       "get": {
         "tags": [
@@ -38268,6 +38378,26 @@
           "data"
         ],
         "additionalProperties": false
+      },
+      "ReadAffaireHubPanelProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReadAffaireHubPanelPanelParameter": {
+        "type": "string",
+        "enum": [
+          "timeline",
+          "margin",
+          "register",
+          "journal",
+          "finish-line"
+        ]
+      },
+      "ReadAffaireHubPanelVersionIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "ReadAffaireIntakeWorkspaceProjectIdParameter": {
         "type": "string",

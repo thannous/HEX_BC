@@ -478,6 +478,14 @@ const administrationContracts: RouteContract[] = [
     success: [{ status: "200", description: "Dossier de l'affaire, avec Cache-Control private/no-store." }],
   },
   {
+    id: "read-affaire-hub-panel", method: "get", path: "/api/affaires/{projectId}/hub/{panel}",
+    summary: "Lire un panneau de l'affaire à son ouverture", tags: ["Affaires"],
+    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section : timeline des versions, analyse de marge, registre avec son historique et son périmètre, journal de décision, sortie devis et commandes. Mêmes lecteurs et même contrôle de l'affaire que la page (404 pour un membre qu'elle refuse). La requête reprend l'adresse de la page (timelinePage, filtres register*, filtres du journal) et la version courante affichée ; 409 VERSION_CONFLICT quand elle a changé.",
+    pathParameters: [projectIdParameter, { name: "panel", schema: z.enum(["timeline", "margin", "register", "journal", "finish-line"]), description: "Panneau à lire." }],
+    queryParameters: [{ name: "versionId", schema: uuidSchema, description: "Version courante affichée par la page (registre, journal, sortie devis)." }],
+    success: [{ status: "200", description: "Panneau de l'affaire, avec Cache-Control private/no-store." }],
+  },
+  {
     id: "reconcile-affaire-plan-dossier", method: "post", path: "/api/affaires/{projectId}/intake/reconcile-plans",
     summary: "Actualiser les plans du dossier", tags: ["Affaires"],
     description: "Synchronise les pièces manquantes et le brief avec les plans du projet accessible.", pathParameters: [projectIdParameter],
