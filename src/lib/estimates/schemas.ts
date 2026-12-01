@@ -691,7 +691,7 @@ export const batchOperationSchema = z.discriminatedUnion("op", [
 export const batchOperationsSchema = z.object({
   concurrency_token: updatedAtTokenSchema.optional(),
   operation_key: uuidSchema.optional(),
-  dry_run: z.boolean().optional(),
+  dry_run: z.boolean().optional().describe("Simule sans écriture et retourne les montants avant et après. Le paramètre de requête prime."),
   operations: z
     .array(batchOperationSchema)
     .min(1, "operations ne peut pas être vide.")

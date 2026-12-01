@@ -3,10 +3,12 @@ import { resizeOuvrage } from "@/lib/estimates/ouvrage-quantity";
 import { sameEstimateVersionToken as sameEstimateBatchTimestamp } from "@/lib/estimates/version-token";
 export { sameEstimateVersionToken as sameEstimateBatchTimestamp } from "@/lib/estimates/version-token";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
+import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
+import { projectEstimateBatchPreview } from "@/lib/estimates/batch-preview";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, notFound } from "@/lib/http/api-response";
@@ -56,6 +58,7 @@ export type PreparedEstimateBatch = {
   versionPatch: CalculatedEstimateTotals | EstimateV3VersionTotals;
   calculationContext: EstimateCalculationDependencies;
   expectedAidPolicy: EstimateBatchAidPolicy;
+  preview?: EstimateBatchPreview;
 };
 
 export class EstimateBatchPreparationError extends Error {
@@ -93,6 +96,15 @@ const LINE_FIELDS = new Set([
 ]);
 const DERIVED_FIELDS = ["pu_ht_cents", "line_total_ht_cents", "line_tax_cents", "line_total_ttc_cents"] as const;
 
+function allocationLineId(batchIdentity: string, operationIndex: number) {
+  const bytes = createHash("sha256").update(batchIdentity).update(String(operationIndex)).digest();
+  // RFC 9562 UUIDv8 with a SHA-256 payload.
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Simulate ordered operations and calculate their final projection; never write. */
 export async function prepareEstimateBatch(input: {
   context: AuthenticatedContext;
@@ -106,6 +118,8 @@ export async function prepareEstimateBatch(input: {
   targetItems?: readonly Item[];
   /** Already-authorized version row loaded by the caller, skipping a duplicate `estimate_versions` read. */
   version?: Version;
+  /** Capture the amounts exposed by a successful HTTP simulation. */
+  dryRun?: boolean;
 }): Promise<PreparedEstimateBatch> {
   const { context, versionId } = input;
   const { supabase, tenantId } = context;
@@ -129,6 +143,12 @@ export async function prepareEstimateBatch(input: {
   if (!sameEstimateBatchTimestamp(version.updated_at, input.expectedUpdatedAt)) {
     throw conflict("Le devis a changé. Rechargez avant de réessayer.", undefined, "VERSION_CONFLICT");
   }
+  // The v3 discount and commercial rounding allocator breaks ties by item ID.
+  // A new line needs the same ID in a simulation and its subsequent commit.
+  const allocationIdentity = perUnitLabor && input.createdIds === undefined &&
+    ((version.discount_amount_cents ?? 0) > 0 || version.discount_bp > 0 || version.rounding_mode !== "none") &&
+    input.operations.some((operation) => operation.op === "create" && operation.data.item_type === "line")
+    ? JSON.stringify([versionId, version.updated_at, input.operations]) : undefined;
   const undoProofs = perUnitLabor ? input.operations.flatMap((operation) => {
     if (operation.op !== "delete") return [];
     return Object.entries({
@@ -284,6 +304,8 @@ export async function prepareEstimateBatch(input: {
     loadUndoEligible(),
     bulkPreloadReferences(initialPendingRefs),
   ]);
+  const initialItems = input.dryRun ? new Map(items) : undefined;
+  const structuralPreviewLines = input.dryRun ? new Set<string>() : undefined;
 
   if (aidPolicyRes.error) throw unavailable();
   if (preferences.error) throw unavailable();
@@ -592,7 +614,9 @@ export async function prepareEstimateBatch(input: {
           snapshot_gross_fo_ht_cents: null,
           snapshot_gross_ht_cents: null,
           unit_code: null,
-          id: suppliedIds.get(index) ?? randomUUID(), tenant_id: tenantId, version_id: versionId,
+          id: suppliedIds.get(index) ?? (isLine && allocationIdentity
+            ? allocationLineId(allocationIdentity, index) : randomUUID()),
+          tenant_id: tenantId, version_id: versionId,
           created_at: version.updated_at, updated_at: version.updated_at,
           parent_id: parentId, item_type: data.item_type, position,
           title: data.title ?? (isLine ? "Nouvelle ligne" : getDefaultSectionTitleForLevel((parentLevel ?? 0) + 1)),
@@ -709,6 +733,7 @@ export async function prepareEstimateBatch(input: {
           if (childIds) {
             for (const childId of childIds) pending.push(childId);
           }
+          if (item.item_type === "line") structuralPreviewLines?.add(id);
           removeItemFromIndexes(item);
           items.delete(id);
         }
@@ -727,7 +752,9 @@ export async function prepareEstimateBatch(input: {
         const positions = new Map<number, string>();
         operation.data.ordered_ids.forEach((id, itemIndex) => {
           const position = itemIndex + 1;
-          items.set(id, { ...items.get(id)!, position });
+          const item = items.get(id)!;
+          if (item.item_type === "line" && item.position !== position) structuralPreviewLines?.add(id);
+          items.set(id, { ...item, position });
           positions.set(position, id);
         });
         positionMapByParent.set(parentId, positions);
@@ -740,21 +767,52 @@ export async function prepareEstimateBatch(input: {
   }
   const sortedLines = [...items.values()].filter((item) => item.item_type === "line")
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const calculationInput = { supabase, tenantId, projectUserId: input.projectUserId, version };
+
+  async function complete(
+    prepared: PreparedEstimateBatch,
+    readAfterCost: () => (id: string) => number | undefined,
+    readBeforeCost: (lines: Item[]) => Promise<(id: string) => number | undefined>,
+  ) {
+    if (initialItems && structuralPreviewLines) {
+      const lineIds = new Set([...changedLineIds, ...structuralPreviewLines]);
+      const beforeLines = [...lineIds].flatMap((id) => {
+        const item = initialItems.get(id);
+        return item ? [item] : [];
+      });
+      prepared.preview = projectEstimateBatchPreview({
+        lineIds, initialItems, items, itemUpdates: prepared.itemUpdates, createdIds,
+        beforeCost: beforeLines.length > 0 ? await readBeforeCost(beforeLines) : () => undefined,
+        afterCost: readAfterCost(),
+        totalHtBefore: version.total_ht_cents, totalHtAfter: prepared.versionPatch.total_ht_cents,
+      });
+    }
+    await assertBatchVersionUnchanged();
+    return prepared;
+  }
+
   if (perUnitLabor) {
     // v3 : remise et TVA par taux touchent toutes les lignes, donc toutes sont projetées.
     const calculated = await calculateEstimateV3SnapshotForItems({
-      supabase, tenantId, projectUserId: input.projectUserId, version, lineItems: sortedLines, captureDependencies: true,
+      ...calculationInput, lineItems: sortedLines, captureDependencies: true,
     });
     if (!calculated.dependencies) throw internalError("Contexte de calcul indisponible.");
-    await assertBatchVersionUnchanged();
-    return { createdIds, itemUpdates: toEstimateV3LineProjections(calculated.breakdown),
+    return complete({ createdIds, itemUpdates: toEstimateV3LineProjections(calculated.breakdown),
       calculationContext: calculated.dependencies, expectedAidPolicy,
-      versionPatch: toEstimateV3VersionTotals(calculated.breakdown) };
+      versionPatch: toEstimateV3VersionTotals(calculated.breakdown) },
+    () => {
+      const costs = new Map(calculated.breakdown.lines.map((line) => [line.id, line.cost_ht_cents]));
+      return (id) => costs.get(id);
+    },
+    async (lineItems) => {
+      const before = await calculateEstimateV3SnapshotForItems({ ...calculationInput, lineItems });
+      const costs = new Map(before.breakdown.lines.map((line) => [line.id, line.cost_ht_cents]));
+      return (id) => costs.get(id);
+    });
   }
   const lines: EstimateItemRecord[] = sortedLines;
   const { breakdown, dependencies } = await calculateEstimateSnapshotForItems({
-    supabase, tenantId, projectUserId: input.projectUserId, version,
-    lineItems: lines, captureDependencies: true,
+    ...calculationInput, lineItems: lines, captureDependencies: true,
   });
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
   const itemUpdates: ItemProjection[] = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
@@ -763,8 +821,12 @@ export async function prepareEstimateBatch(input: {
     return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
       line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
   });
-  await assertBatchVersionUnchanged();
-  return { createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
+  return complete({ createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
     versionPatch: { total_ht_cents: breakdown.totals.saleTotalCents,
-      total_tax_cents: breakdown.totals.adjustedTaxCents, total_ttc_cents: breakdown.totals.roundedTtcCents } };
+      total_tax_cents: breakdown.totals.adjustedTaxCents, total_ttc_cents: breakdown.totals.roundedTtcCents } },
+  () => (id) => breakdown.lineById.get(id)?.costLineCents,
+  async (lineItems) => {
+    const before = await calculateEstimateSnapshotForItems({ ...calculationInput, lineItems });
+    return (id) => before.breakdown.lineById.get(id)?.costLineCents;
+  });
 }

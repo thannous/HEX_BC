@@ -2504,7 +2504,7 @@ const lockForceQueryParameter = queryParameter({
 
 const batchDryRunQueryParameter = queryParameter({
   name: "dry_run",
-  description: "Quand true, valide les operations sans ecriture.",
+  description: "Quand true, valide le lot sans écriture et renvoie ses montants avant et après.",
   schemaName: "BatchDryRunQueryParameter",
   schema: dryRunQuerySchema,
   required: false,
@@ -4199,7 +4199,9 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/estimates/{versionId}/batch",
     summary: "Executer un batch d'operations",
     description:
-      "Applique create/update/delete/reorder, allocations, totaux, audit et reçu dans une transaction unique. Une mise à jour assembly_quantity sur un ouvrage multiplie ses composants dans ce même commit ; la quantité d’un sous-ouvrage est relative au parent. Un refus métier confirmé retourne committed:false sans effet, avec rolled_back:true pour les opérations précédentes. dry_run valide sans écriture ni réservation. If-Match prime sur concurrency_token ; query dry_run prime sur le corps. Une nouvelle écriture exige un brouillon, un bail de page actif et le token exact. Même acteur/clé/contenu/token original : reçu historique, avant CAS et sans ancien bail requis, sous droits writer actuels. version/totals/results sont ceux du commit ; current_version décrit l'état actuel. Un reçu est limité à 2 Mio : au-delà, 413 ESTIMATE_BATCH_RECEIPT_TOO_LARGE, aucune écriture. Une issue transport inconnue ne retourne jamais committed:false : conserver la demande et sa clé pour vérifier ou reprendre explicitement. Un collage composé de plusieurs batchs peut rester partiellement enregistré. Une création ou modification supprimée ensuite par cascade dans le même lot retourne item:null, deleted_in_batch:true et deleted_item_id ; elle ne représente pas une ligne encore persistée.",
+      "Applique create/update/delete/reorder, allocations, totaux, audit et reçu dans une transaction unique. Une mise à jour assembly_quantity sur un ouvrage multiplie ses composants dans ce même commit ; la quantité d’un sous-ouvrage est relative au parent. Un refus métier confirmé retourne committed:false sans effet, avec rolled_back:true pour les opérations précédentes. If-Match prime sur concurrency_token ; query dry_run prime sur le corps. Une simulation ou une nouvelle écriture exige un brouillon, un bail de page actif et le token exact. " +
+      "Une simulation réussie retourne committed:false, dry_run:true par opération et preview sans écriture ni réservation. Les montants sont en centimes HT : prix de vente unitaire (pu_ht_cents), total de ligne persisté (line_total_ht_cents, net des allocations en v3), déboursé sec de la ligne quand le moteur le fournit (cost_ht_cents) et total HT de la version (preview.total_ht_cents). Une ligne existante est identifiée par item_id ; une création par create_index (indice d’opération à partir de zéro, before:null). Une ligne supprimée, y compris par cascade, a after:null. Une ligne touchée plusieurs fois a un seul avant/après, depuis l’état initial jusqu’au résultat du lot entier. Les sections et les lignes affectées uniquement par une nouvelle allocation sont exclues de preview.lines. Une simulation refusée ne contient pas preview. " +
+      "Même acteur/clé/contenu/token original : reçu historique, avant CAS et sans ancien bail requis, sous droits writer actuels. version/totals/results sont ceux du commit ; current_version décrit l'état actuel. Un reçu est limité à 2 Mio : au-delà, 413 ESTIMATE_BATCH_RECEIPT_TOO_LARGE, aucune écriture. Une issue transport inconnue ne retourne jamais committed:false : conserver la demande et sa clé pour vérifier ou reprendre explicitement. Un collage composé de plusieurs batchs peut rester partiellement enregistré. Une création ou modification supprimée ensuite par cascade dans le même lot retourne item:null, deleted_in_batch:true et deleted_item_id ; elle ne représente pas une ligne encore persistée.",
     tags: ["Estimate Items"],
     parameters: [
       versionIdPathParameter,
@@ -4210,7 +4212,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     requestBody: batchOperationsBody,
     responses: {
       "200": jsonResponse(
-        "Résultat commis, refus transactionnel confirmé ou validation dry-run.",
+        "Résultat commis, refus confirmé ou simulation avec montants.",
         apiEstimateBatchSchemaDefinition
       ),
       "413": jsonResponse("Demande trop volumineuse ; aucune écriture.", openApiSharedSchemaDefinitions.apiFailureResponse),

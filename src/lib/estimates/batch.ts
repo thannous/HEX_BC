@@ -5,7 +5,7 @@ import {
   type EstimateBatchItem,
 } from "@/lib/estimates/batch-preparation";
 import { canonicalizeEstimateBatchOperations } from "@/lib/estimates/batch-request";
-import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, type SupabaseErrorLike } from "@/lib/http/api-response";
+import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { batchOperationSchema, type BatchOperationInput } from "@/lib/estimates/schemas";
 import {
   assertDraftLockOwnedByCurrentUser, assertDraftStatus, getAuthenticatedContext,
@@ -227,7 +227,7 @@ export async function executeEstimateBatch(
   try {
     prepared = await prepareEstimateBatch({ context, versionId, projectUserId: project.user_id,
       expectedUpdatedAt: version.updated_at, operations, createdIds: options.createdIds,
-      targetItems: options.targetItems, version });
+      targetItems: options.targetItems, version, dryRun: options.dryRun });
   } catch (error) {
     if (!(error instanceof EstimateBatchPreparationError)) throw error;
     return { committed: false, version: initialVersion, results: [
@@ -237,8 +237,14 @@ export async function executeEstimateBatch(
       { index: error.index, op: error.operation, status: "error", code: error.failure.code, message: error.failure.message },
     ] };
   }
-  if (options.dryRun) return { committed: false, version: initialVersion,
-    results: operations.map((operation, index) => ({ index, op: operation.op, status: "ok", data: { dry_run: true } })) };
+  if (options.dryRun) {
+    if (!prepared.preview) throw internalError("Simulation du batch indisponible.");
+    return {
+      committed: false, version: initialVersion,
+      results: operations.map((operation, index) => ({ index, op: operation.op, status: "ok", data: { dry_run: true } })),
+      preview: prepared.preview,
+    };
+  }
   let response;
   try {
     response = await context.supabase.rpc("commit_estimate_batch", {

@@ -69,13 +69,41 @@ export const estimateBatchRefusedResultSchema = z.strictObject({
   version: estimateBatchVersionTokenSchema,
 });
 
-export const estimateBatchResultSchema = z.discriminatedUnion("committed", [
+const previewLineAmountsSchema = z.strictObject({
+  pu_ht_cents: cents.nullable(),
+  line_total_ht_cents: cents.nullable(),
+  cost_ht_cents: cents.optional(),
+});
+
+export const estimateBatchPreviewSchema = z.strictObject({
+  lines: z.array(z.union([
+    z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
+    z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema }),
+  ])),
+  total_ht_cents: z.strictObject({ before: cents, after: cents }),
+});
+
+export const estimateBatchPreviewResultSchema = z.strictObject({
+  committed: z.literal(false),
+  results: z.array(z.strictObject({
+    index: z.number().int().nonnegative(),
+    op: operationNameSchema,
+    status: z.literal("ok"),
+    data: z.strictObject({ dry_run: z.literal(true) }),
+  })).min(1).max(ESTIMATE_BATCH_MAX_OPERATIONS),
+  version: estimateBatchVersionTokenSchema,
+  preview: estimateBatchPreviewSchema,
+});
+
+export const estimateBatchResultSchema = z.union([
   estimateBatchCommittedResultSchema,
+  estimateBatchPreviewResultSchema,
   estimateBatchRefusedResultSchema,
 ]);
 
 export type EstimateBatchOperationResult = z.infer<typeof estimateBatchOperationResultSchema>;
 export type EstimateBatchCommittedResult = z.infer<typeof estimateBatchCommittedResultSchema>;
+export type EstimateBatchPreview = z.infer<typeof estimateBatchPreviewSchema>;
 export type ExecuteEstimateBatchResult = z.infer<typeof estimateBatchResultSchema>;
 export type EstimateBatchResponseContext = {
   versionId: string;
@@ -166,15 +194,30 @@ export function parseEstimateBatchResponse(value: unknown, context: EstimateBatc
     const { operations, expectedUpdatedAt } = context;
     if (!operations || !expectedUpdatedAt || !sameEstimateVersionToken(result.version.updated_at, expectedUpdatedAt) ||
       result.results.length > operations.length) invalid();
+    if ("preview" in result) {
+      if (!context.dryRun || result.results.length !== operations.length) invalid();
+      result.results.forEach((entry, index) => {
+        if (entry.index !== index || entry.op !== operations[index].op) invalid();
+      });
+      const uniqueLines = new Set<string | number>();
+      for (const line of result.preview.lines) {
+        const key = "item_id" in line ? line.item_id : line.create_index;
+        if (uniqueLines.has(key)) invalid();
+        if ("create_index" in line) {
+          const operation = operations[line.create_index];
+          if (operation?.op !== "create" || operation.data.item_type !== "line") invalid();
+        }
+        uniqueLines.add(key);
+      }
+      return result;
+    }
     result.results.forEach((entry, index) => {
       if (entry.index !== index || entry.op !== operations[index].op) invalid();
       if (entry.status === "error") {
         if (index !== result.results.length - 1) invalid();
-      } else if (!isRecord(entry.data) || (entry.data.rolled_back !== true &&
-        !(context.dryRun && entry.data.dry_run === true))) invalid();
+      } else if (!isRecord(entry.data) || entry.data.rolled_back !== true) invalid();
     });
-    if (!result.results.some((entry) => entry.status === "error") &&
-      (!context.dryRun || result.results.length !== operations.length)) invalid();
+    if (result.results.at(-1)?.status !== "error") invalid();
     return result;
   }
 
