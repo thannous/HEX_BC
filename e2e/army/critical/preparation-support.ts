@@ -61,11 +61,16 @@ export async function fillTakeoffPreparation(
   const labels = {
     count: "Compter sur les plans",
     measure_length: "Mesurer des longueurs",
+    measure_area: "Mesurer des surfaces",
     compare_dpgf: "Comparer au DPGF",
     prepare_purchase: "Préparer les achats",
     extract_quantities: "Lire des quantités documentaires",
   };
-  await dialog.getByRole("checkbox", { name: labels[input.objective ?? "count"], exact: true }).check();
+  const selectedLabel = labels[input.objective ?? "count"];
+  for (const label of Object.values(labels)) {
+    if (label !== selectedLabel) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
+  }
+  await dialog.getByRole("checkbox", { name: selectedLabel, exact: true }).check();
   if (input.confirm !== false) await dialog.getByLabel("Je confirme cet objectif", { exact: true }).check();
   await dialog.getByLabel("Lots", { exact: true }).fill("Plomberie");
   await dialog.getByLabel("Niveaux", { exact: true }).fill(input.levels ?? "R+1");
