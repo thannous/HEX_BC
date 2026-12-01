@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 
+import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import type { GridNavigationResult } from "@/hooks/useGridNavigation";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
@@ -45,6 +46,7 @@ export function useEstimateAssistantTools({
   quickFilteredItems: readonly EstimateItem[];
   onSearchChange(value: string): void;
 }) {
+  const lineFocus = useContext(EstimateLineFocusContext);
   const register = useDashboardAssistant()?.registerEstimateTools;
   /**
    * The line the last click asked to show, for as long as that click's changes take to render: the first line without
@@ -147,6 +149,12 @@ export function useEstimateAssistantTools({
     // Filter applied and sections open, yet the line is not rendered (a search hides it): the click is over.
     if (qualityFilter === "missing_price" && collapsedAncestors(target.itemId).length === 0) pending.current = null;
   }, [qualityFilter, focusLine, collapsedAncestors, searchHides, revealLine]);
+
+  useLayoutEffect(() => {
+    if (!lineFocus) return;
+    lineFocus.current = showLine;
+    return () => { lineFocus.current = null; };
+  }, [lineFocus, showLine]);
 
   const sendBlockerCount = sendBlockers ? sendBlockers.count : undefined;
   useEffect(() => {

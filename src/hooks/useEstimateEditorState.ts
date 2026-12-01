@@ -1,5 +1,6 @@
 "use client";
 
+import { estimateLinesInOrder, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import { useRouter } from "next/navigation";
 import { saveEstimateEditorSettings } from "@/hooks/estimate-editor-settings-save";
 import { useEstimateEditorDocument } from "@/hooks/useEstimateEditorDocument";
@@ -142,6 +143,7 @@ type SupplyType = EstimateEditorData["supplyTypes"][number];
 type SuggestionRule =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"];
 
+const EMPTY_SEND_BLOCKER_LINES: readonly SendBlockerLine[] = [];
 const EMPTY_SEND_GATING_FLAGS: EstimateSendGatingDialogProps["blockingFlags"] = [];
 
 export type EstimateEditorStateModel = {
@@ -769,15 +771,14 @@ export function useEstimateEditorState({
     checklist,
   } = qualityController.meta;
 
+  // Existing deep links can point to a section as well as a line. Line links use the grid's showLine handler.
+  const isSectionFocusTarget = focusItemId !== null &&
+    items.some((item) => item.id === focusItemId && item.item_type === "section");
   useEffect(() => {
-    if (!focusItemId) {
-      return;
+    if (focusItemId && isSectionFocusTarget) {
+      return deferEffectStateUpdate(() => handleChecklistFocusItem(focusItemId));
     }
-
-    return deferEffectStateUpdate(() => {
-      handleChecklistFocusItem(focusItemId);
-    });
-  }, [focusItemId, handleChecklistFocusItem]);
+  }, [focusItemId, handleChecklistFocusItem, isSectionFocusTarget]);
 
   const {
     computeLineValuesWithLaborContext,
@@ -1905,6 +1906,11 @@ export function useEstimateEditorState({
     ]
   );
 
+  const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
+    () => isSendBlockedForCurrentUser || isSendGatingDialogOpen ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
+    [isSendBlockedForCurrentUser, isSendGatingDialogOpen, items]
+  );
+
   const alertsProps = useMemo<EstimateEditorAlertsProps>(
     () => ({
       statusError,
@@ -1912,6 +1918,7 @@ export function useEstimateEditorState({
       canSend,
       isSendBlockedForCurrentUser,
       sendBlockingFlags,
+      sendBlockerLines,
       versionId: version?.id ?? null,
       projectId: version?.project_id ?? null,
       onBeforeGeneratePdf: flushBeforeExternalAction,
@@ -1970,6 +1977,7 @@ export function useEstimateEditorState({
       isSendGatingRefreshing,
       isStatusReadOnly,
       sendBlockingFlags,
+      sendBlockerLines,
       version?.id,
       version?.project_id,
       flushBeforeExternalAction,
@@ -2218,6 +2226,8 @@ export function useEstimateEditorState({
   const sendGatingDialogProps = useMemo<EstimateSendGatingDialogProps>(
     () => ({
       isOpen: isSendGatingDialogOpen,
+      versionId: resolvedVersionId,
+      sendBlockerLines,
       isSubmitting: isUpdatingStatus,
       phaseLabel: sendWorkflowPhaseLabel,
       blockingFlags: sendGating?.blockingFlags ?? EMPTY_SEND_GATING_FLAGS,
@@ -2250,6 +2260,8 @@ export function useEstimateEditorState({
       openLimitsFromSendDialog,
       reserveLines,
       saveStatusReasonFromSendDialog,
+      resolvedVersionId,
+      sendBlockerLines,
       sendGating?.blockingFlags,
       sendGating?.warningFlags,
       sendWorkflowPhaseLabel,

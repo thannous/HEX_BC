@@ -1366,14 +1366,72 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     expect(gatingView, "the send is blocked by the missing reason, and by it alone").toEqual({
       canSend: false, blocking: ["excluded_without_reason"], excluded: [lineN.id] });
 
-    // The send window lists the line by its title, offers the administrator no override, and takes the reason.
+    // The correction link reveals the tracked line in the existing editor after the dialog closes.
     const send = screen.getByTestId("estimate-page-toolbar-send-button");
-    await expect(send).toBeEnabled({ timeout: 30_000 });
-    await send.click();
+    const lineRow = browser.locator(`[data-estimate-item-id="${lineN.id}"]`);
+    const sectionRow = browser.locator(`[data-estimate-item-id="${lineN.parent_id}"]`);
+    const quickSearch = screen.getByRole("searchbox", "Rechercher dans le chiffrage", { exact: true });
+    const blockedAlert = screen.getByTestId("estimate-editor-alert-send-blocked");
+    await expect(blockedAlert).toBeVisible({ timeout: 30_000 });
+    await blockedAlert.getByText("Voir le détail", { exact: true }).click();
+    await expect(blockedAlert.getByRole("link", title("N"), { exact: true })).toBeVisible();
+    await blockedAlert.getByText("Masquer le détail", { exact: true }).click();
+    await sectionRow.getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(sectionRow.getByRole("button", "Deplier la section", { exact: true })).toBeVisible();
+    await quickSearch.fill("Aucun résultat pour cette recherche");
+    await expect(quickSearch).toHaveValue("Aucun résultat pour cette recherche");
+    await expect(lineRow).toBeHidden();
+
+    // Opening the send dialog only requests its check. The line title is already in the editor's items.
+    const estimateApi = `**/api/estimates/${draft.versionId}**`;
+    const reads: string[] = [];
+    await browser.route(estimateApi, async (route) => {
+      if (route.request.method === "GET") reads.push(new URL(route.request.url).pathname);
+      await route.fallback();
+    });
     const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
-    await expect(sendWindow).toBeVisible({ timeout: 30_000 });
-    await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
-    await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
+    const openSend = async () => {
+      await expect(send).toBeEnabled({ timeout: 30_000 });
+      await send.click();
+      await expect(sendWindow).toBeVisible({ timeout: 30_000 });
+      await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
+      await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
+    };
+    await openSend();
+    await expect(sendWindow.getByText(lineN.id, { exact: false })).toHaveCount(0);
+    expect(reads).toEqual([`/api/estimates/${draft.versionId}/gating`]);
+    await browser.unroute(estimateApi);
+    const editorUrl = await browser.evaluate(() => window.location.href);
+    const documentOrigin = await browser.evaluate(() => performance.timeOrigin);
+    const correction = sendWindow.getByRole("link", "Corriger dans l’éditeur", { exact: true });
+    await expect(correction).toHaveAttribute("href", `/dashboard/estimates/${draft.versionId}/edit?focusItemId=${lineN.id}`);
+    const correctedScreenshot = await app.screenshot("v3e23-send-window-line-link");
+    await correction.click();
+    await expect(sendWindow).toBeHidden();
+    await expect(quickSearch).toHaveValue("");
+    await expect(sectionRow.getByRole("button", "Replier la section", { exact: true })).toBeVisible();
+    await expect(lineRow).toBeVisible();
+    await expect(browser.locator(`[data-estimate-item-id="${lineN.id}"]:focus-within`)).toHaveCount(1);
+    await expect(browser).toHaveURL(editorUrl);
+    expect(await browser.evaluate(() => performance.timeOrigin)).toBe(documentOrigin);
+
+    // The compact mobile list receives focus on its own row, without opening the editing drawer.
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(screen.getByTestId("estimate-mobile-list")).toHaveAttribute("data-mobile-view", "compact");
+    const mobileSection = browser.locator(`[data-estimate-mobile-item-id="${lineN.parent_id}"]`);
+    const mobileLine = screen.getByRole("button", `Modifier la ligne ${title("N")}`, { exact: true });
+    await mobileSection.getByRole("button", /Replier/).click();
+    await expect(mobileLine).toBeHidden();
+    await screen.getByRole("button", "Plus d'actions", { exact: true }).click();
+    await screen.getByRole("menuitem", "Envoyer le chiffrage", { exact: true }).click();
+    await expect(correction).toBeVisible({ timeout: 30_000 });
+    await correction.click();
+    await expect(sendWindow).toBeHidden();
+    await expect(mobileLine).toBeFocused();
+    await browser.setViewport({ width: 1280, height: 800 });
+
+    // Reopen to check the original inline remedy and the send protocol.
+    await openSend();
     // No override is offered. The campaign's user is not an administrator (profiles.role), so this window never offers
     // one to it; the refusal for an administrator is proved without a browser: ESTIMATE_GATING_NOT_FORCEABLE
     // (version-lifecycle-plan.test.ts) and the withheld button (EstimateSendGatingDialog.test.tsx).
@@ -1389,7 +1447,7 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const confirmAfter = await sendWindow.getByRole("button", "Envoyer", { exact: true }).isEnabled();
     const releasedScreenshot = await app.screenshot("v3e23-send-window-released");
     await record("v3e23-send-window", { versionId: draft.versionId, actual: { override, confirmBefore, confirmAfter },
-      screenshots: [askedScreenshot, listedScreenshot, releasedScreenshot] });
+      reads, screenshots: [askedScreenshot, correctedScreenshot, listedScreenshot, releasedScreenshot] });
     expect({ override, confirmBefore, confirmAfter }, "no override; the send opens once the reason is entered")
       .toEqual({ override: 0, confirmBefore: false, confirmAfter: true });
     // The critical guard refuses any status mutation: the version is not sent here (V3M journeys send).

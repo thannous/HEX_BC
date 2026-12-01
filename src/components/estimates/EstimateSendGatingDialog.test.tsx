@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { EstimateSendGatingDialog } from "@/components/estimates/EstimateSendGatingDialog";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 
@@ -14,6 +15,8 @@ function renderDialog(blockingFlags: EstimateSendGatingFlag[]) {
   render(
     <EstimateSendGatingDialog
       isOpen
+      versionId={versionId}
+      sendBlockerLines={orderedLines}
       isSubmitting={false}
       phaseLabel={null}
       blockingFlags={blockingFlags}
@@ -25,6 +28,60 @@ function renderDialog(blockingFlags: EstimateSendGatingFlag[]) {
     />
   );
 }
+
+const versionId = "version-1";
+const orderedLines = [
+  { id: "line-4", title: "Calorifuge" },
+  { id: "line-2", title: "Vanne" },
+  { id: "line-3", title: "Tube cuivre" },
+  { id: "line-1", title: "Collier" },
+];
+const misplaced = "foreign-id";
+const priceFlag = {
+  ...flag("missing_price", "Prix manquant"), count: 5, itemIds: ["line-1", misplaced, "line-2", "line-3", "line-4"],
+};
+
+describe("the lines of the send check", () => {
+  it.each(["dialogue", "encart"])("shows the first three titles in estimate order and opens the first line (%s)", (surface) => {
+    const onShowLine = vi.fn(() => true);
+    if (surface === "dialogue") {
+      render(
+        <EstimateSendGatingDialog
+          versionId={versionId}
+          sendBlockerLines={orderedLines}
+          isOpen
+          isSubmitting={false}
+          phaseLabel={null}
+          blockingFlags={[priceFlag]}
+          onShowLine={onShowLine}
+          warningFlags={[]}
+          canForce
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+          onForceConfirm={vi.fn()}
+        />
+      );
+    } else {
+      render(<EstimateSendBlockers
+        versionId={versionId}
+        versionStatus="draft"
+        lines={orderedLines}
+        flags={[priceFlag]}
+        onShowLine={onShowLine}
+      />);
+    }
+
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Calorifuge", "Vanne", "Tube cuivre", "Corriger dans l’éditeur",
+    ]);
+    expect(screen.getByText(/et 1 autre/)).toBeInTheDocument();
+    expect(screen.queryByText(/foreign-id|line-1|Collier/)).not.toBeInTheDocument();
+    const correction = screen.getByRole("link", { name: "Corriger dans l’éditeur" });
+    expect(correction).toHaveAttribute("href", "/dashboard/estimates/version-1/edit?focusItemId=line-4");
+    fireEvent.click(correction);
+    expect(onShowLine).toHaveBeenCalledExactlyOnceWith("line-4");
+  });
+});
 
 describe("EstimateSendGatingDialog", () => {
   it("offers an administrator the override for ordinary blockers", () => {
@@ -47,6 +104,7 @@ describe("EstimateSendGatingDialog", () => {
       key: "excluded_without_reason", severity: "blocking", count: 1, itemIds: ["line-1"],
       label: "Motif interne d'exclusion à saisir", description: "À justifier",
     };
+    const reasonLines = [{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }];
     function renderReasonDialog(onSaveStatusReason = vi.fn(async () => true)) {
       render(
         <EstimateSendGatingDialog
@@ -56,7 +114,9 @@ describe("EstimateSendGatingDialog", () => {
           blockingFlags={[flag("missing_price", "Prix manquant"), reasonFlag]}
           warningFlags={[]}
           canForce
-          statusReasonLines={[{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }]}
+          statusReasonLines={reasonLines}
+          sendBlockerLines={reasonLines}
+          versionId={versionId}
           onSaveStatusReason={onSaveStatusReason}
           onClose={vi.fn()}
           onConfirm={vi.fn()}
@@ -70,7 +130,7 @@ describe("EstimateSendGatingDialog", () => {
       renderReasonDialog();
       expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
       expect(screen.getByText(/Les lignes exclues après « Non chiffrée » se justifient avant l'envoi/)).toBeInTheDocument();
-      expect(screen.getByText("Calorifuge des réseaux")).toBeInTheDocument();
+      expect(screen.getByTestId("estimate-send-gating-status-reason-line")).toHaveTextContent("Calorifuge des réseaux");
       expect(screen.getByText("Hors lot")).toBeInTheDocument();
       expect(screen.getByText(/jamais transmis au client/)).toBeInTheDocument();
     });
@@ -104,7 +164,9 @@ describe("EstimateSendGatingDialog", () => {
           blockingFlags={[reasonFlag]}
           warningFlags={[]}
           canForce={false}
-          statusReasonLines={[{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }]}
+          statusReasonLines={reasonLines}
+          sendBlockerLines={reasonLines}
+          versionId={versionId}
           onClose={vi.fn()}
           onConfirm={vi.fn()}
           onForceConfirm={vi.fn()}
@@ -138,6 +200,8 @@ describe("EstimateSendGatingDialog", () => {
           warningFlags={[declared]}
           canForce
           reserveLines={reserveLines}
+          sendBlockerLines={reserveLines}
+          versionId={versionId}
           onOpenLimits={onOpenLimits}
           onClose={vi.fn()}
           onConfirm={onConfirm}
@@ -193,6 +257,8 @@ describe("EstimateSendGatingDialog", () => {
           warningFlags={[]}
           canForce
           reserveLines={lines}
+          sendBlockerLines={lines}
+          versionId={versionId}
           onOpenLimits={vi.fn()}
           onClose={vi.fn()}
           onConfirm={vi.fn()}

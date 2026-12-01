@@ -50,6 +50,7 @@ import type { getEstimateApprovalSummary } from "@/lib/estimates/approval-summar
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
+import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
@@ -269,6 +270,7 @@ async function renderEstimateV3Detail(input: {
                   updatedAt={version.updated_at}
                   projectName={project?.name ?? undefined}
                   projectId={version.project_id}
+                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
                   emailDispatchProblem={emailDispatch.problem}
                 />
               ) : null}
@@ -623,6 +625,7 @@ export default async function EstimateDetailPage({
                   updatedAt={version.updated_at}
                   projectName={project?.name ?? undefined}
                   projectId={version.project_id}
+                  sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
                   emailDispatchProblem={emailDispatch.problem}
                 />
               ) : null}

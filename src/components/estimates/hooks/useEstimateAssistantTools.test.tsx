@@ -1,8 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createRef, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type RegisteredEstimateTools } from "@/components/assistant/dock-context";
+import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
 
 import { useEstimateAssistantTools } from "./useEstimateAssistantTools";
@@ -21,11 +22,14 @@ const row = (item: Item) => ({ rowId: `key-${item.id}`, columnKeys: ["quantity"]
 // The whole draft by parent, in display order, whatever filter or search the editor applies.
 const itemsByParent = new Map([[getParentKey(null), [priced, section]], [getParentKey(section.id), [unpriced]]]);
 
-function setup(initial: Partial<Props> = {}) {
+function setup(initial: Partial<Props> = {}, assistantEnabled = true) {
   let tools: RegisteredEstimateTools | null = null;
+  const lineFocus = createRef<(itemId: string) => boolean>();
   const dock = { registerEstimateTools: (value: RegisteredEstimateTools) => { tools = value; return () => { tools = null; }; } };
   const wrapper = ({ children: content }: { children: ReactNode }) => (
-    <AssistantDockContext.Provider value={dock as never}>{content}</AssistantDockContext.Provider>
+    <EstimateLineFocusContext value={lineFocus}>
+      <AssistantDockContext.Provider value={assistantEnabled ? dock as never : null}>{content}</AssistantDockContext.Provider>
+    </EstimateLineFocusContext>
   );
   const navigation = { selectCell: vi.fn() };
   const onQualityFilterChange = vi.fn();
@@ -38,7 +42,7 @@ function setup(initial: Partial<Props> = {}) {
     itemsByParent, collapsedSectionIds: new Set([section.id]), expandSection, quickFilteredItems: items, onSearchChange, ...initial,
   };
   const hook = renderHook((next: Props) => useEstimateAssistantTools(next), { initialProps: props, wrapper });
-  return { hook, props, navigation, onQualityFilterChange, expandSection, onSearchChange, tools: () => tools! };
+  return { hook, props, lineFocus, navigation, onQualityFilterChange, expandSection, onSearchChange, tools: () => tools! };
 }
 
 it("opens the collapsed section of the first line without a price, filters the grid and focuses that line", () => {
@@ -112,4 +116,16 @@ describe("a line named by the chatbox", () => {
     hook.rerender({ ...props, quickFilteredItems: items, rows: [row(priced), row(section)] });
     expect(navigation.selectCell).toHaveBeenCalledWith(...focused(priced));
   });
+});
+
+it("lets the editor focus a line with the assistant disabled and withdraws the callback when its grid unmounts", () => {
+  const { hook, lineFocus, navigation } = setup({ rows: [row(priced)] }, false);
+
+  act(() => { lineFocus.current?.(priced.id); });
+  expect(navigation.selectCell).toHaveBeenCalledWith(
+    { rowId: `key-${priced.id}`, columnKey: "quantity" }, { focus: true }
+  );
+
+  hook.unmount();
+  expect(lineFocus.current).toBeNull();
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Loader2Icon, XIcon } from "lucide-react";
 
+import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,10 @@ import {
 } from "@/components/ui/dialog";
 import { formatEUR } from "@/lib/money";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
-import { ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
-import { SEND_GATING_CLEAR_MESSAGE } from "@/lib/estimates/send-blockers";
+import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, type SendBlockerTarget } from "@/lib/estimates/send-blockers";
 import {
   ESTIMATE_STATUS_REASON_CODE_VALUES,
   ESTIMATE_STATUS_REASON_CODES,
@@ -83,10 +83,9 @@ function parseRegisterEntries(flag: EstimateSendGatingFlag) {
     : [];
 }
 
-/** Flags whose lines the window names by their titles (never by identifiers). */
-const LINES_BY_TITLE_FLAG_KEYS = new Set(["excluded_without_reason", "offer_reserve_declared", "offer_limits_required",
-  "provisional_quantity_mention_missing", "takeoff_hypothesis_without_mention", "provisional_quantity_mention_stale",
-  "offer_choice_unreadable"]);
+const INLINE_LINE_DETAILS = new Set(["excluded_without_reason", "offer_reserve_declared",
+  "provisional_quantity_mention_missing", "takeoff_hypothesis_without_mention", "offer_choice_unreadable"]);
+type LineTarget = Extract<SendBlockerTarget, { kind: "lines" }>;
 
 function renderFlagDetails(flag: EstimateSendGatingFlag) {
   const details = flag.details ?? {};
@@ -177,17 +176,6 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
       });
     }
   }
-  if (flag.itemIds.length > 0 && !LINES_BY_TITLE_FLAG_KEYS.has(flag.key)) {
-    const preview = flag.itemIds.slice(0, 5).join(", ");
-    detailsLines.push({
-      key: "item-ids",
-      text:
-        flag.itemIds.length > 5
-          ? `Lignes impactées (extrait) : ${preview}…`
-          : `Lignes impactées : ${preview}`,
-    });
-  }
-
   if (detailsLines.length === 0) return null;
 
   return (
@@ -296,12 +284,12 @@ function StatusReasonEntry({
 }
 
 function renderStatusReasonEntries(
-  flag: EstimateSendGatingFlag,
+  target: LineTarget | null,
   lines: readonly EstimateSendGatingLine[],
   disabled: boolean,
   onSave?: (itemId: string, reason: EstimateStatusReason) => Promise<unknown> | void,
 ) {
-  if (flag.key !== "excluded_without_reason") return null;
+  if (!target) return null;
   const byId = new Map(lines.map((line) => [line.id, line]));
   return (
     <div className="mt-2">
@@ -309,10 +297,10 @@ function renderStatusReasonEntries(
         Ce motif est interne : il n&apos;est jamais transmis au client.
       </p>
       <ul className="space-y-2">
-        {flag.itemIds.map((itemId) => (
+        {target.lines.map((line) => (
           <StatusReasonEntry
-            key={itemId}
-            line={byId.get(itemId) ?? { id: itemId, title: "Ligne sans titre", statusLabel: "" }}
+            key={line.id}
+            line={{ ...line, statusLabel: byId.get(line.id)?.statusLabel ?? "" }}
             disabled={disabled}
             onSave={onSave}
           />
@@ -328,6 +316,7 @@ function renderStatusReasonEntries(
  */
 function renderReserveEntries(
   flag: EstimateSendGatingFlag,
+  target: LineTarget | null,
   lines: readonly EstimateSendGatingReserveLine[],
   disabled: boolean,
   onInsert?: () => void,
@@ -347,9 +336,9 @@ function renderReserveEntries(
   if (flag.key === "offer_choice_unreadable") {
     return (
       <ul className="mt-2 space-y-2">
-        {flag.itemIds.map((itemId) => (
-          <li key={itemId} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
-            <span className="block text-xs font-medium text-foreground">{byId.get(itemId)?.title ?? "Ligne sans titre"}</span>
+        {target?.lines.map((line) => (
+          <li key={line.id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
+            <span className="block text-xs font-medium text-foreground">{line.title}</span>
           </li>
         ))}
       </ul>
@@ -369,13 +358,13 @@ function renderReserveEntries(
         ) : null}
         {missing ? <p className="mb-2 text-xs text-warning">{OFFER_PROVISIONAL_QUANTITY_WARNING}</p> : null}
         <ul className="space-y-2">
-          {flag.itemIds.map((itemId) => {
-            const line = byId.get(itemId);
+          {target?.lines.map(({ id, title }) => {
+            const description = byId.get(id)?.description;
             return (
-              <li key={itemId} className="rounded-lg bg-surface px-2.5 py-2" data-testid={missing
+              <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid={missing
                 ? "estimate-send-gating-provisional-line" : "estimate-send-gating-hypothesis-line"}>
-                <span className="block text-xs font-medium text-foreground">{line?.title ?? "Ligne sans titre"}</span>
-                {missing && line?.description ? <span className="block text-xs text-foreground-secondary">{line.description}</span> : null}
+                <span className="block text-xs font-medium text-foreground">{title}</span>
+                {missing && description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
               </li>
             );
           })}
@@ -402,12 +391,12 @@ function renderReserveEntries(
     <div className="mt-2">
       <p className="mb-2 text-xs text-warning">{OFFER_RESERVE_WARNING}</p>
       <ul className="space-y-2">
-        {flag.itemIds.map((itemId) => {
-          const line = byId.get(itemId);
+        {target?.lines.map(({ id, title }) => {
+          const description = byId.get(id)?.description;
           return (
-            <li key={itemId} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-reserve-line">
-              <span className="block text-xs font-medium text-foreground">{line?.title ?? "Ligne sans titre"}</span>
-              {line?.description ? <span className="block text-xs text-foreground-secondary">{line.description}</span> : null}
+            <li key={id} className="rounded-lg bg-surface px-2.5 py-2" data-testid="estimate-send-gating-reserve-line">
+              <span className="block text-xs font-medium text-foreground">{title}</span>
+              {description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
             </li>
           );
         })}
@@ -421,7 +410,10 @@ function renderReserveEntries(
 
 function renderFlags(
   flags: EstimateSendGatingFlag[],
-  projectId?: string | null,
+  { onShowLine, isSubmitting, ...scope }: Parameters<typeof presentClientSendBlockerFlags>[1] & {
+    onShowLine?: (itemId: string) => boolean;
+    isSubmitting: boolean;
+  },
   statusReason?: {
     lines: readonly EstimateSendGatingLine[];
     disabled: boolean;
@@ -433,6 +425,8 @@ function renderFlags(
     onInsert?: () => void;
   },
 ) {
+  const { projectId, versionId } = scope;
+  const presented = presentClientSendBlockerFlags(flags, scope);
   return (
     <ul className="space-y-2 text-sm">
       {flags.map((flag, index) => (
@@ -445,6 +439,8 @@ function renderFlags(
           const category =
             flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
 
+          const target = presented[index]?.target;
+          const lineTarget = target?.kind === "lines" ? target : null;
           return (
             <li
               key={`${flag.key}-${flag.severity}-${index}`}
@@ -467,10 +463,19 @@ function renderFlags(
                 {flag.description}
               </p>
               {renderFlagDetails(flag)}
-              {statusReason
-                ? renderStatusReasonEntries(flag, statusReason.lines, statusReason.disabled, statusReason.onSave)
+              {statusReason && flag.key === "excluded_without_reason"
+                ? renderStatusReasonEntries(lineTarget, statusReason.lines, statusReason.disabled, statusReason.onSave)
                 : null}
-              {reserves ? renderReserveEntries(flag, reserves.lines, reserves.disabled, reserves.onInsert) : null}
+              {reserves ? renderReserveEntries(flag, lineTarget, reserves.lines, reserves.disabled, reserves.onInsert) : null}
+              {lineTarget ? (
+                <EstimateSendBlockerLines
+                  target={lineTarget}
+                  versionId={versionId}
+                  onShowLine={onShowLine}
+                  disabled={isSubmitting}
+                  hasInlineTitles={INLINE_LINE_DETAILS.has(flag.key)}
+                />
+              ) : null}
               {registerAction ? (
                 <div className="mt-2 rounded-lg bg-surface px-2.5 py-2">
                   <p className="text-xs font-medium text-primary">
@@ -501,7 +506,10 @@ export function EstimateSendGatingDialog({
   blockingFlags,
   warningFlags,
   canForce,
-  projectId,
+  projectId = null,
+  versionId,
+  sendBlockerLines,
+  onShowLine,
   statusReasonLines = [],
   onSaveStatusReason,
   reserveLines = [],
@@ -511,14 +519,22 @@ export function EstimateSendGatingDialog({
   onForceConfirm,
 }: Readonly<EstimateSendGatingDialogProps>) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const showingLine = useRef(false);
+  const lineScope = {
+    projectId, versionId, lines: sendBlockerLines, isSubmitting,
+    onShowLine(itemId: string) {
+      if (!onShowLine?.(itemId)) return false;
+      showingLine.current = true;
+      return true;
+    },
+  };
 
   const hasBlocking = blockingFlags.length > 0;
   const hasWarnings = warningFlags.length > 0;
   const canConfirmWithoutForce = !hasBlocking;
   // TI-682 (D25): a « Non chiffrée » line is classified before sending, and a line excluded after it says why
   // (lot C); the server refuses any override meanwhile.
-  const hasNotForceable = blockingFlags.some((flag) =>
-    (ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS as readonly string[]).includes(flag.key));
+  const hasNotForceable = blockingFlags.some((flag) => isNeverForcedSendBlocker(flag.key));
   const hasNotPricedToClassify = blockingFlags.some((flag) => flag.key === "not_priced_unclassified");
   const hasExcludedWithoutReason = blockingFlags.some((flag) => flag.key === "excluded_without_reason");
   const hasLimitsRequired = blockingFlags.some((flag) => flag.key === "offer_limits_required");
@@ -533,7 +549,12 @@ export function EstimateSendGatingDialog({
         if (!open && !isSubmitting) onClose();
       }}
     >
-      <DialogContent size="lg" showCloseButton={false} initialFocus={closeButtonRef}>
+      <DialogContent
+        size="lg"
+        showCloseButton={false}
+        initialFocus={closeButtonRef}
+        finalFocus={() => !showingLine.current}
+      >
         <DialogHeader>
           <DialogTitle>Vérification avant envoi</DialogTitle>
           <DialogDescription>
@@ -570,7 +591,7 @@ export function EstimateSendGatingDialog({
               <p className="mb-2 text-xs text-muted-foreground">
                 Tant qu&apos;un point bloquant subsiste, l&apos;envoi au client reste en attente.
               </p>
-              {renderFlags(blockingFlags, projectId, {
+              {renderFlags(blockingFlags, lineScope, {
                 lines: statusReasonLines,
                 disabled: isSubmitting,
                 onSave: onSaveStatusReason,
@@ -610,7 +631,7 @@ export function EstimateSendGatingDialog({
               <p className="mb-2 text-xs text-muted-foreground">
                 Ces signaux n&apos;interdisent pas toujours l&apos;envoi, mais ils doivent être assumés explicitement.
               </p>
-              {renderFlags(warningFlags, projectId, undefined, reserves)}
+              {renderFlags(warningFlags, lineScope, undefined, reserves)}
             </section>
           ) : null}
           {!hasBlocking && !hasWarnings ? (
