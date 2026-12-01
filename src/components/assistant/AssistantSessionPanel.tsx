@@ -330,10 +330,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   }
 
   const help = context.kind === "help";
-  // The chip names the line a written question carries: the one selected in this conversation's estimate, found by
-  // the server's own rule.
+  // The chip names the line a written question carries. Only the estimate editor reports a selection, under its own
+  // path and the version of this conversation's estimate (found by the server's own rule); the server reads the line
+  // in that estimate only.
   const contextVersion = assistantWorkflowScope(context, assistantPageForPath(pathname)).versionId;
-  const selected = interaction?.selection?.lineId && interaction.selection.versionId === contextVersion ? interaction.selection : null;
+  const selected = interaction?.selection?.lineId ? interaction.selection : null;
   const pageRequest = {
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
