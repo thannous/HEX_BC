@@ -1,6 +1,7 @@
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
+import { requestMemo } from "@/lib/supabase/request-memo";
 import { cache } from "react";
 
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
@@ -956,8 +957,10 @@ function queryAffaireHubCurrentVersion(context: AffaireContext, projectId: strin
     .limit(1);
 }
 
-const readAffaireHubCurrentVersion = cache(async (context: AffaireContext, projectId: string) =>
-  queryAffaireHubCurrentVersion(context, projectId).maybeSingle()
+// Per request. A failed read (an error value) is never held: its waiting readers share one further attempt.
+const readAffaireHubCurrentVersion = requestMemo(
+  async (context: AffaireContext, projectId: string) => queryAffaireHubCurrentVersion(context, projectId).maybeSingle(),
+  { failed: (answer) => answer.error !== null }
 );
 
 async function fetchAffaireHubSummaryWithContext(
@@ -1028,7 +1031,8 @@ async function fetchAffaireHubSummaryWithContext(
       dpgfSource,
     ] = await Promise.all([
       // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
-      // Read lines once with count:"exact" to derive both lineCount and structureMode.
+      // It reads every line: readAllRows returns only once it holds as many rows as the exact count, so their
+      // number is the line count the separate head count used to give.
       readAllRows(() => context.supabase
         .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: currentVersion.id },
           { count: "exact", get: true })
@@ -1048,15 +1052,14 @@ async function fetchAffaireHubSummaryWithContext(
     ]);
 
     if (lineItemsResult.error) {
+      // The count of the same read used to fail first, with this message.
       throw mapSupabaseError(
         lineItemsResult.error,
-        "Impossible de qualifier la structure de la version."
+        "Impossible de compter les lignes de la version."
       );
     }
 
-    lineCount =
-      lineItemsResult.count ??
-      (Array.isArray(lineItemsResult.data) ? lineItemsResult.data.length : 0);
+    lineCount = lineItemsResult.data?.length ?? 0;
     structureMode = Array.isArray(lineItemsResult.data)
       ? resolveEstimateStructureModeSummary({
           items: lineItemsResult.data as Array<{
@@ -1307,15 +1310,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
       .order("created_at" as never, { ascending: false })
       .limit(1)
       .maybeSingle(),
-    context.supabase
-      .from("estimate_versions" as never)
-      .select("id" as never)
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("project_id" as never, project.id as never)
-      .order("version_number" as never, { ascending: false })
-      .order("updated_at" as never, { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    // The same current version as the hub's, read once per request. Its id cannot change during a render: the approval
+    // projection only touches the approval columns and updated_at of this very version, which keeps it first.
+    readAffaireHubCurrentVersion(context, project.id),
   ]);
 
   if (planSetsResult.error) {
@@ -2428,9 +2425,11 @@ export const fetchProjectVersionList = cache(
 
     while (true) {
       const end = offset + AFFAIRE_PROJECT_VERSIONS_BATCH_SIZE - 1;
-      const { data, error } = await context.supabase
+      // The exact count ends the loop on the last page, without asking for one more empty page; it does not
+      // depend on the server's row cap, which may cut a page below the batch size.
+      const { data, error, count } = await context.supabase
         .from("estimate_versions")
-        .select("id, version_number, calc_engine_version")
+        .select("id, version_number, calc_engine_version", { count: "exact" })
         .eq("project_id", project.id)
         .eq("tenant_id", context.tenantId)
         .order("version_number", { ascending: true })
@@ -2451,6 +2450,9 @@ export const fetchProjectVersionList = cache(
 
       versions.push(...rows);
       offset += rows.length;
+      if (typeof count === "number" && offset >= count) {
+        break;
+      }
     }
 
     return versions;

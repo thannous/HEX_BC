@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
+import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import {
   materialRequestLineAlerts,
   type AlertContext,
@@ -46,6 +47,7 @@ import type {
   MaterialRequestLineInput,
   MaterialRequestLineSeen,
   UpdateMaterialRequestInput,
+  UpdateMaterialRequestLineInput,
 } from "@/lib/material-requests/contracts";
 import type {
   LineSupplierProposal,
@@ -61,7 +63,7 @@ import { uploadMaterialRequestPhotos, type PhotoUploadStep } from "./photo-uploa
  * `blocked`: nothing was done and the editor state already says why (lines refused by the server, or
  * held back because their last change is not saved); the caller adds no message of its own.
  */
-export type SaveResult = { ok: true; validated?: number } | { ok: false; message: string; blocked?: true };
+export type SaveResult = { ok: true; validated?: number } | { ok: false; message: string; blocked?: true; writeUnconfirmed?: true };
 
 /** A line whose last change is on its way to the server, or was refused by it and is still on screen. */
 export type LineChangeState = "saving" | "failed";
@@ -190,7 +192,7 @@ export type MaterialRequestEditorApi = {
   withheld: WithheldLines | null;
   dismissWithheld: () => void;
   updateRequest: (patch: UpdateMaterialRequestInput) => Promise<SaveResult>;
-  saveLine: (lineId: string, patch: MaterialRequestLineInput) => Promise<SaveResult>;
+  saveLine: (lineId: string, patch: UpdateMaterialRequestLineInput) => Promise<SaveResult>;
   addLines: (lines: MaterialRequestLineInput[]) => Promise<SaveResult>;
   /**
    * Splits the message again: every line shown gives way to these drafts, in one request. The server refuses
@@ -636,8 +638,9 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           return { ok: false, message: materialRequestErrorMessage(error, "La demande n’a pas pu être enregistrée.") };
         }
       },
-      saveLine: (lineId: string, patch: MaterialRequestLineInput) => {
-        const fields = Object.keys(patch);
+      saveLine: (lineId: string, patch: UpdateMaterialRequestLineInput) => {
+        const fields = Object.keys(patch).filter((field) => field !== "expected_duplicate");
+        let descriptionChanged = false;
         const record = lineWrites.current.get(lineId) ?? { pending: 0, failed: new Set<string>() };
         lineWrites.current.set(lineId, record);
         record.pending += 1;
@@ -653,7 +656,11 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
               for (const field of fields) record.failed.delete(field);
               return line;
             } catch (error) {
-              for (const field of fields) record.failed.add(field);
+              descriptionChanged = isLineChanged(error);
+              for (const field of fields) {
+                if (field === "duplicate_acknowledged" && descriptionChanged) record.failed.delete(field);
+                else record.failed.add(field);
+              }
               throw error;
             } finally {
               record.pending -= 1;
@@ -664,7 +671,8 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           (current, line) => mergeLines(current, [line]),
           "La ligne n’a pas pu être enregistrée.",
         );
-        return saved.then((result) => {
+        return saved.then(async (result) => {
+          if (descriptionChanged) await resync();
           if (result.ok && touchesMatchedColumns(patch)) markProposalsStale([lineId]);
           // Removed: the line is proposed one again; chosen: its reference there is read.
           if (result.ok && choosesSupplier) markSupplierProposalsStale([lineId]);
@@ -678,7 +686,13 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
           markProposalsStale(created.map((line) => line.id));
           return { ok: true };
         } catch (error) {
-          return { ok: false, message: materialRequestErrorMessage(error, "Les lignes n’ont pas pu être ajoutées.") };
+          // A missing response may follow a committed append. Refresh counts before another decision.
+          void resync();
+          return {
+            ok: false,
+            message: materialRequestErrorMessage(error, "Les lignes n’ont pas pu être ajoutées."),
+            ...(!isEstimateApiError(error) || error.status >= 500 ? { writeUnconfirmed: true as const } : {}),
+          };
         }
       },
       replaceLines: async (

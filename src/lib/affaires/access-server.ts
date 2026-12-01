@@ -2,6 +2,7 @@ import "server-only";
 
 import { getAuthenticatedContext, type AuthenticatedTenantContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { requestMemo } from "@/lib/supabase/request-memo";
 
 export type AffaireAccessMode = "read" | "write";
 
@@ -48,9 +49,38 @@ export function affaireOwnerFilter(member: Member, mode: AffaireAccessMode): str
   return MODES_ON_ANY_AFFAIRE[member.tenantRole].includes(mode) ? null : member.userId;
 }
 
+type AffaireAccessCheck = {
+  context: AuthenticatedTenantContext;
+  project: AffaireAccessProject | null;
+  allowed: boolean;
+};
+
+async function checkAffaireAccess(projectId: string, mode: AffaireAccessMode): Promise<AffaireAccessCheck> {
+  const context = await getAuthenticatedContext();
+  const { data: project, error } = await context.supabase
+    .from("estimate_projects")
+    .select(AFFAIRE_ACCESS_PROJECT_COLUMNS)
+    .eq("id", projectId)
+    .eq("tenant_id", context.tenantId)
+    .maybeSingle();
+
+  // A failed read rejects, so the request memo never holds it.
+  if (error) throw mapSupabaseError(error, "Impossible de charger l'affaire.");
+  return {
+    context,
+    project: project ?? null,
+    allowed: Boolean(project && canAccessAffaire(context, project.user_id, mode)),
+  };
+}
+
+// Per request and member, for one affaire and one mode only. Safe for the whole render: no write of a page render
+// touches estimate_projects, so its tenant, owner and archive state cannot change between two checks.
+const checkRequestAffaireAccess = requestMemo(checkAffaireAccess);
+
 /**
  * The affaire, when the signed-in member may read or write it: it is in their active tenant, it is
- * not archived (404 otherwise) and their role or ownership allows the mode (403 otherwise).
+ * not archived (404 otherwise) and their role or ownership allows the mode (403 otherwise). The
+ * check is read once per server request for the same affaire and mode; each call words its refusal.
  */
 export async function requireAffaireAccess(
   projectId: string,
@@ -60,17 +90,10 @@ export async function requireAffaireAccess(
     forbiddenMessage?: string;
   } = {}
 ): Promise<AffaireAccess> {
-  const context = await getAuthenticatedContext();
-  const { data: project, error } = await context.supabase
-    .from("estimate_projects")
-    .select(AFFAIRE_ACCESS_PROJECT_COLUMNS)
-    .eq("id", projectId)
-    .eq("tenant_id", context.tenantId)
-    .maybeSingle();
+  const { context, project, allowed } = await checkRequestAffaireAccess(projectId, mode);
 
-  if (error) throw mapSupabaseError(error, "Impossible de charger l'affaire.");
   if (!project || project.is_archived) throw notFound("Affaire introuvable.");
-  if (!canAccessAffaire(context, project.user_id, mode)) {
+  if (!allowed) {
     throw forbidden(options.forbiddenMessage ?? "Accès refusé à cette affaire.");
   }
 

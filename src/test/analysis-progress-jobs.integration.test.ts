@@ -15,7 +15,8 @@ import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 
 // Parity of the standalone job lanes of the dashboard's analysis progress poll on a real PostgREST and
 // PostgreSQL under RLS. The oracle is the five-read path the poll used before it read the five lanes
-// in one request (copied below verbatim, on the same paging module). Fictional fixtures only.
+// in one request (copied below verbatim, on the same paging module). Run by `npm run db:ci:local` after the RLS
+// matrix (E2E RLS Matrix workflow). Fictional fixtures only.
 
 const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
 type Context = { supabase: SupabaseClient<Database>; tenantId: string; userId: string; tenantRole: TenantRole };

@@ -20,17 +20,21 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createMaterialRequest,
+  createMaterialRequestLines,
   createMaterialRequestTechnician,
   materialRequestErrorMessage,
 } from "@/lib/material-requests/client";
 import {
+  MATERIAL_REQUEST_MAX_LINES,
   MATERIAL_REQUEST_PICKER_ACCEPT,
   MATERIAL_REQUEST_SOURCE_TEXT_MAX,
   type CreateMaterialRequestInput,
+  type MaterialRequestLineInput,
   type MaterialRequestTechnician,
 } from "@/lib/material-requests/contracts";
 import { cn } from "@/lib/utils";
 
+import { MaterialRequestPastePreview } from "./MaterialRequestPastePreview";
 import { checkOriginalSelection, materialRequestHref } from "./format";
 import { photoUploadStepLabel, uploadMaterialRequestPhotos, type PhotoUploadStep } from "./photo-upload";
 
@@ -64,6 +68,7 @@ export function NewMaterialRequestDialog({
   const [newName, setNewName] = useState("");
   const [savingName, setSavingName] = useState(false);
   const [sourceText, setSourceText] = useState("");
+  const [dismissedText, setDismissedText] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -71,8 +76,12 @@ export function NewMaterialRequestDialog({
   const submitting = useRef(false);
   const leaving = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** The request exists but its attachments were refused: the operator opens it and adds them there. */
-  const [createdWithoutFiles, setCreatedWithoutFiles] = useState<{ requestId: string; message: string } | null>(null);
+  const [createdWithWarnings, setCreatedWithWarnings] = useState<{
+    requestId: string;
+    unconfirmedLines: MaterialRequestLineInput[];
+    filesError: string | null;
+  } | null>(null);
+  const showingPreview = Boolean(sourceText.trim()) && dismissedText !== sourceText;
   const active = technicians.filter((technician) => technician.is_active);
 
   // Leaving the page while the files are on their way drops what was prepared for them.
@@ -107,7 +116,7 @@ export function NewMaterialRequestDialog({
     }
   };
 
-  const create = async () => {
+  const create = async (drafts: MaterialRequestLineInput[] = []) => {
     // One request per press: a second submit while the first one runs is ignored.
     if (!technicianId || submitting.current) return;
     submitting.current = true;
@@ -124,6 +133,16 @@ export function NewMaterialRequestDialog({
       setCreating(false);
       return;
     }
+    let linesUnconfirmed = false;
+    let filesError: string | null = null;
+    if (drafts.length) {
+      try {
+        await createMaterialRequestLines(projectId, requestId, drafts);
+      } catch {
+        // A lost response can follow a committed append. Let the operator inspect the existing request.
+        linesUnconfirmed = true;
+      }
+    }
     if (files.length > 0) {
       const result = await uploadMaterialRequestPhotos({
         projectId,
@@ -133,13 +152,13 @@ export function NewMaterialRequestDialog({
         signal: leaving.current?.signal,
       });
       setProgress(null);
-      if (!result.ok) {
-        // The request exists: it is not created a second time, the files are added from its page.
-        setCreatedWithoutFiles({ requestId, message: result.message });
-        onRequestCreated();
-        setCreating(false);
-        return;
-      }
+      if (!result.ok) filesError = result.message;
+    }
+    if (linesUnconfirmed || filesError) {
+      setCreatedWithWarnings({ requestId, unconfirmedLines: linesUnconfirmed ? drafts : [], filesError });
+      onRequestCreated();
+      setCreating(false);
+      return;
     }
     router.push(materialRequestHref(projectId, requestId));
   };
@@ -160,18 +179,35 @@ export function NewMaterialRequestDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {createdWithoutFiles ? (
+        {createdWithWarnings ? (
           <>
             <Alert variant="warning" role="alert">
               <AlertDescription>
-                <p className="font-semibold">La demande est créée, mais sans ses pièces jointes.</p>
-                <p>{createdWithoutFiles.message}</p>
-                <p>Ouvrez la demande pour les ajouter.</p>
+                {createdWithWarnings.filesError ? (
+                  <>
+                    <p className="font-semibold">La demande est créée, mais sans ses pièces jointes.</p>
+                    <p>{createdWithWarnings.filesError}</p>
+                    <p>Ouvrez la demande pour les ajouter.</p>
+                  </>
+                ) : <p className="font-semibold">La demande est créée.</p>}
+                {createdWithWarnings.unconfirmedLines.length > 0 ? (
+                  <>
+                    <p>L’ajout n’a pas pu être confirmé. Comparez les lignes enregistrées avec les corrections ci-dessous.</p>
+                    <ul aria-label="Corrections à vérifier" className="mt-2 list-inside list-disc">
+                      {createdWithWarnings.unconfirmedLines.map((line, index) => (
+                        <li key={index}>{[
+                          line.product_type ?? line.original_text, line.quantity, line.unit, line.dimension,
+                          line.material, line.material_precision, line.reference,
+                        ].filter((value) => value != null && value !== "").join(" · ")}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
               </AlertDescription>
             </Alert>
             <DialogFooter>
               <Link
-                href={materialRequestHref(projectId, createdWithoutFiles.requestId)}
+                href={materialRequestHref(projectId, createdWithWarnings.requestId)}
                 className={buttonVariants({ variant: "primary" })}
               >
                 Ouvrir la demande
@@ -260,10 +296,22 @@ export function NewMaterialRequestDialog({
                 id={`${ids}-text`}
                 className="min-h-28 px-3 py-2 text-sm"
                 value={sourceText}
+                disabled={creating}
                 maxLength={MATERIAL_REQUEST_SOURCE_TEXT_MAX}
                 placeholder="Collez le SMS ou le message tel quel, sans le corriger."
                 onChange={(event) => setSourceText(event.currentTarget.value)}
               />
+              {showingPreview ? (
+                <div className="mt-2">
+                  <MaterialRequestPastePreview text={sourceText} limit={MATERIAL_REQUEST_MAX_LINES}
+                    busy={creating} canConfirm={Boolean(technicianId)} confirmLabel="Créer la demande et ajouter les lignes"
+                    onConfirm={(drafts) => void create(drafts)} onCancel={() => setDismissedText(sourceText)} />
+                </div>
+              ) : sourceText.trim() ? (
+                <Button className="mt-2" size="sm" type="button" variant="outline" onClick={() => setDismissedText(null)}>
+                  Revoir les lignes proposées
+                </Button>
+              ) : null}
             </div>
 
             <div>
@@ -346,8 +394,8 @@ export function NewMaterialRequestDialog({
               <Button type="button" variant="ghost" disabled={creating} onClick={() => onOpenChange(false)}>
                 Annuler
               </Button>
-              <Button type="submit" loading={creating} disabled={!technicianId}>
-                Créer la demande
+              <Button type="submit" variant={showingPreview ? "outline" : "primary"} loading={creating} disabled={!technicianId}>
+                {showingPreview ? "Créer sans lignes" : "Créer la demande"}
               </Button>
             </DialogFooter>
           </form>

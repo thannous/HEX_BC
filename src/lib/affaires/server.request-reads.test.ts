@@ -1,0 +1,183 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/tenant-context")>()),
+  getAuthenticatedContext: vi.fn(),
+}));
+vi.mock("@/lib/affaires/intake-workspace-server", () => ({
+  fetchAffaireIntakeWorkspace: vi.fn(async () => null),
+  fetchAffaireIntakeManagerSignals: vi.fn(),
+}));
+vi.mock("@/lib/estimates/v3-margin-evidence-server", () => ({ loadV3MarginEvidence: vi.fn() }));
+
+import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import {
+  fetchAffaireHubCurrentVersion,
+  fetchAffaireHubPlansSummary,
+  fetchAffaireHubSummary,
+  fetchProjectVersionList,
+} from "@/lib/affaires/server";
+import { createInMemoryRestApi, type InMemoryRestRequest } from "@/test/in-memory-rest-api";
+import { runInRequestScope } from "@/test/react-request-cache";
+
+// Reads of the affaire page that asked the database a question another read already answered.
+
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const OWNER_ID = "11111111-1111-4111-8111-111111111111";
+const AFFAIRE = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
+const OTHER_AFFAIRE = "aaaaaaaa-aaaa-4aaa-8aaa-000000000002";
+const versionId = (affaire: string, number: number) => `${affaire.slice(0, -4)}${String(number).padStart(4, "0")}`.replace(/^a{8}/, "bbbbbbbb");
+
+function project(id: string) {
+  return {
+    id, tenant_id: TENANT_ID, user_id: OWNER_ID, name: "Affaire fictive", reference: null, client_name: null,
+    site_address: null, site_contacts: null, is_archived: false,
+  };
+}
+
+function version(affaire: string, number: number) {
+  return {
+    id: versionId(affaire, number), tenant_id: TENANT_ID, project_id: affaire, version_number: number, status: "draft",
+    total_ht_cents: 100000, margin_multiplier: 1, updated_at: `2026-03-0${number}T09:00:00.000Z`,
+    calc_engine_version: 1, content_revision: 1, calc_snapshot_content_revision: null, calc_snapshot_context: null,
+  };
+}
+
+function item(id: string, versionOf: string, itemType: "line" | "section") {
+  return { id, version_id: versionOf, item_type: itemType, source_provider: null };
+}
+
+function planSet(id: string, affaire: string, estimateVersionId: string, createdAt: string) {
+  return { id, tenant_id: TENANT_ID, project_id: affaire, name: `Plans ${id.slice(-1)}`, metadata: {}, estimate_version_id: estimateVersionId, created_at: createdAt };
+}
+
+function affaireApi(extra: { versions?: Array<Record<string, unknown>>; failFirstCurrentVersionRead?: boolean } = {}) {
+  const items = [
+    item("cccccccc-cccc-4ccc-8ccc-000000000001", versionId(AFFAIRE, 2), "section"),
+    item("cccccccc-cccc-4ccc-8ccc-000000000002", versionId(AFFAIRE, 2), "line"),
+    item("cccccccc-cccc-4ccc-8ccc-000000000003", versionId(AFFAIRE, 2), "line"),
+    item("cccccccc-cccc-4ccc-8ccc-000000000004", versionId(AFFAIRE, 1), "line"),
+  ];
+  const api = createInMemoryRestApi({
+    estimate_projects: [project(AFFAIRE), project(OTHER_AFFAIRE)],
+    estimate_versions: extra.versions ?? [version(AFFAIRE, 1), version(AFFAIRE, 2), version(OTHER_AFFAIRE, 1)],
+    // The plans of the current version come first; a newer set belongs to an older version.
+    plan_sets: [
+      planSet("dddddddd-dddd-4ddd-8ddd-000000000001", AFFAIRE, versionId(AFFAIRE, 2), "2026-03-02T10:00:00.000Z"),
+      planSet("dddddddd-dddd-4ddd-8ddd-000000000002", AFFAIRE, versionId(AFFAIRE, 1), "2026-03-04T10:00:00.000Z"),
+      planSet("dddddddd-dddd-4ddd-8ddd-000000000003", OTHER_AFFAIRE, versionId(OTHER_AFFAIRE, 1), "2026-03-01T10:00:00.000Z"),
+      planSet("dddddddd-dddd-4ddd-8ddd-000000000004", OTHER_AFFAIRE, versionId(AFFAIRE, 2), "2026-03-05T10:00:00.000Z"),
+    ],
+  }, {
+    ...(extra.failFirstCurrentVersionRead ? { estimate_versions: failingFirstCurrentVersionRead() } : {}),
+    "rpc/read_estimate_version_items": (url) => {
+      const versionOf = url.searchParams.get("p_version_id");
+      const itemType = url.searchParams.get("item_type")?.replace(/^eq\./, "");
+      return items.filter((row) => row.version_id === versionOf && (!itemType || row.item_type === itemType));
+    },
+  });
+  vi.mocked(getAuthenticatedContext).mockResolvedValue({
+    supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+  } as never);
+  return api;
+}
+
+/** Answers the current-version read of an affaire, after a first read that times out (an error value, not a throw). */
+function failingFirstCurrentVersionRead() {
+  let reads = 0;
+  return (url: URL, rows: Array<Record<string, unknown>>) => {
+    reads += 1;
+    if (reads === 1) {
+      const refusal = new Error("statement timeout");
+      refusal.name = "AbortError";
+      throw refusal;
+    }
+    return rows
+      .filter((row) => `eq.${row.project_id}` === url.searchParams.get("project_id"))
+      .sort((left, right) => Number(right.version_number) - Number(left.version_number))
+      .slice(0, 1);
+  };
+}
+
+const currentVersionReads = (requests: InMemoryRestRequest[]) => requests.filter((request) =>
+  request.table === "estimate_versions" && request.url.searchParams.get("order")?.startsWith("version_number.desc") &&
+  !request.url.searchParams.has("status"));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("affaire hub reads asked once", () => {
+  it("counts the current version's lines from the lines it reads, without a separate count", async () => {
+    const { requests } = affaireApi();
+
+    const summary = await fetchAffaireHubSummary(AFFAIRE, { liveV3Margin: false });
+
+    expect(summary.lineCount).toBe(2);
+    expect(summary.currentVersion?.id).toBe(versionId(AFFAIRE, 2));
+    expect(requests.filter((request) => request.table === "rpc/read_estimate_version_items")
+      .map((request) => request.method)).toEqual(["GET"]);
+  });
+
+  it("gives the plans summary the hub's current version, read once per affaire in a request", async () => {
+    const { requests } = affaireApi();
+
+    const [current, plans, otherPlans] = await runInRequestScope(() => Promise.all([
+      fetchAffaireHubCurrentVersion(AFFAIRE),
+      fetchAffaireHubPlansSummary(AFFAIRE),
+      fetchAffaireHubPlansSummary(OTHER_AFFAIRE),
+    ]));
+
+    expect(current?.id).toBe(versionId(AFFAIRE, 2));
+    // Each affaire proposes the plans of its own current version, not the newest set.
+    expect(plans.defaultPlanSetId).toBe("dddddddd-dddd-4ddd-8ddd-000000000001");
+    expect(otherPlans.defaultPlanSetId).toBe("dddddddd-dddd-4ddd-8ddd-000000000003");
+    expect(currentVersionReads(requests).map((request) => request.url.searchParams.get("project_id")).sort())
+      .toEqual([`eq.${AFFAIRE}`, `eq.${OTHER_AFFAIRE}`]);
+  });
+
+  it("does not hold a failed current-version read: the hub and the plans summary share one further attempt", async () => {
+    const { requests } = affaireApi({ failFirstCurrentVersionRead: true });
+
+    const [current, plans] = await runInRequestScope(() => Promise.all([
+      fetchAffaireHubCurrentVersion(AFFAIRE),
+      fetchAffaireHubPlansSummary(AFFAIRE),
+    ]));
+
+    expect(current?.id).toBe(versionId(AFFAIRE, 2));
+    expect(plans.defaultPlanSetId).toBe("dddddddd-dddd-4ddd-8ddd-000000000001");
+    expect(currentVersionReads(requests)).toHaveLength(2);
+  });
+
+  it("lists the versions without asking for a page after the last one", async () => {
+    const { requests } = affaireApi();
+
+    const versions = await fetchProjectVersionList(AFFAIRE);
+
+    // The fixture answers whole rows: compare the listed columns.
+    expect(versions.map(({ id, version_number, calc_engine_version }) => ({ id, version_number, calc_engine_version }))).toEqual([
+      { id: versionId(AFFAIRE, 1), version_number: 1, calc_engine_version: 1 },
+      { id: versionId(AFFAIRE, 2), version_number: 2, calc_engine_version: 1 },
+    ]);
+    expect(requests.filter((request) => request.table === "estimate_versions")).toHaveLength(1);
+  });
+
+  it("still reads every page of an affaire with more versions than a page holds", async () => {
+    const many = Array.from({ length: 1001 }, (_, index) => ({
+      ...version(AFFAIRE, 1),
+      id: `eeeeeeee-eeee-4eee-8eee-${String(index).padStart(12, "0")}`,
+      version_number: index + 1,
+    }));
+    const { requests } = affaireApi({ versions: many });
+
+    const versions = await fetchProjectVersionList(AFFAIRE);
+
+    expect(versions.map((row) => row.version_number)).toEqual(many.map((row) => row.version_number));
+    expect(requests.filter((request) => request.table === "estimate_versions").map((request) =>
+      request.url.searchParams.get("offset") ?? "0")).toEqual(["0", "1000"]);
+  });
+});

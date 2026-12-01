@@ -1,0 +1,178 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ANALYSIS_PROGRESS_MARKER_LARGEST_EMBED } from "@/lib/affaires/analysis-progress-marker";
+
+import { createAnalysisProgressSupabaseFake } from "@/test/analysis-progress-supabase-fake";
+
+// The poll's conditional read through the route, on a real supabase-js client whose fetch records each PostgREST
+// request and answers it from fictional rows. Fictional identifiers only.
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const TENANT = uuid(1), USER = uuid(2), PROJECT = uuid(3), DOCUMENT = uuid(4);
+const T0 = new Date("2026-11-30T09:00:00.000Z");
+const MINUTE = 60_000;
+
+/** The signed-in viewer; the tests change it to show that one viewer's tag never answers another. */
+const viewer = { tenantId: TENANT, userId: USER, tenantRole: "engineer" };
+const { supabase, state } = createAnalysisProgressSupabaseFake({
+  projectId: PROJECT, viewer: () => ({ tenantId: viewer.tenantId, owner: viewer.tenantRole === "engineer" ? viewer.userId : null }),
+});
+const { sent } = state;
+vi.mock("@/lib/auth/tenant-context", () => ({
+  getAuthenticatedContext: async () => ({ supabase, ...viewer, isTenantAdmin: false, membership: null }),
+}));
+
+const { GET } = await import("./route");
+
+function poll(etag?: string | null) {
+  return GET(new Request("http://localhost/api/affaires/analysis-progress", { headers: etag ? { "if-none-match": etag } : {} }));
+}
+
+beforeEach(() => {
+  vi.stubEnv("TAKEOFF_MODULE_FORCE_ENABLED", "");
+  vi.stubEnv("TAKEOFF_MODULE_ENABLED_BY_DEFAULT", "");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+  state.reset();
+  Object.assign(viewer, { tenantId: TENANT, userId: USER, tenantRole: "engineer" });
+});
+
+afterEach(() => {
+  // Every read carried the tenant, the owner scope, the deletion and archive filters and the date windows.
+  expect(state.violations).toEqual([]);
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+it("answers an unchanged poll with 304 after a single PostgREST request carrying the lanes' filters", async () => {
+  const first = await poll();
+  expect(first.status).toBe(200);
+  const etag = first.headers.get("etag");
+  expect(etag).toMatch(/^"ap1\.[A-Za-z0-9_-]{43}\.[0-9a-z]+"$/);
+  // The marker is read before the payload, so a change between the two reads changes the next marker.
+  expect(sent[0].params.get("select")).toContain("documentLive:");
+  expect(sent.slice(1).map(({ table }) => table).sort()).toEqual(["affaire_intake_documents", "affaire_intake_documents",
+    "estimate_projects", "feature_flags", "takeoff_launch_requests", "takeoff_launch_requests", "tenants"]);
+
+  sent.length = 0;
+  const second = await poll(etag);
+  expect(second.status).toBe(304);
+  expect(second.headers.get("etag")).toBe(etag);
+  expect(second.headers.get("cache-control")).toBe("private, no-store");
+  expect(await second.text()).toBe("");
+  expect(sent).toHaveLength(1);
+  const [{ table, params }] = sent;
+  expect(table).toBe("tenants");
+  expect(params.get("id")).toBe(`eq.${TENANT}`);
+  for (const lane of ["documentLive", "documentEnd", "jobLive", "jobRetry", "jobAnalysisEnd", "jobCompletedEnd", "jobLegacyEnd"]) {
+    expect(params.get(`${lane}.project.user_id`)).toBe(`eq.${USER}`);
+    expect(params.get(`${lane}.project.is_archived`)).toMatch(/^(eq|is)\.false$/);
+    expect(params.get(`${lane}.limit`)).toBe("17");
+  }
+  expect(params.get("documentEnd.or")).toContain("classification_status.in.(classified,ambiguous,failed)");
+  expect(params.get("documentEnd.or")).toContain(`updated_at.gt.${new Date(T0.getTime() - 24 * 60 * MINUTE).toISOString()}`);
+  expect(params.get("requests.user_id")).toBe(`eq.${USER}`);
+  expect(params.get("requests.is_archived")).toBe("eq.false");
+  expect(params.getAll("requests.launches.or")).toEqual([
+    "(reason_code.is.null,reason_code.neq.ANALYSIS_NOT_REQUESTED)",
+    `(state.in.(evaluating,not_eligible,blocked,admitted),and(state.eq.closed,closed_at.gt.${new Date(T0.getTime() - 24 * 60 * MINUTE).toISOString()}),and(state.eq.superseded,updated_at.gt.${new Date(T0.getTime() - 24 * 60 * MINUTE).toISOString()}))`,
+  ]);
+  expect(params.get("flag.flag_key")).toBe("eq.TAKEOFF_MODULE_ENABLED");
+  // The marker does not depend on the member's project prefilter.
+  expect(params.get("jobLive.project_id")).toBeNull();
+});
+
+it("reads the payload again when a row of the marker changed", async () => {
+  const etag = (await poll()).headers.get("etag");
+  state.markerRow.jobLive = [{ id: uuid(9), status: "processing", exceptions: [] }];
+  sent.length = 0;
+  const response = await poll(etag);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("etag")).not.toBe(etag);
+  expect(sent.filter(({ table }) => table === "affaire_intake_documents")).toHaveLength(2);
+});
+
+it("reads the payload again once the clock alone changes it", async () => {
+  // A piece classified 23 h 50 min ago is shown for 10 more minutes; its row does not change when it leaves.
+  const classifiedAt = new Date(T0.getTime() - 24 * 60 * MINUTE + 10 * MINUTE).toISOString();
+  state.documents.ended = [{ id: DOCUMENT, classification_status: "classified", classified_at: classifiedAt, updated_at: classifiedAt,
+    created_at: classifiedAt, issues: [], created_by: USER, proposal_at: null, project: { id: PROJECT, name: "Affaire fictive" } }];
+  const first = await poll();
+  const { data } = await first.json() as { data: { affaires: Array<{ lines: Array<{ status: string }> }> } };
+  expect(data.affaires.flatMap(({ lines }) => lines.map(({ status }) => status))).toEqual(["1 pièce classée"]);
+  const etag = first.headers.get("etag");
+
+  vi.setSystemTime(T0.getTime() + 9 * MINUTE);
+  expect((await poll(etag)).status).toBe(304);
+  vi.setSystemTime(T0.getTime() + 10 * MINUTE);
+  const expired = await poll(etag);
+  expect(expired.status).toBe(200);
+  const { data: after } = await expired.json() as { data: { affaires: unknown[] } };
+  expect(after.affaires).toEqual([]);
+});
+
+it("reads the full payload at least every 30 minutes even when the marker never changes", async () => {
+  const etag = (await poll()).headers.get("etag");
+  vi.setSystemTime(T0.getTime() + 29 * MINUTE);
+  expect((await poll(etag)).status).toBe(304);
+  vi.setSystemTime(T0.getTime() + 30 * MINUTE);
+  expect((await poll(etag)).status).toBe(200);
+});
+
+it.each([
+  // Both read every affaire: only the member tells their tags apart.
+  ["another member", { tenantRole: "director" }, { userId: uuid(20) }],
+  ["the same member in another tenant", {}, { tenantId: uuid(21) }],
+  ["the same member with a role that reads every affaire", {}, { tenantRole: "director" }],
+])("never answers %s with the tag of the same rows read by this member", async (_label, first, other) => {
+  Object.assign(viewer, first);
+  const etag = (await poll()).headers.get("etag");
+  expect((await poll(etag)).status).toBe(304);
+  Object.assign(viewer, other);
+  const response = await poll(etag);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("etag")).not.toBe(etag);
+});
+
+it.each([
+  ["vouches for 50 launch requests of one affaire", 50, true],
+  ["cannot vouch for 51, the collection that may be cut short", 51, false],
+])("%s", async (_label, launches, marked) => {
+  state.markerRow.requests = [{ id: PROJECT, name: "Affaire fictive", launches: Array.from({ length: launches }, (_, index) => ({ id: uuid(200 + index), jobs: [] })) }];
+  const first = await poll();
+  expect(first.status).toBe(200);
+  expect(sent[0].params.get("requests.launches.limit")).toBe("51");
+  expect(first.headers.get("etag")).toMatch(marked ? /^"ap1\.[A-Za-z0-9_-]{43}\./ : /^"ap1\.none\./);
+});
+
+it("asks the database for fewer rows per collection than its row limit", () => {
+  const maxRows = Number(readFileSync("supabase/config.toml", "utf8").match(/^max_rows\s*=\s*(\d+)/m)?.[1]);
+  expect(maxRows).toBeGreaterThan(ANALYSIS_PROGRESS_MARKER_LARGEST_EMBED);
+});
+
+it("skips the marker while it cannot vouch for every affaire with launch requests, at most one marker per 30 minutes", async () => {
+  state.markerRow.requests = Array.from({ length: 65 }, (_, index) => ({ id: uuid(100 + index), name: "Affaire fictive", launches: [] }));
+  const first = await poll();
+  expect(first.status).toBe(200);
+  const etag = first.headers.get("etag");
+  expect(etag).toMatch(/^"ap1\.none\.[0-9a-z]+"$/);
+  expect(sent).toHaveLength(8);
+
+  // The next polls cost the payload's own reads, as before the marker existed: no marker read, never 304.
+  sent.length = 0;
+  vi.setSystemTime(T0.getTime() + 29 * MINUTE);
+  const next = await poll(etag);
+  expect(next.status).toBe(200);
+  expect(next.headers.get("etag")).toBe(etag);
+  expect(sent.map(({ table }) => table).sort()).toEqual(["affaire_intake_documents", "affaire_intake_documents",
+    "estimate_projects", "feature_flags", "takeoff_launch_requests", "takeoff_launch_requests", "tenants"]);
+  expect(sent.some(({ params }) => params.get("select")?.includes("documentLive:"))).toBe(false);
+
+  // Once the tag expires, the marker is read again and may vouch for the page.
+  sent.length = 0;
+  state.markerRow.requests = [];
+  vi.setSystemTime(T0.getTime() + 30 * MINUTE);
+  const marked = await poll(etag);
+  expect(sent[0].params.get("select")).toContain("documentLive:");
+  expect(marked.headers.get("etag")).toMatch(/^"ap1\.[A-Za-z0-9_-]{43}\./);
+});

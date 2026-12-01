@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useTransition, type ChangeEvent } from "react";
+import { Suspense, useCallback, useTransition, type ChangeEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FolderOpenIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
+import { useRefreshWhileVisible } from "@/hooks/useRefreshWhileVisible";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSection } from "@/components/layout/page-section";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
@@ -329,12 +330,8 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
   const router = useRouter();
   const { scope, kpis, trend, topAffaires, owners } = initialData;
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      router.refresh();
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [router]);
+  // Other members' estimates change the figures: refresh them while the page is in view, never in a hidden tab.
+  useRefreshWhileVisible(() => router.refresh(), 60_000);
 
   const scopeLabel =
     scope.mode === "all"

@@ -4,12 +4,28 @@ import { createHash } from "node:crypto";
 
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
 import { JOB_COLUMNS, readStandaloneJobLanes, type Job } from "@/lib/affaires/analysis-progress-jobs";
+import {
+  ANALYSIS_PROGRESS_HISTORY_WINDOW_MS,
+  analysisProgressWindows,
+  DOCUMENT_COLUMNS,
+  documentLaneFilter,
+  REQUEST_COLUMNS,
+  REQUEST_REASON_FILTER,
+  requestLaneFilter,
+} from "@/lib/affaires/analysis-progress-lanes";
+import {
+  ANALYSIS_PROGRESS_SAFETY_MS,
+  formatAnalysisProgressEtag,
+  formatUnmarkedAnalysisProgressEtag,
+  matchingAnalysisProgressEtag,
+  matchingUnmarkedAnalysisProgressEtag,
+  readAnalysisProgressMarker,
+} from "@/lib/affaires/analysis-progress-marker";
 import { analysisProgressPages } from "@/lib/affaires/analysis-progress-pages";
 import type { AnalysisProgress, AnalysisProgressLine } from "@/lib/affaires/analysis-progress-contract";
 import {
   AFFAIRE_INTAKE_ANALYSIS_STALE_MS,
   AFFAIRE_INTAKE_PROCESSING_LABEL,
-  AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
   isAffaireIntakeAnalysisStale,
   isAffaireIntakeReanalysisPending,
 } from "@/lib/affaires/intake";
@@ -31,10 +47,8 @@ import { describeTakeoffRequestOrigin } from "@/lib/takeoff/request-activity";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { describeTakeoffJobFailure, resolveTakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
 
-const HISTORY_WINDOW_MS = 24 * 60 * 60_000;
-// Standalone work is discoverable after a recent update, including a retry of an
-// old job. A dormant standalone job remains available in its affaire.
-const STANDALONE_ACTIVITY_WINDOW_MS = 7 * HISTORY_WINDOW_MS;
+const HISTORY_WINDOW_MS = ANALYSIS_PROGRESS_HISTORY_WINDOW_MS;
+type AuthenticatedContext = Awaited<ReturnType<typeof getAuthenticatedContext>>;
 type Project = { id: string; name: string };
 type ProgressGroup = { project: Project; lines: Array<{ line: AnalysisProgressLine; own: boolean; updatedAt: string }> };
 
@@ -103,40 +117,63 @@ function completionKey(...parts: Array<string | string[] | null>) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
+/**
+ * The poll's answer to a conditional read. The marker is read before the payload, so a change committed between
+ * the two reads changes the next marker. The entity tag expires at the first instant the clock alone could change
+ * the payload, and after the safety interval in any case.
+ */
+export async function readAffaireAnalysisProgressConditional(
+  cursor: string | undefined, ifNoneMatch: string | null,
+): Promise<{ notModified: true; etag: string } | { notModified: false; etag: string | null; data: AnalysisProgress }> {
+  const context = await getAuthenticatedContext();
+  const now = Date.now();
+  // The marker could not vouch for this page recently: read the payload alone, as before the marker existed.
+  const unmarked = ifNoneMatch ? matchingUnmarkedAnalysisProgressEtag(ifNoneMatch, now) : null;
+  if (unmarked) return { notModified: false, etag: unmarked, data: (await readAnalysisProgressSnapshot(context, cursor)).progress };
+  const marker = await readAnalysisProgressMarker({
+    supabase: context.supabase, tenantId: context.tenantId, userId: context.userId,
+    owner: affaireOwnerFilter(context, "read"), cursor, takeoffDefault: takeoffModuleDefault(), now,
+  });
+  const current = marker && ifNoneMatch ? matchingAnalysisProgressEtag(ifNoneMatch, marker, now) : null;
+  if (current) return { notModified: true, etag: current };
+  const { progress, changesAt } = await readAnalysisProgressSnapshot(context, cursor);
+  const etag = marker ? formatAnalysisProgressEtag(marker, Math.min(now + ANALYSIS_PROGRESS_SAFETY_MS, changesAt))
+    : formatUnmarkedAnalysisProgressEtag(now + ANALYSIS_PROGRESS_SAFETY_MS);
+  return { notModified: false, etag, data: progress };
+}
+
 export async function readAffaireAnalysisProgress(cursor: string | undefined): Promise<AnalysisProgress> {
+  return (await readAnalysisProgressSnapshot(await getAuthenticatedContext(), cursor)).progress;
+}
+
+/** The payload, and the first instant at which the clock alone could change it. */
+async function readAnalysisProgressSnapshot(
+  { supabase, tenantId, userId, tenantRole }: AuthenticatedContext, cursor: string | undefined,
+): Promise<{ progress: AnalysisProgress; changesAt: number }> {
   const observedAt = new Date();
   const pages = analysisProgressPages(cursor);
-  const { supabase, tenantId, userId, tenantRole } = await getAuthenticatedContext();
   const owner = affaireOwnerFilter({ userId, tenantRole }, "read");
   const now = observedAt.getTime();
-  const cutoff = new Date(now - HISTORY_WINDOW_MS).toISOString();
-  const activityCutoff = new Date(now - STANDALONE_ACTIVITY_WINDOW_MS).toISOString();
-  const staleBefore = new Date(now - AFFAIRE_INTAKE_ANALYSIS_STALE_MS).toISOString();
-  const staleNoticeSince = new Date(now - HISTORY_WINDOW_MS - AFFAIRE_INTAKE_ANALYSIS_STALE_MS).toISOString();
-  const reanalysisMarker = `{"${AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE}"}`;
+  const windows = analysisProgressWindows(now);
+  const { cutoff, activityCutoff, staleBefore } = windows;
+  let changesAt = Number.POSITIVE_INFINITY;
 
   const readDocuments = (live: boolean) => {
-    const query = supabase.from("affaire_intake_documents").select(
-      "id, classification_status, classified_at, updated_at, created_at, issues, created_by, proposal_at:extracted_metadata->aiCategoryProposal->>analyzedAt, project:estimate_projects!affaire_intake_documents_project_id_fkey!inner(id,name)",
-    ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).eq("project.is_archived", false)
+    const query = supabase.from("affaire_intake_documents").select(DOCUMENT_COLUMNS)
+      .eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).eq("project.is_archived", false)
       .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_started_at", null);
-    // The two reads leave room for live work even when the completion page is full.
-    const filters = live
-      ? `classification_status.eq.queued,and(updated_at.gte.${staleBefore},or(classification_status.eq.processing,issues.cs.${reanalysisMarker}))`
-      : `and(classification_status.in.(classified,ambiguous,failed),issues.not.cs.${reanalysisMarker},updated_at.gt.${cutoff}),and(updated_at.gte.${staleNoticeSince},updated_at.lt.${staleBefore},or(classification_status.eq.processing,issues.cs.${reanalysisMarker}))`;
-    query.or(filters);
+    query.or(documentLaneFilter(live, windows));
     return owner ? query.eq("project.user_id", owner) : query;
   };
 
   const readRequests = (live: boolean) => {
     const query = supabase.from("takeoff_launch_requests").select(
-      `id, origin, intent, state, reason_code, payer_id, confirmed_by, created_at, updated_at, admitted_at, closed_at, outcome, completion_event_id, units_expected, units_succeeded, units_failed, units_canceled, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${JOB_COLUMNS}), project:estimate_projects!takeoff_launch_requests_project_fkey!inner(id,name)`,
+      `${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(${JOB_COLUMNS}), project:estimate_projects!takeoff_launch_requests_project_fkey!inner(id,name)`,
     ).eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).eq("project.is_archived", false)
-      .or("reason_code.is.null,reason_code.neq.ANALYSIS_NOT_REQUESTED")
+      .or(REQUEST_REASON_FILTER)
       // The dispatcher admits at most 20 jobs per request. Each review needs only an existence witness.
       .limit(20, { referencedTable: "jobs" }).limit(1, { referencedTable: "jobs.exceptions" })
-      .or(live ? "state.in.(evaluating,not_eligible,blocked,admitted)"
-        : `and(state.eq.closed,closed_at.gt.${cutoff}),and(state.eq.superseded,updated_at.gt.${cutoff})`);
+      .or(requestLaneFilter(live ? "live" : "ended", windows));
     return owner ? query.eq("project.user_id", owner) : query;
   };
 
@@ -219,6 +256,10 @@ export async function readAffaireAnalysisProgress(cursor: string | undefined): P
       : Date.parse(finished && bucket !== "failed" ? classifiedAt ?? row.updated_at : row.updated_at);
     const updatedAt = new Date(Number.isFinite(resultTime) ? resultTime : Date.parse(row.updated_at)).toISOString();
     if (finished && updatedAt <= cutoff) continue;
+    // A finished piece leaves the window, and a piece being read turns stale, without any write.
+    const clockChange = finished ? Date.parse(updatedAt) + HISTORY_WINDOW_MS
+      : processing ? Date.parse(row.updated_at) + AFFAIRE_INTAKE_ANALYSIS_STALE_MS : Number.POSITIVE_INFINITY;
+    if (clockChange > now && clockChange < changesAt) changesAt = clockChange;
     const id = `${row.project.id}:${finished ? "finished" : "live"}`;
     const dossier = dossiers.get(id) ?? {
       project: row.project, reading: 0, waiting: 0, classified: 0, failed: 0, review: 0, updatedAt, own: false,
@@ -306,5 +347,8 @@ export async function readAffaireAnalysisProgress(cursor: string | undefined): P
     updatedAt: lines.reduce((latest, line) => line.updatedAt > latest ? line.updatedAt : latest, ""),
     lines: lines.sort(compare).map(({ line }) => line),
   })).sort(compare).map(({ project, lines }) => ({ ...project, lines }));
-  return { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires };
+  return {
+    progress: { viewer: { tenantId, userId }, observedAt: observedAt.toISOString(), nextCursor: pages.nextCursor(), affaires },
+    changesAt,
+  };
 }

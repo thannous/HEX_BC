@@ -1,5 +1,5 @@
 -- Behavioral, cross-tenant isolation, and query-plan tests for
--- 20261130225758_perf_read_rpcs_and_indexes.sql:
+-- 20261201103600_perf_read_rpcs_and_indexes.sql:
 --  1. public.get_affaires_counters single-pass aggregation & tenant/owner isolation.
 --  2. public.catalogue_products_page fast-path pagination, price-path filtering/sorting,
 --     active-tenant scoping, and cross-tenant isolation.

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { analysisProgressPages } from "@/lib/affaires/analysis-progress-pages";
+import type { analysisProgressPages, PageRequest } from "@/lib/affaires/analysis-progress-pages";
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
@@ -46,7 +46,7 @@ type LaneFilter = {
   gt(column: string, value: string): LaneFilter;
   or(filter: string): LaneFilter;
 };
-type EmbedRequest = {
+export type EmbedRequest = {
   eq(column: string, value: string): unknown;
   is(column: string, value: null | boolean): unknown;
   not(column: string, operator: string, value: string | null): unknown;
@@ -106,14 +106,41 @@ export async function readStandaloneJobLanes(scope: StandaloneJobScope): Promise
   const result = emptyLanes();
   const projectIds = await readJobProjectPrefilter();
   if (projectIds?.length === 0) return result;
-  const lanes = JOB_LANES.flatMap((lane) => {
+  const lanes = standaloneJobLanePages(pages);
+  if (!lanes.length) return result;
+  const request = supabase.from("tenants").select(["id", ...standaloneJobLaneSelects(lanes)].join(", ")).eq("id", tenantId);
+  boundStandaloneJobLanes(request, lanes, scope, projectIds);
+  const { data, error } = await request.maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
+  // Without a readable tenant row, no job of the tenant is readable either.
+  const row = data as Partial<Record<StandaloneJobLane, StandaloneJob[]>> | null;
+  for (const { lane, page } of lanes) result[lane] = page.settle(row?.[lane] ?? null);
+  return result;
+}
+
+/** The lanes the cursor has not depleted, each with its page. */
+export function standaloneJobLanePages(pages: StandaloneJobScope["pages"]) {
+  return JOB_LANES.flatMap((lane) => {
     const page = pages.page<StandaloneJob>(lane.lane, lane.date);
     return page ? [{ ...lane, page }] : [];
   });
-  if (!lanes.length) return result;
-  const request = supabase.from("tenants")
-    .select(["id", ...lanes.map(({ lane }) => `${lane}:takeoff_jobs!takeoff_jobs_tenant_id_fkey(${JOB_LANE_COLUMNS})`)].join(", "))
-    .eq("id", tenantId);
+}
+
+/** The embeddings of these lanes in a request on the member's tenant row. */
+export function standaloneJobLaneSelects(lanes: ReturnType<typeof standaloneJobLanePages>) {
+  return lanes.map(({ lane }) => `${lane}:takeoff_jobs!takeoff_jobs_tenant_id_fkey(${JOB_LANE_COLUMNS})`);
+}
+
+/**
+ * The filters, keyset, order and limit of each lane embedded in a request on the member's tenant row.
+ * `projectIds` narrows the lanes to the member's readable affaires when the prefilter listed them; without it
+ * the owner filter on the embedded affaire selects the same rows.
+ */
+export function boundStandaloneJobLanes(
+  request: EmbedRequest & PageRequest, lanes: ReturnType<typeof standaloneJobLanePages>,
+  scope: Pick<StandaloneJobScope, "tenantId" | "owner" | "cutoff" | "activityCutoff">, projectIds: string[] | null,
+) {
+  const { tenantId, owner } = scope;
   for (const { lane, page, filter } of lanes) {
     const embedded = embeddedLane(request, lane);
     embedded.eq("tenant_id", tenantId).eq("project.tenant_id", tenantId).is("project.is_archived", false)
@@ -125,10 +152,4 @@ export async function readStandaloneJobLanes(scope: StandaloneJobScope): Promise
     filter(embedded, scope);
     page.bound(request, lane);
   }
-  const { data, error } = await request.maybeSingle();
-  if (error) throw mapSupabaseError(error, "Impossible de lire le suivi des analyses.");
-  // Without a readable tenant row, no job of the tenant is readable either.
-  const row = data as Partial<Record<StandaloneJobLane, StandaloneJob[]>> | null;
-  for (const { lane, page } of lanes) result[lane] = page.settle(row?.[lane] ?? null);
-  return result;
 }

@@ -218,14 +218,17 @@ function createSupabaseContext() {
         return {
           select: vi.fn(() => {
             const builder = {
-              eq: vi.fn(),
-              order: vi.fn(async () => ({
-                data: sourceRows,
+              eq: vi.fn((column: string, value: string) => {
+                expect([column, value]).toEqual(["brief_id", briefRow.id]);
+                return builder;
+              }),
+              order: vi.fn(() => builder),
+              range: vi.fn(async (from: number, to: number) => ({
+                data: sourceRows.slice(from, to + 1),
+                count: sourceRows.length,
                 error: null,
               })),
             };
-
-            builder.eq.mockReturnValue(builder);
 
             return builder;
           }),

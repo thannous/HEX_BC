@@ -165,6 +165,11 @@ interface LocalSupabaseCiDependencies {
     status: LocalSupabaseStatus
   ) => Promise<ProvisionedUsers>;
   runRls: (environment: SupabaseEnvironment) => Promise<void>;
+  /**
+   * The integration tests that need the database itself (SQL fixtures through psql) besides PostgREST and Auth,
+   * run by `db:ci:local` after the RLS matrix, never by an application validation.
+   */
+  runDatabaseIntegration: (environment: SupabaseEnvironment) => Promise<void>;
   runApplication?: (environment: SupabaseEnvironment) => Promise<void>;
   resolvePsql: () => string;
   removeProject: (project: IsolatedSupabaseProject) => void;
@@ -647,6 +652,58 @@ export function runChildProcess(
   });
 }
 
+/**
+ * On a real PostgREST under RLS: the analysis progress poll's job lanes (PR #694) and change marker, and the statement
+ * timeouts of the Data API roles and of PostgREST's own connections.
+ */
+export const DATABASE_INTEGRATION_TEST_FILES = [
+  "src/test/analysis-progress-jobs.integration.test.ts",
+  "src/test/analysis-progress-marker.integration.test.ts",
+  "src/test/data-api-role-timeouts.integration.test.ts",
+  "src/lib/affaires/plan-presence.storage.integration.test.ts",
+] as const;
+
+/**
+ * Every integration test ran and passed: a test skipped by a lost gate, or a file that ran nothing, fails the step
+ * instead of passing it with nothing proven.
+ */
+export function validateDatabaseIntegrationReport(output: string, files: readonly string[] = DATABASE_INTEGRATION_TEST_FILES) {
+  let report: Omit<RlsMatrixReport, "testResults"> & { testResults?: Array<{ name?: string; assertionResults?: Array<{ status?: string }> }> };
+  try {
+    report = JSON.parse(output) as typeof report;
+  } catch {
+    throw new Error("Database integration tests returned no JSON report");
+  }
+  const ranEveryFile = files.every((file) => report.testResults?.some(({ name, assertionResults }) =>
+    name?.endsWith(file) && (assertionResults?.length ?? 0) > 0 && assertionResults!.every(({ status }) => status === "passed")));
+  if (report.success !== true || (report.numPassedTests ?? 0) === 0 || report.numPassedTests !== report.numTotalTests ||
+    (report.numFailedTests ?? 0) !== 0 || (report.numPendingTests ?? 0) !== 0 || (report.numTodoTests ?? 0) !== 0 || !ranEveryFile) {
+    throw new Error(`Database integration tests did not all run and pass: ${report.numPassedTests ?? 0} passed, `
+      + `${report.numPendingTests ?? 0} skipped, ${report.numFailedTests ?? 0} failed of ${report.numTotalTests ?? 0}`);
+  }
+}
+
+async function runDatabaseIntegrationTests(environment: SupabaseEnvironment) {
+  const reportDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "miaouffrage-db-integration-"));
+  const reportFile = path.join(reportDirectory, "report.json");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(process.execPath, [resolveVitestEntry(), "run", "--project=node", ...DATABASE_INTEGRATION_TEST_FILES,
+        "--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`], {
+        cwd: process.cwd(),
+        env: { ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1", MERGEONE_DATABASE_INTEGRATION: "1",
+          MERGEONE_TEST_PLAN_PRESENCE_PARITY: "1" } as NodeJS.ProcessEnv,
+        stdio: "inherit",
+      });
+      child.once("error", () => reject(new Error("Could not start the database integration tests")));
+      child.once("close", (status) => status === 0 ? resolve() : reject(new Error(`Database integration tests failed (exit ${status})`)));
+    });
+    validateDatabaseIntegrationReport(fs.existsSync(reportFile) ? fs.readFileSync(reportFile, "utf8") : "");
+  } finally {
+    fs.rmSync(reportDirectory, { recursive: true, force: true });
+  }
+}
+
 async function runRlsMatrix(environment: SupabaseEnvironment) {
   // Vitest 5 writes the JSON reporter to a file, not to stdout: name one per
   // run so the report read is this run's, never a stale `.vitest/` file.
@@ -759,6 +816,7 @@ function defaultDependencies(): LocalSupabaseCiDependencies {
     provisionUsers: provisionLocalUsers,
     removeProject: removeIsolatedProject,
     runRls: runRlsMatrix,
+    runDatabaseIntegration: runDatabaseIntegrationTests,
     resolvePsql: resolveNativePsql,
     supabase: (args, capture = false) =>
       runSupabaseCli(args, { capture, environment: process.env }),
@@ -1139,6 +1197,17 @@ export async function runLocalSupabaseCi(
         checkpoint("run behavioral RLS matrix");
         await dependencies.runRls(localEnvironment);
         dependencies.log("Behavioral RLS matrix passed.");
+      }
+      if (!dependencies.runApplication) {
+        checkpoint("run database integration tests");
+        if (!status.databaseUrl) throw new Error("Local PostgreSQL status is missing for the integration fixtures");
+        const started = Date.now();
+        await dependencies.runDatabaseIntegration({
+          ...localEnvironment,
+          E2E_ARMY_LOCAL_DB_URL: status.databaseUrl,
+          E2E_ARMY_LOCAL_PSQL: dependencies.resolvePsql(),
+        });
+        dependencies.log(`Database integration tests passed in ${Math.round((Date.now() - started) / 1000)} s.`);
       }
       if (dependencies.runApplication) {
         checkpoint("run application validation");

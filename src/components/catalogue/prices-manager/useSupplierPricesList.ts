@@ -26,7 +26,6 @@ export function useSupplierPricesList({
     `/api/prices?${queryString}`,
     fetchPrices,
     {
-      refreshInterval: 30000,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
       keepPreviousData: true,

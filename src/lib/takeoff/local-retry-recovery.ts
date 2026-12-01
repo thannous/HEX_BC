@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { startLocalHostPulse } from "@/lib/workflows/local-host-pulse";
 import { startRecoveryPoll } from "@/lib/workflows/recovery-poll";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
@@ -12,8 +13,6 @@ import { isTakeoffPlanDispatchActive, runLocalTakeoffDispatcherPass } from "@/li
 
 const POLL_INTERVAL_MS = 15_000;
 const BATCH_SIZE = 5;
-// The database reads a Mac as live for five minutes after its last sign (private.takeoff_local_host_live_window).
-const HOST_ACTIVITY_INTERVAL_MS = 60_000;
 
 type ServiceRoleClient = NonNullable<ReturnType<typeof createOptionalServiceRoleClient>>;
 
@@ -106,18 +105,9 @@ export function startLocalTakeoffRetryRecovery() {
       }
     }
   };
-  // What this Mac last did, on a timer of its own so that a long analysis in the poll above does not silence it: the
-  // hosted recovery tells a job waiting its turn on a live Mac from one that nobody will take.
-  const recordActivity = async () => {
-    try {
-      const { error } = await client.rpc("record_local_takeoff_host_activity", { p_host_id: await getChatGptHostId() });
-      if (error) throw error;
-    } catch {
-      console.error("takeoff.local_host_activity.deferred");
-    }
-  };
-  void recordActivity();
-  setInterval(() => void recordActivity(), HOST_ACTIVITY_INTERVAL_MS).unref();
-  startRecoveryPoll({ intervalMs: POLL_INTERVAL_MS, run: recover,
+  // The pulse records what this Mac last did, on a timer of its own so that a long analysis in the poll above does not
+  // silence it (the hosted recovery tells a job waiting its turn on a live Mac from one that nobody will take), and lets
+  // this poll sleep while no job of this Mac is open.
+  startRecoveryPoll({ intervalMs: POLL_INTERVAL_MS, run: recover, gate: startLocalHostPulse(client).gate("takeoff"),
     onError: () => console.error("takeoff.local_retry_recovery.deferred") });
 }

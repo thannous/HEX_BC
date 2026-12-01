@@ -502,6 +502,33 @@ describe("fetchDirectionProjectSignals", () => {
     expect(result.alerts).toHaveLength(1);
   });
 
+  // The affaire page's signals never show the owner filter's options: reading them only cost two requests.
+  it("reads no owner options for one affaire's signals", async () => {
+    const projectId = "project-owners";
+    const versionId = "version-owners";
+    const supabase = createSupabaseMock({
+      versions: [createVersionRow(projectId, versionId, 1)],
+      jobs: [],
+      alerts: [],
+      memberships: [{ user_id: "user-2", role: "engineer" }],
+      profiles: [{ id: "user-2", full_name: "Responsable fictif" }],
+    });
+    const from = supabase.from.bind(supabase);
+    const tables: string[] = [];
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      tenantId: "tenant-1",
+      tenantRole: "admin",
+      userId: "user-1",
+      supabase: { ...supabase, from: (table: string) => { tables.push(table); return from(table); } },
+    } as never);
+
+    const result = await fetchDirectionProjectSignals(projectId, versionId);
+
+    expect(result.latestJobId).toBeNull();
+    expect(tables).toContain("estimate_versions");
+    expect(tables.filter((table) => table === "tenant_memberships" || table === "profiles")).toEqual([]);
+  });
+
   it("filters out alerts that belong to older takeoff jobs", async () => {
     const projectId = "project-filter";
     const versionId = "version-filter";

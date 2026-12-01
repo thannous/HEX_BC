@@ -16,6 +16,7 @@ import {
   getVersionAccessOrThrow,
   isTenantAdmin,
 } from "@/lib/estimates/server-context";
+import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import { freezeEstimateV2Snapshot } from "@/lib/estimates/v2-snapshot-server";
 import {
   assertVersionConcurrencyToken,
@@ -38,11 +39,8 @@ import type { Json } from "@/types/database";
 export async function getEstimateSendGating(versionId: string) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
-  const { version, project } = await getVersionAccessOrThrow(
-    supabase,
-    versionId,
-    context
-  );
+  // Shared with the order readiness of the same request: both read after the approval projection.
+  const { version, project } = await readEditorVersionAccess(versionId);
 
   const gating = await evaluateEstimateSendGating({
     supabase,

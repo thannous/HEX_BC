@@ -2,12 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
 
 import {
   fetchAffaireRegisterGateSummaries,
   fetchAffaireRegisterGateSummary,
 } from "@/lib/affaires/register-gate-server";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
+import { runInRequestScope } from "@/test/react-request-cache";
 
 const project = (index: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, "0")}`;
 const version = (index: number) => `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`;
@@ -75,5 +81,98 @@ describe("fetchAffaireRegisterGateSummaries", () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].url.searchParams.get("project_id")).toBe(`in.(${scopes.map((scope) => scope.projectId).join(",")})`);
+  });
+});
+
+describe("fetchAffaireRegisterGateSummary in one server request", () => {
+  const bucketIds = (summary: Awaited<ReturnType<typeof fetchAffaireRegisterGateSummary>>) =>
+    Object.fromEntries(Object.entries(summary).map(([key, value]) =>
+      [key, Array.isArray(value) ? value.map((item) => typeof item === "string" ? item : item.id) : value]));
+
+  it("reads the summary once for the five readers of the affaire page, with the answer of a single read", async () => {
+    const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows });
+    const scope = { supabase: client as never, projectId: project(1), versionId: version(1) };
+    const alone = await fetchAffaireRegisterGateSummary(scope);
+    requests.length = 0;
+
+    // Core summary, register page, plans summary, approval and send gating, each with its own input object.
+    const answers = await runInRequestScope(() => Promise.all(
+      Array.from({ length: 5 }, () => fetchAffaireRegisterGateSummary({ ...scope }))
+    ));
+
+    expect(requests.map((request) => request.table)).toEqual(["affaire_register_entries"]);
+    for (const answer of answers) expect(bucketIds(answer)).toEqual(bucketIds(alone));
+  });
+
+  it("shares no summary between affaires, between version scopes or with a background client", async () => {
+    const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows });
+    const supabase = client as never;
+
+    const [first, other, unscoped] = await runInRequestScope(() => Promise.all([
+      fetchAffaireRegisterGateSummary({ supabase, projectId: project(1), versionId: version(1) }),
+      fetchAffaireRegisterGateSummary({ supabase, projectId: project(2), versionId: version(1) }),
+      fetchAffaireRegisterGateSummary({ supabase, projectId: project(1), versionId: null }),
+    ]));
+    expect(requests).toHaveLength(3);
+    expect(first.clarifyWithClientEntries).toHaveLength(1);
+    expect(first.criticalOpenEntries).toHaveLength(1);
+    expect(other.continuedWithHypothesisEntries).toHaveLength(1);
+    // Without a version, the reserve of the older version counts too.
+    expect(unscoped.criticalOpenEntries).toHaveLength(2);
+
+    requests.length = 0;
+    await runInRequestScope(() => withSupabaseReadClient(client as never, () => Promise.all([
+      fetchAffaireRegisterGateSummary({ supabase, projectId: project(1), versionId: version(1) }),
+      fetchAffaireRegisterGateSummary({ supabase, projectId: project(1), versionId: version(1) }),
+    ])));
+    expect(requests).toHaveLength(2);
+  });
+});
+
+describe("a failed gate summary read in one server request", () => {
+  it("does not blank every reader: they share one further attempt instead of the failure", async () => {
+    let reads = 0;
+    const { client, requests } = createInMemoryRestApi({ affaire_register_entries: rows }, {
+      affaire_register_entries: (url, source) => {
+        reads += 1;
+        if (reads === 1) {
+          // A timeout answered without retry.
+          const refusal = new Error("statement timeout");
+          refusal.name = "AbortError";
+          throw refusal;
+        }
+        return source.filter((row) => `eq.${row.project_id}` === url.searchParams.get("project_id") && row.is_active);
+      },
+    });
+    const scope = { supabase: client as never, projectId: project(2), versionId: null };
+
+    const [first, second, third] = await runInRequestScope(() => Promise.allSettled([
+      fetchAffaireRegisterGateSummary({ ...scope }),
+      fetchAffaireRegisterGateSummary({ ...scope }),
+      fetchAffaireRegisterGateSummary({ ...scope }),
+    ]));
+
+    expect(first).toMatchObject({ status: "fulfilled", value: { openQuestionsCount: 2 } });
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+    expect(requests).toHaveLength(2);
+  });
+});
+
+describe("the gate summary of two clients in one server request", () => {
+  it("never answers a member client with what a service-role client read, nor the reverse", async () => {
+    const member = createInMemoryRestApi({ affaire_register_entries: rows });
+    // The service-role client reaches entries the member's RLS would hide: here, one more critical reserve.
+    const service = createInMemoryRestApi({ affaire_register_entries: [...rows, entry(project(1), { severity: "critical" })] });
+    const scope = { projectId: project(1), versionId: version(1) };
+
+    const [asMember, asService] = await runInRequestScope(() => Promise.all([
+      fetchAffaireRegisterGateSummary({ supabase: member.client as never, ...scope }),
+      fetchAffaireRegisterGateSummary({ supabase: service.client as never, ...scope }),
+    ]));
+
+    expect(asMember.criticalOpenEntries).toHaveLength(1);
+    expect(asService.criticalOpenEntries).toHaveLength(2);
+    expect([member.requests.length, service.requests.length]).toEqual([1, 1]);
   });
 });

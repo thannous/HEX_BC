@@ -1,21 +1,10 @@
 import type { MaterialRequestLineInput } from "./contracts";
 
 /**
- * A deterministic pre-reading of a pasted message (TI-690): one draft line per article, with the
- * technician's words kept beside what could be read. It saves typing and decides nothing: no material,
- * no supplier, no validation, and a line it cannot read comes back with its words only.
- *
- * Articles are cut at each line end, at a dash between spaces, and at a comma or a semicolon followed by a
- * quantity (« 50 coudes DN50, 10 manchons DN15 », as an SMS writes them). A reference or a note asking to
- * check the quantity stays with the preceding article. A line that still seems to hold a
- * second article (« 10 coudes et 5 manchons ») is not cut: its quantity is flagged for a look at the original.
- *
- * It runs in the browser on up to 20,000 pasted characters, so every step is linear in the length of
- * the text: segments and trimming are scanned by hand, a pattern tried at a separator reads a bounded
- * window after it, and no pattern here lets two unbounded quantifiers share the same characters (the
- * cause of the 27 s freeze this replaced).
+ * Read the technician's words into editable drafts. The browser does this on up to 20,000
+ * characters, so separators look ahead into a bounded window. Nothing confirms a line
+ * or chooses a supplier.
  */
-
 const ORIGINAL_TEXT_MAX = 500;
 const PRODUCT_TYPE_MAX = 200;
 const REFERENCE_MAX = 120;
@@ -52,21 +41,41 @@ const REFERENCE =
   /(?<![\p{L}\d])r[ée]f(?:[ée]rence)?\.?(?:\s{0,2}n°)?[\s:=]{0,6}([A-Za-z0-9][A-Za-z0-9._/-]{0,199})/iu;
 const REFERENCE_NOTE = /^r[ée]f(?:[ée]rence)?\.?(?![\p{L}\d])/iu;
 const QUANTITY_NOTE = /^(?:quantit[ée]|qt[ée])\s+[àa]\s+(?:confirmer|v[ée]rifier|pr[ée]ciser)\b/iu;
+const ARTICLE_NOTE = /^(?:mod[èe]le|diam[èe]tre|r[ée]f[ée]rence)\s+[àa]\s+(?:confirmer|v[ée]rifier|pr[ée]ciser)$/iu;
+const SHORT_QUANTITY = "\\d{1,8}(?:[.,]\\d{1,3})?(?: ?(?:" + UNIT + "))?";
+const ALTERNATIVE_QUANTITY = new RegExp(
+  "^" + SHORT_QUANTITY + " (?:ou|[àa]) " + SHORT_QUANTITY + " (?=\\p{L})",
+  "iu",
+);
+const LENGTH_PER_ITEM = /\b(?:de|longueur|long\.) (\d{1,8}(?:[.,]\d{1,3})?) ?(?:ml?|m[èe]tres?)$/iu;
+const ALTERNATIVE_DIMENSIONS = /(?<![\p{L}\d])(?:DN|Ø) ?\d{1,4}(?:[.,]\d{1,3})?(?:(?: ou | \+ )(?:DN|Ø)? ?| ?\/ ?(?:DN|Ø) ?)\d{1,4}(?:[.,]\d{1,3})?(?![\p{L}\d])/iu;
+const ALTERNATIVE_WORDS = /(?:^|\s)(?:ou|et\/ou|\/)(?:\s|$)/iu;
+const ALTERNATIVE_STAINLESS_GRADES = /(?<![\p{L}\d])inox\s+(?:304|316)l?\s*\/\s*(?:304|316)l?(?![\p{L}\d])/iu;
+const MATERIAL_NAME = "inox(?: (?:304|316)l?)?|cuivre|laiton|acier|fonte|multicouche|pvc|per|pehd|ppr";
+const ALTERNATIVE_MATERIALS = new RegExp(
+  String.raw`(?<![\p{L}\d/-])(?:${MATERIAL_NAME})\s*/\s*(?:${MATERIAL_NAME})(?![\p{L}\d-])`,
+  "iu",
+);
+const MATERIAL = new RegExp(
+  String.raw`(?<![\p{L}\d/-])(${MATERIAL_NAME})(?:[, ]{1,3}(serti|soud[ée]|galvanis[ée]|galva|[àa] sertir|[àa] souder))?(?![\p{L}\d/-])`,
+  "giu",
+);
+const COMMON_MATERIAL = /^mati[èe]re pour toutes les lignes *: *(.+)$/iu;
+
 /** Sold by length as often as by piece: without a written unit, none is proposed. */
 const SOLD_BY_LENGTH = /^(?:tubes?|tuyaux?|gaines?|c[âa]bles?)(?![\p{L}\d])/iu;
 
 type Reading = { value: string; rest: string };
 type QuantityReading = { quantity: number; doubtful: boolean; unit: string | null; rest: string };
 
-/** The first form found, in this order: DN 32, 20/27, M8, Ø 35 (or "diamètre 35"). */
 const DIMENSIONS: Array<{ pattern: RegExp; format: (match: RegExpMatchArray) => string }> = [
-  { pattern: /(?<![\p{L}\d])DN\s{0,3}(\d{1,4})(?![\p{L}\d])/iu, format: (match) => `DN ${match[1]}` },
-  { pattern: /(?<![\p{L}\d/])(\d{1,3})\/(\d{1,3})(?![\p{L}\d/])/u, format: (match) => `${match[1]}/${match[2]}` },
-  { pattern: /(?<![\p{L}\d])M(\d{1,2})(?![\p{L}\d])/iu, format: (match) => `M${match[1]}` },
+  { pattern: /(?<![\p{L}\d])DN\s{0,3}(\d{1,4}(?:\/\d{1,4})?)(?![\p{L}\d/])/iu, format: (match) => "DN " + match[1] },
   {
-    pattern: /(?:[Øø]|(?<![\p{L}\d])diam(?:[èe]tre)?\.?)\s{0,3}(\d{1,4}(?:[.,]\d{1,3})?)(?![\p{L}\d])/iu,
-    format: (match) => `Ø ${match[1]}`,
+    pattern: /(?:[Øø]|(?<![\p{L}\d])diam(?:[èe]tre)?\.?)\s{0,3}(\d{1,4}(?:[.,]\d{1,3})?(?:\s{0,3}\/\s{0,3}\d{1,4}(?:[.,]\d{1,3})?)?)(?![\p{L}\d/])/iu,
+    format: (match) => "Ø " + match[1].replace(/\s/g, ""),
   },
+  { pattern: /(?<![\p{L}\d/])(\d{1,3})\/(\d{1,3})(?![\p{L}\d/])/u, format: (match) => match[1] + "/" + match[2] },
+  { pattern: /(?<![\p{L}\d])M(\d{1,2})(?![\p{L}\d])/iu, format: (match) => "M" + match[1] },
 ];
 
 function isSpace(character: string | undefined): boolean {
@@ -163,20 +172,47 @@ function quantityOf(number: string, unit: string | undefined, rest: string): Qua
   return parsed ? { ...parsed, unit: parseUnit(unit), rest } : null;
 }
 
-/** `text` is tidied: its spaces are single, so the patterns below never meet a run of them. */
+/** A written length per piece is part of the description. It cannot replace the leading count. */
 function readQuantity(text: string): QuantityReading | null {
+  const leading = text.match(LEADING);
+  if (leading && LENGTH_PER_ITEM.test(text)) {
+    return quantityOf(leading[1], leading[2] ?? "u", cut(text, leading));
+  }
   const multiplier = text.match(TRAILING_MULTIPLIER);
   if (multiplier) {
     // "110 x 60" is a size in two figures, not sixty pieces.
-    if (/\d\s?$/.test(text.slice(0, multiplier.index ?? 0))) return null;
+    if (/\d\s?$/.test(text.slice(0, multiplier.index ?? 0)) || leading) return null;
     return quantityOf(multiplier[1], multiplier[2], cut(text, multiplier));
   }
-  for (const pattern of [TRAILING_WITH_UNIT, LEADING]) {
-    const match = text.match(pattern);
-    const reading = match ? quantityOf(match[1], match[2], cut(text, match)) : null;
-    if (reading) return reading;
+  const trailing = text.match(TRAILING_WITH_UNIT);
+  if (trailing) {
+    if (leading || LENGTH_PER_ITEM.test(text)) return null;
+    return quantityOf(trailing[1], trailing[2], cut(text, trailing));
   }
-  return null;
+  return leading ? quantityOf(leading[1], leading[2], cut(text, leading)) : null;
+}
+
+export function mentionsMaterial(text: string): boolean {
+  return text.match(MATERIAL) !== null;
+}
+
+function readMaterial(text: string) {
+  const [match, other] = text.matchAll(MATERIAL);
+  if (!match || other) return null;
+  const before = text.slice(0, match.index).trimEnd();
+  if (/(?:^|[ ,])(?:sans|pour|sur|contre|aspect|couleur)$/iu.test(before)) return null;
+  const value = match[1].toLowerCase();
+  const material = /^(?:pvc|per|pehd|ppr)$/.test(value)
+    ? value.toUpperCase()
+    : value[0].toUpperCase() + value.slice(1).replace(/(\d)l$/, "$1L");
+  return { material, ...(match[2] ? { material_precision: match[2].toLowerCase() } : {}), rest: cut(text, match) };
+}
+
+function readCommonMaterial(text: string) {
+  const phrase = text.match(COMMON_MATERIAL)?.[1];
+  const read = phrase ? readMaterial(tidy(phrase)) : null;
+  if (!read || tidy(read.rest)) return null;
+  return { material: read.material, ...(read.material_precision ? { material_precision: read.material_precision } : {}) };
 }
 
 type Chunk = {
@@ -189,6 +225,7 @@ type Chunk = {
 
 /** A dash between spaces separates; a comma or a semicolon separates when an article follows it. */
 function isSeparator(line: string, index: number): boolean {
+  if (line[index] === "+") return startsArticle(line, index + 1);
   if (DASHES.has(line[index])) return index > 0 && isSpace(line[index - 1]) && isSpace(line[index + 1]);
   return separatesArticles(line, index);
 }
@@ -233,7 +270,7 @@ function chunksOf(line: string): Chunk[] {
       const reference = REFERENCE_NOTE.test(segment) ? readReference(segment) : null;
       const standaloneReference = reference && !tidy(reference.rest) ? reference.value : null;
       const quantityNote = QUANTITY_NOTE.test(segment);
-      if (standaloneReference || quantityNote) {
+      if (standaloneReference || quantityNote || ARTICLE_NOTE.test(segment)) {
         previous.original += separator + segment;
         if (standaloneReference) previous.referenceNote ??= standaloneReference;
         if (quantityNote) previous.quantityToConfirm = true;
@@ -250,6 +287,18 @@ function chunksOf(line: string): Chunk[] {
   return chunks;
 }
 
+export function hasMaterialRequestTextAlternatives(text: string): boolean {
+  const body = readReference(text)?.rest ?? text;
+  if (ALTERNATIVE_WORDS.test(body) || ALTERNATIVE_STAINLESS_GRADES.test(body)
+    || ALTERNATIVE_DIMENSIONS.test(body) || ALTERNATIVE_MATERIALS.test(body)) return true;
+
+  // A slash after a word can separate two needs. A slash after a digit can be part of a dimension.
+  for (const match of body.matchAll(/\p{L}\/(?=\s*\d)/gu)) {
+    if (startsArticle(body, match.index + match[0].length)) return true;
+  }
+  return false;
+}
+
 function readChunk(chunk: Chunk): MaterialRequestLineInput {
   const draft: MaterialRequestLineInput = { original_text: chunk.original.slice(0, ORIGINAL_TEXT_MAX) };
   let rest = chunk.body.replace(BULLET, "");
@@ -257,37 +306,58 @@ function readChunk(chunk: Chunk): MaterialRequestLineInput {
   const inlineReference = readReference(rest);
   if (inlineReference) rest = inlineReference.rest;
   const reference = inlineReference?.value ?? chunk.referenceNote;
-  const dimension = readDimension(rest);
-  if (dimension) rest = dimension.rest;
-
   rest = tidy(rest);
-  const quantity = chunk.suffix ? quantityOf(chunk.suffix[1], chunk.suffix[2], rest) : readQuantity(rest);
-  if (quantity) rest = quantity.rest;
+  const alternatives = rest.match(ALTERNATIVE_DIMENSIONS);
+  if (alternatives) rest = tidy(cut(rest, alternatives));
+  const dimension = alternatives ? null : readDimension(rest);
+  if (dimension) rest = tidy(dimension.rest);
 
-  // Nothing read: the words alone, without guessing that the sentence names an article.
-  if (!reference && !dimension && !quantity) return draft;
+  const quantityAlternative = rest.match(ALTERNATIVE_QUANTITY);
+  if (quantityAlternative) rest = tidy(cut(rest, quantityAlternative));
+  if (hasMaterialRequestTextAlternatives(rest)) {
+    // A choice between two articles or materials is one unresolved source excerpt.
+    // Leaving the fields empty prevents submitting both choices as one need.
+    return { ...draft, quantity_doubtful: true };
+  }
+  const quantityNote = rest.match(/(?:^|[,;] )((?:quantit[ée]|qt[ée]) [àa] (?:confirmer|v[ée]rifier|pr[ée]ciser))$/iu);
+  if (quantityNote) rest = tidy(cut(rest, quantityNote));
+  const quantity = quantityAlternative ? null
+    : chunk.suffix ? quantityOf(chunk.suffix[1], chunk.suffix[2], rest) : readQuantity(rest);
+  const uncertain = Boolean(quantityAlternative || alternatives || quantityNote || chunk.quantityToConfirm);
+  if (quantity) rest = tidy(quantity.rest);
 
-  const type = tidy(rest).slice(0, PRODUCT_TYPE_MAX).trim();
+  // Greeting, instruction or an unread draft: the original remains available to the operator.
+  if (!reference && !dimension && !quantity && !uncertain) return draft;
+
+  const material = readMaterial(rest);
+  const type = tidy(material?.rest ?? rest).slice(0, PRODUCT_TYPE_MAX).trim();
   if (quantity) {
     draft.quantity = quantity.quantity;
-    // A thousand written with a separator, or a second article the cuts above left in the words.
-    if (quantity.doubtful || chunk.quantityToConfirm || holdsSecondArticle(type)) draft.quantity_doubtful = true;
-    // Pieces unless the text says otherwise, except for what is sold by length as often as by piece:
-    // there the unit is left empty, so that the missing-unit alert asks the operator.
+    // Articles normally count as pieces. An unqualified tube can also be ordered in metres.
     const unit = quantity.unit ?? (SOLD_BY_LENGTH.test(type) ? null : "u");
     if (unit) draft.unit = unit;
   }
+  if (uncertain || quantity?.doubtful || holdsSecondArticle(type)) draft.quantity_doubtful = true;
   if (dimension) draft.dimension = dimension.value;
   if (reference) draft.reference = reference;
   if (type) draft.product_type = type;
+  if (material) {
+    draft.material = material.material;
+    if (material.material_precision) draft.material_precision = material.material_precision;
+  }
   return draft;
 }
 
 export function splitSourceText(text: string): MaterialRequestLineInput[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .flatMap((line) => chunksOf(line))
-    .map((chunk) => readChunk(chunk));
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const common = lines.map(readCommonMaterial).filter((value) => value !== null);
+  const shared = common.length === 1 ? common[0] : null;
+  return lines
+    .filter((line) => !shared || !readCommonMaterial(line))
+    .flatMap(chunksOf)
+    .map(readChunk)
+    .map((line) => {
+      if (!shared || !line.product_type || line.material || mentionsMaterial(line.original_text ?? "")) return line;
+      return { ...line, ...shared };
+    });
 }

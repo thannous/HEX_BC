@@ -1,21 +1,22 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
+import {
+  createProgressReader,
+  type FeedState,
+  type ProgressPage,
+  type Seen,
+  startAnalysisProgressFeed,
+  unreadAffaires,
+  WAITING_INTERVAL_MS,
+} from "./analysis-progress-feed";
 
 const AnalysisProgressPopover = dynamic(() => import("./AnalysisProgressPopover"), { ssr: false });
-const PROGRESS_PATH = "/api/affaires/analysis-progress";
-// Match the affaire's takeoff activity cadence, with a discovery read at the waiting cadence.
-const READING_INTERVAL_MS = 5_000;
-const WAITING_INTERVAL_MS = 30_000;
 const HISTORY_WINDOW_MS = 24 * 60 * 60_000;
 
-type Seen = Map<string, number>;
-type Page = { cursor: string | null; data: AnalysisProgress };
-
-function storedCompletions(key: string): Seen {
+function storedCompletions(key: string): Map<string, number> {
   if (typeof window === "undefined") return new Map();
   try {
     const values: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -29,94 +30,73 @@ function storedCompletions(key: string): Seen {
   }
 }
 
-function unreadAffaires(data: AnalysisProgress | undefined, seen: Seen) {
-  return data?.affaires.map(({ lines, ...affaire }) => ({
-    ...affaire, lines: lines.filter((line) => line.state !== "finished" ||
-      line.completionKeys.some((key) => !seen.has(key))),
-  })).filter(({ lines }) => lines.length > 0) ?? [];
-}
-
 export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: string; userId: string }) {
   const storageKey = `mergeone:analysis-progress:completions:${tenantId}:${userId}`;
-  const [progress, setProgress] = useState<Page | null>(null);
+  const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
+  const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
   const [open, setOpen] = useState(false);
-  const [selection, setSelection] = useState<{ cursor: string | null }>({ cursor: null });
+  // While open, the page the member keeps in view (null: the first page) and its last read.
+  const [pinned, setPinned] = useState<{ cursor: string | null; page: ProgressPage | null } | null>(null);
   const [seen, setSeen] = useState(() => storedCompletions(storageKey));
-  const seenRef = useRef(seen);
+  const seenRef = useRef<Seen>(seen);
   const openRef = useRef(false);
+  const feedRef = useRef<{ wake(): void } | null>(null);
 
   useEffect(() => {
-    let historyCursor = selection.cursor;
-    let history: Page | null = null;
-    let refreshHistoryAt = 0;
+    const started = startAnalysisProgressFeed({
+      tenantId, userId, read, onState: setFeed,
+      // Whichever tab polls looks behind the first page with every acknowledgement of the member's tabs.
+      seen: () => {
+        const all = storedCompletions(storageKey);
+        for (const [key, expiresAt] of seenRef.current) if (!all.has(key)) all.set(key, expiresAt);
+        return all;
+      },
+    });
+    feedRef.current = started;
+    return () => {
+      started.dispose();
+      feedRef.current = null;
+    };
+  }, [read, storageKey, tenantId, userId]);
+
+  // An older page kept in view is read by its own tab, at the waiting cadence, while the panel is open.
+  const pinnedCursor = open ? pinned?.cursor ?? null : null;
+  useEffect(() => {
+    if (pinnedCursor === null) return;
+    const cursor = pinnedCursor;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let active: AbortController | null = null;
-    let disposed = false;
-
-    async function readPage(cursor: string | null, signal: AbortSignal): Promise<Page> {
-      const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-      const response = await fetch(PROGRESS_PATH + search, { cache: "no-store", signal });
-      if (!response.ok) throw new Error("Analysis progress unavailable");
-      const { data } = await response.json() as { data: AnalysisProgress };
-      if (data.viewer.tenantId !== tenantId || data.viewer.userId !== userId) throw new Error("Analysis progress scope changed");
-      return { cursor, data };
-    }
-
-    async function poll() {
-      if (disposed || active || document.visibilityState !== "visible") return;
-      const controller = new AbortController();
-      active = controller;
-      let interval = WAITING_INTERVAL_MS;
+    // One read at a time: a read still pending when the tab returns schedules the next one when it ends.
+    let reading = false;
+    async function refresh() {
+      if (reading || controller.signal.aborted || document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      reading = true;
+      let page: ProgressPage | null = null;
       try {
-        const head = await readPage(null, controller.signal);
-        if (disposed || document.visibilityState !== "visible") return;
-        if (head.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading"))) {
-          interval = READING_INTERVAL_MS;
-        }
-
-        // Only look behind the head automatically when it has nothing to show.
-        if (!openRef.current) {
-          historyCursor = unreadAffaires(head.data, seenRef.current).length > 0
-            ? null
-            : historyCursor ?? head.data.nextCursor;
-        }
-        if (!historyCursor) {
-          setProgress(head);
-          return;
-        }
-
-        // An older page can stay selected without taking over discovery or its cadence.
-        if (history?.cursor !== historyCursor || Date.now() >= refreshHistoryAt) {
-          history = await readPage(historyCursor, controller.signal);
-          refreshHistoryAt = Date.now() + WAITING_INTERVAL_MS;
-        }
-        if (disposed) return;
-        setProgress(history);
-        if (!openRef.current && unreadAffaires(history.data, seenRef.current).length === 0) {
-          historyCursor = history.data.nextCursor;
-        }
+        page = await read(cursor, controller.signal);
       } catch {
-        if (!disposed) setProgress(null);
+        if (controller.signal.aborted) return;
       } finally {
-        active = null;
-        if (!disposed && document.visibilityState === "visible") timer = setTimeout(poll, interval);
+        reading = false;
       }
+      setPinned((current) => current?.cursor === cursor ? { cursor, page } : current);
+      timer = setTimeout(refresh, WAITING_INTERVAL_MS);
     }
-
     function onVisibilityChange() {
       clearTimeout(timer);
-      if (document.visibilityState === "visible") void poll();
+      if (document.visibilityState === "visible") void refresh();
     }
-
     document.addEventListener("visibilitychange", onVisibilityChange);
-    void poll();
+    void refresh();
     return () => {
-      disposed = true;
-      active?.abort();
+      controller.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [selection, tenantId, userId]);
+  }, [pinnedCursor, read]);
+
+  const progress = open && pinned ? pinned.cursor === null ? feed.head : pinned.page : feed.shown;
 
   const acknowledge = useCallback((keys: string[]) => {
     if (!openRef.current || document.visibilityState !== "visible" || keys.every((key) => seenRef.current.has(key))) return;
@@ -135,10 +115,14 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
   function changeOpen(next: boolean) {
     openRef.current = next;
     setOpen(next);
-    if (!next) {
-      setSeen(seenRef.current);
-      if (progress?.cursor || selection.cursor) setSelection({ cursor: null });
+    if (next) {
+      setPinned({ cursor: feed.shown?.cursor ?? null, page: feed.shown });
+      return;
     }
+    setSeen(new Map(seenRef.current));
+    // Closing an older page looks for unread results again with the new acknowledgements.
+    if (progress?.cursor || pinned?.cursor) feedRef.current?.wake();
+    setPinned(null);
   }
 
   const affaires = unreadAffaires(progress?.data, seen);
@@ -150,7 +134,7 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
     unavailable={!progress}
     pageCursor={progress?.cursor ?? null}
     nextCursor={progress?.data.nextCursor ?? null}
-    onPageChange={(cursor) => setSelection({ cursor })}
+    onPageChange={(cursor) => setPinned({ cursor, page: progress })}
     onOpenChange={changeOpen}
     onSeen={acknowledge}
   />;

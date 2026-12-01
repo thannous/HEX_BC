@@ -11,7 +11,13 @@ import {
   mapSupabaseError,
   notFound,
 } from "@/lib/http/api-response";
-import { assertDraftStatus, getVersionAccessOrThrow, isTenantAdmin } from "./server-context";
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import {
+  assertDraftStatus,
+  canAccessOwnerResource,
+  getVersionAccessOrThrow,
+  isTenantAdmin,
+} from "./server-context";
 
 type Supabase = SupabaseClient<Database>;
 type TenantRole = Database["public"]["Enums"]["tenant_role"];
@@ -22,6 +28,21 @@ type DraftLockInsert = Database["public"]["Tables"]["draft_locks"]["Insert"] & {
   session_id: string;
 };
 type VersionAccessRow = Pick<Database["public"]["Tables"]["estimate_versions"]["Row"], "status">;
+type VersionWithLockRow = VersionAccessRow & {
+  draft_locks: DraftLockRow | DraftLockRow[] | null;
+};
+type RenewedLockVersion = Pick<
+  Database["public"]["Tables"]["estimate_versions"]["Row"],
+  "status" | "tenant_id"
+> & {
+  estimate_projects:
+    | Pick<Database["public"]["Tables"]["estimate_projects"]["Row"], "tenant_id" | "user_id">
+    | Pick<Database["public"]["Tables"]["estimate_projects"]["Row"], "tenant_id" | "user_id">[]
+    | null;
+};
+type RenewedLockRow = DraftLockRow & {
+  estimate_versions: RenewedLockVersion | RenewedLockVersion[] | null;
+};
 type ProfileOwnerRow = Pick<
   Database["public"]["Tables"]["profiles"]["Row"],
   "id" | "full_name" | "work_email"
@@ -35,6 +56,15 @@ type AuthenticatedContext = {
 };
 
 const DRAFT_LOCK_TTL_SECONDS = 120;
+/**
+ * The acquire pre-check reads expires_at with this server's clock, the cleanup with the database's
+ * now() (a PostgREST filter cannot name it). A lease closer to its expiry than this margin is left to
+ * the cleanup and the insert, so clock skew up to the margin never reports an expired lease as held.
+ * A live owner renews 80 s or more before expiry, so this only adds requests in a failing lease's end.
+ */
+const PLAINLY_HELD_MARGIN_MS = 30 * 1000;
+const DRAFT_LOCK_COLUMNS =
+  "id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at";
 
 type LockOwner = {
   id: string;
@@ -77,6 +107,11 @@ function isExpiredLock(expiresAt: string) {
   const expiresTimestamp = Date.parse(expiresAt);
   if (!Number.isFinite(expiresTimestamp)) return false;
   return expiresTimestamp <= Date.now();
+}
+
+function isPlainlyHeld(expiresAt: string) {
+  const expiresTimestamp = Date.parse(expiresAt);
+  return Number.isFinite(expiresTimestamp) && expiresTimestamp > Date.now() + PLAINLY_HELD_MARGIN_MS;
 }
 
 function isUniqueLockError(error: PostgrestError) {
@@ -124,7 +159,7 @@ async function getLockRowByVersionId(input: {
 }) {
   const { data, error } = await input.supabase
     .from("draft_locks")
-    .select("id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at")
+    .select(DRAFT_LOCK_COLUMNS)
     .eq("version_id", input.versionId)
     .eq("tenant_id", input.tenantId)
     .maybeSingle();
@@ -155,8 +190,13 @@ async function toDraftLock(input: {
   row: DraftLockRow;
   currentUserId: string;
   currentSessionId?: string | null;
+  /** False when the caller renewed its own lease: it already knows who holds it. */
+  lookupOwner?: boolean;
 }): Promise<DraftLock> {
-  const owner = await getLockOwnerById(input.supabase, input.row.user_id);
+  const owner =
+    input.lookupOwner === false
+      ? null
+      : await getLockOwnerById(input.supabase, input.row.user_id);
 
   return {
     id: input.row.id,
@@ -202,24 +242,46 @@ async function getDraftLockInfoInternal(input: {
   });
 }
 
+function lockHeldElsewhere(existingLock: DraftLock) {
+  const message = existingLock.is_current_user
+    ? "Cette version est déjà verrouillée dans une autre page d'édition."
+    : "Cette version est déjà verrouillée par un autre utilisateur.";
+  return conflict(message, { lock: existingLock });
+}
+
+/**
+ * The same refusals as getVersionAccessOrThrow (owner_or_admin) and assertDraftStatus, read from the
+ * version embedded in the renewed lock row instead of a separate request.
+ */
+function assertRenewedLockVersion(context: AuthenticatedContext, row: RenewedLockRow) {
+  const version = resolveEmbeddedOne(row.estimate_versions);
+  const project = resolveEmbeddedOne(version?.estimate_projects ?? null);
+  if (
+    !version ||
+    !project ||
+    version.tenant_id !== context.tenantId ||
+    project.tenant_id !== context.tenantId ||
+    !canAccessOwnerResource({ context, resourceUserId: project.user_id })
+  ) {
+    throw notFound("Version de chiffrage introuvable.");
+  }
+  assertDraftStatus(version.status);
+}
+
 async function renewLockInternal(
   context: AuthenticatedContext,
   versionId: string,
   options: {
     sessionId: string;
     force: boolean;
-    requireDraftCheck: boolean;
   }
 ): Promise<RenewDraftLockResult> {
   if (options.force && !isTenantAdmin(context.tenantRole)) {
     throw forbidden("Seuls les admins peuvent forcer le verrou de brouillon.");
   }
 
-  if (options.requireDraftCheck) {
-    await assertVersionAccessOrThrow(context, versionId, { requireDraft: true });
-  }
-
   if (options.force) {
+    await assertVersionAccessOrThrow(context, versionId, { requireDraft: true });
     const { data, error } = await context.supabase.rpc(
       "takeover_estimate_draft_lock",
       {
@@ -251,40 +313,46 @@ async function renewLockInternal(
     };
   }
 
-  let query = context.supabase
+  // The heartbeat: one request renews this page's own lease and reads its version for the access
+  // and draft checks. A refused renewal has still pushed back this page's own expiry (only its own
+  // row matches); the page stops renewing on that refusal, so the lease lapses one TTL later.
+  // PostgREST cannot filter an UPDATE on an embedded table: writing nothing on a refusal would
+  // need an SQL function whose UPDATE ... FROM estimate_versions requires status = 'draft'.
+  const { data, error } = await context.supabase
     .from("draft_locks")
     .update({
       expires_at: toLockExpiryIsoDate(),
     })
     .eq("version_id", versionId)
-    .eq("tenant_id", context.tenantId);
-
-  query = query
+    .eq("tenant_id", context.tenantId)
     .eq("user_id", context.userId)
-    .eq("session_id", options.sessionId);
-
-  const { data, error } = await query
-    .select("id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at")
+    .eq("session_id", options.sessionId)
+    .select(
+      `${DRAFT_LOCK_COLUMNS}, estimate_versions(status, tenant_id, estimate_projects(tenant_id, user_id))`
+    )
     .maybeSingle();
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de renouveler le verrou de brouillon.");
   }
 
-  const lockRow = data as DraftLockRow | null;
+  const renewedRow = data as RenewedLockRow | null;
 
-  if (lockRow) {
-    const lock = await toDraftLock({
-      supabase: context.supabase,
-      row: lockRow,
-      currentUserId: context.userId,
-      currentSessionId: options.sessionId,
-    });
-
+  if (renewedRow) {
+    assertRenewedLockVersion(context, renewedRow);
     return {
-      lock,
+      lock: await toDraftLock({
+        supabase: context.supabase,
+        row: renewedRow,
+        currentUserId: context.userId,
+        currentSessionId: options.sessionId,
+        lookupOwner: false,
+      }),
     };
   }
+
+  // Nothing renewed: the same refusals, in the same order, as before the renewal.
+  await assertVersionAccessOrThrow(context, versionId, { requireDraft: true });
 
   const existingLock = await getDraftLockInfoInternal({
     context,
@@ -293,12 +361,7 @@ async function renewLockInternal(
   });
 
   if (existingLock) {
-    const message = existingLock.is_current_user
-      ? "Cette version est déjà verrouillée dans une autre page d'édition."
-      : "Cette version est déjà verrouillée par un autre utilisateur.";
-    throw conflict(message, {
-      lock: existingLock,
-    });
+    throw lockHeldElsewhere(existingLock);
   }
 
   throw notFound("Aucun verrou actif pour cette version.");
@@ -331,7 +394,7 @@ async function releaseLockInternal(
   }
 
   const { data, error } = await query
-    .select("id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at")
+    .select(DRAFT_LOCK_COLUMNS)
     .maybeSingle();
 
   if (error) {
@@ -381,7 +444,33 @@ export async function acquireLock(
 ): Promise<AcquireDraftLockResult> {
   const context = await getAuthenticatedContext();
 
-  await assertVersionAccessOrThrow(context, versionId, { requireDraft: true });
+  // A page waiting for another holder retries while it waits: the version read that checks
+  // access also returns the current lock, so a plainly held lock is refused without the cleanup
+  // and the insert. Only a refusal is decided here; the insert below stays the sole way to hold it.
+  const { version } = await getVersionAccessOrThrow<VersionWithLockRow>(
+    context.supabase,
+    versionId,
+    context,
+    { mode: "owner_or_admin", versionColumns: `status, draft_locks(${DRAFT_LOCK_COLUMNS})` }
+  );
+  assertDraftStatus(version.status);
+
+  const currentLockRow = resolveEmbeddedOne(version.draft_locks);
+  if (
+    currentLockRow &&
+    isPlainlyHeld(currentLockRow.expires_at) &&
+    !(currentLockRow.user_id === context.userId && currentLockRow.session_id === sessionId)
+  ) {
+    throw lockHeldElsewhere(
+      await toDraftLock({
+        supabase: context.supabase,
+        row: currentLockRow,
+        currentUserId: context.userId,
+        currentSessionId: sessionId,
+      })
+    );
+  }
+
   await cleanupExpiredLocks(context);
 
   const payload: DraftLockInsert = {
@@ -395,7 +484,7 @@ export async function acquireLock(
   const { data, error } = await context.supabase
     .from("draft_locks")
     .insert(payload)
-    .select("id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at")
+    .select(DRAFT_LOCK_COLUMNS)
     .single();
 
   if (data && !error) {
@@ -422,7 +511,6 @@ export async function acquireLock(
       return renewLockInternal(context, versionId, {
         sessionId,
         force: false,
-        requireDraftCheck: false,
       });
     }
 
@@ -457,7 +545,6 @@ export async function renewLock(
   return renewLockInternal(context, versionId, {
     sessionId,
     force: options?.force === true,
-    requireDraftCheck: true,
   });
 }
 

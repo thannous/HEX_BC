@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import { FIXTURE_KEY_CONNECTION, FIXTURE_PLAN_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -39,10 +40,15 @@ afterEach(cleanup);
 describe("a member whose profile pays with the ChatGPT plan", () => {
   it("takes the request on before the options are read, with the call made before the settings existed", async () => {
     readPayment.mockImplementation(pending);
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     renderControls("chatgpt_plan");
     expect(withPlan()).toBeEnabled();
     fireEvent.click(withPlan());
     await waitFor(() => expect(assume).toHaveBeenCalledWith(AS_ON_MAIN));
+    // The dashboard's analysis progress shows the request taken on at once.
+    await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   });
 
   it.each([

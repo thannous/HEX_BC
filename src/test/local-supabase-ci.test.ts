@@ -12,6 +12,7 @@ import {
   runLocalSupabaseCi,
   withBareLocalStack,
   SafeDiagnosticError,
+  validateDatabaseIntegrationReport,
   validatePgTapReport,
   validateRlsMatrixReport,
 } from "@/test/local-supabase-ci";
@@ -103,6 +104,7 @@ function createDependencies(options: {
         userIds: ["admin-id", "engineer-id", "viewer-id"],
       })),
       runRls: vi.fn(),
+      runDatabaseIntegration: vi.fn(),
       resolvePsql: vi.fn(() => "/native/postgres/bin/psql"),
       removeProject: vi.fn(),
       supabase,
@@ -209,6 +211,55 @@ describe("local Supabase CI", () => {
     }
     expect(() => validatePgTapReport("Files=0, Tests=1,  1 wallclock secs\nResult: PASS\n", 0)).toThrow("pgTAP");
   });
+  it("runs the database integration tests after the RLS matrix, with the database tools, in db:ci:local only", async () => {
+    const { dependencies } = createDependencies();
+    dependencies.runDatabaseIntegration.mockImplementation(async () => {
+      expect(dependencies.runRls).toHaveBeenCalledOnce();
+      expect(dependencies.removeProject).not.toHaveBeenCalled();
+    });
+    await runLocalSupabaseCi(dependencies);
+    expect(dependencies.runDatabaseIntegration).toHaveBeenCalledOnce();
+    expect(dependencies.runDatabaseIntegration).toHaveBeenCalledWith(expect.objectContaining({
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+      RLS_E2E_EPHEMERAL: "1",
+      E2E_ARMY_LOCAL_DB_URL: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+      E2E_ARMY_LOCAL_PSQL: "/native/postgres/bin/psql",
+    }));
+    expect(dependencies.log.mock.calls.flat().join("\n")).toMatch(/Database integration tests passed in \d+ s\./);
+
+    const failing = createDependencies();
+    failing.dependencies.runDatabaseIntegration.mockRejectedValue(new Error("Database integration tests failed (exit 1)"));
+    await expect(runLocalSupabaseCi(failing.dependencies)).rejects.toThrow("Phase failed: run database integration tests");
+    expect(failing.dependencies.removeProject).toHaveBeenCalledOnce();
+
+    // An application validation runs its own tests on the stack.
+    const application = createDependencies();
+    await runLocalSupabaseCi({ ...application.dependencies, runApplication: vi.fn() });
+    expect(application.dependencies.runDatabaseIntegration).not.toHaveBeenCalled();
+  });
+
+  it("accepts the database integration report only when every test of every file ran and passed", () => {
+    const files = ["src/test/a.integration.test.ts", "src/test/b.integration.test.ts"];
+    const report = (statuses: string[][], extra: Record<string, unknown> = {}) => {
+      const all = statuses.flat();
+      return JSON.stringify({
+        success: !all.includes("failed"), numTotalTests: all.length,
+        numPassedTests: all.filter((status) => status === "passed").length,
+        numFailedTests: all.filter((status) => status === "failed").length,
+        numPendingTests: all.filter((status) => status === "skipped").length, numTodoTests: 0,
+        testResults: statuses.map((file, index) => ({ name: `/work/${files[index]}`, assertionResults: file.map((status) => ({ status })) })),
+        ...extra,
+      });
+    };
+    expect(() => validateDatabaseIntegrationReport(report([["passed", "passed"], ["passed"]]), files)).not.toThrow();
+    // The gate of the files lost: vitest exits 0 with every test skipped.
+    expect(() => validateDatabaseIntegrationReport(report([["skipped", "skipped"], ["skipped"]]), files))
+      .toThrow("0 passed, 3 skipped");
+    expect(() => validateDatabaseIntegrationReport(report([["passed"], ["skipped"]]), files)).toThrow("did not all run");
+    expect(() => validateDatabaseIntegrationReport(report([["passed"]]), files)).toThrow("did not all run");
+    expect(() => validateDatabaseIntegrationReport("", files)).toThrow("no JSON report");
+  });
+
   it("runs every local phase in order and never logs captured keys", async () => {
     const { calls, dependencies } = createDependencies({
       cliVersionOutput: `${PINNED_SUPABASE_CLI_VERSION}\n\nA new version of Supabase CLI is available: v2.121.0`,

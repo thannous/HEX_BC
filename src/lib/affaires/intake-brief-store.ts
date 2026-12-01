@@ -1,5 +1,6 @@
 import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import type { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readAllRows, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
 import { IntakePayerAccessLost } from "@/lib/affaires/intake-payer-server";
 import { conflict, internalError } from "@/lib/http/api-response";
@@ -99,19 +100,22 @@ const BRIEF_SOURCE_SELECT = [
   "created_at",
 ].join(", ");
 
-function normalizeJsonTextArray(
-  value: unknown,
-  maxItems: number,
-  maxLength: number
-) {
+function readJsonTextArray(value: unknown): string[] {
   const values = Array.isArray(value)
     ? value
     : Array.isArray((value as { values?: unknown[] } | null)?.values)
       ? ((value as { values?: unknown[] }).values ?? [])
       : [];
+  return values.filter((item): item is string => typeof item === "string");
+}
 
+function normalizeJsonTextArray(
+  value: unknown,
+  maxItems: number,
+  maxLength: number
+) {
   return normalizeAffaireIntakeTextList(
-    values.map((item) => (typeof item === "string" ? item : null)),
+    readJsonTextArray(value),
     {
       maxItems,
       maxLength,
@@ -147,7 +151,8 @@ export function normalizeAffaireBriefRow(row: unknown): AffaireBriefRow | null {
     project_object: row.project_object.trim(),
     scope: normalizeJsonTextArray(row.scope, 12, 280),
     lots: normalizeJsonTextArray(row.lots, 20, 160),
-    received_pieces: normalizeJsonTextArray(row.received_pieces, 20, 255),
+    // Keep distinct documents with identical names in their original positions.
+    received_pieces: readJsonTextArray(row.received_pieces).map((text) => text.trim().slice(0, 255).trim()).filter(Boolean),
     assumptions: normalizeJsonTextArray(row.assumptions, 12, 280),
     vigilance_points: normalizeJsonTextArray(row.vigilance_points, 12, 280),
     missing_elements: normalizeJsonTextArray(row.missing_elements, 12, 280),
@@ -326,23 +331,12 @@ export async function fetchAffaireBriefForProject(input: {
   }
 
   const sourceTable = input.supabase.from("affaire_brief_source_links") as {
-    select: (columns: string) => {
-      eq: (column: string, value: string) => {
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => PromiseLike<unknown>;
-      };
+    select: (columns: string, options: { count: "exact" }) => {
+      eq: (column: string, value: string) => CompleteRowsQuery<unknown, unknown>;
     };
   };
-  const { data: sourceData, error: sourceError } = await resolveSupabaseQuery<{
-    data: unknown[];
-    error: unknown;
-  }>(
-    sourceTable
-      .select(BRIEF_SOURCE_SELECT)
-      .eq("brief_id", brief.id)
-      .order("block_key", { ascending: true })
+  const { data: sourceData, error: sourceError } = await readAllRows(() =>
+    sourceTable.select(BRIEF_SOURCE_SELECT, { count: "exact" }).eq("brief_id", brief.id)
   );
 
   if (sourceError) {

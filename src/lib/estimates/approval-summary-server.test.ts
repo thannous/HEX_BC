@@ -11,12 +11,40 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
+}));
+
+vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/estimates/gating")>()),
+  evaluateEstimateSendGating: vi.fn(),
+}));
+
+// Auth's answer at the write: the session check itself is tested in src/lib/auth/session-check.test.ts.
+vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/tenant-context")>()),
+  confirmSessionWithAuth: vi.fn(),
+}));
+
 vi.mock("@/lib/affaires/register-gate-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/affaires/register-gate-server")>()),
   fetchAffaireRegisterGateSummary: vi.fn(),
 }));
 
+import { isRedirectError } from "next/dist/client/components/redirect-error";
+
+import { confirmSessionWithAuth } from "@/lib/auth/tenant-context";
+import { unauthorized } from "@/lib/http/api-response";
+import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
+import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
+import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
+import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
+import { listEstimateItemRows } from "@/lib/estimates/version-read-server";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
+import { runInRequestScope } from "@/test/react-request-cache";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -164,14 +192,15 @@ function expectedPanel(evaluatedAt: string) {
   };
 }
 
-function setup(input: { version?: Row; serviceRole?: boolean } = {}) {
+function setup(input: { version?: Row; serviceRole?: boolean; otherVersions?: Row[] } = {}) {
+  const storedVersion = versionRow(input.version);
   const tables: Record<string, Row[]> = {
     tenant_memberships: [membership(USER_ID, "admin", true), membership(REVIEWER_ID, "director", false)],
     profiles: [
       { id: USER_ID, full_name: "Nadia Martin", work_email: "nadia@example.com" },
       { id: REVIEWER_ID, full_name: "Camille Reviewer", work_email: "reviewer@example.com" },
     ],
-    estimate_versions: [versionRow(input.version)],
+    estimate_versions: [storedVersion, ...(input.otherVersions ?? [])],
     estimate_items: [],
     estimate_rules: [RULE_ROW],
     estimate_approvals: [],
@@ -196,13 +225,20 @@ function setup(input: { version?: Row; serviceRole?: boolean } = {}) {
     api.requests
       .filter((request: InMemoryRestRequest) => request.method !== "GET" && request.method !== "HEAD")
       .map((request) => ({ to: `${request.method} ${request.table}`, body: request.body }));
-  return { writes };
+  /** The version access reads with the approval columns, per version id. */
+  const approvalVersionReads = () =>
+    api.requests
+      .filter((request) => request.table === "estimate_versions" && request.method === "GET" &&
+        (request.url.searchParams.get("select") ?? "").includes("approval_summary"))
+      .map((request) => request.url.searchParams.get("id"));
+  return { writes, approvalVersionReads, client: api.client, storedVersion };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
+  vi.mocked(confirmSessionWithAuth).mockResolvedValue({ id: USER_ID } as never);
   vi.mocked(fetchAffaireRegisterGateSummary).mockResolvedValue({
     openQuestionsCount: 1,
     criticalOpenEntries: [],
@@ -241,6 +277,7 @@ describe("getEstimateApprovalSummary", () => {
 
     expect(summary).toEqual(expectedPanel(STORED_EVALUATED_AT));
     expect(harness.writes()).toEqual([]);
+    expect(confirmSessionWithAuth).not.toHaveBeenCalled();
   });
 
   it("re-evaluates a stored summary that was never timed, and projects it", async () => {
@@ -285,11 +322,33 @@ describe("getEstimateApprovalSummary", () => {
     expect(harness.writes()).toEqual([]);
   });
 
-  it("projects a changed summary of a draft, then answers it", async () => {
+  it("writes nothing and answers 401 when Auth refuses the session at the projection", async () => {
+    const harness = setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+    expect(harness.writes()).toEqual([]);
+  });
+
+  it("sends a page whose session Auth refuses at the projection to the login page", async () => {
+    setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    const refused = await readApprovalSummaryForPage(VERSION_ID).catch((error: unknown) => error);
+    expect(isRedirectError(refused) && refused.digest.split(";")[2]).toBe("/login");
+
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(new Error("Auth unreachable"));
+    vi.mocked(createOptionalServiceRoleClient).mockReturnValue(null);
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(readApprovalSummaryForPage(VERSION_ID)).resolves.toBeNull();
+  });
+
+  it("projects a changed summary of a draft once Auth confirms the session, then answers it", async () => {
     const harness = setup();
 
     const summary = await getEstimateApprovalSummary(VERSION_ID);
 
+    expect(confirmSessionWithAuth).toHaveBeenCalledTimes(1);
     expect(summary).toEqual(expectedPanel(NOW));
     expect(harness.writes()).toEqual([
       {
@@ -327,5 +386,86 @@ describe("getEstimateApprovalSummary", () => {
         },
       },
     ]);
+  });
+});
+
+describe("the approval reads in one server request", () => {
+  const OTHER_VERSION_ID = "35353535-3535-4353-8353-353535353535";
+
+  it("reads the version once for the summary and its decision journal, and projects the summary once", async () => {
+    const harness = setup();
+
+    const [summary, journal, again] = await runInRequestScope(() => Promise.all([
+      getEstimateApprovalSummary(VERSION_ID),
+      listEstimateApprovalDecisionJournal({ versionId: VERSION_ID }),
+      getEstimateApprovalSummary(VERSION_ID),
+    ]));
+
+    expect(summary).toEqual(expectedPanel(NOW));
+    expect(again).toEqual(summary);
+    expect(journal.events).toEqual([]);
+    expect(harness.approvalVersionReads()).toEqual([`eq.${VERSION_ID}`]);
+    // The row read before the projection is never projected from again after it.
+    expect(harness.writes().map((write) => write.to)).toEqual([
+      "PATCH estimate_versions",
+      "POST rpc/log_estimate_version_event",
+      "POST rpc/log_estimate_version_event",
+    ]);
+  });
+
+  it("refuses every reader of a request whose session Auth refuses at the projection, and records no write", async () => {
+    const harness = setup();
+    vi.mocked(confirmSessionWithAuth).mockRejectedValue(unauthorized());
+
+    await runInRequestScope(async () => {
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+      await expect(getEstimateApprovalSummary(VERSION_ID)).rejects.toMatchObject({ status: 401 });
+    });
+    expect(harness.writes()).toEqual([]);
+    // Nothing was written: the version read before the refusal still serves the request.
+    expect(harness.approvalVersionReads()).toEqual([`eq.${VERSION_ID}`]);
+  });
+
+  it("shares no approval read between versions or with a background client", async () => {
+    const harness = setup({ otherVersions: [versionRow({ id: OTHER_VERSION_ID })] });
+
+    await runInRequestScope(() => Promise.all([
+      getEstimateApprovalSummary(VERSION_ID),
+      listEstimateApprovalDecisionJournal({ versionId: OTHER_VERSION_ID }),
+    ]));
+    expect(harness.approvalVersionReads().sort()).toEqual([`eq.${VERSION_ID}`, `eq.${OTHER_VERSION_ID}`].sort());
+
+    const before = harness.approvalVersionReads().length;
+    await runInRequestScope(() => withSupabaseReadClient(harness.client as never, async () => {
+      await getEstimateApprovalSummary(VERSION_ID);
+      await getEstimateApprovalSummary(VERSION_ID);
+    }));
+    expect(harness.approvalVersionReads().length - before).toBe(2);
+  });
+});
+
+describe("the finish line after the approval projection, in one server request", () => {
+  const PROJECTED_AT = "2026-03-07T08:00:01.000Z";
+
+  it("serves every version read after the projection write the row that write left, whatever the call order", async () => {
+    const harness = setup();
+    vi.mocked(evaluateEstimateSendGating).mockResolvedValue({ blockingFlags: [], warningFlags: [] } as never);
+
+    const [orderItems, approvalAccess] = await runInRequestScope(async () => {
+      // A page that starts the send gating before the approval step reads the version first.
+      await getEstimateSendGating(VERSION_ID);
+      await getEstimateApprovalSummary(VERSION_ID);
+      // The projection's update fires set_estimate_versions_updated_at.
+      harness.storedVersion.updated_at = PROJECTED_AT;
+      await getEstimateSendGating(VERSION_ID);
+      return Promise.all([listEstimateItemRows(VERSION_ID), readApprovalVersionAccess(VERSION_ID)]);
+    });
+
+    expect(harness.writes()[0]?.to).toBe("PATCH estimate_versions");
+    // No VERSION_CONFLICT: the order readiness compares the stored row with one read after the write.
+    expect(orderItems).toEqual({ items: [] });
+    expect(vi.mocked(evaluateEstimateSendGating).mock.calls.map(([input]) => input.version.updated_at))
+      .toEqual(["2026-03-01T09:00:00.000Z", PROJECTED_AT]);
+    expect(approvalAccess.version.updated_at).toBe(PROJECTED_AT);
   });
 });

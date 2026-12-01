@@ -1,5 +1,6 @@
 import "server-only";
 
+import { startLocalHostPulse } from "@/lib/workflows/local-host-pulse";
 import { startRecoveryPoll } from "@/lib/workflows/recovery-poll";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { readIntakeAiBatch } from "@/lib/affaires/intake-ai-server";
@@ -64,8 +65,11 @@ export async function recoverIntakeAnalysisLaunch() {
 
 export function startLocalIntakeRecovery() {
   if (!isLocalChatGptEnabled() || process.env.E2E_ARMY_BLOCK_WORKERS === "1") return;
+  const client = createOptionalServiceRoleClient();
   startRecoveryPoll({
     intervalMs: 60_000,
+    // The paid lane sleeps while the Mac's pulse sees no paid launch due (local-host-pulse.ts).
+    gate: client ? startLocalHostPulse(client).gate("intake") : undefined,
     run: async () => { await recoverDueLaunch(true); },
     onError: () => console.error("intake.local_recovery.deferred"),
   });

@@ -14,6 +14,14 @@ import { apiRequest, armyTest, recordEvidence } from "./fixtures";
 const HELD_COLUMNS = "processing_lease_token, processing_lease_expires_at";
 const HELD = "gen_random_uuid(), now() + interval '1 day'";
 
+/** The tab regains focus: the indicator reads the progress at once instead of at its next idle read. */
+async function regainFocus(browser: Parameters<typeof apiRequest>[0]) {
+  await browser.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    return null;
+  });
+}
+
 /** None of these tenants' deposits is due for recovery, now or once this campaign has run for an hour. */
 async function expectNoAbandonedDeposit(...tenants: string[]) {
   const due = await querySql(`SELECT count(*) FROM public.list_due_affaire_intake_workflows(now() + interval '1 hour', 100) due
@@ -78,6 +86,8 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     UPDATE public.estimate_projects SET is_archived = true WHERE id = '${archived}';
     COMMIT;`);
 
+  // Another member's change shows at the next idle read, within two minutes, and at once when the tab regains focus.
+  await regainFocus(browser);
   await expect(button).toBeVisible({ timeout: 40_000 });
   const engineer = await apiRequest<{ data: { affaires: { id: string }[] } }>(browser, "GET", path);
   expect(engineer.status).toBe(200);
@@ -221,6 +231,14 @@ armyTest("Analysis progress round 2 bounds the poll on a large tenant and offers
   // The first pair exercises the attribution with two identical concurrent polls.
   const samples = await Promise.all([measure(), measure()]);
   while (samples.length < 7) samples.push(await measure());
+  // The browser sends back the entity tag of the page it holds: an unchanged page costs the marker read alone.
+  const conditionalPolls = [randomUUID(), randomUUID()] as const;
+  const conditional = await browser.evaluate(async ({ path, polls }) => {
+    const first = await fetch(path, { headers: { "x-army-analysis-progress-poll": polls[0] } });
+    const etag = first.headers.get("etag");
+    const second = await fetch(path, { headers: { "x-army-analysis-progress-poll": polls[1], ...etag ? { "if-none-match": etag } : {} } });
+    return { first: first.status, etag, second: second.status, cacheControl: second.headers.get("cache-control"), body: await second.text() };
+  }, { path, polls: conditionalPolls });
   const reads = (await readFile(networkLog, "utf8")).trim().split("\n")
     .map((line) => JSON.parse(line) as { kind: string; poll?: string; pathname: string; allowed: boolean })
     .filter(({ kind, poll, allowed }) => kind === "fetch" && poll && allowed);
@@ -240,11 +258,21 @@ armyTest("Analysis progress round 2 bounds the poll on a large tenant and offers
   expect(statementCounts[0]).toBeGreaterThan(0);
   expect(medianStatements).toBeLessThanOrEqual(12);
   expect(statementCounts.at(-1)).toBeLessThanOrEqual(12);
-  // The five standalone job lanes are one request on the member's tenant row.
+  // The marker and the five standalone job lanes are each one request on the member's tenant row.
   for (const { statements } of measured) {
-    expect(statements.filter((path) => path === "/rest/v1/tenants")).toHaveLength(1);
+    expect(statements.filter((path) => path === "/rest/v1/tenants")).toHaveLength(2);
     expect(statements.filter((path) => path === "/rest/v1/takeoff_jobs")).toHaveLength(0);
   }
+  expect(conditional.first).toBe(200);
+  expect(conditional.etag).toMatch(/^"ap1\./);
+  expect(conditional.second).toBe(304);
+  expect(conditional.cacheControl).toBe("private, no-store");
+  expect(conditional.body).toBe("");
+  // Besides the member's authentication, the unchanged poll reads only the marker.
+  const unchanged = reads.filter((read) => read.poll === conditionalPolls[1]).map(({ pathname }) => pathname)
+    .filter((pathname) => pathname !== "/rest/v1/tenant_memberships");
+  await recordEvidence(army, "analysis-progress-unchanged-poll", { statements: unchanged });
+  expect(unchanged).toEqual(["/rest/v1/tenants"]);
   expect(firstLines.some(({ state }) => state === "reading")).toBe(true);
   expect(typeof first.body.data.nextCursor).toBe("string");
   const next = await apiRequest<Page>(browser, "GET", `${path}?cursor=${encodeURIComponent(first.body.data.nextCursor!)}`);
@@ -367,7 +395,7 @@ armyTest("Analysis progress discovers new work while an older result is unread",
     SELECT id, created_by, 'nouvelle-pièce-fictive.txt', 14, project_id || '/nouvelle-pièce.txt', 'uploaded', 'processing'
     FROM public.affaire_intake_uploads WHERE project_id = '${active}';`);
 
-  const next = await browser.waitForResponse(new RegExp(path), { timeout: 40_000 });
+  const [next] = await Promise.all([browser.waitForResponse(new RegExp(path), { timeout: 40_000 }), regainFocus(browser)]);
   const { data: discovered } = await next.json<{ data: AnalysisProgress }>();
   expect(discovered.affaires.find(({ id }) => id === active)?.lines.map(({ state }) => state)).toEqual(["reading"]);
   await expect(panel).toBeHidden();

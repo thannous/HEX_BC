@@ -109,7 +109,6 @@ export default function SitesPage() {
     isValidating,
     mutate,
   } = useSWR<DeliverySite[]>(tenantId ? (["delivery-sites", tenantId] as const) : null, fetchSites, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });

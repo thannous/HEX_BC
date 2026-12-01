@@ -8,6 +8,7 @@ import useSWR from "swr";
 
 import { duplicateEstimateVersion } from "@/lib/estimates/version-variant-client";
 import { fetchEstimateList, type EstimateListItem } from "@/lib/estimates/version-list-client";
+import { estimateListRefreshInterval } from "@/lib/estimates/list-refresh";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import {
   formatCurrency,
@@ -202,7 +203,7 @@ export default function EstimatesPage() {
     isValidating,
     mutate,
   } = useSWR<EstimateListItem[]>("estimate-list", fetchEstimates, {
-    refreshInterval: 30000,
+    refreshInterval: estimateListRefreshInterval,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });

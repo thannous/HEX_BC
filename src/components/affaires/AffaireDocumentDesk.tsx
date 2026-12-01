@@ -1,5 +1,6 @@
 "use client";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
 import { useEffect, useRef, useState } from "react";
@@ -323,6 +324,7 @@ export function AffaireDocumentDesk({
       setFailures(result.failures);
       setMessage(result.message);
       setPendingRetryId(result.batchId ?? null);
+      wakeAnalysisProgress();
     } catch {
       setMessage("Analyse interrompue. Actualisez le dossier et relancez les pièces à analyser.");
     } finally {

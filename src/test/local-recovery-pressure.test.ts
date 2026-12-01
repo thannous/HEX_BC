@@ -32,6 +32,8 @@ it("reduces worker requests during a ten-minute gateway outage and resumes polli
       requests.push(path);
       if (unavailable) return Response.json({ message: "Gateway Timeout" }, { status: 504 });
       if (path === "takeoff_local_retry_floor") return Response.json(null);
+      // Work waits for this Mac once the gateway is back: every loop keeps its cadence.
+      if (path === "local_takeoff_host_pulse") return Response.json([{ takeoff_due: true, launch_due: true, intake_due: true }]);
       return Response.json([]);
     } },
   });
@@ -48,7 +50,9 @@ it("reduces worker requests during a ten-minute gateway outage and resumes polli
   expect(outage.recover_takeoff_payment_jobs).toBe(7);
   expect(outage.claim_takeoff_launch_evaluations).toBe(5);
   expect(outage.affaire_intake_uploads).toBe(5);
-  expect(requests.length).toBeLessThanOrEqual(49);
+  // The pulse backs off too (30 s doubled up to 2 minutes); while it fails, the activity keeps its own minute.
+  expect(outage.local_takeoff_host_pulse).toBe(6);
+  expect(requests.length).toBeLessThanOrEqual(55);
   expect(outage.record_local_takeoff_host_activity).toBe(11);
   unavailable = false;
   requests.length = 0;

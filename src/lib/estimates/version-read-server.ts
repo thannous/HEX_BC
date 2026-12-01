@@ -34,6 +34,7 @@ import {
   getVersionAccessOrThrow,
 } from "./server-context";
 import type { EmbeddedProjectAccess } from "./server-context";
+import { readEditorVersionAccess } from "./request-version-access";
 import {
   type EstimateCategoryRow,
   type SupplyTypeRow,
@@ -556,7 +557,8 @@ export async function getEstimateVersionDetails(
 export async function listEstimateItemRows(versionId: string) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
-  const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
+  // Shared with the send gating of the same request: both read after the approval projection.
+  const { version } = await readEditorVersionAccess(versionId);
   const items = await readAllEstimateItems({ supabase, tenantId, versionId });
 
   await assertEstimateVersionUnchanged({

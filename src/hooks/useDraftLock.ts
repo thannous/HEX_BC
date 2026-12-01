@@ -14,18 +14,41 @@ import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { releaseOrphanedTabDraftLock } from "@/lib/estimates/release-orphaned-draft-lock";
 
 /**
- * Battement de coeur du verrou de brouillon. Il sert aussi de detection de
- * perte : c'est au renouvellement qu'une page apprend qu'un admin a force le
- * deverrouillage, donc l'intervalle borne la duree pendant laquelle la page
- * evincee croit encore pouvoir editer.
+ * Battement de coeur du verrou de brouillon : trois renouvellements par bail de
+ * 120 s (locks.ts). Il sert aussi de detection de perte : c'est au
+ * renouvellement, ou au retour sur la page, qu'une page apprend qu'un admin a
+ * force le deverrouillage, donc l'intervalle borne la duree pendant laquelle la
+ * page evincee croit encore pouvoir editer.
+ *
+ * Apres un echec, la premiere relance part tout de suite, sans minuterie (une
+ * page cachee dont les minuteries ne battent qu'une fois par minute la relance
+ * donc aussi) ; les suivantes partent RETRY apres le debut de la tentative
+ * precedente, ou tout de suite si ce delai est passe. Un renouvellement sans
+ * reponse est abandonne apres STALL. Departs au pire apres le dernier succes,
+ * bail perdu a +120 s :
+ * - chaque requete reste sans reponse : +40, +60, +80, +100 s (quatre) ;
+ * - chaque requete echoue en 8 s : +40, +48, +58, +68 ... +118 s (neuf) ;
+ * - chaque requete echoue aussitot : +40, +40, +50 ... +110 s (neuf).
+ * Jamais deux renouvellements en vol : la requete abandonnee est annulee.
  */
-export const DRAFT_LOCK_HEARTBEAT_INTERVAL_MS = 15 * 1000;
-export const DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS = 5 * 1000;
+export const DRAFT_LOCK_HEARTBEAT_INTERVAL_MS = 40 * 1000;
+/** Ecart minimal entre les debuts de deux relances apres un echec. */
+export const DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS = 10 * 1000;
+/** Un renouvellement sans reponse apres ce delai est annule et compte comme un echec. */
+export const DRAFT_LOCK_HEARTBEAT_STALL_MS = 20 * 1000;
+/** Page visible qui attend le verrou d'un autre : borne le delai de reprise apres sa liberation. */
+export const DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS = 15 * 1000;
 
 const HEARTBEAT_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_INTERVAL_MS;
+const HEARTBEAT_RETRY_INTERVAL_MS = DRAFT_LOCK_HEARTBEAT_RETRY_INTERVAL_MS;
+const HEARTBEAT_STALL_MS = DRAFT_LOCK_HEARTBEAT_STALL_MS;
 const ACQUIRE_RETRY_INTERVAL_MS = DRAFT_LOCK_ACQUIRE_RETRY_INTERVAL_MS;
 const DRAFT_LOCK_LOST_MESSAGE =
   "Votre verrou d'édition a été libere. Cette page est repassee en lecture seule le temps de le reprendre.";
+
+function isDocumentHidden() {
+  return document.visibilityState === "hidden";
+}
 
 type UseDraftLockOptions = {
   versionId: string;
@@ -328,13 +351,13 @@ export function useDraftLock({
     return acquireForTarget(target);
   }, [acquireForTarget, enabled, versionId]);
 
-  const renewForTarget = useCallback(async (target: DraftLockTarget) => {
+  const renewForTarget = useCallback(async (target: DraftLockTarget, signal?: AbortSignal) => {
     if (!isCurrentTarget(target) || !isOwnedByCurrentUserRef.current) {
       return false;
     }
 
     try {
-      const result = await renewEstimateDraftLock(target.versionId);
+      const result = await renewEstimateDraftLock(target.versionId, { signal });
       const ownership = resolveLockOwnership(result.lock, currentUserIdRef.current);
       const lockedByOther = !result.renewed || ownership === false;
       const ownsLock = result.renewed && !lockedByOther;
@@ -374,10 +397,12 @@ export function useDraftLock({
       }
 
       setError(
-        resolveDraftLockErrorMessage(
-          renewError,
-          "Impossible de renouveler le verrou de brouillon."
-        )
+        signal?.aborted
+          ? "Impossible de renouveler le verrou de brouillon."
+          : resolveDraftLockErrorMessage(
+              renewError,
+              "Impossible de renouveler le verrou de brouillon."
+            )
       );
       return false;
     }
@@ -486,6 +511,8 @@ export function useDraftLock({
     };
   }, [acquireForTarget, enabled, releaseForVersion, updateOwnershipState, versionId]);
 
+  // The owner's heartbeat, visible or hidden: a hidden page keeps its lock. One renewal at a
+  // time, the next one scheduled from its answer; the retry arithmetic is next to the constants.
   useEffect(() => {
     if (!enabled || !versionId || !isOwnedByCurrentUser) {
       return;
@@ -493,15 +520,66 @@ export function useDraftLock({
     const target = activeTargetRef.current;
     if (!target || target.versionId !== versionId) return;
 
-    const intervalId = window.setInterval(() => {
-      void renewForTarget(target);
-    }, HEARTBEAT_INTERVAL_MS);
+    let stopped = false;
+    let nextBeatId: number | undefined;
+    let stallId: number | undefined;
+    let inFlight: AbortController | null = null;
+    let failuresInARow = 0;
+
+    const schedule = (delayMs: number) => {
+      window.clearTimeout(nextBeatId);
+      if (stopped) return;
+      // A timer would be throttled in a hidden page: a retry that is already due runs now.
+      if (delayMs <= 0) beat();
+      else nextBeatId = window.setTimeout(beat, delayMs);
+    };
+    const beat = () => {
+      if (stopped || inFlight) return;
+      const controller = new AbortController();
+      const startedAt = Date.now();
+      inFlight = controller;
+      const onAnswer = (renewed: boolean) => {
+        if (inFlight !== controller) return;
+        inFlight = null;
+        window.clearTimeout(stallId);
+        if (renewed) {
+          failuresInARow = 0;
+          schedule(HEARTBEAT_INTERVAL_MS);
+          return;
+        }
+        failuresInARow += 1;
+        schedule(
+          failuresInARow === 1
+            ? 0
+            : startedAt + HEARTBEAT_RETRY_INTERVAL_MS - Date.now()
+        );
+      };
+      stallId = window.setTimeout(() => {
+        controller.abort();
+        onAnswer(false);
+      }, HEARTBEAT_STALL_MS);
+      void renewForTarget(target, controller.signal).then(onAnswer);
+    };
+    const renewWhenVisible = () => {
+      if (!isDocumentHidden()) beat();
+    };
+
+    schedule(HEARTBEAT_INTERVAL_MS);
+    window.addEventListener("focus", renewWhenVisible);
+    document.addEventListener("visibilitychange", renewWhenVisible);
 
     return () => {
-      window.clearInterval(intervalId);
+      stopped = true;
+      window.clearTimeout(nextBeatId);
+      window.clearTimeout(stallId);
+      window.removeEventListener("focus", renewWhenVisible);
+      document.removeEventListener("visibilitychange", renewWhenVisible);
     };
   }, [enabled, isOwnedByCurrentUser, renewForTarget, versionId]);
 
+  // A page waiting for another holder's lock tries again while it is visible, the next attempt
+  // scheduled from the answer of the previous one. A hidden page sends nothing and tries once as
+  // soon as it is visible again.
   useEffect(() => {
     if (
       !enabled ||
@@ -514,50 +592,47 @@ export function useDraftLock({
     const target = activeTargetRef.current;
     if (!target || target.versionId !== versionId) return;
 
-    const intervalId = window.setInterval(() => {
-      void acquireForTarget(target);
-    }, ACQUIRE_RETRY_INTERVAL_MS);
+    let stopped = false;
+    let nextAttemptId: number | undefined;
+    let attemptInFlight = false;
+
+    const schedule = () => {
+      window.clearTimeout(nextAttemptId);
+      if (!stopped && !isDocumentHidden()) {
+        nextAttemptId = window.setTimeout(attempt, ACQUIRE_RETRY_INTERVAL_MS);
+      }
+    };
+    const attempt = () => {
+      if (stopped || attemptInFlight) return;
+      attemptInFlight = true;
+      void acquireForTarget(target).finally(() => {
+        attemptInFlight = false;
+        schedule();
+      });
+    };
+    const attemptWhenVisible = () => {
+      if (isDocumentHidden()) {
+        window.clearTimeout(nextAttemptId);
+        return;
+      }
+      attempt();
+    };
+
+    schedule();
+    window.addEventListener("focus", attemptWhenVisible);
+    document.addEventListener("visibilitychange", attemptWhenVisible);
 
     return () => {
-      window.clearInterval(intervalId);
+      stopped = true;
+      window.clearTimeout(nextAttemptId);
+      window.removeEventListener("focus", attemptWhenVisible);
+      document.removeEventListener("visibilitychange", attemptWhenVisible);
     };
   }, [
     acquireForTarget,
     enabled,
     isAutomaticAcquireSuppressed,
     isOwnedByCurrentUser,
-    versionId,
-  ]);
-
-  useEffect(() => {
-    if (!enabled || !versionId) return;
-    const target = activeTargetRef.current;
-    if (!target || target.versionId !== versionId) return;
-
-    const refreshLease = () => {
-      if (document.visibilityState === "hidden") return;
-
-      if (isOwnedByCurrentUserRef.current) {
-        void renewForTarget(target);
-        return;
-      }
-
-      if (isAutomaticAcquireSuppressed) return;
-      void acquireForTarget(target);
-    };
-
-    window.addEventListener("focus", refreshLease);
-    document.addEventListener("visibilitychange", refreshLease);
-
-    return () => {
-      window.removeEventListener("focus", refreshLease);
-      document.removeEventListener("visibilitychange", refreshLease);
-    };
-  }, [
-    acquireForTarget,
-    enabled,
-    isAutomaticAcquireSuppressed,
-    renewForTarget,
     versionId,
   ]);
 

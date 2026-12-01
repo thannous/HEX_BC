@@ -90,7 +90,6 @@ export default function NewOrderPage() {
     isLoading: isSuppliersLoading,
     mutate: mutateSuppliers,
   } = useSWR<SupplierOption[]>(orderSuppliersKey(tenantId), fetchSuppliers, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });
@@ -101,7 +100,6 @@ export default function NewOrderPage() {
     isLoading: isSitesLoading,
     mutate: mutateSites,
   } = useSWR<SiteOption[]>(orderSitesKey(tenantId), fetchSites, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });

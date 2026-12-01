@@ -1,5 +1,6 @@
 "use client";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -198,6 +199,7 @@ export function IntakeDropzone({
           results.push(...data.files);
           onUploadEvent?.({ type: "completed", batchId, files: data.files });
           onUploadComplete(data.uploadId);
+          wakeAnalysisProgress();
         } catch (error) {
           const message = error instanceof Error && error.name !== "TypeError"
             ? error.message : "Erreur réseau. Vérifiez votre connexion.";

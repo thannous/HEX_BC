@@ -14,7 +14,7 @@ Une affaire peut mémoriser son dossier Drive : le panneau s’ouvre directement
 Une pièce choisie dans Drive n’est plus copiée dans `affaire-intake`. MergeOne
 enregistre un lien : identifiant du fichier, dossier d’origine, révision lue, compte
 qui l’a lié. Le classement lit le fichier dans Drive avec le compte de ce membre,
-dans les mêmes limites qu’avant (50 Mo par fichier, 20 fichiers par lien, formats
+dans les limites suivantes (50 Mo par fichier, 64 fichiers par lien, formats
 du dépôt local), et vérifie que la révision n’a pas changé pendant la lecture.
 À l’ouverture de l’aperçu d’une pièce liée, le propriétaire de l’affaire ou un
 administrateur voit si le numéro de version Drive a augmenté depuis la révision

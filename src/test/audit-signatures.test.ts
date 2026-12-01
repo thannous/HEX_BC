@@ -5,56 +5,111 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const malformedAttestation =
+import { runSignatureAudit } from "../../scripts/audit-signatures.mjs";
+
+const unreadableAttestation = (pkg: string) =>
   "npm error code FETCH_ERROR\n" +
-  "npm error invalid json response body at https://registry.npmjs.org/-/npm/v1/attestations/@example%2ffixture@1.0.0 reason: Unexpected token 'O'\n";
+  `npm error invalid json response body at https://registry.npmjs.org/-/npm/v1/attestations/${pkg} reason: Unexpected token 'O'\n`;
+const malformedAttestation = unreadableAttestation("@example%2ffixture@1.0.0");
 const invalidSignature = "1 package has an invalid registry signature\n";
 const otherFetchError =
   "npm error code FETCH_ERROR\n" +
   "npm error invalid json response body at https://registry.npmjs.org/@example%2ffixture reason: Unexpected token 'O'\n";
+const npmError = (code: string) => `npm error code ${code}\nnpm error request to https://registry.npmjs.org failed\n`;
+
+type Run = { status: number; stderr: string };
+const ok: Run = { status: 0, stderr: "" };
+const fail = (stderr: string): Run => ({ status: 1, stderr });
+
+async function audit(runs: Run[]) {
+  const calls: string[][] = [];
+  const waits: number[] = [];
+  let stderr = "";
+  const exit = await runSignatureAudit({
+    audit: (extraArgs: string[]) => {
+      calls.push(extraArgs);
+      const run = runs[calls.length - 1];
+      if (!run) throw new Error(`unexpected npm run ${calls.length}`);
+      return run;
+    },
+    sleep: async (ms: number) => {
+      waits.push(ms);
+    },
+    writeError: (text: string) => {
+      stderr += text;
+    },
+  });
+  return { calls, waits, stderr, exit };
+}
+
+const retry = ["--prefer-online"];
 
 describe("npm signature audit", () => {
+  it("passes on a readable first answer without waiting", async () => {
+    const result = await audit([ok]);
+    expect(result).toEqual({ calls: [[]], waits: [], stderr: "", exit: 0 });
+  });
+
+  it("waits longer before each new attempt after unreadable attestations", async () => {
+    const result = await audit([fail(malformedAttestation), fail(malformedAttestation), ok]);
+    expect(result.calls).toEqual([[], retry, retry]);
+    expect(result.waits).toEqual([15_000, 30_000]);
+    expect(result.exit).toBe(0);
+    expect(result.stderr).toContain(
+      "Signature audit attempt 1 of 4 got no readable registry answer (FETCH_ERROR); waiting 15 s before attempt 2 of 4.",
+    );
+    expect(result.stderr).toContain("attempt 2 of 4 got no readable registry answer (FETCH_ERROR); waiting 30 s");
+  });
+
+  it("fails after four unreadable answers and shows the last one", async () => {
+    const last = unreadableAttestation("@example%2flast@2.0.0");
+    const result = await audit([
+      fail(malformedAttestation),
+      fail(malformedAttestation),
+      fail(malformedAttestation),
+      fail(last),
+    ]);
+    expect(result.calls).toEqual([[], retry, retry, retry]);
+    expect(result.waits).toEqual([15_000, 30_000, 60_000]);
+    expect(result.exit).toBe(1);
+    expect(result.stderr.endsWith(last)).toBe(true);
+  });
+
+  it("fails at once on an invalid signature", async () => {
+    const result = await audit([fail(invalidSignature)]);
+    expect(result).toEqual({ calls: [[]], waits: [], stderr: invalidSignature, exit: 1 });
+  });
+
+  it("stops on an invalid signature found after an unreadable attestation", async () => {
+    const result = await audit([fail(malformedAttestation), fail(invalidSignature), ok]);
+    expect(result.calls).toEqual([[], retry]);
+    expect(result.waits).toEqual([15_000]);
+    expect(result.exit).toBe(1);
+    expect(result.stderr.endsWith(invalidSignature)).toBe(true);
+  });
+
   it.each([
-    {
-      name: "runs the full audit again after an unreadable attestation",
-      errors: [malformedAttestation],
-      exit: 0,
-      attempts: 2,
-    },
-    {
-      name: "fails after one retry when the attestation is still unreadable",
-      errors: [malformedAttestation, malformedAttestation],
-      exit: 1,
-      attempts: 2,
-    },
-    {
-      name: "fails immediately on an invalid signature",
-      errors: [invalidSignature],
-      exit: 1,
-      attempts: 1,
-    },
-    {
-      name: "fails immediately on a different fetch error",
-      errors: [otherFetchError],
-      exit: 1,
-      attempts: 1,
-    },
-  ])("$name", ({ errors, exit, attempts }) => {
+    { code: "E503", attempts: 2 },
+    { code: "ECONNRESET", attempts: 2 },
+    { code: "ETIMEDOUT", attempts: 2 },
+    { code: "E404", attempts: 1 },
+  ])("retries npm error $code only when it is a transport failure", async ({ code, attempts }) => {
+    const result = await audit([fail(npmError(code)), ok]);
+    expect(result.calls).toHaveLength(attempts);
+    expect(result.exit).toBe(attempts === 2 ? 0 : 1);
+  });
+
+  it("runs npm once and fails on a fetch error outside attestations", () => {
     const folder = mkdtempSync(join(tmpdir(), "mergeone-signature-audit-"));
     try {
       const callsFile = join(folder, "calls.jsonl");
       const fakeNpm = join(folder, "npm-cli.cjs");
       writeFileSync(callsFile, "");
       writeFileSync(fakeNpm, String.raw`
-        const { appendFileSync, readFileSync } = require("node:fs");
-        const file = process.env.MERGEONE_SIGNATURE_AUDIT_CALLS;
-        const calls = readFileSync(file, "utf8").trim().split("\n").filter(Boolean);
-        appendFileSync(file, JSON.stringify(process.argv.slice(2)) + "\n");
-        const failure = JSON.parse(process.env.MERGEONE_SIGNATURE_AUDIT_ERRORS)[calls.length];
-        if (failure) {
-          process.stderr.write(failure);
-          process.exitCode = 1;
-        }
+        const { appendFileSync } = require("node:fs");
+        appendFileSync(process.env.MERGEONE_SIGNATURE_AUDIT_CALLS, JSON.stringify(process.argv.slice(2)) + "\n");
+        process.stderr.write(process.env.MERGEONE_SIGNATURE_AUDIT_ERROR);
+        process.exitCode = 1;
       `);
 
       const result = spawnSync(process.execPath, ["scripts/audit-signatures.mjs"], {
@@ -63,16 +118,14 @@ describe("npm signature audit", () => {
           ...process.env,
           npm_execpath: fakeNpm,
           MERGEONE_SIGNATURE_AUDIT_CALLS: callsFile,
-          MERGEONE_SIGNATURE_AUDIT_ERRORS: JSON.stringify(errors),
+          MERGEONE_SIGNATURE_AUDIT_ERROR: otherFetchError,
         },
       });
 
       const calls = readFileSync(callsFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
-      const expectedCalls = [["audit", "signatures", "--color=false"]];
-      if (attempts === 2) expectedCalls.push(["audit", "signatures", "--prefer-online", "--color=false"]);
-      expect(calls, result.stderr).toEqual(expectedCalls);
-      expect(result.status, result.stderr).toBe(exit);
-      expect(result.stderr).toContain(errors[0]);
+      expect(calls, result.stderr).toEqual([["audit", "signatures", "--color=false"]]);
+      expect(result.status, result.stderr).toBe(1);
+      expect(result.stderr).toBe(otherFetchError);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
