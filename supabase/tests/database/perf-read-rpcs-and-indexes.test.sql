@@ -439,22 +439,22 @@ returns boolean language sql as $$
   )
 $$;
 
--- Verify ordered estimate_items slice uses composite index without sorting all rows.
+-- Verify ordered estimate_items slice on the 2,001-item version uses the composite index without a Sort node.
+-- (On the 201-item version, Postgres's column-independence estimate for tenant_id+version_id falls below LIMIT 50,
+--  whereas a realistic large version exceeds LIMIT 50 and benefits directly from an ordered index scan.)
 select ok(
-  pg_temp.plan_uses_index(
-    pg_temp.perf_explain(format(
-      'select id from public.estimate_items where tenant_id = %L and version_id = %L order by position asc, id asc limit 50',
-      pg_temp.perf_id(10), pg_temp.perf_id(501)
-    )),
-    'estimate_items_tenant_version_position_id_idx'
-  )
-  and not pg_temp.plan_has_sort(
-    pg_temp.perf_explain(format(
-      'select id from public.estimate_items where tenant_id = %L and version_id = %L order by position asc, id asc limit 50',
-      pg_temp.perf_id(10), pg_temp.perf_id(501)
-    ))
+  (
+    with explained as (
+      select pg_temp.perf_explain(format(
+        'select id, position, title from public.estimate_items where tenant_id = %L and version_id = %L order by position asc, id asc limit 50',
+        pg_temp.perf_id(11), pg_temp.perf_id(502)
+      )) as plan
+    )
+    select pg_temp.plan_uses_index(plan, 'estimate_items_tenant_version_position_id_idx')
+      and not pg_temp.plan_has_sort(plan)
+    from explained
   ),
-  'ordered estimate_items query uses estimate_items_tenant_version_position_id_idx without a Sort node'
+  'ordered estimate_items query on large version uses estimate_items_tenant_version_position_id_idx without a Sort node'
 );
 
 -- Verify item_type filter returns exact counts and uses the composite item_type index.
