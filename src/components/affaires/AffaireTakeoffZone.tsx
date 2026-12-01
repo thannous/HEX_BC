@@ -99,8 +99,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, canOperate,
   }), [canOperate, projectId, props.dossier, props.planFileCount]);
   // A request or an analysis in flight changes without a gesture of this member: the zone is read again when the
-  // affaire's takeoff marker moved (checked every 8 s while a plan is read, every 30 s while something is awaited, never
-  // when nothing runs), not on a timer of its own.
+  // affaire's takeoff marker moved (checked at the pace the server answers: 8, 15 or 30 s, never when nothing runs), not
+  // on a timer of its own.
   const { data, error, mutate, isValidating } = useSWR(["affaire-takeoff-zone", viewerTenantId, viewerUserId, projectId], () => readZone(projectId), {
     fallbackData: initialData ?? undefined,
     // The server read failed: try again once the zone is shown.

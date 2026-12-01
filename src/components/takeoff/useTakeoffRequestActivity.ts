@@ -36,12 +36,12 @@ type Memo = {
 };
 
 /**
- * The affaire's request activity, read once and, when `poll`, read again only when the affaire's takeoff marker moved
- * (useTakeoffActivityFeed: one check per browser, every 8 s while a plan is read, every 30 s while the Mac, a retry, a
- * closure or an admission is awaited, never once all is final nor in a hidden tab). A read that failed (the network, the
- * server, a timeout) is tried again 30 s later, the page showing the last known state meanwhile; a refusal withdraws what
- * was shown and stops. A return to the tab after 5 minutes and the reconnection read it at once. The other views of the
- * page are read again when this one's signature moves. The dossier's difference and the gesture before an admission are
+ * The affaire's request activity, read once and then again only when the affaire's takeoff marker moved, whatever the view
+ * (useTakeoffActivityFeed: one check per browser, at the pace the server answers, never once all is final nor in a hidden
+ * tab): the history too, which shows what the light read's signature does not carry (an analysis reported to the
+ * estimate). A read that failed (the network, the server, a timeout) is tried again after 30, 60 then 110 s, the page
+ * showing the last known state meanwhile; a refusal withdraws what was shown and stops. A return to the tab after
+ * 5 minutes and the reconnection read it at once. `poll`: the view announces how fresh it is (its freshness line). The dossier's difference and the gesture before an admission are
  * not computed again when they did not move (the page sends what it last read). `ownRequestOnly`: the review of a plan
  * follows its own request, not the rest of the affaire (only for the freshness it announces).
  */
@@ -83,13 +83,13 @@ export function useTakeoffRequestActivity(input: {
     revalidateOnReconnect: true,
     // Only the history pages keep their previous answer while the next page loads; the page remounts for another member.
     keepPreviousData: input.view === "history",
-    shouldRetryOnError: input.poll,
-    // A failed read is tried again 30 s later, or once the tab is shown; a refusal withdraws what was shown and stops.
+    // A failed read is tried again after 30, 60 then 110 s, or once the tab is shown; a refusal withdraws what was shown
+    // and stops.
     onErrorRetry: retryTakeoffReadWhenShown,
   });
   const refused = isTakeoffReadRefusal(result.error);
   const data = refused ? undefined : result.data;
-  const follows = input.poll && key !== null && !refused;
+  const follows = key !== null && !refused;
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
   const { mutate } = result;
   // A read the marker (or a delay's end) asks for reads the gesture again: the marker moves when the database's clock
@@ -106,9 +106,9 @@ export function useTakeoffRequestActivity(input: {
   useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
     busy: result.isValidating, enabled: follows, failed: result.error !== undefined, waits });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
-  const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
+  const refreshMs = input.poll && follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
   // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.
-  const checkedAt = follows && activity?.checkedAt && activity.marker === data?.activityMarker
+  const checkedAt = input.poll && follows && activity?.checkedAt && activity.marker === data?.activityMarker
     ? new Date(activity.checkedAt).toISOString() : null;
   return { ...result, data, refused, refreshMs, checkedAt };
 }

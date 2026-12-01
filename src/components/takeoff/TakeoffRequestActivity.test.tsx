@@ -130,8 +130,6 @@ describe("TakeoffRequestActivity", () => {
     expect(document.activeElement).toBe(locate);
     expect(screen.getByTestId("takeoff-request-coverage")).toHaveTextContent("2 plans lus sur 3 · 1 en attente");
     expect(screen.getByRole("link", { name: "Revoir Plan B — niveau 2.pdf" })).toBeVisible();
-    // The older executions are read again after a transition, never on their own.
-    expect(history.mutate).toHaveBeenCalledTimes(1);
   });
 
   it("opens the building and level of a plan in the plan location editor", () => {

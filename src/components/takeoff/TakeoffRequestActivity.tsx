@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Badge } from "@/components/ui/badge";
@@ -303,16 +303,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
   const [sending, setSending] = useState<SendTarget | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
-  // The older executions are not polled: they are read again when the latest one moved (a new request, a closure).
-  const signature = live.data?.signature;
-  const seenSignature = useRef(signature);
-  const reloadHistory = history.mutate;
-  useEffect(() => {
-    if (signature === undefined || seenSignature.current === signature) return;
-    const first = seenSignature.current === undefined;
-    seenSignature.current = signature;
-    if (!first) void reloadHistory();
-  }, [signature, reloadHistory]);
+  // The older executions follow the affaire's takeoff marker themselves (useTakeoffRequestActivity): a new request, a
+  // closure, an analysis reported to the estimate.
 
   const runCommand = async (command: Command) => {
     setPending(command);
