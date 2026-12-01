@@ -881,7 +881,7 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const { designation, expected, sheets } = OVERVIEW_DETAIL_PLANS;
-    const { ids, target, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
+    const { ids, target, client, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
 
     async function includePlan(sheet: keyof typeof sheets, length: number) {
       const { job, items } = await readPlan(sheets[sheet].fileName, await readTi699Pdf(sheet));
@@ -965,8 +965,14 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
       const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
       expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);
       await expectLandedOnTakeoffLine(ui, ids.versionId, body.data.summary);
-      // The next review must acquire its own lease after the editor opens.
-      expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+      // Leaving the editor releases its document-scoped lease before the next plan is sent.
+      await app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await expect.poll(async () => {
+        const { count, error } = await client.from("draft_locks").select("version_id", { count: "exact", head: true })
+          .eq("version_id", ids.versionId);
+        if (error) throw error;
+        return count;
+      }, { timeout: 30_000 }).toBe(0);
     }
     const estimate = await readEstimate(browser, ids.versionId);
     const appliedRuns = estimate.items.filter((item) => item.source_job_id === overview.job || item.source_job_id === detail.job);
