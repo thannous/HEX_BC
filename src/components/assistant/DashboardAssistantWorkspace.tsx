@@ -99,14 +99,22 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const workflowScope = useMemo(() => ({ pathname, userId, tenantId, versionId, materialProjectId }),
     [pathname, userId, tenantId, versionId, materialProjectId]);
   type Presentation = { scope: typeof workflowScope; id: string; workflow: AssistantWorkflow; notice?: string; saved?: boolean };
+  /**
+   * A material draft belongs to its affaire, for this member and this company: it follows them across the affaire's
+   * pages that offer the dictation (TI-744). A CCTP review stays with its page.
+   */
+  const materialHere = useCallback((shown: Presentation | null) => shown?.workflow.kind === "material"
+    && shown.scope.userId === workflowScope.userId && shown.scope.tenantId === workflowScope.tenantId
+    && shown.workflow.projectId === workflowScope.materialProjectId, [workflowScope]);
   const presented = useRef<Presentation | null>(null);
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const showWorkflow = useCallback((workflow: AssistantWorkflow) => {
     if (window.location.pathname !== workflowScope.pathname) return false;
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
-    if (presented.current?.scope === workflowScope && presented.current.workflow.kind === "material" && !presented.current.saved) {
-      const current = { ...presented.current, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
+    const shown = presented.current;
+    if (shown && materialHere(shown) && !shown.saved) {
+      const current = { ...shown, notice: "Terminez ce brouillon avant de reformuler la nouvelle demande." };
       presented.current = current;
       setPresentation(current);
       return false;
@@ -123,15 +131,26 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setOpen(true);
     }
     return !pending;
-  }, [workflowScope]);
+  }, [workflowScope, materialHere]);
   const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
     const projectId = workflowScope.materialProjectId;
     if (!projectId) return undefined;
     const shown = presented.current;
-    if (shown?.scope === workflowScope && shown.workflow.kind === "material" && !shown.saved) return "open";
+    if (materialHere(shown) && !shown?.saved) return "open";
     return rememberedAttempt(materialReceiptKey(workflowScope, projectId), projectId) ? "pending" : undefined;
-  }, [workflowScope]);
-  const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
+  }, [workflowScope, materialHere]);
+  const activeWorkflow = canShow && (presentation?.scope === workflowScope || materialHere(presentation)) ? presentation : null;
+  // Leaving the affaire (or changing member or company) drops its material draft, as before; nothing is saved.
+  const routeAffaire = registered?.projectId
+    ?? (routeContext.kind === "project" || routeContext.kind === "materials" ? routeContext.projectId : undefined);
+  useEffect(() => {
+    const shown = presented.current;
+    if (shown?.workflow.kind !== "material") return;
+    if (shown.workflow.projectId === routeAffaire && shown.scope.userId === userId && shown.scope.tenantId === tenantId) return;
+    presented.current = null;
+    setPresentation(null);
+    materialKept.current.clear();
+  }, [routeAffaire, userId, tenantId]);
   const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
   const materialCardOpen = Boolean(materialCard);
   /** A saved draft leaves room for the next dictation. */

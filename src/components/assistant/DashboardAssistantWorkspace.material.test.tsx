@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCallback, useContext, useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { AssistantMaterialDraft } from "@/lib/assistant/workflow-contract";
 
@@ -13,8 +13,9 @@ import { AssistantInteractionContext } from "./interaction-context";
 
 const projectId = "6d1f0000-0000-4000-8000-000000000001";
 const martin = { id: "6d1f0000-0000-4000-8000-000000000002", name: "L. Martin" };
+const route = vi.hoisted(() => ({ path: "" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => `/dashboard/affaires/${projectId}/demandes-materiel`,
+  usePathname: () => route.path,
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("@/app/dashboard/_actions/assistant", () => ({
@@ -58,6 +59,13 @@ const dictated: AssistantMaterialDraft = { kind: "material", projectId, draft: {
   urgent: true, neededOn: null, technicianId: martin.id, technicianName: "L. Martin",
 } };
 
+const MATERIALS = `/dashboard/affaires/${projectId}/demandes-materiel`;
+/** Opens a page of the application, as the router would. */
+function visit(path: string) {
+  route.path = path;
+  window.history.replaceState(null, "", path);
+}
+beforeEach(() => visit(MATERIALS));
 afterEach(() => sessionStorage.clear());
 
 function Page() {
@@ -151,4 +159,35 @@ it("leaves room for the next dictation once a request is saved", async () => {
   const next = await screen.findByRole("form", DRAFT);
   expect(within(next).queryByRole("status")).not.toBeInTheDocument();
   expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("true");
+});
+
+it("keeps the draft and its corrections across the pages of its affaire, and drops it once the affaire is left", async () => {
+  const user = userEvent.setup();
+  const workspace = () => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>;
+  const { rerender } = render(workspace());
+  await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
+  const draft = await screen.findByRole("form", DRAFT);
+  await within(draft).findByRole("option", { name: "L. Martin" });
+  await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));
+  const quantity = within(within(draft).getByRole("group", { name: "Ligne 2" })).getByRole("textbox", { name: "Quantité" });
+  await user.clear(quantity);
+  await user.type(quantity, "8");
+
+  // Achats → the affaire's page → Achats: both offer the dictation, the draft follows.
+  visit(`/dashboard/affaires/${projectId}`);
+  rerender(workspace());
+  visit(MATERIALS);
+  rerender(workspace());
+  const kept = await screen.findByRole("form", DRAFT);
+  expect(within(kept).getByRole("button", { name: /^Ligne 2 :/ })).toHaveTextContent("68u");
+  expect(vi.mocked(saveAssistantMaterialFromPage)).not.toHaveBeenCalled();
+
+  // Leaving the affaire drops it.
+  visit("/dashboard/affaires");
+  rerender(workspace());
+  expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
+  visit(MATERIALS);
+  rerender(workspace());
+  expect(screen.queryByRole("form", DRAFT)).not.toBeInTheDocument();
 });
