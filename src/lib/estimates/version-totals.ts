@@ -106,6 +106,7 @@ async function resolveEstimateCalculationContext(input: {
   version: EstimateTotalsVersionConfig;
   lineItems: EstimateItemRecord[];
   captureDependencies?: boolean;
+  referenceDependencies?: EstimateCalculationDependencies;
 }): Promise<ResolvedEstimateCalculationContext> {
   if (input.version.discount_amount_cents != null &&
     (!Number.isInteger(input.version.discount_amount_cents) || input.version.discount_amount_cents < 0 ||
@@ -113,9 +114,10 @@ async function resolveEstimateCalculationContext(input: {
       (input.version.discount_steps?.length ?? 0) > 0)) {
     throw badRequest("Une remise fixe valide requiert le mode simple et aucun palier.");
   }
+  const reference = input.referenceDependencies;
   const dependencies: EstimateCalculationDependencies | undefined =
     input.captureDependencies
-      ? { labor_roles: [], margin_tiers: [], labor_split_flag: null }
+      ? { labor_roles: [], margin_tiers: reference?.margin_tiers ?? [], labor_split_flag: reference?.labor_split_flag ?? null }
       : undefined;
   const laborRoleIds = new Set<string>();
   input.lineItems.forEach((item) => {
@@ -124,12 +126,13 @@ async function resolveEstimateCalculationContext(input: {
     if (item.labor_role_chantier_id) laborRoleIds.add(item.labor_role_chantier_id);
   });
 
-  const laborRatesById = new Map<string, number>();
+  const roleRows = new Map(reference?.labor_roles.filter((role) => laborRoleIds.has(role.id)).map((role) => [role.id, role]));
   const uniqueRoleIds = Array.from(laborRoleIds);
+  const unreadRoleIds = uniqueRoleIds.filter((id) => !roleRows.has(id));
   // The three reads are independent: start them together, then check them in
   // their former order so the first reported error does not change.
-  const laborRolesPromise = uniqueRoleIds.length > 0
-    ? startConcurrentRead(readAllRowsInChunks(uniqueRoleIds, (pageIds) => input.supabase
+  const laborRolesPromise = unreadRoleIds.length > 0
+    ? startConcurrentRead(readAllRowsInChunks(unreadRoleIds, (pageIds) => input.supabase
       .from("labor_roles")
       .select("id, tenant_id, user_id, hourly_rate_cents", { count: "exact" })
       .eq("tenant_id", input.tenantId)
@@ -138,6 +141,7 @@ async function resolveEstimateCalculationContext(input: {
     : null;
   const marginTiersPromise = input.version.margin_mode !== "tiered"
     ? null
+    : reference ? Promise.resolve(reference.margin_tiers)
     : dependencies
       ? startConcurrentRead(readAllRows(() => input.supabase
         .from("margin_tiers")
@@ -150,7 +154,8 @@ async function resolveEstimateCalculationContext(input: {
         supabase: input.supabase,
         tenantId: input.tenantId,
       }));
-  const laborSplitPromise = dependencies
+  const laborSplitPromise = reference ? Promise.resolve(reference.labor_split_flag?.enabled === true)
+    : dependencies
     ? startConcurrentRead(input.supabase
       .from("feature_flags")
       .select("id, enabled")
@@ -173,27 +178,21 @@ async function resolveEstimateCalculationContext(input: {
       );
     }
 
-    (data ?? []).forEach((role) => {
-      laborRatesById.set(role.id, role.hourly_rate_cents);
-    });
-    if (dependencies) {
-      dependencies.labor_roles = [...(data ?? [])].sort((left, right) =>
-        left.id.localeCompare(right.id)
+    for (const role of data ?? []) roleRows.set(role.id, role);
+  }
+  const laborRatesById = new Map([...roleRows.values()].map((role) => [role.id, role.hourly_rate_cents]));
+  if (dependencies) {
+    dependencies.labor_roles = [...roleRows.values()].sort((left, right) => left.id.localeCompare(right.id));
+  }
+  // Moteurs qui figent : les rôles doivent appartenir au propriétaire.
+  if (uniqueRoleIds.length > 0 && engineFreezesSnapshot(resolveEstimateEngineVersion(input.version))) {
+    const missingRoleIds = uniqueRoleIds.filter((id) => !roleRows.has(id));
+    if (missingRoleIds.length > 0) {
+      throw badRequest(
+        "Certains rôles de main-d'oeuvre ne correspondent pas au proprietaire du projet.",
+        { missing_role_ids: missingRoleIds.sort() },
+        "ESTIMATE_LABOR_ROLE_OWNER_MISMATCH"
       );
-    }
-
-    // Moteurs qui figent : les rôles doivent appartenir au propriétaire.
-    if (engineFreezesSnapshot(resolveEstimateEngineVersion(input.version))) {
-      const missingRoleIds = uniqueRoleIds.filter(
-        (roleId) => !laborRatesById.has(roleId)
-      );
-      if (missingRoleIds.length > 0) {
-        throw badRequest(
-          "Certains rôles de main-d'oeuvre ne correspondent pas au proprietaire du projet.",
-          { missing_role_ids: missingRoleIds.sort() },
-          "ESTIMATE_LABOR_ROLE_OWNER_MISMATCH"
-        );
-      }
     }
   }
 
@@ -307,6 +306,7 @@ export async function calculateEstimateSnapshotForItems(input: {
   lineItems: EstimateItemRecord[];
   requireCompleteLaborRoleAssignments?: boolean;
   captureDependencies?: boolean;
+  referenceDependencies?: EstimateCalculationDependencies;
 }): Promise<{
   breakdown: EstimateBreakdown;
   context: EstimateCalculationSnapshotContext;
@@ -410,6 +410,7 @@ export async function calculateEstimateV3SnapshotForItems(input: {
   version: EstimateV3TotalsVersionConfig;
   lineItems: Array<EstimateItemRecord & EstimateV3LineRecord>;
   captureDependencies?: boolean;
+  referenceDependencies?: EstimateCalculationDependencies;
 }): Promise<EstimateV3CalculationResult> {
   // La v3 n'a jamais de barème : le contexte est lu en marge fixe (CHECK de forme v3).
   const resolved = await resolveEstimateCalculationContext({

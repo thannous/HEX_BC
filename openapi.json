@@ -12907,7 +12907,7 @@
           "Estimate Items"
         ],
         "summary": "Executer un batch d'operations",
-        "description": "Applique create/update/delete/reorder, allocations, totaux, audit et reçu dans une transaction unique. Une mise à jour assembly_quantity sur un ouvrage multiplie ses composants dans ce même commit ; la quantité d’un sous-ouvrage est relative au parent. Un refus métier confirmé retourne committed:false sans effet, avec rolled_back:true pour les opérations précédentes. dry_run valide sans écriture ni réservation. If-Match prime sur concurrency_token ; query dry_run prime sur le corps. Une nouvelle écriture exige un brouillon, un bail de page actif et le token exact. Même acteur/clé/contenu/token original : reçu historique, avant CAS et sans ancien bail requis, sous droits writer actuels. version/totals/results sont ceux du commit ; current_version décrit l'état actuel. Un reçu est limité à 2 Mio : au-delà, 413 ESTIMATE_BATCH_RECEIPT_TOO_LARGE, aucune écriture. Une issue transport inconnue ne retourne jamais committed:false : conserver la demande et sa clé pour vérifier ou reprendre explicitement. Un collage composé de plusieurs batchs peut rester partiellement enregistré. Une création ou modification supprimée ensuite par cascade dans le même lot retourne item:null, deleted_in_batch:true et deleted_item_id ; elle ne représente pas une ligne encore persistée.",
+        "description": "Applique create/update/delete/reorder, allocations, totaux, audit et reçu dans une transaction unique. Une mise à jour assembly_quantity sur un ouvrage multiplie ses composants dans ce même commit ; la quantité d’un sous-ouvrage est relative au parent. Un refus métier confirmé retourne committed:false sans effet, avec rolled_back:true pour les opérations précédentes. If-Match prime sur concurrency_token ; query dry_run prime sur le corps. Une simulation ou une nouvelle écriture exige un brouillon, un bail de page actif et le token exact. Une simulation réussie retourne committed:false, dry_run:true par opération et preview sans écriture ni réservation. Elle part de l’état enregistré : les modifications locales de l’éditeur sont prises en compte après leur enregistrement. before_basis=computed signifie que tous les montants avant proviennent du calcul moteur de départ. before_basis=stored indique un état de départ que le moteur ne peut pas calculer : tous les montants avant sont alors lus en base, avec omission du déboursé sec avant. Les montants sont en centimes HT : prix de vente unitaire (pu_ht_cents), total de ligne (line_total_ht_cents), déboursé sec lorsqu’il est disponible (cost_ht_cents) et total HT de la version (preview.total_ht_cents). Au moteur 3, le total de ligne est net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut. Une ligne existante est identifiée par item_id ; une création par create_index (indice d’opération à partir de zéro, before:null). Une ligne supprimée, y compris par cascade, a after:null. Une ligne créée puis supprimée a les deux états à null. Les lignes créées ou modifiées figurent une fois dans l’ordre de leur première prise en compte, suivies des lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections et les lignes affectées uniquement par un réordonnancement ou une réallocation sont exclues. Une remise ou un arrondi peut déplacer un centime vers une ligne exclue : l’écart du total HT peut donc différer de la somme des écarts des lignes montrées. Les prix fournisseurs, taux horaires et autres références peuvent évoluer indépendamment du jeton de concurrence ; le montant d’une écriture ultérieure peut alors différer. Une simulation refusée ne contient pas preview. Même acteur/clé/contenu/token original : reçu historique, avant CAS et sans ancien bail requis, sous droits writer actuels. version/totals/results sont ceux du commit ; current_version décrit l'état actuel. Un reçu est limité à 2 Mio : au-delà, 413 ESTIMATE_BATCH_RECEIPT_TOO_LARGE, aucune écriture. Une issue transport inconnue ne retourne jamais committed:false : conserver la demande et sa clé pour vérifier ou reprendre explicitement. Un collage composé de plusieurs batchs peut rester partiellement enregistré. Une création ou modification supprimée ensuite par cascade dans le même lot retourne item:null, deleted_in_batch:true et deleted_item_id ; elle ne représente pas une ligne encore persistée.",
         "parameters": [
           {
             "name": "versionId",
@@ -12930,7 +12930,7 @@
           {
             "name": "dry_run",
             "in": "query",
-            "description": "Quand true, valide les operations sans ecriture.",
+            "description": "Quand true, valide le lot sans écriture et renvoie ses montants avant et après.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/BatchDryRunQueryParameter"
@@ -12959,7 +12959,7 @@
         },
         "responses": {
           "200": {
-            "description": "Résultat commis, refus transactionnel confirmé ou validation dry-run.",
+            "description": "Résultat commis, refus confirmé ou simulation avec montants.",
             "content": {
               "application/json": {
                 "schema": {
@@ -71381,6 +71381,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "dry_run": {
+            "description": "Simule sans écriture et retourne les montants avant et après. Le paramètre de requête prime.",
             "type": "boolean"
           },
           "operations": {
@@ -73867,6 +73868,317 @@
                   "receipt",
                   "replayed",
                   "current_version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "committed": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "results": {
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "create",
+                            "update",
+                            "delete",
+                            "reorder"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "ok"
+                        },
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "dry_run": {
+                              "type": "boolean",
+                              "const": true
+                            }
+                          },
+                          "required": [
+                            "dry_run"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "op",
+                        "status",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "version": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "updated_at": {
+                        "type": "string"
+                      },
+                      "content_revision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "updated_at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "preview": {
+                    "type": "object",
+                    "properties": {
+                      "before_basis": {
+                        "type": "string",
+                        "enum": [
+                          "computed",
+                          "stored"
+                        ],
+                        "description": "Base commune des montants avant : computed pour le calcul moteur de départ, stored pour les valeurs enregistrées sans déboursé sec."
+                      },
+                      "lines": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "item_id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "before": {
+                                  "type": "object",
+                                  "properties": {
+                                    "pu_ht_cents": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Prix de vente unitaire en centimes HT. Au moteur 3, prix unitaire brut."
+                                    },
+                                    "line_total_ht_cents": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Total de la ligne en centimes HT. Au moteur 3, net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut."
+                                    },
+                                    "cost_ht_cents": {
+                                      "description": "Déboursé sec de la ligne en centimes HT, lorsqu’il est disponible. Absent de before avec before_basis=stored.",
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "pu_ht_cents",
+                                    "line_total_ht_cents"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "after": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "pu_ht_cents": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Prix de vente unitaire en centimes HT. Au moteur 3, prix unitaire brut."
+                                        },
+                                        "line_total_ht_cents": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Total de la ligne en centimes HT. Au moteur 3, net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut."
+                                        },
+                                        "cost_ht_cents": {
+                                          "description": "Déboursé sec de la ligne en centimes HT, lorsqu’il est disponible. Absent de before avec before_basis=stored.",
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "pu_ht_cents",
+                                        "line_total_ht_cents"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "item_id",
+                                "before",
+                                "after"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "create_index": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "before": {
+                                  "type": "null"
+                                },
+                                "after": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "pu_ht_cents": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Prix de vente unitaire en centimes HT. Au moteur 3, prix unitaire brut."
+                                        },
+                                        "line_total_ht_cents": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "Total de la ligne en centimes HT. Au moteur 3, net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut."
+                                        },
+                                        "cost_ht_cents": {
+                                          "description": "Déboursé sec de la ligne en centimes HT, lorsqu’il est disponible. Absent de before avec before_basis=stored.",
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "pu_ht_cents",
+                                        "line_total_ht_cents"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "create_index",
+                                "before",
+                                "after"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "description": "Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."
+                      },
+                      "total_ht_cents": {
+                        "type": "object",
+                        "properties": {
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "before",
+                          "after"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Total de la version en centimes HT. Son écart peut inclure une réallocation de remise ou d’arrondi à des lignes hors de l’aperçu."
+                      }
+                    },
+                    "required": [
+                      "before_basis",
+                      "lines",
+                      "total_ht_cents"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Aperçu de l’état enregistré et du résultat du lot. Les références, dont les prix fournisseurs et les taux horaires, peuvent évoluer indépendamment du jeton et faire varier l’écriture réelle."
+                  }
+                },
+                "required": [
+                  "committed",
+                  "results",
+                  "version",
+                  "preview"
                 ],
                 "additionalProperties": false
               },

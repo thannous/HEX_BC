@@ -108,6 +108,20 @@ describe("published catalogue review contracts", () => {
   });
 });
 
+describe("published estimate batch response", () => {
+  it("defines three exclusive alternatives in the batch HTTP 200 response", () => {
+    const response = published.paths["/api/estimates/{versionId}/batch"].post.responses["200"];
+    expect(response.content["application/json"].schema.$ref).toBe("#/components/schemas/ApiEstimateBatchResponse");
+    const data = published.components.schemas.ApiEstimateBatchResponse.properties.data;
+    expect((data as { oneOf?: unknown }).oneOf).toMatchObject([
+      { required: expect.arrayContaining(["committed", "receipt"]) },
+      { required: expect.arrayContaining(["committed", "preview"]) },
+      { required: expect.arrayContaining(["committed", "results", "version"]) },
+    ]);
+    expect("anyOf" in data).toBe(false);
+  });
+});
+
 describe("published material request analysis contract", () => {
   it("documents the profile condition and the reload refusal for requests without an explicit source", () => {
     const analysis = published.paths["/api/affaires/{projectId}/material-requests/{requestId}/files/{fileId}/analysis"].post;

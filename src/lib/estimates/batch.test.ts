@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Retained orchestration coverage adapted BEFORE the atomic batch implementation.
@@ -12,8 +13,14 @@ vi.mock("next/headers", () => ({
     "x-estimate-draft-lock-session-id": "99999999-9999-4999-8999-999999999999",
   })),
 }));
+vi.mock("node:crypto", async (importOriginal) => {
+  const crypto = await importOriginal<typeof import("node:crypto")>();
+  return { ...crypto, randomUUID: vi.fn(crypto.randomUUID) };
+});
 
 import { executeEstimateBatch } from "@/lib/estimates/batch";
+import { POST } from "@/app/api/estimates/[versionId]/batch/route";
+import { parseEstimateBatchResponse } from "@/lib/estimates/batch-contracts";
 import type { BatchOperationInput } from "@/lib/estimates/schemas";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 
@@ -85,9 +92,13 @@ function readOnlyDatabase() {
     supply_types: [], products: [], supplier_pricebook: [], estimate_fo_preferences: [],
   };
   const forbiddenWrite = vi.fn(() => { throw new Error("Unexpected direct write"); });
+  const equality = vi.fn<(table: string, column: string, value: unknown) => void>();
   const commit = vi.fn<(input: Record<string, unknown>) => Promise<unknown>>();
   const rpc = vi.fn(async (name: string, input: Record<string, unknown>) => {
-    if (name === "get_estimate_batch_receipt") return { data: null, error: null };
+    if (name === "get_estimate_batch_receipt") {
+      expect(input).toEqual({ p_version_id: version.id, p_operation_key: OPERATION_KEY });
+      return { data: null, error: null };
+    }
     if (name === "commit_estimate_batch") return commit(input);
     throw new Error(`Unexpected RPC ${name}`);
   });
@@ -101,6 +112,7 @@ function readOnlyDatabase() {
     const ordering: Array<{ column: string; ascending: boolean }> = [];
     const response = () => {
       let found = rows[table].filter((row) => filters.every((filter) => filter(row)));
+      const count = found.length;
       found = [...found].sort((a, b) => {
         for (const order of ordering) {
           const left = a[order.column];
@@ -111,13 +123,17 @@ function readOnlyDatabase() {
         }
         return 0;
       }).slice(start, end + 1);
-      return { data: structuredClone(one ? found[0] ?? null : found),
+      return { data: structuredClone(one ? found[0] ?? null : found), count,
         error: required && found.length !== 1
           ? { code: "PGRST116", message: "Missing row" } : null };
     };
     const query = {
       select: () => query,
-      eq: (column: string, value: unknown) => { filters.push((row) => row[column] === value); return query; },
+      eq: (column: string, value: unknown) => {
+        equality(table, column, value);
+        filters.push((row) => row[column] === value);
+        return query;
+      },
       is: (column: string, value: unknown) => { filters.push((row) => row[column] === value); return query; },
       in: (column: string, values: unknown[]) => { filters.push((row) => values.includes(row[column])); return query; },
       gt: (column: string, value: string) => { filters.push((row) => String(row[column]) > value); return query; },
@@ -134,7 +150,15 @@ function readOnlyDatabase() {
     };
     return query;
   });
-  return { rows, version, from, rpc, commit, forbiddenWrite };
+  return { rows, version, from, rpc, commit, forbiddenWrite, equality };
+}
+
+function postDryRun(operations: BatchOperationInput[], token = UPDATED_AT) {
+  return POST(new Request(`http://localhost/api/estimates/${VERSION_ID}/batch?dry_run=true`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "if-match": token },
+    body: JSON.stringify({ operations }),
+  }), { params: Promise.resolve({ versionId: VERSION_ID }) });
 }
 
 describe("executeEstimateBatch", () => {
@@ -169,14 +193,339 @@ describe("executeEstimateBatch", () => {
       { op: "create", data: { item_type: "section", title: "Nouveau chapitre" } },
       { op: "update", id: ITEM_ID, data: { title: "Prévisualisation" } },
     ], { ...OPTIONS, concurrencyToken: ` ${UPDATED_AT} `, dryRun: true });
-    expect(result).toMatchObject({ committed: false, version: { id: VERSION_ID, updated_at: UPDATED_AT },
+    expect(result).toEqual({ committed: false, version: { id: VERSION_ID, updated_at: UPDATED_AT },
       results: [
         { index: 0, op: "create", status: "ok", data: { dry_run: true } },
         { index: 1, op: "update", status: "ok", data: { dry_run: true } },
-      ] });
-    expect(db.commit).not.toHaveBeenCalled();
+      ],
+      preview: {
+        before_basis: "computed",
+        lines: [{
+          item_id: ITEM_ID,
+          before: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 },
+          after: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 },
+        }],
+        total_ht_cents: { before: 1000, after: 1000 },
+      },
+    });
+    expect(db.equality.mock.calls.filter(([table]) => table === "estimate_items")).toEqual([
+      ["estimate_items", "tenant_id", TENANT_ID],
+      ["estimate_items", "version_id", VERSION_ID],
+    ]);
+    expect(db.rpc).not.toHaveBeenCalled();
     expect(db.forbiddenWrite).not.toHaveBeenCalled();
     expect(db.rows).toEqual(before);
+  });
+
+  it.each([
+    [{ title: "Renommée" }, 1000],
+    [{ unit_price_ht_cents: 1200 }, 1200],
+  ] as const)("isolates the effect of %j from stale stored amounts", async (data, finalCents) => {
+    Object.assign(db.rows.estimate_items[1], { pu_ht_cents: 900, line_total_ht_cents: 900 });
+    Object.assign(db.version, { total_ht_cents: 900, total_tax_cents: 180, total_ttc_cents: 1080 });
+    const response = await postDryRun([{ op: "update", id: ITEM_ID, data }]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { preview: {
+      before_basis: "computed",
+      lines: [{
+        item_id: ITEM_ID,
+        before: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 },
+        after: { pu_ht_cents: finalCents, line_total_ht_cents: finalCents, cost_ht_cents: finalCents },
+      }],
+      total_ht_cents: { before: 1000, after: finalCents },
+    } } });
+  });
+
+  it("previews the initial and committed prices for purchase, coefficient and status edits on a v3 line in a section", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      discount_bp: 1000, discount_amount_cents: null, gross_ht_cents: 300,
+      total_ht_cents: 270, total_tax_cents: 54, total_ttc_cents: 324,
+    });
+    const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", pricing_status: "priced",
+      fo_provision: 1, k_fo_manual: true };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, pricing_status: "included", unit_price_ht_cents: 1001, pu_ht_cents: null,
+        line_total_ht_cents: 0, line_tax_cents: 0, line_total_ttc_cents: 0 },
+      { ...line(CHILD_ID, 2), ...priced, unit_price_ht_cents: 300, pu_ht_cents: 300, line_total_ht_cents: 270 }];
+    const operations: BatchOperationInput[] = [
+      { op: "update", id: ITEM_ID, data: { unit_price_ht_cents: 1235 } },
+      { op: "update", id: ITEM_ID, data: { k_fo: 1.15 } },
+      { op: "update", id: ITEM_ID, data: { pricing_status: "priced" } },
+    ];
+    const response = await postDryRun(operations);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+
+    // Persist the actual projections received by the transaction boundary. The
+    // native HTTP witness covers the corresponding SQL writer and readback.
+    const committedAt = "2026-02-21T10:00:05.000Z";
+    const committedToken = { id: VERSION_ID, updated_at: committedAt };
+    const receipt = {
+      operation_key: OPERATION_KEY, actor_id: ACTOR_ID, version_id: VERSION_ID,
+      expected_updated_at: UPDATED_AT, operations, committed_at: committedAt,
+    };
+    db.commit.mockImplementation(async (input) => {
+      expect(input).toMatchObject({
+        p_version_id: VERSION_ID, p_operation_key: OPERATION_KEY, p_expected_updated_at: UPDATED_AT,
+        p_draft_lock_session_id: SESSION_ID, p_operations: operations, p_created_ids: [],
+      });
+      for (const projection of input.p_item_updates as Row[]) {
+        const row = db.rows.estimate_items.find((item) => item.id === projection.id &&
+          item.tenant_id === TENANT_ID && item.version_id === VERSION_ID && item.item_type === "line");
+        expect(row).toBeDefined();
+        Object.assign(row!, projection);
+      }
+      const { total_ht_cents, total_tax_cents, total_ttc_cents } = input.p_version_patch as Row;
+      const totals = { total_ht_cents, total_tax_cents, total_ttc_cents };
+      Object.assign(db.version, totals, { updated_at: committedAt });
+      for (const operation of operations) {
+        if (operation.op !== "update") throw new Error("Expected a line update");
+        Object.assign(db.rows.estimate_items[1], operation.data);
+      }
+      return { error: null, data: {
+        committed: true, version: committedToken, totals, receipt, replayed: false,
+        current_version: { ...committedToken, status: "draft" },
+        results: operations.map(({ op }, index) => ({ index, op, status: "ok", data: { item: db.rows.estimate_items[1] } })),
+      } };
+    });
+    const written = await executeEstimateBatch(VERSION_ID, operations, OPTIONS);
+    const saved = db.rows.estimate_items[1];
+    expect(written).toEqual({
+      committed: true, version: committedToken, receipt, replayed: false,
+      current_version: { ...committedToken, status: "draft" },
+      totals: { total_ht_cents: db.version.total_ht_cents, total_tax_cents: db.version.total_tax_cents,
+        total_ttc_cents: db.version.total_ttc_cents },
+      results: operations.map(({ op }, index) => ({ index, op, status: "ok", data: { item: saved } })),
+    });
+    expect(payload.data.preview).toEqual({
+      before_basis: "computed",
+      lines: [{
+        item_id: ITEM_ID,
+        before: { pu_ht_cents: null, line_total_ht_cents: 0, cost_ht_cents: 0 },
+        after: { pu_ht_cents: saved.pu_ht_cents, line_total_ht_cents: saved.line_total_ht_cents, cost_ht_cents: 1420 },
+      }],
+      total_ht_cents: { before: 270, after: db.version.total_ht_cents },
+    });
+  });
+
+  it("uses stored before amounts for every line when the batch repairs an invalid v3 labor role", async () => {
+    const formerRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const currentRole = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      total_ht_cents: 870, total_tax_cents: 174, total_ttc_cents: 1044,
+    });
+    db.rows.labor_roles = [
+      { id: formerRole, tenant_id: TENANT_ID, user_id: CHILD_ID, hourly_rate_cents: 600 },
+      { id: currentRole, tenant_id: TENANT_ID, user_id: ACTOR_ID, hourly_rate_cents: 400 },
+    ];
+    const priced = { h_mo: null, unit_code: "u", pricing_status: "priced", fo_provision: 1, k_fo_manual: true };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, unit_price_ht_cents: 0, h_mo_per_unit: 1, labor_role_id: formerRole,
+        pu_ht_cents: 630, line_total_ht_cents: 600 },
+      { ...line(CHILD_ID, 2), ...priced, unit_price_ht_cents: 300, h_mo_per_unit: 0,
+        pu_ht_cents: 270, line_total_ht_cents: 270 }];
+    const operations: BatchOperationInput[] = [
+      { op: "update", id: ITEM_ID, data: { labor_role_id: currentRole } },
+      { op: "update", id: CHILD_ID, data: { title: "Ligne renommée" } },
+    ];
+    const response = await postDryRun(operations);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data.preview).toEqual({
+      before_basis: "stored",
+      lines: [
+        { item_id: ITEM_ID, before: { pu_ht_cents: 630, line_total_ht_cents: 600 },
+          after: { pu_ht_cents: 400, line_total_ht_cents: 400, cost_ht_cents: 400 } },
+        { item_id: CHILD_ID, before: { pu_ht_cents: 270, line_total_ht_cents: 270 },
+          after: { pu_ht_cents: 300, line_total_ht_cents: 300, cost_ht_cents: 300 } },
+      ],
+      total_ht_cents: { before: 870, after: 700 },
+    });
+    expect(parseEstimateBatchResponse(payload.data, {
+      versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
+    })).toEqual(payload.data);
+    expect(db.rpc).not.toHaveBeenCalled();
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+    expect(db.commit).toHaveBeenCalledWith(expect.objectContaining({
+      p_version_id: VERSION_ID, p_expected_updated_at: UPDATED_AT, p_operations: operations,
+      p_item_updates: expect.arrayContaining([expect.objectContaining({ id: ITEM_ID, line_total_ht_cents: 400 })]),
+      p_version_patch: expect.objectContaining({ total_ht_cents: 700 }),
+    }));
+  });
+
+  it("uses the same v3 cent allocation in previews and commits when a created line ties an existing line", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      discount_amount_cents: 1, total_ht_cents: 2, total_tax_cents: 0, total_ttc_cents: 2,
+    });
+    const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", tax_rate_bp: 0, pricing_status: "priced",
+      fo_provision: 1, k_fo_manual: true };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, unit_price_ht_cents: 3, pu_ht_cents: 3, line_total_ht_cents: 2,
+        line_tax_cents: 0, line_total_ttc_cents: 2 }];
+    // Independent UUID draws would fall on opposite sides of ITEM_ID in the allocator.
+    vi.mocked(randomUUID)
+      .mockReturnValueOnce("00000000-0000-4000-8000-000000000001")
+      .mockReturnValueOnce("ffffffff-ffff-4fff-bfff-ffffffffffff");
+    const operations: BatchOperationInput[] = [
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "Ligne créée",
+        quantity: 1, unit_price_ht_cents: 3, tax_rate_bp: 0, k_fo: 1, k_fo_manual: true, unit_code: "u" } },
+    ];
+    const previewed = await executeEstimateBatch(VERSION_ID, operations, { dryRun: true, concurrencyToken: UPDATED_AT });
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+    const commit = db.commit.mock.calls[0][0];
+    expect(commit).toMatchObject({ p_version_id: VERSION_ID, p_expected_updated_at: UPDATED_AT, p_operations: operations });
+    const [{ id }] = commit.p_created_ids as { id: string }[];
+    const written = (commit.p_item_updates as Row[]).find((row) => row.id === id);
+    expect(written?.line_total_ht_cents).toBeGreaterThanOrEqual(2);
+    expect(previewed).toMatchObject({ preview: {
+      lines: [{ create_index: 0, before: null, after: {
+        pu_ht_cents: 3, line_total_ht_cents: written?.line_total_ht_cents, cost_ht_cents: 3,
+      } }],
+      total_ht_cents: { before: 2, after: 5 },
+    } });
+    const valid = parseEstimateBatchResponse(previewed, {
+      versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
+    });
+    expect(valid).toEqual(previewed);
+  });
+
+  it("reuses v3 creation UUIDs only for the same version, token, canonical batch and operation index", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1, discount_amount_cents: 1,
+    });
+    db.rows.estimate_items = [section()];
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    const creation = { item_type: "line", parent_id: SECTION_ID, title: "Raccord", quantity: 1,
+      unit_price_ht_cents: 3, k_fo: 1, k_fo_manual: true, unit_code: "u" } as const;
+
+    async function preparedIds(firstLine: Extract<BatchOperationInput, { op: "create" }>["data"] = creation) {
+      const operations: BatchOperationInput[] = [
+        { op: "create", data: firstLine },
+        { op: "create", data: creation },
+      ];
+      await expect(executeEstimateBatch(db.version.id, operations, {
+        ...OPTIONS, concurrencyToken: db.version.updated_at,
+      })).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+      const args = db.commit.mock.lastCall?.[0];
+      expect(args).toMatchObject({ p_version_id: db.version.id, p_expected_updated_at: db.version.updated_at });
+      return args?.p_created_ids as { id: string; index: number }[];
+    }
+    const previous = await preparedIds();
+    expect(previous.map((entry) => entry.index)).toEqual([0, 1]);
+    expect(previous[0].id).not.toBe(previous[1].id);
+    for (const { id } of previous) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+    expect(await preparedIds({ ...creation, title: " Raccord " })).toEqual(previous);
+    const changedContent = await preparedIds({ ...creation, unit_price_ht_cents: 4 });
+
+    db.version.updated_at = "2026-02-21T10:00:01.000Z";
+    const changedToken = await preparedIds();
+    db.version.updated_at = UPDATED_AT;
+    db.version.id = "11111111-1111-4111-8111-111111111112";
+    db.rows.estimate_items[0].version_id = db.version.id;
+    db.rows.draft_locks[0].version_id = db.version.id;
+    const changedVersion = await preparedIds();
+
+    const allIds = [...previous, ...changedContent, ...changedToken, ...changedVersion].map(({ id }) => id);
+    expect(new Set(allIds).size).toBe(allIds.length);
+  });
+
+  it("excludes lines only reordered even when they tie for a v3 discount cent", async () => {
+    Object.assign(db.version, {
+      calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+      discount_amount_cents: 1, total_ht_cents: 5, total_tax_cents: 0, total_ttc_cents: 5,
+    });
+    const priced = { h_mo: null, h_mo_per_unit: 0, unit_code: "u", tax_rate_bp: 0,
+      pricing_status: "priced", fo_provision: 1, k_fo_manual: true, unit_price_ht_cents: 3, pu_ht_cents: 3 };
+    db.rows.estimate_items = [section(),
+      { ...line(), ...priced, line_total_ht_cents: 2 },
+      { ...line(CHILD_ID, 2), ...priced, line_total_ht_cents: 3 }];
+    const operations: BatchOperationInput[] = [
+      { op: "reorder", data: { parent_id: SECTION_ID, ordered_ids: [CHILD_ID, ITEM_ID] } },
+    ];
+    const response = await postDryRun(operations);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: {
+      results: [{ index: 0, op: "reorder", status: "ok", data: { dry_run: true } }],
+      preview: { before_basis: "computed", lines: [], total_ht_cents: { before: 5, after: 5 } },
+    } });
+    db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    await expect(executeEstimateBatch(VERSION_ID, operations, OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+    expect(db.commit.mock.calls[0][0]).toMatchObject({
+      p_operations: operations,
+      p_item_updates: [
+        { id: CHILD_ID, line_total_ht_cents: 3 },
+        { id: ITEM_ID, line_total_ht_cents: 2 },
+      ],
+    });
+  });
+
+  it("returns each component deleted with its section, including a line created in the same batch", async () => {
+    db.rows.estimate_items.push(line(CHILD_ID, 2));
+    Object.assign(db.version, { total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 });
+    const operations: BatchOperationInput[] = [
+      { op: "update", id: ITEM_ID, data: { unit_price_ht_cents: 2000 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, quantity: 1, unit_price_ht_cents: 3000 } },
+      { op: "delete", id: SECTION_ID },
+    ];
+    const result = await executeEstimateBatch(VERSION_ID, operations, { ...OPTIONS, dryRun: true });
+    const before = { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 };
+    expect(result).toMatchObject({ preview: {
+      lines: [
+        { item_id: ITEM_ID, before, after: null },
+        { create_index: 1, before: null, after: null },
+        { item_id: CHILD_ID, before, after: null },
+      ],
+      total_ht_cents: { before: 2000, after: 0 },
+    } });
+    expect(parseEstimateBatchResponse(result, {
+      versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
+    })).toEqual(result);
+  });
+
+  it.each([
+    ["no page lock", 409, "LOCK_REQUIRED"],
+    ["a stale token", 409, "VERSION_CONFLICT"],
+    ["an issued version", 403, "READ_ONLY"],
+    ["an archived project", 409, "CONFLICT"],
+    ["the retired engine", 404, "NOT_FOUND"],
+  ])("returns an error envelope without amounts for %s", async (scenario, status, code) => {
+    if (scenario === "no page lock") db.rows.draft_locks = [];
+    if (scenario === "an issued version") db.version.status = "sent";
+    if (scenario === "an archived project") db.version.estimate_projects.is_archived = true;
+    if (scenario === "the retired engine") db.version.calc_engine_version = 2;
+    const response = await postDryRun([{ op: "update", id: ITEM_ID, data: { quantity: 2 } }],
+      scenario === "a stale token" ? "2026-02-21T09:00:00.000Z" : UPDATED_AT);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ ok: false, error: {
+      code, message: expect.any(String),
+      ...(scenario === "no page lock" ? { details: { lock: null } } : {}),
+    } });
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
+  });
+
+  it("returns the failed simulation operation and no partial amounts", async () => {
+    const response = await postDryRun([
+      { op: "update", id: ITEM_ID, data: { quantity: 2 } },
+      { op: "delete", id: CHILD_ID },
+      { op: "delete", id: ITEM_ID },
+    ]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true, data: { committed: false, version: { id: VERSION_ID, updated_at: UPDATED_AT }, results: [
+        { index: 0, op: "update", status: "ok", data: { rolled_back: true } },
+        { index: 1, op: "delete", status: "error", code: "NOT_FOUND", message: "Élément de chiffrage introuvable." },
+      ] },
+    });
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
   });
 
   it("does not fall back to separate mutations when the commit loses the race", async () => {

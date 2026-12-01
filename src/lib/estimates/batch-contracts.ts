@@ -69,13 +69,42 @@ export const estimateBatchRefusedResultSchema = z.strictObject({
   version: estimateBatchVersionTokenSchema,
 });
 
-export const estimateBatchResultSchema = z.discriminatedUnion("committed", [
+const previewLineAmountsSchema = z.strictObject({
+  pu_ht_cents: cents.nullable().describe("Prix de vente unitaire en centimes HT. Au moteur 3, prix unitaire brut."),
+  line_total_ht_cents: cents.nullable().describe("Total de la ligne en centimes HT. Au moteur 3, net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut."),
+  cost_ht_cents: cents.optional().describe("Déboursé sec de la ligne en centimes HT, lorsqu’il est disponible. Absent de before avec before_basis=stored."),
+});
+
+export const estimateBatchPreviewSchema = z.strictObject({
+  before_basis: z.enum(["computed", "stored"]).describe("Base commune des montants avant : computed pour le calcul moteur de départ, stored pour les valeurs enregistrées sans déboursé sec."),
+  lines: z.array(z.union([
+    z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
+    z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema.nullable() }),
+  ])).describe("Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."),
+  total_ht_cents: z.strictObject({ before: cents, after: cents }).describe("Total de la version en centimes HT. Son écart peut inclure une réallocation de remise ou d’arrondi à des lignes hors de l’aperçu."),
+}).describe("Aperçu de l’état enregistré et du résultat du lot. Les références, dont les prix fournisseurs et les taux horaires, peuvent évoluer indépendamment du jeton et faire varier l’écriture réelle.");
+
+export const estimateBatchPreviewResultSchema = z.strictObject({
+  committed: z.literal(false),
+  results: z.array(z.strictObject({
+    index: z.number().int().nonnegative(),
+    op: operationNameSchema,
+    status: z.literal("ok"),
+    data: z.strictObject({ dry_run: z.literal(true) }),
+  })).min(1).max(ESTIMATE_BATCH_MAX_OPERATIONS),
+  version: estimateBatchVersionTokenSchema,
+  preview: estimateBatchPreviewSchema,
+});
+
+export const estimateBatchResultSchema = z.xor([
   estimateBatchCommittedResultSchema,
+  estimateBatchPreviewResultSchema,
   estimateBatchRefusedResultSchema,
 ]);
 
 export type EstimateBatchOperationResult = z.infer<typeof estimateBatchOperationResultSchema>;
 export type EstimateBatchCommittedResult = z.infer<typeof estimateBatchCommittedResultSchema>;
+export type EstimateBatchPreview = z.infer<typeof estimateBatchPreviewSchema>;
 export type ExecuteEstimateBatchResult = z.infer<typeof estimateBatchResultSchema>;
 export type EstimateBatchResponseContext = {
   versionId: string;
@@ -166,15 +195,30 @@ export function parseEstimateBatchResponse(value: unknown, context: EstimateBatc
     const { operations, expectedUpdatedAt } = context;
     if (!operations || !expectedUpdatedAt || !sameEstimateVersionToken(result.version.updated_at, expectedUpdatedAt) ||
       result.results.length > operations.length) invalid();
+    if ("preview" in result) {
+      if (!context.dryRun || result.results.length !== operations.length) invalid();
+      result.results.forEach((entry, index) => {
+        if (entry.index !== index || entry.op !== operations[index].op) invalid();
+      });
+      const uniqueLines = new Set<string | number>();
+      for (const line of result.preview.lines) {
+        const key = "item_id" in line ? line.item_id : line.create_index;
+        if (uniqueLines.has(key)) invalid();
+        if ("create_index" in line) {
+          const operation = operations[line.create_index];
+          if (operation?.op !== "create" || operation.data.item_type !== "line") invalid();
+        }
+        uniqueLines.add(key);
+      }
+      return result;
+    }
     result.results.forEach((entry, index) => {
       if (entry.index !== index || entry.op !== operations[index].op) invalid();
       if (entry.status === "error") {
         if (index !== result.results.length - 1) invalid();
-      } else if (!isRecord(entry.data) || (entry.data.rolled_back !== true &&
-        !(context.dryRun && entry.data.dry_run === true))) invalid();
+      } else if (!isRecord(entry.data) || entry.data.rolled_back !== true) invalid();
     });
-    if (!result.results.some((entry) => entry.status === "error") &&
-      (!context.dryRun || result.results.length !== operations.length)) invalid();
+    if (result.results.at(-1)?.status !== "error") invalid();
     return result;
   }
 
