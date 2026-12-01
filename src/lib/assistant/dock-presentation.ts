@@ -91,10 +91,12 @@ export function isAssistantShortcut(event: ShortcutEvent) {
   return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j";
 }
 
-// Base UI marks an open popup `data-open`; a popup kept mounted while closed stays in the page with
-// `data-closed` and `hidden`, so only the open state counts.
+// Base UI marks an open popup `data-open`; a popup kept mounted while closed stays in the page with `data-closed` and
+// `hidden`. Base UI marks nothing for a non-modal popup, so our dialog and sheet contents say it with `data-modal="false"`
+// (an alert dialog is always modal). Only an open, modal window counts.
 const MODAL = [
-  "[data-slot='dialog-content'][data-open]", "[data-slot='sheet-content'][data-open]", "[data-slot='alert-dialog-content'][data-open]",
+  "[data-slot='dialog-content'][data-open]:not([data-modal='false'])", "[data-slot='sheet-content'][data-open]:not([data-modal='false'])",
+  "[data-slot='alert-dialog-content'][data-open]",
   // No `:modal`: a browser that does not know it would reject the whole selector, in a listener of every page.
   "[aria-modal='true']:not([hidden])", "dialog[open]",
 ].join(", ");

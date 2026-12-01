@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import { RowExclusions } from "@/components/products/costing-workbook/RowExclusions";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { getAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { inspectCostingWorkbookColumns } from "@/lib/catalogue/costing-workbook";
 
@@ -110,6 +111,29 @@ it("answers Ctrl+J beside a dialog kept mounted while it is closed, and leaves i
   await screen.findByRole("dialog", { name: "Original de la demande" });
   await user.keyboard("{Control>}j{/Control}");
   expect(chatbox).not.toBeVisible();
+});
+
+it("answers Ctrl+J beside an open sheet that leaves the page usable, and leaves a modal sheet alone", async () => {
+  const user = userEvent.setup();
+  const page = (modal: boolean) => (
+    <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant">
+      <WorkbookPage loaded={false} />
+      <Sheet open modal={modal}><SheetContent><SheetTitle>Revue du CCTP</SheetTitle></SheetContent></Sheet>
+    </DashboardAssistantWorkspace>
+  );
+  const { rerender, unmount } = render(page(false));
+  await screen.findByRole("dialog", { name: "Revue du CCTP" });
+  const chatbox = () => screen.getByRole("region", { name: "Assistant MergeOne", hidden: true });
+
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox()).toBeVisible();
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox()).not.toBeVisible();
+
+  rerender(page(true));
+  await user.keyboard("{Control>}j{/Control}");
+  expect(chatbox()).not.toBeVisible();
+  unmount();
 });
 
 it("opens the analysis of the workbook from the page's own button, the assistant closed (lot 4b)", async () => {
