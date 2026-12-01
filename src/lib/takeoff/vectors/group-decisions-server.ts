@@ -22,7 +22,7 @@ import { planEvidenceImages, type EvidenceImagePlan } from "@/lib/takeoff/vector
 import {
   startGroupEvidenceRender, type GroupEvidenceImages, type GroupEvidenceSession, type GroupImage,
 } from "@/lib/takeoff/vectors/group-evidence-render-server";
-import { propagateSameColour, ruleClassOf, type ChainEntry, type RuleSource } from "@/lib/takeoff/vectors/group-rules";
+import { heldProposal, propagateSameColour, ruleClassOf, type ChainEntry, type RuleSource } from "@/lib/takeoff/vectors/group-rules";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 
@@ -325,9 +325,15 @@ export async function classifyVectorGroups(input: {
     if (maxBatchCalls > 0) await session?.ready;
     const evidence = buildGroupEvidence(model, input.reading, selection.candidates, new Set(selection.unclassed));
     const byId = new Map(evidence.candidates.map((candidate) => [candidate.id, candidate]));
-    // The rules first: no call for the groups they class.
+    // The rules first: no call for the groups they class, nor for those held « à revoir » with their proposal (their
+    // labels name a fluid outside the nomenclature: no network can be right until a person maps it).
     const asked: CandidateEvidence[] = [];
     for (const candidate of evidence.candidates) {
+      const proposal = heldProposal(candidate);
+      if (proposal) {
+        outcome.answers.set(candidate.id, { class: null, confidence: null, status: "answered", proposal, alias: candidate.alias, via: "rule" });
+        continue;
+      }
       const rule = ruleClassOf(candidate);
       if (!rule) {
         asked.push(candidate);

@@ -23,7 +23,7 @@ import {
   GROUP_LOCAL_MODEL, GROUP_LOCAL_MODEL_LIMITS, LocalGroupsRequestError, LocalGroupsStop, groupLocalModelSchema, localModelEntries, localModelPrompt, readLocalModelAnswer, readLocalModelEntries, GROUP_LOCAL_MODEL_PROMPT_VERSION,
   type GroupLocalModelAnswer, type LocalModelEntries,
 } from "@/lib/takeoff/vectors/group-local-model";
-import { ruleClassOf } from "@/lib/takeoff/vectors/group-rules";
+import { heldProposal, ruleClassOf } from "@/lib/takeoff/vectors/group-rules";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 
@@ -239,6 +239,13 @@ export async function classifyVectorGroupsLocal(input: {
      */
     const fallBack = (groups: readonly CandidateEvidence[]) => {
       for (const candidate of groups) {
+        // Its labels name a fluid outside the nomenclature: « à revoir » with its proposal, whatever the model answered
+        // (its images were planned before its labels were read).
+        const proposal = heldProposal(candidate);
+        if (proposal) {
+          outcome.answers.set(candidate.id, { class: null, confidence: null, status: "answered", proposal, alias: candidate.alias, via: "rule" });
+          continue;
+        }
         if (outcome.answers.get(candidate.id)?.status === "answered") continue;
         const rule = ruleClassOf(candidate);
         if (!rule) continue;

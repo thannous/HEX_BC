@@ -1,5 +1,5 @@
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isMeasuredNetwork, isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
   SegmentIndex,
@@ -519,7 +519,7 @@ export function leaderTips(block: LabelBlock, leaders: SegmentIndex, scope: "gro
 }
 
 /** Votes needed, and agreement among them, for a label vote to classify a colour group. */
-export const LABEL_VOTES = { minimum: 2, agreement: 0.8 } as const;
+export const LABEL_VOTES = { minimum: 2, agreement: LABEL_AGREEMENT } as const;
 /** Votes for its network a colour needs, classified by its own votes, to stand as the proof of its tint family. */
 export const LABEL_FAMILY = { provenVotes: 5 } as const;
 
@@ -587,7 +587,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const votes = new Map<number, Map<NetworkCode, number>>();
   const unlisted = new Map<number, Set<LabelBlock>>();
   const ambiguous = new Set<number>();
-  const printedNetworks = new Map<number, Set<NetworkCode>>();
+  /** Per group, the network of each label anchored on its band, one entry per label (the rules weigh them, TI-704). */
+  const printedNetworks = new Map<number, NetworkCode[]>();
   const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
@@ -625,9 +626,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     if (!network) return;
     if (band && band.competing.size === 0) {
       for (const member of band.members) {
-        const named = printedNetworks.get(member) ?? new Set<NetworkCode>();
-        named.add(network);
-        printedNetworks.set(member, named);
+        printedNetworks.set(member, [...(printedNetworks.get(member) ?? []), network]);
       }
     }
     // A dark coloured stroke can be a physical target, but does not gain a traditional colour vote.

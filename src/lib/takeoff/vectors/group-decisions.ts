@@ -36,7 +36,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // experiment; 29 and 15 on the product bench, where a band gives the family.
 
 // 4: a named fluid outside the nomenclature awaits its mapping, including the other strokes of its band.
-export const GROUP_DECISIONS_VERSION = 4;
+// 5 (TI-704, P1 of 1/12/2026): no rule gives a network to a group whose own labels name a fluid outside the
+// nomenclature (it keeps its proposal); the labels anchored on a band withhold a class under 80 % agreement, never one
+// stray leader; for the rules, a label never attaches to its own leader (the models' evidence is unchanged).
+export const GROUP_DECISIONS_VERSION = 5;
 /** Version of the questions and evidence sent per call; bump on any change. */
 export const GROUP_DECISIONS_PROMPT_VERSION = "takeoff-vector-groups-v2";
 export const GROUP_DECISIONS_LIMITS = {
@@ -179,7 +182,11 @@ export function readGroupAnswers(evidence: Pick<PageEvidence, "mode">, candidate
 /** What the reading applies of an answer: its class (and margin), or its proposal; nothing for a group left without either. */
 export function decisionsAnswerOf(answer: GroupAnswer & { via: DecisionsCallKind }): DecisionsAnswer | null {
   if (answer.status !== "answered") return null;
-  if (answer.via === "rule") return answer.class === null ? null : { class: answer.class, confidence: null, source: "rule" };
+  if (answer.via === "rule") {
+    // A group the rules hold (its labels name a fluid outside the nomenclature) keeps its proposal, never a class.
+    if (answer.class === null) return answer.proposal ? { class: null, confidence: null, source: "rule", proposal: answer.proposal } : null;
+    return { class: answer.class, confidence: null, source: "rule" };
+  }
   const source = answer.via === "local" ? "chatgpt" as const : "decisions" as const;
   if (answer.class !== null && answer.confidence !== null) return { class: answer.class, confidence: answer.confidence, source };
   return answer.proposal ? { class: null, confidence: null, source, proposal: answer.proposal } : null;

@@ -309,8 +309,8 @@ describe("answers read as a distribution over classes (group-rules.ts, group-dec
 describe("propagation of an accepted colour (group-rules.ts)", () => {
   const BLACK = "#000000";
   /** A candidate whose key colours are its colours but black (as group-evidence.ts reads them). */
-  const candidate = (id: string, colors: string[], pale = false): Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors"> =>
-    ({ id, pale, stats: { colors, grey: false } as CandidateEvidence["stats"], keyColors: colors.filter((color) => color !== BLACK) });
+  const candidate = (id: string, colors: string[], pale = false): Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors" | "pointed_labels"> =>
+    ({ id, pale, stats: { colors, grey: false } as CandidateEvidence["stats"], keyColors: colors.filter((color) => color !== BLACK), pointed_labels: [] });
   const accepted = (entry: ChainEntry) => entry.class !== null && (entry.source === "rule" || (entry.confidence ?? 0) >= 0.5);
 
   it("gives an open group the one network of its colours, never two networks, a pale group, or a layer tied by black or one colour among others", () => {

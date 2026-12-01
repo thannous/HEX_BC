@@ -210,10 +210,22 @@ est une constante nommée et versionnée dans le code.
      4 pt au plus, d'accord à 80 %) donne la famille (CHW le long d'un aller, d'un retour
      ou des deux : la bande ne montre pas le sens). Jamais sur un groupe gris ni sur un groupe dont toutes les couleurs sont
      pâles (luminosité au-dessus de 0,85, ou de 0,75 avec une saturation sous 0,45).
-     Une règle de couleur, de bande ou de propagation doit être compatible avec les
-     réseaux imprimés dont les rappels aboutissent à cette bande. Une réponse explicite
-     « hors liste » reste en relecture lors de la propagation. Les décisions issues de
-     ces règles portent la source « règles ».
+     Une règle de couleur, de bande ou de propagation, comme la classe d’un modèle, doit
+     être compatible avec au moins 80 % des libellés dont les rappels aboutissent à cette
+     bande, chacun compté une fois, comme pour le vote des libellés. Un rappel du tuyau
+     voisin face à au moins quatre libellés concordants ne l’écarte pas. Un libellé
+     contraire isolé, ou des libellés partagés entre deux réseaux, l’écartent. Une réponse
+     explicite « hors liste » reste en relecture lors de la propagation.
+     - Un groupe dont les rappels, à 8 pt au plus de leur extrémité, nomment un fluide hors
+       nomenclature avec son diamètre reste « à revoir » avec sa proposition
+       (« canalisation hors nomenclature : E-M. »). Aucune règle ne lui donne de réseau,
+       Decisions n’est pas interrogé et la réponse du forfait est écartée. Si au moins 80 %
+       de ses rappels nomment un réseau, le groupe n’est pas retenu. Pour ce contrôle, un
+       rappel ne se rattache ni à ses propres traits ni à un groupe gris (rappels, flèches,
+       points). Les indices envoyés aux modèles restent inchangés. Le 1er décembre 2026, sur
+       la réserve, une bande le long de l’EU/EV avait donné sa famille aux deux traits de la
+       conduite « E-M. » (TI-704).
+     - Les décisions issues de ces règles portent la source « règles ».
    - Les autres candidats sont demandés à **Decisions** (`gpt-6-luna`), 20 par appel,
      10 appels par page au plus :
      - un message développeur fixe, puis le JSON de la page (glossaire des classes, codes
