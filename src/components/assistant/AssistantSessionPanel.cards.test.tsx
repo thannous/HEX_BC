@@ -254,3 +254,36 @@ it("puts the focus on « Arrêter la voix » when the voice starts, and back on 
   expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
 });
 
+it("reads a line's calculation once at a time, whatever the clicks during the reading", async () => {
+  const user = userEvent.setup();
+  let resolve: (value: Awaited<ReturnType<typeof readSelectedEstimateLineFromPage>>) => void = () => {};
+  vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
+  render(<Panel interaction={base()} />);
+  const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
+  await user.click(explain);
+  await user.click(explain);
+  await user.click(explain);
+  expect(readSelectedEstimateLineFromPage).toHaveBeenCalledTimes(1);
+  expect(explain).toBeDisabled();
+
+  await act(async () => resolve({ ok: true, data: estimateLineDetail(reading, lineId) }));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(explain).toBeEnabled();
+});
+
+it("keeps a calculation card in the conversation of its page, not in general help", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+  const { rerender } = render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  expect(await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+
+  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Que dit le CCTP ?" })).not.toBeInTheDocument();
+  expect(screen.getByRole("log", { name: "Conversation" })).not.toHaveTextContent("Explique le calcul de cette ligne");
+
+  rerender(<Panel interaction={base()} />);
+  expect(screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+});
+

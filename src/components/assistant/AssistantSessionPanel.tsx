@@ -54,7 +54,8 @@ const READ_FAILED = "Le calcul de cette ligne n’a pas pu être lu.";
  * never read back stale.
  */
 type LineEntry = {
-  id: string; pathname: string; after: string | null; versionId: string; lineId: string;
+  /** The conversation it was asked in: the card and its question stay there. */
+  id: string; pathname: string; contextKey: string; after: string | null; versionId: string; lineId: string;
   result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string };
 };
 
@@ -112,6 +113,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  /** The calculation being read, so a second click does not start another reading. */
+  const explaining = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
@@ -130,6 +133,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setMessages(readMessages(storageKey));
     // A card belongs to its member and company: another account starts without them.
     setEntries([]);
+    explaining.current = null;
     setRestored(true);
     return () => controller.current?.abort();
   }, [storageKey]);
@@ -292,14 +296,18 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   /** The engine reading of the selected line, drawn as a card: no model call. */
   async function explainSelectedLine() {
     const line = interaction?.selection;
-    if (!line?.lineId) return;
+    // One reading at a time: each one reads the whole draft through the engine.
+    if (!line?.lineId || explaining.current) return;
     const entry: LineEntry = {
-      id: crypto.randomUUID(), pathname, after: messages.at(-1)?.id ?? null, versionId: line.versionId, lineId: line.lineId, result: null,
+      id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId, lineId: line.lineId,
+      result: null,
     };
+    explaining.current = entry.id;
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readSelectedEstimateLineFromPage({ userId, tenantId }, line.versionId, line.lineId)
       .catch(() => ({ ok: false as const, message: READ_FAILED }));
     const result: LineEntry["result"] = read.ok ? { ok: true, detail: read.data } : { ok: false, message: read.message || READ_FAILED };
+    if (explaining.current === entry.id) explaining.current = null;
     setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, result } : item));
   }
 
@@ -336,7 +344,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         askCctp={canAsk && textSettings ? () => void runTurn(`Que dit le CCTP sur « ${detail.designation} » ?`, textSettings, undefined, true) : null} />
     ) }];
   };
-  const shownEntries = entries.filter((entry) => entry.pathname === pathname);
+  const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
+  const reading = entries.some((entry) => entry.pathname === pathname && entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
   const items: Item[] = shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems);
   for (const message of messages) {
@@ -463,7 +472,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
       </div>
-      {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} />}
+      {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} busy={reading ? "explain" : null} />}
       {voice.bar}
       {composer(voice)}
     </div>
