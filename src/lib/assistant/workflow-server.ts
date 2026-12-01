@@ -37,7 +37,7 @@ export async function readAssistantCctpReview(
     throw new AssistantToolError("Ce devis n’appartient pas à l’affaire de cette conversation.");
   }
   signal?.throwIfAborted();
-  const request = member.supabase.rpc("read_assistant_unlinked_cctp_requirements", {
+  const request = member.supabase.rpc("read_assistant_cctp_requirements_to_arbitrate", {
     p_version_id: versionId, ...(input.apres ? { p_after_id: input.apres } : {}),
   });
   const { data, error } = await (signal ? request.abortSignal(signal) : request);

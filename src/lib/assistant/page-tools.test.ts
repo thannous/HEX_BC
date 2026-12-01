@@ -39,13 +39,13 @@ const line = {
   snapshot_gross_fo_ht_cents: 80_000, snapshot_fo_ht_cents: null, snapshot_mo_ht_cents: null, source_provider: null,
   source_file_name: null, source_page: null, fo_price_origin: null, product_id: null,
 };
-const report = { items: [{ id: REQUIREMENT, prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+const report = { items: [{ id: REQUIREMENT, prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null, canDecide: true };
 
 /** The member and the affaire's rows, read through a real client over in-memory tables. */
 function setup(role: TenantRole = "engineer") {
   const api = createInMemoryRestApi(
     { estimate_versions: [version(VERSION, AFFAIRE), version(OTHER_VERSION, OTHER_AFFAIRE)] },
-    { "rpc/read_assistant_unlinked_cctp_requirements": () => Response.json(report) },
+    { "rpc/read_assistant_cctp_requirements_to_arbitrate": () => Response.json(report) },
   );
   const member = { userId: USER, tenantId: TENANT, tenantRole: role, supabase: api.client };
   vi.mocked(getAuthenticatedContext).mockResolvedValue(member as never);
@@ -130,7 +130,7 @@ describe("page tools of a written or spoken question", () => {
     const refused = await run(tools, "revoir_exigences_cctp");
     expect(JSON.parse(refused.output)).toEqual({ erreur: "Ce devis n’appartient pas à l’affaire de cette conversation." });
     expect(publish).not.toHaveBeenCalled();
-    expect(requests.map(({ table }) => table)).not.toContain("rpc/read_assistant_unlinked_cctp_requirements");
+    expect(requests.map(({ table }) => table)).not.toContain("rpc/read_assistant_cctp_requirements_to_arbitrate");
   });
 
   it("publishes one material draft per answer, with the member's question as its source, after checking the right to write", async () => {

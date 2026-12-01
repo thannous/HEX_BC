@@ -43,8 +43,10 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
 }) {
   const content = useRef<HTMLDivElement>(null);
   const [report, setReport] = useState(workflow.report);
+  // A card's link opens its own requirement's citation; a model's request opens the first one.
   const [citation, setCitation] = useState<AssistantCctpCitation | null>(
-    workflow.openFirst ? workflow.report.items.find((item) => item.citation)?.citation ?? null : null,
+    workflow.focus ? workflow.report.items.find((item) => item.id === workflow.focus)?.citation ?? null
+      : workflow.openFirst ? workflow.report.items.find((item) => item.citation)?.citation ?? null : null,
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -72,7 +74,7 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
         className="w-full gap-0 sm:w-[min(48rem,55vw)] sm:max-w-none">
         <SheetHeader>
           <SheetTitle>Revue du CCTP</SheetTitle>
-          <SheetDescription>Exigences sans lien avec une ligne ou un composant du devis ouvert.</SheetDescription>
+          <SheetDescription>Exigences du CCTP encore à arbitrer pour le devis ouvert.</SheetDescription>
         </SheetHeader>
         <div ref={content} className="min-h-0 flex-1 space-y-4 overflow-auto px-4 pb-4">
           {citation ? <CitationPdf versionId={workflow.versionId} citation={citation}
@@ -96,7 +98,7 @@ export default function AssistantCctpReview({ owner, workflow, onClose }: {
                 </li>
               ))}
             </ul>
-          ) : <p>Aucune exigence sans lien sur cette page de résultats.</p>}
+          ) : <p>Aucune exigence à arbitrer sur cette page de résultats.</p>}
           {nextAfterId ? (
             <Button type="button" variant="outline" disabled={loading} onClick={() => void nextPage(nextAfterId)}>
               {loading ? "Chargement…" : "Exigences suivantes"}

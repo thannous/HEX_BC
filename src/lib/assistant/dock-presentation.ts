@@ -36,7 +36,7 @@ export type AssistantActionChip =
 /**
  * The page's actions above the composer. A chip exists only when its action can
  * run: a single saved line for the explanation, at least one line without a
- * price, at least one CCTP requirement without a link, a draft whose send the
+ * price, at least one CCTP requirement still to arbitrate, a draft whose send the
  * editor checks (its blockers counted once the editor has read them, no count at zero).
  */
 export function assistantActionChips({ explainable, missingPrices, cctp, sendBlockers = null }: {
@@ -53,7 +53,7 @@ export function assistantActionChips({ explainable, missingPrices, cctp, sendBlo
   if (cctp && cctp.count > 0) {
     const several = cctp.count > 1 || cctp.more;
     chips.push({ kind: "cctp", count: cctp.count + (cctp.more ? "+" : ""),
-      label: several ? "exigences CCTP sans lien" : "exigence CCTP sans lien" });
+      label: several ? "exigences CCTP à arbitrer" : "exigence CCTP à arbitrer" });
   }
   if (sendBlockers) {
     // Nothing blocking reads as no count: the chip stays, and its card says the version can be sent.

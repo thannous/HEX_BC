@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { cctpArbitrationHref } from "@/lib/assistant/cctp-suggestion";
+import {
+  CCTP_SUGGESTION_MAX_LINES, resetCctpSuggestionBudgets, suggestAssistantCctpTreatment, uuidBefore,
+} from "@/lib/assistant/cctp-suggestion-server";
+
+const TENANT = "5a7c0000-0000-4000-8000-000000000001";
+const USER = "5a7c0000-0000-4000-8000-000000000002";
+const PROJECT = "5a7c0000-0000-4000-8000-000000000003";
+const VERSION = "5a7c0000-0000-4000-8000-000000000004";
+const REQUIREMENT = "5a7c0000-0000-4000-8000-0000000000a0";
+const SECTION = "5a7c0000-0000-4000-8000-000000000010";
+const lineId = (n: number) => `5a7c0000-0000-4000-8000-${String(1_000 + n).padStart(12, "0")}`;
+
+const requirement = {
+  id: REQUIREMENT, prescription: "Calorifuge des réseaux ECS : épaisseur 30 mm, classe 3.",
+  citation: { copyId: "5a7c0000-0000-4000-8000-000000000020", page: 14, excerpt: "Les réseaux ECS sont calorifugés.", fileName: "CCTP lot 12.pdf" },
+};
+/** A line as the review's target read returns it: its quantity and hours are there, its price never is. */
+const target = (n: number, title: string) => ({
+  id: lineId(n), title, kind: "line", components: [],
+  fact: { kind: "line", itemId: lineId(n), title, unit: "m", quantity: 120 + n, hours: 7.5, nature: "supply_and_labor",
+    productId: null, parentId: SECTION },
+});
+type Call = { name: string; args: Record<string, unknown> };
+
+/**
+ * The member's client: each RPC answers from its name and arguments, and every call is recorded. An unexpected read
+ * fails the test.
+ */
+function member(options: { lines?: number; requirementRead?: () => { data: unknown; error: unknown } } = {}) {
+  const calls: Call[] = [];
+  const lines = Array.from({ length: options.lines ?? 2 }, (_, index) => index === 0 ? target(1, "Calorifuge ECS DN 50")
+    : target(index + 1, `Tube cuivre ${index + 1}`));
+  const answer = (name: string, args: Record<string, unknown>) => {
+    if (name === "read_assistant_cctp_requirements_to_arbitrate") {
+      return options.requirementRead?.() ?? { data: { items: [requirement], nextAfterId: null, canDecide: true }, error: null };
+    }
+    if (name === "get_estimate_source_coverage_targets" && args.p_kind === "line") {
+      const start = args.p_after_id ? lines.findIndex(({ id }) => id === args.p_after_id) + 1 : 0;
+      const page = lines.slice(start, start + Number(args.p_limit));
+      return { data: { items: page, nextAfterId: start + page.length < lines.length ? page.at(-1)!.id : null }, error: null };
+    }
+    if (name === "get_estimate_source_coverage_targets" && args.p_kind === "section") {
+      return { data: { items: [{ id: SECTION, title: "Plomberie", kind: "section", fact: null, components: [] }], nextAfterId: null }, error: null };
+    }
+    throw new Error(`Unexpected RPC ${name}`);
+  };
+  const from = (table: string) => {
+    expect(table).toBe("estimate_versions");
+    const filters: Record<string, unknown> = {};
+    const query = {
+      select: () => query,
+      eq: (column: string, value: unknown) => { filters[column] = value; return query; },
+      maybeSingle: async () => {
+        calls.push({ name: "estimate_versions", args: filters });
+        return filters.id === VERSION && filters.tenant_id === TENANT ? { data: { project_id: PROJECT }, error: null } : { data: null, error: null };
+      },
+    };
+    return query;
+  };
+  const supabase = {
+    from,
+    rpc(name: string, args: Record<string, unknown>) {
+      calls.push({ name, args });
+      const result = Promise.resolve().then(() => answer(name, args));
+      return Object.assign(result, { abortSignal: () => result });
+    },
+  };
+  return { context: { userId: USER, tenantId: TENANT, tenantRole: "engineer", supabase } as never, calls };
+}
+
+type Probabilities = Record<string, number>;
+/** Decisions' answer: the most probable value of each question, with every probability as given. */
+function decisions(treatments: Probabilities, lines: Probabilities = {}, usage = 3_000) {
+  const answer = (name: string, probabilities: Probabilities) => {
+    const [choice] = Object.entries(probabilities).sort(([, a], [, b]) => b - a)[0];
+    return { name, type: "choice", choice, confidence: probabilities[choice],
+      probabilities: Object.entries(probabilities).map(([value, probability]) => ({ value, probability })) };
+  };
+  return Response.json({ model: "gpt-6-luna", usage: { input_tokens: usage, output_tokens: 0, total_tokens: usage },
+    answers: [answer("traitement", treatments), ...Object.keys(lines).length ? [answer("ligne", lines)] : []] });
+}
+
+const fetchMock = vi.fn<typeof fetch>();
+/** What each call sent to Decisions. */
+const sent = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as {
+  input: { role: string; content: { type: string; data?: unknown; text?: string }[] }[];
+  questions: { name: string; instructions: string; choices: { value: string }[] }[];
+});
+const evidenceOf = (body: ReturnType<typeof sent>[number]) =>
+  body.input.find(({ role }) => role === "user")!.content.find(({ type }) => type === "input_json")!.data;
+
+describe("suggested treatment of a CCTP requirement", () => {
+  beforeEach(() => {
+    resetCctpSuggestionBudgets();
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("MERGEONE_OPENAI_DECISIONS", "1");
+    vi.stubEnv("OPENAI_DECISIONS_API_KEY", "decisions-fictive");
+    vi.stubEnv("MERGEONE_ASSISTANT_CCTP_DECISIONS", "1");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the requirement, its excerpt and the line titles with their section, and no price, amount or quantity", async () => {
+    fetchMock.mockResolvedValueOnce(decisions({ priced: 0.82, included: 0.11, other_lot: 0.05, excluded: 0.02 }, { l1: 0.9, l2: 0.06, aucune: 0.04 }));
+    const { context, calls } = member();
+    await suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT);
+    const [body] = sent();
+    expect(evidenceOf(body)).toEqual({
+      tache: "arbitrage_exigence_cctp",
+      exigence: { prescription: requirement.prescription, extrait: requirement.citation.excerpt },
+      lignes: [
+        { choix: "l1", designation: "Calorifuge ECS DN 50", section: "Plomberie" },
+        { choix: "l2", designation: "Tube cuivre 2", section: "Plomberie" },
+      ],
+    });
+    // The requirement's words travel as evidence only, never inside a question.
+    expect(body.questions.map(({ name, choices }) => [name, choices.map(({ value }) => value)])).toEqual([
+      ["traitement", ["priced", "included", "excluded", "other_lot", "provisional", "unresolved"]],
+      ["ligne", ["l1", "l2", "aucune"]],
+    ]);
+    expect(JSON.stringify(body.questions)).not.toContain("ECS");
+    // The requirement is read again by the member, exactly that one: the page's words are never trusted.
+    expect(calls[0]).toEqual({ name: "read_assistant_cctp_requirements_to_arbitrate",
+      args: { p_version_id: VERSION, p_limit: 1, p_after_id: uuidBefore(REQUIREMENT) } });
+  });
+
+  it("returns the probabilities Decisions gave, the proposal first, and links the preselection to the review", async () => {
+    fetchMock.mockResolvedValueOnce(decisions({ priced: 0.82, included: 0.11, other_lot: 0.05, excluded: 0.02 }, { l1: 0.9, l2: 0.06, aucune: 0.04 }));
+    const suggestion = await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
+    expect(suggestion).toEqual({
+      status: "suggested",
+      treatments: [{ treatment: "priced", probability: 0.82 }, { treatment: "included", probability: 0.11 }, { treatment: "other_lot", probability: 0.05 }],
+      line: { id: lineId(1), title: "Calorifuge ECS DN 50", probability: 0.9 }, preselection: true, note: null,
+    });
+    expect(cctpArbitrationHref(VERSION, REQUIREMENT, suggestion)).toBe(`/dashboard/estimates/${VERSION}/source-review/requirements`
+      + `?requirementId=${REQUIREMENT}&treatment=priced&targetKind=line&targetId=${lineId(1)}`);
+  });
+
+  it.each([
+    ["the treatment under the threshold", { priced: 0.79, included: 0.21 }, { l1: 0.95, aucune: 0.05 }, false],
+    ["the line under the threshold", { priced: 0.8, included: 0.2 }, { l1: 0.79, aucune: 0.21 }, false],
+    ["both at the threshold", { priced: 0.8, included: 0.2 }, { l1: 0.8, aucune: 0.2 }, true],
+    ["a treatment without a line, at the threshold", { excluded: 0.8, other_lot: 0.2 }, {}, true],
+    ["« À arbitrer », however probable", { unresolved: 0.95, priced: 0.05 }, {}, false],
+  ] as const)("preselects with %s: %s", async (_case, treatments, lines, preselection) => {
+    fetchMock.mockResolvedValueOnce(decisions(treatments, lines));
+    const suggestion = await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
+    expect(suggestion).toMatchObject({ status: "suggested", preselection });
+    const href = cctpArbitrationHref(VERSION, REQUIREMENT, suggestion);
+    expect(new URL(href, "https://example.test").searchParams.has("treatment")).toBe(preselection);
+  });
+
+  it(`asks no line beyond ${CCTP_SUGGESTION_MAX_LINES} lines and says so`, async () => {
+    fetchMock.mockResolvedValueOnce(decisions({ priced: 0.9, included: 0.1 }));
+    const { context, calls } = member({ lines: CCTP_SUGGESTION_MAX_LINES + 1 });
+    const suggestion = await suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT);
+    expect(sent()[0].questions.map(({ name }) => name)).toEqual(["traitement"]);
+    expect(evidenceOf(sent()[0])).not.toHaveProperty("lignes");
+    expect(suggestion).toMatchObject({ status: "suggested", line: null, preselection: false,
+      note: `Le devis compte plus de ${CCTP_SUGGESTION_MAX_LINES} lignes : la ligne candidate n’est pas proposée.` });
+    expect(calls.filter(({ name }) => name === "get_estimate_source_coverage_targets").map(({ args }) => args.p_kind)).toEqual(["line", "line", "line"]);
+  });
+
+  it.each([
+    ["without its own opt-in", { MERGEONE_ASSISTANT_CCTP_DECISIONS: "" }, "Suggestion désactivée."],
+    ["with Decisions switched off", { MERGEONE_OPENAI_DECISIONS: "0" }, "Suggestion désactivée."],
+    ["without the Decisions key", { OPENAI_DECISIONS_API_KEY: "" }, "Suggestion non configurée sur ce serveur."],
+  ])("reads and sends nothing %s", async (_case, environment, reason) => {
+    for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value);
+    const { context, calls } = member();
+    expect(await suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT)).toEqual({ status: "none", reason });
+    expect(calls).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers without a suggestion when Decisions fails or refuses", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 500 }));
+    expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
+      status: "none", reason: "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté." });
+    fetchMock.mockResolvedValueOnce(Response.json({ model: "gpt-6-luna", usage: { input_tokens: 1, output_tokens: 0, total_tokens: 1 },
+      answers: [{ name: "traitement", type: "refusal" }, { name: "ligne", type: "refusal" }] }));
+    expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
+      status: "none", reason: "Decisions n’a pas proposé de traitement pour cette exigence." });
+  });
+
+  it("refuses a requirement the member's read does not return for this estimate, before any call", async () => {
+    const elsewhere = { ...requirement, id: "5a7c0000-0000-4000-8000-0000000000a1" };
+    const { context } = member({ requirementRead: () => ({ data: { items: [elsewhere], nextAfterId: null, canDecide: true }, error: null }) });
+    await expect(suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT)).rejects.toThrow("Cette exigence n’est plus à arbitrer dans ce devis.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a member without the right to read the review, before any call", async () => {
+    const { context, calls } = member({ requirementRead: () => ({ data: null, error: { code: "42501", message: "SOURCE_COVERAGE_ACCESS_DENIED" } }) });
+    await expect(suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT)).rejects.toMatchObject({ status: 403 });
+    expect(calls.map(({ name }) => name)).toEqual(["read_assistant_cctp_requirements_to_arbitrate"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops asking once the review's token ceiling is spent", async () => {
+    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 58_000));
+    await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
+    expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
+      status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});

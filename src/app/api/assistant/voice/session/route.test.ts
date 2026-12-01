@@ -367,8 +367,8 @@ it("reads the CCTP for the pinned estimate and passes the physical citation to t
   expect((await open({ ...start, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } })).response.status).toBe(201);
   const report = { items: [{
     id: crypto.randomUUID(), prescription: "Calfeutrement",
-    citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations." },
-  }], nextAfterId: null };
+    citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations.", fileName: "CCTP.pdf" },
+  }], nextAfterId: null, canDecide: true };
   mocks.readCctp.mockResolvedValue(report);
   const toolArgs = { ouvrirPremiere: true };
   respond = (body) => {

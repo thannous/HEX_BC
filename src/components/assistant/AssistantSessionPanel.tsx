@@ -20,13 +20,14 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
-import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
+import { assistantWorkflowScope, type AssistantCctpReport } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import {
   ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
   assistantFileName, assistantFileType,
 } from "@/lib/assistant/session-files";
 import { cn } from "@/lib/utils";
+import { AssistantCctpCard } from "./AssistantCctpCard";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
@@ -65,6 +66,11 @@ type CardEntry = {
   | { kind: "line"; lineId: string; result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string } }
   | { kind: "send"; result: null | { ok: true; reading: SendBlockersReading } | { ok: false; message: string } }
 );
+/**
+ * The CCTP requirements to arbitrate, asked from the page's action: one card per page and conversation, in memory
+ * only, after the message it followed. Asking again replaces it instead of stacking a second one.
+ */
+type CctpEntry = { id: string; pathname: string; contextKey: string; after: string | null; versionId: string; report: AssistantCctpReport };
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -110,6 +116,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const ready = Boolean(textSettings && !shared?.pending);
   const [messages, setMessages] = useState<Message[]>([]);
   const [entries, setEntries] = useState<CardEntry[]>([]);
+  const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -140,6 +147,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setMessages(readMessages(storageKey));
     // A card belongs to its member and company: another account starts without them.
     setEntries([]);
+    setCctpCard(null);
     explaining.current = null;
     setRestored(true);
     return () => controller.current?.abort();
@@ -151,11 +159,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   // A card belongs to its page: leaving the page drops it, and a reading whose card is gone no longer holds the chip.
   useEffect(() => {
     setEntries((current) => current.filter((entry) => entry.pathname === pathname));
+    setCctpCard((current) => current?.pathname === pathname ? current : null);
     if (explaining.current && explaining.current.pathname !== pathname) explaining.current = null;
   }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [visible, messages, entries, pending, voice.active, voice.activities]);
+  }, [visible, messages, entries, cctpCard, pending, voice.active, voice.activities]);
   useEffect(() => {
     if (visible) inputRef.current?.focus({ preventScroll: true });
   }, [visible]);
@@ -346,11 +355,18 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries((current) => current.map((item) => item.id === entry.id ? { ...entry, result } : item));
   }
 
+  /** The requirements the page already read, drawn as a card: no model call. */
+  function showCctpCard() {
+    const cctp = interaction?.cctp;
+    if (!cctp?.report.items.length) return;
+    setCctpCard({ id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: cctp.versionId, report: cctp.report });
+  }
+
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
     else if (kind === "missing_prices") interaction?.estimateTools?.showMissingPrices();
     else if (kind === "send_blockers") void readSendBlockers();
-    else interaction?.cctp?.open();
+    else showCctpCard();
   }
 
   const help = context.kind === "help";
@@ -368,7 +384,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const chips = help ? [] : assistantActionChips({
     explainable: Boolean(selected),
     missingPrices: tools?.missingPrices ?? null,
-    cctp: interaction?.cctp ?? null,
+    cctp: interaction?.cctp ? { count: interaction.cctp.report.items.length, more: interaction.cctp.report.nextAfterId !== null } : null,
     sendBlockers: tools?.sendBlockers ?? null,
   });
   const chip = assistantContextChip({ help, line: selected?.label, page: assistantPageForPath(pathname) });
@@ -397,7 +413,15 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
   const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
-  const items: Item[] = shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems);
+  const shownCctp = cctpCard?.pathname === pathname && cctpCard.contextKey === contextKey && cctpCard.versionId === contextVersion ? cctpCard : null;
+  const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && placed(shownCctp.after) ? [{
+    key: shownCctp.id, assistant: true, node: (
+      <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} report={shownCctp.report}
+        openReview={(report, focus) => interaction?.showWorkflow({ kind: "cctp", versionId: shownCctp.versionId, report, openFirst: false, focus })} />
+    ),
+  }] : [];
+  const items: Item[] = [...shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems),
+    ...cctpItems((after) => after === null || !shownIds.has(after))];
   for (const message of messages) {
     items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
       <div className={userBubble}>
@@ -430,7 +454,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         {message.interrupted ? <p className="text-xs text-muted-foreground">Réponse interrompue</p> : null}
       </div>
     ) });
-    items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems));
+    items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems), ...cctpItems((after) => after === message.id));
   }
   // While the voice speaks, the conversation keeps only its latest answer or card.
   const lastAnswer = [...items].reverse().find((item) => item.assistant);

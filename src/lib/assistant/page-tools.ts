@@ -67,7 +67,7 @@ export function resolveAssistantPageScope(
  * under its condition, re-checks the active member before it runs, and reads with the member's own rights:
  * - lire_ligne_selectionnee reads the one selected line through `readLine`, the conversation's own line read, which
  *   refuses an estimate of another affaire and re-checks the member itself;
- * - revoir_exigences_cctp reads the open estimate's unlinked CCTP requirements once the estimate is found in the
+ * - revoir_exigences_cctp reads the open estimate's CCTP requirements still to arbitrate once the estimate is found in the
  *   conversation's affaire, and publishes the review to the screen;
  * - preparer_demande_materiel checks the right to write the affaire's requests and publishes one draft per answer,
  *   whose source text is the member's question. Nothing is saved: the member checks the draft and saves it on screen.
@@ -122,7 +122,7 @@ export function buildAssistantPageTools(options: {
         return bound(report);
       }),
     });
-    rules.push("Pour les exigences du CCTP sans lien au devis, appelle revoir_exigences_cctp. Résume les exigences par leurs libellés, indique s’il existe une page de résultats suivante et réserve ouvrirPremiere à une demande explicite. L’écran confirme l’état d’ouverture du PDF.");
+    rules.push("Pour les exigences du CCTP encore à arbitrer dans ce devis, appelle revoir_exigences_cctp. Résume les exigences par leurs libellés, indique s’il existe une page de résultats suivante et réserve ouvrirPremiere à une demande explicite. L’écran confirme l’état d’ouverture du PDF. Tu n’arbitres aucune exigence : le chiffreur décide dans la revue des exigences.");
   }
   if (materialProjectId) {
     let draftPrepared = false;

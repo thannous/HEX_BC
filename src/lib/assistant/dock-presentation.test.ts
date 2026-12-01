@@ -37,9 +37,9 @@ describe("assistantActionChips", () => {
     expect(assistantActionChips({ ...none, missingPrices: 2 })).toEqual([{ kind: "missing_prices", count: "2", label: "lignes sans prix" }]);
     expect(assistantActionChips({ ...none, missingPrices: 1 })).toEqual([{ kind: "missing_prices", count: "1", label: "ligne sans prix" }]);
     expect(assistantActionChips({ ...none, cctp: { count: 1, more: false } }))
-      .toEqual([{ kind: "cctp", count: "1", label: "exigence CCTP sans lien" }]);
+      .toEqual([{ kind: "cctp", count: "1", label: "exigence CCTP à arbitrer" }]);
     expect(assistantActionChips({ ...none, cctp: { count: 10, more: true } }))
-      .toEqual([{ kind: "cctp", count: "10+", label: "exigences CCTP sans lien" }]);
+      .toEqual([{ kind: "cctp", count: "10+", label: "exigences CCTP à arbitrer" }]);
   });
 
   it("shows the send chip on a draft the editor checks, with the blockers it read, without a count before its answer or at zero", () => {

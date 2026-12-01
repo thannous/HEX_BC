@@ -335,7 +335,7 @@ describe("page tools in an affaire conversation", () => {
   const VERSION = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0001";
   const LINE = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0002";
   const member = { ...context, tenantRole: "engineer", supabase: {} };
-  const report = { items: [{ id: "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0003", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+  const report = { items: [{ id: "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0003", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null, canDecide: true };
 
   beforeEach(() => {
     vi.clearAllMocks();
