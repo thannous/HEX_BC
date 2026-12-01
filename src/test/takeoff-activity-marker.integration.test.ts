@@ -151,7 +151,7 @@ it.runIf(enabled)("moves the affaire's takeoff marker with every change its scre
   await expectSeen("the request is admitted with its plan's analysis queued", () => write(`update public.takeoff_launch_requests
     set state = 'admitted', reason_code = null, confirmed_by = '${owner.userId}', payer_id = '${owner.userId}', mandate_kind = 'confirmation',
       mandated_at = ${now()}, execution_host_id = '${ids.host}', mandate_selection = '{"hostId":"${ids.host}"}',
-      manifest = '{"format_version":2}', manifest_digest = repeat('a', 64), preparation_snapshot = '{}', admitted_at = ${now()},
+      manifest = '{"format_version":2,"plans":[]}', manifest_digest = repeat('a', 64), preparation_snapshot = '{}', admitted_at = ${now()},
       units_expected = 1, units_succeeded = 0, token_budget = 1000, cost_budget_cents = 0, updated_at = ${now()}
     where id = '${ids.request}';
     insert into public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, created_by, level, status, launch_request_id,
@@ -178,6 +178,13 @@ it.runIf(enabled)("moves the affaire's takeoff marker with every change its scre
     where id = '${ids.request}'`));
   await expectSeen("the analysis is reported to the estimate", () => write(`update public.takeoff_jobs
     set status = 'applied', updated_at = ${now()} where id = '${ids.job}'`));
+  // The request shown is closed: a plan a colleague adds to the dossier since its analysis is still told (« le dossier a
+  // changé »), and moves the marker.
+  await expectSeen("a colleague adds a plan to the dossier after the request closed", () => write(`insert into
+    public.affaire_intake_documents (id, tenant_id, project_id, upload_id, file_name, upload_status, classification_status,
+      document_kind, mime_type, created_at, updated_at)
+    values (gen_random_uuid(), '${ids.tenant}', '${ids.project}', gen_random_uuid(), 'Plan ajouté fictif.pdf', 'uploaded',
+      'classified', 'plans', 'application/pdf', ${now()}, ${now()})`));
   await expectSeen("another member queues an analysis outside any request", () => write(`insert into public.takeoff_jobs
     (id, tenant_id, project_id, estimate_version_id, created_by, level, status, created_at, updated_at)
     values ('${ids.standalone}', '${ids.tenant}', '${ids.project}', '${ids.version}', '${owner.userId}', 'B', 'pending', ${now()}, ${now()})`));

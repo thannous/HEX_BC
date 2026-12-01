@@ -87,6 +87,8 @@ async function readMarkerRow(tenantId: string, projectId: string) {
       + "file_last:plan_files!plan_files_plan_set_id_fkey(updated_at))",
     "documents:affaire_intake_documents!affaire_intake_documents_project_id_fkey(count)",
     "document_last:affaire_intake_documents!affaire_intake_documents_project_id_fkey(updated_at)",
+    // The brief's state: the zone offers to launch a brief confirmed without a request (never its text).
+    "brief:affaire_briefs!affaire_briefs_project_id_fkey(status)",
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
     .in("open.state", [...OPEN_STATES])
@@ -174,9 +176,10 @@ async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "us
     ?? null;
   const clock = await readClockFacts(context.tenantId, projectId, context.userId, shown, row);
   const pace = takeoffActivityPace({ open, shown, moving, unrequestedRunning: clock.unrequested != null, now: Date.now() });
-  // The dossier's changes are shown (and computed) for an admitted request only.
+  // The dossier's changes since the analysis are shown (and computed) for a request that was admitted, closed since or not
+  // (the zone and the request activity tell them for the request shown); before an admission nothing compares them.
   const { sets, documents, document_last: documentLast, ...rest } = row;
-  const dossier = shown?.state === "admitted" ? { sets, documents, documentLast } : null;
+  const dossier = shown?.admitted_at ? { sets, documents, documentLast } : null;
   const cutShort = [open, moving, ...open.map((request) => (request as { jobs?: unknown[] }).jobs ?? []),
     ...(dossier ? [sets ?? []] : [])].some((rows) => rows.length > ROW_LIMIT);
   if (cutShort) return { marker: null, pace };

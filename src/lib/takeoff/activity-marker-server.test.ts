@@ -51,7 +51,8 @@ function check(path: string, params: URLSearchParams, body: unknown) {
     "moving:takeoff_jobs!takeoff_jobs_project_tenant_fkey(", "jobs:takeoff_jobs!takeoff_jobs_project_tenant_fkey(count)",
     "applied:takeoff_jobs!takeoff_jobs_project_tenant_fkey(count)", "canceled:takeoff_jobs!takeoff_jobs_project_tenant_fkey(count)",
     "items:takeoff_items!takeoff_items_job_id_fkey(count)", "flags:feature_flags!feature_flags_tenant_id_fkey(",
-    "sets:plan_sets!plan_sets_project_id_fkey(", "documents:affaire_intake_documents!affaire_intake_documents_project_id_fkey(count)"]) {
+    "sets:plan_sets!plan_sets_project_id_fkey(", "documents:affaire_intake_documents!affaire_intake_documents_project_id_fkey(count)",
+    "brief:affaire_briefs!affaire_briefs_project_id_fkey(status)"]) {
     if (!params.get("select")?.includes(embed)) missing.push(`select ∋ ${embed}`);
   }
   expect("open.state", "in.(evaluating,not_eligible,blocked,admitted)");
@@ -177,7 +178,7 @@ const row = (patch: Partial<Row> = {}, requests = [request()]): Row => ({
   recent: requests, requests: count(requests.length), moving: [job()], jobs: count(4),
   completed: count(1), applied: count(0), failed: count(0), canceled: count(0),
   tenant: { flags: [{ flag_key: "TAKEOFF_MODULE_ENABLED", enabled: true, value: null }] },
-  sets: [set()], documents: count(5), document_last: [{ updated_at: "2026-11-30T07:00:00.000Z" }],
+  sets: [set()], documents: count(5), document_last: [{ updated_at: "2026-11-30T07:00:00.000Z" }], brief: { status: "brouillon" },
   ...patch,
 });
 
@@ -227,6 +228,8 @@ describe("readTakeoffActivityMarkerForMember", () => {
       ["a failure stopped", () => { db.row = row({ failed: count(0), canceled: count(1) }); }],
       ["an analysis completed", () => { db.row = row({ completed: count(2) }); }],
       ["a line of the open request's analysis excluded", () => { db.row = row({ open: [{ ...request(), jobs: [{ id: "20000000-0000-4000-8000-000000000001", items: count(1) }] }] }); }],
+      // The zone offers the launch of a brief confirmed without a request: a colleague's confirmation shows.
+      ["the brief confirmed", () => { db.row = row({ brief: { status: "confirme" } }); }],
       ["the tenant's takeoff module turned off", () => { db.row = row({ tenant: { flags: [{ flag_key: "TAKEOFF_MODULE_ENABLED", enabled: false, value: null }] } }); }],
       // The dossier of an admitted request: its sets, their copies, its pieces.
       ["a plan set changed", () => { db.row = row({ sets: [set({ updated_at: "2026-11-30T09:30:00.000Z" })] }); }],
@@ -257,12 +260,23 @@ describe("readTakeoffActivityMarkerForMember", () => {
     expect(db.violations).toEqual([]);
   });
 
-  it("follows the dossier only while the request shown is admitted", async () => {
+  // The zone and the request activity tell the plans added, replaced or removed since the analysis of the request shown,
+  // once it was admitted, closed or not: a colleague's change after the latest request closed shows without a reload.
+  it("follows the dossier of the request shown once it was admitted, closed or not, never before", async () => {
     const closed = [request({ state: "closed", closed_at: "2026-11-30T09:10:00.000Z", outcome: "success" })];
-    db.row = row({}, closed);
+    db.row = row({ moving: [] }, closed);
     const { marker: before } = await read();
-    db.row = row({ documents: count(6), sets: [set({ files: count(4) })] }, closed);
-    expect((await read()).marker).toBe(before);
+    db.row = row({ moving: [], sets: [set({ files: count(4) })] }, closed);
+    expect((await read()).marker).not.toBe(before);
+    db.row = row({ moving: [], documents: count(6) }, closed);
+    expect((await read()).marker).not.toBe(before);
+    // Never admitted: its dossier is not compared with an analysis, and moves nothing.
+    const notAdmitted = [request({ state: "closed", admitted_at: null, closed_at: "2026-11-30T09:10:00.000Z", outcome: "cancelled" })];
+    db.row = row({ moving: [] }, notAdmitted);
+    const { marker: unadmitted } = await read();
+    db.row = row({ moving: [], documents: count(6), sets: [set({ files: count(4) })] }, notAdmitted);
+    expect((await read()).marker).toBe(unadmitted);
+    expect(db.violations).toEqual([]);
   });
 
   it("binds the marker to the member who reads it and to the affaire's owner", async () => {
