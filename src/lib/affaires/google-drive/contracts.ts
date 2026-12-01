@@ -102,6 +102,7 @@ export type DriveConnection = z.infer<typeof driveConnectionSchema>;
 export const driveConnectionStateSchema = z.object({
   enabled: z.boolean(),
   writingAvailable: z.boolean(),
+  pickerRead: z.literal(true).optional(),
   connection: driveConnectionSchema.nullable(),
 });
 /** What became of the Google grant of a removed account: stillUsed when another connection keeps it. */

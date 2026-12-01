@@ -338,7 +338,18 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
           {state && <p className="border-b border-border bg-surface-subtle px-5 py-3 text-xs text-muted-foreground">Destination : <strong className="text-foreground">{state.projectName}</strong></p>}
           {!state && !message && <p className="p-6">Chargement…</p>}
           {state && !state.enabled && <p role="status" className="p-6">Connexion réelle en attente de validation OAuth pour ce POC. Aucun accès Google activé.</p>}
-          {state?.enabled && state.connections.length === 0 && <div className="space-y-4 p-6"><p className="text-sm text-muted-foreground">Ajoutez un compte Google pour parcourir son Drive. Il reste enregistré pour vos prochaines visites ; Google demandera la lecture seule de Drive.</p><a className={buttonVariants({ variant: "primary", size: "lg" })} href={connectUrl()}>Ajouter un compte Google</a></div>}
+          {state?.enabled && state.connections.length === 0 && (
+            <div className="space-y-4 p-6">
+              <p className="text-sm text-muted-foreground">
+                {state.pickerRead
+                  ? "Connectez un compte Google pour choisir les fichiers à lier à cette affaire. Google limitera son autorisation aux fichiers ouverts avec MergeOne."
+                  : "Ajoutez un compte Google pour parcourir son Drive. Il reste enregistré pour vos prochaines visites ; Google demandera la lecture seule de Drive."}
+              </p>
+              <a className={buttonVariants({ variant: "primary", size: "lg" })} href={connectUrl()}>
+                Ajouter un compte Google
+              </a>
+            </div>
+          )}
           {state?.enabled && state.connections.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2 text-xs text-muted-foreground">
             <span className="break-all">Compte Google : {account?.email}</span>
             <span className="flex flex-wrap gap-3"><Link className="text-primary underline" href="/dashboard/profile">Gérer mon compte Google</Link>{account && <button type="button" className="text-primary underline" disabled={busy} onClick={() => void run(disconnect)}>Retirer ce compte</button>}</span>

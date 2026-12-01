@@ -109,6 +109,8 @@ export function GoogleDriveConnectionCard() {
     }
   }
   const account = state?.connection;
+  const pickerRead = state?.pickerRead === true;
+  const writingEnabled = Boolean(account?.writeEnabled && !pickerRead);
   const own = account
     ? { connectionId: account.id, grantVersion: account.grantVersion }
     : undefined;
@@ -158,17 +160,20 @@ export function GoogleDriveConnectionCard() {
   return (
     <PageSection title="Google Drive">
       <p className="mb-4 text-sm text-muted-foreground">
-        Un seul compte Google pour votre profil dans cette entreprise. La
-        connexion démarre en lecture seule.
+        Un seul compte Google pour votre profil dans cette entreprise.
       </p>
       {error && <Alert variant="danger">{error}</Alert>}
-      <p className="mb-4 text-sm leading-6 text-muted-foreground">
-        La lecture autorisée par Google porte sur tout le Drive accessible au compte.
-        Les pièces choisies pour une affaire peuvent être partagées avec ses membres,
-        copiées pour l’import ou le métré, et analysées par le fournisseur d’IA configuré.
-        Consultez la <a className="text-primary underline" href="/confidentialite">politique de confidentialité</a>{" "}
-        et les <a className="text-primary underline" href="/suppression-des-donnees">options de suppression</a>.
-      </p>
+      {state?.enabled && (
+        <p className="mb-4 text-sm leading-6 text-muted-foreground">
+          {pickerRead
+            ? "Google autorise la gestion des fichiers que vous ouvrez avec MergeOne. Dans ce mode, MergeOne les consulte et les lie à vos affaires."
+            : "La lecture autorisée par Google porte sur tout le Drive accessible au compte."}{" "}
+          Les pièces choisies pour une affaire peuvent être partagées avec ses membres,
+          copiées pour l’import ou le métré, et analysées par le fournisseur d’IA configuré.
+          Consultez la <a className="text-primary underline" href="/confidentialite">politique de confidentialité</a>{" "}
+          et les <a className="text-primary underline" href="/suppression-des-donnees">options de suppression</a>.
+        </p>
+      )}
       {notice && (
         <p role="status" className="mb-4 text-sm text-foreground">
           {notice}
@@ -200,23 +205,27 @@ export function GoogleDriveConnectionCard() {
                 <p className="mt-1 text-sm text-muted-foreground">
                   {account.status === "reconnect_required"
                     ? "À reconnecter"
-                    : account.writeEnabled
-                      ? "Lecture et écriture"
-                      : "Lecture seule"}
+                    : pickerRead
+                      ? "Fichiers sélectionnés"
+                      : writingEnabled
+                        ? "Lecture et écriture"
+                        : "Lecture seule"}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Connecté le{" "}
                   {new Date(account.connectedAt).toLocaleDateString("fr-FR")}
                 </p>
               </div>
-              <p className="text-sm text-muted-foreground">
-                La lecture permet de parcourir et importer les fichiers dans les
-                affaires. Google autorise la gestion des fichiers que vous
-                choisissez, y compris leur modification et leur suppression
-                selon vos droits. MergeOne propose ici de les commenter ou de
-                les renommer.
-              </p>
-              {account.writeEnabled && (
+              {!pickerRead && (
+                <p className="text-sm text-muted-foreground">
+                  La lecture permet de parcourir et importer les fichiers dans les
+                  affaires. Google autorise la gestion des fichiers que vous
+                  choisissez, y compris leur modification et leur suppression
+                  selon vos droits. MergeOne propose ici de les commenter ou de
+                  les renommer.
+                </p>
+              )}
+              {writingEnabled && (
                 <p className="text-sm text-muted-foreground">
                   La reconnexion conserve l’écriture déjà activée. Pour la désactiver,
                   choisissez « Revenir à la lecture seule ».
@@ -229,10 +238,10 @@ export function GoogleDriveConnectionCard() {
                     aria-disabled={busy}
                     href={busy ? undefined : connect("read")}
                   >
-                    Reconnecter la lecture
+                    {pickerRead ? "Reconnecter Google Drive" : "Reconnecter la lecture"}
                   </a>
                 )}
-                {account.writeEnabled ? (
+                {writingEnabled ? (
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -278,13 +287,13 @@ export function GoogleDriveConnectionCard() {
                   Retirer le compte Google
                 </Button>
               </div>
-              {!account.writeEnabled && !state.writingAvailable && (
+              {!pickerRead && !writingEnabled && !state.writingAvailable && (
                 <p className="text-sm text-muted-foreground">
                   L’écriture sera disponible après configuration du sélecteur
                   Google.
                 </p>
               )}
-              {account.writeEnabled && state.enabled && (
+              {writingEnabled && state.enabled && (
                 <div className="space-y-3 rounded-xl border border-border p-4">
                   <p className="text-sm text-muted-foreground">
                     Google autorise la gestion des fichiers choisis. MergeOne

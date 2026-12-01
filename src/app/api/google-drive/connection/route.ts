@@ -19,10 +19,12 @@ export async function GET() {
   try {
     const member = await getAuthenticatedContext();
     const config = driveConfiguration();
+    const pickerRead = config.enabled && Boolean(config.readScope);
     return withPrivateNoStore(
       ok({
         enabled: config.enabled,
-        writingAvailable: config.enabled && Boolean(config.picker) && !config.readScope,
+        writingAvailable: config.enabled && Boolean(config.picker) && !pickerRead,
+        ...(pickerRead ? { pickerRead: true as const } : {}),
         connection: (await listDriveConnections(member))[0] ?? null,
       }),
     );

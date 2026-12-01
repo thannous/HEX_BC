@@ -103544,6 +103544,10 @@
               "writingAvailable": {
                 "type": "boolean"
               },
+              "pickerRead": {
+                "type": "boolean",
+                "const": true
+              },
               "connection": {
                 "anyOf": [
                   {
