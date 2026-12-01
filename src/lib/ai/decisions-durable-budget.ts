@@ -74,7 +74,7 @@ export async function reserveDurableDecisionsCall(
       return { refused: limits.scopeLimitReason ?? "Le plafond de jetons pour cette opération est atteint." };
     }
     if (reservation.status === "member_limit") {
-      return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." };
+      return { refused: "Votre plafond estimatif de suggestions dans cette entreprise est atteint." };
     }
 
     let settlement: Promise<void> | undefined;

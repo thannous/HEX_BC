@@ -96,7 +96,7 @@ it.each([
 
 it.each([
   ["scope_limit", limits.scopeLimitReason],
-  ["member_limit", "Votre plafond de suggestions dans cette entreprise est atteint."],
+  ["member_limit", "Votre plafond estimatif de suggestions dans cette entreprise est atteint."],
 ])("returns a refusal without a settlement handle on %s", async (status, refused) => {
   const { rpc } = useFakeDatabase({ data: { status }, error: null });
 
