@@ -187,6 +187,38 @@ it("asks each CCTP requirement's suggestion once on its page and keeps the posit
   expect(asked()).toEqual(requirementIds.slice(0, 2));
 });
 
+it("asks a failed CCTP suggestion again only through « Redemander la suggestion », not when the card is drawn again", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValueOnce({ ok: false, message: "Decisions ne répond pas." }).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const card = () => within(log).getByRole("article", { name: /^Exigence à arbitrer/ });
+
+  await user.click(chip());
+  expect(await within(card()).findByText("Suggestion indisponible : Decisions ne répond pas.")).toBeVisible();
+  // The chip clicked again, then a voice answer that takes the card's place until the voice ends.
+  await user.click(chip());
+  await startVoice(user);
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: [], answers: [{ id: "voice-1", text: "Réponse vocale." }] };
+  act(() => update(spoken));
+  act(() => update({ ...spoken, status: "ended" }));
+  expect(await within(log).findByRole("article", { name: "Exigence à arbitrer 1 / 3" })).toBeVisible();
+  expect(within(card()).getByText("Suggestion indisponible : Decisions ne répond pas.")).toBeVisible();
+  expect(suggestAssistantCctpFromPage).toHaveBeenCalledOnce();
+
+  await user.click(within(card()).getByRole("button", { name: "Redemander la suggestion" }));
+  expect(await within(card()).findByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id)).toEqual([requirementIds[0], requirementIds[0]]);
+});
+
 it("keeps the editor's CCTP card where it was when the chip was used on the requirements page meanwhile, until another member", async () => {
   const user = userEvent.setup();
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
