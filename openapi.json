@@ -3654,7 +3654,7 @@
           "Demandes de matériel"
         ],
         "summary": "Modifier une ligne",
-        "description": "Seuls les champs envoyés changent. Modifier ce que dit une ligne validée (tout sauf duplicate_acknowledged et supplier_id, le fournisseur d'achat choisi par le bureau) la ramène en brouillon ; renvoyer les mêmes valeurs ne change rien. Changer le type, la dimension, la matière, la zone ou l'imputation d'une ligne retire son « doublon vu », sauf si la même requête le redonne. Statut, position et validation ne se modifient pas ici.",
+        "description": "Seuls les champs envoyés changent. Modifier ce que dit une ligne validée (tout sauf duplicate_acknowledged et supplier_id, le fournisseur d'achat choisi par le bureau) la ramène en brouillon ; renvoyer les mêmes valeurs ne change rien. Changer le type, la dimension, la matière, la zone ou l'imputation retire le « doublon vu » de l’ancienne description. Pour acquitter, expected_duplicate peut indiquer la description affichée. Une requête qui modifie et acquitte une ligne enregistre d’abord la modification, puis applique la confirmation à la description écrite. Statut, position et validation ne se modifient pas ici.",
         "parameters": [
           {
             "name": "projectId",
@@ -3685,7 +3685,7 @@
           }
         ],
         "requestBody": {
-          "description": "Au moins un champ.",
+          "description": "Au moins un champ à modifier.",
           "required": true,
           "content": {
             "application/json": {
@@ -3747,7 +3747,7 @@
             }
           },
           "409": {
-            "description": "MATERIAL_REQUEST_LINE_PRICED : la ligne a un devis retenu, sans retour possible dans cette livraison ; son fournisseur est celui du devis, ce qu'elle commande (article, type, dimension ou sans dimension, matière, précision, référence, unité, quantité) ne change plus, et elle ne se supprime plus seule (sa demande, si). Refusé seul ou dans une sélection, rien n'est écrit ; zone, imputation, mots du technicien, doute sur la quantité et doublon vu restent modifiables. details : line_ids, positions. MATERIAL_REQUEST_LINE_ORDERED : la ligne est dans un bon de commande qui n'est pas annulé ; elle ne revient pas en brouillon, ni rouverte ni par une modification de ce qu'elle dit (zone, imputation, mots du technicien) : « La ligne N est dans le bon C-… : elle ne peut plus être rouverte. » Rien n'est écrit, même dans une sélection. details : line_ids, positions, references.",
+            "description": "MATERIAL_REQUEST_LINE_PRICED : la ligne a un devis retenu, sans retour possible dans cette livraison ; son fournisseur est celui du devis, ce qu'elle commande (article, type, dimension ou sans dimension, matière, précision, référence, unité, quantité) ne change plus, et elle ne se supprime plus seule (sa demande, si). Refusé seul ou dans une sélection, rien n'est écrit ; zone, imputation, mots du technicien, doute sur la quantité et doublon vu restent modifiables. details : line_ids, positions. MATERIAL_REQUEST_LINE_ORDERED : la ligne est dans un bon de commande qui n'est pas annulé ; elle ne revient pas en brouillon, ni rouverte ni par une modification de ce qu'elle dit (zone, imputation, mots du technicien) : « La ligne N est dans le bon C-… : elle ne peut plus être rouverte. » Rien n'est écrit, même dans une sélection. details : line_ids, positions, references. MATERIAL_REQUEST_LINE_CHANGED indique que la description a changé avant l’acquittement. Relire la ligne. Si le conflit survient après l’édition de la ligne, l’édition a déjà été enregistrée.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38770,7 +38770,7 @@
               },
               "files": {
                 "minItems": 1,
-                "maxItems": 20,
+                "maxItems": 64,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -43193,6 +43193,70 @@
           },
           "duplicate_acknowledged": {
             "type": "boolean"
+          },
+          "expected_duplicate": {
+            "type": "object",
+            "properties": {
+              "product_type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dimension": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "material": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "zone": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "imputation": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "overhead"
+                ]
+              }
+            },
+            "required": [
+              "product_type",
+              "dimension",
+              "material",
+              "zone",
+              "imputation"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

@@ -1,11 +1,50 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeGeneratedAffaireBriefWithFallback } from "@/lib/affaires/intake-brief-generation";
+import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import { generateAffaireBriefDraft, mergeGeneratedAffaireBriefWithFallback } from "@/lib/affaires/intake-brief-generation";
+import { normalizeAffaireBriefDraftFromRows, normalizeAffaireBriefRow } from "@/lib/affaires/intake-brief-store";
 
 const DOC_ALPHA = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const DOC_BETA = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 describe("affaire intake server brief regressions", () => {
+  it("keeps every received piece and its identity across lots and after reloading the brief", async () => {
+    const project = {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", tenant_id: DOC_ALPHA, user_id: DOC_BETA,
+      name: "Dossier fictif", reference: null, client_name: null, is_archived: false,
+    };
+    const documents = Array.from({ length: 130 }, (_, index) => ({
+      id: `cd7d0cf6-37c3-4f98-98c8-${index.toString().padStart(12, "0")}`,
+      file_name: index < 2 ? "CCTP.pdf" : `CCTP-${index}.pdf`,
+      document_kind: "cctp" as const, confidence: 0.9, issues: [],
+      extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+    }));
+    const generate = (files: typeof documents) => generateAffaireBriefDraft({
+      project, uploadId: DOC_ALPHA, documents: files, missingPieces: [],
+      ai: { source: "rules_only", run: async () => { throw new Error("Un appel IA a été tenté."); } },
+    });
+    const first = await generate(documents.slice(0, 42));
+    expect(first.receivedPieces).toHaveLength(42);
+    const latest = await generate(documents);
+    const row = normalizeAffaireBriefRow({
+      id: DOC_ALPHA, status: latest.status, summary: latest.summary, project_object: latest.projectObject,
+      received_pieces: latest.receivedPieces,
+    })!;
+    const reloaded = normalizeAffaireBriefDraftFromRows({
+      brief: row,
+      sources: latest.sources.map((source) => ({
+        id: source.sourceDocumentId, tenant_id: project.tenant_id, project_id: project.id,
+        brief_id: row.id, created_by: project.user_id, created_at: "",
+        block_key: source.blockKey, entry_index: source.entryIndex, source_document_id: source.sourceDocumentId,
+        source_file_name: source.sourceFileName, rationale: source.rationale,
+      })),
+    });
+    expect(reloaded.receivedPieces).toEqual(documents.map((document) => `CCTP · ${document.file_name}`));
+    expect(reloaded.sources.filter((source) => source.blockKey === "received_pieces")
+      .map((source) => [source.entryIndex, source.sourceDocumentId]))
+      .toEqual(documents.map((document, index) => [index, document.id]));
+  });
+
   it.each([
     { label: "absent", sourceDocumentIds: [] },
     { label: "invented", sourceDocumentIds: [DOC_BETA] },
