@@ -38678,7 +38678,7 @@
               },
               "files": {
                 "minItems": 1,
-                "maxItems": 20,
+                "maxItems": 64,
                 "type": "array",
                 "items": {
                   "type": "object",

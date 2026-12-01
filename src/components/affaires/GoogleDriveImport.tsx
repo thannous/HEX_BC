@@ -80,6 +80,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   const mounted = useRef(true);
   const returned = useRef<{ outcome: DriveOAuthOutcome; connectionId: string | null } | null>(null);
   const completedUploads = useRef(new Set<string>());
+  const linksChanged = useRef(false);
   useEffect(() => {
     mounted.current = true;
     // Back from Google: reopen on the account just added, then clean the address bar.
@@ -156,8 +157,12 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     controller.current?.abort();
     setOpen(false); setPreview(undefined); setListing(undefined); setSelected([]); setFolderSelections({}); setManualIds([]); setResults([]); setTrail([]); setMessage(""); setNotice("");
     const uploadId = [...completedUploads.current].at(-1);
+    const changed = linksChanged.current || Boolean(uploadId);
     completedUploads.current.clear();
+    linksChanged.current = false;
+    if (changed) wakeAnalysisProgress();
     if (uploadId) onUploadComplete(uploadId);
+    else if (changed) onRefresh?.();
   }
   async function run(action: () => Promise<void>) {
     // Its own counter: switching or removing an account starts a new browsing generation itself.
@@ -221,6 +226,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
         files: files.map(({ file, folder }) => ({ id: file.id, ...(folder ? { folderId: folder.id } : {}) })) });
       fresh = data.results;
       data.uploads.forEach((uploadId) => completedUploads.current.add(uploadId));
+      if (fresh.some((result) => result.status === "linked")) linksChanged.current = true;
     } catch (error) {
       if (abort?.signal.aborted || current !== generation.current) return;
       fresh = files.map(({ file }) => ({ fileId: file.id, name: file.name, status: "failed" as const,
@@ -230,8 +236,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     setResults(fresh);
     setSelected(files.filter(({ file }) => fresh.some((result) => result.fileId === file.id && result.status === "failed")));
     setFolderSelections({}); setManualIds([]);
-    wakeAnalysisProgress();
-    onRefresh?.();
+    // A dossier refresh can replace the entry surface. Keep the receipt and failed selection
+    // available until the member dismisses the dialog.
     await refreshState();
   }
   const account = state?.connections.find((connection) => connection.id === connectionId);
@@ -374,7 +380,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
           {busy && !loadingFolder && <p role="status" className="px-5 py-3 text-sm text-primary">Opération en cours…</p>}
           {open && state && state.links.length > 0 && <details className="mx-5 mb-4 rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-medium">Fichiers Drive liés à l’affaire</summary><ul className="mt-3 space-y-3">{state.links.map(({ documentId, source }) => <li key={documentId}><a href={source.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{source.sourceName}</a>{source.revision && <> · révision {source.revision}</>}<p className="mt-1 text-muted-foreground">Lié le {new Date(source.linkedAt).toLocaleString("fr-FR")}{source.folderName && <> · dossier {source.folderName}</>}</p></li>)}</ul></details>}
         </div>
-        <div className="border-t border-border px-5 py-3"><p className="mb-3 flex gap-2 text-micro text-muted-foreground"><ShieldCheckIcon size={14} className="shrink-0" aria-hidden="true" />PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd · 50 Mo / fichier · 20 fichiers par lien. Le fichier reste dans Drive ; une copie de travail peut être conservée pour le métré ou l’import DPGF. Google Docs, Sheets et Slides consultables en PDF.</p>{selected.length > DRIVE_MAX_FILES && <p role="alert" className="mb-2 text-xs text-warning">Réduisez la sélection à 20 fichiers avant de la lier.</p>}<div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" size="lg" disabled={busy} onClick={close}>{results.length ? "Voir les documents de l’affaire" : "Fermer"}</Button>{listing && results.length === 0 && <Button type="button" variant="primary" size="lg" disabled={busy || !selectionValid} onClick={() => void run(() => linkSelection())}>Lier à l’affaire<ArrowRightIcon size={14} aria-hidden="true" /></Button>}</div></div>
+        <div className="border-t border-border px-5 py-3"><p className="mb-3 flex gap-2 text-micro text-muted-foreground"><ShieldCheckIcon size={14} className="shrink-0" aria-hidden="true" />PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd · 50 Mo / fichier · {DRIVE_MAX_FILES} fichiers par lien. Le fichier reste dans Drive ; une copie de travail peut être conservée pour le métré ou l’import DPGF. Google Docs, Sheets et Slides consultables en PDF.</p>{selected.length > DRIVE_MAX_FILES && <p role="alert" className="mb-2 text-xs text-warning">Réduisez la sélection à {DRIVE_MAX_FILES} fichiers avant de la lier.</p>}<div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" size="lg" disabled={busy} onClick={close}>{results.length ? "Voir les documents de l’affaire" : "Fermer"}</Button>{listing && results.length === 0 && <Button type="button" variant="primary" size="lg" disabled={busy || !selectionValid} onClick={() => void run(() => linkSelection())}>Lier à l’affaire<ArrowRightIcon size={14} aria-hidden="true" /></Button>}</div></div>
         {preview && <GoogleDriveFilePreview file={preview.file} endpoint={preview.endpoint} close={() => setPreview(undefined)} />}
       </DialogContent>
     </Dialog>
