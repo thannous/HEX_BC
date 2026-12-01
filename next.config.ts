@@ -8,28 +8,6 @@ const armyDevServer = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "
   ? process.env.E2E_ARMY_DEV_SERVER_ID : undefined;
 if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("Invalid Army development server ID.");
 
-const WORD_RUNTIME_TRACING_INCLUDES = [
-  // The isolated Word reader resolves these runtime files from Node, outside the bundle.
-  "./node_modules/word-extractor/**",
-  "./node_modules/saxes/**",
-  "./node_modules/xmlchars/**",
-  "./node_modules/yauzl/**",
-  "./node_modules/fd-slicer/**",
-  "./node_modules/pend/**",
-  "./node_modules/buffer-crc32/**",
-];
-
-const PDFJS_CANVAS_TRACING_INCLUDES = [
-  // The autonomous classifier and takeoff renderers load PDF.js/native canvas in a separate Node process.
-  "./node_modules/pdfjs-dist/legacy/build/*.mjs",
-  "./node_modules/pdfjs-dist/standard_fonts/**",
-  "./node_modules/pdfjs-dist/cmaps/**",
-  "./node_modules/pdfjs-dist/wasm/**",
-  "./node_modules/pdfjs-dist/iccs/**",
-  "./node_modules/@napi-rs/canvas/**",
-  "./node_modules/@napi-rs/canvas-*/**",
-];
-
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
@@ -98,30 +76,23 @@ const nextConfig: NextConfig = {
     // Server pages also load the renderer through shared estimate actions.
     "/**": [
       "./node_modules/pdfkit/js/standard-fonts/**/*.cjs",
+      // The isolated Word reader resolves these runtime files from Node, outside the bundle.
+      "./node_modules/word-extractor/**",
+      "./node_modules/saxes/**",
+      "./node_modules/xmlchars/**",
+      "./node_modules/yauzl/**",
+      "./node_modules/fd-slicer/**",
+      "./node_modules/pend/**",
+      "./node_modules/buffer-crc32/**",
+      // The autonomous classifier loads PDF.js/native canvas in a separate Node process.
+      "./node_modules/pdfjs-dist/legacy/build/*.mjs",
+      "./node_modules/pdfjs-dist/standard_fonts/**",
+      "./node_modules/pdfjs-dist/cmaps/**",
+      "./node_modules/pdfjs-dist/wasm/**",
+      "./node_modules/pdfjs-dist/iccs/**",
+      "./node_modules/@napi-rs/canvas/**",
+      "./node_modules/@napi-rs/canvas-*/**",
     ],
-    // Scope heavy Word and PDF.js/native-canvas tracing to the routes that actually execute them
-    // so unrelated serverless routes do not bundle ~30+ MB of native/font/WASM assets on cold start.
-    "/api/affaires/*/intake": [
-      ...WORD_RUNTIME_TRACING_INCLUDES,
-      ...PDFJS_CANVAS_TRACING_INCLUDES,
-    ],
-    "/api/affaires/*/intake/**": [
-      ...WORD_RUNTIME_TRACING_INCLUDES,
-      ...PDFJS_CANVAS_TRACING_INCLUDES,
-    ],
-    "/api/google-drive/oauth/callback": [
-      ...WORD_RUNTIME_TRACING_INCLUDES,
-      ...PDFJS_CANVAS_TRACING_INCLUDES,
-    ],
-    "/dashboard/affaires/**": [
-      ...WORD_RUNTIME_TRACING_INCLUDES,
-      ...PDFJS_CANVAS_TRACING_INCLUDES,
-    ],
-    "/api/affaires/*/takeoff/**": PDFJS_CANVAS_TRACING_INCLUDES,
-    "/api/takeoff/**": PDFJS_CANVAS_TRACING_INCLUDES,
-    "/api/internal/takeoff/**": PDFJS_CANVAS_TRACING_INCLUDES,
-    "/api/admin/takeoff/**": PDFJS_CANVAS_TRACING_INCLUDES,
-    "/dashboard/admin/takeoff/**": PDFJS_CANVAS_TRACING_INCLUDES,
     // The DWG converter loads LibreDWG's WebAssembly build in a separate Node process (src/lib/cad/dwg-conversion-server.ts).
     "/api/affaires/*/intake/files/*/drawing": [
       "./node_modules/@mlightcad/libredwg-web/package.json",
