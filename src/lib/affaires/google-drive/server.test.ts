@@ -24,7 +24,7 @@ const saveDriveConnection = async (
     generation: await readDriveAuthorizationGeneration(args[0]),
   });
 import { readLinkedDriveDocument, readLinkedDriveFile } from "./content";
-import type { DriveRequest } from "./contracts";
+import { DRIVE_WRITE_SCOPE, type DriveRequest } from "./contracts";
 import { driveState, executeDriveRequest, readOwnDriveFile } from "./server";
 import { driveConfiguration } from "./secrets";
 import { fakeDrive, memoryBackend } from "./memory.test-utils";
@@ -260,6 +260,28 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
       ),
     ).toBe(true);
   });
+  it("issues only the per-file Picker grant and links only files Google made accessible", async () => {
+    vi.stubEnv("MERGEONE_GOOGLE_DRIVE_PICKER_READ", "true");
+    vi.stubEnv("MERGEONE_GOOGLE_PICKER_API_KEY", "fixture-picker-key");
+    vi.stubEnv("MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER", "123456");
+    google.replyWithScope(DRIVE_WRITE_SCOPE);
+    await expect(execute({ action: "list", connectionId, location: { kind: "shared_drives" } }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(google.fetchMock).not.toHaveBeenCalled();
+    await expect(execute({ action: "picker_read", connectionId }))
+      .resolves.toEqual({ accessToken: "access-1", apiKey: "fixture-picker-key", projectNumber: "123456" });
+    expect(google.tokens).toEqual([expect.objectContaining({ grant_type: "refresh_token", scope: DRIVE_WRITE_SCOPE })]);
+    google.responses.set("cctp_demo", 404);
+
+    const receipt = await link([{ id: "plan_demo" }, { id: "cctp_demo" }]);
+    expect(receipt.results.map(({ fileId, status }) => [fileId, status]))
+      .toEqual([["plan_demo", "linked"], ["cctp_demo", "failed"]]);
+    expect([...backend.rows("affaire_intake_documents").values()].map((row) => row.drive_file_id))
+      .toEqual(["plan_demo"]);
+    await expect(driveState("project_demo")).resolves.toMatchObject({ pickerRead: true, folder: null });
+    expect(downloads()).toBe(0);
+  });
+
   it("links files as pieces without transferring their content, once per file", async () => {
     const first = await link();
     expect(first.results).toEqual([

@@ -51,6 +51,7 @@ export const driveRequestSchema = z.discriminatedUnion("action", [
       pageToken: z.string().max(2048).optional(),
     })
     .strict(),
+  z.object({ action: z.literal("picker_read"), connectionId: connectionIdSchema }).strict(),
   // Each file names the folder it was chosen in, if any, so its link keeps that folder.
   z
     .object({
@@ -183,6 +184,7 @@ export type DriveLinkResult = {
 };
 export type DriveState = {
   enabled: boolean;
+  pickerRead?: true;
   projectName: string;
   connections: DriveConnection[];
   folder: DriveFolderLink | null;

@@ -1,3 +1,4 @@
+import { DRIVE_READ_SCOPE, DRIVE_WRITE_SCOPE } from "@/lib/affaires/google-drive/contracts";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/auth/tenant-context", () => ({
@@ -107,6 +108,28 @@ describe("Google Drive OAuth routes", () => {
     expect(cookie).toMatch(/SameSite=lax/i);
     expect(cookie).toContain("Path=/api/google-drive/oauth");
   });
+  it.each([
+    { grantedScope: DRIVE_WRITE_SCOPE, outcome: "connected" },
+    { grantedScope: `${DRIVE_WRITE_SCOPE} ${DRIVE_READ_SCOPE}`, outcome: "scope" },
+  ])("starts the Picker pilot with a per-file scope and accepts only that Google grant", async ({ grantedScope, outcome }) => {
+    vi.stubEnv("MERGEONE_GOOGLE_DRIVE_PICKER_READ", "true");
+    vi.stubEnv("MERGEONE_GOOGLE_PICKER_API_KEY", "fixture-picker-key");
+    vi.stubEnv("MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER", "123456");
+    google.replyWithScope(grantedScope);
+    const started = await start(new NextRequest(
+      `${origin}/api/google-drive/oauth/start?returnTo=${encodeURIComponent(returnTo)}`,
+    ));
+    const consent = new URL(started.headers.get("location")!);
+    expect(consent.origin).toBe("https://accounts.google.com");
+    expect(consent.searchParams.get("scope")).toBe(DRIVE_WRITE_SCOPE);
+    const response = await callback(
+      { code: "fictitious-code", state: consent.searchParams.get("state")! },
+      started.cookies.get(DRIVE_OAUTH_COOKIE)!.value,
+    );
+    expect(new URL(response.headers.get("location")!).searchParams.get("drive")).toBe(outcome);
+    expect(saveDriveConnection).toHaveBeenCalledTimes(outcome === "connected" ? 1 : 0);
+  });
+
   it("stores the account and returns to the affaire with its id only", async () => {
     const { url, cookie } = begin();
     const response = await callback(

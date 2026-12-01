@@ -22,7 +22,7 @@ export async function GET() {
     return withPrivateNoStore(
       ok({
         enabled: config.enabled,
-        writingAvailable: config.enabled && Boolean(config.picker),
+        writingAvailable: config.enabled && Boolean(config.picker) && !config.readScope,
         connection: (await listDriveConnections(member))[0] ?? null,
       }),
     );

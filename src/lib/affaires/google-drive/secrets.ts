@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { DRIVE_WRITE_SCOPE } from "./contracts";
 import { DriveError } from "./errors";
 
 // Kept free of Next: the worker, the routes and the owned native campaign share it.
@@ -10,6 +11,7 @@ export type DriveConfiguration =
       clientId: string;
       clientSecret: string;
       tokenKey: Buffer;
+      readScope?: typeof DRIVE_WRITE_SCOPE;
       picker?: { apiKey: string; projectNumber: string };
     };
 
@@ -38,16 +40,19 @@ export function driveConfiguration(
     return { enabled: false };
   }
   const apiKey = environment.MERGEONE_GOOGLE_PICKER_API_KEY?.trim();
-  const projectNumber =
-    environment.MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
+  const projectNumber = environment.MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
+  const picker = apiKey && projectNumber && /^\d+$/.test(projectNumber)
+    ? { apiKey, projectNumber }
+    : undefined;
+  const pickerOnly = environment.MERGEONE_GOOGLE_DRIVE_PICKER_READ === "true";
+  if (pickerOnly && !picker) return { enabled: false };
   return {
     enabled: true,
     clientId,
     clientSecret,
     tokenKey: key,
-    ...(apiKey && projectNumber && /^\d+$/.test(projectNumber)
-      ? { picker: { apiKey, projectNumber } }
-      : {}),
+    ...(picker ? { picker } : {}),
+    ...(pickerOnly ? { readScope: DRIVE_WRITE_SCOPE } : {}),
   };
 }
 

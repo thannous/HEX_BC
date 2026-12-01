@@ -21,14 +21,17 @@ const member = (access: AffaireAccess) => access.context;
 
 export async function driveState(projectId: string): Promise<DriveState> {
   const access = await requireAffaireAccess(projectId, "write");
-  const enabled = driveConfiguration().enabled;
+  const configuration = driveConfiguration();
+  const enabled = configuration.enabled;
+  const pickerRead = configuration.enabled && Boolean(configuration.readScope);
   // A lot an interrupted link request left unarmed is resumed here: its files show as already linked.
   // This read therefore writes, and must not be cached.
   if (enabled) await resumeStaleDriveLots(access);
   return guarded(async () => ({
     enabled, projectName: access.project.name,
+    ...(pickerRead ? { pickerRead: true as const } : {}),
     connections: enabled ? await listDriveConnections(member(access)) : [],
-    folder: await readDriveFolderLink(access),
+    folder: pickerRead ? null : await readDriveFolderLink(access),
     links: await readDriveLinks(access),
   }));
 }
@@ -96,7 +99,7 @@ export async function readOwnDriveFile(projectId: string, connectionId: string, 
 
 export async function executeDriveRequest(projectId: string, request: DriveRequest, signal: AbortSignal) {
   // Membership, active tenant and affaire ownership are resolved again on every operation,
-  // before any Google token is used. The browser never holds one.
+  // before any Google token is used. Only the explicit Picker request returns an access token.
   const access = await requireAffaireAccess(projectId, "write");
   const configuration = requireDriveConfiguration();
   return guarded(async () => {
@@ -106,6 +109,15 @@ export async function executeDriveRequest(projectId: string, request: DriveReque
       return { folder: null };
     }
     if (request.action === "disconnect") return disconnectDriveConnection(member(access), request.connectionId,request.grantVersion);
+    if (request.action === "picker_read") {
+      if (!configuration.readScope || !configuration.picker) throw badRequest("Le sélecteur Google n’est pas disponible pour ce dossier.");
+      const owner = member(access);
+      await requireOwnDriveConnection(owner, request.connectionId);
+      return { ...configuration.picker, accessToken: await driveAccessToken(configuration, request.connectionId, owner, signal) };
+    }
+    if (configuration.readScope && (request.action !== "link_files" || request.files.some((file) => file.folderId))) {
+      throw badRequest("Choisissez les fichiers individuellement dans le sélecteur Google Drive.");
+    }
     const reader = await ownDriveReader(access.context, configuration, request.connectionId, signal);
     if (request.action === "list") return { listing: await reader.list(request.location, request.pageToken) };
     if (request.action === "link_folder") return { folder: await saveDriveFolderLink(access, request.connectionId, await reader.folder(request.folderId)) };
