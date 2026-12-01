@@ -39,15 +39,10 @@ import {
 import { EstimateEditorTableChrome } from "@/components/estimates/components/estimate-editor-table/EstimateEditorTableChrome";
 import type { MobileEstimateListRow } from "@/components/estimates/components/estimate-editor-table/MobileEstimateList";
 import { EstimateEditorCommandBar } from "@/components/estimates/components/EstimateEditorCommandBar";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { EstimateDeleteConfirmDialog } from "@/components/estimates/components/estimate-editor-table/EstimateDeleteConfirmDialog";
+import { describeEstimateItemDeletion } from "@/lib/estimates/item-deletion-message";
+import { useLatestRef } from "@/hooks/useLatestRef";
+import { useStableSortableIds } from "@/components/estimates/hooks/useStableSortableIds";
 import { useToast } from "@/components/feedback/toast-provider";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
@@ -1203,10 +1198,7 @@ export function EstimateEditorTable({
       onTrackSuggestionCorrections,
     });
 
-  const mergedUnitDraftsRef = useRef(mergedUnitDrafts);
-  useLayoutEffect(() => {
-    mergedUnitDraftsRef.current = mergedUnitDrafts;
-  }, [mergedUnitDrafts]);
+  const mergedUnitDraftsRef = useLatestRef(mergedUnitDrafts);
 
   const handleUnitCommit = useCallback(
     (itemId: string) => {
@@ -1218,7 +1210,7 @@ export function EstimateEditorTable({
         { persist: true }
       );
     },
-    [isReadOnly, patchItemWithSuggestionTracking]
+    [isReadOnly, mergedUnitDraftsRef, patchItemWithSuggestionTracking]
   );
 
   const {
@@ -1265,74 +1257,23 @@ export function EstimateEditorTable({
     });
   }, [selectedLineCount]);
 
-  const itemsRef = useRef(items);
-  useLayoutEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-
-  const itemByIdRef = useRef(itemById);
-  useLayoutEffect(() => {
-    itemByIdRef.current = itemById;
-  }, [itemById]);
-
-  const selectedLineIdListRef = useRef(selectedLineIdList);
-  useLayoutEffect(() => {
-    selectedLineIdListRef.current = selectedLineIdList;
-  }, [selectedLineIdList]);
-
-  const isItemConversionPendingRef = useRef(isItemConversionPending);
-  useLayoutEffect(() => {
-    isItemConversionPendingRef.current = isItemConversionPending;
-  }, [isItemConversionPending]);
-
-  const handleLineSelectionInteractionRef = useRef(handleLineSelectionInteraction);
-  useLayoutEffect(() => {
-    handleLineSelectionInteractionRef.current = handleLineSelectionInteraction;
-  }, [handleLineSelectionInteraction]);
+  const itemsRef = useLatestRef(items);
+  const itemByIdRef = useLatestRef(itemById);
+  const selectedLineIdListRef = useLatestRef(selectedLineIdList);
+  const isItemConversionPendingRef = useLatestRef(isItemConversionPending);
+  const handleLineSelectionInteractionRef = useLatestRef(handleLineSelectionInteraction);
 
   const stableHandleLineSelectionInteraction = useCallback(
     (interaction: MultiSelectItemInteraction) => {
       handleLineSelectionInteractionRef.current(interaction);
     },
-    []
+    [handleLineSelectionInteractionRef]
   );
 
   const requestDeleteItem = useCallback((itemId: string) => {
-    const currentItems = itemsRef.current;
-    const item = currentItems.find((candidate) => candidate.id === itemId);
-    if (!item) return;
-
-    const childrenByParentId = new Map<string, EstimateItem[]>();
-    currentItems.forEach((candidate) => {
-      if (!candidate.parent_id) return;
-      const children = childrenByParentId.get(candidate.parent_id) ?? [];
-      children.push(candidate);
-      childrenByParentId.set(candidate.parent_id, children);
-    });
-
-    let impactedCount = 0;
-    const pendingIds = [itemId];
-    const visitedIds = new Set<string>();
-    while (pendingIds.length > 0) {
-      const currentId = pendingIds.pop();
-      if (!currentId || visitedIds.has(currentId)) continue;
-      visitedIds.add(currentId);
-      impactedCount += 1;
-      (childrenByParentId.get(currentId) ?? []).forEach((child) => {
-        pendingIds.push(child.id);
-      });
-    }
-
-    const title = item.title.trim() || (item.item_type === "section" ? "Sans titre" : "Nouvelle ligne");
-    const message =
-      item.item_type === "section"
-        ? impactedCount > 1
-          ? `Supprimer la section « ${title} » et ses ${impactedCount - 1} élément${impactedCount - 1 > 1 ? "s" : ""} ?`
-          : `Supprimer la section « ${title} » ?`
-        : `Supprimer la ligne « ${title} » ?`;
-
-    setDeleteConfirmation({ kind: "item", itemId, message });
-  }, []);
+    const message = describeEstimateItemDeletion(itemsRef.current, itemId);
+    if (message !== null) setDeleteConfirmation({ kind: "item", itemId, message });
+  }, [itemsRef]);
 
   const confirmDelete = useCallback(async () => {
     if (!deleteConfirmation || isDeletePending) return;
@@ -1425,7 +1366,7 @@ export function EstimateEditorTable({
       setArticleSheet({ itemId, mode });
       closeSupplierComparisonContextMenu();
     },
-    [closeSupplierComparisonContextMenu, isReadOnly]
+    [closeSupplierComparisonContextMenu, isReadOnly, itemByIdRef]
   );
 
   const handleOpenArticle = useCallback(
@@ -1599,8 +1540,11 @@ export function EstimateEditorTable({
       closeSupplierComparisonContextMenu,
       confirm,
       convertItemsInPlace,
+      isItemConversionPendingRef,
       isReadOnly,
+      itemByIdRef,
       onConvertItems,
+      selectedLineIdListRef,
       toast,
     ]
   );
@@ -2085,14 +2029,11 @@ export function EstimateEditorTable({
     [handleOpenSectionContextMenu, isViewerMode]
   );
 
-  const onFlushDraftSaveRef = useRef(onFlushDraftSave);
-  useLayoutEffect(() => {
-    onFlushDraftSaveRef.current = onFlushDraftSave;
-  }, [onFlushDraftSave]);
+  const onFlushDraftSaveRef = useLatestRef(onFlushDraftSave);
   const hasFlushDraftSave = Boolean(onFlushDraftSave);
   const stableFlushDraftSave = useMemo(
     () => (hasFlushDraftSave ? () => onFlushDraftSaveRef.current?.() : undefined),
-    [hasFlushDraftSave]
+    [hasFlushDraftSave, onFlushDraftSaveRef]
   );
 
   const rowActionsContextValue = useMemo<EstimateEditorRowActionsContextValue>(
@@ -2268,24 +2209,7 @@ export function EstimateEditorTable({
     [getSectionTotals, renderSortableRow, renderSuggestionRow]
   );
 
-  const listSortableIdsCacheRef = useRef<Map<string, string[]>>(new Map());
-  const getStableListSortableIds = (
-    parentId: string | null,
-    list: EstimateItem[]
-  ) => {
-    const cacheKey = getParentKey(parentId);
-    const previous = listSortableIdsCacheRef.current.get(cacheKey);
-    if (
-      previous &&
-      previous.length === list.length &&
-      list.every((item, index) => previous[index] === item.id)
-    ) {
-      return previous;
-    }
-    const next = list.map((item) => item.id);
-    listSortableIdsCacheRef.current.set(cacheKey, next);
-    return next;
-  };
+  const getStableListSortableIds = useStableSortableIds();
 
   function renderList(
     parentId: string | null,
@@ -2777,39 +2701,12 @@ export function EstimateEditorTable({
       ) : null}
 
       {deleteConfirmation !== null ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !isDeletePending) {
-              setDeleteConfirmation(null);
-            }
-          }}
-        >
-          <DialogContent size="sm" showCloseButton={!isDeletePending}>
-            <DialogHeader>
-              <DialogTitle>Confirmer la suppression</DialogTitle>
-              <DialogDescription>{deleteConfirmation.message}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isDeletePending}
-                onClick={() => setDeleteConfirmation(null)}
-              >
-                Annuler
-              </Button>
-              <Button
-                type="button"
-                variant="danger-solid"
-                disabled={isDeletePending}
-                onClick={() => void confirmDelete()}
-              >
-                {isDeletePending ? "Suppression..." : "Supprimer"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <EstimateDeleteConfirmDialog
+          message={deleteConfirmation.message}
+          isPending={isDeletePending}
+          onCancel={() => setDeleteConfirmation(null)}
+          onConfirm={() => void confirmDelete()}
+        />
       ) : null}
 
       {activeSupplierComparisonItem ? (

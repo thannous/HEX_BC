@@ -4,8 +4,6 @@ import { renderLineDetailsTrigger } from "@/components/estimates/components/esti
 
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 
-import dynamic from "next/dynamic";
-
 import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
 import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
 
@@ -53,16 +51,16 @@ import { CatalogueSuggestionsPopover } from "@/components/estimates/components/e
 import { LaborSplitCells } from "@/components/estimates/components/estimate-editor-row/LaborSplitCells";
 import { StandardMoCells } from "@/components/estimates/components/estimate-editor-row/StandardMoCells";
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
-import { siteCostLabelOf, V3SiteCostControl, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
+import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
 import {
   useEstimateV3IsActive,
-  useEstimateV3SaleCoefficientFo,
   V3LineStateControls,
   V3UnitCell,
 } from "@/components/estimates/v3/V3LineCells";
+import { LineMoreMenuBody } from "@/components/estimates/components/estimate-editor-row/LineMoreMenuBody";
 import {
   type CataloguePriceSuggestion,
   type ColumnVisibilitySet,
@@ -86,134 +84,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-const TakeoffSourceBadge = dynamic(
-  () => import("@/components/takeoff/TakeoffSourceBadge").then((module) => module.TakeoffSourceBadge),
-  {
-    ssr: false,
-    loading: () => <span role="status">Chargement de la provenance…</span>,
-  }
-);
-
-type LineMoreMenuBodyProps = {
-  projectId?: string;
-  versionId: string;
-  item: EstimateItem;
-  isV3: boolean;
-  isReadOnly: boolean;
-  isOutlierActionPending: boolean;
-  hasSupplierComparisonMismatch: boolean;
-  actionableOutlierFlags: EstimateOutlierFlagKey[];
-  dismissedOutlierSet: Set<EstimateOutlierFlagKey>;
-  sourceLevel: string | null;
-  sourceExtractedAt: string | null;
-  sourceMetadata: unknown;
-  lineStateNodes: ReactNode;
-  onInsertOuvrage?: (itemId: string) => void;
-  onEditSiteCost: () => void;
-  onPatchItem: (
-    itemId: string,
-    patch: ItemPatch,
-    options?: { persist?: boolean },
-  ) => void;
-  onToggleOutlierDismiss: (
-    itemId: string,
-    flagKey: EstimateOutlierFlagKey,
-    dismissed: boolean,
-  ) => void;
-};
-
-function LineMoreMenuBody({
-  projectId,
-  versionId,
-  item,
-  isV3,
-  isReadOnly,
-  isOutlierActionPending,
-  hasSupplierComparisonMismatch,
-  actionableOutlierFlags,
-  dismissedOutlierSet,
-  sourceLevel,
-  sourceExtractedAt,
-  sourceMetadata,
-  lineStateNodes,
-  onInsertOuvrage,
-  onEditSiteCost,
-  onPatchItem,
-  onToggleOutlierDismiss,
-}: LineMoreMenuBodyProps) {
-  const saleCoefficientFo = useEstimateV3SaleCoefficientFo();
-
-  return (
-    <div className="estimate-line-more__items">
-      {onInsertOuvrage ? (
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          disabled={isReadOnly}
-          onClick={() => onInsertOuvrage(item.id)}
-        >
-          Insérer un ouvrage après cette ligne
-        </button>
-      ) : null}
-      <div className="estimate-line-more__state">{lineStateNodes}</div>
-      {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
-      {isV3 && item.pricing_status === "priced" ? (
-        <V3SiteCostControl
-          item={item}
-          saleCoefficientFo={saleCoefficientFo}
-          isReadOnly={isReadOnly}
-          onEditSiteCost={onEditSiteCost}
-        />
-      ) : null}
-      {hasTakeoffSourceBadge(item.source_provider) ? (
-        <TakeoffSourceBadge
-          projectId={projectId}
-          versionId={versionId}
-          estimateItemId={item.id}
-          lineLabel={item.title}
-          sourceProvider={item.source_provider}
-          sourceJobId={item.source_job_id}
-          sourceFileName={item.source_file_name}
-          sourcePage={item.source_page}
-          sourceLevel={sourceLevel}
-          extractedAt={sourceExtractedAt}
-          sourceVersionNumber={item.source_version_number}
-          sourceMetadata={sourceMetadata}
-          cacheToken={item.updated_at}
-        />
-      ) : null}
-      {hasSupplierComparisonMismatch ? (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="estimate-supplier-comparison-row-badge">
-            Meilleur prix fournisseur disponible
-          </span>
-        </div>
-      ) : null}
-      {actionableOutlierFlags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1">
-          {actionableOutlierFlags.map((flag) => {
-            const isDismissed = dismissedOutlierSet.has(flag);
-            return (
-              <button
-                key={`toggle:${flag}`}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => onToggleOutlierDismiss(item.id, flag, !isDismissed)}
-                disabled={isReadOnly || isOutlierActionPending}
-                title={ESTIMATE_QUALITY_FLAG_META[flag].description}
-              >
-                {isDismissed
-                  ? `Réactiver ${ESTIMATE_QUALITY_FLAG_META[flag].label}`
-                  : `Accepter ${ESTIMATE_QUALITY_FLAG_META[flag].label}`}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 type LineRowProps = {
   projectId?: string;
