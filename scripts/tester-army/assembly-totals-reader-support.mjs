@@ -62,7 +62,7 @@ export function validateAssemblyTotalsBusiness(find, fixture) {
       same(actual.requests, ["POST"], "AT insertion replay observed.");
       const previous = lines.find((row) => row.id === old[0].id), added = lines.find((row) => row.id !== old[0].id);
       if (witness === immediate) same(immediate.actual.reply.data.items.filter((row) => row.item_type === "line").map((row) => row.id), [added.id], "AT reply inserted IDs differ.");
-      same(business(previous), business(old[0]), "Old business fields changed during financial finalization."); same(lineTotals(previous), expected.old, "Old V2 allocation differs."); same(lineTotals(added), expected.added, "New V2 allocation differs.");
+      same(business(previous), business(old[0]), "Old business fields changed during financial finalization."); same(lineTotals(previous), expected.old, "Existing line allocation differs."); same(lineTotals(added), expected.added, "Added line allocation differs.");
       requireValue(added.source_provider === "assembly_library" && added.quantity === 1 && added.unit_price_ht_cents === 1250 && added.h_mo === 0, "Inserted raw business fields differ.");
       same(added.source_metadata, { kind: "assembly_library", library_origin: { assembly_id: source.objects.assemblies[0].id, assembly_item_id: library.id, source_metadata: library.source_metadata } }, "AT library identity/provenance differs.");
       for (const line of lines) { const row = actual.ordinary.items.find((item) => item.id === line.id); same(business(row), business(line), "AT API/RLS business differs."); same(lineTotals(row), lineTotals(line), "AT API/RLS financial differs."); }

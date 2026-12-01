@@ -243,7 +243,7 @@ export async function journeysFixtures(context: CalcV3FixtureContext, campaign: 
     boundary: "Owned ARMY account and manual draft only; no generated ouvrage application or snapshot." });
   const createAtomic = await writeFixture(context, "create-atomic", { schemaVersion: "estimate-create-atomic-fixture-1", status: "ready",
     campaign, apiUrl: context.backend, prefix: atomic.prefix, owner, legacyV1: atomic.legacyV1, legacySplitV1: atomic.legacySplitV1,
-    boundary: "Two empty legacy V1 drafts; V2 estimates are created by the ordinary POST /api/estimates in the journeys." });
+    boundary: "Two empty engine 1 drafts; the journeys create engine 3 estimates through POST /api/estimates." });
   return {
     env: { E2E_TOTALS_ORDER_FIXTURE_PATH: totalsOrder, E2E_CREATE_ATOMIC_FIXTURE_PATH: createAtomic },
     secretEnv: {},
@@ -516,7 +516,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
   const deliverySite = { id: randomUUID(), updatedAt: new Date(Date.now() - 1_000).toISOString() };
   // One draft per journey: two editor sessions on one estimate would contend for its edit lock.
   // oz04 is a legacy V1 draft (docs/testing/version-totals-after-preselection.md): the public
-  // creation schema only makes V2 estimates, so the V1 preselection path needs this seed.
+  // creation schema only makes engine 3 estimates, so the V1 preselection path needs this seed.
   const estimate = () => ({ projectId: randomUUID(), versionId: randomUUID(), sectionId: randomUUID() });
   const estimates = { oz01: estimate(), oz02: estimate(), oz03: estimate(), oz04: estimate(), pu: estimate(), pu04: estimate(),
     pu05: estimate() };
@@ -613,7 +613,7 @@ async function offersFixtures(context: CalcV3FixtureContext, campaign: string): 
     suppliers, products, offers, deliverySite, estimates,
     lines: Object.fromEntries(Object.entries(lines).map(([key, entry]) =>
       [key, { id: entry.id, title: entry.title, unit: entry.unit, estimate: entry.estimateKey }])),
-    boundary: "Catalogue records, three draft V2 estimates and one legacy V1 draft of the runner's ARMY tenant, seeded for this phase only." });
+    boundary: "Catalogue records and engine 1 and 3 drafts of the runner's ARMY tenant, seeded for this phase only." });
   return { env: { E2E_SUPPLIER_OFFERS_FIXTURE_PATH: fixture }, secretEnv: {},
     login: { email: actor.email, password: actor.password },
     identities: { owner: publicActor(actor), prefix, suppliers, products, offers, estimates } };

@@ -2281,7 +2281,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
         })
       : [];
 
-  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais en v2 supposée.
+  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais par le moteur historique.
   const currentEngine = resolveEstimateEngineVersionForDisplay(currentVersion);
   const currentIsV3 = currentEngine !== null && usesSaleCoefficients(currentEngine);
   const v3Analysis = currentIsV3

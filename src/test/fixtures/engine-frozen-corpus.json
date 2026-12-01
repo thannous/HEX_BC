@@ -1,6 +1,6 @@
 {
   "format": "engine-frozen-corpus/1",
-  "description": "Corpus figé des moteurs de calcul 1 et 2 (lot 2, sous-lot 2.0, invariant I1 b). Entrées tirées d'une graine fixe ; sorties calculées par les moteurs de la révision indiquée en provenance, avant toute modification du lot 2. Ne jamais régénérer pour absorber un changement de montant v1. Un cas par ligne ; les lignes et sections tabulées commencent par leur identifiant puis suivent `columns`.",
+  "description": "Corpus figé du moteur de calcul 1 (lot 2, sous-lot 2.0, invariant I1 b). Entrées tirées d'une graine fixe ; sorties calculées par le moteur de la révision indiquée en provenance, avant toute modification du lot 2. Ne jamais régénérer pour absorber un changement de montant v1. Un cas par ligne ; les lignes et sections tabulées commencent par leur identifiant puis suivent `columns`.",
   "seed": 20261016,
   "generator": "scripts/engine-v3/frozen-corpus.ts",
   "casesPerEngine": 300,
@@ -92,7 +92,6 @@
     "revision": "10da1caf5b76bca4929ef0d3400aa4330022523e",
     "engineSources": {
       "src/lib/estimate-calculations.ts": "git-blob:60815decc9c98383a98c0cbd57530839ed03e22e",
-      "src/lib/estimate-v2-snapshot.ts": "git-blob:7b752d692796d527bfec264d12959f4f20eb4691",
       "src/lib/estimate-allocation.ts": "git-blob:29d4aaf4d0c89c7c8b87552b3301d6213314067a",
       "src/lib/money.ts": "git-blob:bed00042bee18cc1292cb701c965add77089713f",
       "src/lib/numeric-input/parsers.ts": "git-blob:ab9a344e555fdb73c8b59ff8d59b227857bff43b",

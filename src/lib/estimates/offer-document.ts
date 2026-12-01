@@ -46,7 +46,7 @@ export type VerifiedOfferDocument = {
   version: Version;
 };
 
-/** Copie au contrat 1 contre la version stockée (moteurs 1 et 2) : inchangé. */
+/** Copie au contrat 1 contre la version stockée (moteur 1) : inchangé. */
 function contract1MatchesVersion(captured: ClientContract1, version: Version): boolean {
   return !(captured.version.number !== version.version_number || captured.version.dateDevis !== version.date_devis
     || captured.version.validiteJours !== version.validite_jours || captured.version.currency !== version.currency

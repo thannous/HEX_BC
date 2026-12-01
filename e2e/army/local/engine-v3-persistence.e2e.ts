@@ -18,10 +18,10 @@ import {
 // (docs/testing/estimate-engine-v3-2.5.md §9, V3P-01 à V3P-12). Défaillances observables,
 // écrites avant le code :
 //  V3P-01 La politique n'existe pas ou n'est pas typée : aucune v3 ne peut naître (premier rouge).
-//  V3P-02 Une création sans attente de moteur, ou avec une attente fausse, réussit (v2 ou v3)
+//  V3P-02 Une création sans attente de moteur, ou avec une attente fausse, réussit
 //         au lieu de lever CONTEXT_CHANGED sans rien écrire.
 //  V3P-03 Une v3 créée ne porte pas les coefficients de la politique (1,30 / 1,20) ou garde une
-//         marge, un coefficient global ou un palier v2.
+//         marge, un coefficient global ou un palier de marge historique.
 //  V3P-04 Les colonnes v3 d'une ligne (unité, statut, heures par unité) sont ignorées ou perdues
 //         par le lot ; h_mo n'est pas dérivé de Q × h/u.
 //  V3P-05 Un PU, un brut, une TVA de ligne ou un total diffère d'un centime de l'oracle (§5.1, S1).
@@ -32,12 +32,11 @@ import {
 //  V3P-08 « Appliquer à toutes les lignes » ne change que la version, ou que certaines lignes.
 //  V3P-09 Le gel d'approbation n'est pas un gel v3 (contexte, bruts figés, marque) ou la marque nette
 //         lue par la règle et par la file d'approbation est 0, NULL ou fausse.
-//  V3P-10 La duplication rend une v2, perd une colonne v3 ou change un montant.
-//  V3P-11 Politique remise à 2 : la création suivante n'est pas une v2 aux valeurs de base de 2.0.
+//  V3P-10 La duplication perd une colonne v3 ou change un montant.
 //  V3P-12 Une v3 existante change de moteur ou de montant quand la politique change.
 // Revue du sous-lot (§10.5), sondes écrites rouges avant les correctifs :
-//  V3P-13 Des coefficients de vente fournis à la création sont retirés en silence (v3) ou ignorés (v2).
-//  V3P-14 Le hub d'affaire affiche pour une v3 la marge v2 (multiplicateur 1 → « 0.0 % ») ; depuis le lot 3.2
+//  V3P-13 Des coefficients de vente fournis à la création sont retirés en silence.
+//  V3P-14 Le hub d'affaire affiche pour une v3 la marge historique (multiplicateur 1 → « 0.0 % ») ; depuis le lot 3.2
 //         (entrée 4), un brouillon v3 sans gel y montre « Indisponible » au lieu de sa marque nette en direct.
 //  V3P-15 La suppression directe d'une ligne v3 laisse ses six montants stockés périmés.
 //  V3P-16 Une ligne non chiffrée à un taux hors politique bloque le gel ; le lot ou le gel d'une copie
@@ -389,7 +388,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(v3Version(s1)).toEqual({ ...emptyV3, gross: 6947354, totals: S1.totals });
 
   // V3P-06, réécrit en 2.6 (doc 2.6 §1.4, F26-15) : l'éditeur v3 s'ouvre sur la v3 persistée, sans le
-  // bandeau du moteur 3 de 2.1, et l'ouvrir ne la réécrit pas (ni normalisation v2, ni total client).
+  // bandeau du moteur 3 de 2.1, et l'ouvrir ne la réécrit pas (ni normalisation historique, ni total client).
   // Le bail de brouillon pris par l'API de ce document est rendu d'abord : l'éditeur ouvert par une
   // navigation est une autre session de page (useDraftLock) et resterait « Verrouillé par vous dans un
   // autre onglet ». Les écritures suivantes le reprennent (`retakeLease`).
@@ -410,7 +409,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   // TI-691: a version card opens its estimate page, draft or not (the editor is one click further).
   await expect.poll(async () => normalized(await visibleRowText(browser, { href: `/dashboard/estimates/${oracleId}` }) ?? ""), { timeout: 30_000 })
     .toContain("69 473,54 €");
-  // V3P-14 : la marge du résumé financier d'une v3 n'est jamais la marge v2 (multiplicateur 1 → « 0.0 % ») ; celle du
+  // V3P-14 : la marge du résumé financier d'une v3 n'est jamais la marge historique (multiplicateur 1 → « 0.0 % ») ; celle du
   // brouillon, sans gel, est sa marque nette en direct (lot 3.2, entrée 4).
   const hubMarginText = normalized(await browser.evaluate(() => {
     const label = Array.from(document.querySelectorAll("#financial p")).find(node => node.textContent?.trim() === "Marge appliquée");

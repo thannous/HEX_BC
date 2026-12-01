@@ -37,10 +37,10 @@ begin
     (pg_temp.ap_id(202),pg_temp.ap_id(102),pg_temp.ap_id(1),'ARMY assembly inactive tenant'),
     (pg_temp.ap_id(204),pg_temp.ap_id(101),pg_temp.ap_id(2),'ARMY assembly viewer target');
   insert into public.estimate_versions(id,project_id,version_number,status,calc_engine_version,max_section_depth,margin_mode,margin_multiplier,tax_rate_bp,total_ht_cents,total_tax_cents,total_ttc_cents) values
-    (pg_temp.ap_id(301),pg_temp.ap_id(201),1,'draft',2,4,'fixed',1,0,0,0,0),
-    (pg_temp.ap_id(302),pg_temp.ap_id(201),2,'sent',2,4,'fixed',1,0,0,0,0),
-    (pg_temp.ap_id(303),pg_temp.ap_id(202),1,'draft',2,4,'fixed',1,0,0,0,0),
-    (pg_temp.ap_id(304),pg_temp.ap_id(204),1,'draft',2,4,'fixed',1,0,0,0,0);
+    (pg_temp.ap_id(301),pg_temp.ap_id(201),1,'draft',1,4,'fixed',1,0,0,0,0),
+    (pg_temp.ap_id(302),pg_temp.ap_id(201),2,'sent',1,4,'fixed',1,0,0,0,0),
+    (pg_temp.ap_id(303),pg_temp.ap_id(202),1,'draft',1,4,'fixed',1,0,0,0,0),
+    (pg_temp.ap_id(304),pg_temp.ap_id(204),1,'draft',1,4,'fixed',1,0,0,0,0);
   insert into public.estimate_items(id,version_id,item_type,position,title) values
     (pg_temp.ap_id(401),pg_temp.ap_id(304),'section',1,'Foreign parent'),
     (pg_temp.ap_id(403),pg_temp.ap_id(301),'section',1,'Existing target section');

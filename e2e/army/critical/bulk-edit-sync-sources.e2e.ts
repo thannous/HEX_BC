@@ -14,7 +14,7 @@ type UiMode = "Expert" | "Simplifié";
 
 // Failure plan (S1, S2, P1; P2 is not reachable): docs/testing/bulk-edit-sync-baseline.md.
 const options = { session: "army", tags: ["critical", "bulk-edit-sync"], timeout: 300_000 };
-// Wizard V2 draft, fixed 0 % margin, 20 % VAT: 1 u at 10,00 € with K FO 1, then 1,3 once the suggestion
+// Estimate draft, fixed 0 % margin, 20 % VAT: 1 u at 10,00 € with K FO 1, then 1,3 once the suggestion
 // is applied (docs/testing/version-totals-after-bulk-actions.md, BT4 and BT5).
 const AT_K_FO_1: StoredTotals = [1000, 200, 1200];
 const AT_K_FO_1_3: StoredTotals = [1300, 260, 1560];
@@ -382,7 +382,7 @@ armyTest(
       await expect.poll(persistedLine, { timeout: 30_000, intervals: [500] })
         .toEqual({ unit_price_ht_cents: 1234, selected_supplier_price_id: offer.id });
       await expect(price).toHaveValue("12.34");
-      // V2 draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.
+      // Draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.
       // The version stores those totals with the preselection itself, not at a later save
       // (docs/testing/version-totals-after-preselection.md). API read only: reopening the editor
       // would rebuild its sync baseline from the server and hide a missing markItemsSynced().

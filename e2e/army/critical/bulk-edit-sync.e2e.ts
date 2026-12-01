@@ -8,7 +8,7 @@ import { basisLaborRole, expectStoredTotals, reconcileStoredTotals, type StoredT
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0];
 
-// Wizard V2 draft: fixed 0 % margin, 20 % VAT, no rounding. The line is 1 u at 10,00 € plus 1 h of
+// Estimate draft: fixed 0 % margin, 20 % VAT, no rounding. The line is 1 u at 10,00 € plus 1 h of
 // labour, at the owned 40 €/h role or without a role (docs/testing/version-totals-after-bulk-actions.md).
 const LABOUR_AT_100: StoredTotals = [5000, 1000, 6000]; // 10,00 € + 1 h × 1 × 40,00 €
 const LABOUR_AT_150: StoredTotals = [7000, 1400, 8400]; // 10,00 € + 1 h × 1,5 × 40,00 €

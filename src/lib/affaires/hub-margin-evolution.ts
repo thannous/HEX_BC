@@ -54,7 +54,7 @@ export function buildMarginVersionEvolution(
   v3Totals: ReadonlyMap<string, V3MarginEvolutionTotals>
 ): MarginVersionPoint[] {
   // Lot 3.2 (entrée 4, D-d) : une v3 est tracée à sa marge sur déboursé, la mesure de « Marge globale » (coefficient
-  // réalisé − 1), qui prolonge le multiplicateur v2 ; sans déboursé calculable, elle est nommée par l'avis, jamais
+  // réalisé − 1), qui prolonge le multiplicateur historique ; sans déboursé calculable, elle est nommée par l'avis, jamais
   // tracée à 0 %. Un moteur illisible reste absent.
   return versions.flatMap((v) => {
     const engine = resolveEstimateEngineVersionForDisplay(v);

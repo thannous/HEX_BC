@@ -63,7 +63,7 @@ insert into public.estimate_items (id, tenant_id, version_id, item_type, positio
    'section', 1, 'EP28 lot généré');
 select set_config('miaouffrage.estimate_v3_writer', '', true);
 
--- TPL1, a template saved from a v1/v2 estimate (line hours): A 10 ml × 5 h (0,5 h/u exact),
+-- TPL1, a template saved from an engine 1 estimate (line hours): A 10 ml × 5 h (0,5 h/u exact),
 -- B 3000 u × 1 h (0,0003 h/u, which gives back 0,900 h: listed), C 2 m2 without hours.
 -- TPL2: D, no quantity but 2 h (refused, named).
 insert into public.estimate_templates (id, tenant_id, created_by, name) values

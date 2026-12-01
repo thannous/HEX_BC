@@ -59,7 +59,7 @@ const CFO_260 = { totals: [10038613, 2007723, 12046336] as Totals, gross: 111540
 const S2_VAT10 = { totals: [6947253, 694725, 7641978] as Totals };
 // Message du refus nommé ESTIMATE_V3_SUPPLIER_PRESELECTION_UNSUPPORTED (repli de F26-17 ; doc 2.6 §9.4.6).
 const PRESELECTION_REFUSAL = "La présélection fournisseurs n’est pas disponible pour un devis au moteur de calcul 3.";
-// La marge v2 (multiplicateur ×1 en v3) ne doit jamais s'afficher « 0% » au pied (F26-12).
+// La marge historique (multiplicateur ×1 en v3) ne doit jamais s'afficher « 0% » au pied (F26-12).
 const HISTORICAL_MARGIN_CHIP = "Marge : 0%";
 
 const puText = (cents: number) => eur(cents).replace(" €", "");
@@ -568,7 +568,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
       panelText: outcome.text, before: apiProjection(before, linkedApi), after: apiProjection(outcome.state, recomputedApi),
       revisions: [before.version.content_revision, outcome.state.version.content_revision], nativeDialogs: dialogs,
     });
-    // Exactement une des deux issues ; des lignes écrites avec des totaux périmés (défaut v2 connu, 2.2) ou le
+    // Exactement une des deux issues ; des lignes écrites avec des totaux périmés ou le
     // bandeau générique du moteur 3 n'en sont pas.
     expect([outcome.refused, outcome.recomputed].filter(Boolean)).toHaveLength(1);
     if (outcome.refused) expect(applyDisabledOnRefusal, "the refused preselection cannot be applied").toBe(true);
@@ -580,7 +580,7 @@ armyTest("V3E03 a catalogue suggestion keeps the v3 unit, and the supplier prese
       api: settled.api,
       screen: { chips: settled.chips, rows: [{ id: line.id, title: designation, unit: "ml — mètre linéaire", pu: settled.pu, pt: settled.pt }] },
     });
-    // The known v2 defect (lines written, stored totals stale) shows « Totaux à synchroniser ».
+    // Writing lines without refreshing stored totals shows « Totaux à synchroniser ».
     expect(normalized(await browser.evaluate(() => document.body.innerText))).not.toContain("Totaux à synchroniser");
   });
 

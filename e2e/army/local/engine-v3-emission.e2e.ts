@@ -35,7 +35,7 @@ import { admitCollectedResendDecision, allowOfferLifecycleTransition, offerTest,
 //  V3M-06 Deux générations d'un même devis figé ou deux envois d'une même version scellée ne
 //         produisent pas le même document.
 //  V3M-07 L'acceptation au portail d'une v3 échoue ou change son sceau.
-//  V3M-08 Régression : une v2 émise avant (contrat 1, charge 4, marqueur 5) ne se vérifie plus ou
+//  V3M-08 Régression : une version historique émise avant ne se vérifie plus ou
 //         change de SHA-256 de PDF après les émissions v3.
 // Ajoutés à la revue 2.7 (docs/testing/estimate-engine-v3-2.7.md §12) :
 //  V3M-09 Le résumé d'approbation d'une version émise (GET …/approval, lu par la fiche et l'affaire)

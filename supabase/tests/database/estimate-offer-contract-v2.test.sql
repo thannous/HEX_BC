@@ -407,7 +407,7 @@ as $$
   )
 $$;
 
--- Gel documentaire v3 de M5 (D15) : signature jumelle de freeze_estimate_v2_document_snapshot.
+-- Gel documentaire du moteur 3 (M5, D15).
 create function pg_temp.c2_document_freeze_sql(p_version uuid, p_scenario text, p_role uuid, p_session uuid)
 returns text
 language sql

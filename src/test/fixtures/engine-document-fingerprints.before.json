@@ -1,7 +1,7 @@
 {
   "aggregateSha256": "e077459ac544e3cb08bc4b5e87a5eda3e891da5c22f5a98acbad4540d430e1ff",
   "corpusSha256": "b25767ce5422523b45870ad08d78f295b87a9600a664a4c66adc5cd1a2819053",
-  "description": "Empreintes SHA-256 des documents client v1/v2 (données préparées du PDF, contrat client, preuve et sceaux 1 à 5, export XLSX relu, montants persistés) sur le corpus figé de scripts/engine-v3/document-fingerprints-corpus.ts. Chaque sous-lot du lot 2 doit les reproduire à l'identique avec `check`.",
+  "description": "Empreintes SHA-256 des documents client du moteur 1 (données préparées du PDF, contrat client, preuve et sceaux 1 à 5, export XLSX relu, montants persistés) sur le corpus figé de scripts/engine-v3/document-fingerprints-corpus.ts. Chaque sous-lot du lot 2 doit les reproduire à l'identique avec `check`.",
   "fingerprints": {
     "v1-accepted-seal1-presplit-rounding": {
       "engine": 1,

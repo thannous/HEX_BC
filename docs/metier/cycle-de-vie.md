@@ -48,7 +48,7 @@ le montant HT nécessitant une approbation. Ce dernier seuil est **inclusif**
 (`total_ht_cents >= seuil`). Les valeurs et sévérités sont configurées par tenant ;
 ne pas recopier leur liste ou leur nombre dans une procédure.
 
-Avant soumission d'une v2/v3, le moteur correspondant fige son snapshot puis le
+Avant soumission d'un devis du moteur 3, le moteur fige son snapshot puis le
 workflow relit la version. L'ouverture du cycle capture la révision examinée,
 le validateur assigné et les règles à approuver. Une décision ancienne n'autorise
 pas une nouvelle révision : une modification du contenu rend l'approbation

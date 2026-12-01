@@ -173,7 +173,7 @@ export type Seal5 = {
   };
 };
 export type OfferPresentation = {
-  /** Contrat client 1 (moteurs 1 et 2) ou contrat client 2 (moteur 3, sous-lot 2.7, D14). */
+  /** Contrat client 1 (moteur 1) ou contrat client 2 (moteur 3, sous-lot 2.7, D14). */
   contract: ClientContract1 | ClientContract2;
   layout: EstimatePdfLayoutOptions;
   terms: OfferTermsSnapshot | null;

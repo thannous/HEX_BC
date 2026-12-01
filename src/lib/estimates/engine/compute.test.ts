@@ -5,7 +5,7 @@ import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
 
 // Lot 2, sous-lot 2.1 (docs/testing/estimate-engine-v3-2.1.md, F-TS-03). Isolation justifiée :
 // la façade est le seul aiguillage entre moteurs. Un aiguillage `>= 2` ou un repli
-// silencieux enverrait une v3 dans le moteur v2 (ou v1) et produirait des montants faux,
+// silencieux enverrait une v3 dans le moteur historique et produirait des montants faux,
 // sans aucun écart visible tant qu'aucune v3 n'existe en E2E.
 const line = {
   id: "11111111-1111-4111-8111-111111111111",

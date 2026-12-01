@@ -46,9 +46,9 @@ import { insertProjectMarginRule } from "./engine-v3-persistence-support";
 //          en lot et celle des suggestions, qui réécriraient l'ancien taux (fusion de la PR #41 avec 2.6,
 //          docs/testing/version-totals-after-bulk-actions.md).
 // Sous-lot 2.6b (docs/testing/estimate-engine-v3-2.6b.md), écrits rouges avant leurs corrections :
-//  V3E16 — G1 : lignes inc / PM / HL d'une v3 à 0 € sans prix ni temps manquant (porte d'envoi, éditeur) ; garde v2 ;
+//  V3E16 — G1 : lignes inc / PM / HL d'une v3 à 0 € sans prix ni temps manquant (porte d'envoi, éditeur) ; garde du moteur 1 ;
 //  V3E17 — éditeur mobile (375 × 812) : unité du référentiel et heures par unité, gel v3 accepté ;
-//  V3E18 — restauration d'un brouillon en conflit par l'écrivain v3, jamais la marge v2 ;
+//  V3E18 — restauration d'un brouillon en conflit par l'écrivain v3, jamais la marge historique ;
 //  V3E19 — unité d'une règle de suggestion écrite dans unit_code en lot et sur une ligne ; unité inconnue refusée par
 //          son nom ; une unité choisie n'est jamais remplacée (revue de 2.6b, A15).
 // TI-682, lot C (PR 3) :
@@ -540,7 +540,7 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     await expect.poll(readDetail, { timeout: 30_000 }).toBe(eur(at50[0]));
     await recordEvidence(army, "v3e07-end", { versionId: draft.versionId, detailHt: await readDetail(), nativeDialogs: dialogs });
 
-    // Revue de la correction F2 : l'« Historique des versions » de la même fiche (V2 = ce brouillon v3, V1 = l'ancre v2
+    // Revue de la correction F2 : l'« Historique des versions » de la même fiche (V2 = ce brouillon v3, V1 = l'ancre historique
     // vide, en euros). Chaque entrée : HT, écart avec la version précédente, TTC. Même devise : l'écart est affiché.
     const readTimeline = () => browser.evaluate(() => {
       const clean = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").trim();
@@ -587,7 +587,7 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     expect(currencies, "the v3 headline totals are formatted in the version currency, as the summary").toEqual(expectedCurrencies);
 
     // Revue de la correction F2 : l'entrée « Courante » de l'historique suit aussi la devise de la version (mêmes
-    // « $565.20 » / « $678.24 »), l'ancre v2 reste en euros, et aucun écart n'est calculé entre deux devises.
+    // « $565.20 » / « $678.24 »), l'ancre historique reste en euros, et aucun écart n'est calculé entre deux devises.
     const expectedTimelineUsd = [{ current: true, ht: "$565.20", delta: null, ttc: "$678.24" }, anchorEntry];
     await becomes(async () => JSON.stringify(await readTimeline()) === JSON.stringify(expectedTimelineUsd), 30_000);
     const timelineUsd = await readTimeline();
@@ -887,7 +887,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
     expect(detail, "the v3 draft detail page opens the PDF and the template").toEqual(expectedDetail);
 
     // Lot 3.2 (entrée 3) : « Sauvegarder comme modèle » de la fiche enregistre la v3 ; le modèle garde l'unité, le statut,
-    // le PR et les heures par unité de X (M6), jamais une ligne v2 sans unité.
+    // le PR et les heures par unité de X (M6), jamais une ligne historique sans unité.
     const templateName = `${army.runPrefix} V3E11 modèle`;
     await actions.getByRole("button", "Sauvegarder comme modèle", { exact: true }).click();
     const saveDialog = screen.getByRole("dialog", "Sauvegarder comme modèle", { exact: true });
@@ -1259,7 +1259,7 @@ async function qualityDots(ui: Ui, ids: readonly string[]) {
       .filter(flag => flag === "missing-price" || flag === "missing-labor-time").sort()])), ids);
 }
 
-armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no missing price or labour time, in the send gating and the editor; a v2 line at 0 € still blocks",
+armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no missing price or labour time, in the send gating and the editor; an engine 1 line at 0 € still blocks",
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
@@ -1287,28 +1287,28 @@ armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no
       blocking: ["no_pdf_generated"], canSend: false, missingPrice: [], missingLaborTime: [],
     });
 
-    // Garde v1 : une ligne v2 « HL » à 0 € (mention dans description) reste un prix manquant qui bloque l'envoi.
-    // Avant toute navigation : le bail de l'ancre v2, pris par ensureTuyauteur, appartient à la session de ce document.
+    // Garde v1 : une ligne historique « HL » à 0 € (mention dans description) reste un prix manquant qui bloque l'envoi.
+    // Avant toute navigation : le bail de l'ancre historique, pris par ensureTuyauteur, appartient à la session de ce document.
     await lockVersion(browser, draft.anchorId);
     const anchor = await readEstimate(browser, draft.anchorId);
     const section = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${draft.anchorId}/items`,
-      { item_type: "section", position: 1, title: title("lot v2") }, { "if-match": anchor.version.updated_at });
+      { item_type: "section", position: 1, title: title("lot historique") }, { "if-match": anchor.version.updated_at });
     expect([section.status, section.body.ok]).toEqual([201, true]);
     const afterSection = await readEstimate(browser, draft.anchorId);
-    const v2Line = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${draft.anchorId}/items`,
-      { item_type: "line", parent_id: section.body.data.item.id, position: 1, title: title("HL v2"), description: "HL", quantity: 1,
+    const historicalLine = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${draft.anchorId}/items`,
+      { item_type: "line", parent_id: section.body.data.item.id, position: 1, title: title("HL historique"), description: "HL", quantity: 1,
         unit_price_ht_cents: 0, line_nature: "supply_only" }, { "if-match": afterSection.version.updated_at });
-    expect([v2Line.status, v2Line.body.ok]).toEqual([201, true]);
+    expect([historicalLine.status, historicalLine.body.ok]).toEqual([201, true]);
     await releaseVersion(browser, draft.anchorId);
-    const v2Gating = await readGating(ui, draft.anchorId);
-    const v2View = {
-      blocking: v2Gating.blockingFlags.map(flag => flag.key).includes("missing_price"), canSend: v2Gating.canSend,
-      missingPrice: flaggedIds(v2Gating, "missing_price", [v2Line.body.data.item.id]),
-      severity: v2Gating.blockingFlags.find(flag => flag.key === "missing_price")?.severity ?? null,
+    const historicalGating = await readGating(ui, draft.anchorId);
+    const historicalView = {
+      blocking: historicalGating.blockingFlags.map(flag => flag.key).includes("missing_price"), canSend: historicalGating.canSend,
+      missingPrice: flaggedIds(historicalGating, "missing_price", [historicalLine.body.data.item.id]),
+      severity: historicalGating.blockingFlags.find(flag => flag.key === "missing_price")?.severity ?? null,
     };
-    await recordEvidence(army, "v3e16-v2-gating", { versionId: draft.anchorId, lineId: v2Line.body.data.item.id, gating: v2Gating, actual: v2View });
-    expect(v2View, "a v2 line at 0 € still blocks the send by missing price").toEqual({
-      blocking: true, canSend: false, missingPrice: [v2Line.body.data.item.id], severity: "blocking",
+    await recordEvidence(army, "v3e16-historical-gating", { versionId: draft.anchorId, lineId: historicalLine.body.data.item.id, gating: historicalGating, actual: historicalView });
+    expect(historicalView, "an engine 1 line at 0 € still blocks the send by missing price").toEqual({
+      blocking: true, canSend: false, missingPrice: [historicalLine.body.data.item.id], severity: "blocking",
     });
 
     // Même règle dans l'éditeur : aucune pastille « Prix manquant » ni « Temps MO manquant » sur les lignes de statut.
@@ -1585,7 +1585,7 @@ armyTest("V3E18 restoring a conflicting local draft on a v3 writes its v3 inputs
     await restore.tap();
     // Les lignes restaurées restent en attente : Ctrl+S les enregistre (l'enregistrement automatique attend 60 s).
     await expect(restore).toBeHidden({ timeout: 30_000 });
-    // Revue 2.6b (A14) : aucun réglage v2 n'est repris ; sinon l'état passerait à « Non sauvegardé » et Ctrl+S
+    // Revue 2.6b (A14) : aucun réglage historique n'est repris ; sinon l'état passerait à « Non sauvegardé » et Ctrl+S
     // enregistrerait ce paramétrage (marge × 1,25) au lieu des lignes.
     const textOf = (testId: string) => browser.evaluate((id) =>
       document.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, " ").trim() ?? null, testId);
@@ -1605,7 +1605,7 @@ armyTest("V3E18 restoring a conflicting local draft on a v3 writes its v3 inputs
       genericRefusal: await genericRefusalShown(ui), afterRestore,
     };
     await recordEvidence(army, "v3e18-restored", { versionId: draft.versionId, lineId: line.id, actual: view, nativeDialogs: dialogs });
-    expect(view, "a restored v3 draft writes its v3 inputs through the v3 writer, never the v2 margin").toEqual({
+    expect(view, "a restored v3 draft writes its v3 inputs through the v3 writer, never the historical margin").toEqual({
       line: { unit: "ml", status: "priced", quantity: 2, hPerUnit: 1.5, hMo: 3, pu: 8526, net: 17052 },
       description: null, totals: restored, version: { marginMultiplier: 1, saleCoefficients: [1.3, 1.2] }, genericRefusal: false,
       afterRestore: { notice: "Modifications locales restaurées. Les lignes restent en attente de synchronisation.", saveStatus: "En attente" },

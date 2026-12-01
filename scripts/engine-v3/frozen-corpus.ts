@@ -857,8 +857,8 @@ export function serializeFrozenCorpus(
   const header: Omit<FrozenCorpusFile, "cases"> = {
     format: FROZEN_CORPUS_FORMAT,
     description:
-      "Corpus figé des moteurs de calcul 1 et 2 (lot 2, sous-lot 2.0, invariant I1 b). Entrées " +
-      "tirées d'une graine fixe ; sorties calculées par les moteurs de la révision indiquée en " +
+      "Corpus figé du moteur de calcul 1 (lot 2, sous-lot 2.0, invariant I1 b). Entrées " +
+      "tirées d'une graine fixe ; sorties calculées par le moteur de la révision indiquée en " +
       "provenance, avant toute modification du lot 2. Ne jamais régénérer pour absorber un " +
       "changement de montant v1. Un cas par ligne ; les lignes et sections tabulées " +
       "commencent par leur identifiant puis suivent `columns`.",

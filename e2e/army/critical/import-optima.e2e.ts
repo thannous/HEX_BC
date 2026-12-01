@@ -53,7 +53,7 @@ const ORACLE = [
   { id: "O6", unit: "ml", quantity: 282, supplyEuros: 91.86, hoursPerUnit: 0.998, lineHours: 281.436, totalCents: 4831055 },
   { id: "O7", unit: "ml", quantity: 8, supplyEuros: 8.83, hoursPerUnit: 1.3, lineHours: 10.4, totalCents: 63263 },
 ];
-// Σ 71 333,30 € (design §14, 2.3). Tax and TTC are what the unchanged v2 engine derives from it.
+// Σ 71 333,30 € (design §14, 2.3). The totals are checked against the imported worksheet amounts.
 
 function workbookRows(prefix: string, parameters: typeof PARAMETERS = PARAMETERS) {
   const parameterRow = ["", "", "", 0, null, null, null, null, null, null, null,

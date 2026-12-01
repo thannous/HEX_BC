@@ -33,10 +33,10 @@ begin
     (pg_temp.ga_id(202),pg_temp.ga_id(102),pg_temp.ga_id(1),'ARMY inactive generated tenant'),
     (pg_temp.ga_id(203),pg_temp.ga_id(101),pg_temp.ga_id(5),'ARMY other generated owner');
   insert into public.estimate_versions(id,project_id,version_number,calc_engine_version,max_section_depth,margin_mode,margin_multiplier,tax_rate_bp,discount_bp,total_ht_cents,total_tax_cents,total_ttc_cents)
-    values(pg_temp.ga_id(301),pg_temp.ga_id(201),1,2,1,'fixed',1,0,1667,5,0,5),
+    values(pg_temp.ga_id(301),pg_temp.ga_id(201),1,1,1,'fixed',1,0,1667,5,0,5),
           (pg_temp.ga_id(302),pg_temp.ga_id(201),2,1,1,'fixed',1,0,1667,5,0,5),
-          (pg_temp.ga_id(303),pg_temp.ga_id(202),1,2,1,'fixed',1,0,0,0,0,0),
-          (pg_temp.ga_id(304),pg_temp.ga_id(203),1,2,1,'fixed',1,0,0,0,0,0);
+          (pg_temp.ga_id(303),pg_temp.ga_id(202),1,1,1,'fixed',1,0,0,0,0,0),
+          (pg_temp.ga_id(304),pg_temp.ga_id(203),1,1,1,'fixed',1,0,0,0,0,0);
   insert into public.estimate_items(id,version_id,item_type,position,title) select pg_temp.ga_id(n+100),pg_temp.ga_id(n),'section',1,'CVC' from generate_series(301,304)n;
   insert into public.estimate_items(id,version_id,parent_id,item_type,position,title,description,quantity,unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents,line_nature)
     values(pg_temp.ga_id(501),pg_temp.ga_id(301),pg_temp.ga_id(401),'line',1,'A','m',1,3,2000,1,0,1,2,2,0,2,'supply_only'),
@@ -75,7 +75,7 @@ begin
   end $f$;
   create function pg_temp.ga_read() returns jsonb language sql as $f$ select public.read_generated_ouvrage_review(pg_temp.ga_id(301),pg_temp.ga_id(901),pg_temp.ga_id(911)) $f$;
   create function pg_temp.ga_money(id integer,amount integer) returns jsonb language sql as $f$ select jsonb_build_object('id',pg_temp.ga_id(id),'pu_ht_cents',amount,'line_total_ht_cents',amount,'line_tax_cents',0,'line_total_ttc_cents',amount) $f$;
-  create function pg_temp.ga_updates() returns jsonb language sql as $f$ select jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,2),pg_temp.ga_money(801,3)) $f$;
+  create function pg_temp.ga_updates() returns jsonb language sql as $f$ select jsonb_build_array(pg_temp.ga_money(801,3)) $f$;
   create function pg_temp.ga_footer() returns jsonb language sql as $f$ select '{"total_ht_cents":7,"total_tax_cents":0,"total_ttc_cents":7}'::jsonb $f$;
   create function pg_temp.ga_context() returns jsonb language sql as $f$ select '{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}'::jsonb $f$;
   create function pg_temp.ga_accepted() returns jsonb language sql as $f$
@@ -172,7 +172,7 @@ begin
       perform pg_temp.ga_assert(r->'subdetailDraft'='null' and r->'reviewToken'='null' and r->'items'='[]','Missing subdetail must be explicit');
     when 'finalize-existing' then
       r:=pg_temp.ga_call(); perform pg_temp.ga_assert(r->'ok'='true' and r->'replayed'='false' and r->>'draftStatus'='applied','Finalization response not complete');
-      perform pg_temp.ga_assert((select array_agg(line_total_ht_cents order by position)=array[2,2,3] from public.estimate_items where version_id=pg_temp.ga_id(301) and item_type='line'),'Full V2 allocation missing');
+      perform pg_temp.ga_assert((select array_agg(line_total_ht_cents order by position)=array[2,3,3] from public.estimate_items where version_id=pg_temp.ga_id(301) and item_type='line'),'The new line or existing gross amounts differ');
       perform pg_temp.ga_assert((select total_ht_cents=7 from public.estimate_versions where id=pg_temp.ga_id(301)),'Header not committed');
       perform pg_temp.ga_assert((select status='applied' from public.estimate_generated_ouvrage_subdetail_drafts where id=pg_temp.ga_id(941)),'Subdetail not finalized');
       perform pg_temp.ga_assert((select count(*)=1 from public.estimate_generated_ouvrage_applications where draft_id=pg_temp.ga_id(901)) and (select count(*)=1 from public.estimate_generated_ouvrage_work_snapshots where draft_id=pg_temp.ga_id(901)),'Provenance not atomic');
@@ -265,7 +265,7 @@ begin
         'laborTrace',jsonb_build_array(jsonb_build_object('componentId',pg_temp.ga_id(951),'designation','FO C','unit','m','quantity',1,'derivedHours',.101,'hoursSource','yield','dsCents',1000))));
       p:=jsonb_set(p,'{0,item}',p->0->'item'||jsonb_build_object('quantity',1.005,'unit_price_ht_cents',995,'h_mo',.101,'k_fo',0,'k_mo',9.901,'labor_role_id',pg_temp.ga_id(601)));
       p:=jsonb_set(p,'{0,componentProjections}',jsonb_build_array(jsonb_build_object('componentId',pg_temp.ga_id(951),'kFo',0,'kMo',9.901,'hMo',.101,'dsCents',1000)));
-      r:=pg_temp.ga_call(a=>a,p=>p,u=>jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,3),pg_temp.ga_money(801,833)),footer=>'{"total_ht_cents":838,"total_tax_cents":0,"total_ttc_cents":838}',
+      r:=pg_temp.ga_call(a=>a,p=>p,u=>jsonb_build_array(pg_temp.ga_money(801,833)),footer=>'{"total_ht_cents":838,"total_tax_cents":0,"total_ttc_cents":838}',
         preferred=>jsonb_build_object('id',pg_temp.ga_id(601),'name','Pose','hourly_rate_cents',1000,'position',1,'is_active',true),
         ctx=>jsonb_build_object('labor_roles',jsonb_build_array(jsonb_build_object('id',pg_temp.ga_id(601),'tenant_id',pg_temp.ga_id(101),'user_id',pg_temp.ga_id(1),'hourly_rate_cents',1000)),'margin_tiers','[]'::jsonb,'labor_split_flag',null));
       perform pg_temp.ga_assert((select h_mo=.101 and k_mo=9.901 from public.estimate_items where id=pg_temp.ga_id(801)) and (select ds_cents=1000 and avg_time_hours=.101 from public.estimate_assemblies where id=pg_temp.ga_id(802)),'Exact decimal hours rejected or changed');

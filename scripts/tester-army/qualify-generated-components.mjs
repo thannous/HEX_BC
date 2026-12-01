@@ -77,7 +77,7 @@ try {
       await inspectCctpWorkbook(await readFile(await ignoredFile(artifact[0].path)), data.sheets, source.components.slice(1).map((component) => component.designation));
       validateNumericExportCells(data, api, expected); check(true, "exact-AT-xlsx-own-api-cells");
     }
-    check(exported.size === 8, "all-eight-real-AT-exports"); receipt.status = "verified-local-assembly-fixed-and-v2-discount";
+    check(exported.size === 8, "all-eight-real-AT-exports"); receipt.status = "verified-local-assembly-fixed-and-discount";
   } else if (result.red) {
     const observed = find("GC01-decision-2-exclude-0"); validateComponentRedObservation(observed); check(true, "observed-real-missing-action");
     check(initial.calls.length === 0 && business.every((e) => !path.basename(e.file).includes("application-reply")), "no-application-in-red");

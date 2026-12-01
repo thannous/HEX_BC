@@ -218,7 +218,7 @@ Sources d'autorité : [line.ts](../../src/lib/estimates/engine-v3/line.ts),
 [provision FO](../../supabase/migrations/20261024142907_estimate_fo_provision.sql),
 [K FO unique](../../supabase/migrations/20261112093830_unified_kfo.sql).
 
-## Compatibilité des moteurs 1 et 2
+## Compatibilité du moteur 1
 
 Le moteur historique reste dans
 [estimate-calculations.ts](../../src/lib/estimate-calculations.ts).
@@ -227,11 +227,8 @@ la vente applique ensuite un multiplicateur de marge fixe ou choisi par paliers,
 puis le coefficient global et la remise. Les modes de remise simple/cascade et
 les arrondis historiques restent propres à ce contrat.
 
-La v1 conserve son comportement de totalisation et de TVA au taux de version.
-La v2 réalloue les ajustements aux lignes, applique leur taux de TVA avec repli
-sur celui de la version, et impose `matchesFooter` avant persistance/gel.
-Ces moteurs comportent encore des règles d'arrondi et de plafonnement distinctes
-de la v3. Ne pas les « harmoniser » au passage d'une autre modification.
+Le moteur 1 conserve son comportement de totalisation, de TVA au taux de version,
+d'arrondi et de plafonnement.
 
 ## Marge et TVA
 
@@ -239,8 +236,8 @@ Le **taux de marque** est `(vente − coût) / vente` ; le taux de marge est
 `(vente − coût) / coût`. Ce ne sont pas des valeurs interchangeables.
 
 [effective-margin.ts](../../src/lib/estimates/effective-margin.ts) gouverne les
-règles d'approbation et le pilotage : v1 conserve son contrat historique ; v2
-privilégie le multiplicateur réellement figé ; v3 utilise le HT net et le
+règles d'approbation et le pilotage. Le moteur 1 conserve son contrat historique.
+Le moteur 3 utilise le HT net et le
 déboursé total d'une preuve vivante liée à la version ou d'un snapshot frais.
 Sans preuve v3 valide, ou pour un HT nul, la marque est indisponible (`null`),
 jamais déduite arbitrairement d'un coefficient.
@@ -253,13 +250,13 @@ pas à elle seule toutes les situations fiscales d'une entreprise.
 
 ## Snapshots et vérification
 
-Les brouillons sont recalculables ; avant revue ou émission, les moteurs 2 et 3
-figent le contexte et les montants sous contrôle de révision. Une modification
+Les brouillons sont recalculables. Avant revue ou émission, le moteur 3 fige
+le contexte et les montants sous contrôle de révision. Une modification
 ultérieure invalide la fraîcheur du snapshot. Une version qui n'est plus un
 brouillon se lit sur ses montants figés (fiche, impression, PDF, export XLSX),
 quel que soit son moteur, sans réappliquer les tarifs ou flags actuels. Un
-brouillon v2 ou v3 se lit sur son snapshot tant qu'il est frais, sinon il est
-recalculé ; un brouillon v1 est toujours recalculé. Exception nommée : les
+brouillon du moteur 3 se lit sur son snapshot tant qu'il est frais, puis se
+recalcule. Un brouillon du moteur 1 est toujours recalculé. Les
 feuilles de chiffrage (BDC, DPGF) listent des entrées et des coûts, qu'une v1 ne
 fige pas ; celles d'une v1 partent de ses entrées, en lecture seule une fois
 envoyée, avec les taux du jour. Ces règles et le prédicat de fraîcheur sont dans

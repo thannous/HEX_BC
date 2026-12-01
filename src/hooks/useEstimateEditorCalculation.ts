@@ -186,7 +186,7 @@ export function computeLineValuesWithLaborContext(
 
 /**
  * Module de calcul d'affichage de l'editeur. Son interface expose les quatre
- * valeurs utiles au caller et garde le choix draft/snapshot v2 au meme seam.
+ * valeurs utiles à l’éditeur et choisit la source des montants.
  */
 export function useEstimateEditorCalculation(
   input: EstimateEditorCalculationInput

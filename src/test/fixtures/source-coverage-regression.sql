@@ -282,8 +282,7 @@ begin
       perform pg_temp.cov_assert(jsonb_array_length(result->'dimensions')=4 and result->'counts'->>'total'='0','Version cascade deleted project dimensions or copied coverage');
     when 'nondraft-replay' then
       p:=before_row->'receipt'->'canonicalRequest'->'request'; perform pg_temp.cov_actor(null,'service_role');
-      -- This historical fixture already contains its issued line amounts.
-      update public.estimate_versions set status='sent',seal_hash=repeat('a',64) where id=pg_temp.cov_id(301);
+      update public.estimate_versions set status='sending' where id=pg_temp.cov_id(301);
       result:=public.decide_estimate_source_requirement(pg_temp.cov_id(1),pg_temp.cov_id(301),pg_temp.cov_id(8001),(p->>'expectedRequirementRevision')::bigint,1,(p->>'expectedContentRevision')::bigint,p->>'reviewedFingerprint',(p->>'operationKey')::uuid,p->'decision');
       perform pg_temp.cov_assert(result->>'replayed'='true','Nondraft historical replay refused');
       perform pg_temp.cov_actor(); perform pg_temp.cov_error('select pg_temp.cov_decide(1,''priced'',40001)');

@@ -8,7 +8,7 @@ import { assertOwnedLocalBackend, createdData, insertLegacyV1Draft, type Envelop
 
 // Stored version totals after the bulk actions on a legacy V1 draft
 // (docs/testing/version-totals-after-bulk-actions.md, BT6, BT8 and BT9). The critical bulk-edit-sync
-// journeys are the V2 guards; the V1 path is only reachable on a draft seeded in SQL
+// journeys cover bulk actions; the V1 path is only reachable on a draft seeded in SQL
 // (legacy-v1-draft-support). The journeys work in Expert mode. The UI mode is stored on the account's
 // profile and suggestion rules are tenant-wide, so each journey runs as its own disposable owner, born
 // in Expert mode, with its own tenant, labour role and rule (dedicated-owner.ts): the critical

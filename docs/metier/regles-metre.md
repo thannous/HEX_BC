@@ -888,7 +888,7 @@ décision et le refus à l'application.
   - moteur 3 : la ligne de métré de la ligne, toutes celles d'une longueur regroupée
     puis arrondie, toutes celles d'une ligne DPGF alimentée ; le fichier et la page
     d'une ligne DPGF sont ceux du DPGF et ne comptent pas ;
-  - moteurs 1 et 2 : le métré, le fichier et la page de la ligne.
+  - moteur 1 : le métré, le fichier et la page de la ligne.
 
   Une ligne supprimée ne compte plus ; une version copiée garde sa provenance, donc
   ses pages. Une ligne collée ou saisie à la main n'a pas de provenance : elle n'est
@@ -911,7 +911,7 @@ décision et le refus à l'application.
     métré antérieur a lue sur cette page compare deux lectures de la même page : le
     bandeau dit de ne pas retirer la ligne pour le régler. Le métré antérieur seul ne
     suffit pas (il a pu lire aussi une autre zone) ; faute de pouvoir placer la ligne
-    partenaire sur la page (ligne de devis sans ligne source, moteurs 1 et 2), il ne
+    partenaire sur la page (ligne de devis sans ligne source, moteur 1), il ne
     dit rien ;
   - dans l'écran « Envoyer au tableau de chiffrage », avant la confirmation : la
     décision « Pages déjà au devis » (section suivante) ;
@@ -990,7 +990,7 @@ seconde fois sans décision.
 - **Quantité modifiée à la main** (elle diffère de ce que ses sources donnent) :
   « Prendre la nouvelle mesure » ou « Garder ma quantité » ; jamais écrasée sans ce
   choix. Une longueur appliquée avant TI-681 (sa mesure brute, jamais arrondie) n'est
-  pas une quantité modifiée. Une ligne des moteurs 1 et 2 ne nomme pas ses sources :
+  pas une quantité modifiée. Une ligne des moteur 1 ne nomme pas ses sources :
   elle est remplacée entière, et comme une modification à la main ne peut pas s'y
   voir, le choix est toujours demandé.
 - **Garder les deux**, avec un motif codé : autre zone de la même feuille, autre lot

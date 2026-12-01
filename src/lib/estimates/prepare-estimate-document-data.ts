@@ -627,7 +627,7 @@ export function prepareEstimateV3DocumentData(input: PrepareEstimateDocumentV3In
 }
 
 /**
- * Document d'une version. Moteurs 1 et 2 : dérivé du breakdown d'autorité (inchangé). Une entrée
+ * Document d'une version. Moteur 1 : dérivé du détail des montants de référence. Une entrée
  * v3 (`calcEngineVersion: 3`, sous-lot 2.7) est aiguillée à l'exécution vers le document du gel v3
  * (`prepareEstimateV3DocumentData`) : un moteur 3 n'est jamais relu par le moteur historique.
  */

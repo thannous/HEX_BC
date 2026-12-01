@@ -300,7 +300,7 @@ export type EstimateSettingsSummaryBarProps = {
   onOpenSettings: (section?: SettingsSection) => void;
   /**
    * Lot 2, sous-lot 2.6 : pied d'une v3 (aperçu du moteur pur, D7, D8), présent seulement sur une
-   * v3 ; nul tant que l'aperçu est indisponible. Aucune marge v2 (multiplicateur ×1) n'y figure.
+   * v3 ; nul tant que l'aperçu est indisponible. Aucune marge historique (multiplicateur ×1) n'y figure.
    */
   v3Summary?: EstimateV3SummaryView | null;
   /**

@@ -306,7 +306,7 @@ async function renderEstimateV3Detail(input: {
                   openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
                   openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
                   clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
-                  // Marque v3 : calculée et figée côté serveur (D5), jamais un multiplicateur v2.
+                  // Marque v3 : calculée et figée côté serveur (D5), jamais un multiplicateur de marge historique.
                   marginPercent: null,
                 }}
               />

@@ -81,7 +81,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
   if (projectError) throw mapSupabaseError(projectError, "Impossible de vérifier le projet de la remise.");
   if (!project || project.user_id !== input.projectUserId) throw notFound("Projet de chiffrage introuvable.");
 
-  // Finalized V2 must use the actual frozen capture, never a live reconstruction.
+  // Finalized estimates must use the actual frozen capture, never a live reconstruction.
 
   const items = await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
   let baseCents: number;

@@ -350,7 +350,7 @@ export function useEstimateEditorState({
   const getPersistedTotals = useCallback(() => persistedTotalsRef.current, []);
   const applyRestoredDraft = useCallback(
     (draft: EstimateEditorConflictDraft) => {
-      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme v2 (marge, mode, paliers) ; une v3
+      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme historique (marge, mode, paliers) ; une v3
       // ne les reprend jamais (sa marge vient des coefficients de vente, réglés et enregistrés par le tiroir v3) ; ses
       // lignes restaurées partent par la charge v3 (saisies seulement).
       const isV3Draft = resolveEditorEngineContext(versionRef.current).isV3;

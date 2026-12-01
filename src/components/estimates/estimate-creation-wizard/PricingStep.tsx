@@ -83,7 +83,7 @@ export function PricingStep({
   errors,
   updateField,
 }: PricingStepProps) {
-  // Moteur 3 (D7) : « Aucun » et les paliers inférieurs seulement, jamais un mode v2 restauré d'un brouillon.
+  // Moteur 3 (D7) : « Aucun » et les paliers inférieurs seulement, jamais un mode historique restauré d'un brouillon.
   const v3Rounding = resolveWizardV3Rounding(data);
   const rounding = getCommercialRoundingOptions(
     "EUR",

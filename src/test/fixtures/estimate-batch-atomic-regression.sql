@@ -42,10 +42,10 @@ begin
     (pg_temp.ba_id(202),pg_temp.ba_id(102),pg_temp.ba_id(1),'ARMY inactive batch tenant'),
     (pg_temp.ba_id(203),pg_temp.ba_id(101),pg_temp.ba_id(5),'ARMY other owner');
   insert into public.estimate_versions(id,project_id,version_number,calc_engine_version,max_section_depth,margin_mode,margin_multiplier,tax_rate_bp,discount_bp,total_ht_cents,total_tax_cents,total_ttc_cents)
-    values(pg_temp.ba_id(301),pg_temp.ba_id(201),1,2,1,'fixed',1,0,5000,5,0,5),
+    values(pg_temp.ba_id(301),pg_temp.ba_id(201),1,1,1,'fixed',1,0,5000,5,0,5),
           (pg_temp.ba_id(302),pg_temp.ba_id(201),2,1,1,'fixed',1,0,5000,5,0,5),
-          (pg_temp.ba_id(303),pg_temp.ba_id(202),1,2,1,'fixed',1,0,0,0,0,0),
-          (pg_temp.ba_id(304),pg_temp.ba_id(203),1,2,1,'fixed',1,0,0,0,0,0);
+          (pg_temp.ba_id(303),pg_temp.ba_id(202),1,1,1,'fixed',1,0,0,0,0,0),
+          (pg_temp.ba_id(304),pg_temp.ba_id(203),1,1,1,'fixed',1,0,0,0,0,0);
   insert into public.estimate_items(id,version_id,item_type,position,title) values
     (pg_temp.ba_id(401),pg_temp.ba_id(301),'section',1,'CVC'),
     (pg_temp.ba_id(402),pg_temp.ba_id(302),'section',1,'Legacy'),
@@ -104,11 +104,8 @@ begin
   create function pg_temp.ba_money(n integer, amount integer) returns jsonb language sql as $f$
     select jsonb_build_object('id',pg_temp.ba_id(n),'pu_ht_cents',amount,'line_total_ht_cents',amount,'line_tax_cents',0,'line_total_ttc_cents',amount)
   $f$;
-  create function pg_temp.ba_projection(v integer default 301) returns jsonb language sql as $f$
-    select case when v=302 then jsonb_build_array(pg_temp.ba_money(801,5)) else jsonb_build_array(pg_temp.ba_money(501,2),pg_temp.ba_money(502,2),pg_temp.ba_money(801,3)) end
-  $f$;
-  create function pg_temp.ba_existing() returns jsonb language sql as $f$
-    select jsonb_build_array(pg_temp.ba_money(501,2),pg_temp.ba_money(502,3))
+  create function pg_temp.ba_projection() returns jsonb language sql as $f$
+    select jsonb_build_array(pg_temp.ba_money(801,5))
   $f$;
   create function pg_temp.ba_footer(amount integer default 7) returns jsonb language sql as $f$
     select jsonb_build_object('total_ht_cents',amount,'total_tax_cents',0,'total_ttc_cents',amount)
@@ -126,7 +123,7 @@ begin
   begin
     return public.commit_estimate_batch(pg_temp.ba_id(v),case when key_id is null then null else pg_temp.ba_id(key_id) end,
       coalesce(token,nullif(current_setting('ba.token.v'||v,true),'')::timestamptz,(select updated_at from public.estimate_versions where id=pg_temp.ba_id(v))),
-      coalesce(session,pg_temp.ba_id(701)),coalesce(ops,pg_temp.ba_operations(v)),coalesce(ids,pg_temp.ba_created()),coalesce(updates,pg_temp.ba_projection(v)),coalesce(patch,pg_temp.ba_footer()),coalesce(ctx,pg_temp.ba_context()),aid);
+      coalesce(session,pg_temp.ba_id(701)),coalesce(ops,pg_temp.ba_operations(v)),coalesce(ids,pg_temp.ba_created()),coalesce(updates,pg_temp.ba_projection()),coalesce(patch,pg_temp.ba_footer()),coalesce(ctx,pg_temp.ba_context()),aid);
   end $f$;
   create function pg_temp.ba_refusal(command text,expected text default null,operation_index integer default null) returns void language plpgsql as $f$
   declare state text; message text; before_state jsonb; response jsonb;
@@ -145,7 +142,7 @@ begin
     end if;
     perform pg_temp.ba_assert(state is distinct from '42883' and (expected is null or message=expected),format('Expected %s, got %s/%s',expected,state,message));
     if state is null then
-      perform pg_temp.ba_assert(message like 'ESTIMATE_BATCH_%' and response::text not like '%BA_INJECTED_%','Unsanitized or missing public failure code');
+      perform pg_temp.ba_assert((message like 'ESTIMATE_BATCH_%' or message='ESTIMATE_ANALYSIS_OUT_OF_SCOPE') and response::text not like '%BA_INJECTED_%','Unsanitized or missing public failure code');
     end if;
     perform pg_temp.ba_assert(before_state=pg_temp.ba_state(),'Refusal changed fixture rows, audit, coverage, receipt or version');
   end $f$;
@@ -181,12 +178,12 @@ begin
     when 'wfc01-late-operation-rollback' then
       p:=p||jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(999),'data',jsonb_build_object('quantity',2)));
       perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_NOT_FOUND',1);
-    when 'wfc01-success-v2' then
+    when 'wfc01-success' then
       r:=pg_temp.ba_call();
       perform pg_temp.ba_assert(r->'committed'='true' and r->'replayed'='false','Success missing commit status');
       perform pg_temp.ba_assert(r->'totals'=pg_temp.ba_footer() and (select total_ht_cents=7 from public.estimate_versions where id=pg_temp.ba_id(301)),'Footer missing');
-      perform pg_temp.ba_assert((select array_agg(line_total_ht_cents order by position)=array[2,2,3] from public.estimate_items where version_id=pg_temp.ba_id(301) and item_type='line'),'Wrong final WFC allocations');
-      perform pg_temp.ba_assert(r->'results'->0->'data'->'item'=(select to_jsonb(i) from public.estimate_items i where id=pg_temp.ba_id(801)),'Create result is not final row');
+      perform pg_temp.ba_assert((select array_agg(line_total_ht_cents order by position)=array[2,3,5] from public.estimate_items where version_id=pg_temp.ba_id(301) and item_type='line'),'Wrong gross line amounts after the batch');
+      perform pg_temp.ba_assert(r->'results'->0->'data'->'item' <@ (select to_jsonb(i) from public.estimate_items i where id=pg_temp.ba_id(801)),'Create result is not final row');
       perform pg_temp.ba_assert((r->'version'->>'updated_at')::timestamptz=(select updated_at from public.estimate_versions where id=pg_temp.ba_id(301)),'Commit token not persisted');
       perform pg_temp.ba_actor(null,'none');
       perform pg_temp.ba_assert((select count(*)=1 from private.estimate_batch_receipts where version_id=pg_temp.ba_id(301)),'No unique receipt');
@@ -202,28 +199,25 @@ begin
       r:=pg_temp.ba_call(v=>302,ops=>p,ids=>'[]',updates=>jsonb_build_array(pg_temp.ba_money(511,10)),patch=>pg_temp.ba_footer());
       perform pg_temp.ba_assert(r->'committed'='true' and (select quantity=2 and line_total_ht_cents=10 from public.estimate_items where id=pg_temp.ba_id(511)),'V1 target projection missing');
       perform pg_temp.ba_assert((select line_total_ht_cents=5 from public.estimate_items where id=pg_temp.ba_id(512)),'V1 unrelated allocation rewritten');
-    when 'section-default-v2' then
-      r:=pg_temp.ba_call(ops=>'[{"op":"create","data":{"item_type":"section"}}]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+    when 'section-default' then
+      r:=pg_temp.ba_call(ops=>'[{"op":"create","data":{"item_type":"section"}}]',updates=>'[]',patch=>pg_temp.ba_footer(5));
       perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'->>'item_type'='section','Section failed');
       perform pg_temp.ba_assert(r->'results'->0->'data'->'item'->>'title' is not null and r->'totals'=pg_temp.ba_footer(5),'Section defaults/footer lost');
     when 'incomplete-labor-v1' then
       p:=jsonb_set(pg_temp.ba_operations(302),'{0,data,h_mo}','1'); r:=pg_temp.ba_call(v=>302,ops=>p);
       perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'->>'labor_role_id' is null,'V1 incomplete draft rejected');
-    when 'incomplete-labor-v2' then
-      p:=jsonb_set(p,'{0,data,h_mo}','1'); r:=pg_temp.ba_call(ops=>p);
-      perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'->>'labor_role_id' is null,'V2 incomplete draft rejected');
     when 'precision-storage-coercion' then
       p:=jsonb_set(jsonb_set(p,'{0,data,quantity}','1.0005'),'{0,data,h_mo_majoration}','1.00005'); r:=pg_temp.ba_call(ops=>p);
       perform pg_temp.ba_assert((r->'results'->0->'data'->'item'->>'quantity')::numeric=1.001 and (r->'results'->0->'data'->'item'->>'h_mo_majoration')::numeric=1.0001,'Storage-compatible numeric coercion changed');
     when 'precision-overflow' then p:=jsonb_set(p,'{0,data,quantity}','999999999.9995'); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),null,0);
     when 'reorder-exact-permutation' then
       p:=jsonb_build_array(jsonb_build_object('op','reorder','data',jsonb_build_object('parent_id',pg_temp.ba_id(401),'ordered_ids',jsonb_build_array(pg_temp.ba_id(502),pg_temp.ba_id(501)))));
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>'[]',patch=>pg_temp.ba_footer(5));
       perform pg_temp.ba_assert(r->'committed'='true' and (select array_agg(id order by position)=array[pg_temp.ba_id(502),pg_temp.ba_id(501)] from public.estimate_items where parent_id=pg_temp.ba_id(401)),'Permutation failed or used conflicting positive positions');
       perform pg_temp.ba_assert((r->'results'->0->'data'->>'updated_count')::integer=2,'Reorder result count wrong');
     when 'reorder-incomplete-set' then
       p:=jsonb_build_array(jsonb_build_object('op','reorder','data',jsonb_build_object('parent_id',pg_temp.ba_id(401),'ordered_ids',jsonb_build_array(pg_temp.ba_id(501)))));
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
     when 'delete-cascade-commit' then
       p:=jsonb_build_array(jsonb_build_object('op','delete','id',pg_temp.ba_id(401)));
       r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>'[]',patch=>pg_temp.ba_footer(0));
@@ -237,18 +231,18 @@ begin
     when 'technical-aba' then
       perform pg_temp.ba_actor(null,'none'); select technical_revision into tech from private.estimate_source_coverage_requirements where id=pg_temp.ba_id(912); perform pg_temp.ba_actor();
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data','{"quantity":2}'::jsonb),jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data','{"quantity":1}'::jsonb));
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>jsonb_build_array(pg_temp.ba_money(501,5)),patch=>pg_temp.ba_footer(5));
       perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'=r->'results'->1->'data'->'item','Repeated update results must be final canonical rows');
       perform pg_temp.ba_actor(null,'none'); perform pg_temp.ba_assert((select technical_revision>tech from private.estimate_source_coverage_requirements where id=pg_temp.ba_id(912)),'Committed A-B-A incorrectly removed technical invalidation');
     when 'price-does-not-invalidate' then
       perform pg_temp.ba_actor(null,'none'); select technical_revision into tech from private.estimate_source_coverage_requirements where id=pg_temp.ba_id(912); perform pg_temp.ba_actor();
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data','{"unit_price_ht_cents":6}'::jsonb));
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>jsonb_build_array(pg_temp.ba_money(501,6)),patch=>pg_temp.ba_footer(5));
       perform pg_temp.ba_assert(r->'committed'='true','Price edit failed'); perform pg_temp.ba_actor(null,'none');
       perform pg_temp.ba_assert((select technical_revision=tech from private.estimate_source_coverage_requirements where id=pg_temp.ba_id(912)),'Price invalidated technical coverage');
     when 'update-then-delete-result' then
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data','{"quantity":2}'::jsonb),jsonb_build_object('op','delete','id',pg_temp.ba_id(501)));
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>jsonb_build_array(pg_temp.ba_money(502,2)),patch=>pg_temp.ba_footer(2));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>'[]',patch=>pg_temp.ba_footer(3));
       perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'='null' and r->'results'->0->'data'->'deleted_in_batch'='true' and r->'results'->0->'data'->>'deleted_item_id'=pg_temp.ba_id(501)::text,'Deleted update result claims a persisted row or loses original identity');
     when 'create-then-parent-delete' then
       p:=p||jsonb_build_array(jsonb_build_object('op','delete','id',pg_temp.ba_id(401)));
@@ -259,8 +253,6 @@ begin
       perform pg_temp.ba_assert(not exists(select 1 from public.estimate_items where version_id=pg_temp.ba_id(301)) and (select total_ht_cents=0 and total_tax_cents=0 and total_ttc_cents=0 from public.estimate_versions where id=pg_temp.ba_id(301)),'Deleted create or money survived the batch');
       perform pg_temp.ba_actor(null,'none');
       perform pg_temp.ba_assert((select count(*)=1 from private.estimate_batch_receipts where version_id=pg_temp.ba_id(301)),'Cascaded create must commit exactly one receipt');
-    when 'surviving-create-projection-still-required' then
-      perform pg_temp.ba_refusal('select pg_temp.ba_call(updates=>pg_temp.ba_existing())','ESTIMATE_BATCH_PROJECTION_MISMATCH');
     when 'late-footer-rollback' then perform pg_temp.ba_refusal('select pg_temp.ba_call(patch=>''{"total_ht_cents":7,"total_tax_cents":0,"total_ttc_cents":1}'')');
     when 'late-audit-rollback' then perform set_config('ba.fault','audit_logs',true); perform pg_temp.ba_refusal('select pg_temp.ba_call()');
     when 'late-receipt-rollback' then perform set_config('ba.fault','estimate_batch_receipts',true); perform pg_temp.ba_refusal('select pg_temp.ba_call()');
@@ -268,24 +260,24 @@ begin
     when 'empty-operations' then perform pg_temp.ba_refusal('select pg_temp.ba_call(ops=>''[]'',ids=>''[]'')','ESTIMATE_BATCH_INVALID_INPUT');
     when '1001-operations' then
       select jsonb_agg(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data',jsonb_build_object('quantity',1))) into p from generate_series(1,1001);
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
     when '1000-operations-supported' then
       select jsonb_agg(jsonb_build_object('op','reorder','data',jsonb_build_object('parent_id',pg_temp.ba_id(401),'ordered_ids',jsonb_build_array(pg_temp.ba_id(501),pg_temp.ba_id(502))))) into p from generate_series(1,1000);
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>'[]',patch=>pg_temp.ba_footer(5));
       perform pg_temp.ba_assert(r->'committed'='true' and jsonb_array_length(r->'results')=1000,'Supported override was silently capped at 100');
     when 'request-over-1mib' then
       select jsonb_agg(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data',jsonb_build_object('description',repeat('x',1500)))) into p from generate_series(1,800);
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
     when 'receipt-over-2mib' then
       perform pg_temp.ba_actor(null,'none'); update public.estimate_items set description=repeat('x',6000) where id=pg_temp.ba_id(501);
       perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true); perform pg_temp.ba_actor();
       select jsonb_agg(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data',jsonb_build_object('unit_price_ht_cents',5))) into p from generate_series(1,400);
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>jsonb_build_array(pg_temp.ba_money(501,5)),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_RECEIPT_TOO_LARGE');
     when 'projection-missing' then perform pg_temp.ba_refusal('select pg_temp.ba_call(updates=>''[]'')','ESTIMATE_BATCH_PROJECTION_MISMATCH');
     when 'projection-duplicate' then u:=u||jsonb_build_array(u->0); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(updates=>%L)',u),'ESTIMATE_BATCH_PROJECTION_MISMATCH');
     when 'projection-foreign' then u:=jsonb_set(u,'{0,id}',to_jsonb(pg_temp.ba_id(511))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(updates=>%L)',u),'ESTIMATE_BATCH_PROJECTION_MISMATCH');
     when 'projection-extra-field' then u:=jsonb_set(u,'{0,title}','"Poison"'); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(updates=>%L)',u),'ESTIMATE_BATCH_PROJECTION_MISMATCH');
-    when 'v1-projection-untargeted' then perform pg_temp.ba_refusal(format('select pg_temp.ba_call(v=>302,updates=>%L)',pg_temp.ba_projection(302)||jsonb_build_array(pg_temp.ba_money(511,2))),'ESTIMATE_BATCH_PROJECTION_MISMATCH');
+    when 'v1-projection-untargeted' then perform pg_temp.ba_refusal(format('select pg_temp.ba_call(v=>302,updates=>%L)',pg_temp.ba_projection()||jsonb_build_array(pg_temp.ba_money(511,2))),'ESTIMATE_BATCH_PROJECTION_MISMATCH');
     when 'created-id-existing' then ids:=jsonb_set(ids,'{0,id}',to_jsonb(pg_temp.ba_id(501))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ids=>%L)',ids),'ESTIMATE_BATCH_INVALID_INPUT');
     when 'created-id-duplicate' then perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ids=>%L)',ids||ids),'ESTIMATE_BATCH_INVALID_INPUT');
     when 'created-index-not-create' then ids:=jsonb_set(ids,'{0,index}','1'); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ids=>%L)',ids),'ESTIMATE_BATCH_INVALID_INPUT');
@@ -300,14 +292,14 @@ begin
     when 'foreign-offer' then p:=jsonb_set(p,'{0,data,selected_supplier_price_id}',to_jsonb(pg_temp.ba_id(623))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
     when 'foreign-category' then p:=jsonb_set(p,'{0,data,category_id}',to_jsonb(pg_temp.ba_id(624))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
     when 'foreign-supply' then p:=jsonb_set(p,'{0,data,supply_type_id}',to_jsonb(pg_temp.ba_id(625))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
-    when 'foreign-source-job' then p:=jsonb_set(p,'{0,data,source_job_id}',to_jsonb(pg_temp.ba_id(626))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+    when 'foreign-source-job' then p:=jsonb_set(p,'{0,data,source_job_id}',to_jsonb(pg_temp.ba_id(626))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_ANALYSIS_OUT_OF_SCOPE',0);
     when 'inherited-takeoff-update' then
       perform pg_temp.ba_actor(null,'none');
       insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,created_by) values(pg_temp.ba_id(627),pg_temp.ba_id(101),pg_temp.ba_id(302),'A',pg_temp.ba_id(1));
       update public.estimate_items set source_job_id=pg_temp.ba_id(627),source_provider='takeoff' where id=pg_temp.ba_id(501);
       perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true); perform pg_temp.ba_actor();
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(501),'data','{"quantity":2}'::jsonb));
-      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5));
+      r:=pg_temp.ba_call(ops=>p,ids=>'[]',updates=>jsonb_build_array(pg_temp.ba_money(501,10)),patch=>pg_temp.ba_footer(7));
       perform pg_temp.ba_assert(r->'committed'='true' and r->'results'->0->'data'->'item'->>'source_job_id'=pg_temp.ba_id(627)::text,'Inherited source job was rejected or rewritten');
     when 'linked-takeoff-create' then
       perform pg_temp.ba_actor(null,'none');
@@ -319,9 +311,9 @@ begin
       perform pg_temp.ba_actor(null,'none');
       insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,created_by) values(pg_temp.ba_id(627),pg_temp.ba_id(101),pg_temp.ba_id(302),'A',pg_temp.ba_id(1));
       perform pg_temp.ba_actor(); p:=jsonb_set(p,'{0,data,source_job_id}',to_jsonb(pg_temp.ba_id(627)));
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
-    when 'section-cycle' then p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(401),'data',jsonb_build_object('parent_id',pg_temp.ba_id(401)))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
-    when 'section-excess-depth' then p:=jsonb_build_array(jsonb_build_object('op','create','data',jsonb_build_object('item_type','section','parent_id',pg_temp.ba_id(401)))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L)',p),'ESTIMATE_ANALYSIS_OUT_OF_SCOPE',0);
+    when 'section-cycle' then p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(401),'data',jsonb_build_object('parent_id',pg_temp.ba_id(401)))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+    when 'section-excess-depth' then p:=jsonb_build_array(jsonb_build_object('op','create','data',jsonb_build_object('item_type','section','parent_id',pg_temp.ba_id(401)))); perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT');
     when 'section-move-under-descendant-refused' then
       -- The old BEFORE trigger sees T->S before the move and accepts level 3;
       -- the RPC must reject S->T before that becomes the cycle S<->T.
@@ -330,7 +322,7 @@ begin
       insert into public.estimate_items(id,version_id,parent_id,item_type,position,title) values(pg_temp.ba_id(405),pg_temp.ba_id(301),pg_temp.ba_id(401),'section',3,'T descendant');
       perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true); perform pg_temp.ba_actor();
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(401),'data',jsonb_build_object('parent_id',pg_temp.ba_id(405),'position',1)));
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
     when 'section-move-subtree-depth-refused' then
       -- S and U start at level 1, T under S at level 2. S under U is locally
       -- valid, but its retained child T would be level 3 with max depth 2.
@@ -341,15 +333,14 @@ begin
         (pg_temp.ba_id(406),pg_temp.ba_id(301),null,'section',2,'U root');
       perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true); perform pg_temp.ba_actor();
       p:=jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.ba_id(401),'data',jsonb_build_object('parent_id',pg_temp.ba_id(406),'position',1)));
-      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>pg_temp.ba_existing(),patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
-    when 'projection-over-1000-lines' then
+      perform pg_temp.ba_refusal(format('select pg_temp.ba_call(ops=>%L,ids=>''[]'',updates=>''[]'',patch=>pg_temp.ba_footer(5))',p),'ESTIMATE_BATCH_INVALID_INPUT',0);
+    when 'create-in-estimate-over-1000-lines' then
       perform pg_temp.ba_actor(null,'none');
       insert into public.estimate_items(id,version_id,parent_id,item_type,position,title,quantity,unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents,line_nature)
         select pg_temp.ba_id(2000+x),pg_temp.ba_id(301),pg_temp.ba_id(401),'line',x+2,'Pagination sentinel',0,0,0,1,0,1,0,0,0,0,'supply_only' from generate_series(1,1001)x;
       perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true);
-      select pg_temp.ba_projection()||jsonb_agg(pg_temp.ba_money(2000+x,0) order by x) into u from generate_series(1,1001)x;
-      perform pg_temp.ba_actor(); r:=pg_temp.ba_call(updates=>u);
-      perform pg_temp.ba_assert(r->'committed'='true' and (select count(*)=1004 from public.estimate_items where version_id=pg_temp.ba_id(301) and item_type='line'),'Full projection silently capped/truncated');
+      perform pg_temp.ba_actor(); r:=pg_temp.ba_call();
+      perform pg_temp.ba_assert(r->'committed'='true' and (select count(*)=1004 from public.estimate_items where version_id=pg_temp.ba_id(301) and item_type='line'),'Creating a line changed the existing lines');
     when 'viewer' then perform pg_temp.ba_actor(null,'none'); update public.tenant_memberships set role='viewer' where tenant_id=pg_temp.ba_id(101) and user_id=pg_temp.ba_id(1); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_FORBIDDEN');
     when 'director' then perform pg_temp.ba_actor(null,'none'); update public.tenant_memberships set role='director' where tenant_id=pg_temp.ba_id(101) and user_id=pg_temp.ba_id(1); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_FORBIDDEN');
     when 'other-owner' then perform pg_temp.ba_actor(5); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_NOT_FOUND');
@@ -364,7 +355,7 @@ begin
     when 'member-revoked' then perform pg_temp.ba_actor(null,'none'); delete from public.tenant_memberships where tenant_id=pg_temp.ba_id(101) and user_id=pg_temp.ba_id(1); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_NOT_FOUND');
     when 'tenant-disabled' then perform pg_temp.ba_actor(null,'none'); update public.tenants set is_active=false where id=pg_temp.ba_id(101); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_NOT_FOUND');
     when 'project-archived' then perform pg_temp.ba_actor(null,'none'); update public.estimate_projects set is_archived=true where id=pg_temp.ba_id(201); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_FORBIDDEN');
-    when 'nondraft-new-intent' then perform pg_temp.ba_actor(null,'service_role'); update public.estimate_versions set status='sent',seal_hash=repeat('a',64) where id=pg_temp.ba_id(302); perform set_config('ba.token.v302',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(302)),true); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call(v=>302)','ESTIMATE_BATCH_FORBIDDEN');
+    when 'nondraft-new-intent' then perform pg_temp.ba_actor(null,'service_role'); update public.estimate_versions set status='sending' where id=pg_temp.ba_id(302); perform set_config('ba.token.v302',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(302)),true); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call(v=>302)','ESTIMATE_BATCH_FORBIDDEN');
     when 'flag-absent-to-false' then perform pg_temp.ba_actor(null,'none'); insert into public.feature_flags(tenant_id,flag_key,enabled) values(pg_temp.ba_id(101),'EST_031_LABOR_SPLIT',false); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_CONTEXT_CHANGED');
     when 'tier-phantom' then perform pg_temp.ba_actor(null,'none'); update public.estimate_versions set margin_mode='tiered' where id=pg_temp.ba_id(301); perform set_config('ba.token.v301',(select updated_at::text from public.estimate_versions where id=pg_temp.ba_id(301)),true); insert into public.margin_tiers(tenant_id,threshold_cents,multiplier,position) values(pg_temp.ba_id(101),0,1.2,0); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_CONTEXT_CHANGED');
     when 'aid-policy-phantom' then perform pg_temp.ba_actor(null,'none'); insert into public.feature_flags(tenant_id,flag_key,enabled,value) values(pg_temp.ba_id(101),'ESTIMATE_ITEM_AID_REGEX',true,'^[A-Z]+$'); perform pg_temp.ba_actor(); perform pg_temp.ba_refusal('select pg_temp.ba_call()','ESTIMATE_BATCH_CONTEXT_CHANGED');
@@ -385,9 +376,9 @@ begin
       perform pg_temp.ba_assert(r2->'current_version'->>'updated_at'<>r->'version'->>'updated_at','Current version was replaced by receipt token');
       perform pg_temp.ba_assert(saved=pg_temp.ba_state(),'Historical replay overwrote later edit');
     when 'replay-nondraft-expired-session' then
-      r:=pg_temp.ba_call(v=>302); perform pg_temp.ba_actor(null,'service_role'); update public.estimate_versions set status='sent',seal_hash=repeat('b',64) where id=pg_temp.ba_id(302); perform pg_temp.ba_actor(null,'none'); delete from public.draft_locks where version_id=pg_temp.ba_id(302); perform pg_temp.ba_actor();
+      r:=pg_temp.ba_call(v=>302); perform pg_temp.ba_actor(null,'service_role'); update public.estimate_versions set status='sending' where id=pg_temp.ba_id(302); perform pg_temp.ba_actor(null,'none'); delete from public.draft_locks where version_id=pg_temp.ba_id(302); perform pg_temp.ba_actor();
       saved:=pg_temp.ba_state(); r2:=pg_temp.ba_call(v=>302,session=>pg_temp.ba_id(702));
-      perform pg_temp.ba_assert(r2->'replayed'='true' and r2->'version'=r->'version' and r2->'current_version'->>'status'='sent','Replay incorrectly requires original draft/lease');
+      perform pg_temp.ba_assert(r2->'replayed'='true' and r2->'version'=r->'version' and r2->'current_version'->>'status'='sending','Replay incorrectly requires original draft/lease');
       perform pg_temp.ba_assert(public.get_estimate_batch_receipt(pg_temp.ba_id(302),pg_temp.ba_id(1001))->'version'=r->'version' and saved=pg_temp.ba_state(),'GET receipt requires draft/lease or writes');
     when 'writer-revoked-read-receipt' then
       r:=pg_temp.ba_call(); perform pg_temp.ba_actor(null,'none'); update public.tenant_memberships set role='viewer' where tenant_id=pg_temp.ba_id(101) and user_id=pg_temp.ba_id(1); perform pg_temp.ba_actor();
@@ -426,10 +417,10 @@ begin
   -- The mandatory abort rolls back these grants; product RPC ACLs stay closed.
   grant execute on all functions in schema pg_temp to anon;
   foreach case_name in array array[
-    'wfc01-late-operation-rollback','wfc01-success-v2','v1-untargeted-line-unchanged','v1-targeted-projection','section-default-v2','incomplete-labor-v1','incomplete-labor-v2','precision-storage-coercion','precision-overflow',
-    'reorder-exact-permutation','reorder-incomplete-set','delete-cascade-commit','mixed-cascade-late-rollback','technical-aba','price-does-not-invalidate','update-then-delete-result','create-then-parent-delete','surviving-create-projection-still-required','late-footer-rollback','late-audit-rollback','late-receipt-rollback',
+    'wfc01-late-operation-rollback','wfc01-success','v1-untargeted-line-unchanged','v1-targeted-projection','section-default','incomplete-labor-v1','precision-storage-coercion','precision-overflow',
+    'reorder-exact-permutation','reorder-incomplete-set','delete-cascade-commit','mixed-cascade-late-rollback','technical-aba','price-does-not-invalidate','update-then-delete-result','create-then-parent-delete','late-footer-rollback','late-audit-rollback','late-receipt-rollback',
     'missing-key','empty-operations','1001-operations','1000-operations-supported','request-over-1mib','receipt-over-2mib','projection-missing','projection-duplicate','projection-foreign','projection-extra-field','v1-projection-untargeted',
-    'created-id-existing','created-id-duplicate','created-index-not-create','reserved-create-id','reserved-tenant','reserved-snapshot','foreign-parent','line-parent','foreign-role','wrong-tenant-role','foreign-product','foreign-offer','foreign-category','foreign-supply','foreign-source-job','inherited-takeoff-update','linked-takeoff-create','unlinked-takeoff-create-refused','section-cycle','section-excess-depth','section-move-under-descendant-refused','section-move-subtree-depth-refused','projection-over-1000-lines',
+    'created-id-existing','created-id-duplicate','created-index-not-create','reserved-create-id','reserved-tenant','reserved-snapshot','foreign-parent','line-parent','foreign-role','wrong-tenant-role','foreign-product','foreign-offer','foreign-category','foreign-supply','foreign-source-job','inherited-takeoff-update','linked-takeoff-create','unlinked-takeoff-create-refused','section-cycle','section-excess-depth','section-move-under-descendant-refused','section-move-subtree-depth-refused','create-in-estimate-over-1000-lines',
     'viewer','director','other-owner','inactive-tenant','anonymous','service-role','missing-auth-uid','session-null','session-other','session-expired','stale-cas','member-revoked','tenant-disabled','project-archived','nondraft-new-intent',
     'flag-absent-to-false','tier-phantom','aid-policy-phantom','replay-exact-ignores-derived','replay-different-body','replay-different-token','replay-other-actor','receipt-other-actor-null','receipt-absent-null','replay-current-token-distinct','replay-nondraft-expired-session','writer-revoked-read-receipt','receipt-no-current-access','ledger-no-direct-dml','receipt-parent-delete','receipt-version-rebind-refused','receipt-project-rebind-refused','acl-definer-boundary'
   ] loop
