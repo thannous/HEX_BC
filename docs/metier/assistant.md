@@ -93,8 +93,10 @@ tableur ou DWG, fonctionner sur le site hébergé.
   peut dater. En-tête « Contrôle d’envoi » et l'heure du contrôle ; sections
   « Bloquants (N) » puis « Avertissements (N) » avec les libellés et
   descriptions du contrôle (une section vide n'est pas affichée). Sous chaque
-  point : les titres des trois premières lignes concernées, puis « et N
-  autres », chacun ouvrant la ligne dans l'éditeur (`?focusItemId=`) ;
+  point : les titres des trois premières lignes concernées dans l'ordre du
+  devis (celui de la grille : une section avant ce qu'elle contient, puis la
+  position), puis « et N autres », chacun ouvrant la ligne dans l'éditeur
+  (`?focusItemId=`) ;
   « Ouvrir le registre » pour un point du registre de l'affaire ; aucune ligne
   pour un point qui porte sur la version entière (marge, budget, PDF, revue de
   la V0, règles métier). Chaque bloquant dit « Ne peut pas être forcé » ou
@@ -210,7 +212,7 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lire_lignes_devis` | Les lignes d'un devis ou d'une section, 80 par page |
 | `lire_ligne_devis` | Ce qui a été saisi sur une ligne et ce que le moteur en calcule ; pour un directeur, ce que la fiche du devis montre de la ligne |
 | `comparer_devis` | L'écart de total entre deux versions et les sections qui diffèrent |
-| `lire_blocages_envoi` | Le contrôle d'envoi d'un brouillon : bloquants puis avertissements avec leur libellé, leur description, leur nombre, s'ils peuvent être forcés et les trois premières lignes citées ; pour un devis émis, une phrase. Réservé au propriétaire de l'affaire et aux administrateurs, comme l'éditeur : un directeur qui n'est pas propriétaire est refusé en une phrase |
+| `lire_blocages_envoi` | Le contrôle d'envoi d'un brouillon : bloquants puis avertissements avec leur libellé, leur description, leur nombre, s'ils peuvent être forcés et les trois premières lignes concernées dans l'ordre du devis, citées ; pour un devis émis, une phrase. Réservé au propriétaire de l'affaire et aux administrateurs, comme l'éditeur : un directeur qui n'est pas propriétaire est refusé en une phrase |
 | `lire_metre` | Les métrés de l'affaire, ou les lignes d'un métré, jusqu'à 100 par page ; une preuve longue est coupée et signalée |
 | `lister_pieces` | Les pièces du dossier que l'on peut ouvrir : nom, type donné par le classement (CCTP, DPGF, BPU / DQE, Plans, Annexes…), pièce principale ou non, taille, et si l'assistant sait la lire. Le nombre de pages est connu à la lecture |
 | `lire_piece` | Une pièce, ou une plage de pages d'un PDF (`pageDebut`, `pageFin`) : au plus 10 pages et 8 Mo par lecture ; une lecture coupée dit à quelle page reprendre |

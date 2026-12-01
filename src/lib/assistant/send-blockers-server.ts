@@ -4,12 +4,13 @@ import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import {
-  presentSendBlockers, SEND_GATING_DRAFT_ONLY_MESSAGE, sendBlockerCandidateLineIds, type SendBlockersReading,
+  estimateLinesInOrder, presentSendBlockers, SEND_GATING_DRAFT_ONLY_MESSAGE, sendBlockersNameLines, type EstimateTreeRow,
+  type SendBlockersReading,
 } from "@/lib/estimates/send-blockers";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 export const SEND_BLOCKERS_REFUSED = "Ce devis est introuvable, ou son contrôle d’envoi est réservé au propriétaire de l’affaire et aux administrateurs.";
-const IN_FILTER_CHUNK = 100;
 
 /**
  * What blocks the send of a draft, for the assistant (TI-742). The same path and the same access as
@@ -30,14 +31,16 @@ export async function readEstimateSendBlockers({ versionId, projectId }: { versi
   if (version.status !== "draft") return { draft: false, message: SEND_GATING_DRAFT_ONLY_MESSAGE };
 
   const gating = await evaluateEstimateSendGating({ supabase, tenantId, version, project });
-  const ids = sendBlockerCandidateLineIds(gating, version.id);
-  const titles = new Map<string, string>();
-  for (let start = 0; start < ids.length; start += IN_FILTER_CHUNK) {
-    const { data, error } = await supabase.from("estimate_items").select("id, title")
-      .eq("tenant_id", tenantId).eq("version_id", version.id).eq("item_type", "line")
-      .in("id", ids.slice(start, start + IN_FILTER_CHUNK));
-    if (error) throw new AssistantToolError("Les lignes du contrôle d’envoi n’ont pas pu être lues.");
-    for (const row of data ?? []) titles.set(row.id, row.title ?? "");
+  let lines: ReturnType<typeof estimateLinesInOrder> = [];
+  if (sendBlockersNameLines(gating, version.id)) {
+    // The order of the estimate needs the sections too: a position counts among siblings only. One read of the
+    // version's tree (one page up to 1 000 rows), in place of the titles of the first identifiers.
+    const { data, error } = await readAllRows(() => supabase.from("estimate_items")
+      .select("id, parent_id, position, item_type, title", { count: "exact" })
+      .eq("tenant_id", tenantId).eq("version_id", version.id), { pageSize: 1000, concurrency: 4 })
+      .catch(() => ({ data: null, error: true }));
+    if (error || !data) throw new AssistantToolError("Les lignes du contrôle d’envoi n’ont pas pu être lues.");
+    lines = estimateLinesInOrder(data as EstimateTreeRow[]);
   }
-  return presentSendBlockers({ gating, versionId: version.id, projectId: project.id, titles });
+  return presentSendBlockers({ gating, versionId: version.id, projectId: project.id, lines });
 }

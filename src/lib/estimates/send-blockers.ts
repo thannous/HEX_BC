@@ -63,35 +63,63 @@ function namesLines(flag: GatingFlag) {
   return (flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key)) === "estimate_quality";
 }
 
-/** The lines whose titles the reading needs: the first ones of each line flag, the version's own id left out. */
-export function sendBlockerCandidateLineIds(gating: Gating, versionId: string) {
-  const ids = new Set<string>();
-  for (const flag of [...gating.blockingFlags, ...gating.warningFlags]) {
-    if (!namesLines(flag) || formatSendBlockerRegisterAction(flag)) continue;
-    sendBlockerLineIds(flag.item_ids, versionId).slice(0, SEND_BLOCKER_LINES_SHOWN).forEach((id) => ids.add(id));
+/** Whether a line flag names lines (not only the version itself): the reading then needs the version's lines in order. */
+export function sendBlockersNameLines(gating: Gating, versionId: string) {
+  return [...gating.blockingFlags, ...gating.warningFlags]
+    .some((flag) => namesLines(flag) && !formatSendBlockerRegisterAction(flag) && sendBlockerLineIds(flag.item_ids, versionId).length > 0);
+}
+
+export type EstimateTreeRow = { id: string; parent_id: string | null; position: number; item_type: string; title: string | null };
+
+/**
+ * The lines of a version in the order of the estimate, as the grid shows them: a section before what it holds,
+ * siblings by position (then identifier). Positions count among siblings only, so a line's place needs its sections.
+ * A row the root does not reach (a parent that is not read, a cycle) comes after, by position.
+ */
+export function estimateLinesInOrder(rows: readonly EstimateTreeRow[]): SendBlockerLine[] {
+  const byPosition = (left: EstimateTreeRow, right: EstimateTreeRow) =>
+    left.position - right.position || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  const known = new Set(rows.map(({ id }) => id));
+  const children = new Map<string | null, EstimateTreeRow[]>();
+  for (const row of rows) {
+    const parent = row.parent_id !== null && known.has(row.parent_id) ? row.parent_id : null;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(row);
+    else children.set(parent, [row]);
   }
-  return [...ids];
+  const ordered: SendBlockerLine[] = [];
+  const visited = new Set<string>();
+  const visit = (row: EstimateTreeRow) => {
+    if (visited.has(row.id)) return;
+    visited.add(row.id);
+    if (row.item_type === "line") ordered.push({ id: row.id, title: row.title ?? "" });
+    else if (row.item_type === "section") (children.get(row.id) ?? []).sort(byPosition).forEach(visit);
+  };
+  (children.get(null) ?? []).sort(byPosition).forEach(visit);
+  [...rows].sort(byPosition).forEach(visit);
+  return ordered;
 }
 
 /**
- * The control's result for the assistant. `titles` holds the lines of this version only: an identifier it does not
- * hold is not a line of the version read, and is never named.
+ * The control's result for the assistant. `lines` are the lines of this version, in the order of the estimate: a flag
+ * names the first of its lines in that order, never the order of its identifiers; an identifier that is not one of
+ * them is not a line of the version read, and is neither named nor counted.
  */
-export function presentSendBlockers({ gating, versionId, projectId, titles }: {
-  gating: Gating; versionId: string; projectId: string; titles: ReadonlyMap<string, string>;
+export function presentSendBlockers({ gating, versionId, projectId, lines }: {
+  gating: Gating; versionId: string; projectId: string; lines: readonly SendBlockerLine[];
 }): SendBlockersReading {
+  const rank = new Map(lines.map((line, index) => [line.id, index]));
   const present = (flag: GatingFlag): SendBlocker => {
-    const ids = sendBlockerLineIds(flag.item_ids, versionId);
-    const checked = ids.slice(0, SEND_BLOCKER_LINES_SHOWN);
-    const lines = checked.flatMap((id) => {
-      const title = titles.get(id);
-      return title === undefined ? [] : [{ id, title: title.trim() || "Sans titre" }];
-    });
+    const named = [...new Set(sendBlockerLineIds(flag.item_ids, versionId))].flatMap((id) => {
+      const index = rank.get(id);
+      return index === undefined ? [] : [index];
+    }).sort((left, right) => left - right);
+    const shown = named.slice(0, SEND_BLOCKER_LINES_SHOWN)
+      .map((index) => ({ id: lines[index]!.id, title: lines[index]!.title.trim() || "Sans titre" }));
     const target: SendBlockerTarget = formatSendBlockerRegisterAction(flag)
       ? { kind: "register", href: buildSendBlockerRegisterHref(projectId, flag) }
-      : namesLines(flag) && lines.length > 0
-        // The first identifiers that are not lines of this version are dropped from the count too.
-        ? { kind: "lines", lines, more: ids.length - checked.length }
+      : namesLines(flag) && shown.length > 0
+        ? { kind: "lines", lines: shown, more: named.length - shown.length }
         : { kind: "version" };
     return {
       key: flag.key, label: flag.label, description: flag.description, severity: flag.severity, count: flag.count,

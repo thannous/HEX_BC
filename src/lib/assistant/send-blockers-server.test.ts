@@ -31,18 +31,23 @@ function fakeDatabase(tables: Record<string, Row[]>) {
     from(table: string) {
       const read = { table, columns: "", filters: [] as Filter[] };
       reads.push(read);
-      const rows = () => (tables[table] ?? []).filter((row) => read.filters.every(([op, column, value]) =>
+      let page: [number, number] | null = null;
+      const matching = () => (tables[table] ?? []).filter((row) => read.filters.every(([op, column, value]) =>
         op === "eq" ? row[column] === value : (value as unknown[]).includes(row[column])));
+      const rows = () => page ? matching().slice(page[0], page[1] + 1) : matching();
       const builder = {
         select(columns: string) { read.columns = columns; return builder; },
         eq(column: string, value: unknown) { read.filters.push(["eq", column, value]); return builder; },
         in(column: string, value: unknown[]) { read.filters.push(["in", column, value]); return builder; },
+        order() { return builder; },
+        range(from: number, to: number) { page = [from, to]; return builder; },
         async single() {
           const [row] = rows();
           return row ? { data: row, error: null } : { data: null, error: { message: "No rows" } };
         },
         then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
-          return Promise.resolve({ data: rows().map((row) => Object.fromEntries(read.columns.split(",").map((column) => [column.trim(), row[column.trim()]]))), error: null })
+          return Promise.resolve({ data: rows().map((row) => Object.fromEntries(read.columns.split(",").map((column) => [column.trim(), row[column.trim()]]))),
+            error: null, count: matching().length })
             .then(resolve, reject);
         },
       };
@@ -58,10 +63,15 @@ function version(status = "draft", project = projectId): Row {
     estimate_projects: { id: project, tenant_id: tenantId, user_id: ownerId, is_archived: false },
   };
 }
+const sectionA = "55555555-5555-4555-8555-555555555551";
+const sectionB = "55555555-5555-4555-8555-555555555552";
+// In the grid, the second section comes first: line B before line A, whereas the control sorts their identifiers.
 const items: Row[] = [
-  { id: lineA, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Tube cuivre" },
-  { id: lineB, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Vanne à sphère" },
-  { id: otherVersionLine, tenant_id: tenantId, version_id: "another-version", item_type: "line", title: "Ligne d’un autre devis" },
+  { id: sectionA, tenant_id: tenantId, version_id: versionId, item_type: "section", parent_id: null, position: 2, title: "Lot 2" },
+  { id: sectionB, tenant_id: tenantId, version_id: versionId, item_type: "section", parent_id: null, position: 1, title: "Lot 1" },
+  { id: lineA, tenant_id: tenantId, version_id: versionId, item_type: "line", parent_id: sectionA, position: 1, title: "Tube cuivre" },
+  { id: lineB, tenant_id: tenantId, version_id: versionId, item_type: "line", parent_id: sectionB, position: 1, title: "Vanne à sphère" },
+  { id: otherVersionLine, tenant_id: tenantId, version_id: "another-version", item_type: "line", parent_id: null, position: 0, title: "Ligne d’un autre devis" },
 ];
 const gating = {
   canSend: false, stalePriceDays: 30, checkedAt: "2026-12-01T13:05:00.000Z", warningFlags: [],
@@ -88,23 +98,24 @@ describe("lire_blocages_envoi", () => {
     vi.mocked(evaluateEstimateSendGating).mockReset().mockResolvedValue(gating as never);
   });
 
-  it("reads the send check with the owner's own client and names only the lines of the version read, as citations", async () => {
+  it("reads the send check with the owner's own client and names only the lines of the version read, in the estimate's order, as citations", async () => {
     const database = signIn("engineer");
     await expect(run()).resolves.toEqual({
       brouillon: true, controle_le: "2026-12-01T13:05:00.000Z", envoi_possible: false, avertissements: [],
       bloquants: [
         { libelle: "Prix manquant", description: "Une ligne sans prix.", nombre: 3, forcage: "Peut être forcé par un administrateur",
           porte_sur: "lignes du devis", autres_lignes: 0,
-          lignes: [`[[ligne:${versionId}/${lineA}|Tube cuivre]]`, `[[ligne:${versionId}/${lineB}|Vanne à sphère]]`] },
+          lignes: [`[[ligne:${versionId}/${lineB}|Vanne à sphère]]`, `[[ligne:${versionId}/${lineA}|Tube cuivre]]`] },
         { libelle: "PDF absent", description: "Aucun PDF.", nombre: 1, forcage: "Peut être forcé par un administrateur", porte_sur: "devis entier" },
       ],
     });
     expect(evaluateEstimateSendGating).toHaveBeenCalledWith(expect.objectContaining({
       supabase: database.supabase, tenantId, version: expect.objectContaining({ id: versionId }), project: expect.objectContaining({ id: projectId }),
     }));
-    expect(database.reads.find(({ table }) => table === "estimate_items")?.filters).toEqual([
-      ["eq", "tenant_id", tenantId], ["eq", "version_id", versionId], ["eq", "item_type", "line"], ["in", "id", [lineA, otherVersionLine, lineB]],
-    ]);
+    const itemReads = database.reads.filter(({ table }) => table === "estimate_items");
+    expect(itemReads.map(({ columns, filters }) => ({ columns, filters }))).toEqual([{
+      columns: "id, parent_id, position, item_type, title", filters: [["eq", "tenant_id", tenantId], ["eq", "version_id", versionId]],
+    }]);
   });
 
   it("refuses a director who does not own the affaire, in one sentence, before any check", async () => {

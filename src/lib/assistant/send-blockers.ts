@@ -4,7 +4,7 @@ import type { SendBlocker, SendBlockersReading } from "@/lib/estimates/send-bloc
 
 export const SEND_BLOCKERS_TOOL_NAME = "lire_blocages_envoi";
 export const SEND_BLOCKERS_ACTIVITY = "Lecture du contrôle d’envoi";
-const DESCRIPTION = "Lit ce qui empêche l’envoi d’un devis en brouillon : les points bloquants puis les avertissements du contrôle d’envoi, avec leur libellé, leur description, leur nombre, s’ils peuvent être forcés et les premières lignes concernées. Lecture seule : rien n’est forcé, corrigé ni envoyé. Un devis déjà émis n’est plus contrôlé.";
+const DESCRIPTION = "Lit ce qui empêche l’envoi d’un devis en brouillon : les points bloquants puis les avertissements du contrôle d’envoi, avec leur libellé, leur description, leur nombre, s’ils peuvent être forcés et les trois premières lignes concernées dans l’ordre du devis. Lecture seule : rien n’est forcé, corrigé ni envoyé. Un devis déjà émis n’est plus contrôlé.";
 export const SEND_BLOCKERS_TOOL_DESCRIPTION = `${DESCRIPTION} Cite chaque ligne telle qu’elle est donnée dans \`lignes\`.`;
 
 /** The tool on the open estimate, for Web MCP: the page gives the estimate. */
