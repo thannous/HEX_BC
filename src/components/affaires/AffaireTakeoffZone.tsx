@@ -111,9 +111,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   });
   const activity = useTakeoffActivityFeed({ tenantId: viewerTenantId, userId: viewerUserId, projectId });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
-  // A failed read is tried again by its own retry, not at each check meanwhile.
+  // A failed read is tried again by its own retry, not at each check meanwhile. While the member chooses in the options,
+  // the zone keeps what they opened them on (a new answer would replace the plans they are choosing from): it reads
+  // itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
+  // actualisée »).
   useFollowTakeoffActivity({ state: activity, marker: ownData(data)?.activityMarker ?? (data ? null : undefined), refresh: reread,
-    busy: isValidating, failed: error !== undefined });
+    busy: isValidating, failed: error !== undefined, hold: optionsOpen });
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   // Everything below renders from this answer alone, validated for this member.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),

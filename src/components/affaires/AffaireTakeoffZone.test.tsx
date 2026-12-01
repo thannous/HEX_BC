@@ -302,6 +302,27 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  // CI, RELANCE04 and RELANCE06: a new answer would replace the plans the member is choosing from in the options; the
+  // zone keeps the answer they opened them on, and reads itself once they close them.
+  it("keeps the answer the options were opened on, and reads itself when they close", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    act(() => screen.getByRole("button", { name: "Options du métré" }).click());
+    expect(screen.getByRole("dialog", { name: "Préparer le métré" })).toBeTruthy();
+    marker.value = "m2";
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    await advance(30_000);
+    expect(read).not.toHaveBeenCalled();
+    const { onOpenChange } = dialog.mock.calls.at(-1)![0] as { onOpenChange: (open: boolean) => void };
+    act(() => onOpenChange(false));
+    await advance(1_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    // Followed again: the next move reads it.
+    marker.value = "m3";
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("reads the zone again on a return to the tab after 5 minutes, whatever the marker", async () => {
     marker.pace = null;
     showAs(OPERATOR, ended(), new Map());
