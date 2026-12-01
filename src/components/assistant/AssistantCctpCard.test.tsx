@@ -7,6 +7,7 @@ import type { CctpSuggestion } from "@/lib/assistant/cctp-suggestion";
 import type { AssistantCctpReport } from "@/lib/assistant/workflow-contract";
 
 import { AssistantCctpCard } from "./AssistantCctpCard";
+import { createCctpCardMemory } from "./cctp-card-memory";
 
 vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readAssistantCctpFromPage: vi.fn(), suggestAssistantCctpFromPage: vi.fn() }));
 
@@ -31,7 +32,8 @@ const spaced = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, " ") ??
 const requirementPage = (query: string) => `/dashboard/estimates/${versionId}/source-review/requirements?${query}`;
 
 function renderCard(value: AssistantCctpReport, openReview = vi.fn()) {
-  render(<AssistantCctpCard owner={owner} versionId={versionId} report={value} openReview={openReview} />);
+  const memory = createCctpCardMemory("card", owner, versionId, value);
+  render(<AssistantCctpCard owner={owner} versionId={versionId} memory={memory} openReview={openReview} />);
   return screen.getByRole("article");
 }
 
@@ -84,7 +86,25 @@ it("announces the pending request, then says why there is no suggestion, without
   answer({ ok: true, data: { status: "none", reason: "Suggestion désactivée." } });
   expect(await within(card).findByText("Suggestion désactivée.")).toBeVisible();
   expect(within(card).queryByRole("status")).not.toBeInTheDocument();
+  // Nothing failed: nothing to ask again.
+  expect(within(card).queryByRole("button", { name: "Redemander la suggestion" })).not.toBeInTheDocument();
   expect(within(card).getByRole("link", { name: "Arbitrer dans la revue" })).toHaveAttribute("href", requirementPage(`requirementId=${ids[0]}`));
+});
+
+it.each([
+  ["the request fails", { ok: false, message: "Lecture impossible." }, "Suggestion indisponible : Lecture impossible."],
+  ["Decisions fails", { ok: true, data: { status: "none", reason: "Decisions n’a pas répondu.", retry: true } }, "Decisions n’a pas répondu."],
+] as const)("asks a failed suggestion again only when the member asks, when %s", async (_case, failure, message) => {
+  const user = userEvent.setup();
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValueOnce(failure as never)
+    .mockResolvedValueOnce({ ok: true, data: suggested([["excluded", 0.9]], true, null) });
+  const card = renderCard(report());
+  expect(await within(card).findByText(message)).toBeVisible();
+  expect(suggestAssistantCtppCalls()).toHaveLength(1);
+  await user.click(within(card).getByRole("button", { name: "Redemander la suggestion" }));
+  expect(await within(card).findByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(within(card).queryByRole("button", { name: "Redemander la suggestion" })).not.toBeInTheDocument();
+  expect(suggestAssistantCtppCalls()).toEqual([[owner, versionId, ids[0]], [owner, versionId, ids[0]]]);
 });
 
 it("offers no arbitration and asks no suggestion for a member who cannot write the review", () => {

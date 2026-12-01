@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { readAssistantCctpFromPage, suggestAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import {
   CCTP_LINE_TREATMENTS, CCTP_PRESELECTION_THRESHOLD, cctpArbitrationHref, cctpRequirementHref, cctpTreatmentLabels, type CctpSuggestion,
 } from "@/lib/assistant/cctp-suggestion";
@@ -11,8 +11,8 @@ import type { AssistantWorkflowOwner } from "@/lib/assistant/workflow-server";
 import { cn } from "@/lib/utils";
 
 import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
+import { cctpSuggestionRetryable, type CctpCardMemory } from "./cctp-card-memory";
 
-type Suggestion = { state: "pending" } | { state: "done"; suggestion: CctpSuggestion } | { state: "failed"; message: string };
 const percent = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
 const threshold = percent.format(CCTP_PRESELECTION_THRESHOLD);
 
@@ -20,55 +20,46 @@ const threshold = percent.format(CCTP_PRESELECTION_THRESHOLD);
  * The CCTP requirements still to arbitrate, one at a time, drawn by the application without a conversation model
  * (TI-743). It shows the prescription, a link to its cited page and, when Decisions is switched on, a suggested
  * treatment with its probability. Its actions only open the coverage review: linking, justifying, verifying,
- * preparing and confirming stay there.
+ * preparing and confirming stay there. Its place in the list and its suggestions live in the chatbox's `memory`:
+ * drawn again, the card asks nothing twice.
  */
-export function AssistantCctpCard({ owner, versionId, report, openReview }: {
+export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
   owner: AssistantWorkflowOwner;
   versionId: string;
-  /** The first page of the list, as the page read it. */
-  report: AssistantCctpReport;
+  memory: CctpCardMemory;
   /** Opens the CCTP review sheet on one page of the list, at one requirement's citation. */
   openReview(report: AssistantCctpReport, requirementId: string): void;
 }) {
-  const [pages, setPages] = useState([report]);
-  const [index, setIndex] = useState(0);
+  const { pages, index, suggestions } = useSyncExternalStore(memory.subscribe, memory.getSnapshot, memory.getSnapshot);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
-  /** One suggestion request per requirement shown, whatever the renders. */
-  const requested = useRef(new Set<string>());
   const title = useRef<HTMLHeadingElement>(null);
   const items = pages.flatMap((page) => page.items);
   const more = pages.at(-1)!.nextAfterId;
   const item = items[index];
+  const itemId = item?.id;
   const last = index === items.length - 1 && !more;
-  const canDecide = report.canDecide;
+  const canDecide = pages[0].canDecide;
 
   useEffect(() => {
     // A member who cannot arbitrate gets no suggestion: nothing is asked, nothing is spent.
-    if (!item || !canDecide || requested.current.has(item.id)) return;
-    requested.current.add(item.id);
-    setSuggestions((current) => ({ ...current, [item.id]: { state: "pending" } }));
-    void suggestAssistantCctpFromPage(owner, versionId, item.id).then(
-      (result) => result.ok ? { state: "done" as const, suggestion: result.data } : { state: "failed" as const, message: result.message },
-      () => ({ state: "failed" as const, message: "La suggestion est indisponible." }),
-    ).then((outcome) => setSuggestions((current) => ({ ...current, [item.id]: outcome })));
-  }, [item, canDecide, owner, versionId]);
+    if (itemId && canDecide) memory.suggest(itemId);
+  }, [memory, itemId, canDecide]);
 
   async function next() {
     if (loading || last) return;
     setError(null);
     if (index < items.length - 1) {
-      setIndex(index + 1);
+      memory.show(index + 1);
     } else if (more) {
       setLoading(true);
       try {
         const result = await readAssistantCctpFromPage(owner, versionId, { apres: more });
         if (!result.ok) setError(result.message);
-        else if (result.data.items.length) {
-          setPages((current) => [...current, result.data]);
-          setIndex(index + 1);
-        } else setPages((current) => [...current, result.data]);
+        else {
+          memory.addPage(result.data);
+          if (result.data.items.length) memory.show(index + 1);
+        }
       } catch {
         setError("Les exigences suivantes n’ont pas pu être lues.");
       } finally {
@@ -112,6 +103,9 @@ export function AssistantCctpCard({ owner, versionId, report, openReview }: {
         : shown.state === "failed" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">Suggestion indisponible : {shown.message}</p>
           : shown.suggestion.status === "none" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">{shown.suggestion.reason}</p>
             : <SuggestionMeter suggestion={shown.suggestion} />}
+      {canDecide && cctpSuggestionRetryable(shown) ? (
+        <AssistantCardButton type="button" className="mt-1.5" onClick={() => memory.suggest(item.id, true)}>Redemander la suggestion</AssistantCardButton>
+      ) : null}
       {error ? <p role="alert" className="pt-1.5 text-[13px]">{error}</p> : null}
     </AssistantCard>
   );

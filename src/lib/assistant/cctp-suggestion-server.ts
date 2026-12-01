@@ -210,7 +210,8 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
     // Answered: its usage. Failed, timed out or thrown: its whole reserve.
     call.finish(result?.provenance.usage ?? null);
   }
-  if (result.status === "unavailable" || result.status === "failed") return { status: "none", reason: result.message };
+  if (result.status === "unavailable") return { status: "none", reason: result.message };
+  if (result.status === "failed") return { status: "none", reason: result.message, retry: true };
 
   const treatmentAnswer = result.answers.find(({ name }) => name === "traitement");
   const chosen = cctpSuggestedTreatmentSchema.safeParse(treatmentAnswer?.status === "answered" ? treatmentAnswer.value : null);

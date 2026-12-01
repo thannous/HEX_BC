@@ -31,7 +31,11 @@ export const cctpSuggestionSchema = z.discriminatedUnion("status", [
     /** Why the candidate line was not asked, in one sentence. */
     note: z.string().max(300).nullable(),
   }),
-  z.strictObject({ status: z.literal("none"), reason: z.string().max(300) }),
+  z.strictObject({
+    status: z.literal("none"), reason: z.string().max(300),
+    /** Decisions failed: the member may ask again by an explicit gesture, never automatically. */
+    retry: z.literal(true).optional(),
+  }),
 ]);
 export type CctpSuggestion = z.infer<typeof cctpSuggestionSchema>;
 

@@ -131,7 +131,7 @@ it("shows each page action from what the page declared, and the selected line as
   expect(within(log).getByRole("article", { name: "Exigence à arbitrer 1 / 3" })).toBeVisible();
   await user.click(within(log).getByRole("button", { name: "Exigence suivante →" }));
   await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP à arbitrer" }));
-  expect(within(log).getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual(["Exigence à arbitrer 1 / 3"]);
+  expect(within(log).getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual(["Exigence à arbitrer 2 / 3"]);
   expect(ask).not.toHaveBeenCalled();
 
   rerender(<Panel interaction={base({ selection: { versionId, lineId: null }, estimateTools: { ...tools(), missingPrices: 0 }, cctp: null })} />);
@@ -141,6 +141,50 @@ it("shows each page action from what the page declared, and the selected line as
   rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
   expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Aide générale");
+});
+
+it("asks each CCTP requirement's suggestion once on its page and keeps the position, whatever redraws the card", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  const { rerender } = render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const card = () => within(log).getByRole("article", { name: /^Exigence à arbitrer/ });
+  const asked = () => vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id);
+
+  // The reviewer's case: requirement 1, requirement 2, the chip again.
+  await user.click(chip());
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(within(card()).getByRole("button", { name: "Exigence suivante →" }));
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual(requirementIds.slice(0, 2));
+
+  // Back from the requirements page without a decision: the page reads the same list again.
+  rerender(<Panel interaction={base()} pathname={`/dashboard/estimates/${versionId}/source-review/requirements`} />);
+  rerender(<Panel interaction={base({ cctp: { versionId, report: { ...cctpReport } } })} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+
+  // A voice answer takes the card's place while the voice speaks; the card comes back as it was.
+  await startVoice(user);
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: [], answers: [{ id: "voice-1", text: "Réponse vocale." }] };
+  act(() => update(spoken));
+  expect(within(log).queryByRole("article")).not.toBeInTheDocument();
+  act(() => update({ ...spoken, status: "ended" }));
+  expect(await within(log).findByRole("article", { name: "Exigence à arbitrer 2 / 3" })).toBeVisible();
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual(requirementIds.slice(0, 2));
 });
 
 it("draws the saved calculation of the selected line in the conversation without saving it or sending it to the model", async () => {

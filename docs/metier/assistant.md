@@ -278,7 +278,14 @@ fois :
 
 La carte vit en mémoire le temps de la page, pour le membre et l'entreprise
 ouverts ; elle n'est ni gardée dans l'onglet ni envoyée au modèle. Demander à
-nouveau la carte la remplace.
+nouveau la carte la remplace. Sa position dans la liste et les suggestions déjà
+reçues restent dans la mémoire de la chatbox, pour ce membre, cette entreprise,
+cette page et ce devis : un nouveau clic sur la pastille, un retour de la page
+des exigences ou la fin d'une session vocale redessinent la carte au même
+endroit sans redemander de suggestion. Quand la page relit la liste (après un
+arbitrage), une exigence arbitrée en sort avec sa suggestion et celles des
+exigences encore présentes restent. Une suggestion en échec se redemande par le
+bouton « Redemander la suggestion », jamais d'elle-même.
 
 **Rien n'est arbitré depuis la chatbox.** « Arbitrer dans la revue » ouvre la
 page des exigences sur cette exigence. Quand la suggestion le permet, son

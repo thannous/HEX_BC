@@ -20,7 +20,7 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
-import { assistantWorkflowScope, type AssistantCctpReport } from "@/lib/assistant/workflow-contract";
+import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import {
   ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
@@ -28,6 +28,7 @@ import {
 } from "@/lib/assistant/session-files";
 import { cn } from "@/lib/utils";
 import { AssistantCctpCard } from "./AssistantCctpCard";
+import { cctpCardMemoryKey, createCctpCardMemory, type CctpCardMemory } from "./cctp-card-memory";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
@@ -68,9 +69,10 @@ type CardEntry = {
 );
 /**
  * The CCTP requirements to arbitrate, asked from the page's action: one card per page and conversation, in memory
- * only, after the message it followed. Asking again replaces it instead of stacking a second one.
+ * only, after the message it followed. Asking again replaces it instead of stacking a second one; its place and its
+ * suggestions stay in the panel's CCTP memory.
  */
-type CctpEntry = { id: string; pathname: string; contextKey: string; after: string | null; versionId: string; report: AssistantCctpReport };
+type CctpEntry = { id: string; pathname: string; contextKey: string; after: string | null; versionId: string; memoryKey: string };
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -117,6 +119,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const [messages, setMessages] = useState<Message[]>([]);
   const [entries, setEntries] = useState<CardEntry[]>([]);
   const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
+  /** What the CCTP card of the last estimate page showed: kept across its redraws, never stored in the tab. */
+  const [cctpMemory, setCctpMemory] = useState<CctpCardMemory | null>(null);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -148,6 +152,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     // A card belongs to its member and company: another account starts without them.
     setEntries([]);
     setCctpCard(null);
+    setCctpMemory(null);
     explaining.current = null;
     setRestored(true);
     return () => controller.current?.abort();
@@ -355,11 +360,21 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries((current) => current.map((item) => item.id === entry.id ? { ...entry, result } : item));
   }
 
+  // The page reads the list again (coming back, after an arbitrage): the card's memory follows it.
+  const cctpRead = interaction?.cctp;
+  useEffect(() => {
+    if (cctpRead && cctpMemory?.key === cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId)) cctpMemory.refresh(cctpRead.report);
+  }, [cctpRead, cctpMemory, userId, tenantId, pathname]);
+
   /** The requirements the page already read, drawn as a card: no model call. */
   function showCctpCard() {
-    const cctp = interaction?.cctp;
-    if (!cctp?.report.items.length) return;
-    setCctpCard({ id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: cctp.versionId, report: cctp.report });
+    if (!cctpRead?.report.items.length) return;
+    const memoryKey = cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId);
+    const memory = cctpMemory?.key === memoryKey ? cctpMemory
+      : createCctpCardMemory(memoryKey, { userId, tenantId }, cctpRead.versionId, cctpRead.report);
+    memory.refresh(cctpRead.report);
+    setCctpMemory(memory);
+    setCctpCard({ id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: cctpRead.versionId, memoryKey });
   }
 
   function runAction(kind: AssistantActionChip["kind"]) {
@@ -413,10 +428,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
   const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
-  const shownCctp = cctpCard?.pathname === pathname && cctpCard.contextKey === contextKey && cctpCard.versionId === contextVersion ? cctpCard : null;
-  const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && placed(shownCctp.after) ? [{
+  const shownCctp = cctpCard?.pathname === pathname && cctpCard.contextKey === contextKey && cctpCard.versionId === contextVersion
+    && cctpMemory?.key === cctpCard.memoryKey ? cctpCard : null;
+  const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && cctpMemory && placed(shownCctp.after) ? [{
     key: shownCctp.id, assistant: true, node: (
-      <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} report={shownCctp.report}
+      <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} memory={cctpMemory}
         openReview={(report, focus) => interaction?.showWorkflow({ kind: "cctp", versionId: shownCctp.versionId, report, openFirst: false, focus })} />
     ),
   }] : [];

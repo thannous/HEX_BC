@@ -183,7 +183,7 @@ describe("suggested treatment of a CCTP requirement", () => {
   it("answers without a suggestion when Decisions fails or refuses", async () => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 500 }));
     expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
-      status: "none", reason: "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté." });
+      status: "none", reason: "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté.", retry: true });
     fetchMock.mockResolvedValueOnce(Response.json({ model: "gpt-6-luna", usage: { input_tokens: 1, output_tokens: 0, total_tokens: 1 },
       answers: [{ name: "traitement", type: "refusal" }, { name: "ligne", type: "refusal" }] }));
     expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
