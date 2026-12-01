@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type RegisteredEstimateTools } from "@/components/assistant/dock-context";
+import { getParentKey } from "@/lib/estimates/editor-item-tree";
 
 import { useEstimateAssistantTools } from "./useEstimateAssistantTools";
 
@@ -17,7 +18,8 @@ const items = [priced, section, unpriced];
 const itemById = new Map(items.map((item) => [item.id, item]));
 const itemByClientKey = new Map(items.map((item) => [`key-${item.id}`, item]));
 const row = (item: Item) => ({ rowId: `key-${item.id}`, columnKeys: ["quantity"] });
-const children = (parentId: string | null) => items.filter((item) => item.parent_id === parentId);
+// The whole draft by parent, in display order, whatever filter or search the editor applies.
+const itemsByParent = new Map([[getParentKey(null), [priced, section]], [getParentKey(section.id), [unpriced]]]);
 
 function setup(initial: Partial<Props> = {}) {
   let tools: RegisteredEstimateTools | null = null;
@@ -32,7 +34,7 @@ function setup(initial: Partial<Props> = {}) {
     versionId: "version-1", rows: [row(priced), row(section)], itemByClientKey, itemById,
     qualityFlagsByItemId: { [unpriced.id]: ["missing_price"] }, missingPrices: 1, qualityFilter: "all_lines", onQualityFilterChange,
     isReadOnly: false, navigation, isComparable: () => true, compareSuppliers: vi.fn(),
-    getVisibleItems: children, collapsedSectionIds: new Set([section.id]), expandSection, ...initial,
+    itemsByParent, collapsedSectionIds: new Set([section.id]), expandSection, ...initial,
   };
   const hook = renderHook((next: Props) => useEstimateAssistantTools(next), { initialProps: props, wrapper });
   return { hook, props, navigation, onQualityFilterChange, expandSection, tools: () => tools! };
@@ -50,10 +52,19 @@ it("opens the collapsed section of the first line without a price, filters the g
   expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: true });
 });
 
-it("does not keep a focus request beyond the click", () => {
-  const { hook, props, navigation, tools } = setup();
+it("applies the filter and focuses the line while another quality filter hides it", () => {
+  const { hook, props, navigation, onQualityFilterChange, tools } = setup({ qualityFilter: "missing_quantity", rows: [] });
   act(() => tools().showMissingPrices());
-  // The filter applies but the line never renders (a search hides it, say): the request is dropped.
+  expect(onQualityFilterChange).toHaveBeenCalledWith("missing_price");
+  hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
+  expect(navigation.selectCell).toHaveBeenCalledWith({ rowId: `key-${unpriced.id}`, columnKey: "quantity" }, { focus: true });
+});
+
+it("applies the filter under a search that hides the line, and keeps no focus request beyond the click", () => {
+  const { hook, props, navigation, onQualityFilterChange, tools } = setup({ rows: [row(priced)] });
+  act(() => tools().showMissingPrices());
+  expect(onQualityFilterChange).toHaveBeenCalledWith("missing_price");
+  // The filter applies but the member's search still hides the line: the request is dropped, the search kept.
   hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section)] });
   hook.rerender({ ...props, qualityFilter: "all_lines", collapsedSectionIds: new Set(), rows: [row(priced), row(section), row(unpriced)] });
   // Later, the member picks « Prix manquant » from the editor's own controls: nothing takes the focus.

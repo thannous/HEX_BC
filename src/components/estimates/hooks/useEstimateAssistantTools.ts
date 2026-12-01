@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import type { GridNavigationResult } from "@/hooks/useGridNavigation";
+import { getParentKey } from "@/lib/estimates/editor-item-tree";
 import type { Database } from "@/types/database";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
@@ -16,7 +17,7 @@ type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
  */
 export function useEstimateAssistantTools({
   versionId, rows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices, qualityFilter, onQualityFilterChange,
-  isReadOnly, navigation, isComparable, compareSuppliers, getVisibleItems, collapsedSectionIds, expandSection,
+  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection,
 }: {
   versionId: string | null | undefined;
   rows: readonly { rowId: string; columnKeys: readonly string[] }[];
@@ -31,8 +32,8 @@ export function useEstimateAssistantTools({
   /** Whether this saved line can open the supplier comparison now. */
   isComparable(item: EstimateItem): boolean;
   compareSuppliers(lineId: string): void;
-  /** The children the filters keep under a parent, collapsed sections included, in display order. */
-  getVisibleItems(parentId: string | null): readonly EstimateItem[];
+  /** Every item of the draft by parent, in display order, whatever quality filter or search is applied. */
+  itemsByParent: ReadonlyMap<string, readonly EstimateItem[]>;
   collapsedSectionIds: ReadonlySet<string>;
   /** Opens a collapsed section, as its own toggle does. */
   expandSection(sectionId: string): void;
@@ -41,10 +42,10 @@ export function useEstimateAssistantTools({
   /** The line the last click asked to show, for as long as that click's changes take to render. */
   const pending = useRef<{ itemId: string; until: number } | null>(null);
 
-  /** The first line without a price, in display order, collapsed sections included. */
+  /** The first line without a price in the draft's order, whatever the current quality filter, search or collapsed sections. */
   const firstMissingPriceLine = useCallback(() => {
     const walk = (parentId: string | null): string | null => {
-      for (const item of getVisibleItems(parentId)) {
+      for (const item of itemsByParent.get(getParentKey(parentId)) ?? []) {
         if (item.item_type === "line" && (qualityFlagsByItemId[item.id] ?? []).includes("missing_price")) return item.id;
         if (item.item_type === "section") {
           const found = walk(item.id);
@@ -54,7 +55,7 @@ export function useEstimateAssistantTools({
       return null;
     };
     return walk(null);
-  }, [getVisibleItems, qualityFlagsByItemId]);
+  }, [itemsByParent, qualityFlagsByItemId]);
 
   const collapsedAncestors = useCallback((itemId: string) => {
     const ancestors: string[] = [];
@@ -83,8 +84,13 @@ export function useEstimateAssistantTools({
   // « N lignes sans prix »: the editor's « Prix manquant » filter, the sections around the first such line opened,
   // and the focus on that line once the grid renders it.
   const showMissingPrices = useCallback(() => {
+    // The filter always applies, as from « Contrôles »; the member's search is left alone.
+    if (qualityFilter !== "missing_price") onQualityFilterChange("missing_price");
     const itemId = firstMissingPriceLine();
-    if (!itemId) return;
+    if (!itemId) {
+      pending.current = null;
+      return;
+    }
     const closed = collapsedAncestors(itemId);
     for (const sectionId of closed) expandSection(sectionId);
     if (qualityFilter === "missing_price" && closed.length === 0) {
@@ -93,7 +99,6 @@ export function useEstimateAssistantTools({
       return;
     }
     pending.current = { itemId, until: performance.now() + 2_000 };
-    if (qualityFilter !== "missing_price") onQualityFilterChange("missing_price");
   }, [firstMissingPriceLine, collapsedAncestors, expandSection, qualityFilter, focusLine, onQualityFilterChange]);
 
   useEffect(() => {
