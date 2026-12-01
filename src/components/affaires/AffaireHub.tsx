@@ -94,6 +94,8 @@ import { useAffaireDossier } from "./useAffaireDossier";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
+import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
 
@@ -166,6 +168,8 @@ type AffaireHubProps = {
   /** A link asked for the takeoff's options (`metreOptions=1`, former launch links), and the plan set it named. */
   takeoffOptionsRequested?: boolean;
   takeoffOptionsPlanSetId?: string | null;
+  /** Panels the first response left out: each is read when a section shows it (`useAffaireHubPanel`). */
+  deferredPanels?: readonly AffaireHubPanel[];
 };
 
 export function shouldShowAffaireCreatedOnboardingBanner(input: {
@@ -484,6 +488,7 @@ export function AffaireHub({
   takeoffDetails = false,
   takeoffOptionsRequested = false,
   takeoffOptionsPlanSetId = null,
+  deferredPanels = [],
 }: AffaireHubProps) {
   const router = useRouter();
   const documentSearchParams = useSearchParams();
@@ -717,6 +722,13 @@ export function AffaireHub({
     dpgfSource,
     affaireHasLines: summary.affaireHasLines,
   }) && (plansSummary?.planFileCount ?? 0) === 0;
+  // Panels behind a closed section, read when it shows them (the page's rule); a new server render (its summary) reads
+  // them anew.
+  const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel) => ({
+    projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel),
+    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection), render: summary,
+  });
+  const timelinePanel = useAffaireHubPanel(panelRead("timeline"));
 
   const focusedIntakeDocument = documentSearchParams.get("intakeDocument");
   const focusedIntakeFilter = documentSearchParams.get("intakeFilter");
@@ -1380,15 +1392,20 @@ export function AffaireHub({
                   }
                 />
               )}
-              {!isFreshStartState ? (
+              {!isFreshStartState ? (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded" ? (<>
+                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
+                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
                 <VersionTimelineCard
-                  timeline={timeline}
+                  timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
                   projectId={summary.project.id}
                   currentVersionId={currentVersionId}
                   acceptedVersionId={acceptedVersionId}
-                  errorMessage={sectionErrors?.timeline}
+                  errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
                 />
-              ) : null}
+              </>) : (
+                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
+                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
+              )) : null}
             </div>
 
             </div>

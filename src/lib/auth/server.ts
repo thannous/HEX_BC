@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import { readActiveTenantMembership, readAuthenticatedUser } from "@/lib/auth/tenant-context";
 import type { UserProfile } from "@/lib/auth/user-context";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { normalizeUiMode } from "@/lib/ui-mode";
 
-export const getSupabase = cache(async () => createSupabaseServerClient());
+export const getSupabase = requestCache(async () => createSupabaseServerClient());
 
-export const requireUser = cache(async () => {
+export const requireUser = requestCache(async () => {
   const { user } = await readAuthenticatedUser();
 
   if (!user) {
@@ -18,7 +18,7 @@ export const requireUser = cache(async () => {
   return user;
 });
 
-export const getUserProfile = cache(async (userId: string) => {
+export const getUserProfile = requestCache(async (userId: string) => {
   const supabase = await getSupabase();
   const [{ data: profileData }, { membership, error: membershipError }] = await Promise.all([
     supabase

@@ -654,13 +654,15 @@ export function runChildProcess(
 
 /**
  * On a real PostgREST under RLS: the analysis progress poll's job lanes (PR #694) and change marker, the statement
- * timeouts of the Data API roles and of PostgREST's own connections, and the takeoff activity marker of an affaire.
+ * timeouts of the Data API roles and of PostgREST's own connections, the PostgREST cost of an affaire page with its
+ * panels read on demand, and the takeoff activity marker of an affaire.
  */
 export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-jobs.integration.test.ts",
   "src/test/analysis-progress-marker.integration.test.ts",
   "src/test/data-api-role-timeouts.integration.test.ts",
   "src/lib/affaires/plan-presence.storage.integration.test.ts",
+  "src/test/affaire-hub-render-cost.integration.test.ts",
   "src/test/takeoff-activity-marker.integration.test.ts",
 ] as const;
 

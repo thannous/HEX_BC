@@ -1,13 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import type { Database } from "@/types/database";
 import { getSupabasePublicEnv } from "@/lib/supabase/public-env";
 
 import { scopedSupabaseReadClient } from "@/lib/supabase/read-scope";
 
-const createCookieClient = cache(async (cookieMode?: "route") => {
+const createCookieClient = requestCache(async (cookieMode?: "route") => {
   const cookieStore = await cookies();
   const { supabaseUrl, supabaseAnonKey } = getSupabasePublicEnv();
 

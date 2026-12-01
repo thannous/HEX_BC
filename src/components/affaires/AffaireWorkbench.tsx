@@ -11,8 +11,9 @@ import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } f
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
+import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
-export type AffaireWorkbenchSection = "overview" | "dossier" | "takeoff" | "estimate" | "register" | "submission";
+export { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 const sections = [
   { id: "overview", label: "Vue d’ensemble", icon: House },
@@ -22,21 +23,6 @@ const sections = [
   { id: "register", label: "Points à traiter", icon: TriangleAlert },
   { id: "submission", label: "Remise", icon: Send },
 ] as const;
-
-export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
-  if (hash === "#brief" || hash === "#intake") return "dossier";
-  // The takeoff's zone (AffaireTakeoffZone) is shown in the overview and in « Chiffrage ».
-  if (hash === "#metre") return params.get("view") === "estimate" ? "estimate" : "overview";
-  if (hash === "#register") return "register";
-  if (["#financial", "#timeline", "#plans", "#dpgf"].includes(hash)) return "estimate";
-  if (["#approval", "#finish-line-orders", "#finish-line-output"].includes(hash)) return "submission";
-  const view = params.get("view");
-  if (sections.some((section) => section.id === view)) return view as AffaireWorkbenchSection;
-  if ([...params.keys()].some((key) => key.startsWith("register"))) return "register";
-  if ([...params.keys()].some((key) => key.startsWith("approval"))) return "submission";
-  if ([...params.keys()].some((key) => key.startsWith("timeline"))) return "estimate";
-  return "dossier";
-}
 
 export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, children }: {
   active: AffaireWorkbenchSection;

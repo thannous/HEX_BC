@@ -290,8 +290,10 @@ async function submitForReviewFromJourneyProcess(app: App, browser: Browser, ver
 async function visibleRowText(browser: Browser, selector: { href?: string; heading?: string }) {
   return browser.evaluate((input) => {
     if (input.href) {
-      // The row (hub version list item or table row) that holds a link to the version.
-      const row = Array.from(document.querySelectorAll(`a[href="${input.href}"]`)).map(link => link.closest("li, tr")).find(Boolean);
+      // The row on screen (hub version list item or table row) that holds a link to the version; a row inside a closed
+      // section of the page has no box.
+      const row = Array.from(document.querySelectorAll(`a[href="${input.href}"]`)).map(link => link.closest("li, tr"))
+        .find((candidate) => candidate && candidate.getClientRects().length > 0);
       return row?.textContent ?? null;
     }
     const article = Array.from(document.querySelectorAll("article"))
@@ -427,8 +429,9 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(stamp(afterEditor)).toEqual(stamp(s1));
 
   // Lecture à l'écran (2.5) : la liste des versions de l'affaire affiche le HT stocké de la v3
-  // (/dashboard/estimates redirige vers /dashboard/affaires depuis next.config.ts, §10.2).
-  await app.open(`/dashboard/affaires/${projectId}`);
+  // (/dashboard/estimates redirige vers /dashboard/affaires depuis next.config.ts, §10.2). La liste est dans « Chiffrage » :
+  // le membre l'ouvre, comme ce lien.
+  await app.open(`/dashboard/affaires/${projectId}?view=estimate`);
   // TI-691: a version card opens its estimate page, draft or not (the editor is one click further).
   await expect.poll(async () => normalized(await visibleRowText(browser, { href: `/dashboard/estimates/${oracleId}` }) ?? ""), { timeout: 30_000 })
     .toContain("69 473,54 €");

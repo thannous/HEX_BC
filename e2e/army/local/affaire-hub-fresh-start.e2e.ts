@@ -68,6 +68,8 @@ async function readHub(ui: Ui, projectId: string) {
     .getByRole("button", "Chiffrage", { exact: true });
   await pricingTab.click();
   await expect(pricingTab).toHaveAttribute("aria-current", "page");
+  // « Chiffrage » reads its versions when it opens: the cards are decided once they are read.
+  await expect(ui.screen.getByText("Chargement de l’historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   const cards = await ui.browser.evaluate((cards) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const headingOf = (title: string) => Array.from(document.querySelectorAll("h2")).find((node) => text(node) === title) ?? null;

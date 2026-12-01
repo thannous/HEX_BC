@@ -1,6 +1,6 @@
 import "server-only";
 
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
@@ -59,7 +59,7 @@ export async function loadV3MarginEvidence(input: {
  * rendu : le résumé du hub, les signaux Direction et les règles d'approbation lisent la même révision.
  * Toute écriture change `updated_at`, donc la clé : une version modifiée est recalculée.
  */
-const loadV3MarginEvidenceForRevision = cache(async (
+const loadV3MarginEvidenceForRevision = requestCache(async (
   supabase: Supabase,
   tenantId: string,
   projectUserId: string,
