@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
-import { edge } from "@/lib/takeoff/vectors/face-route";
+import { edge, routeBetweenFaces } from "@/lib/takeoff/vectors/face-route";
 import type { VectorGroupKey } from "@/lib/takeoff/vectors/extraction";
 import { segmentLength, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { NetworkRun, RawSegment, Run } from "@/lib/takeoff/vectors/measure";
@@ -43,6 +43,13 @@ function drawing(withCollar: boolean, sameLayerSpur = false) {
 }
 
 describe("mixed waste fitting with two marked terminals", () => {
+  it("measures from the marker projection when a nearby stroke introduces another cut", () => {
+    const axes = [
+      { id: 1, segment: edge(pt(4, 0), pt(50, 0)) },
+      { id: 2, segment: edge(pt(11, 1), pt(12, 1)) },
+    ];
+    expect(routeBetweenFaces(axes, pt(10, 0.5), pt(50, 0), 3)?.length).toBeCloseTo(40, 6);
+  });
   it("measures both inlets to their faces, preserves a separately drawn pipe, and returns the residue for review", () => {
     const measured = drawing(true);
     const size = measured.filter(r => r.dn === 32);

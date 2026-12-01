@@ -30,6 +30,8 @@ export function routeBetweenFaces(axes: RouteAxis[], from: Point, to: Point, gap
     const cost = distance(points[a], points[b]) * (id === null ? 1.5 : 1);
     adj[a].push({ next: b, cost, id }); adj[b].push({ next: a, cost, id });
   };
+  const terminals = [add(from, null), add(to, null)];
+  const projections = terminals.map(() => [] as { node: number; offset: number }[]);
   const tips = [from, to, ...axes.flatMap(axis => ends(axis.segment))];
   for (const { id, segment } of axes) {
     const cuts = new Set([0, 1]);
@@ -38,11 +40,26 @@ export function routeBetweenFaces(axes: RouteAxis[], from: Point, to: Point, gap
       if (distance(tip, at(segment, t)) <= gap) cuts.add(t);
     }
     if (points.length + cuts.size > 600) return null;
-    const nodes = [...cuts].sort((a, b) => a - b).map(t => add(at(segment, t), id));
+    const sorted = [...cuts].sort((a, b) => a - b);
+    const nodes = sorted.map(t => add(at(segment, t), id));
+    for (const [index, terminal] of terminals.entries()) {
+      const t = project(segment, points[terminal]);
+      const cut = sorted.indexOf(t);
+      if (cut < 0) continue;
+      const offset = distance(points[terminal], points[nodes[cut]]);
+      if (offset <= gap) projections[index].push({ node: nodes[cut], offset });
+    }
     for (let i = 1; i < nodes.length; i++) connect(nodes[i - 1], nodes[i], id);
   }
-  const start = add(from, null), end = add(to, null);
-  for (let i = 0; i < points.length; i++) for (let j = 0; j < i; j++) {
+  const [start, end] = terminals;
+  // A transverse offset locates the physical face. An unrelated cut near the marker cannot move it along the pipe.
+  for (const [index, choices] of projections.entries()) {
+    const closest = Math.min(...choices.map(choice => choice.offset));
+    for (const { node, offset } of choices) {
+      if (offset <= closest + 1e-7) connect(terminals[index], node, null);
+    }
+  }
+  for (let i = terminals.length; i < points.length; i++) for (let j = terminals.length; j < i; j++) {
     if (owners[i] !== owners[j] && distance(points[i], points[j]) <= gap) connect(i, j, null);
   }
   const costs = points.map(() => Infinity);
