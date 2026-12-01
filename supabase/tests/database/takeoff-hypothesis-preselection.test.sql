@@ -74,7 +74,7 @@ insert into public.estimate_versions (id, tenant_id, project_id, version_number,
   currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
   rounding_mode, rounding_step_cents, total_ht_cents, total_tax_cents, total_ttc_cents)
 values ('b6820000-0000-4000-8000-000000000101', current_setting('test.tenant_id')::uuid,
-  'b6820000-0000-4000-8000-000000000010', 1, 2, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1, 0, 0, 0);
+  'b6820000-0000-4000-8000-000000000010', 1, 1, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1, 0, 0, 0);
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, status, source_file_name, created_by)
 values ('b6820000-0000-4000-8000-000000000201', current_setting('test.tenant_id')::uuid,
   'b6820000-0000-4000-8000-000000000101', 'C', 'processing', 'plan-fictif.pdf', 'b6820000-0000-4000-8000-000000000001');

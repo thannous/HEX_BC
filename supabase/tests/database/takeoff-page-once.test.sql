@@ -54,7 +54,7 @@ create temporary table po_cases (case_no integer primary key, engine smallint no
 insert into po_cases (case_no, engine, dpgf) values
   (1, 3, false), (2, 3, true), (3, 3, false), (4, 3, false), (5, 3, false), (6, 3, false), (7, 3, false), (8, 3, false),
   (9, 3, false), (10, 3, false), (11, 3, false), (12, 3, false), (13, 3, false), (14, 3, false), (15, 3, false),
-  (16, 2, false), (17, 3, true), (18, 3, false), (19, 3, false), (20, 3, false), (21, 3, false), (22, 3, false),
+  (16, 1, false), (17, 3, true), (18, 3, false), (19, 3, false), (20, 3, false), (21, 3, false), (22, 3, false),
   -- The independent review's cases (23 to 28).
   (23, 3, false), (24, 3, false), (25, 3, false), (26, 3, false), (27, 3, true), (28, 3, false),
   -- Codex review of c06cbb1b: a mapping price on a line « Fusionner » pairs, without and with a DPGF line.
@@ -160,7 +160,7 @@ insert into po_items (case_no, job_no, line_no, designation, quantity, unit, fil
   (14, 2, 1, 'WC suspendu', 5, 'u', 'plan-fictif.pdf', 1, 'A', '{}'), (14, 2, 2, 'Vanne d''arrêt', 3, 'u', 'plan-fictif.pdf', 1, 'A', '{}'),
   -- 15: provisions (below): M1's support is an entered hypothesis, M2's is verified; M2's collar is an entered hypothesis.
   (15, 1, 2, 'Collier', 6, 'u', 'plan-fictif.pdf', 1, 'A', '{}'),
-  -- 16: engine 2.
+  -- 16: engine 1.
   (16, 1, 1, 'WC suspendu', 4, 'u', 'plan-fictif.pdf', 1, 'A', '{}'), (16, 1, 2, 'Vanne d''arrêt', 3, 'u', 'plan-fictif.pdf', 1, 'A', '{}'),
   (16, 2, 1, 'WC suspendu', 5, 'u', 'plan-fictif.pdf', 1, 'A', '{}'), (16, 2, 2, 'Vanne d''arrêt', 3, 'u', 'plan-fictif.pdf', 1, 'A', '{}'),
   -- 17: a DPGF target fed by M1, fed again by M2's page.
@@ -747,49 +747,49 @@ select ok(not ((pg_temp.po_line(15, 'Support mural')).source_metadata ? 'takeoff
 select is((pg_temp.po_line(15, 'Collier')).source_metadata #> '{takeoff_provision,sources,0,takeoff_item_id}',
   to_jsonb(pg_temp.po_item(15, 2, 2)), 'a line replaced by an entered hypothesis of the new takeoff is marked with it');
 
--- Engine 2: the line names no source; its quantity is the new measure.
-do $v2$
+-- Engine 1: the line names no source; its quantity is the new measure.
+do $legacy$
 begin
   update public.estimate_items set unit_price_ht_cents = 15000 where id = (pg_temp.po_line(16, 'WC suspendu')).id;
 end;
-$v2$;
+$legacy$;
 drop table if exists pg_temp._takeoff_apply_source;
 drop table if exists pg_temp._takeoff_apply_created_ids;
 drop table if exists pg_temp._takeoff_apply_matches;
 drop table if exists pg_temp._takeoff_apply_unmatched;
 set local role authenticated;
-select is(pg_temp.po_apply('engine 2 relaunch', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), '23514 TAKEOFF_PAGE_ALREADY_APPLIED',
-  'engine 2: a page measured again without a decision is refused');
+select is(pg_temp.po_apply('engine 1 relaunch', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), '23514 TAKEOFF_PAGE_ALREADY_APPLIED',
+  'engine 1: a page measured again without a decision is refused');
 select is(pg_temp.po_decide(pg_temp.po_job(16, 2), jsonb_build_array(pg_temp.po_decision(16, 'replace', null, null,
     jsonb_build_array(pg_temp.po_ref(16, 'WC suspendu', 'update', null, null), pg_temp.po_ref(16, 'Vanne d''arrêt', 'update', null, null)),
     jsonb_build_array(pg_temp.po_pair(pg_temp.po_item(16, 2, 1), 16, 'WC suspendu'),
-      pg_temp.po_pair(pg_temp.po_item(16, 2, 2), 16, 'Vanne d''arrêt'))))), 'ok 1', 'fixture: engine 2 replacement without a choice');
+      pg_temp.po_pair(pg_temp.po_item(16, 2, 2), 16, 'Vanne d''arrêt'))))), 'ok 1', 'fixture: engine 1 replacement without a choice');
 reset role;
 drop table if exists pg_temp._takeoff_apply_source;
 drop table if exists pg_temp._takeoff_apply_created_ids;
 drop table if exists pg_temp._takeoff_apply_matches;
 drop table if exists pg_temp._takeoff_apply_unmatched;
 set local role authenticated;
-select is(pg_temp.po_apply('engine 2 no choice', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), '22023 TAKEOFF_PAGE_DECISION_INVALID',
-  'engine 2: a line names no source, so a quantity changed by hand cannot be seen: the estimator chooses');
+select is(pg_temp.po_apply('engine 1 no choice', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), '22023 TAKEOFF_PAGE_DECISION_INVALID',
+  'engine 1: a line names no source, so a quantity changed by hand cannot be seen: the estimator chooses');
 select is(pg_temp.po_decide(pg_temp.po_job(16, 2), jsonb_build_array(pg_temp.po_decision(16, 'replace', null, null,
     jsonb_build_array(pg_temp.po_ref(16, 'WC suspendu', 'update', 'new', null), pg_temp.po_ref(16, 'Vanne d''arrêt', 'update', 'new', null)),
     jsonb_build_array(pg_temp.po_pair(pg_temp.po_item(16, 2, 1), 16, 'WC suspendu'),
-      pg_temp.po_pair(pg_temp.po_item(16, 2, 2), 16, 'Vanne d''arrêt'))))), 'ok 1', 'fixture: engine 2 replacement');
+      pg_temp.po_pair(pg_temp.po_item(16, 2, 2), 16, 'Vanne d''arrêt'))))), 'ok 1', 'fixture: engine 1 replacement');
 reset role;
 drop table if exists pg_temp._takeoff_apply_source;
 drop table if exists pg_temp._takeoff_apply_created_ids;
 drop table if exists pg_temp._takeoff_apply_matches;
 drop table if exists pg_temp._takeoff_apply_unmatched;
 set local role authenticated;
-select is(pg_temp.po_apply('engine 2 replace', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), 'ok', 'engine 2: the replacement applies');
+select is(pg_temp.po_apply('engine 1 replace', pg_temp.po_job(16, 2), 'append', '{}'::jsonb, null), 'ok', 'engine 1: the replacement applies');
 reset role;
 select is((select jsonb_agg(jsonb_build_array(item.title, item.quantity, item.unit_price_ht_cents, item.source_job_id = pg_temp.po_job(16, 2))
       order by item.title) from public.estimate_items item where item.version_id = pg_temp.po_version(16) and item.item_type = 'line'),
   '[["Vanne d''arrêt", 3, 0, true], ["WC suspendu", 5, 15000, true]]'::jsonb,
-  'engine 2: each line takes the new measure, keeps its price, and nothing is doubled');
+  'engine 1: each line takes the new measure, keeps its price, and nothing is doubled');
 select is((select total_ht_cents from public.estimate_versions where id = pg_temp.po_version(16)), 75000,
-  'engine 2: the version total is recomputed on the new quantity');
+  'engine 1: the version total is recomputed on the new quantity');
 
 -- DPGF: TI-682 D4 (…_takeoff_dpgf_accumulation.sql), a DPGF target sums the measures it keeps. Keeping both, refused here
 -- until D4 (D-6, dpgf_keep_both), counts both; replacing is takeoff-dpgf-accumulation.test.sql.
@@ -886,7 +886,7 @@ select is(pg_temp.po_apply('unrounded', pg_temp.po_job(28, 2), 'append', '{}'::j
   'a length applied before TI-681 (its raw measure, never rounded) is no quantity changed by hand');
 reset role;
 select is((select jsonb_agg(detail ->> 'reason' order by case_name) from po_outcome
-    where case_name in ('remove other pages', 'assembly paired', 'nothing replaced', 'engine 2 no choice')),
+    where case_name in ('remove other pages', 'assembly paired', 'nothing replaced', 'engine 1 no choice')),
   '["assembly_line", "take_required", "nothing_replaced", "remove_other_pages"]'::jsonb, 'each refusal says why');
 select is((pg_temp.po_line(27, 'EF cuivre DN 22')).quantity, 30::numeric,
   'the target falls to its DPGF reference, 30: nothing feeds it any more');

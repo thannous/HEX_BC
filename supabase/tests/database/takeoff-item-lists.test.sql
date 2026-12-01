@@ -521,17 +521,15 @@ delete from public.estimate_versions where id = pg_temp.fx(80);
 select is((select count(*)::integer from public.dpgf_import_confirmations where estimate_version_id = pg_temp.fx(80)), 0,
   'deleting that version clears the reference and keeps the confirmation');
 
--- The estimate created from the import and its confirmation's record commit together (engine 2 policy, as the
--- creations of transactional-workflows.test.sql): a record refused leaves no version.
-select public.set_tenant_calc_policy(p_tenant_id => pg_temp.fx(10), p_new_estimate_calc_engine => 2::smallint,
-  p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null, p_allowed_tax_rates_bp => null,
-  p_change_reason => 'Fixture: liste de postes (lot 4)', p_actor_user_id => pg_temp.fx(5));
+-- The estimate created from the import and the import confirmation commit together.
+-- A record refused leaves no version.
 create function pg_temp.version_payload(version integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', pg_temp.fx(version), 'title', 'Import DPGF fictif', 'date_devis', '2026-11-21',
     'validite_jours', 30, 'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0,
     'discount_bp', 0, 'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1,
     'tax_rate_bp', 2000, 'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'total_ht_cents', 0,
-    'total_tax_cents', 0, 'total_ttc_cents', 0)
+    'total_tax_cents', 0, 'total_ttc_cents', 0, 'calc_engine_version', 3,
+    'gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0)
 $$;
 -- The released creation records the imports its own lines came from, when they are imports of its tenant and affaire
 -- (a line may name any identifier: another affaire's import, one of no affaire, none at all); a section copied into
@@ -549,9 +547,11 @@ select isnt(public.persist_estimate_creation_atomic(pg_temp.fx(10), pg_temp.fx(5
       'title', 'Identifiant inconnu', 'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('import_id', pg_temp.fx(999)))),
   pg_temp.fx(190)), null, 'the released creation from an import');
 reset role;
+select set_config('miaouffrage.estimate_v3_writer', pg_temp.fx(230)::text, true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, fo_provision, source_metadata)
 values (pg_temp.fx(232), pg_temp.fx(10), pg_temp.fx(230), 'section', 2, 'Section copiée', 1,
   jsonb_build_object('import_id', pg_temp.fx(200)));
+select set_config('miaouffrage.estimate_v3_writer', '', true);
 select results_eq($$ select import_ids from private.estimate_version_creations where version_id = pg_temp.fx(230) $$,
   $$ values (array[pg_temp.fx(190)]) $$,
   'the creation records its affaire''s import, never another identifier nor a section copied into it afterwards');

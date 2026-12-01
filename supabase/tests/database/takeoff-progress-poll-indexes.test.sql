@@ -25,7 +25,7 @@ select pg_temp.progress_id(10 + n), pg_temp.progress_id(3),
        pg_temp.progress_id(case when n = 1 then 2 else 1 end), 'Progress fictional project ' || n
 from generate_series(0, 2) n;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
-select pg_temp.progress_id(20 + n), pg_temp.progress_id(3), pg_temp.progress_id(10 + n), 1, 2
+select pg_temp.progress_id(20 + n), pg_temp.progress_id(3), pg_temp.progress_id(10 + n), 1, 1
 from generate_series(0, 2) n;
 
 -- Test rows use valid stored states and fictional dates. Seeding the historical

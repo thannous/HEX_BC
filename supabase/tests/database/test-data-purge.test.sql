@@ -273,7 +273,7 @@ from (
 ) as fixture(id, name, at);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version,
   created_at, updated_at)
-select fixture.id, project.tenant_id, project.id, 1, 'draft', 2, project.created_at, project.created_at
+select fixture.id, project.tenant_id, project.id, 1, 'draft', 1, project.created_at, project.created_at
 from (
   values
     ('e57d0000-0000-4000-8000-000000000029'::uuid, 'e57d0000-0000-4000-8000-000000000019'::uuid),

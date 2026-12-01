@@ -16,7 +16,7 @@ create temp table dpgf_race_connection as select format('host=%s port=%s dbname=
 select is(extensions.dblink_connect(session.name, (select connection from dpgf_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('dpgf_setup'), ('dpgf_a'), ('dpgf_b')) as session(name);
 
--- One engineer, one engine 2 draft with a DPGF line (reference 1 ml), three takeoffs of three pages feeding it.
+-- One engineer, one engine 1 draft with a DPGF line (reference 1 ml), three takeoffs of three pages feeding it.
 select is(extensions.dblink_exec('dpgf_setup', $setup$
 begin;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
@@ -28,7 +28,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select 'd4900000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Course d''une ligne DPGF (fictif)', false
 from public.tenant_memberships m where m.user_id = 'd4900000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select 'd4900000-0000-4000-8000-000000000101', m.tenant_id, 'd4900000-0000-4000-8000-000000000010', 1, 'draft', 2, 1, 0
+select 'd4900000-0000-4000-8000-000000000101', m.tenant_id, 'd4900000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0
 from public.tenant_memberships m where m.user_id = 'd4900000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
 select 'd4900000-0000-4000-8000-000000000201', m.tenant_id, 'd4900000-0000-4000-8000-000000000101', 'section', 0, 'Lot fictif'
