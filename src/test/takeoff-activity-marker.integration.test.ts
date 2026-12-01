@@ -59,7 +59,7 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
 update public.feature_flags set enabled = true where tenant_id = '${ids.tenant}' and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.estimate_projects (id, tenant_id, user_id, name) values ('${ids.project}', '${ids.tenant}', '${owner.userId}', 'Affaire fictive');
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
-  values ('${ids.version}', '${ids.tenant}', '${ids.project}', 1, 2);
+  values ('${ids.version}', '${ids.tenant}', '${ids.project}', 1, 1);
 set local session_replication_role = replica;
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state, created_at, updated_at)
   values ('${ids.request}', '${ids.tenant}', '${ids.project}', 'automatic', 'initial', '${ids.request}', 'evaluating', ${at(-HOUR)}, ${at(-HOUR)});
