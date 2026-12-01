@@ -447,6 +447,14 @@ export function useEstimateEditorState({
     [versionRef]
   );
 
+  const handleSaveSettingsImplRef = useRef<() => Promise<boolean | undefined>>(
+    () => Promise.resolve(undefined)
+  );
+  const handleSaveSettings = useCallback<() => Promise<boolean | undefined>>(
+    () => handleSaveSettingsImplRef.current(),
+    []
+  );
+
   const syncController = useEstimateEditorSyncController({
     document: editorDocument,
     routeVersionId: resolvedVersionId,
@@ -902,19 +910,21 @@ export function useEstimateEditorState({
     }
   }, [editorDocument, documentScope, reloadItemsForStructuralMutation]);
 
-  function handleSaveSettings(): Promise<boolean | undefined> {
-    if (!editorDocument.isCurrent(documentScope)) return Promise.resolve(undefined);
-    if (settingsSavePromiseRef.current?.versionId === resolvedVersionId) {
-      return settingsSavePromiseRef.current.promise;
-    }
-    const promise = performSaveSettings().finally(() => {
-      if (settingsSavePromiseRef.current?.promise === promise) {
-        settingsSavePromiseRef.current = null;
+  useLayoutEffect(() => {
+    handleSaveSettingsImplRef.current = () => {
+      if (!editorDocument.isCurrent(documentScope)) return Promise.resolve(undefined);
+      if (settingsSavePromiseRef.current?.versionId === resolvedVersionId) {
+        return settingsSavePromiseRef.current.promise;
       }
-    });
-    settingsSavePromiseRef.current = { versionId: resolvedVersionId, promise };
-    return promise;
-  }
+      const promise = performSaveSettings().finally(() => {
+        if (settingsSavePromiseRef.current?.promise === promise) {
+          settingsSavePromiseRef.current = null;
+        }
+      });
+      settingsSavePromiseRef.current = { versionId: resolvedVersionId, promise };
+      return promise;
+    };
+  });
 
   function performSaveSettings() {
     return saveEstimateEditorSettings({

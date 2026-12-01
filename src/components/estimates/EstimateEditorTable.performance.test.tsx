@@ -368,7 +368,7 @@ describe("EstimateEditorTable render isolation and perf regressions", () => {
       id: "rule-1",
       tenant_id: "tenant-1",
       name: "Tube acier",
-      match_type: "contains",
+      match_type: "keyword",
       match_value: "tube",
       unit: "ml",
       category_id: null,

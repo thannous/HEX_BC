@@ -2,13 +2,12 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
@@ -69,7 +68,6 @@ const EMPTY_LINE_STATE_CONFIG: V3LineStateConfig = {
   allowedTaxRatesBp: EMPTY_TAX_RATES,
   canDeclareOfferReserve: false,
 };
-const NOOP_SUBSCRIBE = () => () => undefined;
 
 function areNumberArraysEqual(left: readonly number[], right: readonly number[]) {
   if (left === right) return true;
@@ -279,49 +277,64 @@ export function EstimateV3GridProvider({ value, children }: { value: EstimateV3G
   );
 }
 
+function useEstimateV3StoreSelector<T>(
+  selector: (store: EstimateV3GridStore) => T,
+  fallback: T
+): T {
+  const store = useContext(EstimateV3GridStoreContext);
+  const value = store ? selector(store) : fallback;
+  const [, forceRender] = useReducer((count: number) => count + 1, 0);
+  const renderedValueRef = useRef(value);
+  const selectorRef = useRef(selector);
+
+  useLayoutEffect(() => {
+    renderedValueRef.current = value;
+    selectorRef.current = selector;
+  });
+
+  useLayoutEffect(() => {
+    if (!store) return;
+    const checkForUpdates = () => {
+      const nextValue = selectorRef.current(store);
+      if (!Object.is(renderedValueRef.current, nextValue)) {
+        renderedValueRef.current = nextValue;
+        forceRender();
+      }
+    };
+    checkForUpdates();
+    return store.subscribe(checkForUpdates);
+  }, [store]);
+
+  return value;
+}
+
+const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
+const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
+const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
+const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
+
 /** Modèle v3 de la grille, ou nul pour une v1/v2 (cellules historiques). */
 export function useEstimateV3Grid(): EstimateV3GridModel | null {
-  const store = useContext(EstimateV3GridStoreContext);
-  const subscribe = store ? store.subscribe : NOOP_SUBSCRIBE;
-  const getSnapshot = useCallback(() => (store ? store.getSnapshot() : null), [store]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useEstimateV3StoreSelector(selectV3Snapshot, null);
 }
 
 /** Vrai quand la grille est sur une version moteur 3, sans souscrire aux recalculs de lignes. */
 export function useEstimateV3IsActive(): boolean {
-  const store = useContext(EstimateV3GridStoreContext);
-  const subscribe = store ? store.subscribe : NOOP_SUBSCRIBE;
-  const getSnapshot = useCallback(() => (store ? store.getIsActive() : false), [store]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useEstimateV3StoreSelector(selectV3IsActive, false);
 }
 
 /** Coefficient de vente FO de l'aperçu v3 courant, sans souscrire aux autres lignes. */
 export function useEstimateV3SaleCoefficientFo(): string | null {
-  const store = useContext(EstimateV3GridStoreContext);
-  const subscribe = store ? store.subscribe : NOOP_SUBSCRIBE;
-  const getSnapshot = useCallback(() => (store ? store.getSaleCoefficientFo() : null), [store]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useEstimateV3StoreSelector(selectV3SaleCoefficientFo, null);
 }
 
 function useEstimateV3LineStateConfig(): V3LineStateConfig {
-  const store = useContext(EstimateV3GridStoreContext);
-  const subscribe = store ? store.subscribe : NOOP_SUBSCRIBE;
-  const getSnapshot = useCallback(
-    () => (store ? store.getLineStateConfig() : EMPTY_LINE_STATE_CONFIG),
-    [store]
-  );
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useEstimateV3StoreSelector(selectV3LineStateConfig, EMPTY_LINE_STATE_CONFIG);
 }
 
 /** Ligne calculée par le moteur pour un élément de la grille, ou nulle (référence stable si inchangée). */
 export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
-  const store = useContext(EstimateV3GridStoreContext);
-  const subscribe = store ? store.subscribe : NOOP_SUBSCRIBE;
-  const getSnapshot = useCallback(
-    () => (store ? store.getLine(itemId) : null),
-    [itemId, store]
-  );
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useEstimateV3StoreSelector((store) => store.getLine(itemId), null);
 }
 
 /**
