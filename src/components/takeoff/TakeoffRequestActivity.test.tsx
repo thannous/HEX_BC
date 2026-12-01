@@ -10,6 +10,7 @@ import {
   fixtureThreePlans,
   fixtureUnit,
 } from "@/lib/takeoff/request-activity.test-fixtures";
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { fixtureTakeoffPaymentOptions, FIXTURE_KEY_CONNECTION, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
@@ -17,11 +18,12 @@ const history = vi.hoisted(() => ({ data: undefined as unknown, mutate: vi.fn() 
 const assume = vi.hoisted(() => vi.fn());
 const readPayment = vi.hoisted(() => vi.fn());
 const cancel = vi.hoisted(() => vi.fn());
+const resubmit = vi.hoisted(() => vi.fn());
 vi.mock("./useTakeoffRequestActivity", () => ({
   useTakeoffRequestActivity: () => ({ data: history.data, error: undefined, isLoading: false, mutate: history.mutate, refreshMs: 0 }),
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: assume, readTakeoffPaymentOptionsAction: readPayment }));
-vi.mock("@/lib/takeoff/client", () => ({ cancelTakeoffJob: cancel, resubmitTakeoffJob: vi.fn(), isTakeoffApiError: () => false }));
+vi.mock("@/lib/takeoff/client", () => ({ cancelTakeoffJob: cancel, resubmitTakeoffJob: resubmit, isTakeoffApiError: () => false }));
 vi.mock("@/components/takeoff/TakeoffPlanLocationDialog", () => ({
   TakeoffPlanLocationDialog: ({ documentName, fileId }: { documentName: string; fileId: string }) => (
     <div role="dialog" aria-label="Bâtiment et niveau">{documentName} · {fileId}</div>
@@ -65,6 +67,43 @@ describe("TakeoffRequestActivity", () => {
     expect(within(c).getByText("En attente")).toBeVisible();
     // The operator may stop a plan not read yet.
     expect(within(b).getByRole("button", { name: "Annuler" })).toBeEnabled();
+  });
+
+  // The page's check of the affaire's takeoff follows the analysis a member stops or queues again at once, even when
+  // nothing else ran: the gesture wakes it.
+  it("wakes the affaire's takeoff check after a plan is stopped or submitted again", async () => {
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
+    try {
+      cancel.mockResolvedValue(undefined);
+      renderActivity(fixtureActivityResponse(fixtureThreePlans()));
+      fireEvent.click(within(units()[1]).getByRole("button", { name: "Annuler" }));
+      await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
+      expect(cancel).toHaveBeenCalledWith(fixtureJob("b"));
+      cleanup();
+      resubmit.mockResolvedValue({ dispatch: { status: "accepted", correlation_id: "c" } });
+      renderActivity(fixtureActivityResponse(fixtureRequest(
+        [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+        [fixtureActivityJob("a", { errorCode: "TAKEOFF_PDF_CORRUPTED", canResubmit: true,
+          resume: { action: "retry_now", reason: "retry_available", availableAt: null } })],
+      )));
+      fireEvent.click(screen.getByRole("button", { name: "Soumettre à nouveau" }));
+      await waitFor(() => expect(wakes).toHaveBeenCalledTimes(2));
+      expect(resubmit).toHaveBeenCalledWith(fixtureJob("a"));
+      // A refused gesture moved nothing: no wake.
+      cleanup();
+      resubmit.mockRejectedValue(new Error("refus"));
+      renderActivity(fixtureActivityResponse(fixtureRequest(
+        [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+        [fixtureActivityJob("a", { canResubmit: true, resume: { action: "retry_now", reason: "retry_available", availableAt: null } })],
+      )));
+      fireEvent.click(screen.getByRole("button", { name: "Soumettre à nouveau" }));
+      await waitFor(() => expect(resubmit).toHaveBeenCalledTimes(2));
+      await act(async () => { await Promise.resolve(); });
+      expect(wakes).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
+    }
   });
 
   it("gives a reader the states and the review, never an action", () => {

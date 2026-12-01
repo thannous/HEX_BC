@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 const mutate = vi.hoisted(() => vi.fn());
 const resubmitTakeoffJob = vi.hoisted(() => vi.fn());
+const cancelTakeoffJob = vi.hoisted(() => vi.fn());
 vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate }) }));
 vi.mock("@/lib/takeoff/client", () => {
   class TakeoffApiError extends Error {
@@ -13,7 +15,7 @@ vi.mock("@/lib/takeoff/client", () => {
   return {
     TakeoffApiError,
     isTakeoffApiError: (error: unknown) => error instanceof TakeoffApiError,
-    cancelTakeoffJob: vi.fn(),
+    cancelTakeoffJob,
     resubmitTakeoffJob,
   };
 });
@@ -101,11 +103,28 @@ describe("TakeoffJobsTable", () => {
     resubmitTakeoffJob.mockResolvedValue({ dispatch: { status: "accepted", correlation_id: "c" } });
     renderTable(response([job({ canResubmit: true, resume: { action: "retry_now", reason: "retry_available", availableAt: null } })]));
 
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     fireEvent.click(screen.getByRole("button", { name: "Relancer" }));
     await waitFor(() => expect(mutate).toHaveBeenCalled());
+    // The affaire's takeoff check follows the queued analysis at once, even when nothing else ran.
+    expect(wakes).toHaveBeenCalledTimes(1);
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     const filters = mutate.mock.calls.map(([filter]) => filter).filter((filter): filter is (key: unknown) => boolean => typeof filter === "function");
     expect(filters.some((filter) => filter(["takeoff-request-activity", "tenant:member", "project-1", "current", "", 0]))).toBe(true);
     expect(filters.some((filter) => filter(["activity-center", "project-1"]))).toBe(true);
+  });
+
+  it("wakes the affaire's takeoff check after an analysis is stopped", async () => {
+    cancelTakeoffJob.mockResolvedValue(undefined);
+    renderTable(response([job({ technicalStatusRaw: "processing", statusRaw: "processing", canCancel: true,
+      resume: { action: "none", reason: "not_stopped", availableAt: null } })]));
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
+    expect(cancelTakeoffJob).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111");
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   });
 
   // Fix round 2, point 1: the removed provider's batch badges say nothing about a stopped analysis.

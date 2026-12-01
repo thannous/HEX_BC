@@ -8,6 +8,7 @@ import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
 import { RemeasureDialog } from "./ItemTableGestureDialogs";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 export type FindMeasureSelection = { plan: string; name: string; items: string[]; revisionId: string; intent: string };
 
@@ -38,7 +39,11 @@ export function FindMeasureDialog({ projectId, selection, onClose, onSent }: {
         item_ids: selection.items, plan_keys: [selection.plan], seen: data.seen, intent_key: selection.intent,
         preview_digest: data.preview.previewDigest, setting: null, ...(data.choice && { payment_choice: data.choice }) });
       if (result.outcome === "already_running") setFailure("Une analyse est déjà en cours. Réessayez après sa fin.");
-      else onSent();
+      else {
+        // A new request reads the plans: the affaire's takeoff check follows it at once.
+        wakeAnalysisProgress();
+        onSent();
+      }
     } catch (cause) {
       setPaymentStale(isTakeoffApiError(cause) && cause.code === TAKEOFF_PAYMENT_SETTINGS_CHANGED);
       setFailure(cause instanceof Error ? cause.message : "Impossible de demander la mesure.");

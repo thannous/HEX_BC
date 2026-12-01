@@ -78,6 +78,7 @@ import {
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
 import { ItemUncertainReadings } from "./ItemUncertainReadings";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
@@ -502,6 +503,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             : "Nouvelle mesure demandée : les postes seront lus de nouveau sur votre forfait." });
       }
       if (result.outcome !== "already_running") {
+        // A new request reads the plans: the affaire's takeoff check follows it at once.
+        wakeAnalysisProgress();
         if (completion.current()) updateSelection(emptyItemSelection(started.scope));
         // The items asked read « En lecture » on their plans now: the table shows it at once.
         void refresh();

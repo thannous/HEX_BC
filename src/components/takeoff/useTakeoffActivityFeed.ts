@@ -67,6 +67,8 @@ export function useTakeoffActivityFeed(input: { tenantId: string | null; userId:
  * reads nothing; when the member comes back to it after 5 minutes, it reads once whatever the marker (what the marker
  * does not cover). `hold`: the screen does not follow this check yet (it is checked again when `hold` ends). `failed`:
  * the screen's last read failed; it follows no check until its own retry (retryTakeoffReadWhenShown) reads it.
+ * `refreshAt`: the instant (the browser's clock) at which the answer shown changes by the clock alone, as the server
+ * announced it (a retry's delay over): the screen reads again then, or when it is shown again if it is hidden by then.
  */
 export function useFollowTakeoffActivity(input: {
   state: TakeoffActivityState | null;
@@ -78,6 +80,7 @@ export function useFollowTakeoffActivity(input: {
   enabled?: boolean;
   hold?: boolean;
   failed?: boolean;
+  refreshAt?: number;
 }) {
   const { state, marker, refresh, busy } = input;
   const enabled = input.enabled !== false;
@@ -96,12 +99,41 @@ export function useFollowTakeoffActivity(input: {
     latestRefresh.current();
   }, [enabled, input.hold, input.failed, busy, state, marker]);
 
+  const refreshAt = input.refreshAt ?? Number.POSITIVE_INFINITY;
+  useEffect(() => {
+    const delay = refreshAt - Date.now();
+    if (!enabled || !Number.isFinite(delay) || delay > MAX_TIMER_MS) return;
+    let due = false;
+    const read = () => {
+      due = false;
+      readAt.current = Date.now();
+      latestRefresh.current();
+    };
+    const onShown = () => {
+      if (due && document.visibilityState === "visible") read();
+    };
+    const timer = setTimeout(() => {
+      due = true;
+      onShown();
+    }, Math.max(0, delay));
+    document.addEventListener("visibilitychange", onShown);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onShown);
+    };
+  }, [enabled, refreshAt]);
+
   useRefreshOnReturn(() => latestRefresh.current(), { readAt, enabled });
 }
 
+/** setTimeout keeps at most a signed 32-bit delay. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** A screen's failed read is tried again after 30 s, then 60 s, then every 110 s, as the marker's own checks. */
+const READ_RETRY_MS = [TAKEOFF_REQUEST_WAITING_REFRESH_MS, 60_000, 110_000];
+
 /**
- * SWR's retry of a takeoff screen's failed read: 30 s later, or once the tab is shown again when it is hidden by then;
- * never a refusal (no session, no right, no affaire), which withdraws what was shown and stops.
+ * SWR's retry of a takeoff screen's failed read: 30 s later, then 60 s, then every 110 s, or once the tab is shown again
+ * when it is hidden by then; never a refusal (no session, no right, no affaire), which withdraws what was shown and stops.
  */
 export const retryTakeoffReadWhenShown: NonNullable<SWRConfiguration["onErrorRetry"]> = (error, _key, _config, revalidate,
   { retryCount }) => {
@@ -116,7 +148,7 @@ export const retryTakeoffReadWhenShown: NonNullable<SWRConfiguration["onErrorRet
     };
     document.addEventListener("visibilitychange", onShown);
   };
-  setTimeout(whenShown, TAKEOFF_REQUEST_WAITING_REFRESH_MS);
+  setTimeout(whenShown, READ_RETRY_MS[Math.min(Math.max(retryCount, 1), READ_RETRY_MS.length) - 1]);
 };
 
 /**

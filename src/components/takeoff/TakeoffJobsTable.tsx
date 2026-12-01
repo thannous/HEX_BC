@@ -36,6 +36,7 @@ import {
 } from "@/components/takeoff/takeoff-job-list-shared";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 type RowProps = {
   job: TakeoffActivityCenterJobRow;
@@ -193,8 +194,9 @@ export default function TakeoffJobsTable({
         } else {
           await cancelTakeoffJob(jobId);
         }
-        // The list and the page's one poll (the affaire's requests and its analyses in flight) are read again: the poll
-        // then follows the analysis this action queued, the list no longer polls on its own.
+        // The affaire's takeoff moved: its check follows the analysis this action queued (or stopped) at once, and the
+        // list and the page's light read are read again now.
+        wakeAnalysisProgress();
         await mutate(
           (key: unknown) => (Array.isArray(key) && key[0] === "activity-center") || isTakeoffRequestActivityKey(key),
           undefined,

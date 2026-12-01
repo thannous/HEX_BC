@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { basinLine, DETAIL_PROJECT, JOB_RDC, MEMBER, PLAN_RDC, planViews, SET } from "@/lib/takeoff/item-detail.test-fixtures";
 import { itemDetailHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { fetchItemMeasureReadings, previewItemRemeasure, sendItemRemeasure } from "@/lib/takeoff/item-table-client";
 import type { ItemRemeasureResult } from "@/lib/takeoff/item-table-contracts";
@@ -62,10 +63,15 @@ it("uses the selected key and its frozen preview without also submitting a forfa
   fireEvent.change(screen.getByLabelText("Effort de raisonnement"), { target: { value: "high" } });
   const button = screen.getByRole("button", { name: "Mesurer avec ma clé API" });
   await waitFor(() => expect(button).toBeEnabled());
+  const wakes = vi.fn();
+  window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   fireEvent.click(button);
   expect(sendItemRemeasure).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ setting: null,
     payment_choice: { source: "personal_api_key", model: "gpt-6.2-sol", effort: "high", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 2500 },
     host_proof: "f".repeat(64), preview_digest: "a".repeat(64) }));
+  // The new request reads the plans: the affaire's takeoff check follows it at once.
+  await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));
+  window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
 });
 
 it("keeps one immutable confirmation across a double click and a lost admission response", async () => {

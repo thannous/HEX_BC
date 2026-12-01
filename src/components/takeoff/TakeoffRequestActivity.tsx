@@ -29,6 +29,7 @@ import { useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
@@ -319,6 +320,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     try {
       if (command.kind === "resubmit") await resubmitTakeoffJob(command.jobId);
       else await cancelTakeoffJob(command.jobId);
+      // The affaire's takeoff moved: the page's check follows the analysis queued again (or stopped) at once.
+      wakeAnalysisProgress();
     } catch (error) {
       setCommandError(isTakeoffApiError(error) ? error.message
         : command.kind === "resubmit" ? "Impossible de soumettre à nouveau cette analyse." : "Impossible d’annuler cette analyse.");
