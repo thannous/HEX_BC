@@ -9,8 +9,6 @@ import type { RouteContract } from "@/lib/openapi/route-contracts";
 // contracts and are described here as objects.
 
 const uuid = z.string().uuid();
-const record = z.record(z.string(), z.unknown());
-
 const timelineSchema = z.object({
   items: z.array(z.object({
     id: uuid, project_id: uuid, version_number: z.number().int(), status: z.string(), title: z.string().nullable(),
@@ -23,23 +21,9 @@ const timelineSchema = z.object({
   }),
 }).describe("timeline: the versions of « Chiffrage », page by page (timelinePage).");
 
-const marginSchema = z.union([
-  z.object({
-    global: z.object({
-      costCents: z.number(), saleCents: z.number(), marginPercent: z.number(), marginEurCents: z.number(),
-      marginMultiplier: z.number(), globalCoefficient: z.number(), discountCents: z.number(),
-    }),
-    sections: z.array(record),
-    versionEvolution: z.array(record),
-    versionEvolutionUnavailableV3: z.array(z.number().int()).optional(),
-    currentVersionId: uuid,
-  }),
-  z.object({ versionEvolutionUnavailableV3: z.array(z.number().int()) }),
-]).nullable().describe("margin: the margin analysis, the engine 3 notice alone, or null when nothing is calculable.");
-
 /** Each panel's answer (`data`), checked against real answers by src/test/affaire-hub-render-cost.integration.test.ts. */
 export const AFFAIRE_HUB_PANEL_RESPONSE_SCHEMAS = {
-  timeline: timelineSchema, margin: marginSchema,
+  timeline: timelineSchema,
 } satisfies Record<AffaireHubPanel, z.ZodTypeAny>;
 
 const query = (name: string, schema: z.ZodTypeAny, description: string) => ({ name, schema, description });
@@ -48,7 +32,7 @@ export const affaireHubContracts: RouteContract[] = [
   {
     id: "read-affaire-hub-panel", method: "get", path: "/api/affaires/{projectId}/hub/{panel}",
     summary: "Lire un panneau de l'affaire à son ouverture", tags: ["Affaires"],
-    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Mêmes lecteurs, mêmes arguments et même contrôle de l'affaire que la page, vérifié une fois par appel avant toute lecture du panneau : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
+    description: "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Même lecteur, mêmes arguments et même contrôle de l'affaire que la page, vérifié par le lecteur avant toute autre lecture : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
     pathParameters: [
       { name: "projectId", schema: uuid, description: "Identifiant UUID de l'affaire." },
       { name: "panel", schema: z.enum(AFFAIRE_HUB_PANELS as [AffaireHubPanel, ...AffaireHubPanel[]]), description: "Panneau à lire." },
@@ -57,6 +41,6 @@ export const affaireHubContracts: RouteContract[] = [
       query("timelinePage", z.string().regex(/^[1-9]\d*$/), "Page de la timeline (timeline)."),
     ],
     success: [{ status: "200", description: "Le panneau demandé, avec Cache-Control private/no-store.", schema: successResponseSchemaDefinition(
-      "AffaireHubPanelResponse", z.union([timelineSchema, marginSchema])) }],
+      "AffaireHubPanelResponse", timelineSchema) }],
   },
 ];

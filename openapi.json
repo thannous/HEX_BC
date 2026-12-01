@@ -690,7 +690,7 @@
           "Affaires"
         ],
         "summary": "Lire un panneau de l'affaire à son ouverture",
-        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Mêmes lecteurs, mêmes arguments et même contrôle de l'affaire que la page, vérifié une fois par appel avant toute lecture du panneau : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
+        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Même lecteur, mêmes arguments et même contrôle de l'affaire que la page, vérifié par le lecteur avant toute autre lecture : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Chaque panneau répond la forme décrite par son schéma (oneOf).",
         "parameters": [
           {
             "name": "projectId",
@@ -38387,8 +38387,7 @@
       "ReadAffaireHubPanelPanelParameter": {
         "type": "string",
         "enum": [
-          "timeline",
-          "margin"
+          "timeline"
         ]
       },
       "ReadAffaireHubPanelTimelinePageParameter": {
@@ -38403,260 +38402,146 @@
             "const": true
           },
           "data": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "project_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "version_number": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "total_ht_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "total_ttc_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "parent_version_id": {
+                      "anyOf": [
+                        {
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
-                        "project_id": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "version_number": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "title": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "updated_at": {
-                          "type": "string"
-                        },
-                        "created_at": {
-                          "type": "string"
-                        },
-                        "total_ht_cents": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "total_ttc_cents": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "currency": {
-                          "type": "string"
-                        },
-                        "parent_version_id": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "variant_label": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "author_name": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "id",
-                        "project_id",
-                        "version_number",
-                        "status",
-                        "title",
-                        "updated_at",
-                        "created_at",
-                        "total_ht_cents",
-                        "total_ttc_cents",
-                        "currency",
-                        "parent_version_id",
-                        "variant_label",
-                        "author_name"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "variant_label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
-                  "pagination": {
-                    "type": "object",
-                    "properties": {
-                      "page": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "page_size": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "total_count": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "total_pages": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "has_prev": {
-                        "type": "boolean"
-                      },
-                      "has_next": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "page",
-                      "page_size",
-                      "total_count",
-                      "total_pages",
-                      "has_prev",
-                      "has_next"
-                    ],
-                    "additionalProperties": false
+                  "required": [
+                    "id",
+                    "project_id",
+                    "version_number",
+                    "status",
+                    "title",
+                    "updated_at",
+                    "created_at",
+                    "total_ht_cents",
+                    "total_ttc_cents",
+                    "currency",
+                    "parent_version_id",
+                    "variant_label",
+                    "author_name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pagination": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "page_size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total_count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total_pages": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "has_prev": {
+                    "type": "boolean"
+                  },
+                  "has_next": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
-                  "items",
-                  "pagination"
+                  "page",
+                  "page_size",
+                  "total_count",
+                  "total_pages",
+                  "has_prev",
+                  "has_next"
                 ],
-                "additionalProperties": false,
-                "description": "timeline: the versions of « Chiffrage », page by page (timelinePage)."
-              },
-              {
-                "anyOf": [
-                  {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "global": {
-                            "type": "object",
-                            "properties": {
-                              "costCents": {
-                                "type": "number"
-                              },
-                              "saleCents": {
-                                "type": "number"
-                              },
-                              "marginPercent": {
-                                "type": "number"
-                              },
-                              "marginEurCents": {
-                                "type": "number"
-                              },
-                              "marginMultiplier": {
-                                "type": "number"
-                              },
-                              "globalCoefficient": {
-                                "type": "number"
-                              },
-                              "discountCents": {
-                                "type": "number"
-                              }
-                            },
-                            "required": [
-                              "costCents",
-                              "saleCents",
-                              "marginPercent",
-                              "marginEurCents",
-                              "marginMultiplier",
-                              "globalCoefficient",
-                              "discountCents"
-                            ],
-                            "additionalProperties": false
-                          },
-                          "sections": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string"
-                              },
-                              "additionalProperties": {}
-                            }
-                          },
-                          "versionEvolution": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string"
-                              },
-                              "additionalProperties": {}
-                            }
-                          },
-                          "versionEvolutionUnavailableV3": {
-                            "type": "array",
-                            "items": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            }
-                          },
-                          "currentVersionId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          }
-                        },
-                        "required": [
-                          "global",
-                          "sections",
-                          "versionEvolution",
-                          "currentVersionId"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "versionEvolutionUnavailableV3": {
-                            "type": "array",
-                            "items": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            }
-                          }
-                        },
-                        "required": [
-                          "versionEvolutionUnavailableV3"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "margin: the margin analysis, the engine 3 notice alone, or null when nothing is calculable."
+                "additionalProperties": false
               }
-            ]
+            },
+            "required": [
+              "items",
+              "pagination"
+            ],
+            "additionalProperties": false,
+            "description": "timeline: the versions of « Chiffrage », page by page (timelinePage)."
           }
         },
         "required": [

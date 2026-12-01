@@ -1,4 +1,4 @@
-import type { AffaireHubMarginCardData, AffaireHubTimelineResult } from "@/lib/affaires/server";
+import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 
 // The affaire page's sections and the panels it reads only once a section shows them. Shared by the page on the
 // server (what the first response carries) and by the hub in the browser (what it reads when a section opens).
@@ -25,28 +25,25 @@ export function affaireSectionFromLocation(params: URLSearchParams, hash: string
 }
 
 /**
- * A panel of the page read when its section opens, through `/api/affaires/[projectId]/hub/[panel]`. Only the panels a
- * call reads for about what the page paid for them: the register, the decision journal and the finish line share most
- * of their reads with the first response (the approval summary's checks, the current version, the register's entries),
- * which a separate call would read again, so the first response carries them.
+ * A panel of the page read when its section opens, through `/api/affaires/[projectId]/hub/[panel]`: only a panel a call
+ * reads for about what the page paid for it. The register, the decision journal and the finish line share most of their
+ * reads with the first response (the approval summary's checks, the current version, the register's entries), and the
+ * expert's margin card costs 2 reads there against 5 in a call of its own (the member, the affaire, the tenant's flags),
+ * so the first response carries them.
  */
-export type AffaireHubPanel = "timeline" | "margin";
+export type AffaireHubPanel = "timeline";
 
-export const AFFAIRE_HUB_PANELS: readonly AffaireHubPanel[] = ["timeline", "margin"];
+export const AFFAIRE_HUB_PANELS: readonly AffaireHubPanel[] = ["timeline"];
 
 /** What each panel's read answers: the values the page passes to the hub when it reads them in its first response. */
 export type AffaireHubPanelData = {
   timeline: AffaireHubTimelineResult;
-  margin: AffaireHubMarginCardData;
 };
 
 /** Whether a section shows the panel, for the page (read it in the first response) and the hub (read it on opening). */
-export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection, viewer: { expert: boolean }) {
+export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection) {
   switch (panel) {
     case "timeline":
       return section === "estimate";
-    case "margin":
-      // The margin card shows in « Chiffrage » to an expert only.
-      return section === "estimate" && viewer.expert;
   }
 }

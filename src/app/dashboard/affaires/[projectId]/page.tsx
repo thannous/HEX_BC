@@ -81,15 +81,16 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const address = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) for (const item of [value ?? []].flat()) address.append(key, item);
   const initialSection = affaireSectionFromLocation(address, "");
-  // The timeline and the margin card behind a closed section are read when the member opens it
+  // The versions timeline behind a closed « Chiffrage » is read when the member opens it
   // (/api/affaires/[projectId]/hub/[panel]). The made-up data of a development scenario cannot be read there: its page
   // reads every panel.
-  const readsPanel = (panel: AffaireHubPanel) => devHubScenario !== null ||
-    affaireSectionShowsPanel(panel, initialSection, { expert: profile?.ui_mode === "expert" });
+  const readsPanel = (panel: AffaireHubPanel) => devHubScenario !== null || affaireSectionShowsPanel(panel, initialSection);
+  // The margin card shows to an expert only (in « Chiffrage »), and costs two reads inside this response.
+  const readsMargin = devHubScenario !== null || profile?.ui_mode === "expert";
 
   const initialDataPromise = fetchAffaireHubCoreData(projectId);
   const timelinePromise = readsPanel("timeline") ? fetchAffaireHubTimeline(projectId, query.timelinePage) : null;
-  const marginAnalysisPromise = readsPanel("margin") ? fetchAffaireHubMarginCardData(projectId) : null;
+  const marginAnalysisPromise = readsMargin ? fetchAffaireHubMarginCardData(projectId) : null;
   const takeoffEnabledPromise = isTakeoffEnabled(tenantId);
   const takeoffDataPromise = takeoffEnabledPromise.then(
     (enabled) =>

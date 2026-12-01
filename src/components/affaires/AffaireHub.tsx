@@ -726,10 +726,9 @@ export function AffaireHub({
   // them anew.
   const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel) => ({
     projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel),
-    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection, { expert: isExpert }), render: summary,
+    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection), render: summary,
   });
   const timelinePanel = useAffaireHubPanel(panelRead("timeline"));
-  const marginPanel = useAffaireHubPanel(panelRead("margin"));
 
   const focusedIntakeDocument = documentSearchParams.get("intakeDocument");
   const focusedIntakeFilter = documentSearchParams.get("intakeFilter");
@@ -1371,17 +1370,12 @@ export function AffaireHub({
                   }
                 />
               ) : null}
-              {!isFreshStartState && isExpert && (marginPanel.state.status === "server" || marginPanel.state.status === "loaded" ? (<>
-                <AffaireHubPanelPending state={marginPanel.state} onRetry={marginPanel.retry}
-                  loading="Chargement de l’analyse de marge…" failure="Impossible de charger l’analyse de marge" />
+              {!isFreshStartState && isExpert && (
                 <MarginAnalysisWidget
-                  data={(marginPanel.state.status === "loaded" ? marginPanel.state.data : marginAnalysis) ?? null}
-                  errorMessage={marginPanel.state.status === "loaded" ? undefined : sectionErrors?.marginAnalysis}
+                  data={marginAnalysis ?? null}
+                  errorMessage={sectionErrors?.marginAnalysis}
                 />
-              </>) : (
-                <AffaireHubPanelPending state={marginPanel.state} onRetry={marginPanel.retry}
-                  loading="Chargement de l’analyse de marge…" failure="Impossible de charger l’analyse de marge" />
-              ))}
+              )}
               {(dpgfSource !== null || sectionErrors?.dpgfSource) && (
                 <DpgfSourceCard
                   dpgfSource={dpgfSource}

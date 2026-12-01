@@ -684,10 +684,8 @@ armyTest("V3C10 the hub margin evolution traces each priced v3 at its margin on 
 async function readMarginCard(ui: Ui, projectId: string) {
   await ui.app.open(`/dashboard/affaires/${projectId}#financial`);
   await ui.browser.reload();
-  // « Chiffrage » shows with this card; it reads the margin card when it opens (the Expert mode is the profile's) : the
-  // card is decided once that read is done.
+  // Same server render as the margin card (the Expert mode is the profile's) : the card is decided once this shows.
   await expect(ui.screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(ui.screen.getByText("Chargement de l’analyse de marge…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   return ui.browser.evaluate(() => {
     const heading = Array.from(document.querySelectorAll("h2")).find((node) => (node.textContent ?? "").trim() === "Analyse de marge");
     const section = heading?.closest("section");

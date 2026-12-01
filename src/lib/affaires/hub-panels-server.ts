@@ -9,7 +9,7 @@ import {
   parseAffaireRegisterStatusSearchParam,
 } from "@/lib/affaires/register";
 import { fetchAffaireRegisterPage } from "@/lib/affaires/register-read-server";
-import { fetchAffaireHubMarginCardData, fetchAffaireHubTimeline, fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { fetchAffaireHubTimeline } from "@/lib/affaires/server";
 import type { AffaireHubPanel, AffaireHubPanelData } from "@/lib/affaires/hub-panels";
 import {
   APPROVAL_DECISION_JOURNAL_AUTHOR_QUERY_PARAM,
@@ -55,20 +55,18 @@ export function readAffaireHubJournal(versionId: string, query: AffaireHubPanelQ
 
 /**
  * A panel the page did not read in its first response, read when its section opens: the loader the page calls, with the
- * same arguments. The member and the affaire's read rule are checked first, once (the 404 the page answers); run in the
- * route's request scope (`runInRouteRequestScope`), the loader reuses that check and the member's context.
+ * same arguments. The loader is the rule: it checks the member and the affaire's read rule (`fetchAffaireHubProjectOrThrow`,
+ * the 404 the page answers) before it reads anything else. In the route's request scope (`runInRouteRequestScope`) that
+ * check and the member's context are read once for the call.
  */
 export async function readAffaireHubPanel<Panel extends AffaireHubPanel>(
   projectId: string,
   panel: Panel,
   query: AffaireHubPanelQuery,
 ): Promise<AffaireHubPanelData[Panel]> {
-  await fetchAffaireProjectBasic(projectId);
   switch (panel) {
     case "timeline":
       return fetchAffaireHubTimeline(projectId, query.timelinePage) as Promise<AffaireHubPanelData[Panel]>;
-    case "margin":
-      return fetchAffaireHubMarginCardData(projectId) as Promise<AffaireHubPanelData[Panel]>;
   }
   throw new Error(`Unknown affaire panel ${String(panel)}`);
 }

@@ -53,8 +53,29 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
-/** The typical affaire's first response at the bounds' commit; main, which read every panel in it, sent 73. */
-const TYPICAL_FIRST_PAINT = 61;
+/**
+ * What a member pays for the typical affaire, case by case: measured by this test at the bounds' commit (`bound`), and
+ * on main's page at 317a377fe (#815), which reads every panel in its first response, with the same fixtures (`main`).
+ * Every case after the first visit renders after the approval projection's write, as a later visit does.
+ */
+const COSTS = {
+  /** The first response on a first visit, « Dossier » (the approval projection writes). */
+  firstVisit: { bound: 60, main: 72 },
+  /** The same response on a later visit. */
+  laterVisit: { bound: 58, main: 70 },
+  /** A first visit, then « Chiffrage » opened: everything the page shows. */
+  everySectionFirstVisit: { bound: 67, main: 72 },
+  /** A later visit, then « Chiffrage » opened. */
+  everySection: { bound: 65, main: 70 },
+  /** An expert's later visit (the margin card in the first response), then « Chiffrage » opened. */
+  expert: { bound: 67, main: 70 },
+  /** The same, on an affaire whose accepted version is not the current one. */
+  expertAcceptedVersion: { bound: 68, main: 70 },
+  /** An expert director on the engineer's affaire, then « Chiffrage » opened. */
+  expertDirector: { bound: 60, main: 62 },
+} as const;
+/** The first visit's longest chain of requests (main: 14). */
+const ROUNDS_BOUND = 10;
 /** The typical affaire's cold first response as the first test measured it (before its approval projection). */
 let typicalFirstPaint = Number.NaN;
 const id = () => randomUUID();
@@ -63,9 +84,11 @@ const ids = {
   versions: [id(), id(), id()],
 };
 type Viewer = { email: string; password: string; userId: string; client?: SupabaseClient<Database> };
-const viewers: Record<"engineer" | "colleague" | "stranger", Viewer> = {
+const viewers: Record<"engineer" | "colleague" | "stranger" | "director", Viewer> = {
   // Owns the typical and the empty affaire.
   engineer: {} as Viewer,
+  // A director of the same tenant: reads every affaire of the tenant, the engineer's included.
+  director: {} as Viewer,
   // An engineer of the same tenant: the page answers 404 on an affaire of another member.
   colleague: {} as Viewer,
   // A member of another tenant, whose tenant has no takeoff module; owns the empty affaire without takeoff.
@@ -80,7 +103,7 @@ function psql(sql: string) {
 
 /** A typical affaire: 3 versions (the current one a draft of 100 lines in 5 lots), 8 documents and a brief, 1 completed takeoff job, 2 rules. */
 function fixtureSql() {
-  const { engineer, colleague, stranger } = viewers;
+  const { engineer, colleague, stranger, director } = viewers;
   const [v1, v2, v3] = ids.versions;
   const documents = Array.from({ length: 8 }, (_, index) => `('${id()}', '${ids.tenant}', '${ids.typical}', '${ids.upload}',
     '${engineer.userId}', 'piece-fictive-${index + 1}.pdf', 'application/pdf', 14, '${ids.typical}/piece-${index + 1}.pdf', 'uploaded',
@@ -89,9 +112,11 @@ function fixtureSql() {
 begin;
 insert into public.tenants (id, name, slug) values
   ('${ids.tenant}', 'Coût fictif', 'cout-fictif-${ids.tenant}'), ('${ids.otherTenant}', 'Autre fictif', 'autre-fictif-${ids.otherTenant}');
-update public.tenant_memberships set is_default = false where user_id in ('${engineer.userId}', '${colleague.userId}', '${stranger.userId}');
+update public.tenant_memberships set is_default = false
+  where user_id in ('${engineer.userId}', '${colleague.userId}', '${stranger.userId}', '${director.userId}');
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default) values
   ('${ids.tenant}', '${engineer.userId}', 'engineer', true), ('${ids.tenant}', '${colleague.userId}', 'engineer', true),
+  ('${ids.tenant}', '${director.userId}', 'director', true),
   ('${ids.otherTenant}', '${stranger.userId}', 'engineer', true);
 update public.feature_flags set enabled = true where tenant_id = '${ids.tenant}' and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
@@ -214,11 +239,11 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
     console.info(`${label}: ${cost.calls} PostgREST requests, ${cost.rounds} rounds\n  ${cost.targets.join("\n  ")}`);
   }
 
-  // Before the closed panels waited for their section (f0c2e0aae): 73 requests in 16 rounds, 35 in 6, 22 in 6.
-  expect(typical.calls).toBeLessThanOrEqual(TYPICAL_FIRST_PAINT);
+  // Main, whose first response reads every panel (317a377fe): 72 requests in 14 rounds, 35 in 6, 22 in 6.
   typicalFirstPaint = typical.calls;
-  // 12 or 13 rounds on the same tree, as requests that start together end in either order: the highest seen.
-  expect(typical.rounds).toBeLessThanOrEqual(13);
+  expect(typical.calls).toBeLessThanOrEqual(COSTS.firstVisit.bound);
+  // Requests that start together end in either order, so the rounds vary by one on the same tree: the highest seen.
+  expect(typical.rounds).toBeLessThanOrEqual(ROUNDS_BOUND);
   expect(empty.calls).toBeLessThanOrEqual(25);
   expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(15);
   // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
@@ -250,19 +275,16 @@ it.runIf(enabled)("reads a closed panel when it opens with what a link to its se
 
   const estimate = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
   expect(estimate.deferredPanels).not.toContain("timeline");
-  // Outside expert mode « Chiffrage » shows no margin card: it is not read.
-  expect(estimate.deferredPanels).toContain("margin");
+  // Outside expert mode the page shows no margin card: it is not read.
   expect(estimate.marginAnalysis ?? null).toBeNull();
   expect(estimate.timeline?.items.map((item) => item.version_number)).toEqual([3, 2, 1]);
   await expectPanel("timeline", { view: "estimate" }, estimate.timeline);
 
-  // The margin card shows to an expert only: an expert's link to « Chiffrage » reads it in the first response.
+  // The margin card shows to an expert only: the first response reads it for an expert, whatever the section.
   psql(`update public.profiles set ui_mode = 'expert' where id = '${viewers.engineer.userId}'`);
   try {
-    const expert = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
-    expect(expert.deferredPanels).not.toContain("margin");
-    expect(expert.marginAnalysis).not.toBeNull();
-    await expectPanel("margin", { view: "estimate" }, expert.marginAnalysis);
+    const expert = (await asViewer(viewers.engineer, () => renderPage(ids.typical))).result;
+    expect(expert.marginAnalysis).toMatchObject({ currentVersionId: ids.versions[2] });
   } finally {
     psql(`update public.profiles set ui_mode = 'simplified' where id = '${viewers.engineer.userId}'`);
   }
@@ -279,36 +301,63 @@ it.runIf(enabled)("refuses every panel, with the page's 404, to a member the pag
   }
 }, 120_000);
 
-it.runIf(enabled)("reads only the listed panels, and opening a section costs a bounded number of requests", async () => {
+it.runIf(enabled)("opens « Chiffrage » for a bounded cost, and costs no member more than main's page", async () => {
   const unknown = await asViewer(viewers.engineer, () => readPanel(ids.typical, "unknown" as AffaireHubPanel), { routeHandler: true });
   expect([unknown.result.status, unknown.calls]).toEqual([400, 0]);
 
   // Each call is one request scope (the route's runInRouteRequestScope; a Route Handler has no React request cache): the
-  // member and the affaire are read once, first, and the loader reuses them. Measured before the bounds.
-  const open = async (panel: AffaireHubPanel) => {
-    const opened = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel), { routeHandler: true });
-    expect(opened.result.status, panel).toBe(200);
-    console.info(`open ${panel}: ${opened.calls} PostgREST requests, ${opened.rounds} rounds\n  ${opened.targets.join("\n  ")}`);
+  // loader checks the member and the affaire first, once, and reads the versions only after that check.
+  const openEstimate = async (viewer: Viewer) => {
+    const opened = await asViewer(viewer, () => readPanel(ids.typical, "timeline"), { routeHandler: true });
+    expect(opened.result.status).toBe(200);
+    console.info(`open timeline: ${opened.calls} PostgREST requests, ${opened.rounds} rounds\n  ${opened.targets.join("\n  ")}`);
     const [member, affaire, ...reads] = opened.requests;
-    expect([member.target, affaire.target], panel).toEqual(["GET tenant_memberships", "GET estimate_projects"]);
-    expect(opened.targets.filter((target) => target === "GET tenant_memberships"), panel).toHaveLength(1);
-    for (const read of reads) expect(read.start, `${panel} ${read.target}`).toBeGreaterThanOrEqual(affaire.end);
+    expect([member.target, affaire.target]).toEqual(["GET tenant_memberships", "GET estimate_projects"]);
+    expect(opened.targets.filter((target) => target === "GET tenant_memberships")).toHaveLength(1);
+    for (const read of reads) expect(read.start, read.target).toBeGreaterThanOrEqual(affaire.end);
     return opened.calls;
   };
-  const timeline = await open("timeline");
-  // At the bounds' commit: timeline 7 (5 inside the page, plus the member and the affaire), margin 5 (2 inside the page,
-  // plus the member, the affaire and the tenant's feature flags, which the page's first response reads anyway).
+  const visit = async (viewer: Viewer) => (await asViewer(viewer, () => renderPage(ids.typical))).calls;
+  const asExpert = async <T,>(viewer: Viewer, run: () => Promise<T>) => {
+    psql(`update public.profiles set ui_mode = 'expert' where id = '${viewer.userId}'`);
+    try {
+      return await run();
+    } finally {
+      psql(`update public.profiles set ui_mode = 'simplified' where id = '${viewer.userId}'`);
+    }
+  };
+
+  // A refused member gets the 404 after the member and the affaire only: nothing of the panel is read.
+  const refused = await asViewer(viewers.colleague, () => readPanel(ids.typical, "timeline"), { routeHandler: true });
+  expect([refused.result.status, refused.targets]).toEqual([404, ["GET tenant_memberships", "GET estimate_projects"]]);
+
+  const timeline = await openEstimate(viewers.engineer);
+  // 5 inside the page, plus the member and the affaire.
   expect(timeline).toBeLessThanOrEqual(7);
-  psql(`update public.profiles set ui_mode = 'expert' where id = '${viewers.engineer.userId}'`);
+  const laterVisit = await visit(viewers.engineer);
+  const measured: Record<keyof typeof COSTS, number> = {
+    firstVisit: typicalFirstPaint,
+    laterVisit,
+    everySectionFirstVisit: typicalFirstPaint + timeline,
+    everySection: laterVisit + timeline,
+    expert: await asExpert(viewers.engineer, async () => await visit(viewers.engineer) + await openEstimate(viewers.engineer)),
+    expertAcceptedVersion: 0,
+    expertDirector: await asExpert(viewers.director, async () => await visit(viewers.director) + await openEstimate(viewers.director)),
+  };
+  psql(`begin; set local session_replication_role = replica;
+    update public.estimate_versions set status = 'accepted' where id = '${ids.versions[1]}'; commit;`);
   try {
-    const margin = await open("margin");
-    expect(margin).toBeLessThanOrEqual(5);
-    // A member who opens every section, after the first response (the same for an expert, whose dossier shows no margin
-    // card), pays at most what the page cost on main, which read them all in it: 73 requests.
-    console.info(`every section: ${typicalFirstPaint + timeline} requests, expert ${typicalFirstPaint + timeline + margin} (main: 73)`);
-    expect(typicalFirstPaint + timeline).toBeLessThanOrEqual(73);
-    expect(typicalFirstPaint + timeline + margin).toBeLessThanOrEqual(73);
+    measured.expertAcceptedVersion = await asExpert(viewers.engineer,
+      async () => await visit(viewers.engineer) + await openEstimate(viewers.engineer));
   } finally {
-    psql(`update public.profiles set ui_mode = 'simplified' where id = '${viewers.engineer.userId}'`);
+    psql(`begin; set local session_replication_role = replica;
+      update public.estimate_versions set status = 'sent' where id = '${ids.versions[1]}'; commit;`);
+  }
+
+  console.info(Object.entries(measured).map(([key, value]) => `${key}: ${value} requests (main: ${COSTS[key as keyof typeof COSTS].main})`)
+    .join("\n"));
+  for (const [key, cost] of Object.entries(COSTS)) {
+    expect(measured[key as keyof typeof COSTS], key).toBeLessThanOrEqual(cost.bound);
+    expect(cost.bound, key).toBeLessThanOrEqual(cost.main);
   }
 }, 120_000);
