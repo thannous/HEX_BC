@@ -7,6 +7,8 @@ import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, test } from "@e2e-dev/web";
 import { expect, secrets } from "e2e";
 
+import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+
 
 import {
   apiRequest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, restrictCriticalBrowser,
@@ -614,132 +616,135 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   type Envelope<T> = { ok: boolean; data: T };
   const prefix = `ARMY-assistant-parcours-${Date.now()}`;
   const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
-  const pdfPath = path.resolve(".e2e/army/critical/artifacts/fixtures", prefix, "CCTP-assistant.pdf");
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client, userId } = await localClient();
+  const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Parcours assistant" }, army);
+  const first = await createLineViaApi(browser, versionId, "Support ARMY", { quantity: 3, unit_price_ht_cents: 1250 });
+  const second = await createLineViaApi(browser, versionId, "Repère ARMY", { quantity: 2, unit_price_ht_cents: 2000 });
 
-  try {
-    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
-    const ui = hydratedUi({ app, screen, browser }, localOrigin);
-    const { client } = await localClient();
-    const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Parcours assistant" }, army);
-    const first = await createLineViaApi(browser, versionId, "Support ARMY", { quantity: 3, unit_price_ht_cents: 1250 });
-    const second = await createLineViaApi(browser, versionId, "Repère ARMY", { quantity: 2, unit_price_ht_cents: 2000 });
+  // Give the owned affaire a classified fictional CCTP. The assistant journey starts once the dossier exists.
+  const project = await client.from("estimate_projects").select("tenant_id")
+    .eq("id", projectId).eq("name", prefix).eq("user_id", userId).single();
+  expect(project.error).toBeNull();
+  const tenantId = project.data!.tenant_id;
+  const fileName = "CCTP-assistant.pdf";
+  const uploadId = randomUUID(), documentId = randomUUID();
+  const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName });
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("ARMY - CCTP fictif");
+  pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
+  const bytes = await pdf.save();
+  const scope = { project_id: projectId, tenant_id: tenantId, created_by: userId };
+  const upload = await client.from("affaire_intake_uploads").insert({
+    ...scope, id: uploadId, status: "ready", completed_at: new Date().toISOString(),
+  });
+  expect(upload.error).toBeNull();
+  const document = await client.from("affaire_intake_documents").insert({
+    ...scope, id: documentId, upload_id: uploadId, storage_path: storagePath, file_name: fileName,
+    mime_type: "application/pdf", size_bytes: bytes.length, upload_status: "uploaded",
+    classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
+    classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+  });
+  expect(document.error).toBeNull();
+  const stored = await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" });
+  expect(stored.error).toBeNull();
 
-    const pdf = await PDFDocument.create();
-    pdf.addPage().drawText("ARMY - CCTP fictif");
-    pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
-    await mkdir(path.dirname(pdfPath), { recursive: true });
-    await writeFile(pdfPath, await pdf.save());
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(pdfPath);
-    const document = () => client.from("affaire_intake_documents").select("id,upload_status,classification_status,document_kind")
-      .eq("project_id", projectId).single();
-    await expect.poll(async () => (await document()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
-    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-    const table = screen.getByRole("table", "Documents reçus", { exact: true });
-    await table.getByRole("combobox", "Catégorie de CCTP-assistant.pdf", { exact: true }).selectOption({ value: "cctp" });
-    await table.getByRole("button", "Valider la classification de CCTP-assistant.pdf", { exact: true }).click();
-    await expect.poll(async () => (await document()).data, DEV_SERVER_WORK)
-      .toMatchObject({ classification_status: "classified", document_kind: "cctp" });
-    const doc = (await document()).data;
-    if (!doc) throw new Error("Missing fictional CCTP");
-    const sourcePath = `/api/estimates/${versionId}/source-review`;
-    const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
-      documentId: doc.id, expectedRevision: 0, preparationKey: randomUUID(),
+  const sourcePath = `/api/estimates/${versionId}/source-review`;
+  const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
+    documentId, expectedRevision: 0, preparationKey: randomUUID(),
+  });
+  expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
+  const copy = prepared.body.data.copy;
+  const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
+    copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
+    reason: "Copie du CCTP fictif de recette.",
+  });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+
+  const coverage = async (prescription: string, linked: boolean) => {
+    const requirementId = randomUUID();
+    const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
+      operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
+      payload: {
+        prescription, expectedService: prescription,
+        scope: { mode: "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
+        completeness: "partial", completenessReason: null,
+        citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
+        links: linked ? [{ id: randomUUID(), kind: "line", itemId: first.id, justification: "Repris dans la ligne du devis." }] : [],
+      },
     });
-    expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
-    const copy = prepared.body.data.copy;
-    const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
-      copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
-      reason: "Copie du CCTP fictif de recette.",
-    });
-    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    return requirementId;
+  };
+  const unlinked = await coverage("Calfeutrement ARMY", false);
+  await coverage("Support déjà lié ARMY", true);
 
-    const coverage = async (prescription: string, linked: boolean) => {
-      const requirementId = randomUUID();
-      const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
-        operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
-        payload: {
-          prescription, expectedService: prescription,
-          scope: { mode: "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
-          completeness: "partial", completenessReason: null,
-          citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
-          links: linked ? [{ id: randomUUID(), kind: "line", itemId: first.id, justification: "Repris dans la ligne du devis." }] : [],
-        },
-      });
-      expect(saved.status, JSON.stringify(saved.body)).toBe(201);
-      return requirementId;
-    };
-    const unlinked = await coverage("Calfeutrement ARMY", false);
-    await coverage("Support déjà lié ARMY", true);
-
-    await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
-    const lineTool = () => call("lire_ligne_selectionnee");
-    await expect.poll(lineTool, DEV_SERVER_WORK).toEqual({ erreur: "Sélectionnez une seule ligne dans le devis." });
-    for (const [line, amount] of [[first, "37,50"], [second, "40,00"]] as const) {
-      await screen.getByLabel(`Quantité pour ${line.title}`, { exact: true }).click(DEV_SERVER_WORK);
-      await expect.poll(lineTool, DEV_SERVER_WORK).toMatchObject({
-        id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
-      });
-    }
-    const beforeReview = await readEstimate(browser, versionId);
-    const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
-    expect(report).toMatchObject({
-      items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: { copyId: copy.copyId, page: 2 } }],
-      nextAfterId: null, aperçu_affiché: true,
+  await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+  const lineTool = () => call("lire_ligne_selectionnee");
+  await expect.poll(lineTool, DEV_SERVER_WORK).toEqual({ erreur: "Sélectionnez une seule ligne dans le devis." });
+  for (const [line, amount] of [[first, "37,50"], [second, "40,00"]] as const) {
+    await screen.getByLabel(`Quantité pour ${line.title}`, { exact: true }).click(DEV_SERVER_WORK);
+    await expect.poll(lineTool, DEV_SERVER_WORK).toMatchObject({
+      id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
     });
-    const sheet = screen.getByRole("dialog", "Revue du CCTP", { exact: true });
-    await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
-    const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf · page PDF 2"]');
-    await expect(pdfFrame).toHaveAttribute("src", /^blob:.*#page=2$/, DEV_SERVER_WORK);
-    const unchanged = await readEstimate(browser, versionId);
-    expect(unchanged.version.total_ht_cents).toBe(beforeReview.version.total_ht_cents);
-    expect(unchanged.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]))
-      .toEqual(beforeReview.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
-    await sheet.getByRole("button", "Fermer", { exact: true }).click();
-
-    const technician = await apiRequest<Envelope<{ id: string }>>(browser, "POST", "/api/material-request-technicians", { name: prefix + " Alex" });
-    expect(technician.status, JSON.stringify(technician.body)).toBe(201);
-    const base = `/api/affaires/${projectId}/material-requests`;
-    const requests = async () => {
-      const result = await apiRequest<Envelope<{ items: { id: string }[] }>>(browser, "GET", base);
-      expect(result.status).toBe(200);
-      return result.body.data.items;
-    };
-    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
-    const name = "preparer_demande_materiel";
-    await expect.poll(() => call(name, { intention: "correction" }), DEV_SERVER_WORK).toMatchObject({ clarification: expect.any(String) });
-    const dialog = screen.getByRole("dialog", "Brouillon de demande de matériel", { exact: true });
-    await expect(dialog).toHaveCount(0);
-    expect(await requests()).toEqual([]);
-    const dictation = {
-      intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50",
-      neededOn: "2026-12-03", sourceText: "Douze coudes DN 50 pour jeudi",
-    };
-    expect(await call(name, dictation)).toMatchObject({ message: expect.stringContaining("brouillon") });
-    await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12");
-    await dialog.getByRole("button", "Annuler", { exact: true }).click();
-    await expect(dialog).toBeHidden();
-    expect(await requests()).toEqual([]);
-
-    await call(name, dictation);
-    await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.id });
-    await dialog.getByLabel("Quantité", { exact: true }).fill("14");
-    await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
-    expect(await requests()).toEqual([]);
-    await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
-    await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
-    const [{ id: requestId }] = await requests();
-    const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
-    expect(persisted.status).toBe(200);
-    expect(persisted.body.data).toMatchObject({
-      request: { project_id: projectId, technician_id: technician.body.data.id, needed_on: dictation.neededOn, source_text: dictation.sourceText },
-      lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft" }],
-    });
-    await recordEvidence(army, "assistant-webmcp-workflows", {
-      projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
-    });
-  } finally {
-    await rm(path.dirname(pdfPath), { recursive: true, force: true });
   }
+  const beforeReview = await readEstimate(browser, versionId);
+  const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
+  expect(report).toMatchObject({
+    items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: { copyId: copy.copyId, page: 2 } }],
+    nextAfterId: null, aperçu_affiché: true,
+  });
+  const sheet = screen.getByRole("dialog", "Revue du CCTP", { exact: true });
+  await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
+  const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf · page PDF 2"]');
+  await expect(pdfFrame).toHaveAttribute("src", /^blob:.*#page=2$/, DEV_SERVER_WORK);
+  const unchanged = await readEstimate(browser, versionId);
+  expect(unchanged.version.total_ht_cents).toBe(beforeReview.version.total_ht_cents);
+  expect(unchanged.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]))
+    .toEqual(beforeReview.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
+  await sheet.getByRole("button", "Fermer", { exact: true }).click();
+
+  const technician = await apiRequest<Envelope<{ id: string }>>(browser, "POST", "/api/material-request-technicians", { name: prefix + " Alex" });
+  expect(technician.status, JSON.stringify(technician.body)).toBe(201);
+  const base = `/api/affaires/${projectId}/material-requests`;
+  const requests = async () => {
+    const result = await apiRequest<Envelope<{ items: { id: string }[] }>>(browser, "GET", base);
+    expect(result.status).toBe(200);
+    return result.body.data.items;
+  };
+  await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+  const name = "preparer_demande_materiel";
+  await expect.poll(() => call(name, { intention: "correction" }), DEV_SERVER_WORK).toMatchObject({ clarification: expect.any(String) });
+  const dialog = screen.getByRole("dialog", "Brouillon de demande de matériel", { exact: true });
+  await expect(dialog).toHaveCount(0);
+  expect(await requests()).toEqual([]);
+  const dictation = {
+    intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50",
+    neededOn: "2026-12-03", sourceText: "Douze coudes DN 50 pour jeudi",
+  };
+  expect(await call(name, dictation)).toMatchObject({ message: expect.stringContaining("brouillon") });
+  await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12");
+  await dialog.getByRole("button", "Annuler", { exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual([]);
+
+  await call(name, dictation);
+  await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.id });
+  await dialog.getByLabel("Quantité", { exact: true }).fill("14");
+  await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+  expect(await requests()).toEqual([]);
+  await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+  await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
+  const [{ id: requestId }] = await requests();
+  const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
+  expect(persisted.status).toBe(200);
+  expect(persisted.body.data).toMatchObject({
+    request: { project_id: projectId, technician_id: technician.body.data.id, needed_on: dictation.neededOn, source_text: dictation.sourceText },
+    lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft" }],
+  });
+  await recordEvidence(army, "assistant-webmcp-workflows", {
+    projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
+  });
 });
