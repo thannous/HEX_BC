@@ -55,6 +55,17 @@ npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-
 - `report.md` du banc n'imprime que des parts et des écarts. Les longueurs par
   clé sont dans `report.json` (`couples[].passes[].scopes[].keys[]`).
 
+Avec la graine 747, la commande régénère aussi le couple TI-699 depuis la
+[fixture commune à TKR09 et `overview-detail.test.ts`](../../src/lib/takeoff/bench/fictional-plans/overview-detail.ts).
+Le CLI et `generator.json` (`overview_detail`) indiquent les chemins de
+[l’ensemble au 1/100](../test-fixtures/takeoff-fictional-plans/ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf),
+du [détail au 1/50](../test-fixtures/takeoff-fictional-plans/ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf)
+et de leur [vérité commune](../test-fixtures/takeoff-fictional-plans/ti-699-ensemble-detail/truth.json).
+Pour la recette, `runs` donne les axes en mètres dans le repère du bâtiment et
+le statut de chaque tronçon (commun, absent du détail, hors de son emprise ou
+échantillon de légende). Ce témoin public hors manifeste accompagne uniquement
+le jeu de développement. Le banc conserve ses dix planches et son empreinte.
+
 ## Les planches
 
 Chaque planche est la planche témoin avec une chose changée. Toutes les
@@ -97,6 +108,8 @@ Ce tableau date : `reading.test.ts` dit ce que la lecture réussit aujourd'hui.
   conduite ne finit à moins de 3 mm d'un autre réseau sans raccord voulu ;
 - l'écrivain refuse un dossier qui n'est pas le sien ou qui porte d'autres
   fichiers que ceux de son jeu, et ne supprime que les fichiers de son jeu.
+- le CLI régénère le témoin TI-699 uniquement pour la graine 747 et préserve
+  l’empreinte du banc et les deux PDF déjà éprouvés.
 
 [`reading.test.ts`](../../src/lib/takeoff/bench/fictional-plans/reading.test.ts)
 passe le jeu par le banc (extraction réelle, lecture, score) et garde chaque

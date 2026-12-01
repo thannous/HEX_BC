@@ -585,6 +585,13 @@
       "decoys": []
     }
   ],
+  "overview_detail": {
+    "sheets": {
+      "overview": "ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf",
+      "detail": "ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf"
+    },
+    "truth": "ti-699-ensemble-detail/truth.json"
+  },
   "files": [
     "manifest.json",
     "raw/d-plan-71.pdf",
@@ -597,6 +604,9 @@
     "raw/d-plan-78.pdf",
     "raw/d-plan-79.pdf",
     "raw/d-plan-80.pdf",
+    "ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf",
+    "ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf",
+    "ti-699-ensemble-detail/truth.json",
     "truth/d-plan-71.json",
     "truth/d-plan-72.json",
     "truth/d-plan-73.json",

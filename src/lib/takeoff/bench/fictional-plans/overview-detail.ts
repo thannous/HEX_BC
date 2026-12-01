@@ -1,7 +1,14 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 
 type Point = readonly [number, number];
-type Run = { sheet: "both" | "overview" | "detail"; from: Point; to: Point; length_m: number; dashed?: true };
+type Run = {
+  sheet: "both" | "overview" | "detail";
+  status: "shared" | "missing_from_detail" | "outside_detail" | "legend_sample";
+  from: Point;
+  to: Point;
+  length_m: number;
+  dashed?: true;
+};
 
 /** TI-699. Coordinates and lengths in building metres, independent of the PDF reader and D14. */
 export const OVERVIEW_DETAIL_PLANS = {
@@ -14,14 +21,14 @@ export const OVERVIEW_DETAIL_PLANS = {
   },
   footprint: [[1, 1], [13, 1], [13, 5], [5, 5], [5, 13], [1, 13]] as readonly Point[],
   runs: {
-    common: { sheet: "both", from: [2, 2], to: [12, 2], length_m: 10 },
-    return: { sheet: "both", from: [2, 4], to: [12, 4], length_m: 10 },
-    riser: { sheet: "both", from: [2, 4], to: [2, 12], length_m: 8 },
-    dashed: { sheet: "both", from: [4, 4], to: [4, 12], length_m: 8, dashed: true },
-    missing: { sheet: "overview", from: [7, 3], to: [10, 3], length_m: 3 },
-    notch: { sheet: "overview", from: [7, 8], to: [11, 8], length_m: 4 },
-    beyondDetail: { sheet: "overview", from: [13.5, 10], to: [16.5, 10], length_m: 3 },
-    legend: { sheet: "detail", from: [14, 12.5], to: [17, 12.5], length_m: 3 },
+    common: { sheet: "both", status: "shared", from: [2, 2], to: [12, 2], length_m: 10 },
+    return: { sheet: "both", status: "shared", from: [2, 4], to: [12, 4], length_m: 10 },
+    riser: { sheet: "both", status: "shared", from: [2, 4], to: [2, 12], length_m: 8 },
+    dashed: { sheet: "both", status: "shared", from: [4, 4], to: [4, 12], length_m: 8, dashed: true },
+    missing: { sheet: "overview", status: "missing_from_detail", from: [7, 3], to: [10, 3], length_m: 3 },
+    notch: { sheet: "overview", status: "outside_detail", from: [7, 8], to: [11, 8], length_m: 4 },
+    beyondDetail: { sheet: "overview", status: "outside_detail", from: [13.5, 10], to: [16.5, 10], length_m: 3 },
+    legend: { sheet: "detail", status: "legend_sample", from: [14, 12.5], to: [17, 12.5], length_m: 3 },
   } satisfies Record<string, Run>,
   expected: {
     overview_m: 46,

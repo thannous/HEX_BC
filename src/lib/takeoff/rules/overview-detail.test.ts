@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf, type OverviewDetailSheet } from "../../../../e2e/army/takeoff/overview-detail-plans-fixture";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf, type OverviewDetailSheet } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
 import { zoneCoverageGuidance } from "@/lib/takeoff/targeted-review";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";

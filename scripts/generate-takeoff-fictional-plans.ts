@@ -45,6 +45,10 @@ async function main() {
     console.log(`${entry.document}  ${entry.case}: ${entry.lengths.map((length) => `${length.network} ${length.dn} ${length.length_m} m`).join(", ")}`);
   }
   console.log(`${plans.control.cases.length} sheets (seed ${seed}) written to ${out}.`);
+  const witness = plans.control.overview_detail;
+  if (witness) {
+    console.log(`TI-699 cross-plan witness (${witness.sheets.overview}, ${witness.sheets.detail}) with shared truth in ${witness.truth}.`);
+  }
 }
 
 void main().catch((error: unknown) => {

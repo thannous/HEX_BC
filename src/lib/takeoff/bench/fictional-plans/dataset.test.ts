@@ -1,10 +1,14 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
 
 import { checkTakeoffBenchDataset } from "@/lib/takeoff/bench/check";
+import { datasetSha256 } from "@/lib/takeoff/bench/dataset";
 import {
   buildFictionalPlans, FICTIONAL_PLANS_DIRECTORY, FICTIONAL_PLANS_SEED, listFiles, writeFictionalPlans, type FictionalControl,
 } from "@/lib/takeoff/bench/fictional-plans/dataset";
@@ -12,6 +16,7 @@ import { fictionalCases } from "@/lib/takeoff/bench/fictional-plans/cases";
 import { toPaper, type Pipe, type PlanView } from "@/lib/takeoff/bench/fictional-plans/model";
 import { strokedSegments } from "@/lib/takeoff/bench/fictional-plans/pdf-strokes.test-utils";
 import type { Pt } from "@/lib/takeoff/bench/fictional-plans/sheet";
+import { OVERVIEW_DETAIL_PLANS } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
 
 // The fictional plumbing set of the repository (TI-747): what could go wrong with it, each checked below.
 // 1. The files of the repository drift from the generator (a sheet edited without a new draw, or a draw that is
@@ -87,6 +92,42 @@ describe("the fictional plumbing set", () => {
       expect((await checkTakeoffBenchDataset(directory)).errors).toEqual([]);
       const witness = (plans: typeof own) => plans.control.cases[0].lengths.map((length) => length.length_m);
       expect(witness(other)).not.toEqual(witness(own));
+    });
+  });
+
+  it("publishes the proven TI-699 witness for the development seed only and keeps the original bench fingerprint", async () => {
+    await withTemporaryDirectory(async (directory) => {
+      const generate = promisify(execFile);
+      const command = ["--import", "tsx", "scripts/generate-takeoff-fictional-plans.ts", "--out", directory];
+      const { stdout } = await generate(process.execPath, command);
+      const witness = "ti-699-ensemble-detail";
+      const { runs, sheets, expected } = OVERVIEW_DETAIL_PLANS;
+      const overview = `${witness}/${sheets.overview.fileName}`;
+      const detail = `${witness}/${sheets.detail.fileName}`;
+      const truth = `${witness}/truth.json`;
+      expect((await listFiles(directory)).filter((file) => file.startsWith(`${witness}/`))).toEqual([detail, overview, truth].sort());
+      const control = JSON.parse(await readFile(path.join(directory, "generator.json"), "utf8"));
+      expect(control.overview_detail).toEqual({ sheets: { overview, detail }, truth });
+      for (const file of [overview, detail, truth]) expect(stdout).toContain(file);
+
+      const published = JSON.parse(await readFile(path.join(directory, truth), "utf8"));
+      expect(published).toMatchObject({ runs, expected });
+      expect(Object.fromEntries(Object.entries(published.runs as Record<string, { status: string }>).map(([name, run]) => [name, run.status])))
+        .toEqual({ common: "shared", return: "shared", riser: "shared", dashed: "shared", missing: "missing_from_detail",
+          notch: "outside_detail", beyondDetail: "outside_detail", legend: "legend_sample" });
+
+      // These hashes were taken before publishing the two PDFs and the shared truth.
+      const pdfSha256 = async (file: string) => createHash("sha256").update(await readFile(path.join(directory, file))).digest("hex");
+      expect(await pdfSha256(overview)).toBe("fe1fe6286f5093fe184bcafaa1d334d09d59967469ced87d15f49da37fc3a89c");
+      expect(await pdfSha256(detail)).toBe("05a9fc708e3ca9b4de1467ebe778dbbac105bc6870926f390a460b09a86b0493");
+      expect(await datasetSha256(directory)).toBe("297c0aa958b552df4a6e37844e268e6b044be0506db405e6e7cea268b7fc647e");
+      expect(await checkTakeoffBenchDataset(directory)).toMatchObject({ ok: true, summary: { documents: 10, verifiedBinaries: 10 } });
+
+      const heldOut = await generate(process.execPath, [...command, "--seed", String(FICTIONAL_PLANS_SEED + 1)]);
+      expect(heldOut.stdout).not.toContain(witness);
+      expect((await listFiles(directory)).filter((file) => file.startsWith(`${witness}/`))).toEqual([]);
+      const heldOutControl = JSON.parse(await readFile(path.join(directory, "generator.json"), "utf8"));
+      expect(heldOutControl.overview_detail).toBeUndefined();
     });
   });
 });
