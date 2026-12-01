@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type RegisteredEstimateTools } from "@/components/assistant/dock-context";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
@@ -30,14 +30,15 @@ function setup(initial: Partial<Props> = {}) {
   const navigation = { selectCell: vi.fn() };
   const onQualityFilterChange = vi.fn();
   const expandSection = vi.fn();
+  const onSearchChange = vi.fn();
   const props: Props = {
     versionId: "version-1", rows: [row(priced), row(section)], itemByClientKey, itemById,
     qualityFlagsByItemId: { [unpriced.id]: ["missing_price"] }, missingPrices: 1, qualityFilter: "all_lines", onQualityFilterChange,
     isReadOnly: false, navigation, isComparable: () => true, compareSuppliers: vi.fn(),
-    itemsByParent, collapsedSectionIds: new Set([section.id]), expandSection, ...initial,
+    itemsByParent, collapsedSectionIds: new Set([section.id]), expandSection, quickFilteredItems: items, onSearchChange, ...initial,
   };
   const hook = renderHook((next: Props) => useEstimateAssistantTools(next), { initialProps: props, wrapper });
-  return { hook, props, navigation, onQualityFilterChange, expandSection, tools: () => tools! };
+  return { hook, props, navigation, onQualityFilterChange, expandSection, onSearchChange, tools: () => tools! };
 }
 
 it("opens the collapsed section of the first line without a price, filters the grid and focuses that line", () => {
@@ -79,4 +80,36 @@ it("declares the blockers of the send check the editor read, and withdraws the c
   expect(tools().sendBlockers).toEqual({ count: null });
   hook.rerender({ ...props, sendBlockers: null });
   expect(tools().sendBlockers).toBeNull();
+});
+
+describe("a line named by the chatbox", () => {
+  const focused = (item: Item) => [{ rowId: `key-${item.id}`, columnKey: "quantity" }, { focus: true }];
+
+  it("opens its collapsed section and focuses it once rendered", () => {
+    const { hook, props, navigation, expandSection, onQualityFilterChange, onSearchChange, tools } = setup();
+    act(() => { expect(tools().showLine!(unpriced.id)).toBe(true); });
+    expect(expandSection).toHaveBeenCalledWith(section.id);
+    hook.rerender({ ...props, collapsedSectionIds: new Set(), rows: [row(priced), row(section), row(unpriced)] });
+    expect(navigation.selectCell).toHaveBeenCalledWith(...focused(unpriced));
+    expect(onQualityFilterChange).not.toHaveBeenCalled();
+    expect(onSearchChange).not.toHaveBeenCalled();
+  });
+
+  it("lifts the quality filter that hides it, then focuses it", () => {
+    const { hook, props, navigation, onQualityFilterChange, onSearchChange, tools } = setup({ qualityFilter: "missing_price", rows: [row(section), row(unpriced)] });
+    act(() => { tools().showLine!(priced.id); });
+    expect(onQualityFilterChange).toHaveBeenCalledWith("all_lines");
+    expect(onSearchChange).not.toHaveBeenCalled();
+    hook.rerender({ ...props, qualityFilter: "all_lines", rows: [row(priced), row(section), row(unpriced)] });
+    expect(navigation.selectCell).toHaveBeenCalledWith(...focused(priced));
+  });
+
+  it("clears the search that hides it, then focuses it", () => {
+    const { hook, props, navigation, onQualityFilterChange, onSearchChange, tools } = setup({ rows: [row(section)], quickFilteredItems: [section] });
+    act(() => { tools().showLine!(priced.id); });
+    expect(onSearchChange).toHaveBeenCalledWith("");
+    expect(onQualityFilterChange).not.toHaveBeenCalled();
+    hook.rerender({ ...props, quickFilteredItems: items, rows: [row(priced), row(section)] });
+    expect(navigation.selectCell).toHaveBeenCalledWith(...focused(priced));
+  });
 });

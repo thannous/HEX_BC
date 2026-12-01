@@ -61,7 +61,12 @@ tableur ou DWG, fonctionner sur le site hébergé.
   - « N exigences CCTP sans lien » : la première page de la revue du CCTP
     (10 exigences, « + » s'il en reste), lue à l'ouverture de la chatbox sur un
     devis et relue après la revue, qu'elle ouvre. Absente si la lecture est
-    refusée.
+    refusée ;
+  - « Ce qui bloque l’envoi », sur l'éditeur d'un brouillon : son compteur est
+    le nombre de points bloquants du contrôle d'envoi que l'éditeur a déjà lu
+    (aucune requête de plus à l'ouverture de la chatbox) ; sans compteur tant
+    que ce contrôle n'a pas répondu ; absente hors brouillon et pour un membre
+    à qui le contrôle est refusé.
   Les questions suggérées d'un fil d'affaire prennent le même style.
 - **Carte de calcul d'une ligne** : « Expliquer ce calcul » ajoute au fil la
   demande et une carte rendue par l'application à partir de la lecture du
@@ -81,6 +86,24 @@ tableur ou DWG, fonctionner sur le site hébergé.
   membre et l'entreprise ouverts : elle n'est ni gardée dans l'onglet ni
   envoyée au modèle avec l'historique, car un montant relu plus tard serait
   périmé.
+- **Carte du contrôle d'envoi** : « Ce qui bloque l’envoi » ajoute au fil la
+  question « Qu’est-ce qui bloque l’envoi ? » et une carte rendue par
+  l'application, **sans appel IA**, à partir du contrôle d'envoi relu au
+  moment du clic (`readEstimateSendBlockersFromPage`) : un résultat préchargé
+  peut dater. En-tête « Contrôle d’envoi » et l'heure du contrôle ; sections
+  « Bloquants (N) » puis « Avertissements (N) » avec les libellés et
+  descriptions du contrôle (une section vide n'est pas affichée). Sous chaque
+  point : les titres des trois premières lignes concernées, puis « et N
+  autres », chacun ouvrant la ligne dans l'éditeur (`?focusItemId=`) ;
+  « Ouvrir le registre » pour un point du registre de l'affaire ; aucune ligne
+  pour un point qui porte sur la version entière (marge, budget, PDF, revue de
+  la V0, règles métier). Chaque bloquant dit « Ne peut pas être forcé » ou
+  « Peut être forcé par un administrateur ». Rien à signaler : « Aucun point
+  bloquant ni avertissement : la version peut être envoyée. » Un devis émis :
+  le contrôle ne concerne que les brouillons. Un refus s'écrit dans le fil,
+  sans carte. La carte vit comme la carte de calcul : en mémoire le temps de
+  la page, ni gardée dans l'onglet ni envoyée au modèle. Elle ne force rien et
+  n'envoie rien.
 - **Un seul fil.** La réponse écrite de la voix s'ajoute au fil comme une
   réponse de l'assistant, une fois, et ses lectures s'affichent comme celles
   d'une réponse écrite. Dans la conversation de la page, elle suit le sort des
@@ -187,6 +210,7 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lire_lignes_devis` | Les lignes d'un devis ou d'une section, 80 par page |
 | `lire_ligne_devis` | Ce qui a été saisi sur une ligne et ce que le moteur en calcule ; pour un directeur, ce que la fiche du devis montre de la ligne |
 | `comparer_devis` | L'écart de total entre deux versions et les sections qui diffèrent |
+| `lire_blocages_envoi` | Le contrôle d'envoi d'un brouillon : bloquants puis avertissements avec leur libellé, leur description, leur nombre, s'ils peuvent être forcés et les trois premières lignes citées ; pour un devis émis, une phrase. Réservé au propriétaire de l'affaire et aux administrateurs, comme l'éditeur : un directeur qui n'est pas propriétaire est refusé en une phrase |
 | `lire_metre` | Les métrés de l'affaire, ou les lignes d'un métré, jusqu'à 100 par page ; une preuve longue est coupée et signalée |
 | `lister_pieces` | Les pièces du dossier que l'on peut ouvrir : nom, type donné par le classement (CCTP, DPGF, BPU / DQE, Plans, Annexes…), pièce principale ou non, taille, et si l'assistant sait la lire. Le nombre de pages est connu à la lecture |
 | `lire_piece` | Une pièce, ou une plage de pages d'un PDF (`pageDebut`, `pageFin`) : au plus 10 pages et 8 Mo par lecture ; une lecture coupée dit à quelle page reprendre |
@@ -203,6 +227,11 @@ d'écrire, puis revérifie le membre actif avant chaque outil. Chacun compte
 comme une lecture dans les bornes de la réponse. Un aperçu n'est ni enregistré
 avec la réponse d'un fil, ni renvoyé au modèle avec l'historique. L'outil
 Web MCP de l'accueil n'en reçoit aucun.
+
+`lire_blocages_envoi` passe par la lecture de `GET /api/estimates/{version}/gating`,
+avec les droits du membre : il ne force rien, ne corrige rien et n'envoie rien.
+Comme cette lecture et le préchargement de l'éditeur, il peut mettre à jour le
+statut d'un brouillon de V0 actif.
 
 Les outils sont une liste fermée. La recherche dans le catalogue ou dans les
 prix des fournisseurs, et toute écriture, viendront au lot 3.
@@ -346,6 +375,9 @@ emploie la source par défaut de **Mon profil**. Il envoie la question seule,
 et la conversation reste visible dans la chatbox. Quand le navigateur prend
 en charge Web MCP, l’outil apparaît dans **Outils du site**.
 
+Sur un devis ouvert, `lire_blocages_envoi` rend la même lecture que l'outil du
+modèle pour ce devis, en lecture seule, par une action serveur de la page.
+
 `lire_page_assistant` donne le nom de la page ouverte et, sur l’Accueil, un
 résumé des actions disponibles. L’outil est en lecture seule et ne lance
 aucun appel IA. Le modèle de lecture de la voix peut appeler le même outil via
@@ -365,6 +397,10 @@ contenus lus restent des données. Les fragments de parole utiles à la question
 restent en mémoire pendant la session. MergeOne ne conserve ni l’audio ni la
 transcription, et la session OpenAI utilise `store: false`. Les pièces trop
 volumineuses restent consultables avec l’assistant écrit.
+
+À « qu’est-ce qui bloque l’envoi ? », la voix lit `lire_blocages_envoi`, donne le
+nombre de points bloquants et les libellés des deux premiers, puis renvoie à la
+carte « Ce qui bloque l’envoi » de la chatbox.
 
 La voix reçoit les mêmes outils de page que l’écrit (voir [Outils donnés au
 modèle](#outils-donnés-au-modèle)) ; le texte source d’un brouillon de
@@ -438,12 +474,14 @@ Les parcours `ASSIST0x` utilisent un fournisseur simulé. `ASSIST01` prouve la
 boucle (question, lectures, réponse), les montants repris du moteur, la
 persistance et la suppression, puis la chatbox de l'éditeur : `Ctrl J`, la
 carte de calcul d'une ligne sélectionnée, dont le prix unitaire et le total
-sont ceux de la grille, et la pastille des lignes sans prix qui filtre la
-grille ; `ASSIST06` prouve la barre vocale et le fil unique avec un pair WebRTC
-simulé ; `ASSIST07` prouve les outils de page par Web MCP puis par des
-questions écrites : la ligne que nomme la puce (et le refus sans ligne), la
-revue du CCTP ouverte à l'écran, et un brouillon de matériel enregistré par le
-membre puis retrouvé ; `ASSIST04` prouve la liste des pièces, la
+sont ceux de la grille, la pastille des lignes sans prix qui filtre la
+grille, puis la carte du contrôle d'envoi avec un bloquant réel du devis et le
+titre de ligne qui place le focus dans la grille ; `ASSIST06` prouve la barre
+vocale et le fil unique avec un pair WebRTC simulé ; `ASSIST07` prouve les
+outils de page par Web MCP puis par des questions écrites : la ligne que nomme
+la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran, et un
+brouillon de matériel enregistré par le membre puis retrouvé ; il lit aussi le
+contrôle d'envoi par Web MCP ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des

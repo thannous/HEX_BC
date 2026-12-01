@@ -382,7 +382,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       node: <p className="text-[11.5px] text-muted-foreground">{entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"}</p> }];
     if (!entry.result.ok) return [question, { key: entry.id, assistant: true,
       node: <p role="alert" className="text-[13px] leading-[1.45]">{entry.result.message}</p> }];
-    if (entry.kind === "send") return [question, { key: entry.id, assistant: true, node: <AssistantSendBlockersCard reading={entry.result.reading} /> }];
+    if (entry.kind === "send") return [question, { key: entry.id, assistant: true, node: (
+      <AssistantSendBlockersCard reading={entry.result.reading}
+        showLine={tools?.versionId === entry.versionId ? tools.showLine : undefined} />
+    ) }];
     const { detail } = entry.result;
     const compare = tools && tools.versionId === entry.versionId && tools.canCompareSuppliers(entry.lineId)
       ? () => tools.compareSuppliers(entry.lineId) : undefined;

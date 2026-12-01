@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
 
@@ -66,4 +67,23 @@ it("says the version can be sent when nothing blocks and nothing warns, and that
   const issued = draw({ draft: false, message: "Ce devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons." });
   expect(issued.textContent).toBe("Contrôle d’envoiCe devis n’est plus un brouillon : le contrôle d’envoi ne concerne que les brouillons.");
   expect(within(issued).queryByRole("region")).toBeNull();
+});
+
+it("lets the editor of the draft show a line itself instead of following the link", async () => {
+  const user = userEvent.setup();
+  const showLine = vi.fn((id: string) => id === line(4).id);
+  render(<AssistantSendBlockersCard showLine={showLine} reading={{
+    draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z", warnings: [],
+    blocking: [{ key: "missing_price", label: "Prix manquant", description: "Une ligne sans prix.", severity: "blocking", count: 1,
+      forcing: "admin", target: { kind: "lines", lines: [line(4)], more: 0 } }],
+  }} />);
+  const link = screen.getByRole("link", { name: line(4).title });
+  // Read after React's own listener, as the browser would decide to follow the link.
+  const followed: boolean[] = [];
+  const record = (event: MouseEvent) => followed.push(!event.defaultPrevented);
+  document.addEventListener("click", record);
+  await user.click(link);
+  document.removeEventListener("click", record);
+  expect(showLine).toHaveBeenCalledWith(line(4).id);
+  expect(followed).toEqual([false]);
 });

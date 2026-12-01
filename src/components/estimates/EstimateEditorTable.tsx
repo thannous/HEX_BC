@@ -2027,7 +2027,7 @@ export function EstimateEditorTable({
     versionId, rows: spreadsheetNavigationRows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices: qualityCounts.byFlag.missing_price,
     qualityFilter, onQualityFilterChange, isReadOnly, navigation: spreadsheetNavigation, isComparable: isAssistantComparable,
     compareSuppliers: openSupplierComparisonPanel, itemsByParent, collapsedSectionIds, expandSection: toggleSectionCollapsed,
-    sendBlockers: assistantSendBlockers,
+    sendBlockers: assistantSendBlockers, quickFilteredItems, onSearchChange: setSearchTerm,
   });
 
   const openSectionContextMenuForRow = useCallback(
