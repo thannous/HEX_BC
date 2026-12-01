@@ -9,6 +9,7 @@ import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assis
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 
 import AssistantSessionPanel from "./AssistantSessionPanel";
@@ -361,5 +362,57 @@ it("lets a new reading start back on a page whose pending card was dropped, and 
   await act(async () => answers[1]!({ ok: true, data: detail }));
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(screen.getByRole("article")).toHaveAccessibleName("Calcul de la ligne Tube cuivre 42×1,5");
+});
+
+/** A voice session that stays in « À l’écoute » until the test ends it. */
+function listeningVoice() {
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    change({ ...IDLE_VOICE, status: "listening" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+}
+
+it("sends no written question from a calculation card while the voice runs", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+  listeningVoice();
+  render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  const card = await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeEnabled());
+  await startVoice(user);
+
+  // The card is the conversation's last element: it stays on screen during the voice, its question does not.
+  const shown = screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+  await user.click(within(shown).getByRole("button", { name: "Que dit le CCTP ?" }));
+  expect(ask).not.toHaveBeenCalled();
+  expect(within(shown).getByRole("button", { name: "Que dit le CCTP ?" })).toBeDisabled();
+  expect(within(shown).getByRole("button", { name: "Comparer les fournisseurs" })).toBeEnabled();
+});
+
+it("refuses the home Web MCP question while the voice runs", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/dashboard");
+  const tools = new Map<string, WebMcpTool>();
+  Object.defineProperty(document, "modelContext", { configurable: true, value: {
+    async registerTool(tool: WebMcpTool, { signal }: { signal: AbortSignal }) {
+      tools.set(tool.name, tool);
+      signal.addEventListener("abort", () => tools.delete(tool.name), { once: true });
+    },
+  } });
+  listeningVoice();
+  try {
+    render(<Panel interaction={base({ selection: null })} context={{ kind: "home" }} pathname="/dashboard" onHome />);
+    await startVoice(user);
+    const tool = tools.get("poser_question_assistant_accueil")!;
+    await act(async () => {
+      await expect(tool.execute({ question: "Où suis-je ?" }, { signal: new AbortController().signal }))
+        .resolves.toEqual({ erreur: "Une session vocale est en cours : arrêtez la voix avant de poser une question écrite." });
+    });
+    expect(ask).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, "", "/");
+    Reflect.deleteProperty(document, "modelContext");
+  }
 });
 

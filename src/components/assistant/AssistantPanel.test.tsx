@@ -172,3 +172,26 @@ it("comes back whole after being folded during the voice, and can start and stop
   expect(screen.getByRole("button", { name: "Arrêter la voix" })).toBeVisible();
 });
 
+it("offers no « Réessayer » while the voice runs, and offers it again once the voice ends", async () => {
+  const user = userEvent.setup();
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  const at = "2026-12-01T10:00:00.000Z";
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [
+    { id: "q1", role: "user", status: "complete", content: "Quel est le total ?", activity: [], errorCode: null, createdAt: at },
+    { id: "r1", role: "assistant", status: "failed", content: "", activity: [], errorCode: "AI_TIMEOUT", createdAt: at },
+  ] } } as never);
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const post = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", post);
+  const voice = simulatedVoice();
+  render(docked("fixture-thread"));
+  expect(await screen.findByTestId("assistant-retry")).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => voice.update({ ...IDLE_VOICE, status: "listening" }));
+  expect(screen.queryByTestId("assistant-retry")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  act(() => voice.update({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByTestId("assistant-retry")).toBeVisible();
+});
+

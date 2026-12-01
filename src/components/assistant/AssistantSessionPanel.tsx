@@ -206,6 +206,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
    */
   async function runTurn(question: string, aiSettings: VoiceStart["aiSettings"], toolSignal?: AbortSignal, aside = false): Promise<HomeAssistantAnswer> {
     if (controller.current) return { erreur: "Une réponse de l’assistant est déjà en cours." };
+    // No written question leaves while the voice runs: its progress would be hidden under the voice bar.
+    if (voice.active) return { erreur: "Une session vocale est en cours : arrêtez la voix avant de poser une question écrite." };
     if (toolSignal?.aborted) return { erreur: "La question Web MCP a été interrompue." };
     const request = new AbortController();
     controller.current = request;
@@ -330,7 +332,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     cctp: interaction?.cctp ?? null,
   });
   const chip = assistantContextChip({ help, line: selected?.label, page: assistantPageForPath(pathname) });
-  const canAsk = ready && !pending && Boolean(textSettings);
+  const canAsk = ready && !pending && !voice.active && Boolean(textSettings);
 
   type Item = { key: string; assistant: boolean; node: ReactNode };
   const entryItems = (entry: LineEntry): Item[] => {

@@ -218,7 +218,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
 
   const send = useCallback(async (content: string, retryOf?: string) => {
     const question = content.trim();
-    if (!question || request.current || loading || !canSend || !settings?.source || !settings.preferences) return;
+    // No written question leaves while the voice runs: its progress would be hidden under the voice bar.
+    if (!question || request.current || loading || !canSend || voice.active || !settings?.source || !settings.preferences) return;
     const aiSettings = {
       source: settings.source, model: settings.preferences.model, effort: settings.preferences.reasoningEffort,
       ...(settings.source === "personal_api_key" ? { connectionId: options?.keyConnectionId } : {}),
@@ -313,12 +314,12 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       setDraft(null);
       void threads.mutate();
     }
-  }, [activeThreadId, ai, canSend, loading, onActiveThreadChange, options, projectId, screen, settings, threads]);
+  }, [activeThreadId, ai, canSend, loading, onActiveThreadChange, options, projectId, screen, settings, threads, voice.active]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;
   // A voice answer is shown for the page only: retrying follows the conversation's own last message.
   const lastMessage = messages.filter((message) => !message.id.startsWith(VOICE_ANSWER)).at(-1);
-  const canRetry = !sending && !loading && lastQuestion !== null && (failure
+  const canRetry = !sending && !loading && !voice.active && lastQuestion !== null && (failure
     ? failure.retryable
     : lastMessage?.role === "user" || lastMessage?.status === "failed" || lastMessage?.status === "interrupted");
 

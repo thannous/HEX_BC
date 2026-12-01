@@ -12,8 +12,9 @@ règles qu'il respecte.
   `Ctrl J` (`⌘ J` sur Mac) et la commande « Ouvrir l'assistant » de la
   recherche rapide (`Ctrl K`) l'ouvrent et placent le curseur dans la zone de
   saisie ; le bouton et le raccourci la réduisent et rendent le focus au bouton.
-  Le raccourci n'agit pas pendant qu'une boîte de dialogue modale est ouverte
-  (une fenêtre fermée que la page garde montée ne compte pas).
+  Le raccourci n'agit pas pendant qu'une boîte de dialogue modale est ouverte.
+  Une fenêtre fermée que la page garde montée ne compte pas, ni une fenêtre
+  ouverte qui laisse la page utilisable (la revue du CCTP, par exemple).
   La chatbox n'est pas modale : la page derrière reste utilisable, et la place
   qu'elle occupe en bas de page est réservée pour que la grille ne passe pas
   dessous. Voir [La chatbox](#la-chatbox).
@@ -368,7 +369,11 @@ complète reste lisible par les lecteurs d’écran. La chatbox complète revien
 la fin de la session, avec son message de fin ou d’erreur, et le focus revient
 au micro (ou à la zone de saisie), sauf si le membre l’a porté ailleurs. Le
 brouillon de la zone de saisie n’appartient pas à la session : ni une nouvelle
-connexion de clé, ni un changement d’onglet ne l’effacent. La parole du membre n’est ni affichée ni conservée.
+connexion de clé, ni un changement d’onglet ne l’effacent. Pendant la voix,
+aucune question écrite ne part de la chatbox (ni « Que dit le CCTP ? » d’une
+carte, ni « Réessayer », ni l’outil Web MCP de l’accueil) : sa réponse serait
+cachée sous la barre vocale. « Ouvrir la ligne » et « Comparer les
+fournisseurs », qui n’envoient rien au modèle, restent disponibles. La parole du membre n’est ni affichée ni conservée.
 OpenAI facture
 la voix séparément à 0,05 $ US par minute active, à la seconde. OpenAI
 facture 15 secondes au démarrage WebRTC, créditées sur la durée de la session.
