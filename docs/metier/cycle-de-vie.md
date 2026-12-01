@@ -285,6 +285,7 @@ du moteur cible, comme les autres chemins d'entrée.
 
 Pour modifier ce cycle, lire aussi les [règles de calcul](regles-de-calcul.md),
 les [frontières de sécurité](../domaines/securite-multi-tenant.md), les
-[tests SQL de gouvernance](../../supabase/tests/database/estimate-calc-engine-governance.test.sql),
+[tests SQL des devis du moteur 1](../../supabase/tests/database/estimate-engine-v1-legacy.test.sql),
+les [tests SQL du moteur 3](../../supabase/tests/database/estimate-calc-engine-v3-guards.test.sql),
 d'[outbox](../../supabase/tests/database/estimate-email-outbox.test.sql) et de
 [portail](../../supabase/tests/database/portal-security-definer.test.sql).

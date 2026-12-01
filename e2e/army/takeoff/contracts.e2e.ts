@@ -612,7 +612,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // 6. A saved comparison of two readings of the plan, once both are on a version (as a send would put them): never
     // redirected, the comparator reads the difference; the job's ordinary link on that version opens its review.
     const created = await apiRequest<Envelope<{ version: { id: string } }>>(ui.browser, "POST", "/api/estimates",
-      { project_id: seeded.projectId, version: { title: "Version fictive des lectures" } });
+      { project_id: seeded.projectId, version: { title: "Version fictive des lectures", expected_calc_engine_version: 3 } });
     expect(created.status).toBe(201);
     const version = created.body.data.version.id;
     const attached = await querySql(`begin;

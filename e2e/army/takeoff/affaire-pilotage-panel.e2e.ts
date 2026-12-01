@@ -24,6 +24,7 @@ async function createEstimateViaApi(
       },
       version: {
         title: options.title,
+        expected_calc_engine_version: 3,
         date_devis: options.dateDevis ?? "2026-03-10",
         validite_jours: options.validiteJours ?? 30,
       },

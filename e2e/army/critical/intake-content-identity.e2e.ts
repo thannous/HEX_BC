@@ -11,7 +11,7 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
 }, async ({ ui: page }) => {
   await loginWithUi(page);
   const created = await page.request.post("/api/estimates", { data: {
-    project: { name: `${page.army.runPrefix}-Content-identity` }, version: { title: "Dossier fictif" },
+    project: { name: `${page.army.runPrefix}-Content-identity` }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
   } });
   expect(created.status()).toBe(201);
   const { data: { project: { id: projectId } } } = await created.json() as { data: { project: { id: string } } };

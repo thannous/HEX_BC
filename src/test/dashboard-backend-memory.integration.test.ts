@@ -36,7 +36,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name)
   from (values ('${tenant}'::uuid, '${actor}'::uuid), ('${otherTenant}', '${other}')) as t(tenant_id, user_id)
   cross join generate_series(1, 24) n;
 insert into public.estimate_versions (project_id, version_number, calc_engine_version)
-  select id, 1, 2 from public.estimate_projects where tenant_id in ('${tenant}', '${otherTenant}');
+  select id, 1, 1 from public.estimate_projects where tenant_id in ('${tenant}', '${otherTenant}');
 commit;
 `;
 
