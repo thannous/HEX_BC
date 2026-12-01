@@ -59,6 +59,19 @@ function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefi
   };
 }
 
+/**
+ * A row after the member typed in it. A figure they typed is theirs: the doubt on that field goes, as with the
+ * explicit gesture. An emptied or invalid quantity then blocks the save as incomplete, for its own reason.
+ */
+function typed(row: DraftRow, next: MaterialLineReviewRow): DraftRow {
+  const quantityTyped = next.quantity !== row.quantity;
+  return {
+    ...row, ...next,
+    line: quantityTyped ? { ...next.line, quantity_doubtful: undefined } : next.line,
+    dimensionToCheck: row.dimensionToCheck && next.line.dimension === row.line.dimension,
+  };
+}
+
 function toCheck(row: DraftRow) {
   return Boolean(row.line.quantity_doubtful) || (row.dimensionToCheck && Boolean(row.line.dimension?.trim()));
 }
@@ -367,7 +380,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                           ) : null}
                           {!row.proposed && !row.quantity ? <p>Aucune quantité n’a été comprise : saisissez-la.</p> : null}
                           <MaterialLineReviewFields row={row} name={name} fields={FIELDS} disabled={!editable}
-                            onChange={(next) => updateRow(row.id, { ...row, ...next })}
+                            onChange={(next) => updateRow(row.id, typed(row, next))}
                             verify={[
                               ...(row.line.quantity_doubtful ? [{ label: "Marquer la quantité vérifiée", onVerify: () => {
                                 updateRow(row.id, { ...row, line: { ...row.line, quantity_doubtful: undefined } });

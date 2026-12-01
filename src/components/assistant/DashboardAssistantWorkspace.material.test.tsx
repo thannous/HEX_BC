@@ -87,7 +87,7 @@ it("keeps the member's corrections when the chatbox folds and reopens, and refus
   expect(chatbox).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
   expect(within(draft).getByRole("button", { name: /^Ligne 2 :/ })).toHaveTextContent("68u");
-  expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeDisabled();
+  expect(within(draft).getByRole("button", { name: "Enregistrer le brouillon" })).toBeEnabled();
 
   await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
   expect(within(draft).getByRole("status")).toHaveTextContent("Terminez ce brouillon avant de reformuler la nouvelle demande.");

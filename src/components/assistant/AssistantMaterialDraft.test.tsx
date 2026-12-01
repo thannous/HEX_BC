@@ -47,16 +47,15 @@ const saveButton = () => screen.getByRole("button", { name: /Enregistrer le brou
 const line = (number: number) => screen.getByRole("button", { name: new RegExp(`^Ligne ${number} :`) });
 const fields = (number: number) => screen.getByRole("group", { name: `Ligne ${number}` });
 
-/** Opens line 2, corrects its quantity to 8 and marks it checked. */
+/** Opens line 2 and types 8 as its quantity: the member's own figure. */
 async function correctSecondLine(user: ReturnType<typeof userEvent.setup>) {
   await user.click(line(2));
   const quantity = within(fields(2)).getByRole("textbox", { name: "Quantité" });
   await user.clear(quantity);
   await user.type(quantity, "8");
-  await user.click(screen.getByRole("button", { name: "Marquer la quantité vérifiée" }));
 }
 
-it("shows the three dictated lines, and saves them once the line to check is corrected and marked checked", async () => {
+it("shows the three dictated lines, and saves them once the line to check is marked checked", async () => {
   const user = userEvent.setup();
   mocks.save.mockImplementation(async (_owner, form: { id: string }) => ({ ok: true, data: form.id }));
   const { onSaved } = openDraft();
@@ -74,10 +73,9 @@ it("shows the three dictated lines, and saves them once the line to check is cor
   await user.click(line(2));
   expect(within(fields(2)).getByRole("textbox", { name: "Quantité" })).toHaveValue("6");
   expect(screen.getByText("La quantité « 6 » ne se retrouve pas, en chiffres, dans la demande reçue.")).toBeVisible();
-  await user.click(line(2));
-  await correctSecondLine(user);
+  await user.click(screen.getByRole("button", { name: "Marquer la quantité vérifiée" }));
   expect(line(2)).toHaveFocus();
-  expect(line(2)).toHaveTextContent("68u");
+  expect(line(2)).toHaveAccessibleName("Ligne 2 : Vanne à sphère");
   expect(saveButton()).toBeEnabled();
 
   await user.click(saveButton());
@@ -85,7 +83,7 @@ it("shows the three dictated lines, and saves them once the line to check is cor
     id: expect.any(String), projectId, technicianId: martin.id, neededOn: "2026-12-03", urgent: true,
     lines: [
       { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" },
-      { productType: "Vanne à sphère", quantity: 8, unit: "u", dimension: "DN 50" },
+      { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
       { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42×1,5" },
     ],
   });
@@ -96,6 +94,33 @@ it("shows the three dictated lines, and saves them once the line to check is cor
   expect(screen.getByRole("link", { name: "Ouvrir la demande" })).toHaveFocus();
   expect(onSaved).toHaveBeenCalledOnce();
   expect(sessionStorage.getItem(receiptKey)).toBeNull();
+});
+
+it("takes a figure the member typed as checked by them, and blocks an emptied one for its own reason", async () => {
+  const user = userEvent.setup();
+  openDraft({ ...workflow, draft: { ...workflow.draft, lines: [
+    workflow.draft.lines[0],
+    workflow.draft.lines[1],
+    { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "40×1", check: { quantity: "found", dimension: "not_found" } },
+  ] } });
+  await screen.findByRole("option", { name: "L. Martin" });
+  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 2 lignes à vérifier.");
+
+  await user.click(line(2));
+  const quantity = within(fields(2)).getByRole("textbox", { name: "Quantité" });
+  await user.clear(quantity);
+  expect(line(2)).toHaveAccessibleName("Ligne 2 : Vanne à sphère");
+  expect(screen.queryByRole("button", { name: "Marquer la quantité vérifiée" })).not.toBeInTheDocument();
+  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier, 1 ligne incomplète.");
+  await user.type(quantity, "8");
+  expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+
+  await user.click(line(3));
+  const dimension = within(fields(3)).getByRole("textbox", { name: "Dimension" });
+  await user.clear(dimension);
+  await user.type(dimension, "42×1,5");
+  expect(line(3)).toHaveAccessibleName("Ligne 3 : Tube cuivre");
+  expect(saveButton()).toBeEnabled();
 });
 
 it("removes a line with the focus on the next one, adds a line to fill, and blocks the save until it is complete", async () => {

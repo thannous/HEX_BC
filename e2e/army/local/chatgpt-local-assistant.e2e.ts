@@ -912,8 +912,9 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await call(name, dictation);
   await card.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
   await line(1).click();
+  // The quantity the member types is theirs; the size proposed still waits for their check.
   await card.getByLabel("Quantité", { exact: true }).fill("14");
-  await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+  await expect(card.getByRole("button", "Marquer la quantité vérifiée", { exact: true })).toHaveCount(0);
   const save = card.getByRole("button", "Enregistrer le brouillon", { exact: true });
   await expect(save).toBeDisabled();
   await card.getByRole("button", "Marquer la dimension vérifiée", { exact: true }).click();
@@ -997,9 +998,9 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await browser.setViewport({ width: 1280, height: 800 });
     expect(await requests()).toHaveLength(1);
     await line(2).click();
-    await card.getByLabel("Quantité", { exact: true }).fill("8");
     await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
     await expect(line(2)).toBeFocused();
+    await card.getByLabel("Quantité", { exact: true }).fill("8");
     await card.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
     await expect(screen.getByText("La demande et ses 3 lignes sont enregistrées en brouillon.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(2);
