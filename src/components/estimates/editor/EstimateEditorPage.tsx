@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { EstimateChecklist } from "@/components/estimates/EstimateChecklist";
 import { EstimateEditorSkeleton } from "@/components/estimates/EstimateEditorSkeleton";
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { EstimateSettingsSummaryBar } from "@/components/estimates/EstimateSettingsSummaryBar";
+import { EstimateLineFocusContext } from "@/components/estimates/editor/estimate-line-focus-context";
 import { EstimateEditorAlerts } from "@/components/estimates/editor/EstimateEditorAlerts";
 import { EstimateEditorHistoryFeedback } from "@/components/estimates/editor/EstimateEditorHistoryFeedback";
 import { EstimateEditorToolbar } from "@/components/estimates/editor/EstimateEditorToolbar";
@@ -109,6 +110,22 @@ const MemoizedEstimateEditorAlerts = memo(EstimateEditorAlerts);
 const MemoizedEstimateEditorDrawer = memo(EstimateEditorDrawer);
 const MemoizedEstimateEditorTable = memo(EstimateEditorTable);
 
+const COMPACT_EDITOR_LIST = '[data-testid="estimate-mobile-list"][data-mobile-view="compact"]';
+
+function findEditorRow(itemId: string) {
+  const compactList = document.querySelector(COMPACT_EDITOR_LIST);
+  return compactList
+    ? compactList.querySelector<HTMLElement>(`[data-estimate-mobile-item-id="${itemId}"]`)
+    : document.querySelector<HTMLElement>(
+        `[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`
+      );
+}
+
+function focusEditorRow(row: HTMLElement) {
+  if (row.tabIndex < 0) row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+}
+
 export function EstimateEditorPage({
   versionId,
   focusItemId = null,
@@ -157,6 +174,52 @@ export function EstimateEditorPage({
   const projectId = readyMeta?.projectId ?? null;
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
+  const lineFocus = useRef<((itemId: string) => boolean) | null>(null);
+  const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
+  const scrollFocusItemId = scrollFocusTarget?.versionId === versionId ? scrollFocusTarget.itemId : null;
+  const editorItems = editorTableProps?.items;
+  const isEditorReadOnly = editorTableProps?.isReadOnly ?? false;
+  const showLine = useCallback((itemId: string) => {
+    // The compact list and read-only grid do not use spreadsheet navigation.
+    if (isEditorReadOnly || document.querySelector(COMPACT_EDITOR_LIST)) {
+      if (!editorItems?.some((item) => item.id === itemId && item.item_type === "line")) return false;
+      setScrollFocusTarget({ versionId, itemId });
+      return true;
+    }
+    return lineFocus.current?.(itemId) ?? false;
+  }, [editorItems, isEditorReadOnly, versionId]);
+  const handledLink = useRef<{ versionId: string; itemId: string } | null>(null);
+  const { scrollToItem } = model.actions;
+  useEffect(() => {
+    if (!focusItemId) {
+      handledLink.current = null;
+      return;
+    }
+    if (handledLink.current?.versionId === versionId && handledLink.current.itemId === focusItemId) return;
+    const target = editorItems?.find((item) => item.id === focusItemId);
+    if (!target) return;
+
+    if (target.item_type === "section") scrollToItem(target.id);
+    else if (!showLine(target.id)) return;
+
+    handledLink.current = { versionId, itemId: target.id };
+  }, [editorItems, focusItemId, scrollToItem, showLine, versionId]);
+
+  const afterDialog = useRef<{ versionId: string; itemId: string } | null>(null);
+  const isSendDialogOpen = readyMeta?.sendGatingDialogProps.isOpen ?? false;
+  const closeSendDialog = readyMeta?.sendGatingDialogProps.onClose;
+  const showLineFromDialog = useCallback((itemId: string) => {
+    if (!lineFocus.current || !closeSendDialog) return false;
+    afterDialog.current = { versionId, itemId };
+    closeSendDialog();
+    return true;
+  }, [closeSendDialog, versionId]);
+  useEffect(() => {
+    if (isSendDialogOpen) return;
+    const target = afterDialog.current;
+    afterDialog.current = null;
+    if (target?.versionId === versionId) showLine(target.itemId);
+  }, [isSendDialogOpen, showLine, versionId]);
   const checklistProps = readyMeta?.checklistProps ?? null;
   const { feedback: historyFeedback, recovery: historyRecovery } = historyController.state;
   const historyActionFocusRef = useRef<{ versionId: string; element: HTMLElement } | null>(null);
@@ -178,42 +241,32 @@ export function EstimateEditorPage({
       target.element.focus({ preventScroll: true });
     }
   }, [historyController.state.isExecuting, versionId]);
-  const [historyFocusTarget, setHistoryFocusTarget] = useState<{ versionId: string; itemId: string } | null>(null);
-  const historyFocusItemId = historyFocusTarget?.versionId === versionId ? historyFocusTarget.itemId : null;
   const locateHistoryItem = useCallback(() => {
     if (!historyRecovery?.itemId) return;
-    const row = document.querySelector<HTMLElement>(
-      `[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${historyRecovery.itemId}"]`
-    );
+    const row = findEditorRow(historyRecovery.itemId);
     const rect = row?.getBoundingClientRect();
     if (row && rect && rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight) {
-      row.tabIndex = -1;
-      row.focus({ preventScroll: true });
+      focusEditorRow(row);
       return;
     }
-    setHistoryFocusTarget({ versionId, itemId: historyRecovery.itemId });
+    setScrollFocusTarget({ versionId, itemId: historyRecovery.itemId });
   }, [historyRecovery, versionId]);
-  const handleHistoryItemLocated = useCallback(() => {
-    if (!historyFocusItemId) return;
-    const row = document.querySelector<HTMLElement>(
-      `[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${historyFocusItemId}"]`
-    );
-    if (row) {
-      row.tabIndex = -1;
-      row.focus({ preventScroll: true });
-    }
-    setHistoryFocusTarget(null);
-  }, [historyFocusItemId]);
+  const handleScrollFocus = useCallback(() => {
+    if (!scrollFocusItemId) return;
+    const row = findEditorRow(scrollFocusItemId);
+    if (row) focusEditorRow(row);
+    setScrollFocusTarget(null);
+  }, [scrollFocusItemId]);
   const drawerProps = readyMeta?.drawerProps ?? null;
   const v3Grid = readyMeta?.v3Grid ?? null;
   const alertsRegion = useMemo(
     () =>
       alertsProps ? (
         <div data-testid="estimate-editor-alerts-region">
-          <MemoizedEstimateEditorAlerts {...alertsProps} />
+          <MemoizedEstimateEditorAlerts {...alertsProps} onShowLine={showLine} />
         </div>
       ) : null,
-    [alertsProps]
+    [alertsProps, showLine]
   );
   const ribbonHeader = useMemo(
     () =>
@@ -267,9 +320,9 @@ export function EstimateEditorPage({
               onUndo={undoHistory}
               onRedo={redoHistory}
               onFlushDraftSave={handleFlushDraftSave}
-              scrollToItemId={historyFocusItemId ?? editorTableProps.scrollToItemId}
-              revealScrollTarget={Boolean(historyFocusItemId)}
-              onScrollToItemHandled={historyFocusItemId ? handleHistoryItemLocated : editorTableProps.onScrollToItemHandled}
+              scrollToItemId={scrollFocusItemId ?? editorTableProps.scrollToItemId}
+              revealScrollTarget={Boolean(scrollFocusItemId)}
+              onScrollToItemHandled={scrollFocusItemId ? handleScrollFocus : editorTableProps.onScrollToItemHandled}
               ribbonHeaderNode={ribbonHeader}
               ribbonAlertsNode={alertsRegion}
               totalsFooterNode={totalsFooter}
@@ -277,7 +330,7 @@ export function EstimateEditorPage({
           </div>
         </EstimateV3GridProvider>
       ) : null,
-    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleHistoryItemLocated, historyFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
+    [alertsRegion, checklist, editorTableProps, handleFlushDraftSave, handleScrollFocus, scrollFocusItemId, redoHistory, ribbonHeader, totalsFooter, undoHistory, v3Grid]
   );
   const drawerRegion = useMemo(
     () =>
@@ -339,7 +392,9 @@ export function EstimateEditorPage({
 
   return (
     <div className="animate-fade-in" data-testid="estimate-editor-page">
-      {tableRegion}
+      <EstimateLineFocusContext value={lineFocus}>
+        {tableRegion}
+      </EstimateLineFocusContext>
       <EstimateEditorHistoryFeedback
         feedback={historyFeedback}
         recovery={historyRecovery}
@@ -391,7 +446,7 @@ export function EstimateEditorPage({
       ) : null}
       <div data-testid="estimate-editor-send-gating-dialog-region">
         {readyMeta.sendGatingDialogProps.isOpen ? (
-          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} />
+          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} onShowLine={showLineFromDialog} />
         ) : null}
       </div>
     </div>

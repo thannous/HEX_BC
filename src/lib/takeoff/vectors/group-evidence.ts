@@ -1,6 +1,6 @@
 import { NETWORK_CODES, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
-import { isGrey, isNearWhite, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { isGrey, isNearWhite, isPaleColor, lightnessSaturation, PALE, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, pointsToMetres, SegmentIndex, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
@@ -49,7 +49,7 @@ export const GROUP_EVIDENCE = {
   band: { reachPt: 4, parallelDeg: 3, minDistancePt: 0.05, minShare: 0.5, minAgreement: 0.8 },
   focus: { cellPt: 100, detailPt: 160, contextPt: 800 },
   /** Pale (TI-704 guard): lightness above 0.85, or above 0.75 with a saturation under 0.45. */
-  pale: { lightness: 0.85, lightnessLow: 0.75, saturation: 0.45 },
+  pale: PALE,
   textChars: 120,
   labelChars: 100,
 } as const;
@@ -111,14 +111,6 @@ export type EvidenceCandidate = { alias: string; group: number; id: string; visi
 function round(value: number, digits = 2) {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
-}
-
-/** Pale (TI-704 guard): a very light colour of a colour page is never a network. */
-export function isPaleColor(color: string) {
-  const rgb = parseHexColor(color);
-  if (!rgb) return false;
-  const { lightness, saturation } = lightnessSaturation(rgb);
-  return lightness > GROUP_EVIDENCE.pale.lightness || (lightness > GROUP_EVIDENCE.pale.lightnessLow && saturation < GROUP_EVIDENCE.pale.saturation);
 }
 
 function horizontal(text: VectorText) {

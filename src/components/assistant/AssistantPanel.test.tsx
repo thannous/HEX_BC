@@ -202,7 +202,7 @@ it("sends the selected line of the estimate on screen with a written question, a
   const lineId = "33333333-3333-4333-8333-333333333332";
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
   Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
-  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null }, openFirst: false };
+  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null, canDecide: true }, openFirst: false };
   const post = vi.fn<typeof fetch>(async () => new Response([
     { type: "workflow", id: "33333333-3333-4333-8333-333333333334", workflow: { ...workflow, versionId: "devis-inconnu" } },
     { type: "workflow", id: "33333333-3333-4333-8333-333333333333", workflow },

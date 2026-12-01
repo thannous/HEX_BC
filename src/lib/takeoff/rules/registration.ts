@@ -1,9 +1,12 @@
+import { z } from "zod";
+
 import { isGrey, isNearWhite, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { groupId } from "@/lib/takeoff/vectors/page-model";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import type { TakeoffFrameTransform } from "@/lib/takeoff/rules/types";
+import type { Perimeter } from "@/lib/takeoff/rules/zone-overlap";
 
 // Registration of two plans of one level (TI-664 step 1, « recalage »): the
 // translation that brings a page's metres into the frame of another, computed
@@ -75,6 +78,12 @@ export type PageAnchors = {
   lines: Array<[number, number, number, number]>;
 };
 
+export const PageAnchorsSchema: z.ZodType<PageAnchors> = z.object({
+  version: z.number().int().positive(),
+  texts: z.array(z.tuple([z.string(), z.number().finite(), z.number().finite()])).max(REGISTRATION.maxTexts),
+  lines: z.array(z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])).max(REGISTRATION.maxLines),
+});
+
 /** The check of takeoff_vector_pages.rule_anchors: octet_length(rule_anchors::text) <= 262144. */
 export const RULE_ANCHORS_MAX_BYTES = 262_144;
 
@@ -130,12 +139,12 @@ function normalizeText(text: string) {
 }
 
 /**
- * Anchors of a page read at 1/denominator. `classes` gives the class of each group of the reading (its id): a wall,
+ * Anchors of a page read at 1/denominator, or in PDF points when it has no scale. `classes` gives the class of each group of the reading (its id): a wall,
  * partition or background layer is building whatever its colour. A layer hidden by default is not printed: not read.
  */
 export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "paths" | "points" | "groups" | "layers">,
-  denominator: number, classes: ReadonlyMap<string, string | null> = new Map()): PageAnchors {
-  const metres = (value: number) => (value * MM_PER_POINT * denominator) / 1000;
+  denominator: number | null, classes: ReadonlyMap<string, string | null> = new Map()): PageAnchors {
+  const coordinate = (value: number) => denominator === null ? value : (value * MM_PER_POINT * denominator) / 1000;
   const counts = new Map<string, number>();
   for (const text of extraction.texts) {
     const key = normalizeText(text.str);
@@ -146,7 +155,7 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
     .filter((text) => text.key.length > 0 && text.key.length <= 80 && counts.get(text.key) === 1)
     .sort((left, right) => right.key.length - left.key.length || (left.key < right.key ? -1 : 1))
     .slice(0, REGISTRATION.maxTexts)
-    .map((text): [string, number, number] => [text.key, round(metres(text.x)), round(metres(text.y))]);
+    .map((text): [string, number, number] => [text.key, round(coordinate(text.x)), round(coordinate(text.y))]);
 
   const hidden = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
   const building = extraction.groups.map((key) => {
@@ -154,15 +163,15 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
     const cls = classes.get(groupId(key));
     return (cls !== undefined && cls !== null && BUILDING_CLASSES.has(cls)) || isBuildingColour(key.color);
   });
-  const minLength = REGISTRATION.minLineLength_m;
+  const minLength = denominator === null ? 1 : REGISTRATION.minLineLength_m;
   const lines: Array<{ line: [number, number, number, number]; length: number }> = [];
   const seen = new Set<string>();
   const { points } = extraction;
   for (const path of extraction.paths) {
     if (!building[path.group]) continue;
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
-      const x0 = metres(points[2 * index - 2]), y0 = metres(points[2 * index - 1]);
-      const x1 = metres(points[2 * index]), y1 = metres(points[2 * index + 1]);
+      const x0 = coordinate(points[2 * index - 2]), y0 = coordinate(points[2 * index - 1]);
+      const x1 = coordinate(points[2 * index]), y1 = coordinate(points[2 * index + 1]);
       const length = Math.hypot(x1 - x0, y1 - y0);
       if (!(length >= minLength)) continue;
       // One direction per line: its ends in order, so a line drawn twice (or back) is kept once.
@@ -179,7 +188,8 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
 }
 
 export type Registration =
-  | { status: "registered"; dx: number; dy: number; residual_m: number; texts: number; lines: number; runner_up_lines: number }
+  | { status: "registered"; dx: number; dy: number; residual_m: number; texts: number; lines: number; runner_up_lines: number;
+    matched_bounds: Perimeter | null }
   | { status: "unregistered"; reason: "no_anchor" | "no_candidate" | "no_building_text" | "too_few_lines" | "ambiguous" | "residual"; residual_m?: number;
     lines?: number; runner_up_lines?: number };
 
@@ -332,7 +342,8 @@ function refine(reference: PageAnchors, other: PageAnchors, index: EndIndex, lan
   if (residual > REGISTRATION.maxResidual_m) {
     return { status: "unregistered", reason: "residual", residual_m: round(residual, 4), lines: used.lines, runner_up_lines: runnerUp };
   }
-  return { status: "registered", dx: round(dx, 4), dy: round(dy, 4), residual_m: round(residual, 4), texts, lines: used.lines, runner_up_lines: runnerUp };
+  return { status: "registered", dx: round(dx, 4), dy: round(dy, 4), residual_m: round(residual, 4), texts, lines: used.lines,
+    runner_up_lines: runnerUp, matched_bounds: used.box };
 }
 
 /**

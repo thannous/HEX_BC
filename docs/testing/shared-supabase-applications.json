@@ -1385,6 +1385,20 @@
         "The installed body of public.affaire_supply_cost_with_forecast(uuid) matches the merged SQL. It returns jsonb, is STABLE and SECURITY DEFINER, and has an empty search_path. Authenticated and service_role can execute it. PUBLIC and anon have no EXECUTE privilege.",
         "Security advisors reported one additional warning for authenticated access to the new SECURITY DEFINER function. The other three check groups retained their previous counts. The shared checks inspected metadata. Functional and tenant-isolation tests ran on an owned stack."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Assistant CCTP requirements awaiting arbitration (#840) · 1 December 2026",
+      "migrations": [
+        "20261201192055_assistant_cctp_requirements_to_arbitrate"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/840 passed all six required checks and merged as d9cb73e14ec3f9cbbb19172f5b32cea83abbd191. The shared production project was ACTIVE_HEALTHY. The 22:15:09 UTC preflight found 494 history entries and no match for the target version, name or function. The access helpers and all 24 referenced columns across five relations matched the expected signatures and types.",
+        "One apply_migration call used the exact merged SQL under the name assistant_cctp_requirements_to_arbitrate. The shared database recorded 20261201221608 at 2026-12-01T22:16:08Z. Its single 3,704-byte statement matches the file and manifest SHA-256 efdee61ccde368086330434b50cb528698282a129defdbfee72ec1408a4e115a. History grew from 494 to 495 entries and the SHA-256 fingerprint of the 494 prior version and name pairs remained d035fafb33039658d68692e60b22ab12703a0074e44d91a26cc567f16d34e6df.",
+        "The new public.read_assistant_cctp_requirements_to_arbitrate(uuid, uuid, integer) is the only function with that name. Its body matches the merged SQL. It is owned by postgres, returns jsonb, and is STABLE and SECURITY DEFINER with an empty search_path. Effective EXECUTE is granted to authenticated and denied to PUBLIC, anon and service_role. The prior read_assistant_unlinked_cctp_requirements definition and privileges are unchanged.",
+        "A read-only SQL call without a session returned SQLSTATE 42501 (SOURCE_COVERAGE_ACCESS_DENIED) and no data. Security advisors retained all 175 prior findings and added one authenticated_security_definer_function_executable warning for the new function. The project remained ACTIVE_HEALTHY.",
+        "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection for reserved roles. The CCTP migration is independent of it."
+      ]
     }
   ]
 }

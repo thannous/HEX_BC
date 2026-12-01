@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,19 +11,21 @@ import { cn } from "@/lib/utils";
  * pushed to the end), a body, and a footer of pill buttons. It only lays out
  * what it is given: each card decides its own content and actions.
  */
-export function AssistantCard({ title, details, meta, label, children, footer }: {
+export function AssistantCard({ title, details, meta, label, children, footer, titleRef }: {
   title: ReactNode;
   details?: ReactNode;
   meta?: ReactNode;
   label: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** Makes the title focusable, for a card whose action removed the control that had the focus. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
     <article aria-label={label}
       className="rounded-[12px] border border-(--workbook-composer-border) bg-(--workbook-composer-card) text-[13px] leading-[1.45] text-(--workbook-composer-text)">
       <header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 border-b border-(--workbook-composer-border) px-3 py-2">
-        <h3 className="min-w-0 break-words font-[650]">{title}</h3>
+        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 break-words font-[650] outline-none">{title}</h3>
         {details ? <span className="tabular-nums">{details}</span> : null}
         {meta ? <small className="ms-auto text-[11.5px] text-(--workbook-composer-muted)">{meta}</small> : null}
       </header>
@@ -76,10 +78,10 @@ export function AssistantCardButton({ primary = false, push = false, className, 
   return <Button variant="ghost" size="sm" {...props} className={cn(pillClass(primary, push), className)} />;
 }
 
-/** A card action that navigates, drawn as the other pills. */
-export function AssistantCardLink({ className, ...props }: ComponentProps<typeof Link>) {
+/** A card action that navigates, drawn as the other pills; `primary` takes the accent. */
+export function AssistantCardLink({ primary = false, className, ...props }: ComponentProps<typeof Link> & { primary?: boolean }) {
   return (
-    <Link {...props} className={cn(pillClass(false, false),
+    <Link {...props} className={cn(pillClass(primary, false),
       "inline-flex items-center outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)} />
   );
 }

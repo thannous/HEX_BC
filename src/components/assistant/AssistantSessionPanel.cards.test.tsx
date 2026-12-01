@@ -5,7 +5,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
-import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage, suggestAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
@@ -16,7 +16,10 @@ import AssistantSessionPanel from "./AssistantSessionPanel";
 import { AssistantInteractionContext } from "./interaction-context";
 
 vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
-vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn(), readEstimateSendBlockersFromPage: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
+  readSelectedEstimateLineFromPage: vi.fn(), readEstimateSendBlockersFromPage: vi.fn(), readAssistantCctpFromPage: vi.fn(),
+  suggestAssistantCctpFromPage: vi.fn(),
+}));
 vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
@@ -75,12 +78,15 @@ function Panel({ interaction, ...props }: { interaction: Interaction } & Partial
   );
 }
 
+const requirementIds = ["2d394786-f391-4cc7-9052-c48f8f104211", "2d394786-f391-4cc7-9052-c48f8f104212", "2d394786-f391-4cc7-9052-c48f8f104213"];
+const cctpReport = { items: requirementIds.map((id, index) => ({ id, prescription: `Exigence fictive ${index + 1}`, citation: null })),
+  nextAfterId: null, canDecide: true };
 const tools = () => ({
   versionId, missingPrices: 12, showMissingPrices: vi.fn(), canCompareSuppliers: vi.fn((id: string) => id === lineId), compareSuppliers: vi.fn(),
 });
 const base = (overrides: Partial<Interaction> = {}): Interaction => ({
   selection: { versionId, lineId, label: "Tube cuivre 42×1,5" }, materialDraftOnPage: false, showWorkflow: () => true,
-  estimateTools: tools(), cctp: { count: 3, more: false, open: vi.fn() }, ...overrides,
+  estimateTools: tools(), cctp: { versionId, report: cctpReport }, ...overrides,
 });
 const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
 
@@ -113,13 +119,20 @@ it("shows each page action from what the page declared, and the selected line as
 
   const actions = screen.getByRole("group", { name: "Actions de la page" });
   expect(within(actions).getAllByRole("button").map((button) => button.textContent))
-    .toEqual(["Expliquer ce calcul", "12 lignes sans prix", "3 exigences CCTP sans lien"]);
+    .toEqual(["Expliquer ce calcul", "12 lignes sans prix", "3 exigences CCTP à arbitrer"]);
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
   expect(screen.getByTestId("assistant-context-chip")).toHaveAttribute("title", "Ligne · Tube cuivre 42×1,5");
   await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
   expect(interaction.estimateTools!.showMissingPrices).toHaveBeenCalledTimes(1);
-  await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP sans lien" }));
-  expect(interaction.cctp!.open).toHaveBeenCalledTimes(1);
+  // The chip draws the requirements the page read as one card, without a model call; asking again replaces it.
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: { status: "none", reason: "Suggestion désactivée." } });
+  await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP à arbitrer" }));
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(within(log).getByRole("article", { name: "Exigence à arbitrer 1 / 3" })).toBeVisible();
+  await user.click(within(log).getByRole("button", { name: "Exigence suivante →" }));
+  await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP à arbitrer" }));
+  expect(within(log).getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual(["Exigence à arbitrer 2 / 3"]);
+  expect(ask).not.toHaveBeenCalled();
 
   rerender(<Panel interaction={base({ selection: { versionId, lineId: null }, estimateTools: { ...tools(), missingPrices: 0 }, cctp: null })} />);
   expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
@@ -128,6 +141,116 @@ it("shows each page action from what the page declared, and the selected line as
   rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
   expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Aide générale");
+});
+
+it("asks each CCTP requirement's suggestion once on its page and keeps the position, whatever redraws the card", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  const { rerender } = render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const card = () => within(log).getByRole("article", { name: /^Exigence à arbitrer/ });
+  const asked = () => vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id);
+
+  // The reviewer's case: requirement 1, requirement 2, the chip again.
+  await user.click(chip());
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(within(card()).getByRole("button", { name: "Exigence suivante →" }));
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual(requirementIds.slice(0, 2));
+
+  // Back from the requirements page without a decision: the page reads the same list again.
+  rerender(<Panel interaction={base()} pathname={`/dashboard/estimates/${versionId}/source-review/requirements`} />);
+  rerender(<Panel interaction={base({ cctp: { versionId, report: { ...cctpReport } } })} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+
+  // A voice answer takes the card's place while the voice speaks; the card comes back as it was.
+  await startVoice(user);
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: [], answers: [{ id: "voice-1", text: "Réponse vocale." }] };
+  act(() => update(spoken));
+  expect(within(log).queryByRole("article")).not.toBeInTheDocument();
+  act(() => update({ ...spoken, status: "ended" }));
+  expect(await within(log).findByRole("article", { name: "Exigence à arbitrer 2 / 3" })).toBeVisible();
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual(requirementIds.slice(0, 2));
+});
+
+it("asks a failed CCTP suggestion again only through « Redemander la suggestion », not when the card is drawn again", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValueOnce({ ok: false, message: "Decisions ne répond pas." }).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  const card = () => within(log).getByRole("article", { name: /^Exigence à arbitrer/ });
+
+  await user.click(chip());
+  expect(await within(card()).findByText("Suggestion indisponible : Decisions ne répond pas.")).toBeVisible();
+  // The chip clicked again, then a voice answer that takes the card's place until the voice ends.
+  await user.click(chip());
+  await startVoice(user);
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: [], answers: [{ id: "voice-1", text: "Réponse vocale." }] };
+  act(() => update(spoken));
+  act(() => update({ ...spoken, status: "ended" }));
+  expect(await within(log).findByRole("article", { name: "Exigence à arbitrer 1 / 3" })).toBeVisible();
+  expect(within(card()).getByText("Suggestion indisponible : Decisions ne répond pas.")).toBeVisible();
+  expect(suggestAssistantCctpFromPage).toHaveBeenCalledOnce();
+
+  await user.click(within(card()).getByRole("button", { name: "Redemander la suggestion" }));
+  expect(await within(card()).findByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id)).toEqual([requirementIds[0], requirementIds[0]]);
+});
+
+it("keeps the editor's CCTP card where it was when the chip was used on the requirements page meanwhile, until another member", async () => {
+  const user = userEvent.setup();
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  const { rerender } = render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const card = () => within(screen.getByRole("log", { name: "Conversation" })).getByRole("article", { name: /^Exigence à arbitrer/ });
+  const asked = () => vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id);
+
+  await user.click(chip());
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(within(card()).getByRole("button", { name: "Exigence suivante →" }));
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+
+  // « Arbitrer dans la revue », then the chip on the requirements page: that page has its own card and first request.
+  rerender(<Panel interaction={base()} pathname={`/dashboard/estimates/${versionId}/source-review/requirements`} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+
+  // Back on the editor without a decision.
+  rerender(<Panel interaction={base({ cctp: { versionId, report: { ...cctpReport } } })} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual([...requirementIds.slice(0, 2), requirementIds[0]]);
+
+  // Another member in the same tab, then the first one again: the card's memories went with the first member.
+  rerender(<Panel interaction={base()} userId="2d394786-f391-4cc7-9052-c48f8f104299" />);
+  rerender(<Panel interaction={base()} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
 });
 
 it("draws the saved calculation of the selected line in the conversation without saving it or sending it to the model", async () => {
@@ -478,7 +601,7 @@ it("refuses the home Web MCP question while the voice runs", async () => {
 it("sends the line its chip names with a written question, and opens only a well-formed preview of the answer", async () => {
   const user = userEvent.setup();
   const showWorkflow = vi.fn(() => true);
-  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null }, openFirst: false };
+  const workflow = { kind: "cctp", versionId, report: { items: [], nextAfterId: null, canDecide: true }, openFirst: false };
   const answer = (text: string) => new Response([
     { type: "workflow", id: "2d394786-f391-4cc7-9052-c48f8f104206", workflow: { ...workflow, versionId: "devis-inconnu" } },
     { type: "workflow", id: "2d394786-f391-4cc7-9052-c48f8f104207", workflow },

@@ -133,6 +133,21 @@ est une constante nommée et versionnée dans le code.
      moins 2 libellés, d'accord à 80 %, dont la ligne de rappel finit sur elle.
      Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
      même si une couleur voisine reste à classer.
+     - Le lecteur suit tous les traits sombres qui partent du cadre du libellé. Un tracé
+       dont l'extrémité tombe d'abord sur un trait de son propre style cède le libellé à un
+       autre tracé qui finit aussi près, à 0,1 point près : ce sont les arêtes d'un symbole
+       sombre posé contre le libellé, qui finissent sur ses autres arêtes aussi près que le
+       vrai rappel sur son tuyau (TI-760). Plus proche que tout autre tracé, il garde le
+       libellé, sans vote : un tracé plus lointain, souvent le trait d'un autre tuyau parti
+       près du libellé, ne le reprend pas. Un rappel noir qui finit sur un tuyau sombre
+       garde son libellé.
+     - Le libellé vote aussi pour chaque couleur de la famille du trait atteint (même
+       calque, teinte ou ombre) que l'extrémité touche aussi près, à 0,1 point près : le
+       contour et le fond d'un tuyau sont dessinés l'un sur l'autre, et au coude les deux
+       directions se touchent. Jamais pour une teinte pâle par ce biais : ce qu'une teinte
+       claire désigne attend la réponse du client. Une teinte pâle où finit le rappel
+       garde son vote, comme avant. Si un trait d'une autre famille est touché aussi
+       près, seul le trait atteint vote.
      - Un rappel qui nomme un fluide hors nomenclature et son diamètre laisse le groupe
        en relecture. Le lecteur reconnaît « eau mitigée » et « E-M. ». Il conserve aussi
        un code en capitales suivi d’un séparateur, d’un matériau reconnu et d’un diamètre.

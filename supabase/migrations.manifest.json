@@ -440,6 +440,7 @@
     "20261201154053_takeoff_force_set_validation.sql": "8415723e89e2db18a2ae18475cbdc52014320119fbf7fb0448cd67aa3d7b2759",
     "20261201154054_takeoff_pilot_metrics_aggregates.sql": "ee38ca21aad13571b59a0c0928fe1390e3c5fd16e686278eb6f871d3aee7caaf",
     "20261201154055_takeoff_apply_bounded_work.sql": "96da835ebd8af9f4fea99e6e257bd0ad07fa5c818cca405319b2dc47e3a1c32b",
-    "20261201180815_affaire_supply_price_forecast.sql": "bc6f052c1b16ec8c9b5ec64f2c6bd31b135cad119fd866238c0b887e3c66ffef"
+    "20261201180815_affaire_supply_price_forecast.sql": "bc6f052c1b16ec8c9b5ec64f2c6bd31b135cad119fd866238c0b887e3c66ffef",
+    "20261201192055_assistant_cctp_requirements_to_arbitrate.sql": "efdee61ccde368086330434b50cb528698282a129defdbfee72ec1408a4e115a"
   }
 }

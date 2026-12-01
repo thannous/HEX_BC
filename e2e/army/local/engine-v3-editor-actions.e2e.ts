@@ -1325,17 +1325,20 @@ armyTest("V3E16 included, for-memory and out-of-scope v3 lines at 0 € raise no
     expect(dots, "the v3 editor shows no missing price or labour time on status lines").toEqual(empty);
   });
 
-armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its internal reason without refusing the status; the send lists it, with no override, until the reason is entered there; the CSV shows the reason, the print does not",
+armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its internal reason without refusing the status; the send lists it, with no override, until the reasons for all four lines are entered there; the CSV shows the reason, the print does not",
   options(300_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     const dialogs = await recordDialogs(ui);
     const draft = await prepareV3Draft(ui, army, "V3E23");
     const title = (ref: string) => `${army.runPrefix} ${ref}`;
     const note = "Lot CVC du marché, chiffré par un autre corps d'état";
-    const [lineP, lineN] = await seedLines(ui, army, draft, "v3e23", [
+    const exclusionRefs = ["N", "N2", "N3", "N4"];
+    const [, ...excludedLines] = await seedLines(ui, army, draft, "v3e23", [
       withLabor(title("P"), 2, 1500, 1, draft.tuyauteurId, { unit_code: "ml" }),
-      statusLine(title("N"), "not_priced", "supply_only"),
+      ...exclusionRefs.map((ref) => statusLine(title(ref), "not_priced", "supply_only")),
     ]);
+    const [lineN] = excludedLines;
+    const excludedIds = excludedLines.map((line) => line.id).sort();
     const record = (label: string, data: unknown) => recordEvidence(army, label, data);
     // A document exists before the send is checked: the only blockers left are the line's.
     await generatePdf(browser, record, "v3e23", draft.versionId);
@@ -1347,33 +1350,95 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     // The grid asks for the reason when the « Non chiffrée » line goes « Hors lot », and saves the status anyway.
     await openV3Editor(ui, army, draft, "v3e23");
     await waitForDraftLease(ui);
-    const status = await openLineStateControl(ui, title("N"), "Statut de chiffrage");
-    await status.selectOption({ value: "out_of_scope" });
     const asked = screen.getByRole("dialog", "Motif interne de l'exclusion", { exact: true });
-    await expect(asked).toBeVisible({ timeout: 30_000 });
-    await pause(500); // the dialog's opening transition, for a readable capture
-    const askedScreenshot = await app.screenshot("v3e23-reason-dialog");
-    await asked.getByRole("button", "Plus tard", { exact: true }).click();
-    await expect(asked).toBeHidden({ timeout: 30_000 });
-    const classified = await waitForAutoSave(ui, draft.versionId, state => lineState(state)?.status === "out_of_scope", army);
+    let askedScreenshot: string | undefined;
+    for (const ref of exclusionRefs) {
+      const status = await openLineStateControl(ui, title(ref), "Statut de chiffrage");
+      await status.selectOption({ value: "out_of_scope" });
+      await expect(asked).toBeVisible({ timeout: 30_000 });
+      if (ref === "N") askedScreenshot = await app.screenshot("v3e23-reason-dialog");
+      await asked.getByRole("button", "Plus tard", { exact: true }).click();
+      await expect(asked).toBeHidden({ timeout: 30_000 });
+    }
+    const classified = await waitForAutoSave(ui, draft.versionId, state => excludedIds.every((id) =>
+      state.items.some((item) => item.id === id && item.pricing_status === "out_of_scope")), army, { flush: true });
     await record("v3e23-classified", { versionId: draft.versionId, lineId: lineN.id, actual: lineState(classified) });
     expect(lineState(classified), "the status is saved without a reason, and the line stays « was not priced »")
       .toEqual({ status: "out_of_scope", wasNotPriced: true, reason: null });
     const gating = await readGating(ui, draft.versionId);
     const gatingView = { canSend: gating.canSend, blocking: gating.blockingFlags.map(flag => flag.key).sort(),
-      excluded: flaggedIds(gating, "excluded_without_reason", [lineP.id, lineN.id]) };
+      excluded: flaggedIds(gating, "excluded_without_reason", excludedIds) };
     await record("v3e23-gating-without-reason", { versionId: draft.versionId, gating, actual: gatingView });
     expect(gatingView, "the send is blocked by the missing reason, and by it alone").toEqual({
-      canSend: false, blocking: ["excluded_without_reason"], excluded: [lineN.id] });
+      canSend: false, blocking: ["excluded_without_reason"], excluded: excludedIds });
 
-    // The send window lists the line by its title, offers the administrator no override, and takes the reason.
+    // The correction link reveals the tracked line in the existing editor after the dialog closes.
     const send = screen.getByTestId("estimate-page-toolbar-send-button");
-    await expect(send).toBeEnabled({ timeout: 30_000 });
-    await send.click();
+    const lineRow = browser.locator(`[data-estimate-item-id="${lineN.id}"]`);
+    const sectionRow = browser.locator(`[data-estimate-item-id="${lineN.parent_id}"]`);
+    const quickSearch = screen.getByRole("searchbox", "Rechercher dans le chiffrage", { exact: true });
+    const blockedAlert = screen.getByTestId("estimate-editor-alert-send-blocked");
+    await expect(blockedAlert).toBeVisible({ timeout: 30_000 });
+    await blockedAlert.getByText("Voir le détail", { exact: true }).click();
+    await expect(blockedAlert.getByRole("link", title("N"), { exact: true })).toBeVisible();
+    await blockedAlert.getByText("Masquer le détail", { exact: true }).click();
+    await sectionRow.getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(sectionRow.getByRole("button", "Deplier la section", { exact: true })).toBeVisible();
+    await quickSearch.fill("Aucun résultat pour cette recherche");
+    await expect(quickSearch).toHaveValue("Aucun résultat pour cette recherche");
+    await expect(lineRow).toBeHidden();
+
+    // Opening the send dialog only requests its check. The line title is already in the editor's items.
+    const estimateApi = `**/api/estimates/${draft.versionId}**`;
+    const reads: string[] = [];
+    await browser.route(estimateApi, async (route) => {
+      if (route.request.method === "GET") reads.push(new URL(route.request.url).pathname);
+      await route.fallback();
+    });
     const sendWindow = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
-    await expect(sendWindow).toBeVisible({ timeout: 30_000 });
-    await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
-    await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
+    const openSend = async () => {
+      await expect(send).toBeEnabled({ timeout: 30_000 });
+      await send.click();
+      await expect(sendWindow).toBeVisible({ timeout: 30_000 });
+      await expect(sendWindow.getByText("Motif interne d'exclusion à saisir", { exact: true })).toBeVisible();
+      await expect(sendWindow.getByText(title("N"), { exact: true })).toBeVisible();
+    };
+    await openSend();
+    await expect(sendWindow.getByTestId("estimate-send-gating-status-reason-line")).toHaveCount(exclusionRefs.length);
+    await expect(sendWindow.getByText(lineN.id, { exact: false })).toHaveCount(0);
+    expect(reads).toEqual([`/api/estimates/${draft.versionId}/gating`]);
+    await browser.unroute(estimateApi);
+    const editorUrl = await browser.evaluate(() => window.location.href);
+    const documentOrigin = await browser.evaluate(() => performance.timeOrigin);
+    const correction = sendWindow.getByRole("link", "Corriger dans l’éditeur", { exact: true });
+    await expect(correction).toHaveAttribute("href", `/dashboard/estimates/${draft.versionId}/edit?focusItemId=${lineN.id}`);
+    const correctedScreenshot = await app.screenshot("v3e23-send-window-line-link");
+    await correction.click();
+    await expect(sendWindow).toBeHidden();
+    await expect(quickSearch).toHaveValue("");
+    await expect(sectionRow.getByRole("button", "Replier la section", { exact: true })).toBeVisible();
+    await expect(lineRow).toBeVisible();
+    await expect(browser.locator(`[data-estimate-item-id="${lineN.id}"]:focus-within`)).toHaveCount(1);
+    await expect(browser).toHaveURL(editorUrl);
+    expect(await browser.evaluate(() => performance.timeOrigin)).toBe(documentOrigin);
+
+    // The compact mobile list receives focus on its own row, without opening the editing drawer.
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(screen.getByTestId("estimate-mobile-list")).toHaveAttribute("data-mobile-view", "compact");
+    const mobileSection = browser.locator(`[data-estimate-mobile-item-id="${lineN.parent_id}"]`);
+    const mobileLine = screen.getByRole("button", `Modifier la ligne ${title("N")}`, { exact: true });
+    await mobileSection.getByRole("button", /Replier/).click();
+    await expect(mobileLine).toBeHidden();
+    await screen.getByRole("button", "Plus d'actions", { exact: true }).click();
+    await screen.getByRole("menuitem", "Envoyer le chiffrage", { exact: true }).click();
+    await expect(correction).toBeVisible({ timeout: 30_000 });
+    await correction.click();
+    await expect(sendWindow).toBeHidden();
+    await expect(mobileLine).toBeFocused();
+    await browser.setViewport({ width: 1280, height: 800 });
+
+    // Reopen to check the original inline remedy and the send protocol.
+    await openSend();
     // No override is offered. The campaign's user is not an administrator (profiles.role), so this window never offers
     // one to it; the refusal for an administrator is proved without a browser: ESTIMATE_GATING_NOT_FORCEABLE
     // (version-lifecycle-plan.test.ts) and the withheld button (EstimateSendGatingDialog.test.tsx).
@@ -1381,15 +1446,19 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const confirmBefore = await sendWindow.getByRole("button", "Envoyer", { exact: true }).isEnabled();
     await pause(500);
     const listedScreenshot = await app.screenshot("v3e23-send-window-listed");
-    await sendWindow.getByRole("combobox", `Motif interne pour ${title("N")}`, { exact: true }).selectOption({ value: "other_trade" });
-    await sendWindow.getByRole("textbox", `Précision du motif pour ${title("N")}`, { exact: true }).fill(note);
-    await sendWindow.getByRole("button", `Enregistrer le motif de ${title("N")}`, { exact: true }).click();
+    for (const ref of exclusionRefs) {
+      await sendWindow.getByRole("combobox", `Motif interne pour ${title(ref)}`, { exact: true }).selectOption({ value: "other_trade" });
+      await sendWindow.getByRole("textbox", `Précision du motif pour ${title(ref)}`, { exact: true }).fill(note);
+      const save = sendWindow.getByRole("button", `Enregistrer le motif de ${title(ref)}`, { exact: true });
+      await save.click();
+      await expect(save).toBeHidden({ timeout: 30_000 });
+    }
     await expect(sendWindow.getByText("Aucun point bloquant ni avertissement : la version peut être envoyée.", { exact: true }))
       .toBeVisible({ timeout: 60_000 });
     const confirmAfter = await sendWindow.getByRole("button", "Envoyer", { exact: true }).isEnabled();
     const releasedScreenshot = await app.screenshot("v3e23-send-window-released");
     await record("v3e23-send-window", { versionId: draft.versionId, actual: { override, confirmBefore, confirmAfter },
-      screenshots: [askedScreenshot, listedScreenshot, releasedScreenshot] });
+      reads, screenshots: [askedScreenshot, correctedScreenshot, listedScreenshot, releasedScreenshot] });
     expect({ override, confirmBefore, confirmAfter }, "no override; the send opens once the reason is entered")
       .toEqual({ override: 0, confirmBefore: false, confirmAfter: true });
     // The critical guard refuses any status mutation: the version is not sent here (V3M journeys send).
@@ -1399,6 +1468,8 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const reasoned = await readEstimate(browser, draft.versionId);
     const released = await readGating(ui, draft.versionId);
     await record("v3e23-reasoned", { versionId: draft.versionId, line: lineState(reasoned), gating: released });
+    expect(excludedIds.map((id) => reasoned.items.find((item) => item.id === id)?.status_reason))
+      .toEqual(excludedIds.map(() => ({ code: "other_trade", note })));
     expect({ line: lineState(reasoned), canSend: released.canSend }).toEqual({
       line: { status: "out_of_scope", wasNotPriced: true, reason: { code: "other_trade", note } }, canSend: true });
 

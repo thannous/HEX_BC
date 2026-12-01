@@ -20,7 +20,7 @@ const member = { ...owner, tenantRole: "engineer", supabase: {} };
 const projectId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0003";
 const versionId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0004";
 const lineId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0005";
-const report = { items: [{ id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0006", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+const report = { items: [{ id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0006", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null, canDecide: true };
 const usage = { inputTokens: 1, outputTokens: 1, reasoningTokens: 0, totalTokens: 2 };
 const host = "127.0.0.1:3000";
 

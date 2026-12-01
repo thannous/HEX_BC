@@ -27,7 +27,7 @@ import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -40,6 +40,8 @@ import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guar
 import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
 import { APPLY_GUARD_REASON_LABELS, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
 import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { TAKEOFF_RULE_LABELS, ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
 import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
@@ -239,7 +241,24 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const reviewContext = useTakeoffReviewContext(jobId, items);
   const importantIds = useMemo(() => importantReviewItemIds(reviewContext.context), [reviewContext.context]);
   const contextChangedIds = useMemo(() => sendContextChangedItemIds(reviewContext.context?.send_context), [reviewContext.context]);
-  const review = useMemo(() => targetedReviewLines(items, threshold, level, importantIds), [items, level, threshold, importantIds]);
+  const scaleWarnings = useMemo(() => {
+    const byId = new Map(items.map(item => [item.id, item]));
+    const byItem = new Map<string, DetailScaleWarning["details"]>();
+    for (const { overview, details } of reviewContext.context?.detail_scale_warnings ?? []) {
+      for (const detail of details) {
+        for (const id of detail.item_ids) {
+          const item = byId.get(id);
+          if (!item || item.is_excluded || item.source_page !== overview.page || isTakeoffCountUnit(item.unit)) continue;
+          const warnings = byItem.get(id) ?? [];
+          warnings.push(detail);
+          byItem.set(id, warnings);
+        }
+      }
+    }
+    return byItem;
+  }, [items, reviewContext.context]);
+  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()]),
+    [items, level, threshold, importantIds, scaleWarnings]);
   const counts = useMemo(() => ({
     all: review.lines.length,
     uncertain: review.lines.filter((line) => line.tier === "uncertain").length,
@@ -613,7 +632,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                           {contextChangedIds.has(line.item.id) ? <Badge size="sm" variant="warning" className="mr-1">{SEND_CONTEXT_CHANGED_LABEL}</Badge> : null}
                           {first ? TAKEOFF_RULE_LABELS[first.rule]
                             : hypothesis ? "Hypothèse non présélectionnée"
-                            : line.tier === "uncertain" ? "Confiance moyenne"
+                            : line.tier === "uncertain" ? (scaleWarnings.has(line.item.id) ? "Échelle du plan de détail" : "Confiance moyenne")
                               : line.reasons.map((reason) => APPLY_GUARD_REASON_LABELS[reason]).join(" · ")}
                           {line.rule_failures.length > 1 ? ` + ${line.rule_failures.length - 1}` : ""}
                         </span>
@@ -696,6 +715,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               </div>
               {current ? (
                 <LineDecision key={current.item.id} fromMeasure={!!answerId && !!contribution} line={current} level={level} guidance={guidance} acceptance={acceptance}
+                  detailScaleWarnings={scaleWarnings.get(current.item.id)}
                   busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={lineErrors[current.item.id] ?? null} jobId={jobId}
                   draft={draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
                   onDraft={(text) => setDraft({ itemId: current.item.id, text })}
@@ -789,6 +809,7 @@ type LineDecisionProps = {
   level: string | null;
   guidance: ZoneOverlapGuidance | null;
   acceptance: ReturnType<typeof acceptanceOf> | null;
+  detailScaleWarnings?: DetailScaleWarning["details"];
   busy: boolean;
   readOnly: boolean;
   showSourceEvidence: boolean;
@@ -813,7 +834,7 @@ type LineDecisionProps = {
   partnerHref: (jobId: string, itemId: string) => string;
 };
 
-function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, readOnly, showSourceEvidence, error, jobId, draft, quantityRef, onDraft, onCancelEntry,
+function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailScaleWarnings, busy, readOnly, showSourceEvidence, error, jobId, draft, quantityRef, onDraft, onCancelEntry,
   onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce, onSelectPartner, partnerListed, partnerHref }: Readonly<LineDecisionProps>) {
   const { item } = line;
   const toEnter = line.rule_failures.some((failure) => failure.rule === "non_observable") || hasToEnter(item);
@@ -875,9 +896,22 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
 
         <section aria-label="Raisons" className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Raisons</h3>
+          {detailScaleWarnings?.length ? (
+            <Alert variant="warning">
+              <AlertTitle>Échelle du plan de détail</AlertTitle>
+              <ul className="mt-1 space-y-1 break-words">
+                {detailScaleWarnings.map(({ file_name, page, reason }) => (
+                  <li key={JSON.stringify([file_name, page, reason])}>
+                    {file_name} (p. {page}) · {reason === "no_scale" ? "Échelle manquante" : "Échelle ambiguë (plusieurs échelles lues)"}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1">Vous pouvez poursuivre la revue et appliquer le métré au devis.</p>
+            </Alert>
+          ) : null}
           {hypothesis || alternative ? (
             <p className="text-foreground-secondary">{item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null}</p>
-          ) : line.tier === "uncertain" ? (
+          ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
             <p className="text-foreground-secondary">Confiance moyenne : contrôlez la ligne, puis acceptez-la (V) ou corrigez-la.</p>
           ) : null}
           {otherReasons.map((reason) => (

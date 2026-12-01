@@ -45,6 +45,7 @@ export function useEstimateEditorOfferChoices({
   sendGating,
   flushBufferedItemUpdates,
   handlePatchItem,
+  reloadItems,
   recheckSend,
   closeSendGatingDialog,
   handleOpenSettingsDrawer,
@@ -62,6 +63,7 @@ export function useEstimateEditorOfferChoices({
   sendGating: EstimateEditorStatusController["state"]["sendGating"];
   flushBufferedItemUpdates: EstimateEditorSyncController["actions"]["flushBufferedItemUpdates"];
   handlePatchItem: ReturnType<typeof useEstimateEditorItemsController>["actions"]["patchItem"];
+  reloadItems: () => Promise<void>;
   recheckSend: EstimateEditorStatusController["actions"]["requestSend"];
   closeSendGatingDialog: EstimateEditorStatusController["actions"]["closeSendGatingDialog"];
   handleOpenSettingsDrawer: (section?: SettingsSection) => void;
@@ -92,11 +94,25 @@ export function useEstimateEditorOfferChoices({
   const statusReasonItemIds = sendGating?.blockingFlags.find((flag) => flag.key === "excluded_without_reason")?.itemIds;
   const statusReasonLines = useMemo(() => describeStatusReasonLines(items, statusReasonItemIds ?? []), [items, statusReasonItemIds]);
   const saveStatusReasonFromSendDialog = useCallback(async (itemId: string, reason: EstimateStatusReason) => {
+    if (!editorDocument.isCurrent(documentScope)) return false;
+    if (!editorDocument.getSnapshot().items.some((item) => item.id === itemId)) {
+      try {
+        await reloadItems();
+      } catch {
+        return false;
+      }
+      if (!editorDocument.isCurrent(documentScope)) return false;
+      if (!editorDocument.getSnapshot().items.some((item) => item.id === itemId)) {
+        await recheckSend();
+        return false;
+      }
+    }
     await handlePatchItem(itemId, { status_reason: reason }, { persist: true });
     const flushed = await flushBufferedItemUpdates();
-    if (flushed === "error" || flushed === "blocked") return;
+    if (flushed === "error" || flushed === "blocked") return false;
     await recheckSend();
-  }, [flushBufferedItemUpdates, handlePatchItem, recheckSend]);
+    return true;
+  }, [documentScope, editorDocument, flushBufferedItemUpdates, handlePatchItem, recheckSend, reloadItems]);
 
   const reserveItemIds = useMemo(() => collectReserveItemIds(sendGating), [sendGating]);
   const reserveLines = useMemo(() => describeReserveLines(items, reserveItemIds), [items, reserveItemIds]);

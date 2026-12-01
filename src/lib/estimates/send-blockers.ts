@@ -1,5 +1,6 @@
 import { ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey, type EstimateReadinessCategory } from "@/lib/estimates/readiness";
+import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
 
 /**
@@ -27,6 +28,7 @@ type GatingFlag = {
 type Gating = { blockingFlags: readonly GatingFlag[]; warningFlags: readonly GatingFlag[]; checkedAt: string };
 
 export type SendBlockerLine = { id: string; title: string };
+type SendBlockerScope = { versionId: string; projectId: string | null; lines: readonly SendBlockerLine[] };
 export type SendBlockerTarget =
   /** Lines of the version: the first titles, and how many more lines the flag names. */
   | { kind: "lines"; lines: SendBlockerLine[]; more: number }
@@ -103,15 +105,12 @@ export function estimateLinesInOrder(rows: readonly EstimateTreeRow[]): SendBloc
 }
 
 /**
- * The control's result for the assistant. `lines` are the lines of this version, in the order of the estimate: a flag
- * names the first of its lines in that order, never the order of its identifiers; an identifier that is not one of
- * them is not a line of the version read, and is neither named nor counted.
+ * A flag names the first of its lines in estimate order. Only rows of the version
+ * being presented can supply a title or contribute to the remaining-line count.
  */
-export function presentSendBlockers({ gating, versionId, projectId, lines }: {
-  gating: Gating; versionId: string; projectId: string; lines: readonly SendBlockerLine[];
-}): SendBlockersReading {
+function createSendBlockerPresenter({ versionId, projectId, lines }: SendBlockerScope) {
   const rank = new Map(lines.map((line, index) => [line.id, index]));
-  const present = (flag: GatingFlag): SendBlocker => {
+  return (flag: GatingFlag): SendBlocker => {
     const named = [...new Set(sendBlockerLineIds(flag.item_ids, versionId))].flatMap((id) => {
       const index = rank.get(id);
       return index === undefined ? [] : [index];
@@ -119,7 +118,7 @@ export function presentSendBlockers({ gating, versionId, projectId, lines }: {
     const shown = named.slice(0, SEND_BLOCKER_LINES_SHOWN)
       .map((index) => ({ id: lines[index]!.id, title: lines[index]!.title.trim() || "Sans titre" }));
     const target: SendBlockerTarget = formatSendBlockerRegisterAction(flag)
-      ? { kind: "register", href: buildSendBlockerRegisterHref(projectId, flag) }
+      ? (projectId ? { kind: "register", href: buildSendBlockerRegisterHref(projectId, flag) } : { kind: "version" })
       : namesLines(flag) && shown.length > 0
         ? { kind: "lines", lines: shown, more: named.length - shown.length }
         : { kind: "version" };
@@ -129,8 +128,24 @@ export function presentSendBlockers({ gating, versionId, projectId, lines }: {
       target,
     };
   };
+}
+
+/** The control's result for the assistant. */
+export function presentSendBlockers({ gating, ...scope }: {
+  gating: Gating; versionId: string; projectId: string; lines: readonly SendBlockerLine[];
+}): SendBlockersReading {
+  const present = createSendBlockerPresenter(scope);
   return {
-    draft: true, versionId, checkedAt: gating.checkedAt,
+    draft: true, versionId: scope.versionId, checkedAt: gating.checkedAt,
     blocking: gating.blockingFlags.map(present), warnings: gating.warningFlags.map(present),
   };
+}
+
+/** The same presentation for flags parsed by the editor's lifecycle client. */
+export function presentClientSendBlockerFlags(
+  flags: readonly EstimateSendGatingFlag[],
+  scope: SendBlockerScope
+) {
+  const present = createSendBlockerPresenter(scope);
+  return flags.map(({ itemIds, ...flag }) => present({ ...flag, item_ids: itemIds }));
 }

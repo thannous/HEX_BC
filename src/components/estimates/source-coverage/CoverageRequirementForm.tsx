@@ -15,23 +15,32 @@ import { CoverageFact } from "./CoverageFacts";
 import { CoverageTargetPicker } from "./CoverageTargetPicker";
 import { requirementPayload } from "./source-coverage-client";
 
-export function CoverageRequirementForm({ versionId, value, activeCopyId, dimensions, disabled, onSave, onDimension, onDirty, onConsult, onChanged }: Readonly<{
+export function CoverageRequirementForm({ versionId, value, activeCopyId, dimensions, disabled, proposedTarget = null, onSave, onDimension, onDirty, onDraft, onConsult, onChanged }: Readonly<{
   versionId: string; value: CoverageRequirement | null; activeCopyId: string | null; dimensions: CoverageDimension[]; disabled: boolean;
+  /** A line the opening link proposed: offered in the target picker, linked only by the member's own gesture. */
+  proposedTarget?: { id: string; title: string; fact: CoverageTargetFact } | null;
   onSave: (payload: CoverageRequirementPayload) => void;
   onDimension: (request: CoverageDimensionMutation) => void;
   onDirty: (dirty: boolean) => void;
+  /** Whether a link's justification is typed but not yet linked, so that a link to this page does not drop it unasked. */
+  onDraft?: (drafting: boolean) => void;
   onConsult: (citation: CoverageCitation) => void;
   onChanged: () => void;
 }>) {
   const [form, setForm] = useState(() => requirementPayload(value));
   const [error, setError] = useState<string | null>(null);
-  const [showTargets, setShowTargets] = useState(false);
+  const [showTargets, setShowTargets] = useState(proposedTarget !== null);
   const [showLots, setShowLots] = useState(false);
   const [lotLabel, setLotLabel] = useState<string | null>(null);
   const [justification, setJustification] = useState("");
   const [newFacts, setNewFacts] = useState<Record<string, CoverageTargetFact>>({});
   const dirty = JSON.stringify(form) !== JSON.stringify(requirementPayload(value));
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  const drafting = justification.trim() !== "";
+  useEffect(() => {
+    onDraft?.(drafting);
+    return () => onDraft?.(false);
+  }, [drafting, onDraft]);
   function change(next: CoverageRequirementPayload) {
     const technicalChanged = next.prescription !== form.prescription || next.expectedService !== form.expectedService ||
       JSON.stringify(next.scope) !== JSON.stringify(form.scope) || JSON.stringify(next.citations) !== JSON.stringify(form.citations) || JSON.stringify(next.links) !== JSON.stringify(form.links);
@@ -114,6 +123,13 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
       })}
       <Button type="button" variant="outline" disabled={disabled || form.links.length >= 100} onClick={() => setShowTargets(!showTargets)}>Ajouter un lien</Button>
       {showTargets ? <div className="space-y-3"><label className="block space-y-1 text-sm"><span>Justification du lien</span><Textarea value={justification} maxLength={1000} disabled={disabled} onChange={(event) => setJustification(event.target.value)} /></label>
+        {proposedTarget && !form.links.some((link) => link.kind === "line" && link.itemId === proposedTarget.id) ? (
+          <section aria-label="Cible proposée" className="space-y-2 rounded-lg border border-border p-3">
+            <p className="text-sm font-medium">Cible proposée, non liée</p>
+            <CoverageFact fact={proposedTarget.fact} />
+            <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => linkTarget(proposedTarget.fact)}>Lier cette cible</Button>
+          </section>
+        ) : null}
         <CoverageTargetPicker versionId={versionId} disabled={disabled} onPick={(option) => linkTarget(option.fact)} />
       </div> : null}
     </section>

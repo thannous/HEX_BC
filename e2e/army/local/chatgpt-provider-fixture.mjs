@@ -138,6 +138,8 @@ globalThis.fetch = async (input, init) => {
     const content = (request.input?.find((entry) => entry.role === "user") ?? request.input?.[0])?.content ?? [];
     const evidence = content.find((part) => part.type === "input_json")?.data ?? {};
     const triage = evidence.task === "takeoff_page_triage";
+    // A CCTP requirement to arbitrate (ASSIST08, TI-743): the entry keeps the evidence sent, to prove it carries no price.
+    const cctp = evidence.tache === "arbitrage_exigence_cctp";
     // Vector groups (TI-662 L3c, TI-704 v2): one choice per group alias, each with its own image; the entry names the task
     // and every image sent (shared and in the questions), others keep their shape.
     const vectorGroups = request.questions.some((question) => question.type === "choice" && question.name.startsWith("groupe_"));
@@ -146,7 +148,8 @@ globalThis.fetch = async (input, init) => {
     // `fail` (TI-662 L3d, worker): the provider answers 500, so callOpenAiDecisions returns `failed`; the entry says so.
     const fail = JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8")).fail === true;
     await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "decisions-fixture", questions: request.questions.length,
-      ...(triage ? { task: "page-triage", page: evidence.page, images } : vectorGroups ? { task: "vector-groups", images } : {}),
+      ...(triage ? { task: "page-triage", page: evidence.page, images } : vectorGroups ? { task: "vector-groups", images }
+        : cctp ? { task: "cctp-arbitrage", evidence, questionNames: request.questions.map((question) => question.name) } : {}),
       ...(fail ? { failed: true } : {}) }) + "\n");
     if (fail) return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
     const deadline = Date.now() + 15_000;
@@ -155,6 +158,18 @@ globalThis.fetch = async (input, init) => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const answers = request.questions.map((question) => {
+      // « Chiffré » at 0.86 and the line whose designation names the calorifuge at 0.9: both reach the 0.80 threshold.
+      if (cctp && question.name === "traitement") {
+        const shares = { priced: 0.86, included: 0.09, other_lot: 0.05 };
+        return { name: question.name, type: "choice", choice: "priced", confidence: 0.86,
+          probabilities: question.choices.map((candidate) => ({ value: candidate.value, probability: shares[candidate.value] ?? 0 })) };
+      }
+      if (cctp && question.name === "ligne") {
+        const line = (evidence.lignes ?? []).find((entry) => /calorifuge/i.test(entry.designation))?.choix ?? "aucune";
+        return { name: question.name, type: "choice", choice: line, confidence: 0.9,
+          probabilities: question.choices.map((candidate) => ({ value: candidate.value,
+            probability: candidate.value === line ? 0.9 : candidate.value === "aucune" ? 0.1 : 0 })) };
+      }
       if (vectorGroups && question.type === "choice" && question.name.startsWith("groupe_")) {
         // Every group is EU at 0.9, « fond » at 0.1: a margin of 0.8 (classified and measured from 0.5).
         assert.ok(question.choices.some((candidate) => candidate.value === "EU") && question.choices.some((candidate) => candidate.value === "fond"),
@@ -228,7 +243,7 @@ globalThis.fetch = async (input, init) => {
       const [result] = outputs;
       const text = result.erreur ? `Refus : ${result.erreur}`
         : pageTool === "lire_ligne_selectionnee" ? `La ligne ${result.designation} vaut ${result.calcul.total_ht}.`
-          : pageTool === "revoir_exigences_cctp" ? `${result.items.length} exigence sans lien : ${result.items.map(item => item.prescription).join(", ")}.`
+          : pageTool === "revoir_exigences_cctp" ? `${result.items.length} exigence${result.items.length > 1 ? "s" : ""} à arbitrer : ${result.items.map(item => item.prescription).join(", ")}.`
             : result.message;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }

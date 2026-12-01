@@ -118,8 +118,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     presented.current = null;
     setPresentation(null);
   }
-  // The unlinked CCTP requirements of the open estimate: the review's first page, read when the chatbox opens
-  // on it and again once the review closes. A refused read shows no chip.
+  // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the chatbox opens
+  // on it, again once the review closes and again on coming back to the estimate. A refused read shows no chip.
   const reviewOpen = activeWorkflow?.workflow.kind === "cctp";
   const cctpKey = open && canShow && versionId ? [userId, tenantId, pathname, versionId].join("|") : null;
   const [cctpRead, setCctpRead] = useState<{ key: string; report: CctpWorkflow["report"] | null } | null>(null);
@@ -133,10 +133,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     return () => { cancelled = true; };
   }, [cctpKey, versionId, reviewOpen, userId, tenantId]);
   const cctpReport = cctpRead?.key === cctpKey ? cctpRead.report : null;
-  const cctp = useMemo(() => cctpReport && versionId ? {
-    count: cctpReport.items.length, more: cctpReport.nextAfterId !== null,
-    open: () => { showWorkflow({ kind: "cctp", versionId, report: cctpReport, openFirst: false }); },
-  } : null, [cctpReport, versionId, showWorkflow]);
+  const cctp = useMemo(() => cctpReport && versionId ? { versionId, report: cctpReport } : null, [cctpReport, versionId]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
     estimateTools: tools && tools.versionId === versionId ? tools : null, cctp,

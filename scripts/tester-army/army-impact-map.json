@@ -1421,6 +1421,8 @@
         "src/components/takeoff/takeoff-dpgf-compare-view/**",
         "src/app/dashboard/affaires/[projectId]/takeoff/[jobId]/review/targeted/**",
         "src/lib/takeoff/financial-review.ts",
+        "src/lib/takeoff/detail-scale-review-server.ts",
+        "src/lib/takeoff/bench/fictional-plans/detail-scale-fixture.ts",
         "src/lib/takeoff/review-context-*.ts",
         "src/lib/takeoff/scope-*.ts",
         "src/components/takeoff/review/TakeoffReviewPolicyPanel.tsx",
