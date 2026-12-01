@@ -65,8 +65,10 @@ tableur ou DWG, fonctionner sur le site hébergé.
   - « Ce qui bloque l’envoi », sur l'éditeur d'un brouillon : son compteur est
     le nombre de points bloquants du contrôle d'envoi que l'éditeur a déjà lu
     (aucune requête de plus à l'ouverture de la chatbox) ; sans compteur tant
-    que ce contrôle n'a pas répondu ; absente hors brouillon et pour un membre
-    à qui le contrôle est refusé.
+    que ce contrôle n'a pas répondu, ou quand il n'a pas pu être lu (réseau,
+    erreur du serveur) : un clic le relit alors et affiche la carte ou le
+    message d'erreur dans le fil ; absente hors brouillon et pour un membre à
+    qui le contrôle est refusé (403, 404).
   Les questions suggérées d'un fil d'affaire prennent le même style.
 - **Carte de calcul d'une ligne** : « Expliquer ce calcul » ajoute au fil la
   demande et une carte rendue par l'application à partir de la lecture du

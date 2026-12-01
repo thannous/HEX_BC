@@ -193,9 +193,18 @@ it("reads what blocks the send at the click, once per gesture, and draws its car
   expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([]);
 });
 
-it("shows the send chip without a count until the editor has read the check", () => {
+it("shows the send chip without a count until the editor has read the check, and its click reads the check again", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readEstimateSendBlockersFromPage).mockRejectedValue(new TypeError("Failed to fetch"));
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: null } } })} />);
-  expect(within(screen.getByRole("group", { name: "Actions de la page" })).getAllByRole("button").at(-1)).toHaveTextContent(/^Ce qui bloque l’envoi$/);
+  const chip = within(screen.getByRole("group", { name: "Actions de la page" })).getAllByRole("button").at(-1)!;
+  expect(chip).toHaveTextContent(/^Ce qui bloque l’envoi$/);
+
+  // The preload could not be read: the click reads the check itself and says, in the conversation, that it failed.
+  await user.click(chip);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByRole("alert")).toHaveTextContent("Le contrôle d’envoi n’a pas pu être lu.");
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
 
 it("drops the cards of a member when another member or company opens the chatbox", async () => {

@@ -18,6 +18,7 @@ import {
 } from "@/lib/estimates/version-lifecycle-client";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import type { ReleaseEstimateDraftLockOptions } from "@/lib/estimates/client-locks";
+import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import type { EstimateEditorDocument, EstimateEditorDocumentScopeToken } from "@/lib/estimates/editor-document-state";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
@@ -41,6 +42,8 @@ type GatingScope = Omit<RouteScope, "operationGeneration">;
 type PreloadedGatingSnapshot = {
   requestKey: string;
   value: EstimateSendGatingResponse | null;
+  /** The check was refused to this member (403, 404), not merely unread (network, 5xx). */
+  refused?: boolean;
 };
 
 type ScopedStatusState = {
@@ -132,14 +135,15 @@ const NO_SEND_BLOCKING_FLAGS: EstimateSendGatingFlag[] = [];
 
 /**
  * The assistant's « Ce qui bloque l’envoi » chip, from the check the editor already read (TI-742): absent while the
- * page has no draft to check or once that check was refused, without a count until its first answer.
+ * page has no draft to check or once that check was refused to the member, without a count until its first answer or
+ * when it could not be read (network, 5xx): its click reads the check again.
  */
 export function assistantSendBlockers(input: {
   /** The check the draft's current token asks; null when there is nothing to check. */
   preloadRequestKey: string | null;
   /** The last check answered for this draft. */
   displayed: EstimateSendGatingResponse | null;
-  /** The current token's check answered without a result: refused or failed. */
+  /** The current token's check was refused to this member (403, 404); a check that failed keeps the chip, uncounted. */
   refused: boolean;
 }): { count: number | null } | null {
   if (!input.preloadRequestKey) return null;
@@ -433,7 +437,7 @@ export function useEstimateEditorStatusController({
           },
         }));
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (
           active && isDocumentScopeCurrent() &&
           preloadGenerationRef.current === generation &&
@@ -444,6 +448,7 @@ export function useEstimateEditorStatusController({
             preloadedGatingSnapshot: {
               requestKey: preloadRequestKey,
               value: null,
+              refused: isEstimateApiError(error) && (error.status === 403 || error.status === 404),
             },
           }));
         }
@@ -1006,7 +1011,7 @@ export function useEstimateEditorStatusController({
         preloadRequestKey,
         displayed: displayedSendGating,
         refused: workflowSendGating === null && preloadedGatingSnapshot?.requestKey === preloadRequestKey &&
-          preloadedGatingSnapshot.value === null,
+          preloadedGatingSnapshot.refused === true,
       }),
       isSendGatingRefreshing,
       sendWorkflowPhaseLabel: resolveWorkflowPhaseLabel(sendWorkflowPhase),

@@ -19,6 +19,7 @@ useEstimateEditorStatusController,
 type EstimateEditorStatusControllerInput,
 } from "@/hooks/useEstimateEditorStatusController";
 import type { EstimateSendGatingResponse } from "@/lib/estimates/version-lifecycle-client";
+import { EstimateApiError } from "@/lib/estimates/client-errors";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
@@ -620,10 +621,24 @@ describe("useEstimateEditorStatusController assistant send chip", () => {
     expect(harness.result.current.meta.assistantSendBlockers).toBeNull();
   });
 
-  it("drops the chip when the check is refused to this member", async () => {
-    clientMocks.fetchEstimateSendGating.mockRejectedValueOnce(new Error("Version de chiffrage introuvable."));
+  it.each([403, 404])("drops the chip when the check is refused to this member (%i)", async (status) => {
+    clientMocks.fetchEstimateSendGating.mockRejectedValueOnce(new EstimateApiError("Version de chiffrage introuvable.", status, undefined, null));
     const harness = renderController(defaultProps({ preloadGating: true }));
     await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toBeNull());
+  });
+
+  it.each([
+    ["a network failure", new TypeError("Failed to fetch")],
+    ["a server error", new EstimateApiError("Impossible de vérifier les préconditions d'envoi.", 503, undefined, null)],
+  ])("keeps the chip without a count after %s: its click reads the check again", async (_, failure) => {
+    const preload = createDeferred<EstimateSendGatingResponse>();
+    clientMocks.fetchEstimateSendGating.mockReturnValueOnce(preload.promise);
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await act(async () => {
+      preload.reject(failure);
+      await preload.promise.catch(() => undefined);
+    });
+    expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: null });
   });
 });
 
