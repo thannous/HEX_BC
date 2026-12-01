@@ -32,8 +32,8 @@ const json = (status: number, body: unknown) => () => new Response(JSON.stringif
 beforeEach(() => {
   reads.length = 0;
   answers = [];
-  // The page's address carries the panel's filters and, after a former read, a stale version.
-  window.history.replaceState(null, "", `/dashboard/affaires/${PROJECT}?view=estimate&timelinePage=2&versionId=stale`);
+  // The page's address carries the panel's query.
+  window.history.replaceState(null, "", `/dashboard/affaires/${PROJECT}?view=estimate&timelinePage=2`);
   signals.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     reads.push(String(input));
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe("a panel read when its section opens", () => {
-  it("reads nothing while its section is closed, then once with the page's address and the version it shows", async () => {
+  it("reads nothing while its section is closed, then once with the page's address", async () => {
     const server = {};
     answers.push(json(200, { ok: true, data: TIMELINE }));
     const { rerender } = render(<Section deferred open={false} render={server} />);
@@ -58,7 +58,7 @@ describe("a panel read when its section opens", () => {
     rerender(<Section deferred open render={server} />);
     expect(screen.getByRole("status")).toHaveTextContent("Chargement de l’historique des versions…");
     expect(await screen.findByText("Versions lues : 1")).toBeInTheDocument();
-    expect(reads).toEqual([`/api/affaires/${PROJECT}/hub/timeline?view=estimate&timelinePage=2&versionId=${VERSION}`]);
+    expect(reads).toEqual([`/api/affaires/${PROJECT}/hub/timeline?view=estimate&timelinePage=2`]);
 
     // Closing and opening the section again shows what was read.
     rerender(<Section deferred open={false} render={server} />);
@@ -105,6 +105,39 @@ describe("a panel read when its section opens", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Service indisponible.");
     expect(screen.getByText("Versions lues : 2")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+  });
+
+  it("clears what it showed when a read is refused, and keeps it when the network fails", async () => {
+    answers.push(json(200, { ok: true, data: TIMELINE }));
+    answers.push(() => Promise.reject(new TypeError("Failed to fetch")));
+    answers.push(json(404, { ok: false, error: { message: "Affaire introuvable." } }));
+    const { rerender } = render(<Section deferred open render={{}} />);
+    expect(await screen.findByText("Versions lues : 1")).toBeInTheDocument();
+
+    // The network says nothing of the member's access: the versions stay, under the retry.
+    rerender(<Section deferred open render={{}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
+    expect(screen.getByText("Versions lues : 1")).toBeInTheDocument();
+
+    // The route refuses the member this affaire (access removed, affaire archived): nothing of it stays on screen.
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Affaire introuvable.");
+    expect(screen.queryByText("Versions lues : 1")).not.toBeInTheDocument();
+    expect(reads).toHaveLength(3);
+  });
+
+  it("never shows one affaire's panel under another while the other's read is pending", async () => {
+    const OTHER = "aaaaaaaa-aaaa-4aaa-8aaa-000000000002";
+    answers.push(json(200, { ok: true, data: TIMELINE }));
+    answers.push(() => new Promise<Response>(() => {}));
+    const server = {};
+    const { rerender } = render(<Section deferred open render={server} />);
+    expect(await screen.findByText("Versions lues : 1")).toBeInTheDocument();
+
+    rerender(<Section deferred open render={server} projectId={OTHER} />);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(screen.getByRole("status")).toHaveTextContent("Chargement de l’historique des versions…");
+    expect(screen.queryByText("Versions lues : 1")).not.toBeInTheDocument();
   });
 
   it("aborts a read whose section closes or whose affaire changes, and never shows its answer", async () => {

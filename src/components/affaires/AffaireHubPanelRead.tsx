@@ -12,18 +12,30 @@ type Outcome = { status: "loaded" } | { status: "failed"; message: string };
 /**
  * `server`: the first response carried the panel (its props). `idle`: left out, its section is closed. Then `loading`
  * until a first read answers, `loaded` with the data, or `failed` with nothing to show. A later read (a new server
- * render, a retry) keeps the data on screen: `loaded` again when it answers, `loaded` with its `failure` when it fails.
+ * render, a retry) keeps the data on screen: `loaded` again when it answers, `loaded` with its `failure` when it fails
+ * for a reason that says nothing of the member's access (the network, a 5xx). A refusal (401, 403, 404) clears it:
+ * `failed`, nothing of the affaire left on screen.
  */
 export type AffaireHubPanelRead<Panel extends AffaireHubPanel> =
   | { status: "server" | "idle" | "loading" }
   | { status: "loaded"; data: AffaireHubPanelData[Panel]; failure?: string }
   | { status: "failed"; message: string };
 
-async function readPanel<Panel extends AffaireHubPanel>(projectId: string, panel: Panel, versionId: string | null, signal: AbortSignal) {
-  // The page's own address carries the panel's filters (register, journal, timeline page), as it does for the server.
+/** A failed read, with the route's status (none when the request did not reach it). */
+class PanelReadError extends Error {
+  constructor(message: string, readonly status: number | null) {
+    super(message);
+  }
+}
+
+/** The route refused the member this affaire: what a former read showed must not stay on screen. */
+function isRefusal(error: unknown) {
+  return error instanceof PanelReadError && (error.status === 401 || error.status === 403 || error.status === 404);
+}
+
+async function readPanel<Panel extends AffaireHubPanel>(projectId: string, panel: Panel, signal: AbortSignal) {
+  // The page's own address carries the panel's query (the timeline's page), as it does for the server.
   const params = new URLSearchParams(window.location.search);
-  params.delete("versionId");
-  if (versionId) params.set("versionId", versionId);
   const response = await fetch(`/api/affaires/${encodeURIComponent(projectId)}/hub/${panel}?${params}`, {
     cache: "no-store", headers: { accept: "application/json" }, signal,
   });
@@ -31,7 +43,7 @@ async function readPanel<Panel extends AffaireHubPanel>(projectId: string, panel
     | { ok?: boolean; data?: AffaireHubPanelData[Panel]; error?: { message?: string } }
     | null;
   if (!response.ok || !payload?.ok || payload.data === undefined) {
-    throw new Error(payload?.error?.message || "Lecture impossible pour le moment.");
+    throw new PanelReadError(payload?.error?.message || "Lecture impossible pour le moment.", response.status);
   }
   return payload.data;
 }
@@ -39,8 +51,8 @@ async function readPanel<Panel extends AffaireHubPanel>(projectId: string, panel
 /**
  * A panel the page's first response left out (`deferred`), read when its section shows it (`open`), again on `retry`
  * and after each new server render (`render`, an object of its props), as a reload would. What a read showed for this
- * affaire, panel and version stays on screen until the next read answers. A read is aborted when its section closes,
- * the hub unmounts or the affaire changes; its answer is never shown then.
+ * affaire, panel and version stays on screen until the next read answers, unless that read is refused. A read is
+ * aborted when its section closes, the hub unmounts or the affaire changes; its answer is never shown then.
  */
 export function useAffaireHubPanel<Panel extends AffaireHubPanel>(input: {
   projectId: string;
@@ -61,7 +73,7 @@ export function useAffaireHubPanel<Panel extends AffaireHubPanel>(input: {
   useEffect(() => {
     if (!reading) return;
     const controller = new AbortController();
-    readPanel(projectId, panel, versionId, controller.signal).then(
+    readPanel(projectId, panel, controller.signal).then(
       (data) => {
         if (controller.signal.aborted) return;
         setShown({ key, data });
@@ -69,11 +81,12 @@ export function useAffaireHubPanel<Panel extends AffaireHubPanel>(input: {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        if (isRefusal(error)) setShown(null);
         setRead({ key, render, attempt, outcome: { status: "failed", message: error instanceof Error ? error.message : String(error) } });
       },
     );
     return () => controller.abort();
-  }, [reading, key, projectId, panel, versionId, render, attempt]);
+  }, [reading, key, projectId, panel, render, attempt]);
 
   const previous = shown?.key === key ? shown : null;
   const state: AffaireHubPanelRead<Panel> = !deferred ? { status: "server" }
