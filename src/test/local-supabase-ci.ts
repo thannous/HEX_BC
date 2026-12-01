@@ -656,6 +656,7 @@ export function runChildProcess(
 export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-jobs.integration.test.ts",
   "src/test/analysis-progress-marker.integration.test.ts",
+  "src/test/affaire-hub-render-cost.integration.test.ts",
 ] as const;
 
 /**

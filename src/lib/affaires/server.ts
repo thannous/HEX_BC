@@ -328,7 +328,6 @@ export type AffaireHubTimelineResult = ListEstimateProjectVersionsResult;
 
 export type AffaireHubCoreDataResult = {
   summary: AffaireHubSummaryResult;
-  timelineResult: PromiseSettledResult<AffaireHubTimelineResult>;
   dpgfSourceResult: PromiseSettledResult<AffaireHubDpgfSourceResult>;
 };
 
@@ -2166,12 +2165,10 @@ export const fetchAffaireHubPlansSummary = cache(
 
 async function fetchAffaireHubCoreDataWithContext(
   context: AffaireContext,
-  project: AffaireHubProjectRow,
-  page: number
+  project: AffaireHubProjectRow
 ): Promise<AffaireHubCoreDataResult> {
-  const [summaryResult, timelineResult, dpgfSourceResult] = await Promise.allSettled([
+  const [summaryResult, dpgfSourceResult] = await Promise.allSettled([
     fetchAffaireHubSummaryWithContext(context, project),
-    listEstimateProjectVersions({ projectId: project.id, page }),
     fetchAffaireHubDpgfSourceWithContext(context, project),
   ]);
 
@@ -2179,17 +2176,25 @@ async function fetchAffaireHubCoreDataWithContext(
     throw summaryResult.reason;
   }
 
-  return { summary: summaryResult.value, timelineResult, dpgfSourceResult };
+  return { summary: summaryResult.value, dpgfSourceResult };
 }
 
 export async function fetchAffaireHubCoreData(
-  projectId: string,
-  page?: number
+  projectId: string
 ): Promise<AffaireHubCoreDataResult> {
   const context = await getAuthenticatedContext();
-  const safePage = normalizeHubTimelinePage(page);
   const project = await fetchAffaireHubProjectOrThrow(context, projectId);
-  return fetchAffaireHubCoreDataWithContext(context, project, safePage);
+  return fetchAffaireHubCoreDataWithContext(context, project);
+}
+
+/** The versions of « Chiffrage », page by page, behind the hub's own check of the affaire. */
+export async function fetchAffaireHubTimeline(
+  projectId: string,
+  page?: number
+): Promise<AffaireHubTimelineResult> {
+  const context = await getAuthenticatedContext();
+  const project = await fetchAffaireHubProjectOrThrow(context, projectId);
+  return listEstimateProjectVersions({ projectId: project.id, page: normalizeHubTimelinePage(page) });
 }
 
 async function fetchAffaireHubMarginAnalysisWithContext(

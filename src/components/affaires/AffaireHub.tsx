@@ -94,6 +94,8 @@ import { useAffaireDossier } from "./useAffaireDossier";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
+import type { AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
 
@@ -166,6 +168,8 @@ type AffaireHubProps = {
   /** A link asked for the takeoff's options (`metreOptions=1`, former launch links), and the plan set it named. */
   takeoffOptionsRequested?: boolean;
   takeoffOptionsPlanSetId?: string | null;
+  /** Panels the first response left out: each is read when a section shows it (`useAffaireHubPanel`). */
+  deferredPanels?: readonly AffaireHubPanel[];
 };
 
 export function shouldShowAffaireCreatedOnboardingBanner(input: {
@@ -475,7 +479,7 @@ export function AffaireHub({
   registerSummary,
   registerTimeline,
   versionZeroSummary,
-  finishLineSummary,
+  finishLineSummary: serverFinishLineSummary,
   cockpitSuggestions: serverCockpitSuggestions,
   cockpitPreferences,
   liveDossier = true,
@@ -484,6 +488,7 @@ export function AffaireHub({
   takeoffDetails = false,
   takeoffOptionsRequested = false,
   takeoffOptionsPlanSetId = null,
+  deferredPanels = [],
 }: AffaireHubProps) {
   const router = useRouter();
   const documentSearchParams = useSearchParams();
@@ -717,6 +722,16 @@ export function AffaireHub({
     dpgfSource,
     affaireHasLines: summary.affaireHasLines,
   }) && (plansSummary?.planFileCount ?? 0) === 0;
+  // Panels behind a closed section, read when it opens; a new server render (its summary) reads them anew.
+  const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel, open: boolean) => ({
+    projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel), open, render: summary,
+  });
+  const timelinePanel = useAffaireHubPanel(panelRead("timeline", activeSection === "estimate" && !isFreshStartState));
+  const marginPanel = useAffaireHubPanel(panelRead("margin", activeSection === "estimate" && !isFreshStartState && isExpert));
+  const registerPanel = useAffaireHubPanel(panelRead("register", activeSection === "register" && !isFreshStartState));
+  const journalPanel = useAffaireHubPanel(panelRead("journal", activeSection === "submission" && currentVersionId !== null));
+  const finishLinePanel = useAffaireHubPanel(panelRead("finish-line", journeyRequested && !isFreshStartState && currentVersionId !== null));
+  const finishLineSummary = finishLinePanel.state.status === "loaded" ? finishLinePanel.state.data : serverFinishLineSummary;
 
   const focusedIntakeDocument = documentSearchParams.get("intakeDocument");
   const focusedIntakeFilter = documentSearchParams.get("intakeFilter");
@@ -1250,8 +1265,16 @@ export function AffaireHub({
               projectId={summary.project.id}
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
-          ) : journeyRequested ? (
+          ) : journeyRequested && finishLinePanel.state.status === "loading" ? (
             <div className="mt-4">
+              <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
+                loading="Chargement de la remise…" failure="Impossible de vérifier la remise" />
+            </div>
+          ) : journeyRequested ? (
+            <div className="mt-4 space-y-4">
+              {/* A failed read leaves the pilotage as the page shows it when the finish line cannot be read. */}
+              <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
+                loading="Chargement de la remise…" failure="Impossible de vérifier la remise" />
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1358,12 +1381,15 @@ export function AffaireHub({
                   }
                 />
               ) : null}
-              {!isFreshStartState && isExpert && (
+              {!isFreshStartState && isExpert && (marginPanel.state.status === "server" || marginPanel.state.status === "loaded" ? (
                 <MarginAnalysisWidget
-                  data={marginAnalysis ?? null}
-                  errorMessage={sectionErrors?.marginAnalysis}
+                  data={(marginPanel.state.status === "loaded" ? marginPanel.state.data : marginAnalysis) ?? null}
+                  errorMessage={marginPanel.state.status === "loaded" ? undefined : sectionErrors?.marginAnalysis}
                 />
-              )}
+              ) : (
+                <AffaireHubPanelPending state={marginPanel.state} onRetry={marginPanel.retry}
+                  loading="Chargement de l’analyse de marge…" failure="Impossible de charger l’analyse de marge" />
+              ))}
               {(dpgfSource !== null || sectionErrors?.dpgfSource) && (
                 <DpgfSourceCard
                   dpgfSource={dpgfSource}
@@ -1379,31 +1405,49 @@ export function AffaireHub({
                   }
                 />
               )}
-              {!isFreshStartState ? (
+              {!isFreshStartState ? (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded" ? (
                 <VersionTimelineCard
-                  timeline={timeline}
+                  timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
                   projectId={summary.project.id}
                   currentVersionId={currentVersionId}
                   acceptedVersionId={acceptedVersionId}
-                  errorMessage={sectionErrors?.timeline}
+                  errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
                 />
-              ) : null}
+              ) : (
+                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
+                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
+              )) : null}
             </div>
 
             </div>
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                <AffaireRegisterCard
-                  projectId={summary.project.id}
-                  versionId={summary.currentVersion?.id ?? null}
-                  registerPage={registerPage ?? null}
-                  scopeOptions={registerScopeOptions ?? { lots: [], lines: [] }}
-                  summary={registerSummary ?? null}
-                  timelineEvents={registerTimeline ?? []}
-                  isReadOnly={isReadOnlyReview}
-                  errorMessage={sectionErrors?.register}
-                />
+                {registerPanel.state.status === "loaded" ? (
+                  <AffaireRegisterCard
+                    projectId={summary.project.id}
+                    versionId={summary.currentVersion?.id ?? null}
+                    registerPage={registerPanel.state.data.page}
+                    scopeOptions={registerPanel.state.data.scopeOptions}
+                    summary={registerPanel.state.data.page.summary}
+                    timelineEvents={registerPanel.state.data.page.timeline}
+                    isReadOnly={isReadOnlyReview}
+                  />
+                ) : registerPanel.state.status === "server" ? (
+                  <AffaireRegisterCard
+                    projectId={summary.project.id}
+                    versionId={summary.currentVersion?.id ?? null}
+                    registerPage={registerPage ?? null}
+                    scopeOptions={registerScopeOptions ?? { lots: [], lines: [] }}
+                    summary={registerSummary ?? null}
+                    timelineEvents={registerTimeline ?? []}
+                    isReadOnly={isReadOnlyReview}
+                    errorMessage={sectionErrors?.register}
+                  />
+                ) : (
+                  <AffaireHubPanelPending state={registerPanel.state} onRetry={registerPanel.retry}
+                    loading="Chargement du registre…" failure="Impossible de charger le registre" />
+                )}
               </div>
               {approvalSummary ? (
                 <div id="approval" className="scroll-mt-24" hidden={activeSection !== "submission"}>
@@ -1428,12 +1472,22 @@ export function AffaireHub({
                   </EstimateApprovalSummaryCard>
                 </div>
               ) : null}
-              {summary.currentVersion && approvalJournal ? (
+              {summary.currentVersion && journalPanel.state.status === "loaded" && journalPanel.state.data ? (
+                <div hidden={activeSection !== "submission"} className="mt-5"><EstimateApprovalDecisionJournalCard
+                  versionId={summary.currentVersion.id}
+                  initialJournal={journalPanel.state.data}
+                /></div>
+              ) : summary.currentVersion && journalPanel.state.status === "server" && approvalJournal ? (
                 <div hidden={activeSection !== "submission"} className="mt-5"><EstimateApprovalDecisionJournalCard
                   versionId={summary.currentVersion.id}
                   initialJournal={approvalJournal}
                 /></div>
-              ) : null}
+              ) : (
+                <div hidden={activeSection !== "submission"} className="mt-5">
+                  <AffaireHubPanelPending state={journalPanel.state} onRetry={journalPanel.retry}
+                    loading="Chargement du journal de décision…" failure="Impossible de charger le journal de décision" />
+                </div>
+              )}
               {/* Plans: moved up in sidebar (Recommendation #23) */}
               {shouldRenderPlansSection({
                 takeoffEnabled,

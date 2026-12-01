@@ -8,15 +8,8 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { fetchDirectionProjectSignals } from "@/lib/direction/server";
-import {
-  parseAffaireRegisterCursorSearchParam,
-  parseAffaireRegisterFocusSearchParam,
-  parseAffaireRegisterKindSearchParam,
-  parseAffaireRegisterRevalidationSearchParam,
-  parseAffaireRegisterSeveritySearchParam,
-  parseAffaireRegisterStatusSearchParam,
-} from "@/lib/affaires/register";
-import { fetchAffaireRegisterPage } from "@/lib/affaires/register-read-server";
+import { AFFAIRE_HUB_PANELS, affaireSectionFromLocation, affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { parseAffaireHubPanelQuery, readAffaireHubJournal, readAffaireHubRegisterPage } from "@/lib/affaires/hub-panels-server";
 import { fetchAffaireRegisterScopeOptions } from "@/lib/affaires/register-scope-server";
 import {
   applyAffaireHubDevScenario,
@@ -30,15 +23,9 @@ import {
   fetchAffaireHubCoreData,
   fetchAffaireHubMarginCardData,
   fetchAffaireHubPlansSummary,
+  fetchAffaireHubTimeline,
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
-import {
-  APPROVAL_DECISION_JOURNAL_AUTHOR_QUERY_PARAM,
-  APPROVAL_DECISION_JOURNAL_STATUS_QUERY_PARAM,
-  parseApprovalDecisionJournalAuthorSearchParam,
-  parseApprovalDecisionJournalStatusSearchParam,
-} from "@/lib/estimates/approval-decision-journal";
-import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal-server";
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
@@ -90,38 +77,18 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       takeoffLaunchActive={takeoffLaunchActive} />;
   }
 
-  const timelinePageRaw =
-    typeof search.timelinePage === "string"
-      ? Number.parseInt(search.timelinePage, 10)
-      : undefined;
-  const timelinePage =
-    typeof timelinePageRaw === "number" &&
-    Number.isInteger(timelinePageRaw) &&
-    timelinePageRaw > 0
-      ? timelinePageRaw
-      : undefined;
-  const approvalJournalAuthor = parseApprovalDecisionJournalAuthorSearchParam(
-    search[APPROVAL_DECISION_JOURNAL_AUTHOR_QUERY_PARAM]
-  );
-  const approvalJournalDecision = parseApprovalDecisionJournalStatusSearchParam(
-    search[APPROVAL_DECISION_JOURNAL_STATUS_QUERY_PARAM]
-  );
-  const registerStatus = parseAffaireRegisterStatusSearchParam(search.registerStatus);
-  const registerSeverity = parseAffaireRegisterSeveritySearchParam(
-    search.registerSeverity
-  );
-  const registerKind = parseAffaireRegisterKindSearchParam(search.registerKind);
-  const registerRevalidationRequired = parseAffaireRegisterRevalidationSearchParam(
-    search.registerRevalidation
-  );
-  const registerCursor = parseAffaireRegisterCursorSearchParam(search.registerCursor);
-  const registerBlockingOnly = search.registerBlocking === "1";
-  const registerFocusEntryId = parseAffaireRegisterFocusSearchParam(
-    search.registerFocus
-  );
+  const query = parseAffaireHubPanelQuery(search);
+  const address = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) for (const item of [value ?? []].flat()) address.append(key, item);
+  const initialSection = affaireSectionFromLocation(address, "");
+  // A panel behind a closed section is read when the member opens it (/api/affaires/[projectId]/hub/[panel]). The made-up
+  // data of a development scenario cannot be read there: its page reads every panel.
+  const readsPanel = (panel: AffaireHubPanel, acceptedVersion = false) => devHubScenario !== null ||
+    affaireSectionShowsPanel(panel, initialSection, { expert: profile?.ui_mode === "expert", acceptedVersion });
 
-  const initialDataPromise = fetchAffaireHubCoreData(projectId, timelinePage);
-  const marginAnalysisPromise = fetchAffaireHubMarginCardData(projectId);
+  const initialDataPromise = fetchAffaireHubCoreData(projectId);
+  const timelinePromise = readsPanel("timeline") ? fetchAffaireHubTimeline(projectId, query.timelinePage) : null;
+  const marginAnalysisPromise = readsPanel("margin") ? fetchAffaireHubMarginCardData(projectId) : null;
   const takeoffEnabledPromise = isTakeoffEnabled(tenantId);
   const takeoffDataPromise = takeoffEnabledPromise.then(
     (enabled) =>
@@ -138,48 +105,45 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     ? getAuthenticatedContext().then((context) => readAffaireTakeoffZone(context, projectId)) : null).catch(() => null);
   const intakeWorkspacePromise = fetchAffaireIntakeWorkspace(projectId);
   const cockpitPreferencesPromise = fetchCockpitCommandPreferences(projectId);
-  const supportingDataPromise = fetchAffaireHubCurrentVersion(projectId).then((currentVersion) => {
+  const currentVersionPromise = fetchAffaireHubCurrentVersion(projectId);
+  const supportingDataPromise = currentVersionPromise.then((currentVersion) => {
     const versionId = currentVersion?.id ?? null;
     return Promise.allSettled([
       versionId
         ? fetchDirectionProjectSignals(projectId, versionId)
         : Promise.resolve({ latestJobId: null, alerts: [] }),
-      fetchAffaireRegisterPage({
-        projectId, versionId, status: registerStatus, severity: registerSeverity,
-        kind: registerKind, revalidationRequired: registerRevalidationRequired, blockingOnly: registerBlockingOnly,
-        cursor: registerCursor, focusEntryId: registerFocusEntryId,
-      }),
-      fetchAffaireRegisterScopeOptions({ projectId, versionId }),
+      // The dossier lists the register's critical entries; their history waits for « Points à traiter ».
+      readAffaireHubRegisterPage(projectId, versionId, query, readsPanel("register")),
+      readsPanel("register") ? fetchAffaireRegisterScopeOptions({ projectId, versionId }) : Promise.resolve(null),
       versionId && currentVersion?.status === "draft" && isEstimateAiDraftEnabled()
         ? fetchVersionZeroDraftSummary({ versionId })
         : Promise.resolve(null),
     ]);
   });
-  // Approval reads can persist a projection: keep them after the successful core
-  // load. Independent margin analysis must not extend this write dependency.
-  const approvalDataPromise = initialDataPromise.then(({ summary }) => {
-    const versionId = summary.currentVersion?.id ?? null;
+  // Approval reads can persist a projection. They start from the current version, read behind the same check of the
+  // affaire as the core load (fetchAffaireHubProjectOrThrow): a member the page refuses writes nothing. Only the reads
+  // chained below depend on that write; the current version is read again after it, never from a memo.
+  const approvalDataPromise = currentVersionPromise.then((currentVersion) => {
+    const versionId = currentVersion?.id ?? null;
     return Promise.allSettled([
       versionId ? readApprovalSummaryForPage(versionId) : Promise.resolve(null),
-      versionId
-        ? listEstimateApprovalDecisionJournal({
-            versionId, actorUserId: approvalJournalAuthor, decision: approvalJournalDecision,
-          })
-        : Promise.resolve(null),
+      versionId && readsPanel("journal") ? readAffaireHubJournal(versionId, query) : Promise.resolve(null),
     ]);
   });
 
   const currentVersionAfterApprovalPromise = approvalDataPromise.then(async () => {
-    const { summary } = await initialDataPromise;
-    return fetchAffaireHubCurrentVersionAfterApproval(projectId, summary.currentVersion?.id ?? null);
+    const currentVersion = await currentVersionPromise;
+    return fetchAffaireHubCurrentVersionAfterApproval(projectId, currentVersion?.id ?? null);
   });
   const finishLineDataPromise = currentVersionAfterApprovalPromise.then((currentVersion) =>
-    currentVersion ? fetchAffaireHubFinishLineSummary(currentVersion.id) : null
+    currentVersion && readsPanel("finish-line", currentVersion.status === "accepted")
+      ? fetchAffaireHubFinishLineSummary(currentVersion.id)
+      : null
   );
 
   const [initialDataResult, takeoffEnabledResult, intakeWorkspaceResult,
     cockpitPreferencesResult, supportingDataResult, approvalDataResult,
-    currentVersionAfterApprovalResult, finishLineSummaryResult, marginResult] =
+    currentVersionAfterApprovalResult, finishLineSummaryResult, marginResult, timelineResult] =
     await Promise.allSettled([
       initialDataPromise,
       takeoffEnabledPromise,
@@ -190,13 +154,13 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       currentVersionAfterApprovalPromise,
       finishLineDataPromise,
       marginAnalysisPromise,
+      timelinePromise,
     ]);
 
   if (initialDataResult.status === "rejected") notFoundOrRethrow(initialDataResult.reason);
 
   const {
     summary: initialSummary,
-    timelineResult,
     dpgfSourceResult,
   } = initialDataResult.value;
   if (currentVersionAfterApprovalResult.status === "rejected") {
@@ -245,7 +209,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const registerPage =
     registerPageResult.status === "fulfilled" ? registerPageResult.value : null;
   const registerScopeOptions =
-    registerScopeOptionsResult.status === "fulfilled"
+    registerScopeOptionsResult.status === "fulfilled" && registerScopeOptionsResult.value
       ? registerScopeOptionsResult.value
       : { lots: [], lines: [] };
   const versionZeroSummary =
@@ -344,12 +308,12 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       versionId: currentVersionId,
       summary: overrides.registerSummary,
       filters: {
-        status: registerStatus,
-        severity: registerSeverity,
-        kind: registerKind,
-        revalidationRequired: registerRevalidationRequired,
-        blockingOnly: registerBlockingOnly,
-        focusEntryId: registerFocusEntryId,
+        status: query.register.status,
+        severity: query.register.severity,
+        kind: query.register.kind,
+        revalidationRequired: query.register.revalidationRequired,
+        blockingOnly: query.register.blockingOnly,
+        focusEntryId: query.register.focusEntryId,
       },
     });
     effectiveRegisterTimeline = effectiveRegisterPage.timeline;
@@ -412,6 +376,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       finishLineSummary={effectiveFinishLineSummary}
       cockpitSuggestions={cockpitSuggestions}
       cockpitPreferences={effectiveCockpitPreferences}
+      deferredPanels={AFFAIRE_HUB_PANELS.filter((panel) => !readsPanel(panel, summary.currentVersion?.status === "accepted"))}
       liveDossier={devHubScenario === null}
       viewerProfileId={profile?.id ?? null}
       takeoffZone={takeoffZone}
