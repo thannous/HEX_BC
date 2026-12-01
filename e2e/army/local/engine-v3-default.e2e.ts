@@ -150,9 +150,10 @@ armyTest("V3S02 rejects a retired calculation policy and refuses to create its e
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     const before = await policyState(owner);
 
-    await expect(setTenantCalcPolicy(owner, {
+    const policyRefusal = await setTenantCalcPolicy(owner, {
       engine: 2, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} tentative moteur retire`,
-    })).rejects.toThrow("SQLSTATE=22023");
+    }).then(() => null, (error: unknown) => error instanceof Error ? error.message : String(error));
+    expect(policyRefusal).toContain("SQLSTATE=22023");
 
     const projectName = `ARMY-L2-V3S02-${army.runPrefix}`;
     const refused = await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {

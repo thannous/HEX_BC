@@ -294,7 +294,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
     const dialog = ui.screen.getByRole("dialog", "Envoyer au tableau de chiffrage", { exact: true });
-    await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
   let dialog = await openSend();
@@ -345,7 +345,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   // A confirmation refused by the send itself, past every check of the server (its fingerprint matches), writes nothing
   // at all either: not the version nor its lines, nor the defaults. The refusal is forced at the send's last write, its
   // receipt, once.
-  await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   const refusal = `army_send_refusal_${jobId.replaceAll("-", "")}`;
   await querySql(`create sequence public.${refusal}_seq;
     create function public.${refusal}() returns trigger language plpgsql set search_path = '' as $$
@@ -369,7 +369,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   expect(await defaults()).toEqual(defaultsBefore);
 
   // Confirmed on the new preview: V1 of the tenant's engine, its section, the two lines without price, the job sent.
-  await expect(dialog.getByText("Créer le premier brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);

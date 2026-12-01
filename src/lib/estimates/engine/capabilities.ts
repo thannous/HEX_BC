@@ -14,6 +14,10 @@ import { NamedRefusal } from "@/lib/http/api-error";
 
 export type EstimateEngineVersion = 1 | 2 | 3;
 
+export function isRetiredEstimateEngine(engine: unknown): engine is 2 {
+  return engine === 2;
+}
+
 /** Moteur historique (1 | 2), seul accepte par `estimate-calculations.ts`. */
 export type CalcEngineVersion = Exclude<EstimateEngineVersion, 3>;
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict } from "@/lib/http/api-response";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
@@ -94,7 +95,7 @@ export async function freezeEstimateDocumentForSend(
     }
     throw error;
   }
-  if (resolveEstimateEngineVersion(version) !== 3) {
+  if (!usesSaleCoefficients(resolveEstimateEngineVersion(version))) {
     return version;
   }
   return freezeEstimateV3DocumentSnapshot({
@@ -164,7 +165,7 @@ export async function patchEstimateStatus(
     }
     assertEstimateForceSendAllowed(input.force, isTenantAdmin(context.tenantRole));
 
-    if (resolveEstimateEngineVersion(version) === 3) {
+    if (usesSaleCoefficients(resolveEstimateEngineVersion(version))) {
       const frozen = await freezeEstimateV3DocumentSnapshot({
         supabase,
         rpcClient: getServiceRoleSupabaseClient(),

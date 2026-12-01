@@ -48,7 +48,7 @@ export function resolveTakeoffSendDestinations(versions: readonly TakeoffSendVer
 } {
   if (versions.length === 0) {
     const destination: TakeoffSendDestination = { kind: "first_draft" };
-    return { options: [{ destination, label: "Créer le premier brouillon (V1)", blocked: null }], preferred: destination };
+    return { options: [{ destination, label: "Créer un brouillon", blocked: null }], preferred: destination };
   }
   const byNumber = [...versions].sort((left, right) => right.version_number - left.version_number
     || left.id.localeCompare(right.id));

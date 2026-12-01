@@ -166,7 +166,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     // A: three washbasins, to the first draft of engine 3. Its lines carry no rule input: the controls say so.
     const a = await launch(ui, seed, planA, 1, { vectors: false, rules: false, providerItems: washbasins(3) });
     let dialog = await openSend(ui, seed.projectId, a.jobId);
-    await expect(dialog.getByText("Créer le premier brouillon et y envoyer 1 ligne", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Créer un brouillon et y envoyer 1 ligne", { exact: true })).toBeVisible();
     await expect(dialog.getByText(/non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent/)).toBeVisible();
     await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", "Lavabo", { exact: true })).toContainText(/3 u$/);
     const versionId = await confirmAndLand(ui, dialog, "Créer le brouillon et envoyer", a.jobId);

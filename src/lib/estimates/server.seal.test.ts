@@ -858,6 +858,7 @@ describe("estimate status seal flow", () => {
     const accessVersion = { ...createVersionAccessRow("draft"), calc_engine_version: 2 };
     const supabase = createSupabaseSealMock({
       versionSelectResponses: [{ data: accessVersion, error: null }],
+      estimateItemsResult: { data: [], error: null },
     });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
 

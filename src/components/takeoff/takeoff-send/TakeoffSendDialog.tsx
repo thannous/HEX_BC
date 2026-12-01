@@ -213,7 +213,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   };
   const sentCount = data?.impact.sent_count ?? 0;
   const headline = !data?.destination ? null
-    : data.destination.kind === "first_draft" ? `Créer le premier brouillon et y envoyer ${plural(sentCount, "ligne", "lignes")}`
+    : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${plural(sentCount, "ligne", "lignes")}`
     : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${plural(sentCount, "ligne", "lignes")}`
     : `Envoyer ${plural(sentCount, "ligne", "lignes")} dans ${data.destination_label ?? "le brouillon"}`;
   const confirmLabel = submitting ? "Envoi…" : data?.destination?.kind === "first_draft" ? "Créer le brouillon et envoyer"

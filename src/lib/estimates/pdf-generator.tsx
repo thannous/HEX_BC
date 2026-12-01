@@ -592,7 +592,7 @@ export async function markEstimatePdfProcessing(
   }
   const publicationClient = createServiceRoleClient();
 
-  if (engine === 3) {
+  if (usesSaleCoefficients(engine)) {
     const frozen = await freezeEstimateV3DocumentSnapshot({
       supabase: context.supabase,
       rpcClient: publicationClient,

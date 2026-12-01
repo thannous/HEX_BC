@@ -1250,7 +1250,7 @@ devis, ni version, ni section, ni quantité.
   de page l'identifiant de sa raison, sans aucun texte de la base ; toute autre erreur
   interrompt l'appel et n'est écrite que dans le journal du serveur.
 - **Destination** ([`send-plan.ts`](../../src/lib/takeoff/send-plan.ts)). Sans version :
-  « Créer le premier brouillon et y envoyer N lignes », la section proposée
+  « Créer un brouillon et y envoyer N lignes », la section proposée
   « Métré — <jeu de plans> » créée avec lui. Un seul brouillon : il est proposé. Plusieurs
   brouillons : l'écran demande lequel. Seulement des versions émises : la copie de la plus
   récente est annoncée, créée à la confirmation, et l'original n'est jamais modifié. Un

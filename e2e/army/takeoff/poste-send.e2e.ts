@@ -56,7 +56,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await template.getByRole("button", "Fermer", { exact: true }).click();
       await entry("plan-a.pdf").click();
       await expect(dialog()).toContainText("Envoyer le plan « plan-a.pdf » au devis");
-      await expect(dialog().getByTestId("item-send-destination")).toContainText("la confirmation crée son premier brouillon (V1)");
+      await expect(dialog().getByTestId("item-send-destination")).toContainText("La confirmation crée un brouillon");
       const lineA = dialog().getByTestId(`item-send-line-${seeded.items.Lavabo}-together`);
       await expect(lineA).toContainText("À créer");
       await expect(lineA).toContainText("3 u");

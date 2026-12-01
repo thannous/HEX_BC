@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
+import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
 
@@ -26,7 +26,7 @@ export async function freezeApprovalDraftIfRequired(
   version: ApprovalSnapshotVersion
 ) {
   const engine = requireEstimateEngineVersion(version);
-  if (version.status !== "draft" || engine !== 3) return false;
+  if (version.status !== "draft" || !usesSaleCoefficients(engine)) return false;
 
   await freezeEstimateV3Snapshot({
     supabase: context.supabase as SupabaseClient<Database>,

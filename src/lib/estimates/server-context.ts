@@ -1,3 +1,4 @@
+import { isRetiredEstimateEngine } from "@/lib/estimates/engine/capabilities";
 import { headers } from "next/headers";
 import {
   type PostgrestError,
@@ -226,7 +227,7 @@ export async function getVersionAccessOrThrow(
     !project ||
     project.tenant_id !== context.tenantId ||
     !canReachVersion(query.mode, context, project) ||
-    row.calc_engine_version === 2
+    isRetiredEstimateEngine(row.calc_engine_version)
   ) {
     throw notFound("Version de chiffrage introuvable.");
   }

@@ -21,7 +21,7 @@ const version = (n: number, status: string, extra: Partial<TakeoffSendVersion> =
 describe("resolveTakeoffSendDestinations — where a takeoff of an affaire is sent", () => {
   it("creates the first draft when the affaire has no version", () => {
     expect(resolveTakeoffSendDestinations([])).toEqual({
-      options: [{ destination: { kind: "first_draft" }, label: "Créer le premier brouillon (V1)", blocked: null }],
+      options: [{ destination: { kind: "first_draft" }, label: "Créer un brouillon", blocked: null }],
       preferred: { kind: "first_draft" },
     });
   });
