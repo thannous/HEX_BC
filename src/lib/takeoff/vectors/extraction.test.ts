@@ -77,6 +77,11 @@
 //     /CA 0; the group's BBox not clipping its content; the group form of a
 //     soft mask (/SMask /G), which pdfjs's canvas never paints, read as
 //     printed strokes.
+// TI-751:
+// 22. A closed stroke drawn over its own fill (B, or a fill then a stroke of the
+//     same ring as two paints) not flagged, so a pipe outline reads as a loop;
+//     or a stroke alone, a stroke over a fill of another shape, or the open
+//     pieces of a clipped outline flagged.
 
 import { countLegendSymbols } from "@/lib/takeoff/bench/count-pins/legend";
 import {
@@ -417,8 +422,8 @@ describe("extractVectorPage", () => {
         `q 0.8 0.8 1 rg ${ring(130)} f Q q 0 1 0 RG ${ring(130)} S Q`,
         // Stroked alone.
         `0 0 1 RG ${ring(250)} S`,
-        // Stroked over a fill of another shape.
-        `q 0.8 0.8 1 rg 370 100 100 20 re f Q q 1 0 1 RG ${ring(370)} S Q`,
+        // Stroked over a fill of another shape, from the same corner.
+        `q 0.8 0.8 1 rg 370 86 100 20 re f Q q 1 0 1 RG ${ring(370)} S Q`,
         // Filled and stroked by one paint, cut by a clip into open pieces.
         "q 490 0 50 300 re W n 0 1 1 RG 0.8 0.8 1 rg 490 100 100 6 re B Q",
       ]);

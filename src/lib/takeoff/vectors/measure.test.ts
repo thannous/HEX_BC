@@ -10,6 +10,7 @@ import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
+import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -571,6 +572,19 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     const reading = read(page([...LEGEND, { strokes: [filledRing([100, 298, 402, 298, 402, 500, 398, 500, 398, 302, 100, 302, 100, 298])] }]));
     expect(lengths(reading)).toEqual([expect.closeTo(200, 2), expect.closeTo(300, 2)]);
     expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(500, 50), 2);
+  });
+
+  it("finds the edges of an outline drawn after the strokes of a hidden layer", () => {
+    // The hidden layer's strokes give no segment: the outline's sides are its own long edges, not segments further on.
+    const extraction = page([{ strokes: [line(GREY, 600, 500, 700, 500, { layer: "OFF" }), line(GREY, 600, 510, 700, 510, { layer: "OFF" }),
+      outline(100, 400, 300, 3)] }], [{ id: "OFF", name: "ancien" }]);
+    extraction.layers = extraction.layers.map((layer) => ({ ...layer, visible: false }));
+    const model = buildPageModel(extraction);
+    const sides = closedOutlineBands(model, new Set(model.segments.keys()), { angle: (3 * Math.PI) / 180, width: 7 });
+    expect([...sides.values()].map(({ segment }) => segment)).toEqual([
+      { x0: 100, y0: 298.5, x1: 400, y1: 298.5 },
+      { x0: 400, y0: 301.5, x1: 100, y1: 301.5 },
+    ]);
   });
 
   it("keeps two pipes of one network, each drawn as a single stroke 3 pt apart, as two pipes", () => {
