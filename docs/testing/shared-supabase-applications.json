@@ -1333,6 +1333,21 @@
         "The takeoff attestation RPC grants EXECUTE to authenticated among the API roles. It returns a boolean. The three read-performance indexes are present.",
         "The full stored estimate-version fingerprint is identical before and after application. All 32 stored estimates use engine 3. Supabase security advisors showed the same three findings before and after."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Private CCTP source reference bucket (#823) · 1 December 2026",
+      "migrations": [
+        "20261201143700_estimate_source_references_bucket"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/823 merged into main as 4ad579292fce5b3bd93fd9f71b3c2dd04dbc078f. The 15:39:09 UTC preflight on the shared production project found no bucket, no objects, and no history match by version or name. Row security was enabled on both Storage tables. The 23 permissive object policies scoped access to other buckets, four object policies were restrictive, and there were no bucket policies or row security bypass for anon or authenticated.",
+        "The hosted bucket table had 17 triggers, including eight internal triggers and three enabled non-internal INSERT triggers. The project-wide upload limit was unavailable through the connector. There were zero pending copies and zero verified copies before and after application.",
+        "One apply_migration call used the exact 2,030-byte file and the name estimate_source_references_bucket. The shared database recorded 20261201153926 at 2026-12-01T15:39:26Z. Its one stored statement matches the file and manifest SHA-256 2003b86557164749b73b840817e6999a283c274a26815184733c09c02ea0fa08. History grew from 489 to 490 entries and the fingerprint of all 489 prior entries matched.",
+        "The resulting bucket has id and name estimate-source-references, public=false, a file limit of 52,428,800 bytes, and allows only application/pdf. It contains zero objects. The Storage policy and trigger inventories matched the preflight, and private.source_review_storage_object(text,bigint,uuid) remained present.",
+        "The project was ACTIVE_HEALTHY after application. Security advisors returned the same three check groups and 173 findings before and after. No production upload or download was used for these catalog checks.",
+        "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent. Supabase rejected its earlier application with SQLSTATE 42501 because the affected roles are reserved. The bucket migration is independent of that migration."
+      ]
     }
   ]
 }
