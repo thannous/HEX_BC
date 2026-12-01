@@ -128,6 +128,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const [views, setViews] = useState<ReadonlyMap<string, View>>(() => new Map());
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const detailCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -213,7 +214,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
   const base = useMemo(() => (page ? { width: page.reading.size_pt[0], height: page.reading.size_pt[1] } : null), [page]);
   const fit = base && frameWidth > 0 ? frameWidth / base.width : 0.25;
   const scale = fit * zoom;
-  const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas });
+  const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset });
   const planWarning = planMessage(plan.failure, unavailable);
   const rendering = plan.rendering;
 
@@ -330,6 +331,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, fill = fal
           onPointerLeave={() => { drag.current = null; }}>
           <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
             <canvas ref={canvas} aria-hidden className="block" />
+            <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
             {base ? (
               <svg aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
                 {hidden.has(SURFACES) ? null : surfaces.map((item) => item.geometry.polygon_m === null ? null : (

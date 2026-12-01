@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -115,6 +115,33 @@ describe("usePdfPage", () => {
     expect(state?.size).toEqual({ width: A3.height, height: A3.width });
     expect([parseFloat(canvas().style.width), parseFloat(canvas().style.height)]).toEqual([A3.height, A3.width]);
     expect(canvas().width).toBeLessThan(canvas().height);
+  });
+
+  it("keeps the previous bitmap aligned while the sharp zoom is pending, then publishes the new pixels", async () => {
+    const source = sourceOf("zoom.pdf");
+    const pdf = { pages: 1, held: false };
+    documents.set("zoom.pdf", pdf);
+    stubPdfjs();
+    const draw = vi.fn();
+    const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({ drawImage: draw } as unknown as CanvasRenderingContext2D);
+    try {
+      const { rerender } = render(<Reader source={source} page={1} scale={1} />);
+      await waitFor(() => expect(state?.painted).toBe(true));
+      const firstWidth = canvas().width;
+      pdf.held = true;
+      rerender(<Reader source={source} page={1} scale={2} />);
+      await waitFor(() => expect(renders).toHaveLength(2));
+      expect(parseFloat(canvas().style.width)).toBeCloseTo(A3.width * 2);
+      expect(canvas().width).toBe(firstWidth);
+      expect(state?.painted).toBe(false);
+      await act(async () => renders[1]!.release());
+      expect(canvas().width).toBe(Math.floor(2 * A3.width));
+      expect(draw).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), 0, 0);
+      expect(state?.painted).toBe(true);
+    } finally {
+      context.mockRestore();
+    }
   });
 
   it("stays under the pixel ceiling at a deep zoom", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 
 import {
@@ -11,6 +11,9 @@ import {
   type PdfPageRotation,
   type PdfPageSize,
 } from "@/lib/takeoff/pdf-page-geometry";
+
+import { preparePdfDetail } from "./pdf-visible-detail";
+import { PdfPagePreviews } from "./pdf-page-previews";
 
 export type { PdfPageFailure } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -53,7 +56,7 @@ export type PdfPageState = {
   currentFailure: PdfPageFailure | null;
 };
 
-type LoadedDocument = { key: string; document: PDFDocumentProxy };
+type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
 type LoadedPage = { key: string; number: number; page: PDFPageProxy; size: PdfPageSize; geometry: PdfPageGeometry | null };
 
 /** The page's geometry when pdf.js gives one that is whole (four finite numbers of a view box, a positive UserUnit). */
@@ -78,13 +81,24 @@ function clear(canvas: HTMLCanvasElement | null) {
   canvas.height = 0;
 }
 
-export function usePdfPage({ source, page, scale, canvas }: {
+function copyPixels(source: HTMLCanvasElement, target: HTMLCanvasElement) {
+  const context = target.getContext("2d");
+  if (!context) throw new Error("2D canvas unavailable");
+  target.width = source.width;
+  target.height = source.height;
+  context.drawImage(source, 0, 0);
+}
+
+export function usePdfPage({ source, page, scale, canvas, offset, frame, detailCanvas }: {
   source: PdfPageSource | null;
   /** The original page, 1-based; null shows nothing. */
   page: number | null;
   /** Screen pixels per point of the page at scale 1. */
   scale: number;
   canvas: RefObject<HTMLCanvasElement | null>;
+  offset?: { x: number; y: number };
+  frame?: RefObject<HTMLElement | null>;
+  detailCanvas?: RefObject<HTMLCanvasElement | null>;
 }): PdfPageState {
   const key = source?.key ?? null;
   // The latest way to the bytes of this key: read when its document is loaded, never a reason to load again.
@@ -101,16 +115,22 @@ export function usePdfPage({ source, page, scale, canvas }: {
   const [rendering, setRendering] = useState(false);
   const [painted, setPainted] = useState<{ page: LoadedPage; scale: number } | null>(null);
 
+  // Only keep pixels across zooms of this exact page. Clear before the overlay of a different page can paint.
+  const displayed = useRef<LoadedPage | null>(null);
+  useLayoutEffect(() => {
+    displayed.current = null;
+    clear(canvas.current);
+  }, [canvas, key, page]);
+
   useEffect(() => {
     let active = true;
+    let previews: PdfPagePreviews | undefined;
     let task: PDFDocumentLoadingTask | undefined;
     setLoaded(null);
     setShown(null);
     setSourceFailure(null);
     setPageFailure(null);
     setRendering(false);
-    // The previous source's page never stays painted under this one.
-    clear(canvas.current);
     if (key === null) {
       setOpening(false);
       return;
@@ -131,7 +151,8 @@ export function usePdfPage({ source, page, scale, canvas }: {
         }
         const document = await task.promise;
         if (!active) return;
-        setLoaded({ key, document });
+        previews = new PdfPagePreviews(document);
+        setLoaded({ key, document, previews });
         setOpening(false);
       })
       .catch(() => {
@@ -141,6 +162,7 @@ export function usePdfPage({ source, page, scale, canvas }: {
       });
     return () => {
       active = false;
+      previews?.dispose();
       void task?.destroy().catch(() => undefined);
     };
   }, [key, canvas]);
@@ -169,47 +191,166 @@ export function usePdfPage({ source, page, scale, canvas }: {
     };
   }, [loaded, key, page, canvas]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = canvas.current;
-    // Only a page of the source requested now is drawn: never the previous plan, even at another scale.
     if (!shown || !loaded || shown.key !== key || loaded.key !== key || shown.number !== page || !element) return;
     const backing = pdfCanvasScale(shown.size, scale, window.devicePixelRatio);
     if (!(backing > 0)) return;
-    let active = true;
-    let task: RenderTask | undefined;
-    setPageFailure(null);
-    setRendering(true);
-    const renderFailure = { document: loaded, page: shown.number, scale, failure: "render_failed" as const };
+
+    // Apply the same CSS scale as the measurement overlay before the next browser paint.
+    element.style.width = `${shown.size.width * scale}px`;
+    element.style.height = `${shown.size.height * scale}px`;
+    let viewport: ReturnType<PDFPageProxy["getViewport"]>;
+    let pixels: ReturnType<typeof pdfCanvasPixels>;
     try {
-      const wanted = shown.page.getViewport({ scale: backing });
-      // Rounded down and bounded: the canvas never exceeds the pixel ceiling, a sliver of a page included.
-      const pixels = pdfCanvasPixels(wanted.width, wanted.height);
-      const viewport = pixels.ratio < 1 ? shown.page.getViewport({ scale: backing * pixels.ratio }) : wanted;
-      element.width = pixels.width;
-      element.height = pixels.height;
-      element.style.width = `${shown.size.width * scale}px`;
-      element.style.height = `${shown.size.height * scale}px`;
-      task = shown.page.render({ canvas: element, viewport });
-      task.promise.then(() => {
-        if (active) {
-          setRendering(false);
-          setPainted({ page: shown, scale });
-        }
-      }).catch(() => {
-        // A cancelled render (zoom, page or source change) is not a failure: its effect is no longer active.
-        if (!active) return;
-        setRendering(false);
-        setPageFailure(renderFailure);
-      });
+      viewport = shown.page.getViewport({ scale: backing });
+      pixels = pdfCanvasPixels(viewport.width, viewport.height);
+      if (pixels.ratio < 1) viewport = shown.page.getViewport({ scale: backing * pixels.ratio });
     } catch {
       setRendering(false);
-      setPageFailure(renderFailure);
+      setPageFailure({ document: loaded, page: shown.number, scale, failure: "render_failed" });
+      return;
+    }
+    const bytes = pixels.width * pixels.height * 4;
+    const retained = displayed.current === shown;
+    const preview = retained ? null : loaded.previews.take(shown.number, scale);
+    // Reserve room for both the displayed bitmap and its sharp replacement.
+    const retainedBytes = retained ? element.width * element.height * 4 : 0;
+    const previewBytes = preview ? preview.width * preview.height * 4 : 0;
+    loaded.previews.pause(retained || preview ? bytes + Math.max(bytes, retainedBytes, previewBytes) : bytes);
+    let active = true;
+    let task: RenderTask | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setPageFailure(null);
+    setRendering(true);
+
+    const complete = () => {
+      displayed.current = shown;
+      setPainted({ page: shown, scale });
+      setRendering(false);
+    };
+    const fail = () => {
+      if (!active) return;
+      setPageFailure({ document: loaded, page: shown.number, scale, failure: "render_failed" });
+      setRendering(false);
+    };
+
+    const render = async () => {
+      // Render a replacement off-screen so an unfinished zoom cannot erase the last complete page.
+      const target = displayed.current === shown ? element.ownerDocument.createElement("canvas") : element;
+      try {
+        target.width = pixels.width;
+        target.height = pixels.height;
+        task = shown.page.render({ canvas: target, viewport });
+        await task.promise;
+        if (!active) return;
+        if (target !== element) {
+          displayed.current = null;
+          copyPixels(target, element);
+        }
+        complete();
+      } catch {
+        fail();
+      } finally {
+        if (target !== element) clear(target);
+      }
+    };
+
+    try {
+      if (preview) {
+        try {
+          copyPixels(preview, element);
+          displayed.current = shown;
+        } catch {
+          // A failed copy can leave the destination blank. Draw the requested PDF directly.
+          displayed.current = null;
+        } finally {
+          clear(preview);
+        }
+      }
+      if (displayed.current === shown && element.width === pixels.width && element.height === pixels.height) {
+        complete();
+      } else if (retained) {
+        timer = setTimeout(() => { void render(); }, 160);
+      } else {
+        void render();
+      }
+    } catch {
+      fail();
     }
     return () => {
       active = false;
+      clearTimeout(timer);
       task?.cancel();
     };
   }, [shown, loaded, key, page, scale, canvas]);
+
+  const x = offset?.x ?? 0;
+  const y = offset?.y ?? 0;
+  useLayoutEffect(() => {
+    const base = canvas.current;
+    if (!loaded || loaded.key !== key || !shown || shown.number !== page || painted?.page !== shown ||
+      painted.scale !== scale || !base) return;
+    const { previews } = loaded;
+    const baseBytes = base.width * base.height * 4;
+    const tile = detailCanvas?.current;
+    const bounds = frame?.current;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let task: RenderTask | undefined;
+    let revision = 0;
+
+    const update = () => {
+      const current = ++revision;
+      clearTimeout(timer);
+      task?.cancel();
+      if (tile) {
+        tile.hidden = true;
+        clear(tile);
+      }
+      const detail = tile && bounds ? preparePdfDetail(shown.page, scale, base, bounds, { x, y }) : null;
+      if (!detail || !tile) {
+        previews.resume(shown.number, scale, baseBytes);
+        return;
+      }
+      previews.pause(baseBytes + detail.bytes * 2);
+      timer = setTimeout(async () => {
+        let detailBytes = 0;
+        try {
+          task = detail.render(tile);
+          await task.promise;
+          if (!active || current !== revision) return;
+          tile.hidden = false;
+          detailBytes = detail.bytes;
+        } catch {
+          if (active && current === revision) clear(tile);
+        } finally {
+          if (active && current === revision) previews.resume(shown.number, scale, baseBytes + detailBytes);
+        }
+      }, 150);
+    };
+    update();
+    // A height-only resize can expose a different part of a magnified plan.
+    let viewportHeight = bounds?.clientHeight;
+    const observer = tile && bounds && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      if (active && bounds.clientHeight !== viewportHeight) {
+        viewportHeight = bounds.clientHeight;
+        update();
+      }
+    }) : null;
+    if (bounds) observer?.observe(bounds);
+    return () => {
+      active = false;
+      observer?.disconnect();
+      clearTimeout(timer);
+      task?.cancel();
+      if (tile) {
+        tile.hidden = true;
+        clear(tile);
+      }
+      previews.pause();
+    };
+  }, [canvas, detailCanvas, frame, key, loaded, page, painted, scale, shown, x, y]);
 
   // What is reported belongs to the source requested now, never to the previous one.
   const document = loaded?.key === key ? loaded : null;

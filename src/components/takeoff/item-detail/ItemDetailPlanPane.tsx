@@ -88,6 +88,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const bytesKey = bytes?.key ?? null;
   const source = useMemo<PdfPageSource | null>(() => (bytesKey ? { key: bytesKey, url: async () => href.current } : null), [bytesKey]);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const detailCanvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
@@ -114,7 +115,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const [size, setSize] = useState<{ key: string; width: number } | null>(null);
   const fit = size && size.key === viewKey ? (frameWidth > 0 ? frameWidth / size.width : 0.25) : 0;
   const scale = fit * current.zoom;
-  const reader = usePdfPage({ source, page: source ? page : null, scale, canvas });
+  const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset: current.offset });
   const currentFailure = reader.currentFailure;
   if (reader.size && (size?.key !== viewKey || size.width !== reader.size.width)) setSize({ key: viewKey, width: reader.size.width });
   const documentState: ItemDetailDocumentState = !source ? null
@@ -213,6 +214,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         onPointerLeave={() => { drag.current = null; }}>
         <div className="absolute left-0 top-0" style={{ transform: `translate(${current.offset.x}px, ${current.offset.y}px)` }}>
           <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-white shadow-sm" />
+          <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
           {layer && pageFrame ? layer(pageFrame) : null}
         </div>
         {message !== null ? (
