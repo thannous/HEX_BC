@@ -9,7 +9,6 @@ import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { createEmptyTakeoffPreparation, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
-import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import {
   evaluateTakeoffRulesForDestination, recomputeTakeoffRulesForJob, recomputeTakeoffRulesForVersion, recomputeTakeoffRulesQuietly,
   writeTakeoffRuleResultChunks,
@@ -232,20 +231,15 @@ describe("reading the plan page of each vector page", () => {
         takeoff_item_geometries: (query) => ({ data: ofJobs(query).map((row) => ({ takeoff_item_id: row.id, job_id: row.job_id, vector_page_id: `page-${row.job_id}`,
           geometry: { schema_version: 1, kind: "network", network: "EF", material: "inox-316l", dn: 22, zone: "Z1", level: "R+1", groups: [],
             segments_m: [[0, 1, 5, 1]], polygon_m: null, length_m: 5, area_m2: null, transform: null } })), error: null }),
-        ...(dossier ? {
-          plan_sets: (query) => servedRows([{ id: "set-overview", project_id: "p", tenant_id: "t" },
-            { id: "set-detail", project_id: "p", tenant_id: "t" }], query),
-          plan_files: (query) => servedRows(dossier.files, query),
-          takeoff_preparations: (query) => {
-            const { data } = servedRows([{ project_id: "p", tenant_id: "t", draft: dossier.draft }], query);
-            return { data: (data as unknown[])[0] ?? null, error: null };
-          },
-        } satisfies Parameters<typeof createSupabaseFake>[0]["tables"] : {}),
       },
       rpc: {
         takeoff_rule_version_has_inputs: () => ({ data: true, error: null }),
         takeoff_rule_version_stamp: () => ({ data: "stamp-read", error: null }),
         takeoff_rule_job_stamp: () => ({ data: "stamp-read", error: null }),
+        read_takeoff_rule_revision_inputs: (args) => {
+          expect(args).toEqual({ p_tenant_id: "t", p_project_id: "p" });
+          return { data: { stamp: "a".repeat(64), files: dossier?.files ?? [], draft: dossier?.draft ?? null }, error: null };
+        },
         write_takeoff_job_rule_results: write,
         write_takeoff_rule_results: write,
       },
@@ -253,7 +247,7 @@ describe("reading the plan page of each vector page", () => {
     if (versionless) await recomputeTakeoffRulesForJob({ tenantId: "t", projectId: "p", jobId: M2, supabase: fake.client as never });
     else await recomputeTakeoffRulesForVersion({ tenantId: "t", estimateVersionId: "v", supabase: fake.client as never });
     const jobSelect = fake.queries.find((query) => query.table === "takeoff_jobs")?.columns ?? "";
-    return { written, rows, jobSelect, queries: fake.queries };
+    return { written, rows, jobSelect, rpcCalls: fake.rpcCalls };
   }
 
   it.each([
@@ -293,26 +287,28 @@ describe("reading the plan page of each vector page", () => {
       document_name: d.file_name, kind: "plan", active: true,
       ...(unversioned ? {} : { content_hash: d.file_hash }), logical_document_id: "detail", revision: index,
     } : source(d);
-    const { written, queries } = await recompute((job) => [job === M1 ? source(a) : detail], [a.file_name, d.file_name],
+    const { written, rpcCalls } = await recompute((job) => [job === M1 ? source(a) : detail], [a.file_name, d.file_name],
       null, false, false, { files, draft, detailFileId: detailUpload ? null : d.id });
 
-    expect(queries.filter((query) => ["plan_sets", "plan_files", "takeoff_preparations"].includes(query.table))
-      .map(({ table, filters }) => [table, filters.map(({ column, value }) => [column, value])])).toEqual(expect.arrayContaining([
-      ["plan_sets", [["tenant_id", "t"], ["project_id", "p"]]],
-      ["plan_files", [["tenant_id", "t"], ["plan_set_id", ["set-overview", "set-detail"]]]],
-      ["takeoff_preparations", [["tenant_id", "t"], ["project_id", "p"]]],
-    ]));
+    expect(rpcCalls.filter((call) => call.fn === "read_takeoff_rule_revision_inputs")).toEqual([
+      { fn: "read_takeoff_rule_revision_inputs", args: { p_tenant_id: "t", p_project_id: "p" } },
+    ]);
     expect(written).toHaveLength(2);
     const results = written[0].results;
     const warning = results.find((rule) => rule.rule === "plan_revision");
     const overlap = results.find((rule) => rule.rule === "zone_overlap");
     expect(overlap?.code).toBe("ZONE_OVERLAP_DUPLICATE");
+    expect(overlap?.details).toMatchObject({ reduction_revision_stamp: "a".repeat(64), duplicate_revision_independent: true });
     if (issue === null) {
       expect(warning).toBeUndefined();
       expect(overlap?.details?.partners?.[0]?.plan).toBe("enlarged");
     } else {
       expect(results.find((rule) => rule.rule === "zone_coverage")?.code).not.toBe("ZONE_COVERAGE_COMPLETE");
       expect(overlap?.details?.partners?.[0]?.plan).toBeUndefined();
+      expect(written[1].results.find((rule) => rule.rule === "zone_overlap")?.details).toMatchObject({
+        reduction_revision_stamp: "a".repeat(64), reduction_target: { reason: "duplicate" },
+      });
+      expect(written[1].results.find((rule) => rule.rule === "zone_overlap")?.details?.duplicate_revision_independent).toBeUndefined();
       const retained = historical ? f : e;
       expect(warning).toMatchObject({ status: "fail", code: "PLAN_REVISION_CONFLICT",
         details: { plan_revision_issues: [{ issue,
@@ -360,6 +356,9 @@ describe("reading the plan page of each vector page", () => {
     const names = ["R+1.pdf", "R+1 relance.pdf"];
     const first = await recompute(() => null, names);
     const duplicate = first.written[0].results.find((rule) => rule.rule === "zone_overlap");
+    expect(duplicate?.details).toMatchObject({
+      reduction_revision_stamp: "a".repeat(64), duplicate_revision_independent: true,
+    });
     const target = duplicate?.details?.reduction_target;
     expect(target).toMatchObject({ reason: "duplicate", partner_item_id: first.rows[0].id });
     if (!target) throw new Error("Missing duplicate target");
@@ -414,6 +413,7 @@ describe("reading the plan page of each vector page", () => {
         takeoff_rule_job_stamp: () => ({ data: "stamp-read", error: null }),
         takeoff_send_peers_stamp: () => ({ data: "peers-read", error: null }),
         takeoff_rule_version_stamp: () => ({ data: "stamp-read", error: null }),
+        read_takeoff_rule_revision_inputs: () => ({ data: { stamp: "a".repeat(64), files: [], draft: null }, error: null }),
         // A standalone analysis: no other plan read, no location (lot 3, migration C).
         read_takeoff_send_context: () => ({ data: { peers: [], plans: [], stamps: { peers: "p", locations: "l" }, display: null }, error: null }),
       },

@@ -350,6 +350,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         previous.map((line) => (result?.success && line.id === result.item_id ? result.item : line)), response.rule_states));
       }
       if (!result?.success) {
+        if (fields.reduction_target) {
+          // A different retained sheet can invalidate this action while its saved rule still looks current.
+          setItems((previous) => previous.map((line) => line.id === item.id ? { ...line, rules_stale: true } : line));
+        }
         setLineErrors((previous) => ({ ...previous, [item.id]: result?.error ?? "Enregistrement refusé." }));
       } else {
         toast.success({ title: done, durationMs: 2000 });
@@ -588,7 +592,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)} disabled={readOnly || busy}
         beginRevision={() => ++mutationRevision.current}
         getRevision={() => mutationRevision.current}
-        onRefreshed={(detail) => { setItems(detail.items.data); setDpgfRead((value) => value + 1); }} />
+        onRefreshed={(detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); }} />
 
       <div className="flex min-h-0 flex-1 max-xl:flex-none max-xl:flex-col">
         {leftOpen ? (

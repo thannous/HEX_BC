@@ -296,9 +296,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     }
     return { row, identity, projectId, preparedPlan };
   });
-  const projectIds = new Set(pageSources.flatMap(({ preparedPlan, projectId }) => preparedPlan && projectId ? [projectId] : []));
+  const projectIds = new Set(pageSources.flatMap(({ projectId }) => canCompareZones && projectId ? [projectId] : []));
   const revisionSelections = new Map(await Promise.all([...projectIds].map(async (projectId) =>
-    [projectId, await readPlanRevisionSelection({ supabase, tenantId }, projectId)] as const)));
+    [projectId, await readPlanRevisionSelection(supabase, tenantId, projectId)] as const)));
   const pages: RulePage[] = [];
   const candidates: RulePageCandidate[] = [];
   for (const { row, identity, projectId, preparedPlan } of pageSources) {
@@ -311,7 +311,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       zone: reading.success ? reading.data.location.zone : null,
       scale: reading.success ? { status: reading.data.scale.status, reason: reading.data.scale.reason } : null,
       denominator: reading.success ? reading.data.scale.denominator : null, anchors: anchors.success ? anchors.data : null,
-      revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.(preparedPlan) : undefined,
+      revisionIssues: preparedPlan && projectId ? revisionSelections.get(projectId)?.select(preparedPlan) : undefined,
       // TI-682 (lot D): the plan page it reads, by its document (a plan file, or the job's upload) and its job's preparation.
       identity,
     });
@@ -348,6 +348,14 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     quantityLines = withQuantityLineGroups(lines, (targets.data ?? []) as QuantityTargetLine[], (links.data ?? []) as QuantityLineLink[]);
   }
   const evaluation = evaluateTakeoffRules({ lines: quantityLines, pages });
+  for (const { item } of items) {
+    const projectId = jobsById.get(item.job_id)?.project_id;
+    const stamp = projectId ? revisionSelections.get(projectId)?.stamp : undefined;
+    if (!stamp) continue;
+    for (const rule of evaluation.results.get(item.id) ?? []) {
+      if (rule.details?.reduction_target) rule.details.reduction_revision_stamp = stamp;
+    }
+  }
   return { items, geometries, evaluation, status, lines };
 }
 

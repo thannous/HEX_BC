@@ -6,6 +6,35 @@ alter table public.takeoff_items add column quantity_reductions jsonb not null d
 comment on column public.takeoff_items.quantity_reductions is
   'Active guided deductions from the saved quantity, each with a reason, target geometry and amount in millimetres.';
 
+create function private.takeoff_reduction_revision_stamp(p_tenant_id uuid, p_project_id uuid)
+returns text language sql stable security invoker set search_path = pg_catalog as $$
+  select encode(sha256(convert_to(jsonb_build_array(p_tenant_id, p_project_id,
+    takeoff_internal.rule_dossier_revision_stamp(p_tenant_id, p_project_id))::text, 'UTF8')), 'hex');
+$$;
+revoke all on function private.takeoff_reduction_revision_stamp(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- The evaluator gets the fingerprint and the data it certifies from one statement snapshot.
+-- Use the same dossier selection as TI-758, including plan files changed outside preparation.
+create function public.read_takeoff_rule_revision_inputs(p_tenant_id uuid, p_project_id uuid)
+returns jsonb language sql stable security definer set search_path = pg_catalog as $$
+  select jsonb_build_object(
+    'stamp', private.takeoff_reduction_revision_stamp(p_tenant_id, p_project_id),
+    'draft', (select prep.draft from public.takeoff_preparations prep
+      where prep.tenant_id = p_tenant_id and prep.project_id = p_project_id),
+    'files', coalesce((select jsonb_agg(to_jsonb(source) order by source.id) from (
+      select file.id, file.plan_set_id, file.file_name, file.file_path, file.file_size_bytes, file.file_hash,
+        file.page_count, file.updated_at, jsonb_build_object(
+          'original_file_name', file.metadata -> 'original_file_name', 'revision', file.metadata -> 'revision',
+          'logical_document_id', file.metadata -> 'logical_document_id') as metadata
+      from public.plan_sets plans join public.plan_files file
+        on file.plan_set_id = plans.id and file.tenant_id = plans.tenant_id
+      where plans.tenant_id = p_tenant_id and plans.project_id = p_project_id
+        and (file.metadata ->> 'intake_cleanup_pending') is distinct from 'true'
+    ) source), '[]'::jsonb));
+$$;
+revoke all on function public.read_takeoff_rule_revision_inputs(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.read_takeoff_rule_revision_inputs(uuid, uuid) to service_role;
+
 -- Keep the review guard and its attestation behavior. The new field has its own validator (aad, below).
 -- PostgreSQL expands SELECT * in a SQL-standard function body when it is defined.
 -- Rebind the existing invoker wrapper to the new composite row without changing its ACL.
@@ -210,6 +239,9 @@ begin
     'target', p_fields -> 'quantity_reductions', 'expected_updated_at', p_expected_updated_at,
     'expected_rules_evaluated_at', p_expected_rules_evaluated_at)),
     p_item_id, p_job_id, p_tenant_id, p_expected_updated_at, p_expected_rules_evaluated_at;
+exception when sqlstate 'PT409' then
+  if sqlerrm <> 'TAKEOFF_REDUCTION_REVISION_CONFLICT' then raise; end if;
+  return;
 end;
 $$;
 
@@ -223,6 +255,7 @@ declare
   target_id uuid;
   removed_mm bigint;
   version_id uuid;
+  dossier_id uuid;
 begin
   if tg_op = 'INSERT' then
     if request is distinct from '[]'::jsonb then
@@ -252,7 +285,7 @@ begin
     raise exception 'TAKEOFF_REDUCTION_INVALID' using errcode = '22023';
   end if;
 
-  select job.estimate_version_id into version_id from public.takeoff_jobs job
+  select job.estimate_version_id, job.project_id into version_id, dossier_id from public.takeoff_jobs job
   where job.id = old.job_id and job.tenant_id = old.tenant_id and job.status = 'completed';
   if not found then
     raise exception 'TAKEOFF_REDUCTION_INVALID' using errcode = '22023';
@@ -272,13 +305,18 @@ begin
   target_id := target_id_text::uuid;
   if reason = 'duplicate' then
     if target - array['reason', 'geometry_key', 'partner_item_id'] <> '{}'::jsonb
-      or not exists (select 1 from public.takeoff_items partner where partner.tenant_id = old.tenant_id
-        and partner.id = target_id and partner.id <> old.id and not partner.is_excluded) then
+      or not exists (select 1 from public.takeoff_items partner join public.takeoff_jobs partner_job
+        on partner_job.id = partner.job_id and partner_job.tenant_id = partner.tenant_id
+        where partner.tenant_id = old.tenant_id and partner_job.project_id = dossier_id
+          and (version_id is not null or partner.job_id = old.job_id)
+          and partner.id = target_id and partner.id <> old.id and not partner.is_excluded) then
       raise exception 'TAKEOFF_REDUCTION_INVALID' using errcode = '22023';
     end if;
   elsif target - array['reason', 'geometry_key', 'detail_page_id'] <> '{}'::jsonb
-    or not exists (select 1 from public.takeoff_vector_pages detail where detail.tenant_id = old.tenant_id
-      and detail.id = target_id) then
+    or not exists (select 1 from public.takeoff_vector_pages detail join public.takeoff_jobs detail_job
+      on detail_job.id = detail.job_id and detail_job.tenant_id = detail.tenant_id
+      where detail.tenant_id = old.tenant_id and detail_job.project_id = dossier_id and detail.id = target_id
+        and (version_id is not null or detail.job_id = old.job_id)) then
     raise exception 'TAKEOFF_REDUCTION_INVALID' using errcode = '22023';
   end if;
 
@@ -301,6 +339,41 @@ revoke all on function private.apply_takeoff_quantity_reduction() from public, a
 
 create trigger aad_apply_takeoff_quantity_reduction before insert or update on public.takeoff_items
 for each row execute function private.apply_takeoff_quantity_reduction();
+
+-- Runs after aad, which authorizes the target through RLS and validates the debit.
+-- Read the affaire after the line/rule locks using this volatile trigger's fresh
+-- snapshot. A concurrent dossier edit can be ordered before or after this read.
+create function private.check_takeoff_reduction_revision()
+returns trigger language plpgsql volatile security definer set search_path = pg_catalog as $$
+declare
+  target jsonb := (new.quantity_reductions -> -1) - 'removed_mm';
+  proof jsonb;
+  stamp text;
+begin
+  select entry -> 'details' into proof
+  from jsonb_array_elements(old.rule_results) as result(entry)
+  where entry ->> 'status' = 'fail'
+    and entry ->> 'code' = case target ->> 'reason'
+      when 'duplicate' then 'ZONE_OVERLAP_DUPLICATE' else 'ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN' end
+    and entry #> '{details,reduction_target}' = target;
+  stamp := proof ->> 'reduction_revision_stamp';
+  if stamp is not null and stamp ~ '^[0-9a-f]{64}$' then
+    if target ->> 'reason' = 'duplicate' and proof -> 'duplicate_revision_independent' = 'true'::jsonb then
+      return new;
+    end if;
+    if exists (select 1 from public.takeoff_jobs job
+      where job.id = old.job_id and job.tenant_id = old.tenant_id
+        and stamp = private.takeoff_reduction_revision_stamp(job.tenant_id, job.project_id)) then
+      return new;
+    end if;
+  end if;
+  raise exception 'TAKEOFF_REDUCTION_REVISION_CONFLICT' using errcode = 'PT409';
+end;
+$$;
+revoke all on function private.check_takeoff_reduction_revision() from public, anon, authenticated, service_role;
+create trigger aae_check_takeoff_reduction_revision before update on public.takeoff_items
+for each row when (jsonb_array_length(new.quantity_reductions) > jsonb_array_length(old.quantity_reductions))
+execute function private.check_takeoff_reduction_revision();
 
 -- Keep the reason after a later manual quantity replaces the guided decisions on the row.
 create or replace function public.audit_takeoff_item_decisions()
@@ -366,4 +439,3 @@ begin
   return null;
 end;
 $$;
-

@@ -1153,6 +1153,14 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
     expect((await readOverview()).is_verified).toBe(true);
 
+    const targeted = `/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${before.id}`;
+    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+    await app.open(targeted);
+    const coverage = screen.getByRole("region", "Couverture des plans agrandis", { exact: true });
+    const removeThree = coverage.getByRole("button", /^Retirer 3,00 m/);
+    await expect(removeThree).toBeEnabled();
+    expect(await readOverview()).toMatchObject({ quantity: 46, quantity_reductions: [] });
+
     const { source: intermediate } = await addSheet("detail", "E", bytes);
     const { source: retained } = await addSheet("detail", "F", bytes);
     const fingerprint = ({ document_id, content_hash }: typeof detail) => ({ document_id, content_hash });
@@ -1167,8 +1175,25 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     expect((await client.from("takeoff_preparations").update({ draft: latest, revision: 2, confirmed_snapshot: replaced, confirmed_at: replacedAt })
       .eq("tenant_id", tenantId).eq("project_id", ids.projectId)).error).toBeNull();
 
-    const recomputed = await apiRequest<{ data: { pending: boolean } }>(browser, "POST", `/api/takeoff/jobs/${job}/rules/recompute`);
-    expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+    // The first reviewer still sees D while a colleague has just retained F.
+    const saving = browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
+    await removeThree.click();
+    const saved = await saving;
+    expect(saved.status).toBe(200);
+    const { data } = await saved.json<Envelope<{ results: Array<{ item_id: string; success: boolean; error?: string }> }>>();
+    expect(data.results).toEqual([expect.objectContaining({ item_id: before.id, success: false,
+      error: expect.stringMatching(/conflit de concurrence|rechargez la revue/i) })]);
+    const preserved = await readOverview();
+    expect(preserved).toMatchObject({ quantity: 46, quantity_reductions: [] });
+    await recordEvidence(army, "TKR11-stale-reduction", { revisionShown: "D", retainedRevision: "F",
+      result: data.results[0], quantity: preserved.quantity, reductions: preserved.quantity_reductions });
+
+    await expect(removeThree).toHaveCount(0);
+    const refresh = browser.waitForResponse(`**/api/takeoff/jobs/${job}/rules/recompute`);
+    await screen.getByRole("button", "Recalculer les règles", { exact: true }).click();
+    const response = await refresh;
+    expect(response.status).toBe(200);
+    expect((await response.json<Envelope<{ pending: boolean }>>()).data.pending).toBe(false);
     const after = await readOverview();
     const warning = after.rule_results?.find((rule) => rule.rule === "plan_revision");
     expect(after).toMatchObject({ is_verified: false, rules_stale: false });
@@ -1179,8 +1204,6 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
       other: expect.objectContaining({ document_id: retained.document_id, revision: "F" }),
     })]);
     expect(after.rule_results?.find((rule) => rule.rule === "zone_coverage")).toBeUndefined();
-    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
-    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${after.id}`);
     const decision = screen.getByRole("region", "Décision sur la ligne", { exact: true });
     await expect(decision).toContainText("le détail ne peut faire foi");
     await expect(decision).toContainText(`« ${detail.document_name} » (indice D)`);

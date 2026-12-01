@@ -851,7 +851,14 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
           hasOtherDuplicateReduction(line, target) || hasOtherDuplicateReduction(other, partnerTarget)
           || (yields(line) && !isolatedPartner(line, partners) && removedForTarget(other.quantity_reductions ?? [], partnerTarget) > 0)
         ));
-      return { duplicate_reduction_uncertain: uncertain, ...(!uncertain && target ? reductionDetails(line, target) : {}) };
+      const reduction = !uncertain && target ? reductionDetails(line, target) : {};
+      // With only this pair on both sides, the overview (or either at equal scale) owes the same common length
+      // whether the detail has priority or the pair is treated as an ordinary overlap.
+      const revisionIndependent = reduction.reduction_target && other
+        && partnersOf(line.id).length === 1 && isolatedPartner(line, partners)
+        && !isEnlargedPlan(pages.get(line.page_key)?.denominator, pages.get(other.page_key)?.denominator);
+      return { duplicate_reduction_uncertain: uncertain, ...reduction,
+        ...(revisionIndependent ? { duplicate_revision_independent: true as const } : {}) };
     };
 
     for (const line of levelLines) {

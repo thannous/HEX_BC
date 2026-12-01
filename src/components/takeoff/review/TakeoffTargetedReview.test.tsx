@@ -426,6 +426,11 @@ describe("TakeoffTargetedReview", () => {
     const section = screen.getByRole("region", { name: "Couverture des plans agrandis" });
     expect(within(section).getByRole("button", { name: /^Retirer 2,00 m/ })).toBeEnabled();
     expect(within(screen.getByRole("region", { name: "Doublon entre zones" })).getByRole("button", { name: /^Retirer 1,00 m/ })).toBeInTheDocument();
+    vi.mocked(patchTakeoffItems).mockResolvedValueOnce({ results: [{ item_id: ids.z1, success: false,
+      error: "Conflit de concurrence" }], succeeded: 0, failed: 1 });
+    await act(async () => { fireEvent.click(within(section).getByRole("button", { name: /^Retirer 2,00 m/ })); });
+    expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
+    expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
   });
 
   // TI-719, written before the fix: the screen chose its line in an effect, which runs after the lines are shown. A

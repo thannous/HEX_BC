@@ -2790,6 +2790,8 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   sans rechargement.
 - **Enregistrement du retrait guidé** : la quantité et sa cible sont enregistrées ensemble.
   Si une autre session a tranché depuis l'affichage, la demande périmée est refusée.
+  Si le détail retenu a changé, le métré conserve la quantité et l’historique.
+  Dans la revue ciblée, « Recalculer les règles » affiche l’indice retenu.
   Une nouvelle saisie manuelle qui change la quantité remplace les retraits actifs.
   Le journal conserve les décisions antérieures.
 - **Écran d'envoi** : le garde y laisse de côté les lignes que l'aperçu à jour

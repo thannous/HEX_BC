@@ -1,18 +1,23 @@
 import "server-only";
 
-import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
-import { readPreparationPlanFiles, readPreparationRecord } from "@/lib/takeoff/preparation-repository";
-import { toPreparationPlanSource } from "@/lib/takeoff/preparation-sources";
-import { planRevisionSelection } from "@/lib/takeoff/rules/plan-revisions";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-export async function readPlanRevisionSelection(context: Parameters<typeof readPreparationRecord>[0], projectId: string) {
-  const [record, files] = await Promise.all([
-    readPreparationRecord(context, projectId), readPreparationPlanFiles(context, projectId),
-  ]);
-  const parsed = takeoffPreparationSchema.safeParse(record?.draft);
+import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
+import { toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
+import { planRevisionSelection } from "@/lib/takeoff/rules/plan-revisions";
+import type { Database } from "@/types/database";
+
+export async function readPlanRevisionSelection(supabase: SupabaseClient<Database>, tenantId: string, projectId: string) {
+  const { data, error } = await supabase.rpc("read_takeoff_rule_revision_inputs" as never,
+    { p_tenant_id: tenantId, p_project_id: projectId } as never);
+  const snapshot = data as { stamp: string; draft: unknown; files: PreparationPlanFile[] } | null;
+  if (error || !snapshot || !/^[0-9a-f]{64}$/.test(snapshot.stamp) || !Array.isArray(snapshot.files)) {
+    throw new Error("Impossible de lire les révisions des plans pour les règles.", { cause: error });
+  }
+  const parsed = takeoffPreparationSchema.safeParse(snapshot.draft);
   const draft = parsed.success ? parsed.data : null;
   const saved = new Map(draft?.sources.map((source) => [source.document_id, source]));
-  const plans = files.filter((file) => String(file.metadata?.intake_cleanup_pending) !== "true").map((file) => {
+  const plans = snapshot.files.map((file) => {
     const source = toPreparationPlanSource(file);
     const prepared = saved.get(source.document_id);
     const hash = file.file_hash && /^[a-f0-9]{64}$/i.test(file.file_hash) ? file.file_hash.toLowerCase() : null;
@@ -21,5 +26,5 @@ export async function readPlanRevisionSelection(context: Parameters<typeof readP
     }
     return { ...source, content_hash: hash };
   });
-  return planRevisionSelection(plans, draft?.plan_revision_decisions ?? []);
+  return { stamp: snapshot.stamp, select: planRevisionSelection(plans, draft?.plan_revision_decisions ?? []) };
 }
