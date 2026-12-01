@@ -11,16 +11,29 @@ type PlanFile = { id: string; file_path: string; file_size_bytes: number; metada
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
+// PostgREST's `max_rows` (supabase/config.toml): a read without a range gets at most this many rows.
+const MAX_ROWS = 1000;
+
 /**
  * A real supabase-js client over a strict fake: the plan_files reads of the presence checks (each with exactly its
- * filters), `stored_object_sizes` and Storage `info`, answered from `stored` (bucket → name → size). Any other request,
- * or a known one with another filter, fails the test. Every request is logged as one line.
+ * filters, paginated like PostgREST), `stored_object_sizes` and Storage `info`, answered from `stored`
+ * (bucket → name → size); a name in `failing` answers `info` with a 500. Any other request, or a known one with
+ * another filter, is recorded in `unexpected` and answered with a 400, so the check under test rejects at once.
+ * Every request is logged as one line.
  */
-function backend(input: { planFiles?: PlanFile[]; stored?: Record<string, Record<string, number>>; rpc?: "deployed" | "missing" | "failing" }) {
+function backend(input: { planFiles?: PlanFile[]; stored?: Record<string, Record<string, number>>; failing?: string[];
+  rpc?: "deployed" | "missing" | "failing" }) {
   const planFiles = input.planFiles ?? [];
   const stored = input.stored ?? {};
   const log: string[] = [];
+  const unexpected: string[] = [];
   const params = (url: URL) => Object.fromEntries([...url.searchParams].filter(([key]) => !["offset", "limit"].includes(key)));
+  const page = (url: URL, rows: PlanFile[]) => {
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? MAX_ROWS), MAX_ROWS);
+    const sorted = [...rows].sort((left, right) => left.id.localeCompare(right.id)).slice(offset, offset + limit);
+    return json(sorted, 200, { "content-range": `${offset}-${offset + sorted.length - 1}/${rows.length}` });
+  };
   const client = createClient("https://example.test", "test-key", { global: { fetch: async (request, init) => {
     const url = new URL(String(request));
     const method = init?.method ?? "GET";
@@ -30,15 +43,14 @@ function backend(input: { planFiles?: PlanFile[]; stored?: Record<string, Record
         "plan_sets.project_id": `eq.${PROJECT_ID}`, order: "id.asc" };
       if (JSON.stringify(filters) === JSON.stringify(standalone)) {
         log.push("read plan files of the affaire");
-        const rows = planFiles.filter((row) => row.project_id === PROJECT_ID);
-        return json(rows, 200, { "content-range": `0-${rows.length - 1}/${rows.length}` });
+        return page(url, planFiles.filter((row) => row.project_id === PROJECT_ID));
       }
       const ids = /^in\.\((.*)\)$/.exec(filters["metadata->>intake_document_id"] ?? "")?.[1].split(",") ?? [];
-      const copies = { select: "file_path,file_size_bytes,metadata,plan_sets!inner(project_id)", "plan_sets.project_id": `eq.${PROJECT_ID}`,
-        metadata: 'cs.{"source":"affaire-intake"}', "metadata->>intake_document_id": `in.(${ids.join(",")})` };
+      const copies = { select: "id,file_path,file_size_bytes,metadata,plan_sets!inner(project_id)", "plan_sets.project_id": `eq.${PROJECT_ID}`,
+        metadata: 'cs.{"source":"affaire-intake"}', "metadata->>intake_document_id": `in.(${ids.join(",")})`, order: "id.asc" };
       if (ids.length > 0 && JSON.stringify(filters) === JSON.stringify(copies)) {
         log.push(`read working copies of ${ids.join(",")}`);
-        return json(planFiles.filter((row) => row.project_id === PROJECT_ID && row.metadata?.source === "affaire-intake"
+        return page(url, planFiles.filter((row) => row.project_id === PROJECT_ID && row.metadata?.source === "affaire-intake"
           && ids.includes(String(row.metadata?.intake_document_id))));
       }
     }
@@ -55,15 +67,17 @@ function backend(input: { planFiles?: PlanFile[]; stored?: Record<string, Record
     if (method === "GET" && info) {
       const [bucket, name] = [info[1], decodeURIComponent(info[2])];
       log.push(`info ${bucket} ${name}`);
+      if (input.failing?.includes(name)) return json({ statusCode: "500", error: "internal", message: "Storage backend unavailable" }, 500);
       return name in (stored[bucket] ?? {}) ? json({ name, size: stored[bucket][name] })
         : json({ statusCode: "404", error: "not_found", message: "Object not found" }, 400);
     }
-    throw new Error(`Unexpected request: ${method} ${url.pathname}${url.search}`);
+    unexpected.push(`${method} ${url.pathname}${url.search}`);
+    return json({ code: "FAKE_UNEXPECTED", message: "Request outside the presence checks", details: null, hint: null }, 400);
   } } });
-  return { client: client as never, log };
+  return { client: client as never, log, unexpected };
 }
 
-const file = (index: number, overrides: Partial<PlanFile> = {}): PlanFile => ({ id: `file-${index}`,
+const file = (index: number, overrides: Partial<PlanFile> = {}): PlanFile => ({ id: `file-${String(index).padStart(4, "0")}`,
   file_path: `${TENANT_ID}/set/file-${index}/plan-${index}.pdf`, file_size_bytes: 9, metadata: null, project_id: PROJECT_ID, ...overrides });
 const standalone = (fake: ReturnType<typeof backend>, rows?: PlanFile[]) =>
   hasStoredStandalonePlan({ supabase: fake.client, projectId: PROJECT_ID, tenantId: TENANT_ID, rows });
@@ -89,7 +103,7 @@ describe("hasStoredStandalonePlan", () => {
       file(4),
       file(5),
     ];
-    const stored = Object.fromEntries(files.map((row) => [row.file_path, row.id === "file-5" ? 9 : row.file_size_bytes || 0]));
+    const stored = Object.fromEntries(files.map((row) => [row.file_path, row.file_size_bytes]));
     stored[files[3].file_path] = 4;
     const truncated = backend({ planFiles: files.slice(0, 4), stored: { "plan-files": stored } });
     expect(await standalone(truncated)).toBe(false);
@@ -123,6 +137,26 @@ describe("hasStoredStandalonePlan", () => {
     expect(await standalone(backend({ rpc: "missing", stored: { "plan-files": { [rows[0].file_path]: 4 } } }), rows)).toBe(false);
   });
 
+  it("stops at the first complete file while asking Storage file by file, as the per-file checks did", async () => {
+    const rows = Array.from({ length: 40 }, (_, index) => file(index));
+    const fake = backend({ rpc: "missing", stored: { "plan-files": { [rows[0].file_path]: 9, [rows[39].file_path]: 9 } } });
+    expect(await standalone(fake, rows)).toBe(true);
+    expect(fake.log.filter((line) => line.startsWith("info "))).toEqual([`info plan-files ${rows[0].file_path}`]);
+  });
+
+  it("keeps an answer found before a later Storage failure, and fails on one before any match", async () => {
+    const rows = [file(1), file(2), file(3)];
+    const stored = { "plan-files": { [rows[1].file_path]: 9 } };
+    expect(await standalone(backend({ rpc: "missing", stored, failing: [rows[2].file_path] }), rows)).toBe(true);
+    await expect(standalone(backend({ rpc: "missing", stored, failing: [rows[0].file_path] }), rows)).rejects
+      .toMatchObject({ status: 500, message: "Impossible de vérifier le stockage des plans." });
+    // The same for names outside the batch, which always go through Storage (non-ASCII ones still resolve there).
+    const rewritten = rows.map((row, index) => ({ ...row, file_path: `${TENANT_ID}/set/file-${index}/plané-${index}.pdf` }));
+    const answered = backend({ stored: { "plan-files": { [rewritten[1].file_path]: 9 } }, failing: [rewritten[2].file_path] });
+    expect(await standalone(answered, rewritten)).toBe(true);
+    expect(answered.log.filter((line) => line.startsWith("info "))).toHaveLength(2);
+  });
+
   it("fails on any other database error rather than reporting no plan", async () => {
     await expect(standalone(backend({ rpc: "failing" }), [file(1)])).rejects
       .toMatchObject({ status: 500, message: "Impossible de vérifier le stockage des plans." });
@@ -130,13 +164,14 @@ describe("hasStoredStandalonePlan", () => {
 
   it("keeps a Storage call for a name the info URL would rewrite", async () => {
     const plain = file(1);
-    const rewritten = [file(2, { file_path: `${TENANT_ID}/set/file-2/plan #2.pdf` }), file(3, { file_path: `/${TENANT_ID}/set/file-3/plan.pdf` }),
-      file(4, { file_path: `${TENANT_ID}/set/../file-4/plan.pdf` }), file(5, { file_path: `${TENANT_ID}/set/file-5/plané.pdf` })];
-    const fake = backend({ stored: { "plan-files": { [rewritten[3].file_path]: 9 } } });
+    const rewritten = [`${TENANT_ID}/set/file-2/plan #2.pdf`, `/${TENANT_ID}/set/file-3/plan.pdf`, `${TENANT_ID}/set/../file-4/plan.pdf`,
+      `${TENANT_ID}/set/file-5/plan.pdf `, `${TENANT_ID}/set/file-6/plan?v=2.pdf`, `${TENANT_ID}/set/file-7/plan%41.pdf`,
+      `${TENANT_ID}/set/file-8/plané.pdf`].map((filePath, index) => file(index + 2, { file_path: filePath }));
+    const fake = backend({ stored: { "plan-files": { [rewritten[6].file_path]: 9 } } });
     expect(await standalone(fake, [plain, ...rewritten])).toBe(true);
-    // The log shows the key Storage receives: the URL rewrote three of these names, which is why they keep `info`.
+    // The log shows the key Storage receives: the URL rewrote most of these names, which is why they keep `info`.
     expect(fake.log[0]).toBe(`sizes in plan-files of ${plain.file_path}`);
-    expect(fake.log.slice(1).map((line) => line.startsWith("info plan-files "))).toEqual([true, true, true, true]);
+    expect(fake.log.slice(1).map((line) => line.startsWith("info plan-files "))).toEqual(rewritten.map(() => true));
   });
 });
 
@@ -172,11 +207,32 @@ describe("hasStoredIntakePlan", () => {
     const stored = { "plan-files": { [copies[0].file_path]: 4, [copies[1].file_path]: 9, [copies[2].file_path]: 9, [copies[3].file_path]: 9,
       [copies[4].file_path]: 9 } };
     const server = backend({ planFiles: copies, stored });
-    expect(await check(backend({}), server, documents)).toBe(true);
+    await expect(check(backend({}), server, documents)).resolves.toBe(true);
+    expect(server.unexpected).toEqual([]);
     expect(server.log).toEqual([`read working copies of ${documents.map((row) => row.id).join(",")}`,
       `sizes in plan-files of ${[copies[0], copies[4], copies[5]].map((row) => row.file_path).join(",")}`]);
     // Without the complete copy of document 5: a truncated copy, a pending cleanup, another affaire, another generation, no bytes.
     expect(await check(backend({}), backend({ planFiles: copies.filter((row) => row.id !== "copy-5"), stored }), documents)).toBe(false);
+  });
+
+  it("reads the copies of many Drive plans in bounded chunks of ids", async () => {
+    const documents = Array.from({ length: 400 }, (_, index) => drive(index));
+    const last = copy(399);
+    const server = backend({ planFiles: [last], stored: { "plan-files": { [last.file_path]: 9 } } });
+    await expect(check(backend({}), server, documents)).resolves.toBe(true);
+    const reads = server.log.filter((line) => line.startsWith("read working copies of "));
+    expect(reads.map((line) => line.split(",").length)).toEqual([150, 150, 100]);
+  });
+
+  it("reads every page of copies, so the complete one is found after more rows than the API returns at once", async () => {
+    const document = drive(1, "generation-current");
+    // Earlier generations and pending cleanups of the same document come first in id order; the complete current copy last.
+    const stale = Array.from({ length: MAX_ROWS + 100 }, (_, index) => ({ ...copy(1, { generation: `generation-${index}` }),
+      id: `copy-${String(index).padStart(5, "0")}`, file_path: `${TENANT_ID}/set/stale-${index}/plan.pdf` }));
+    const current = { ...copy(1, { generation: "generation-current" }), id: "copy-zzzzz", file_path: `${TENANT_ID}/set/current/plan.pdf` };
+    const server = backend({ planFiles: [...stale, current], stored: { "plan-files": { [current.file_path]: 9 } } });
+    await expect(check(backend({}), server, [document])).resolves.toBe(true);
+    expect(server.log.at(-1)).toBe(`sizes in plan-files of ${current.file_path}`);
   });
 
   it("does not read Drive copies once a stored plan answers", async () => {
