@@ -29,6 +29,8 @@ const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
 /** The ui controls drawn in the chatbox's colours. */
 const COMPOSER_CONTROLS = "[color-scheme:dark] [--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
 const control = "h-8 px-2 text-[13px]";
+/** A select keeps room on its end for its chevron. */
+const selectControl = "h-8 ps-2 pe-8 text-[13px]";
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
 
 /** A line of the draft: the review row of TI-740, the quantity first proposed, and whether its size is to check. */
@@ -259,7 +261,9 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             <AssistantCardLink data-saved-link href={materialRequestHref(projectId, saved)}>Ouvrir la demande</AssistantCardLink>
             <AssistantCardButton type="button" onClick={onClose}>Fermer</AssistantCardButton>
           </>}>
-          <p role="status">La demande et ses {plural(form.rows.length, "ligne", "lignes")} sont enregistrées en brouillon.</p>
+          <p role="status">
+            {form.rows.length === 1 ? "La demande et sa ligne sont enregistrées" : `La demande et ses ${form.rows.length} lignes sont enregistrées`} en brouillon.
+          </p>
         </AssistantCard>
       </div>
     );
@@ -303,7 +307,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             <div className="flex flex-wrap items-end gap-x-3.5 gap-y-1.5">
               <label className="grid gap-0.5 text-[11.5px] text-(--workbook-composer-muted)">
                 Technicien
-                <NativeSelect size="sm" className={control} value={form.technicianId} disabled={!editable || !options}
+                <NativeSelect size="sm" className={selectControl} value={form.technicianId} disabled={!editable || !options}
                   onChange={(event) => setForm({ ...form, technicianId: event.target.value })}>
                   <option value="">{options ? "Aucun technicien" : "Chargement des techniciens…"}</option>
                   {options?.technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name}</option>)}
@@ -316,7 +320,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </label>
               <label className="grid gap-0.5 text-[11.5px] text-(--workbook-composer-muted)">
                 Urgent
-                <NativeSelect size="sm" className={control} disabled={!editable} value={form.urgent ? "oui" : "non"}
+                <NativeSelect size="sm" className={selectControl} disabled={!editable} value={form.urgent ? "oui" : "non"}
                   onChange={(event) => setForm({ ...form, urgent: event.target.value === "oui" })}>
                   <option value="non">non</option>
                   <option value="oui">oui</option>

@@ -877,32 +877,62 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
   const name = "preparer_demande_materiel";
   await expect.poll(() => call(name, { intention: "correction" }), DEV_SERVER_WORK).toMatchObject({ clarification: expect.any(String) });
-  const dialog = screen.getByRole("dialog", "Brouillon de demande de matériel", { exact: true });
-  await expect(dialog).toHaveCount(0);
+  // TI-744: the draft is a card of the chatbox, which it opens.
+  const card = screen.getByRole("form", "Brouillon de demande de matériel", { exact: true });
+  await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
+  const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
   const dictation = {
-    intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50",
-    neededOn: "2026-12-03", sourceText: "Douze coudes DN 50 pour jeudi",
+    intention: "nouvelle_demande", neededOn: "2026-12-03",
+    lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50" }],
   };
+  expect(await call(name, { ...dictation, lines: Array.from({ length: 51 }, () => dictation.lines[0]) }))
+    .toEqual({ erreur: "Les informations de la demande de matériel sont invalides." });
+  await expect(card).toHaveCount(0);
+  // Fifty lines fit a phone: the list scrolls inside the card, never the page sideways.
+  await browser.setViewport({ width: 390, height: 844 });
+  expect(await call(name, { ...dictation, lines: Array.from({ length: 50 }, (_, index) => ({ ...dictation.lines[0], quantity: index + 1 })) }))
+    .toMatchObject({ message: expect.stringContaining("brouillon") });
+  await expect(line(50)).toHaveCount(1, DEV_SERVER_WORK);
+  await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await browser.evaluate(() => {
+    const list = window.document.querySelector('#mergeone-assistant ol[aria-label="Lignes de la demande"]');
+    return list ? list.scrollHeight > list.clientHeight : false;
+  })).toBe(true);
+  await app.screenshot("assistant-material-draft-50-lines-390");
+  await card.getByRole("button", "Abandonner", { exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await browser.setViewport({ width: 1280, height: 800 });
+
   expect(await call(name, dictation)).toMatchObject({ message: expect.stringContaining("brouillon") });
-  await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12");
-  await dialog.getByRole("button", "Annuler", { exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // WebMCP brings no words the server can check: its figures stay to check.
+  await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude, à vérifier", DEV_SERVER_WORK);
+  await card.getByRole("button", "Abandonner", { exact: true }).click();
+  await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
 
   await call(name, dictation);
-  await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
-  await dialog.getByLabel("Quantité", { exact: true }).fill("14");
-  await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+  await card.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
+  await line(1).click();
+  await card.getByLabel("Quantité", { exact: true }).fill("14");
+  await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+  const save = card.getByRole("button", "Enregistrer le brouillon", { exact: true });
+  await expect(save).toBeDisabled();
+  await card.getByRole("button", "Marquer la dimension vérifiée", { exact: true }).click();
   expect(await requests()).toEqual([]);
-  await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+  await save.click();
+  const saved = screen.getByRole("link", "Ouvrir la demande", { exact: true });
+  await expect(saved).toBeVisible(DEV_SERVER_WORK);
   await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
   const [{ id: requestId }] = await requests();
+  await expect(saved).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
   const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
   expect(persisted.status).toBe(200);
   expect(persisted.body.data).toMatchObject({
-    request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: null },
-    lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
+    request: {
+      project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, is_urgent: false, source_text: null,
+    },
+    lines: [{ position: 1, quantity: 14, unit: "pièce", dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
   });
   // The request's page keeps its original's dialog mounted while closed: Ctrl+J still opens the chatbox there.
   await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
@@ -946,21 +976,48 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    const materialQuestion = "ASSIST07-MATERIEL Prépare une nouvelle demande de 12 coudes DN 50 pour le 3 décembre.";
+    // TI-744: a request of three articles, read by the model into three lines. « six » is written in words, so the
+    // second line waits for the member's check; the technician named is the one prefilled.
+    const technicianName = prefix + " Alex";
+    const materialQuestion = `ASSIST07-MATERIEL Prépare une nouvelle demande : 12 coudes cuivre 42, six vannes DN 50 et 30 m de tube 42×1,5 pour le 3 décembre, urgent, pour ${technicianName}.`;
     await write(materialQuestion);
-    await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12", DEV_SERVER_WORK);
-    await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+    await expect(line(2)).toHaveAttribute("aria-label", "Ligne 2 : Vanne à sphère, à vérifier", DEV_SERVER_WORK);
+    await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude cuivre");
+    await expect(line(3)).toHaveAttribute("aria-label", "Ligne 3 : Tube cuivre");
+    await expect(card.getByLabel("Technicien", { exact: true })).toHaveValue(technician.body.data.item.id, DEV_SERVER_WORK);
+    await expect(card.getByLabel("Nécessaire le", { exact: true })).toHaveValue("2026-12-03");
+    await expect(card.getByLabel("Urgent", { exact: true })).toHaveValue("oui");
+    await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
+    await app.screenshot("assistant-material-draft-three-lines");
     expect(await requests()).toHaveLength(1);
-    await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
-    await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await line(2).click();
+    await card.getByLabel("Quantité", { exact: true }).fill("8");
+    await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+    await expect(line(2)).toBeFocused();
+    await card.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await expect(screen.getByText("La demande et ses 3 lignes sont enregistrées en brouillon.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(2);
     const writtenId = (await requests()).find(({ id }) => id !== requestId)!.id;
     const written = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${writtenId}`);
     expect(written.status).toBe(200);
     expect(written.body.data).toMatchObject({
-      request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: "2026-12-03" },
-      lines: [{ quantity: 12, dimension: "DN 50", product_type: "Coude", status: "draft" }],
+      request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: "2026-12-03", is_urgent: true, source_text: null },
+      lines: [
+        { position: 1, quantity: 12, unit: "u", dimension: "42", product_type: "Coude cuivre", status: "draft" },
+        { position: 2, quantity: 8, unit: "u", dimension: "DN 50", product_type: "Vanne à sphère", status: "draft" },
+        { position: 3, quantity: 30, unit: "m", dimension: "42×1,5", product_type: "Tube cuivre", status: "draft" },
+      ],
     });
+    // The request it opens shows its three lines, its technician, its date and its urgency.
+    await screen.getByRole("link", "Ouvrir la demande", { exact: true }).click();
+    // The request's summary list; its fields section bears the same name.
+    const details = browser.locator('dl[aria-label="Informations de la demande"]');
+    await expect(screen.getByLabel("Type, ligne 3", { exact: true })).toHaveValue("Tube cuivre", DEV_SERVER_WORK);
+    await expect(screen.getByLabel("Type, ligne 2", { exact: true })).toHaveValue("Vanne à sphère");
+    await expect(screen.getByLabel("Type, ligne 1", { exact: true })).toHaveValue("Coude cuivre");
+    await expect(screen.getByLabel("Quantité, ligne 2", { exact: true })).toHaveValue("8");
+    await expect(details).toContainText(technicianName);
+    await expect(details).toContainText("03/12/2026 · Urgent");
 
     // What reached the provider: each page's own page tools, nothing that writes.
     const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
