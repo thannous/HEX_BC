@@ -5,23 +5,35 @@ import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
 import { localClient } from "../takeoff/native-ui";
 import { localDriveStore } from "./google-drive-local-store";
+import { localDriveIntakeWorker } from "./google-drive-local-analysis";
+import type { DriveFile } from "@/lib/affaires/google-drive/contracts";
 import { relativeOutputPath } from "../local/sdk-results";
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, resolveDownload } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 
 // A folder selection includes descendants and later pages. The receipt and the
 // database must agree on which links failed and which ones remain to retry.
-armyTest("DRV03 links 45 Drive files across pages and retries only three failures", {
-  session: "army", trace: "off", tags: ["critical", "google-drive", "local"], timeout: 120_000,
+armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the same brief", {
+  session: "army", trace: "off", tags: ["critical", "google-drive", "local"], timeout: 180_000,
 }, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DRV03`, title: "Dossier complet" }, army);
   const source = await PDFDocument.create();
-  source.addPage().drawText("CCTP fictif - Google Drive");
+  source.addPage().drawText("PLAN FICTIF RESEAU RDC - Google Drive");
   const exportedPdf = await source.save();
   const openedFiles: Array<string | null> = [];
   const folder = (id: string, name: string) => ({ id, name, mimeType: "application/vnd.google-apps.folder" });
-  const file = (index: number, parent: string) => ({ id: `file_${index}`, name: `plan-${index}.pdf`, mimeType: "application/pdf", size: "100", version: "1", parents: [parent] });
+  const spreadsheet = new Uint8Array(await readFile("public/exemple-dpgf.xlsx"));
+  const cctp = new TextEncoder().encode("CCTP - Cahier des clauses techniques particulières, plomberie. Article 4.2 Tuyauterie cuivre.");
+  const bytesForFile = ({ mimeType }: DriveFile) => mimeType === "application/pdf" ? exportedPdf
+    : mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ? spreadsheet : cctp;
+  const file = (index: number, parent: string): DriveFile => {
+    const id = `file_${index}`;
+    const content = index === 44 ? { name: "plan-reseau-rdc.pdf", mimeType: "application/pdf", size: String(exportedPdf.byteLength) }
+      : index === 22 ? { name: "DPGF-reseau.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: String(spreadsheet.byteLength) }
+      : { name: `CCTP-${index}.txt`, mimeType: "text/plain", size: String(cctp.byteLength) };
+    return { id, ...content, version: "1", parents: [parent] };
+  };
   const mainFolder = folder("parent", "Projet");
   const childFolder = folder("child", "Plans");
   const otherFolder = folder("other", "Autre");
@@ -50,6 +62,37 @@ armyTest("DRV03 links 45 Drive files across pages and retries only three failure
   });
   expect(saved.error).toBeNull();
   const account = { id: saved.data as string, email: "drive-fixture@example.invalid", displayName: "Compte Drive fictif", status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
+  const fixture = await localDriveIntakeWorker(army.runPrefix);
+  const scope = { projectId: ids.projectId, tenantId: access.context.tenantId, payerId: userId };
+  await fixture.simulateGoogle(filesById, bytesForFile, async (worker, refreshToken) => {
+    const configuration = worker.driveConfiguration();
+    if (!configuration.enabled) throw new Error("Owned Drive configuration unavailable.");
+    expect(await worker.saveDriveConnection(
+      access.context, configuration,
+      { permissionId: `fixture_${army.runPrefix}`, emailAddress: account.email, displayName: account.displayName },
+      { refreshToken, accessToken: "expired", expiresAt: 0 },
+      { purpose: "read", generation: await worker.readDriveAuthorizationGeneration(access.context) },
+    )).toBe(account.id);
+  });
+  async function analyze(pieceCount: number) {
+    const launch = await server.rpc("start_affaire_intake_ai_batch", {
+      p_project_id: ids.projectId, p_tenant_id: scope.tenantId, p_payer_id: userId,
+      p_selection: { source: "rules_only" }, p_retry: false,
+    });
+    expect(launch.error).toBeNull();
+    expect(launch.data).toEqual([expect.objectContaining({ outcome: "launched", piece_count: pieceCount })]);
+    const launchId = launch.data![0].batch_id as string;
+    await fixture.simulateGoogle(filesById, bytesForFile, (worker) =>
+      worker.processAffaireIntakeAnalysisLaunch(launchId, null, scope));
+    expect((await client.from("affaire_intake_uploads").select("status,completed_at")
+      .eq("id", launchId).single()).data).toEqual({ status: "ready", completed_at: expect.any(String) });
+    const briefs = await client.from("affaire_briefs").select("id,received_pieces")
+      .eq("project_id", ids.projectId);
+    expect(briefs.error).toBeNull();
+    expect(briefs.data).toHaveLength(1);
+    expect(briefs.data![0].received_pieces).toHaveLength(pieceCount === 42 ? 42 : 45);
+    return briefs.data![0].id;
+  }
   const state = { enabled: true, projectName: "Dossier complet", connections: [account], folder: null };
   function recordSelection(selections: Array<{ id: string; folderId: string }>) {
     return store.linkDriveFiles(access, { connectionId: account.id, files: selections.map(({ id, folderId }) => ({
@@ -120,22 +163,59 @@ armyTest("DRV03 links 45 Drive files across pages and retries only three failure
   await screen.getByRole("button", "Lier à l’affaire", { exact: true }).click();
   await expect(screen.getByText("Liens enregistrés avec des fichiers à reprendre", { exact: true })).toBeVisible();
   expect((await store.readDriveLinks(access)).length).toBe(42);
+  const briefId = await analyze(42);
+  expect([...fixture.downloads].sort()).toEqual(selectedFiles
+    .filter(({ id }) => !retryIds.includes(id)).map(({ id }) => id).sort());
+  fixture.downloads.length = 0;
   await screen.getByRole("button", "Reprendre les fichiers en échec", { exact: true }).click();
   await expect(screen.getByText("Vos fichiers sont liés à l’affaire", { exact: true })).toBeVisible();
 
   expect(batches.map((batch) => batch.length)).toEqual([45, 3]);
   expect(batches[1].map(({ id }) => id).sort()).toEqual([...retryIds].sort());
   expect(batches[0].map(({ id, folderId }) => [id, folderId]).sort())
-    .toEqual(selectedFiles.map(({ id, parents }) => [id, parents[0]]).sort());
+    .toEqual(selectedFiles.map(({ id, parents }) => [id, parents![0]]).sort());
   const replay = await recordSelection(batches[0]);
   expect(replay.uploadId).toBeNull();
   expect(replay.results.map(({ status }) => status)).toEqual(selectedFiles.map(() => "already_linked"));
   const persisted = await store.readDriveLinks(access);
   expect(persisted.map(({ source }) => [source.fileId, source.revision]).sort())
     .toEqual(selectedFiles.map(({ id }) => [id, "1"]).sort());
+  expect(await analyze(3)).toBe(briefId);
+  // A plan may also be read to create its takeoff working copy.
+  expect([...new Set(fixture.downloads)].sort()).toEqual([...retryIds].sort());
+  await browser.reload();
+  const workspace = await browser.evaluate(async (projectId) => {
+    const response = await fetch(`/api/affaires/${projectId}/intake`);
+    return { status: response.status, workspace: (await response.json()).data?.workspace };
+  }, ids.projectId);
+  expect(workspace.status).toBe(200);
+  expect(workspace.workspace.briefDraft.receivedPieces).toHaveLength(45);
+  expect(workspace.workspace.briefDraft.sources
+    .filter((source: { blockKey: string }) => source.blockKey === "received_pieces")
+    .map((source: { sourceDocumentId: string; sourceFileName: string }) => [source.sourceDocumentId, source.sourceFileName]).sort())
+    .toEqual(persisted.map(({ documentId, source }) => [documentId, source.sourceName]).sort());
+  const classified = await client.from("affaire_intake_documents")
+    .select("tenant_id,mime_type,drive_connection_id,drive_file_id,classification_status,document_kind")
+    .eq("project_id", ids.projectId).in("drive_file_id", retryIds);
+  expect(classified.error).toBeNull();
+  expect(classified.data).toEqual(expect.arrayContaining([
+    expect.objectContaining({ drive_file_id: "file_7", classification_status: "classified", document_kind: "cctp" }),
+    expect.objectContaining({ drive_file_id: "file_22", classification_status: "classified", document_kind: "dpgf" }),
+    expect.objectContaining({ drive_file_id: "file_44", classification_status: "classified", document_kind: "plans" }),
+  ]));
+
+  const grant = await client.from("google_drive_connections").select("grant_version").eq("id", account.id).single();
+  expect(grant.error).toBeNull();
+  await fixture.simulateGoogle(filesById, bytesForFile, async (worker) => {
+    await worker.disconnectDriveConnection(access.context, account.id, grant.data!.grant_version);
+    const plan = classified.data!.find((document) => document.drive_file_id === "file_44")!;
+    await expect(worker.readLinkedDriveDocument(plan)).rejects.toMatchObject({ code: "DRIVE_CONNECTION_REMOVED" });
+  });
+  expect(fixture.revoked()).toBe(true);
   await recordEvidence(army, "DRV03-folder-selection", {
-    batches, openedFiles, persistedFileCount: persisted.length,
-    scope: "Simulated Drive listing and preview, real local document persistence, isolated retry and duplicate confirmation.",
+    batches, openedFiles, persistedFileCount: persisted.length, briefId,
+    briefPieceCount: workspace.workspace.briefDraft.receivedPieces.length, grantRevoked: fixture.revoked(),
+    scope: "Simulated Drive and real local link, analysis and brief persistence, followed by simulated grant revocation.",
   });
 });
 
