@@ -32,6 +32,29 @@ export type CctpCardMemory = {
   refresh(report: AssistantCctpReport): void;
 };
 
+/** How many pages keep their CCTP card's memory in one chatbox (the estimate editor and its review pages fit). */
+export const CCTP_CARD_MEMORY_PAGES = 4;
+
+/**
+ * The CCTP card memories of one member and company, one per page and estimate, in memory only: using the chip on
+ * another page of the estimate leaves the editor's card where it was. The least recently used one leaves first.
+ */
+export function createCctpCardMemories(limit = CCTP_CARD_MEMORY_PAGES) {
+  const memories = new Map<string, CctpCardMemory>();
+  return {
+    get: (key: string) => memories.get(key),
+    /** The memory of `key`, created when missing. */
+    take(key: string, create: () => CctpCardMemory) {
+      const memory = memories.get(key) ?? create();
+      memories.delete(key);
+      memories.set(key, memory);
+      if (memories.size > limit) memories.delete(memories.keys().next().value!);
+      return memory;
+    },
+    clear: () => memories.clear(),
+  };
+}
+
 export function cctpCardMemoryKey(owner: AssistantWorkflowOwner, pathname: string, versionId: string) {
   return JSON.stringify([owner.userId, owner.tenantId, pathname, versionId]);
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CctpSuggestion } from "@/lib/assistant/cctp-suggestion";
 import type { AssistantCctpReport } from "@/lib/assistant/workflow-contract";
 
-import { createCctpCardMemory } from "./cctp-card-memory";
+import { createCctpCardMemories, createCctpCardMemory } from "./cctp-card-memory";
 
 vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readAssistantCctpFromPage: vi.fn(), suggestAssistantCctpFromPage: vi.fn() }));
 
@@ -65,5 +65,20 @@ describe("the CCTP card's memory", () => {
     memory.refresh(page([1, 2], 2));
     await vi.waitFor(() => expect(shown()).toEqual({ ids: [r(1), r(2), r(4)], at: r(4), suggested: [r(4)] }));
     expect(read).toHaveBeenCalledExactlyOnceWith(owner, versionId, { apres: r(2) });
+  });
+
+  it("keeps one memory per page up to its bound, lets the least recently used one go first, and forgets all on clear", () => {
+    const memories = createCctpCardMemories(2);
+    const made = (key: string) => createCctpCardMemory(key, owner, versionId, page([1], null));
+    const editor = memories.take("editor", () => made("editor"));
+    const requirements = memories.take("requirements", () => made("requirements"));
+    expect(memories.take("editor", () => made("editor"))).toBe(editor);
+
+    memories.take("lines", () => made("lines"));
+    expect([memories.get("editor"), memories.get("requirements"), memories.get("lines")?.key]).toEqual([editor, undefined, "lines"]);
+    expect(memories.take("requirements", () => made("requirements"))).not.toBe(requirements);
+
+    memories.clear();
+    expect([memories.get("editor"), memories.get("requirements"), memories.get("lines")]).toEqual([undefined, undefined, undefined]);
   });
 });

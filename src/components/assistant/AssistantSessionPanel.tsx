@@ -28,7 +28,7 @@ import {
 } from "@/lib/assistant/session-files";
 import { cn } from "@/lib/utils";
 import { AssistantCctpCard } from "./AssistantCctpCard";
-import { cctpCardMemoryKey, createCctpCardMemory, type CctpCardMemory } from "./cctp-card-memory";
+import { cctpCardMemoryKey, createCctpCardMemories, createCctpCardMemory } from "./cctp-card-memory";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
@@ -119,8 +119,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const [messages, setMessages] = useState<Message[]>([]);
   const [entries, setEntries] = useState<CardEntry[]>([]);
   const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
-  /** What the CCTP card of the last estimate page showed: kept across its redraws, never stored in the tab. */
-  const [cctpMemory, setCctpMemory] = useState<CctpCardMemory | null>(null);
+  /** What the CCTP card of each estimate page showed: kept across its redraws, never stored in the tab. */
+  const [cctpMemories] = useState(createCctpCardMemories);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -152,11 +152,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     // A card belongs to its member and company: another account starts without them.
     setEntries([]);
     setCctpCard(null);
-    setCctpMemory(null);
+    cctpMemories.clear();
     explaining.current = null;
     setRestored(true);
     return () => controller.current?.abort();
-  }, [storageKey]);
+  }, [storageKey, cctpMemories]);
   useEffect(() => {
     if (!restored) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES))); } catch { /* Keep the conversation in memory. */ }
@@ -363,17 +363,15 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   // The page reads the list again (coming back, after an arbitrage): the card's memory follows it.
   const cctpRead = interaction?.cctp;
   useEffect(() => {
-    if (cctpRead && cctpMemory?.key === cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId)) cctpMemory.refresh(cctpRead.report);
-  }, [cctpRead, cctpMemory, userId, tenantId, pathname]);
+    if (cctpRead) cctpMemories.get(cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId))?.refresh(cctpRead.report);
+  }, [cctpRead, cctpMemories, userId, tenantId, pathname]);
 
   /** The requirements the page already read, drawn as a card: no model call. */
   function showCctpCard() {
     if (!cctpRead?.report.items.length) return;
     const memoryKey = cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId);
-    const memory = cctpMemory?.key === memoryKey ? cctpMemory
-      : createCctpCardMemory(memoryKey, { userId, tenantId }, cctpRead.versionId, cctpRead.report);
+    const memory = cctpMemories.take(memoryKey, () => createCctpCardMemory(memoryKey, { userId, tenantId }, cctpRead.versionId, cctpRead.report));
     memory.refresh(cctpRead.report);
-    setCctpMemory(memory);
     setCctpCard({ id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: cctpRead.versionId, memoryKey });
   }
 
@@ -428,8 +426,9 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
   const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
+  const cctpMemory = cctpCard ? cctpMemories.get(cctpCard.memoryKey) : undefined;
   const shownCctp = cctpCard?.pathname === pathname && cctpCard.contextKey === contextKey && cctpCard.versionId === contextVersion
-    && cctpMemory?.key === cctpCard.memoryKey ? cctpCard : null;
+    && cctpMemory ? cctpCard : null;
   const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && cctpMemory && placed(shownCctp.after) ? [{
     key: shownCctp.id, assistant: true, node: (
       <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} memory={cctpMemory}

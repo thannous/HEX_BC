@@ -187,6 +187,40 @@ it("asks each CCTP requirement's suggestion once on its page and keeps the posit
   expect(asked()).toEqual(requirementIds.slice(0, 2));
 });
 
+it("keeps the editor's CCTP card where it was when the chip was used on the requirements page meanwhile, until another member", async () => {
+  const user = userEvent.setup();
+  vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
+    status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
+  const { rerender } = render(<Panel interaction={base()} />);
+  const chip = () => within(screen.getByRole("group", { name: "Actions de la page" })).getByRole("button", { name: "3 exigences CCTP à arbitrer" });
+  const card = () => within(screen.getByRole("log", { name: "Conversation" })).getByRole("article", { name: /^Exigence à arbitrer/ });
+  const asked = () => vi.mocked(suggestAssistantCctpFromPage).mock.calls.map(([, , id]) => id);
+
+  await user.click(chip());
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+  await user.click(within(card()).getByRole("button", { name: "Exigence suivante →" }));
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+
+  // « Arbitrer dans la revue », then the chip on the requirements page: that page has its own card and first request.
+  rerender(<Panel interaction={base()} pathname={`/dashboard/estimates/${versionId}/source-review/requirements`} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
+  await within(card()).findByRole("status", { name: "Traitement suggéré" });
+
+  // Back on the editor without a decision.
+  rerender(<Panel interaction={base({ cctp: { versionId, report: { ...cctpReport } } })} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 2 / 3");
+  expect(within(card()).getByRole("status", { name: "Traitement suggéré" })).toBeVisible();
+  expect(asked()).toEqual([...requirementIds.slice(0, 2), requirementIds[0]]);
+
+  // Another member in the same tab, then the first one again: the card's memories went with the first member.
+  rerender(<Panel interaction={base()} userId="2d394786-f391-4cc7-9052-c48f8f104299" />);
+  rerender(<Panel interaction={base()} />);
+  await user.click(chip());
+  expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
+});
+
 it("draws the saved calculation of the selected line in the conversation without saving it or sending it to the model", async () => {
   const user = userEvent.setup();
   const detail = estimateLineDetail(reading, lineId);
