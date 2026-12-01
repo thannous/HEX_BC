@@ -284,7 +284,6 @@ export default function EditOrderPage() {
     error: suppliersError,
     isLoading: isSuppliersLoading,
   } = useSWR<SupplierOption[]>(orderSuppliersKey(order?.tenant_id), fetchSuppliers, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });
@@ -294,7 +293,6 @@ export default function EditOrderPage() {
     error: sitesError,
     isLoading: isSitesLoading,
   } = useSWR<SiteOption[]>(orderSitesKey(order?.tenant_id), fetchSites, {
-    refreshInterval: 30000,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });

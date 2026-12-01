@@ -389,6 +389,7 @@
       "paths": [
         "src/app/api/affaires/analysis-progress/**",
         "src/components/dashboard/AnalysisProgress*.tsx",
+        "src/components/dashboard/analysis-progress-*.ts",
         "src/lib/affaires/analysis-progress-*.ts",
         "src/lib/takeoff/review-exceptions-server.ts",
         "e2e/army/critical/analysis-progress.e2e.ts"

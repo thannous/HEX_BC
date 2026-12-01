@@ -17,7 +17,7 @@ type Cursor = z.infer<typeof pagingSchema>;
 type DateColumn = "created_at" | "updated_at" | "analysis_finished_at" | "completed_at";
 type Embed = { referencedTable?: string };
 /** A PostgREST request a page bounds, at its top level or on one of its embedded resources. */
-type PageRequest = {
+export type PageRequest = {
   or(filter: string, options?: Embed): unknown;
   lte(column: string, value: string): unknown;
   order(column: string, options: { ascending: boolean } & Embed): unknown;
