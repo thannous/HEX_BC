@@ -1,10 +1,12 @@
 -- The private bucket holding the CCTP copies of an estimate (estimate-source-references) exists after the migrations,
 -- and only the application's server reaches its objects. Failure modes:
---  1. a signed-in member, even the admin owning the affaire, or an anonymous caller lists, reads, writes, overwrites or
---     deletes a copy through storage.objects with their own token (a policy opened the bucket);
+--  1. a signed-in member, even the admin owning the affaire, lists, reads, writes, overwrites or deletes a copy, or an
+--     anonymous caller lists, writes or deletes one, through storage.objects with their own token (a policy opened
+--     the bucket);
 --  2. the source review refuses a stored copy because its bucket is missing or public, so no CCTP requirement of a
 --     shared database can be opened or decided.
--- Every caller statement goes through pg_temp.src_run (role and JWT switched in a sub-block). Fixtures are rolled back.
+-- Every caller statement goes through pg_temp.src_run (role and JWT switched in a sub-block, whose effects are undone so
+-- each assertion starts from the same fixtures). Fixtures are rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
@@ -50,8 +52,10 @@ begin
     execute p_sql;
     get diagnostics affected = row_count;
     run_result := 'ok ' || affected;
-  exception when others then
-    run_result := sqlstate || ' ' || sqlerrm;
+    raise exception using errcode = 'U0001';
+  exception
+    when sqlstate 'U0001' then null;
+    when others then run_result := sqlstate || ' ' || sqlerrm;
   end;
   execute 'reset role';
   perform set_config('request.jwt.claim.sub', '', true);
@@ -88,10 +92,6 @@ select matches(pg_temp.src_run('anon', null,
 select is(pg_temp.src_run('anon', null,
   format($$delete from storage.objects where bucket_id = 'estimate-source-references' and name = %L$$, current_setting('test.path'))),
   'ok 0', '1 nor deletes one');
-select results_eq(
-  format($$select metadata->>'size' from storage.objects where bucket_id = 'estimate-source-references' and name = %L$$,
-    current_setting('test.path')),
-  $$values ('1234')$$, '1 the stored copy is still there, unchanged');
 
 -- 2. The source review accepts the stored copy of the expected size in this bucket.
 select is(private.source_review_storage_object(current_setting('test.path'), 1234),
