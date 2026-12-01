@@ -28,7 +28,7 @@ join public.tenant_memberships membership on membership.user_id = md5('page-owne
 insert into public.estimate_versions (id, project_id, version_number, status, updated_at, calc_engine_version)
 select md5('page-version-' || project_number || '-' || version_number)::uuid,
   ('f1020000-0000-4000-8000-' || lpad(project_number::text,12,'0'))::uuid, version_number,
-  status::public.estimate_status, '2026-02-01 00:00Z'::timestamptz + recency * interval '1 day', 2
+  status::public.estimate_status, '2026-02-01 00:00Z'::timestamptz + recency * interval '1 day', 1
 from (values
   (1, 1, 'accepted', 0), (1, 5, 'accepted', 1), (1, 9, 'draft', 1),
   (3, 7, 'accepted', 2), (4, 2, 'draft', 2)

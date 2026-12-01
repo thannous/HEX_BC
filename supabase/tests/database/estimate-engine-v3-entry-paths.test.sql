@@ -56,7 +56,7 @@ values ('28000000-0000-4000-8000-000000000101', current_setting('test.tenant_id'
   1, 3, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1, 1.3, 1.2, 0, 0, 0, 0, 0, 0);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth, currency)
 values ('28000000-0000-4000-8000-000000000102', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000010',
-  2, 2, 3, 'EUR');
+  2, 1, 3, 'EUR');
 select set_config('miaouffrage.estimate_v3_writer', '28000000-0000-4000-8000-000000000101', true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title) values
   ('28000000-0000-4000-8000-000000000111', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000101',

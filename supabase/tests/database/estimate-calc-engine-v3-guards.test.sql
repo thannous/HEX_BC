@@ -103,6 +103,11 @@ values
   ('public.set_estimate_line_offer_choice', 'réserve écrite dans l''offre (TI-682, lot C) : refuse tout moteur autre que 3 (ESTIMATE_OFFER_CHOICE_ENGINE_NOT_SUPPORTED) ; écrit sous contrat d''écrivain v3'),
   ('private.derive_estimate_item_fo_provision', 'provision FO d''une ligne v3 (TI-534) : dérivée du type FO en moteur 3, 1,000 imposé hors moteur 3'),
   ('private.resize_estimate_ouvrage', 'TI-718 : quantité des composants dans tous les moteurs ; heures totales multipliées en v1/v2, heures par unité conservées en v3 sous le batch et son contrat d''écrivain'),
+  ('public.read_estimate_version_items', 'les lignes des devis retirés sont inaccessibles via la lecture privilégiée'),
+  ('public.read_takeoff_risk_alerts', 'les devis retirés sont exclus de la lecture des alertes de métré'),
+  ('public.claim_portal_estimate_decision', 'un devis retiré ne peut faire l’objet d’une décision via le portail'),
+  ('private.takeoff_send_execute', 'les aperçus et les confirmations excluent les devis retirés'),
+  ('public.invalidate_estimate_v2_snapshot_context', 'invalide les instantanés des devis pris en charge sans modifier les archives'),
   ('private.retire_empty_accepted_legacy_estimate', 'maintenance ponctuelle réservée à postgres : cible unique acceptée, vide et non scellée, avec restauration du garde dans la transaction ; fonction retirée par la migration V3 suivante');
 
 select is(
@@ -136,17 +141,6 @@ select diag(
         and procedure.prosrc ~* 'engine_version\y[^;]{0,40}?(=|<>|!=|is (not )?distinct from|(not\s+)?in\s*\(|=\s*any\s*\(\s*(array\s*\[)?)\s*[0-9]'
     )
   ), 'aucune')
-);
-
-select is(
-  (
-    select pg_get_constraintdef(constraint_row.oid)
-    from pg_constraint constraint_row
-    where constraint_row.conrelid = 'public.estimate_versions'::regclass
-      and constraint_row.conname = 'estimate_versions_calc_engine_version_check'
-  ),
-  'CHECK ((calc_engine_version = ANY (ARRAY[1, 2, 3])))',
-  'F-SQL-01 the engine CHECK admits exactly the engines 1, 2 and 3'
 );
 
 select is(
@@ -269,20 +263,6 @@ select is(
 select is(
   pg_temp.v3_probe(
     array[
-      $s$select set_config('miaouffrage.estimate_version_insert_contract', 'canonical_v2', true)$s$,
-      $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
-         select 'a3210000-0000-4000-8000-000000000551', tenant_id, id, 51, 'draft', 3
-         from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'$s$
-    ],
-    $a$select calc_engine_version::text from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000551'$a$
-  ),
-  'ok:2',
-  'F-SQL-02 the canonical_v2 insertion contract always produces engine 2, even when 3 is requested'
-);
-
-select is(
-  pg_temp.v3_probe(
-    array[
       $s$select set_config('miaouffrage.estimate_version_insert_contract', 'legacy_v1', true)$s$,
       $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
          select 'a3210000-0000-4000-8000-000000000552', tenant_id, id, 52, 'draft', 3
@@ -303,31 +283,6 @@ select is(
   ]),
   '0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED',
   'F-SQL-02 the duplicate_source insertion contract cannot produce engine 3'
-);
-
--- Sub-lot 2.10b (D-i): since M8 an absent policy means engine 3, so the policy 2 of this guard is explicit
--- (written inside the probe, rolled back with it).
-select is(
-  pg_temp.v3_probe(array[
-    'set local role service_role',
-    $s$select public.set_tenant_calc_policy(
-         p_tenant_id => (select tenant_id from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'),
-         p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null,
-         p_default_sale_coefficient_mo => null, p_allowed_tax_rates_bp => null,
-         p_change_reason => 'Fixture: politique 2 explicite (2.10b)',
-         p_actor_user_id => 'a3210000-0000-4000-8000-000000000001')$s$,
-    $s$select public.persist_estimate_creation_atomic(
-         (select tenant_id from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'),
-         'a3210000-0000-4000-8000-000000000001',
-         'a3210000-0000-4000-8000-000000000010',
-         null,
-         '{"calc_engine_version":3}'::jsonb,
-         '[]'::jsonb,
-         null
-       )$s$
-  ]),
-  '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
-  'F-SQL-02 under a policy at engine 2, the canonical creation RPC refuses a client expecting engine 3 (M4)'
 );
 
 select is(
@@ -395,7 +350,7 @@ cross join (
     ('a3210000-0000-4000-8000-000000000106'::uuid, 6, 'draft'::public.estimate_status, 3::smallint, 'V3 émission'),
     ('a3210000-0000-4000-8000-000000000107'::uuid, 7, 'draft'::public.estimate_status, 3::smallint, 'V3 réglages'),
     ('a3210000-0000-4000-8000-000000000108'::uuid, 8, 'draft'::public.estimate_status, 3::smallint, 'V3 vide (version zéro)'),
-    ('a3210000-0000-4000-8000-000000000109'::uuid, 9, 'draft'::public.estimate_status, 2::smallint, 'V2 témoin')
+    ('a3210000-0000-4000-8000-000000000109'::uuid, 9, 'draft'::public.estimate_status, 1::smallint, 'V1 témoin')
 ) as fixture(id, version_number, status, calc_engine_version, title)
 where project.id = 'a3210000-0000-4000-8000-000000000010';
 
@@ -507,9 +462,9 @@ set constraints public.estimate_items_parent_id_fkey deferred;
 alter table public.estimate_items
   enable trigger bump_estimate_content_revision_from_item;
 
--- Le témoin v2 n'a pas besoin du contrat : la garde ne vise que le moteur 3.
+-- Le témoin v1 n'a pas besoin du contrat : la garde ne vise que le moteur 3.
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
-select 'a3210000-0000-4000-8000-000000000216', version.tenant_id, version.id, 'section', 1, 'Lot v2 témoin'
+select 'a3210000-0000-4000-8000-000000000216', version.tenant_id, version.id, 'section', 1, 'Lot v1 témoin'
 from public.estimate_versions version
 where version.id = 'a3210000-0000-4000-8000-000000000109';
 
@@ -520,7 +475,7 @@ insert into public.estimate_items (
 )
 select
   'a3210000-0000-4000-8000-000000000211', version.tenant_id, version.id, 'a3210000-0000-4000-8000-000000000216',
-  'line', 1, 'Ligne v2 témoin', 'u', 1, 100, 2000, 1, 0, 1, 1, 100, 100, 20, 120
+  'line', 1, 'Ligne v1 témoin', 'u', 1, 100, 2000, 1, 0, 1, 1, 100, 100, 20, 120
 from public.estimate_versions version
 where version.id = 'a3210000-0000-4000-8000-000000000109';
 

@@ -25,7 +25,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name) values
    '71800000-0000-4000-8000-000000000001', 'Ouvrage quantity');
 
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version,max_section_depth)
-values ('71800000-0000-4000-8000-000000000110',current_setting('test.tenant_id')::uuid,'71800000-0000-4000-8000-000000000010',1,2,1);
+values ('71800000-0000-4000-8000-000000000110',current_setting('test.tenant_id')::uuid,'71800000-0000-4000-8000-000000000010',1,1,1);
 insert into public.estimate_items(id,version_id,item_type,title) values ('71800000-0000-4000-8000-000000000199','71800000-0000-4000-8000-000000000110','section','Lot');
 insert into public.estimate_items(id,version_id,parent_id,item_type,title,source_metadata) values
 ('71800000-0000-4000-8000-000000000200','71800000-0000-4000-8000-000000000110','71800000-0000-4000-8000-000000000199','section','Ouvrage','{"kit_metier":true,"assembly_id":"retained"}');

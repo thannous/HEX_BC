@@ -26,7 +26,7 @@ begin
   update public.tenant_memberships set role='engineer' where user_id=pg_temp.aid(1) and is_default returning tenant_id into tenant;
   insert into public.estimate_projects(id,tenant_id,user_id,name) values(pg_temp.aid(10),tenant,pg_temp.aid(1),'Devis fictif');
   insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-  select pg_temp.aid(20+n),tenant,pg_temp.aid(10),n,'draft',2,1,0 from generate_series(1,2) n;
+  select pg_temp.aid(20+n),tenant,pg_temp.aid(10),n,'draft',1,1,0 from generate_series(1,2) n;
   insert into public.takeoff_jobs(id,tenant_id,estimate_version_id,level,status,source_file_name,created_by)
   select pg_temp.aid(n),tenant,pg_temp.aid(21),'B','completed','plan.pdf',pg_temp.aid(1) from generate_series(31,32) n;
   insert into public.takeoff_version_links(tenant_id,takeoff_job_id,source_version_id,target_version_id)
@@ -62,7 +62,7 @@ select dblink_exec('analysis_editor', $writer$
   create function pg_temp.create_section(item integer, job integer) returns uuid language sql as $unit$
     select (public.atomic_create_estimate_item(d.id,
       jsonb_build_object('id',pg_temp.aid(item),'item_type','section','position',item,'title','Autre lot','source_job_id',pg_temp.aid(job)),
-      d.projection,d.totals,d.updated_at,pg_temp.aid(50),'{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}')#>>'{item,id}')::uuid
+      '[]'::jsonb,d.totals,d.updated_at,pg_temp.aid(50),'{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}')#>>'{item,id}')::uuid
     from draft_write d
   $unit$;
 $writer$);

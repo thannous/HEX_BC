@@ -1,10 +1,10 @@
 -- TI-534 11 November: one K FO; supersedes the October two-factor expectations.
--- Historical engine-2 protection remains below, while new-draft behavior has explicit counterexamples.
+-- Engine-1 protection remains below, while new-draft behavior has explicit counterexamples.
 -- TI-534, lot 1 : provision FO automatique d'une ligne du moteur 3 (pertes, chutes, petites fournitures).
 -- FO_unitaire = P × provision FO × K FO. Décisions validées le 24/10/2026 (Linear TI-534), règles de calcul :
 -- docs/metier/regles-de-calcul.md ; miroir TS des projections : src/lib/estimates/fo-provision.ts.
 -- - le type FO porte la provision d'une ligne neuve (1,030 tube et calorifuge, 1,010 sinon) ; sans type : 1,010 ;
--- - une section et une ligne v1/v2 gardent 1,000 ; une autre valeur y est refusée par son nom ;
+-- - une section et une ligne du moteur 1 gardent 1,000 ; une autre valeur y est refusée par son nom ;
 -- - la provision est posée à la création et redérivée quand le type FO change ; une valeur fournie à
 --   l'insertion par un écrivain est gardée (copie de version) ; la création canonique ignore celle du client ;
 -- - changer la provision d'un type ne touche aucune ligne existante ; une copie de version garde la sienne ;
@@ -184,29 +184,20 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Moteur 2 : aucune provision, même avec un type FO « Tube ».
+-- Un devis du moteur 1 ne porte pas de provision, même avec un type FO « Tube ».
 -- ---------------------------------------------------------------------------
-select set_config('role', 'service_role', true);
-select public.set_tenant_calc_policy(p_tenant_id => current_setting('test.tenant_id')::uuid,
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'TI-534 v2', p_actor_user_id => '53400000-0000-4000-8000-000000000001');
-select set_config('role', 'none', true);
-
-select is(
-  pg_temp.fp_create(
-    pg_temp.fp_version('53400000-0000-4000-8000-000000000100', 2, 0, 0),
-    jsonb_build_array(
-      jsonb_build_object('id', pg_temp.fp_item('53400000-0000-4000-8000-000000000100', 0), 'parent_id', null,
-        'item_type', 'section', 'position', 1, 'title', 'Lot'),
-      jsonb_build_object('id', pg_temp.fp_item('53400000-0000-4000-8000-000000000100', 1),
-        'parent_id', pg_temp.fp_item('53400000-0000-4000-8000-000000000100', 0), 'item_type', 'line', 'position', 1,
-        'title', 'Tube v2', 'description', 'ml', 'quantity', 10, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000,
-        'k_fo', 1, 'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1, 'pu_ht_cents', 0, 'line_total_ht_cents', 0,
-        'line_tax_cents', 0, 'line_total_ttc_cents', 0, 'supply_type_id', '53400000-0000-4000-8000-000000000041'))
-  ),
-  'ok',
-  'fixture: a v2 draft with a Tube line is created under policy 2'
-);
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
+select '53400000-0000-4000-8000-000000000100', tenant_id, id, 1, 1
+from public.estimate_projects where id = '53400000-0000-4000-8000-000000000010';
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
+values ('53400000-0000-4000-8001-000000000100', current_setting('test.tenant_id')::uuid,
+  '53400000-0000-4000-8000-000000000100', null, 'section', 1, 'Lot');
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description,
+  quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents,
+  line_tax_cents, line_total_ttc_cents, supply_type_id)
+values ('53400000-0000-4000-8001-000000000101', current_setting('test.tenant_id')::uuid,
+  '53400000-0000-4000-8000-000000000100', '53400000-0000-4000-8001-000000000100',
+  'line', 1, 'Tube', 'ml', 10, 0, 2000, 1, 0, 1, 1, 0, 0, 0, 0, '53400000-0000-4000-8000-000000000041');
 
 select is(
   array[
@@ -217,8 +208,8 @@ select is(
     pg_temp.fp_probe(array[$s$update public.estimate_items set fo_provision = 1.010
       where id = '53400000-0000-4000-8001-000000000101'$s$])
   ],
-  array['Lot:1.000,Tube v2:1.000', 'ok:1.000', '0A000 ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED'],
-  'a v2 line and its section keep 1,000 whatever their supply type, and refuse another provision by name'
+  array['Lot:1.000,Tube:1.000', 'ok:1.000', '0A000 ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED'],
+  'an engine 1 line and its section keep 1,000 whatever their supply type, and refuse another provision by name'
 );
 
 -- ---------------------------------------------------------------------------
@@ -588,7 +579,7 @@ select is(
   'ok:pose_only|1.000',
   'a duplicated version keeps a POSE SEULE line and its provision of 1,000'
 );
--- TI-541, relecture indépendante de la règle POSE SEULE : un article du catalogue choisi sur la ligne, et le moteur 2.
+-- TI-541, relecture indépendante de la règle POSE SEULE : un article du catalogue choisi sur la ligne, et le moteur 1.
 select is(pg_temp.fp_probe(array[
  $s$select set_config('miaouffrage.estimate_v3_writer','53400000-0000-4000-8000-000000000110',true)$s$,
  $s$update public.estimate_items set line_nature='pose_only' where id='53400000-0000-4000-8001-000000000111'$s$,
@@ -599,7 +590,7 @@ select is(pg_temp.fp_probe(array[
  $s$update public.estimate_items set line_nature='pose_only' where id='53400000-0000-4000-8001-000000000101'$s$,
  $s$update public.estimate_items set line_nature='supply_only' where id='53400000-0000-4000-8001-000000000101'$s$
 ],$a$select concat_ws('|',line_nature,fo_provision) from public.estimate_items where id='53400000-0000-4000-8001-000000000101'$a$),
-'ok:supply_only|1.000','an engine 2 line keeps 1,000 when it enters and leaves POSE SEULE');
+'ok:supply_only|1.000','an engine 1 line keeps 1,000 when it enters and leaves POSE SEULE');
 
 -- Combined trigger regressions: explicit arithmetic and saved origin, not source text.
 select is(pg_temp.fp_probe(array[$s$select set_config('miaouffrage.estimate_v3_writer','53400000-0000-4000-8000-000000000110',true)$s$,$s$update public.estimate_items set k_fo=null,k_fo_manual=false,supply_type_id='53400000-0000-4000-8000-000000000041',unit_price_ht_cents=900,fo_price_origin='{"selection_id":"54100000-0000-4000-8000-000000000001","kind":"site","source_id":"54100000-0000-4000-8000-000000000001","transport_mode":null,"site":{"supplier":"Negoce Fictif","offer_reference":"OF-2611-07","offer_date":"2026-11-03","document":null}}'::jsonb where id='53400000-0000-4000-8001-000000000111'$s$],$a$select concat_ws('|',fo_price_origin->>'kind',trim_scale(k_fo),trim_scale(fo_provision),line_nature) from public.estimate_items where id='53400000-0000-4000-8001-000000000111'$a$),'ok:site|1.13|1|supply_only','TI-534 plus TI-541: a site cost uses the configured unified K FO once');

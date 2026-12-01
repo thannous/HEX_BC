@@ -37,7 +37,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select 'd4800000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Copie pendant une fin d’analyse (fictif)', false
 from public.tenant_memberships m where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select 'd4800000-0000-4000-8000-000000000011', m.tenant_id, 'd4800000-0000-4000-8000-000000000010', 1, 'draft', 2, 1, 0
+select 'd4800000-0000-4000-8000-000000000011', m.tenant_id, 'd4800000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0
 from public.tenant_memberships m where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select 'd4800000-0000-4000-8000-000000000021', m.tenant_id, 'd4800000-0000-4000-8000-000000000011', 'A', m.user_id, 'chatgpt_local',

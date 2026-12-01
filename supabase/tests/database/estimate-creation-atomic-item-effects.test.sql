@@ -29,23 +29,17 @@ select set_config('test.tenant_id',
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('28100000-0000-4000-8000-000000000010', current_setting('test.tenant_id')::uuid,
    '28100000-0000-4000-8000-000000000001', 'EC28 affaire');
--- Lot 2, sub-lot 2.10b (D-i): the reference cases are engine 2. Since M8 a tenant without a policy row creates
--- engine 3, so the tenant starts at the explicit policy 2 (the per-tenant opt-out); the v3 case below moves it to 3.
-select public.set_tenant_calc_policy(p_tenant_id => current_setting('test.tenant_id')::uuid,
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'EC28 v2 (2.10b)', p_actor_user_id => '28100000-0000-4000-8000-000000000001');
-
 create temporary table ec28_outcome (case_name text primary key, outcome text) on commit drop;
 grant all on ec28_outcome to service_role, authenticated;
 
--- One v2 version payload; items: a root section, two sections below it, three lines at 0 €.
-create function pg_temp.ec28_version(p_id uuid, p_engine integer default 2) returns jsonb language sql as $$
+-- A version payload with no charges; items: a root section, two sections below it, three lines at 0 €.
+create function pg_temp.ec28_version(p_id uuid) returns jsonb language sql as $$
   select jsonb_build_object('id', p_id, 'title', 'EC28', 'date_devis', current_date, 'validite_jours', 30,
     'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0,
     'discount_amount_cents', null, 'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1,
     'tax_rate_bp', 2000, 'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3,
-    'contractor_role', 'principal', 'calc_engine_version', p_engine,
-    'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0)
+    'contractor_role', 'principal', 'calc_engine_version', 3, 'gross_ht_cents', 0,
+    'discount_applied_cents', 0, 'commercial_rounding_cents', 0, 'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0)
 $$;
 create function pg_temp.ec28_items(p_prefix text, p_depth integer default 2) returns jsonb language sql as $$
   select jsonb_build_array(
@@ -54,15 +48,15 @@ create function pg_temp.ec28_items(p_prefix text, p_depth integer default 2) ret
     jsonb_build_object('id', (p_prefix || '03')::uuid, 'parent_id', (p_prefix || case when p_depth > 3 then '02' else '01' end)::uuid,
       'item_type', 'section', 'position', 3, 'title', 'Lot B'),
     jsonb_build_object('id', (p_prefix || '04')::uuid, 'parent_id', (p_prefix || '02')::uuid, 'item_type', 'line', 'position', 4,
-      'title', 'Tube', 'description', 'ml', 'quantity', 10, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
+      'title', 'Tube', 'description', 'ml', 'unit_code', 'ml', 'pricing_status', 'priced', 'h_mo_per_unit', 0, 'quantity', 10, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
       'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1, 'pu_ht_cents', 0, 'line_total_ht_cents', 0, 'line_tax_cents', 0,
       'line_total_ttc_cents', 0, 'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('row_index', 4)),
     jsonb_build_object('id', (p_prefix || '05')::uuid, 'parent_id', (p_prefix || '02')::uuid, 'item_type', 'line', 'position', 5,
-      'title', 'Collier', 'description', 'u', 'quantity', 30, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
+      'title', 'Collier', 'description', 'u', 'unit_code', 'u', 'pricing_status', 'priced', 'h_mo_per_unit', 0, 'quantity', 30, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
       'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1, 'pu_ht_cents', 0, 'line_total_ht_cents', 0, 'line_tax_cents', 0,
       'line_total_ttc_cents', 0, 'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('row_index', 5)),
     jsonb_build_object('id', (p_prefix || '06')::uuid, 'parent_id', (p_prefix || '03')::uuid, 'item_type', 'line', 'position', 6,
-      'title', 'Vanne', 'description', 'u', 'quantity', 2, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
+      'title', 'Vanne', 'description', 'u', 'unit_code', 'u', 'pricing_status', 'priced', 'h_mo_per_unit', 0, 'quantity', 2, 'unit_price_ht_cents', 0, 'tax_rate_bp', 2000, 'k_fo', 1,
       'h_mo', 0, 'h_mo_majoration', 1, 'k_mo', 1, 'pu_ht_cents', 0, 'line_total_ht_cents', 0, 'line_tax_cents', 0,
       'line_total_ttc_cents', 0, 'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('row_index', 6)))
 $$;
@@ -104,19 +98,22 @@ select pg_temp.ec28_requirement('28100000-0000-4000-8000-000000000212', '2810000
   '28100000-0000-4000-8200-000000000001', '28100000-0000-4000-8200-000000000004');
 select set_config('test.updates_before', pg_temp.ec28_version_updates()::text, true);
 select set_config('role', 'service_role', true);
+select set_config('miaouffrage.estimate_v3_writer', '28100000-0000-4000-8000-000000000101', true);
 insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description, quantity,
   unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
-  line_total_ttc_cents, source_provider, source_metadata)
+  line_total_ttc_cents, source_provider, source_metadata, unit_code, pricing_status, h_mo_per_unit)
 select item.id, current_setting('test.tenant_id')::uuid, '28100000-0000-4000-8000-000000000101', item.parent_id,
   item.item_type, item.position, item.title, item.description, item.quantity, item.unit_price_ht_cents, item.tax_rate_bp,
   item.k_fo, item.h_mo, coalesce(item.h_mo_majoration, 1), item.k_mo, item.pu_ht_cents, item.line_total_ht_cents,
-  item.line_tax_cents, item.line_total_ttc_cents, item.source_provider, coalesce(item.source_metadata, '{}'::jsonb)
+  item.line_tax_cents, item.line_total_ttc_cents, item.source_provider, coalesce(item.source_metadata, '{}'::jsonb), item.unit_code,
+  coalesce(item.pricing_status, 'priced'::public.estimate_line_pricing_status), item.h_mo_per_unit
 from jsonb_to_recordset(pg_temp.ec28_items('28100000-0000-4000-8100-0000000000')) as item(id uuid, parent_id uuid,
   item_type public.estimate_item_type, position integer, title text, description text, quantity numeric,
   unit_price_ht_cents integer, tax_rate_bp integer, k_fo numeric, h_mo numeric, h_mo_majoration numeric, k_mo numeric,
   pu_ht_cents integer, line_total_ht_cents integer, line_tax_cents integer, line_total_ttc_cents integer,
-  source_provider text, source_metadata jsonb);
+  source_provider text, source_metadata jsonb, unit_code text, pricing_status public.estimate_line_pricing_status, h_mo_per_unit numeric);
 select set_config('role', 'none', true);
+select set_config('miaouffrage.estimate_v3_writer', '', true);
 select set_config('test.updates_reference', (pg_temp.ec28_version_updates()
   - current_setting('test.updates_before')::bigint)::text, true);
 
@@ -192,6 +189,7 @@ do $depth$
 begin
   begin
     perform set_config('role', 'service_role', true);
+    perform set_config('miaouffrage.estimate_v3_writer', '28100000-0000-4000-8000-000000000101', true);
     insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
     values ('28100000-0000-4000-8100-000000000011', current_setting('test.tenant_id')::uuid,
       '28100000-0000-4000-8000-000000000101', '28100000-0000-4000-8100-000000000003', 'section', 7, 'Niveau 3');
@@ -203,6 +201,7 @@ begin
     insert into ec28_outcome values ('depth-line-by-line', sqlstate || ' ' || sqlerrm);
   end;
   perform set_config('role', 'none', true);
+  perform set_config('miaouffrage.estimate_v3_writer', '', true);
 end
 $depth$;
 insert into ec28_outcome values ('depth-atomic', pg_temp.ec28_create(
@@ -227,6 +226,7 @@ begin
   perform set_config('role', 'service_role', true);
   select count(*) into audit_before from public.audit_logs where estimate_version_id = '28100000-0000-4000-8000-000000000101';
   select content_revision into revision_before from public.estimate_versions where id = '28100000-0000-4000-8000-000000000101';
+  perform set_config('miaouffrage.estimate_v3_writer', '28100000-0000-4000-8000-000000000101', true);
   insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
   values ('28100000-0000-4000-8100-000000000012', current_setting('test.tenant_id')::uuid,
     '28100000-0000-4000-8000-000000000101', '28100000-0000-4000-8100-000000000001', 'section', 8, 'Autre version');
@@ -234,10 +234,12 @@ begin
     (select count(*) from public.audit_logs where estimate_version_id = '28100000-0000-4000-8000-000000000101') - audit_before,
     (select content_revision from public.estimate_versions where id = '28100000-0000-4000-8000-000000000101') - revision_before));
   select count(*) into audit_before from public.audit_logs where estimate_version_id = '28100000-0000-4000-8000-000000000102';
+  perform set_config('miaouffrage.estimate_v3_writer', '28100000-0000-4000-8000-000000000102', true);
   update public.estimate_items set title = 'Tube renommé' where id = '28100000-0000-4000-8200-000000000004';
   insert into ec28_outcome values ('other-operation', ((select count(*) from public.audit_logs
     where estimate_version_id = '28100000-0000-4000-8000-000000000102') - audit_before)::text);
   perform set_config('role', 'none', true);
+  perform set_config('miaouffrage.estimate_v3_writer', '', true);
   perform set_config('miaouffrage.estimate_creation_atomic', '', true);
 end
 $guards$;
@@ -357,7 +359,7 @@ select public.set_tenant_calc_policy(p_tenant_id => current_setting('test.tenant
   p_allowed_tax_rates_bp => null, p_change_reason => 'EC28 v3', p_actor_user_id => '28100000-0000-4000-8000-000000000001');
 select set_config('role', 'none', true);
 insert into ec28_outcome values ('v3', pg_temp.ec28_create(
-  pg_temp.ec28_version('28100000-0000-4000-8000-000000000104', 3) || jsonb_build_object('sale_coefficient_fo', 1,
+  pg_temp.ec28_version('28100000-0000-4000-8000-000000000104') || jsonb_build_object('sale_coefficient_fo', 1,
     'sale_coefficient_mo', 1, 'gross_ht_cents', 1020, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0,
     'total_ht_cents', 1020, 'total_tax_cents', 204, 'total_ttc_cents', 1224),
   jsonb_build_array(

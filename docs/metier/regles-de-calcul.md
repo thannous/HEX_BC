@@ -48,7 +48,7 @@ données v3, ne pas revenir à une application incapable de les lire et de les f
   des objets distincts. Voir [hierarchy.ts](../../src/lib/estimates/hierarchy.ts).
 - En v3, `unit_code`, `pricing_status` et `h_mo*_per_unit` sont explicites.
   Les heures totales `h_mo*` sont dérivées de la quantité, à trois décimales.
-  En v1/v2, l'unité est historiquement portée par `description` et `h_mo*`
+  Pour un devis du moteur 1, l'unité est portée par `description` et `h_mo*`
   représente les heures de la ligne : ne pas appliquer les formules v3 à ces données.
 
 ## Moteur 3
@@ -127,7 +127,7 @@ Chaque composant conserve son calcul et sa famille. Dans l’éditeur, l’ouvra
 est présenté comme une ligne à quantité modifiable, avec son détail dépliable et
 modifiable (TI-718). La quantité multiplie les composants, seules entrées du
 moteur ; les heures par unité restent inchangées en v3, les heures totales sont
-multipliées en v1/v2. La composition est conservée lors des passages par zéro
+multipliées dans les devis du moteur 1. La composition est conservée lors des passages par zéro
 et des changements fractionnaires. La quantité d’un sous-ouvrage est relative à l’ouvrage parent. Le détail affiche les quantités effectives
 pour l’ouvrage entier. Les documents client conservent le total du kit sans sa
 décomposition. Un ouvrage ne consomme pas un niveau de chapitre. Les assemblages insérés portent `source_metadata.kit_metier`.
