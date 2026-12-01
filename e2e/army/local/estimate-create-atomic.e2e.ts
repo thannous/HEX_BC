@@ -1,3 +1,4 @@
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -62,21 +63,8 @@ async function setSplitFlag(ui: Ui, fixture: Fixture, enabled: boolean) {
   expect([response.body.data.tenant_id, response.body.data.flag.flag_key, response.body.data.flag.enabled]).toEqual([fixture.owner.tenantId, "EST_031_LABOR_SPLIT", enabled]);
 }
 
-async function newV2(ui: Ui, fixture: Fixture, label: string) {
-  const response = await apiRequest<Envelope<{ project: { id: string }; version: ArmyVersion }>>(ui.browser, "POST", "/api/estimates", {
-    project: { name: `${fixture.prefix}-${label}` },
-    version: { title: label, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
-      discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1,
-      tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, currency: "EUR", contractor_role: "principal" },
-  });
-  await recordEvidence(ui.army, `${label}-version-response`, response);
-  expect(response.status).toBe(201); expect(response.body.ok).toBe(true);
-  const owned = { projectId: response.body.data.project.id, versionId: response.body.data.version.id };
-  ownEstimate(ui.army, owned);
-  const state = await readEstimate(ui.browser, owned.versionId);
-  expect(state.version.calc_engine_version).toBe(2); expect(state.items).toHaveLength(0);
-  expect(totals(state.version)).toEqual([0, 0, 0]);
-  return owned;
+function historicalDraft(ui: Ui, fixture: Fixture, label: string) {
+  return seedLegacyAffaire(ui.army, fixture.owner, `${fixture.prefix}-${label}`, { title: label });
 }
 
 // Session identity is generated and compared only inside the browser. Never
@@ -194,11 +182,11 @@ async function assertExports(ui: Ui, versionId: string, lines: ArmyItem[], secti
   }
 }
 
-armyTest("CA01 each API creation immediately persists exact V2 totals, then reload and exports need no repair", options, async ({ app, screen, browser, army }) => {
+armyTest("CA01 each API creation immediately persists exact historical totals, then reload and exports need no repair", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const fixture = await loadFixture();
   await ui.app.open("/dashboard/estimates");
-  const owned = await newV2(ui, fixture, "ca01");
+  const owned = await historicalDraft(ui, fixture, "ca01");
   await acquire(ui, owned.versionId, "ca01");
   const observed: Observation[] = [];
   let final: ArmyEstimate;
@@ -249,14 +237,13 @@ armyTest("CA01 each API creation immediately persists exact V2 totals, then relo
   }
 });
 
-armyTest("CA02 V2 and legacy V1 keep chapters, omitted draft fields and positive hours without a role", options, async ({ app, screen, browser, army }) => {
+armyTest("CA02 Historical estimates keep chapters, omitted draft fields and positive hours without a role", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const fixture = await loadFixture();
   await ui.app.open("/dashboard/estimates");
-  const v2 = await newV2(ui, fixture, "ca02-v2");
   const observations: Observation[] = [];
   await setSplitFlag(ui, fixture, false);
-  for (const [engine, owned] of [[2, v2], [1, fixture.legacyV1]] as const) {
+  for (const [engine, owned] of [[1, fixture.legacyV1]] as const) {
     ownEstimate(ui.army, owned);
     const label = `ca02-v${engine}`;
     const initial = await readEstimate(ui.browser, owned.versionId);
@@ -297,7 +284,7 @@ armyTest("CA02 V2 and legacy V1 keep chapters, omitted draft fields and positive
     observations.push(await create(ui, split.versionId, "ca02-v1-split-on", { item_type: "line", parent_id: parent.response.body.data.item.id, title: `${fixture.prefix} split ON`, quantity: 2, unit_price_ht_cents: 1000, h_mo: 1, labor_role_id: fixture.owner.laborRoleId, h_mo_atelier: 3, labor_role_atelier_id: fixture.owner.laborRoleId }, [14000, 2800, 16800], 1));
     observations.push(await create(ui, split.versionId, "ca02-v1-split-on-chapter", { item_type: "section" }, [14000, 2800, 16800], 1));
   } finally { await release(ui, split.versionId, "ca02-v1-split-on"); }
-  await recordEvidence(ui.army, "ca02-both-engine-observations", { observations, editorOpened: false, explicitSave: false, publicationAttempted: false });
+  await recordEvidence(ui.army, "ca02-historical-observations", { observations, editorOpened: false, explicitSave: false, publicationAttempted: false });
   for (const observation of observations) assertImmediate(observation);
 });
 
@@ -305,7 +292,7 @@ armyTest("CA03 API creation calculates from PostgreSQL quantity, coefficient and
   const ui = { app, screen, browser, army };
   const fixture = await loadFixture();
   await ui.app.open("/dashboard/estimates");
-  const owned = await newV2(ui, fixture, "ca03");
+  const owned = await historicalDraft(ui, fixture, "ca03");
   await acquire(ui, owned.versionId, "ca03");
   const observed: Observation[] = [];
   try {

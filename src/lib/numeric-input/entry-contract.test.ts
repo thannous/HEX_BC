@@ -230,7 +230,7 @@ const TEXT_ONLY = [GRID_QUANTITY, GRID_LINE_HOURS, GRID_COEFFICIENT, PASTE_QUANT
 type KindCase = { input: unknown; expected: number | null; skip?: string[] };
 
 // 2.3 review: the grid, the paste and the settings read each kind with the parser of the import,
-// at the precision of the v1/v2 storage (quantity, h MO, K FO, K MO: numeric(12,3)); excess
+// at the precision of the v1 storage (quantity, h MO, K FO, K MO: numeric(12,3)); excess
 // decimals are refused there too instead of being rounded by PostgreSQL on write.
 const QUANTITY_KINDS: Array<{ kind: string; parsers: Record<string, KindParser>; cases: KindCase[] }> = [
   {
@@ -283,7 +283,7 @@ const QUANTITY_KINDS: Array<{ kind: string; parsers: Record<string, KindParser>;
     ],
   },
   {
-    // v1/v2 store the line's total hours, h_mo numeric(12,3), read as a quantity (P-16, D11).
+    // v1 store the line's total hours, h_mo numeric(12,3), read as a quantity (P-16, D11).
     kind: "heures de ligne h MO (3 décimales)",
     parsers: {
       [IMPORT_LINE_HOURS]: (input) => importedLineValue({ labor_hours: input }, "hMo"),
@@ -357,8 +357,8 @@ const QUANTITY_KINDS: Array<{ kind: string; parsers: Record<string, KindParser>;
     ],
   },
   {
-    // K FO and K MO of v1/v2 lines are numeric(12,3): a fourth decimal cannot be stored.
-    kind: "coefficient K FO / K MO stocké v1/v2 (3 décimales)",
+    // K FO and K MO of v1 lines are numeric(12,3): a fourth decimal cannot be stored.
+    kind: "coefficient K FO / K MO stocké v1 (3 décimales)",
     parsers: {
       "parseStoredCoefficient (parsers.ts)": parseStoredCoefficient,
       [IMPORT_K_FO]: (input) => importedLineValue({ k_fo: input }, "kFo"),

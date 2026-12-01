@@ -45,7 +45,7 @@ import {
   type EstimateItemUpdatePayload,
 } from "@/lib/estimates/editor-items";
 import { isOlderEstimateVersionToken } from "@/lib/estimates/version-token";
-import { reconcilesEditorTotals, toEngineItemWrite, writesEditorTotals } from "@/lib/estimates/editor-engine";
+import { toEngineItemWrite, writesEditorTotals } from "@/lib/estimates/editor-engine";
 import { isDraftLockRequiredError, isVersionConflictError } from "@/lib/estimates/editor-sync-errors";
 
 import {
@@ -694,14 +694,7 @@ export function useEstimateEditorSyncController({
 
     const bufferedEntries = serializeBufferedUpdates(new Map(document.getPendingUpdates()));
     const versionTotalsPatch = buildVersionTotalsPatch(getPersistedTotals());
-    const forceV2Totals = forceTotals && reconcilesEditorTotals(versionSnapshot);
-    if (forceV2Totals && !versionTotalsPatch) return "blocked";
-    const reconcileTotals = forceV2Totals && versionTotalsPatch && (
-      versionTotalsPatch.total_ht_cents !== versionSnapshot.total_ht_cents ||
-      versionTotalsPatch.total_tax_cents !== versionSnapshot.total_tax_cents ||
-      versionTotalsPatch.total_ttc_cents !== versionSnapshot.total_ttc_cents
-    );
-    if (bufferedEntries.length === 0 && !hasPendingTotalsSaveRef.current && !reconcileTotals) {
+    if (bufferedEntries.length === 0 && !hasPendingTotalsSaveRef.current) {
       return "noop";
     }
 

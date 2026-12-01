@@ -179,7 +179,7 @@ describe("rules engine", () => {
     );
   });
 
-  it("derives min_margin from the editable multiplier before stale margin_bp", async () => {
+  it("uses the historical multiplier when the stored margin is missing", async () => {
     const supabase = createRulesEngineSupabaseMock({
       rules: [
         {
@@ -203,9 +203,9 @@ describe("rules engine", () => {
       version: {
         id: "33333333-3333-4333-8333-333333333333",
         project_id: "44444444-4444-4444-8444-444444444444",
-        margin_bp: 0,
+        margin_bp: null,
         margin_multiplier: 1.25,
-        calc_engine_version: 2,
+        calc_engine_version: 1,
         discount_bp: 0,
         total_ht_cents: 100000,
       },
@@ -220,11 +220,11 @@ describe("rules engine", () => {
   });
 
   it.each([
-    ["higher-cost tier", 1.6, 1.4, true],
-    ["lower-cost tier", 1.4, 1.6, false],
+    ["higher cost", 71_430, true],
+    ["lower cost", 62_500, false],
   ] as const)(
-    "evaluates min_margin from the frozen %s after crossing in either direction",
-    async (_label, configuredMultiplier, effectiveMultiplier, shouldViolate) => {
+    "evaluates min_margin from the current snapshot at %s",
+    async (_label, costSubtotal, shouldViolate) => {
       const supabase = createRulesEngineSupabaseMock({
         rules: [
           {
@@ -249,13 +249,11 @@ describe("rules engine", () => {
           id: "33333333-3333-4333-8333-333333333333",
           project_id: "44444444-4444-4444-8444-444444444444",
           margin_bp: 0,
-          margin_multiplier: configuredMultiplier,
-          margin_mode: "tiered",
-          calc_engine_version: 2,
+          calc_engine_version: 3,
           content_revision: 4,
           calc_snapshot_content_revision: 4,
           calc_snapshot_context: {
-            effective_margin_multiplier: effectiveMultiplier,
+            engine: 3, cost_subtotal_cents: costSubtotal,
           },
           discount_bp: 0,
           total_ht_cents: 100_000,

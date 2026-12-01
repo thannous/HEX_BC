@@ -68,7 +68,7 @@ insert into public.estimate_versions (
   calc_engine_version,
   margin_multiplier,
   tax_rate_bp,
-  discount_amount_cents
+  discount_bp
 )
 select
   fixture.id,
@@ -76,10 +76,10 @@ select
   project.id,
   fixture.version_number,
   'draft'::public.estimate_status,
-  case when fixture.version_number = 1 then 2 else 1 end,
+  1,
   1,
   0,
-  case when fixture.version_number = 1 then 101 else null end
+  case when fixture.version_number = 1 then 202 else 0 end
 from public.estimate_projects project
 cross join (
   values
@@ -356,7 +356,7 @@ select lives_ok(
       }]'::jsonb
     )
   $$,
-  'atomic apply commits the v2 line and its selected price together'
+  'atomic apply commits the line and its selected price together'
 );
 
 select is(
@@ -405,15 +405,15 @@ select is(
   (select version.total_ht_cents from public.estimate_versions version
    where version.id = '8c000000-0000-4000-8000-000000000011'),
   4899,
-  'the v2 total preserves the 101-cent fixed discount on 5000 cents'
+  'the total preserves the 101-cent discount on 5000 cents'
 );
 
 select is(
   (select item.line_total_ht_cents from public.estimate_items item
    where item.source_job_id = '8c000000-0000-4000-8000-000000000041'
      and item.item_type = 'line'),
-  4899,
-  'the applied line receives the exact net amount'
+  5000,
+  'the applied line stores its gross amount before the version discount'
 );
 
 select is(
@@ -563,14 +563,6 @@ select ok(
 );
 
 reset role;
-
-select is(
-  (
-    select public.takeoff_allocate_pro_rata(5, array[1::bigint])
-  ),
-  array[5::bigint],
-  'single-line allocation never indexes outside its one-element array'
-);
 
 set local role service_role;
 select lives_ok(

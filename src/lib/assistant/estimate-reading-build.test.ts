@@ -6,7 +6,7 @@ import { buildEstimateReading, type EstimateReadingSource } from "@/lib/assistan
 type Version = EstimateReadingSource["version"];
 type Item = EstimateReadingSource["items"][number];
 type V3Calculation = Extract<EstimateReadingSource["calculation"], { kind: "v3" }>;
-type V2Calculation = Extract<EstimateReadingSource["calculation"], { kind: "v2" }>;
+type LegacyCalculation = Extract<EstimateReadingSource["calculation"], { kind: "legacy" }>;
 
 const version = (overrides: Partial<Version> = {}) => ({
   id: "v-1", version_number: 2, variant_label: null, title: "Chaufferie", status: "draft", calc_engine_version: 3,
@@ -102,16 +102,16 @@ describe("estimate reading built from the engines", () => {
     expect(reading.version.amountsBasis).toBe("frozen");
   });
 
-  it("reads an issued engine 2 line at its published unit price, not at the one stored before the discount", () => {
+  it("reads an issued historical line at its published unit price, not at the one stored before the discount", () => {
     const reading = buildEstimateReading({
-      version: version({ calc_engine_version: 2, status: "sent", total_ht_cents: 9_000 }),
+      version: version({ calc_engine_version: 1, status: "sent", total_ht_cents: 9_000 }),
       items: [item({ quantity: 1, pu_ht_cents: 10_000, snapshot_pu_ht_cents: 9_000, line_total_ht_cents: 9_000 })],
       calculation: { kind: "frozen" },
     }, "editor");
     expect(reading.nodes[0]?.line?.amounts).toMatchObject({ puHtCents: 9_000, totalHtCents: 9_000, netHtCents: 9_000 });
     // An older frozen line without the published column keeps the stored one.
     expect(buildEstimateReading({
-      version: version({ calc_engine_version: 2, status: "sent" }),
+      version: version({ calc_engine_version: 1, status: "sent" }),
       items: [item({ pu_ht_cents: 10_000, snapshot_pu_ht_cents: null, line_total_ht_cents: 100_000 })], calculation: { kind: "frozen" },
     }, "editor").nodes[0]?.line?.amounts?.puHtCents).toBe(10_000);
   });
@@ -127,9 +127,9 @@ describe("estimate reading built from the engines", () => {
     expect(reading.warnings).toEqual(["Le brouillon ne peut pas être calculé en l’état : Une unité est requise sur chaque ligne chiffrée."]);
   });
 
-  it("reads the older engines as they store a line: unit in the description, hours entered on the line", () => {
-    const calculation: V2Calculation = {
-      kind: "v2",
+  it("reads the historical engine as they store a line: unit in the description, hours entered on the line", () => {
+    const calculation: LegacyCalculation = {
+      kind: "legacy",
       breakdown: {
         lineById: new Map([["l-1", {
           costLineCents: 3_000, saleNetHtCents: 3_750, puNetHtCents: 1_250, foNetCents: 3_750, moNetCents: 0,
@@ -138,10 +138,10 @@ describe("estimate reading built from the engines", () => {
           saleTotalCents: 3_750, adjustedTaxCents: 750, roundedTtcCents: 4_500, costSubtotalCents: 3_000, discountCents: 0,
           globalCoefficient: 1, appliedMarginMultiplier: 1.25, discountMode: "simple",
         },
-      } as unknown as V2Calculation["breakdown"],
+      } as unknown as LegacyCalculation["breakdown"],
     };
     const reading = buildEstimateReading({
-      version: version({ calc_engine_version: 2 }),
+      version: version({ calc_engine_version: 1 }),
       items: [item({ quantity: 3, unit_code: null, description: "ml", h_mo: 1.5 })], calculation,
     }, "editor");
     const read = reading.nodes[0]?.line;

@@ -14,7 +14,7 @@ type Envelope<T> = { ok: boolean; data: T };
 
 // EST-027 gaps beyond DES02's synthetic list and V3X02's workbook formats:
 // real admin CRUD/filtering and settings -> persisted USD -> list -> print.
-// Dedicated local tenants keep rate writes and the historical engine-2 policy
+// Dedicated local tenants keep the exchange-rate and estimate fixtures
 // out of the shared campaign account. No application response is substituted.
 armyTest("LEGCUR01 admin creates edits deactivates filters and deletes the exact owned exchange rate", options,
   async ({ app, screen, browser, army }) => {
@@ -108,7 +108,7 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LCUR02" });
     const projectName = `${army.runPrefix} USD`;
     const ids = await createEstimateViaWizard(ui, { projectName, title: `${army.runPrefix} prix USD` }, army);
-    expect((await readEstimate(browser, ids.versionId)).version.calc_engine_version).toBe(2);
+    expect((await readEstimate(browser, ids.versionId)).version.calc_engine_version).toBe(3);
     await waitForDraftLease(ui);
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
@@ -164,19 +164,19 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
       return {
         rows: Array.from(document.querySelectorAll('[aria-label="Lignes du devis"] tbody tr'))
           .map(row => Array.from(row.querySelectorAll("td")).map(cell => clean(cell.textContent))),
-        footer: Array.from(document.querySelectorAll("span"))
-          .filter(span => ["Total HT", "TVA", "Total TTC"].includes(clean(span.textContent)))
-          .map(span => ({ label: clean(span.textContent), value: clean(span.parentElement?.children[1]?.textContent ?? null) })),
+        footer: Array.from(document.querySelectorAll('[data-testid="estimate-v3-document-totals"] dt'))
+          .filter(term => term.getClientRects().length > 0)
+          .map(term => ({ label: clean(term.textContent), value: clean(term.nextElementSibling?.textContent ?? null) })),
       };
     });
     expect(printed.rows.filter(row => row[0] === title)).toEqual([[title, "1", "u", "$1,234.56", "$1,234.56"]]);
-    expect(printed.footer).toEqual([{ label: "Total HT", value: "$1,234.56" },
-      { label: "TVA", value: "$246.91" }, { label: "Total TTC", value: "$1,481.47" }]);
+    expect(printed.footer).toEqual([{ label: "Total HT brut", value: "$1,234.56" },
+      { label: "Total HT net", value: "$1,234.56" }, { label: "TVA 20 % sur $1,234.56", value: "$246.91" }, { label: "Total TTC", value: "$1,481.47" }]);
     const reloaded = await readEstimate(browser, ids.versionId);
     expect(reloaded.items).toEqual(saved.items);
     expect(reloaded.version.currency).toBe("USD");
     await recordEvidence(army, "legacy-currency-usd-persisted-list-print", {
       ...ids, tenantId: owner.tenantId, input: "1,234.56", saved, reloaded, cardText, listText, printed,
-      expected: { engine: 2, currency: "USD", priceCents: 123456, totals: [123456, 24691, 148147] },
+      expected: { engine: 3, currency: "USD", priceCents: 123456, totals: [123456, 24691, 148147] },
     });
   });

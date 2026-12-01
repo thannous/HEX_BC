@@ -91,7 +91,7 @@ $$;
 -- exemple : ('estimate_versions', 'sale_coefficient_fo', 'null').
 -- Sous-lot 2.2 (20261017093407) : aucune offre existante n'est marquée « inclus / gratuit ».
 -- Sous-lot 2.5 (M4, 20261017162000) : colonnes v3 nulles sur toute version et toute ligne
--- existantes (v1/v2, D17), statut de ligne au défaut constant « priced ».
+-- historiques (D17), statut de ligne au défaut constant « priced ».
 create or replace function upgrade_check.declared_new_columns()
 returns table (table_name text, column_name text, neutral_value jsonb)
 language sql
@@ -139,12 +139,6 @@ as $$
   values
     ('A1 v1 envoyée et scellée', 'estimate_versions', 'b2000000-0000-4000-8000-000000000101'),
     ('A2 v1 brouillon', 'estimate_versions', 'b2000000-0000-4000-8000-000000000102'),
-    ('B1 v2 envoyée (contrat client 1, sceau 5)', 'estimate_versions', 'b2000000-0000-4000-8000-000000000201'),
-    ('B1 document du contrat client 1', 'estimate_documents', 'b2000000-0000-4000-8000-000000000302'),
-    ('B1 envoi', 'estimate_emails', 'b2000000-0000-4000-8000-000000000312'),
-    ('B1 jeton de portail', 'portal_tokens', 'b2000000-0000-4000-8000-000000000322'),
-    ('B2 v2 brouillon à remise fixe', 'estimate_versions', 'b2000000-0000-4000-8000-000000000202'),
-    ('B3 v2 brouillon à paliers', 'estimate_versions', 'b2000000-0000-4000-8000-000000000203'),
     ('O offre à 0 €', 'supplier_pricebook', 'b2000000-0000-4000-8000-000000000033'),
     ('T modèle', 'estimate_templates', 'b2000000-0000-4000-8000-000000000401')
 $$;

@@ -246,7 +246,7 @@ const HELP_SECTIONS_V3: HelpSection[] = [
 
 export function EstimateColumnsHelpPanel() {
   const [open, setOpen] = useState(false);
-  // Lot 2, sous-lot 2.6 : l'aide suit le moteur de la version ouverte (v1/v2 : heures de ligne).
+  // Lot 2, sous-lot 2.6 : l'aide suit le moteur de la version ouverte (v1 : heures de ligne).
   const isV3 = useEstimateV3IsActive();
   const sections = isV3 ? HELP_SECTIONS_V3 : HELP_SECTIONS;
 

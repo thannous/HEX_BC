@@ -67,7 +67,7 @@ armyTest(
       const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(
         browser, "POST", "/api/estimates", {
           project: { name: projectName, client_name: "ARMY performance" },
-          version: { title: "ARMY loading benchmark", margin_multiplier: 1, margin_mode: "fixed",
+          version: { expected_calc_engine_version: 3, title: "ARMY loading benchmark", margin_multiplier: 1, margin_mode: "fixed",
             discount_bp: 0, tax_rate_bp: 2000, rounding_mode: "none", max_section_depth: 1 },
         }
       );

@@ -65,9 +65,9 @@ insert into public.estimate_projects(id,tenant_id,user_id,name) values
    '33000000-0000-4000-8000-000000000001','Lot 3.3 fictional approval');
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version) values
   ('33000000-0000-4000-8000-000000000011',current_setting('test.lot33_tenant')::uuid,
-   '33000000-0000-4000-8000-000000000010',1,2),
+   '33000000-0000-4000-8000-000000000010',1,1),
   ('33000000-0000-4000-8000-000000000012',current_setting('test.lot33_tenant')::uuid,
-   '33000000-0000-4000-8000-000000000010',2,2);
+   '33000000-0000-4000-8000-000000000010',2,1);
 insert into public.estimate_rules(id,tenant_id,rule_type,threshold_value,action) values
   ('33000000-0000-4000-8000-000000000020',current_setting('test.lot33_tenant')::uuid,
    'require_approval',100,'require_approval');

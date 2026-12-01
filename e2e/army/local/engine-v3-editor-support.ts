@@ -10,7 +10,7 @@ import {
 import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext } from "./calculation-gate-support";
 // Aliased: the sign-up helper is not a React hook, whatever its name.
-import { setTenantCalcPolicy, useDedicatedV3Owner as signUpDedicatedV3Owner, type V3Owner } from "./engine-v3-persistence-support";
+import { useDedicatedV3Owner as signUpDedicatedV3Owner, type V3Owner } from "./engine-v3-persistence-support";
 
 // Lot 2, sous-lot 2.6 : préalables et lectures du parcours engine-v3-editor
 // (docs/testing/estimate-engine-v3-2.6.md §9). Les préalables reprennent ceux de V3P01
@@ -104,9 +104,8 @@ async function ensureTuyauteur(browser: Browser, army: ArmyState, anchorId: stri
 }
 
 /**
- * V3P01's preconditions for one journey: a dedicated owner (its own tenant, so the policy window
- * never reaches the concurrent journeys), an affaire with a neutral v2 anchor, the « Tuyauteur »
- * role at 4 000 c/h, then one v3 created under policy 3 (1,30 / 1,20) and the policy back to 2.
+ * Owns an affaire, a draft with the default coefficients (1,30 / 1,20), and
+ * the « Tuyauteur » role at 4 000 c/h in a disposable tenant.
  * The v3 receives one section by the API; lines are typed through the grid by the journey, or
  * seeded by one committed batch when the scenario is not about typing (`seedLines`).
  */
@@ -116,8 +115,8 @@ export async function prepareV3Draft(ui: Ui, army: ArmyState, label: string): Pr
   await ui.app.open("/dashboard/affaires");
   const projectName = `ARMY-L2-V3E-${label}-${army.runPrefix}`;
   const anchor = await apiRequest<Envelope<{ project: { id: string }; version: { id: string; calc_engine_version: number } }>>(
-    ui.browser, "POST", "/api/estimates", { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre v2` } });
-  expect([anchor.status, anchor.body.ok, anchor.body.data.version.calc_engine_version]).toEqual([201, true, 2]);
+    ui.browser, "POST", "/api/estimates", { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre`, expected_calc_engine_version: 3 } });
+  expect([anchor.status, anchor.body.ok, anchor.body.data.version.calc_engine_version]).toEqual([201, true, 3]);
   const projectId = anchor.body.data.project.id;
   const anchorId = anchor.body.data.version.id;
   ownEstimate(army, { projectId, versionId: anchorId });
@@ -126,22 +125,14 @@ export async function prepareV3Draft(ui: Ui, army: ArmyState, label: string): Pr
   if (owner.tenantId !== dedicated.tenantId || owner.userId !== dedicated.userId) throw new Error(`${label} must run as its dedicated owner.`);
   const tuyauteurId = await ensureTuyauteur(ui.browser, army, anchorId);
 
-  // ASCII only: setTenantCalcPolicy guards the reason with /^ARMY-[A-Za-z0-9 :.,'()-]{5,200}$/.
-  const reason = `${army.runPrefix} recette 2.6 editeur v3`;
-  let opened = false;
-  let created: { status: number; body: Envelope<{ version: { id: string; calc_engine_version: number } }> } | null = null;
-  try {
-    await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason });
-    opened = true;
-    created = await apiRequest(ui.browser, "POST", "/api/estimates", {
+  const created = await apiRequest<Envelope<{ version: { id: string; calc_engine_version: number } }>>(
+    ui.browser, "POST", "/api/estimates", {
       project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ${label} v3`, expected_calc_engine_version: 3 },
-    });
-  } finally {
-    if (opened) await setTenantCalcPolicy(owner, { engine: 2, fo: "1.30", mo: "1.20", reason: `${reason} fin` });
-  }
+    }
+  );
   await recordEvidence(army, `v3e-${label.toLowerCase()}-created`, { projectId, anchorId, owner, tuyauteurId, created });
-  expect([created?.status, created?.body.ok, created?.body.data?.version?.calc_engine_version]).toEqual([201, true, 3]);
-  const versionId = created!.body.data.version.id;
+  expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 3]);
+  const versionId = created.body.data.version.id;
   ownEstimate(army, { projectId, versionId });
 
   await lockVersion(ui.browser, versionId);

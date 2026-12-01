@@ -1,5 +1,6 @@
 import { expect } from "e2e";
-import { armyTest, createEstimateViaWizard } from "../critical/fixtures";
+import { armyTest } from "../critical/fixtures";
+import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { componentArticle, componentSection, openComponents, prepareComponents } from "./generated-ouvrage-components-support";
 import { numericBaseline, numericCounts, numericField, numericInput, numericParent, numericSave, numericWitness,
   persistNumeric, retainNumeric, reuseNumeric, typeNumeric, type NumericContext, type NumericOracle } from "./numeric-entry-support";
@@ -126,7 +127,7 @@ if (selection === "numeric-decimals" || selection === "numeric-all") armyTest("N
     expect(Number(String(yieldEntered.input).replace(",", "."))).toBe(0.25);
     await expect(componentSection(ui, p.s)).toContainText(/DS\s*50[,.]00/); await expect(componentSection(ui, p.s)).toContainText(/MO\s*0[,.]5\s*h/);
     await persistNumeric(c);
-    const fresh = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-NI02-REUSE`, title: "NI02 reuse zero labor half hour" }, ui.army);
+    const fresh = await seedLegacyAffaire(ui.army, p.fixture.owner, `${ui.army.runPrefix}-NI02-REUSE`);
     await reuseNumeric(c, fresh.versionId, fresh.projectId);
   } finally { await p.close(); }
 });
@@ -148,7 +149,7 @@ if (selection === "numeric-loss" || selection === "numeric-all") armyTest("NI03 
       expect(entered.label).toContain("%"); expect(Number(String(entered.input).replace(",", "."))).toBe(phase.oracle.components[0].lossCoeffBp / 100);
       await expect(componentSection(ui, p.s)).toContainText(phase.caseId === "NI03-A" ? /DS\s*105[,.]00/ : /DS\s*102[,.]50/);
       await persistNumeric(c);
-      const fresh = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${phase.caseId}-REUSE`, title: `${phase.caseId} reuse percentage loss` }, ui.army);
+      const fresh = await seedLegacyAffaire(ui.army, p.fixture.owner, `${ui.army.runPrefix}-${phase.caseId}-REUSE`);
       await reuseNumeric(c, fresh.versionId, fresh.projectId);
     } finally { await p.close(); }
   }

@@ -322,34 +322,5 @@ select is(
   'the POSE SEULE line of the source is still POSE SEULE in the copy'
 );
 
-update public.estimate_items
-set
-  line_nature = 'supply_only'::public.estimate_line_nature,
-  h_mo = 1
-where id = '8b000000-0000-4000-8000-000000000013';
-
-set local role service_role;
-
-select throws_ok(
-  $$
-    select public.freeze_estimate_v2_snapshot(
-      '8b000000-0000-4000-8000-000000000011',
-      (select tenant_id from public.estimate_versions where id = '8b000000-0000-4000-8000-000000000011'),
-      (select updated_at from public.estimate_versions where id = '8b000000-0000-4000-8000-000000000011'),
-      (select content_revision from public.estimate_versions where id = '8b000000-0000-4000-8000-000000000011'),
-      '8b000000-0000-4000-8000-000000000001',
-      'approval',
-      '{}'::jsonb,
-      '[]'::jsonb,
-      '{"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0,"rounding_adjustment_cents":0}'::jsonb
-    )
-  $$,
-  '22023',
-  'ESTIMATE_LINE_NATURE_MISMATCH',
-  'the database refuses to freeze a line whose selected nature hides entered labor'
-);
-
-reset role;
-
 select * from finish();
 rollback;

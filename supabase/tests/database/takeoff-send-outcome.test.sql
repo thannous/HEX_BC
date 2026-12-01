@@ -27,9 +27,7 @@ select pg_temp.fx(n), 'takeoff-outcome-' || n || '@example.test', '{}'::jsonb fr
 update public.tenant_memberships set is_default = false where user_id::text like 'ab240000-%';
 insert into public.tenants(id, name, slug) values
   (pg_temp.fx(10), 'Takeoff outcome', 'takeoff-outcome-test'),
-  (pg_temp.fx(12), 'Takeoff outcome engine 2', 'takeoff-outcome-engine-2-test');
-insert into public.tenant_calc_policies(tenant_id, new_estimate_calc_engine, change_reason)
-values (pg_temp.fx(12), 2, 'Moteur 2 du tenant fictif');
+  (pg_temp.fx(12), 'Takeoff outcome engine 1', 'takeoff-outcome-engine-1-test');
 insert into public.tenant_memberships(tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.fx(10), pg_temp.fx(1), 'engineer', true, '2020-01-01'),
   (pg_temp.fx(10), pg_temp.fx(2), 'engineer', true, '2020-01-01'),
@@ -136,16 +134,23 @@ create function pg_temp.command(p_job integer, p_destination jsonb, p_section js
     'accumulations', p_accumulations, 'override', null, 'price_rules_ignored', '[]'::jsonb, 'expected_outcome', null)
   from public.takeoff_jobs j where j.id = pg_temp.fx(p_job)
 $$;
-create function pg_temp.first_draft(p_version integer, p_engine integer default 3) returns jsonb language sql immutable as $$
+create function pg_temp.first_draft(p_version integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('kind', 'first_draft', 'version_payload', jsonb_build_object(
     'id', pg_temp.fx(p_version), 'title', null, 'date_devis', '2026-11-21', 'validite_jours', 30, 'margin_multiplier', 1,
     'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0, 'discount_amount_cents', null,
     'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1, 'tax_rate_bp', 2000,
     'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'contractor_role', 'principal',
-    'calc_engine_version', p_engine, 'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0)
-    -- Engine 2 versions carry none of the engine 3 totals.
-    || case when p_engine = 3 then jsonb_build_object('gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0)
-      else '{}'::jsonb end)
+    'calc_engine_version', 3, 'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0,
+    'gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0))
+$$;
+create function pg_temp.legacy_draft(p_version integer, p_project integer) returns void language sql as $$
+  insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
+  select pg_temp.fx(p_version), project.tenant_id, project.id, 1, 'draft', 1
+  from public.estimate_projects project where project.id = pg_temp.fx(p_project);
+
+  insert into public.draft_locks(version_id, user_id, tenant_id, expires_at, session_id)
+  select pg_temp.fx(p_version), project.user_id, project.tenant_id, now() + interval '30 minutes', gen_random_uuid()
+  from public.estimate_projects project where project.id = pg_temp.fx(p_project);
 $$;
 create function pg_temp.new_section(p_id integer, p_title text default 'Métré — plans fictifs') returns jsonb language sql immutable as $$
   select jsonb_build_object('kind', 'new', 'id', pg_temp.fx(p_id), 'title', p_title)
@@ -355,8 +360,8 @@ select results_eq($$select part #>> '{target,kind}', part ->> 'estimate_item_id'
   $$select 'existing_line'::text, id::text, '3'::text from public.estimate_items where version_id = pg_temp.fx(130) and item_type = 'line'$$,
   'the receipt names the earlier line as the target of B''s part');
 
--- 8. The same on engine 2, the engine of this tenant's new estimates: one line of 5, its price unchanged.
-select pg_temp.affaire(22, 12, 6, 'Affaire moteur 2');
+-- 8. The same on an existing engine 1 draft: one line of 5, its price unchanged.
+select pg_temp.affaire(22, 12, 6, 'Affaire moteur 1');
 select pg_temp.plan(45, 55, 22, 12);
 select pg_temp.plan(46, 56, 22, 12);
 select pg_temp.prepare(22, 12, 6, 55, 1);
@@ -365,33 +370,32 @@ select pg_temp.measure(87, 66, 12, 55, 'Lavabo', 3, 'u');
 select pg_temp.prepare(22, 12, 6, 56, 2);
 select pg_temp.admit(67, 22, 46, 12, 6);
 select pg_temp.measure(88, 67, 12, 56, 'Lavabo', 2, 'u');
-insert into commands values ('a2', pg_temp.command(66, pg_temp.first_draft(120, 2), pg_temp.new_section(121)));
+select pg_temp.legacy_draft(120, 22);
+insert into commands values ('a2', pg_temp.command(66, pg_temp.draft(120), pg_temp.new_section(121)));
 select pg_temp.sign_in(6);
 set local role authenticated;
-select lives_ok($$select pg_temp.confirm('a2')$$, 'A sends its 3 washbasins to a first draft of engine 2');
+select lives_ok($$select pg_temp.confirm('a2')$$, 'A sends its 3 washbasins to an existing engine 1 draft');
 reset role;
-select is((select calc_engine_version::integer from public.estimate_versions where id = pg_temp.fx(120)), 2, 'the draft is of engine 2');
+select is((select calc_engine_version::integer from public.estimate_versions where id = pg_temp.fx(120)), 1, 'the draft is of engine 1');
 update public.estimate_items set unit_price_ht_cents = 4500 where version_id = pg_temp.fx(120) and item_type = 'line';
 -- The line as a save of the day before left it: the send runs later, in its own transaction (here they share the test's,
--- whose now() would otherwise hide that the engine 2 writer recalculates every line of the version, and dates it anew).
+-- whose now() would otherwise hide that the engine 1 writer recalculates every line of the version, and dates it anew).
 set local session_replication_role = replica;
 update public.estimate_items set updated_at = '2026-11-20T08:00:00Z' where version_id = pg_temp.fx(120) and item_type = 'line';
 set local session_replication_role = origin;
--- Each send is its own transaction in the application; here they share the test's, so the engine 2 writer's work tables go.
+-- Each send is its own transaction in the application; here they share the test's, so the engine 1 writer's work tables go.
 drop table if exists pg_temp._takeoff_apply_source, pg_temp._takeoff_apply_created_ids, pg_temp._takeoff_apply_matches,
   pg_temp._takeoff_apply_unmatched;
-insert into public.draft_locks(version_id, user_id, tenant_id, expires_at, session_id)
-values (pg_temp.fx(120), pg_temp.fx(6), pg_temp.fx(12), now() + interval '30 minutes', gen_random_uuid());
 insert into commands select 'b2', pg_temp.command(67, pg_temp.draft(120), pg_temp.existing_section(121),
   (select jsonb_build_array(jsonb_build_object('takeoff_item_id', pg_temp.fx(88), 'estimate_item_id', line.id,
     'expected_updated_at', line.updated_at, 'expected_quantity', line.quantity))
    from public.estimate_items line where line.version_id = pg_temp.fx(120) and line.item_type = 'line'));
 select pg_temp.sign_in(6);
 set local role authenticated;
-select lives_ok($$select pg_temp.confirm('b2')$$, 'B adds its 2 to that line on engine 2');
+select lives_ok($$select pg_temp.confirm('b2')$$, 'B adds its 2 to that line on engine 1');
 reset role;
--- An engine 2 line keeps its unit in its description.
-select is(pg_temp.lines(120), '[["Lavabo", 5, null, 4500]]'::jsonb, 'one line of 5 on engine 2, its price unchanged');
+-- An engine 1 line keeps its unit in its description.
+select is(pg_temp.lines(120), '[["Lavabo", 5, null, 4500]]'::jsonb, 'one line of 5 on engine 1, its price unchanged');
 select is((select source_metadata #> '{takeoff_contributions,item_ids}' from public.estimate_items
   where version_id = pg_temp.fx(120) and item_type = 'line'), jsonb_build_array(pg_temp.fx(87), pg_temp.fx(88)),
   'the line names both takeoff lines');
@@ -545,7 +549,7 @@ select is((select count(*) from private.takeoff_send_commands where request_id =
   'the refused preview leaves no staged command either');
 delete from public.draft_locks where version_id = pg_temp.fx(130);
 
--- 13. On engine 2 a line keeps its unit in its description: a free unit (sand in bags) is shown as stored.
+-- 13. On engine 1 a line keeps its unit in its description: a free unit (sand in bags) is shown as stored.
 select pg_temp.plan(49, 59, 22, 12);
 select pg_temp.prepare(22, 12, 6, 59, 3);
 select pg_temp.admit(73, 22, 49, 12, 6);
@@ -556,7 +560,7 @@ insert into commands values ('sand', pg_temp.command(73, pg_temp.draft(120), pg_
 select pg_temp.sign_in(6);
 set local role authenticated;
 create temp table sand_shown as select pg_temp.dry('sand') as outcome;
-select lives_ok($$select pg_temp.confirm('sand', (select outcome from sand_shown))$$, 'the bags of sand are sent to the engine 2 draft');
+select lives_ok($$select pg_temp.confirm('sand', (select outcome from sand_shown))$$, 'the bags of sand are sent to the engine 1 draft');
 reset role;
 select results_eq($$select line ->> 'title', line ->> 'unit' from sand_shown cross join jsonb_array_elements(outcome -> 'lines') as line$$,
   $$values ('Sable'::text, 'sac'::text)$$, 'the preview shows the free unit of the line');
@@ -661,7 +665,7 @@ select results_eq($$select body -> 'error', (select pg_temp.staged_rows(((select
   $$values ('{"code": "TAKEOFF_SEND_REQUEST_CONFLICT", "reason": null}'::jsonb, 0::bigint)$$,
   'a preview under a request that has a receipt is answered, and its command goes');
 
--- 16. On engine 2 a takeoff line adds to an earlier line of the same unit only, the unit as the outcome shows it (the
+-- 16. On engine 1 a takeoff line adds to an earlier line of the same unit only, the unit as the outcome shows it (the
 -- description): two kilograms of sand never add to the three bags.
 select pg_temp.plan(35, 34, 22, 12);
 select pg_temp.prepare(22, 12, 6, 34, 4);
@@ -698,8 +702,8 @@ select is(private.takeoff_send_line_unit(3::smallint, null, 'Texte libre'), null
   'an engine 3 line without a unit code has no unit, whatever its description says');
 
 
--- Two readings of the same page. Engine 2 previously lost the job when the owner deleted
--- the source: a send without a page decision could then count three washbasins as six.
+-- Two readings of the same page on an existing draft. If the job were lost with the
+-- source, a send without a page decision could count three washbasins as six.
 select pg_temp.affaire(950, 12, 6, 'Copie de la page');
 select pg_temp.plan(951, 952, 950, 12);
 select pg_temp.prepare(950, 12, 6, 952, 1);
@@ -710,7 +714,8 @@ select pg_temp.admit(955, 950, 951, 12, 6);
 select pg_temp.measure(956, 955, 12, 952, 'Lavabo', 3, 'u');
 drop table if exists pg_temp._takeoff_apply_source, pg_temp._takeoff_apply_created_ids,
   pg_temp._takeoff_apply_matches, pg_temp._takeoff_apply_unmatched;
-insert into commands values ('source-to-copy', pg_temp.command(953, pg_temp.first_draft(957, 2), pg_temp.new_section(958)));
+select pg_temp.legacy_draft(957, 950);
+insert into commands values ('source-to-copy', pg_temp.command(953, pg_temp.draft(957), pg_temp.new_section(958)));
 select pg_temp.sign_in(6);
 set local role authenticated;
 select pg_temp.confirm('source-to-copy');
@@ -799,7 +804,7 @@ reset role;
 -- Unrelated drafts keep their ordinary lines when this source is removed.
 select pg_temp.affaire(960,10,1,'Autre entreprise');
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-values(pg_temp.fx(961),pg_temp.fx(10),pg_temp.fx(960),1,'draft',2,1,0);
+values(pg_temp.fx(961),pg_temp.fx(10),pg_temp.fx(960),1,'draft',1,1,0);
 insert into public.estimate_items(tenant_id,version_id,item_type,position,title)
 select tenant_id,id,'section',99,'Lot témoin' from public.estimate_versions where id in (pg_temp.fx(120),pg_temp.fx(961));
 insert into public.estimate_items(tenant_id,version_id,parent_id,item_type,position,title,source_job_id,quantity,
@@ -831,7 +836,7 @@ select pg_temp.prepare(974,12,6,976,1);
 select pg_temp.admit(977,974,975,12,6);
 select pg_temp.measure(978,977,12,976,'Lavabo',3,'u');
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,margin_multiplier,tax_rate_bp)
-values(pg_temp.fx(9740),pg_temp.fx(12),pg_temp.fx(974),1,'draft',2,1,0);
+values(pg_temp.fx(9740),pg_temp.fx(12),pg_temp.fx(974),1,'draft',1,1,0);
 insert into public.draft_locks(version_id,user_id,tenant_id,expires_at,session_id) values
 (pg_temp.fx(9740),pg_temp.fx(6),pg_temp.fx(12),now()+interval '30 minutes',pg_temp.fx(9741));
 select pg_temp.sign_in(6);

@@ -14,7 +14,7 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
  * stockés seulement (aucun recalcul : ils sont vérifiés à chaque sauvegarde par
  * `estimate_v3_assert_draft`, D12, puis figés à l'émission) ; TVA par taux. Depuis 2.7, le document
  * client v3 (lignes brutes, contrat client 2) s'imprime par `EstimateV3PrintPage` et s'émet comme
- * une v1/v2 : cette carte ne le remplace pas.
+ * une v1 : cette carte ne le remplace pas.
  */
 
 const STATUS_LABELS = new Map(ESTIMATE_V3_PRICING_STATUS_OPTIONS.map((option) => [option.value, option.label]));

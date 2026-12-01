@@ -1,6 +1,6 @@
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { hasFreshCalcSnapshot } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { computeEstimateV3NetMarginBp } from "@/lib/estimates/engine-v3";
 import type { V3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 
@@ -74,29 +74,11 @@ function toPositiveMultiplier(value: unknown): number | null {
     : null;
 }
 
-function readSnapshotMultiplier(context: unknown): number | null {
-  if (!context || typeof context !== "object" || Array.isArray(context)) {
-    return null;
-  }
-
-  return toPositiveMultiplier(
-    (context as Record<string, unknown>).effective_margin_multiplier
-  );
-}
-
 function multiplierToBasisPoints(multiplier: number): number {
   return Math.max(0, Math.round((1 - 1 / multiplier) * 10_000));
 }
 
-/**
- * Résout la marge réellement appliquée derrière une interface unique.
- *
- * - v1 conserve `margin_bp`, avec le coefficient historique comme repli ;
- * - v2 privilégie le coefficient figé par le moteur dans le snapshot ;
- * - un brouillon v2 fixed sans snapshot reste lisible via son coefficient ;
- * - un v2 tiered sans coefficient figé reste volontairement indéterminé : son
- *   coefficient configuré n'est pas le palier réellement appliqué.
- */
+/** Marge historique ou marque nette du moteur 3. */
 export function resolveEffectiveMarginBp(
   version: EffectiveMarginVersion
 ): number | null {
@@ -112,23 +94,6 @@ export function resolveEffectiveMarginBp(
   const calcEngineVersion = resolveEstimateEngineVersionForDisplay(version);
   if (calcEngineVersion === null) return null;
   if (usesSaleCoefficients(calcEngineVersion)) return resolveV3NetMarginBp(version);
-  if (isLegacyEngine(calcEngineVersion)) {
-    if (storedMarginBp !== null) return storedMarginBp;
-    return configuredMultiplier === null
-      ? null
-      : multiplierToBasisPoints(configuredMultiplier);
-  }
-
-  const snapshotMultiplier = hasFreshCalcSnapshot(version)
-    ? readSnapshotMultiplier(version.calc_snapshot_context)
-    : null;
-  if (snapshotMultiplier !== null) {
-    return multiplierToBasisPoints(snapshotMultiplier);
-  }
-  if (version.margin_mode === "tiered") return null;
-
-  const effectiveMultiplier = configuredMultiplier;
-  return effectiveMultiplier === null
-    ? storedMarginBp
-    : multiplierToBasisPoints(effectiveMultiplier);
+  if (storedMarginBp !== null) return storedMarginBp;
+  return configuredMultiplier === null ? null : multiplierToBasisPoints(configuredMultiplier);
 }

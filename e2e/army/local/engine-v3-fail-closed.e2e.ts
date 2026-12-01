@@ -49,7 +49,8 @@ async function prepareV3Fixture(app: App, browser: Browser, army: ArmyState): Pr
   const created = await apiRequest<Envelope<{ project: { id: string }; version: { id: string } }>>(browser, "POST", "/api/estimates", {
     project: { name: army.projectName },
     version: {
-      title: `${army.runPrefix} v2 anchor`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
+      expected_calc_engine_version: 3,
+      title: `${army.runPrefix} anchor`, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
       rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1, currency: "EUR",
     },
   });
@@ -81,7 +82,7 @@ async function sendFromJourneyProcess(app: App, browser: Browser, fixture: V3Fix
   const cookie = (await browser.cookies())
     .filter(entry => !entry.domain || entry.domain === "localhost" || entry.domain === ".localhost")
     .map(entry => `${entry.name}=${entry.value}`).join("; ");
-  // The probe must carry the browser session: a read of the v2 anchor proves it, so a
+  // The probe must carry the browser session: a read of the anchor proves it, so a
   // refusal below cannot be an authentication artifact.
   const sessionCheck = await fetch(`${origin}/api/estimates/${fixture.anchorVersionId}`, { redirect: "manual", headers: { cookie } });
   const response = await fetch(`${origin}/api/estimates/${fixture.versionId}/send`, {

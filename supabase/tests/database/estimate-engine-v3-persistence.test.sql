@@ -74,7 +74,7 @@ $try$;
 --   ...8000-000000000001 propriétaire (engineer, entreprise A) ; ...002 administrateur de A
 --   (relecteur, auteur de la politique) ; ...003 membre d'une autre entreprise (B) ;
 --   ...010 projet ; ...020 rôle « Tuyauteur » 40 €/h du propriétaire ; ...030 règle d'approbation ; ...040 type FO neutre (TI-534).
---   Versions : ...100 témoin v2 (sans politique) ; ...110 S1 ; ...120 S2 ; ...130 S3 ;
+--   Versions : ...100 témoin v1 (sans politique) ; ...110 S1 ; ...120 S2 ; ...130 S3 ;
 --   ...140 T-MARG ; ...150 unité manquante ; ...160 taux non autorisé ; ...170 EUHIST ;
 --   ...180 heures par unité ; ...190 brouillon de sonde ; ...1a0 coefficients par défaut ;
 --   ...1b0 création après retour à la politique 2.
@@ -245,18 +245,6 @@ as $$
   )
 $$;
 
--- Charge utile v2 historique : ni attente de moteur, ni clé v3.
-create function pg_temp.v3_v2_version(p_version uuid, p_title text)
-returns jsonb
-language sql
-immutable
-as $$
-  select pg_temp.v3_base_version(p_version, p_title) - array[
-    'calc_engine_version', 'sale_coefficient_fo', 'sale_coefficient_mo',
-    'gross_ht_cents', 'discount_applied_cents', 'commercial_rounding_cents'
-  ]
-$$;
-
 create function pg_temp.v3_create_sql(p_version jsonb, p_items jsonb)
 returns text
 language sql
@@ -368,7 +356,7 @@ as $$
 $$;
 
 -- Colonnes figées v3 (§6.2, D7) : sans ventilation, toute la MO est « chantier » (convention v2,
--- imposée par estimate_items_v2_snapshot_complete_check).
+-- imposée par estimate_items_snapshot_complete_check).
 create function pg_temp.v3_oracle_snapshots(p_version uuid, p_scenario text)
 returns jsonb
 language sql
@@ -712,36 +700,20 @@ values (
 );
 
 -- ---------------------------------------------------------------------------
--- F25-01 : politique 2 → moteur 2 ; attente 3 sous une politique 2 → CONTEXT_CHANGED.
--- Sous-lot 2.10b (D-i) : depuis M8, une politique absente vaut le moteur 3 (contrat de
--- estimate-engine-v3-default.test.sql). Le témoin v2 naît donc sous une ligne de politique 2 explicite,
--- écrite puis retirée par postgres (fixture, sans événement du journal) : l'entreprise A revient sans
--- politique avant F25-03, qui journalise son premier changement.
+-- F25-19: an existing engine-1 estimate and its line have neutral V3 columns.
 -- ---------------------------------------------------------------------------
-insert into public.tenant_calc_policies (tenant_id, new_estimate_calc_engine, change_reason)
-values (pg_temp.fx('tenant_a'), 2, 'Fixture 2.10b : témoin v2');
-
-select is(
-  pg_temp.v3_try(array[
-    'set local role service_role',
-    pg_temp.v3_create_sql(
-      pg_temp.v3_v2_version('a3250000-0000-4000-8000-000000000100', 'Témoin v2 sous politique 2')
-        || '{"total_ht_cents":100,"total_tax_cents":20,"total_ttc_cents":120}'::jsonb,
-      '[
-        {"id":"a3250000-0000-4000-8001-000000000100","parent_id":null,"item_type":"section","position":1,"title":"Lot v2"},
-        {"id":"a3250000-0000-4000-8001-000000000101","parent_id":"a3250000-0000-4000-8001-000000000100","item_type":"line","position":1,"title":"Ligne v2","description":"u","quantity":1,"unit_price_ht_cents":100,"tax_rate_bp":2000,"k_fo":1,"h_mo":0,"h_mo_majoration":1,"k_mo":1,"pu_ht_cents":100,"line_total_ht_cents":100,"line_tax_cents":20,"line_total_ttc_cents":120}
-      ]'::jsonb
-    )
-  ]),
-  'ok',
-  'F25-01 fixture: under an explicit policy 2, a creation without engine expectation succeeds'
-);
-
-select is(
-  (select calc_engine_version from public.estimate_versions where id = 'a3250000-0000-4000-8000-000000000100'),
-  2::smallint,
-  'F25-01 an explicit policy 2 means engine 2 for new versions'
-);
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
+values ('a3250000-0000-4000-8000-000000000100', pg_temp.fx('tenant_a'),
+  'a3250000-0000-4000-8000-000000000010', 1, 1);
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
+values ('a3250000-0000-4000-8001-000000000100', pg_temp.fx('tenant_a'),
+  'a3250000-0000-4000-8000-000000000100', null, 'section', 1, 'Lot');
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description,
+  quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo,
+  pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents)
+values ('a3250000-0000-4000-8001-000000000101', pg_temp.fx('tenant_a'),
+  'a3250000-0000-4000-8000-000000000100', 'a3250000-0000-4000-8001-000000000100',
+  'line', 1, 'Ligne', 'u', 1, 100, 2000, 1, 0, 1, 1, 100, 100, 20, 120);
 
 select is(
   pg_temp.v3_probe(null, $a$
@@ -757,22 +729,8 @@ select is(
     where version.id = 'a3250000-0000-4000-8000-000000000100'
   $a$),
   'ok:true',
-  'F25-19 a v1/v2 row carries only neutral v3 values (no conversion, D17)'
+  'F25-19 an engine-1 row carries only neutral v3 values (no conversion, D17)'
 );
-
-select is(
-  pg_temp.v3_probe(array[
-    'set local role service_role',
-    pg_temp.v3_create_sql(
-      pg_temp.v3_oracle_version('a3250000-0000-4000-8000-000000000190', 'S1'),
-      pg_temp.v3_oracle_items('a3250000-0000-4000-8000-000000000190', 'S1')
-    )
-  ]),
-  '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
-  'F25-01 under a policy 2, a client expecting engine 3 gets CONTEXT_CHANGED and nothing is created'
-);
-
-delete from public.tenant_calc_policies where tenant_id = pg_temp.fx('tenant_a');
 
 -- ---------------------------------------------------------------------------
 -- F25-03 : écriture de la politique (service_role seul, motif, coefficients pour 3, journal).
@@ -840,11 +798,11 @@ select is(
     ]),
     pg_temp.v3_try(array[
       'set local role service_role',
-      pg_temp.v3_policy_sql(quote_literal(pg_temp.fx('tenant_b')) || '::uuid', 2, null, null, 'Témoin autre entreprise', 'a3250000-0000-4000-8000-000000000003')
+      pg_temp.v3_policy_sql(quote_literal(pg_temp.fx('tenant_b')) || '::uuid', 3, 1.10, 1.15, 'Témoin autre entreprise', 'a3250000-0000-4000-8000-000000000003')
     ])
   ],
   array['ok', 'ok'],
-  'F25-03 fixture: service_role sets tenant A to engine 3 (1,30 / 1,20) and tenant B to engine 2'
+  'F25-03 fixture: service_role sets tenant A to engine 3 (1,30 / 1,20) and sets independent coefficients for tenant B'
 );
 
 select is(
@@ -876,14 +834,14 @@ select is(
   array[
     pg_temp.v3_probe(
       array['set local role authenticated', $s$select set_config('request.jwt.claim.sub', 'a3250000-0000-4000-8000-000000000001', true)$s$],
-      $a$select coalesce(string_agg(new_estimate_calc_engine::text, ','), 'none') from public.tenant_calc_policies$a$
+      $a$select coalesce(string_agg(default_sale_coefficient_fo::text, ','), 'none') from public.tenant_calc_policies$a$
     ),
     pg_temp.v3_probe(
       array['set local role authenticated', $s$select set_config('request.jwt.claim.sub', 'a3250000-0000-4000-8000-000000000003', true)$s$],
-      $a$select coalesce(string_agg(new_estimate_calc_engine::text, ','), 'none') from public.tenant_calc_policies$a$
+      $a$select coalesce(string_agg(default_sale_coefficient_fo::text, ','), 'none') from public.tenant_calc_policies$a$
     )
   ],
-  array['ok:3', 'ok:2'],
+  array['ok:1.3000', 'ok:1.1000'],
   'F25-04 each member reads the policy of its own tenant only'
 );
 
@@ -891,14 +849,14 @@ select is(
   array[
     pg_temp.v3_probe(
       array['set local role authenticated', $s$select set_config('request.jwt.claim.sub', 'a3250000-0000-4000-8000-000000000001', true)$s$],
-      $a$select count(*) || ':' || coalesce(string_agg(new_policy->>'new_estimate_calc_engine', ','), '') from public.tenant_calc_policy_events$a$
+      $a$select count(*) || ':' || coalesce(string_agg(change_reason, ','), '') from public.tenant_calc_policy_events$a$
     ),
     pg_temp.v3_probe(
       array['set local role authenticated', $s$select set_config('request.jwt.claim.sub', 'a3250000-0000-4000-8000-000000000003', true)$s$],
-      $a$select count(*) || ':' || coalesce(string_agg(new_policy->>'new_estimate_calc_engine', ','), '') from public.tenant_calc_policy_events$a$
+      $a$select count(*) || ':' || coalesce(string_agg(change_reason, ','), '') from public.tenant_calc_policy_events$a$
     )
   ],
-  array['ok:1:3', 'ok:1:2'],
+  array['ok:1:Pilote moteur 3', 'ok:1:Témoin autre entreprise'],
   'F25-04 each member reads the policy journal of its own tenant only'
 );
 
@@ -970,7 +928,7 @@ select is(
   pg_temp.v3_probe(array[
     'set local role service_role',
     pg_temp.v3_create_sql(
-      pg_temp.v3_v2_version('a3250000-0000-4000-8000-000000000190', 'Attente 2') || '{"calc_engine_version":2}'::jsonb,
+      pg_temp.v3_base_version('a3250000-0000-4000-8000-000000000190', 'Attente 2') || '{"calc_engine_version":2}'::jsonb,
       '[]'::jsonb
     )
   ]),
@@ -1218,7 +1176,7 @@ select is(
     $s$update public.estimate_versions set sale_coefficient_fo = 1.3 where id = 'a3250000-0000-4000-8000-000000000100'$s$
   ]),
   '23514 new row for relation "estimate_versions" violates check constraint "estimate_versions_engine_v3_shape_check"',
-  'F25-06 a v2 version cannot carry a sale coefficient'
+  'F25-06 an engine-1 version cannot carry a sale coefficient'
 );
 
 -- ---------------------------------------------------------------------------
@@ -1317,12 +1275,12 @@ select is(
            h_mo_chantier_per_unit, pu_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents
          )
          select 'a3250000-0000-4000-8001-000000000102', tenant_id, id, 'a3250000-0000-4000-8001-000000000100', 'line', 2,
-           'Ligne v2 avec h/u', 'u', 1, 100, 2000, 1, 0, 1, 1, 0.1, 100, 100, 20, 120
+           'Ligne v1 avec h/u', 'u', 1, 100, 2000, 1, 0, 1, 1, 0.1, 100, 100, 20, 120
          from public.estimate_versions where id = 'a3250000-0000-4000-8000-000000000100'$s$
     ])
   ],
   array_fill('0A000 ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED'::text, array[4]),
-  'F25-07 a v1/v2 line refuses hours per unit (update and insert), a unit code and a non-priced status'
+  'F25-07 an engine-1 line refuses hours per unit (update and insert), a unit code and a non-priced status'
 );
 
 -- CHECK du §6.2 (23514, nom libre) ou refus du déclencheur de colonnes, au choix de M4.
@@ -1646,7 +1604,7 @@ select is(
 -- F25-23 (revue Codex de la PR #33, §10.6) : un gel v3 écrit par public.freeze_estimate_v3_snapshot
 -- devient périmé quand le taux horaire d'un rôle cité par une ligne change, ou quand le drapeau
 -- EST_031_LABOR_SPLIT bascule (insertion, puis mise à jour d'un drapeau existant) : marqueur et
--- contexte remis à NULL par invalidate_estimate_v2_snapshot_context (hérité par
+-- contexte remis à NULL par invalidate_estimate_snapshot_context (hérité par
 -- private.calc_engine_freezes_snapshot depuis M1), marque de la file d'approbation NULL. Le TS lit ce
 -- marqueur NULL comme une marque « indisponible » (resolveV3NetMarginBp ; Vitest R-01, même forme).
 -- ---------------------------------------------------------------------------
@@ -1940,15 +1898,15 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- F25-17, F25-18 : retour à la politique 2, montants v3 conservés, duplication v3 → v3.
+-- F25-17, F25-18 : changer les coefficients conserve les montants des devis existants.
 -- ---------------------------------------------------------------------------
 select is(
   pg_temp.v3_try(array[
     'set local role service_role',
-    pg_temp.v3_policy_sql(quote_literal(pg_temp.fx('tenant_a')) || '::uuid', 2, 1.30, 1.20, 'Retour au moteur 2', 'a3250000-0000-4000-8000-000000000002')
+    pg_temp.v3_policy_sql(quote_literal(pg_temp.fx('tenant_a')) || '::uuid', 3, 1.40, 1.25, 'Nouveaux coefficients', 'a3250000-0000-4000-8000-000000000002')
   ]),
   'ok',
-  'F25-17 fixture: service_role puts tenant A back to engine 2'
+  'F25-17 fixture: service_role updates tenant A''s coefficients'
 );
 
 select is(
@@ -1957,37 +1915,30 @@ select is(
       array[
         'set local role service_role',
         pg_temp.v3_create_sql(
-          pg_temp.v3_v2_version('a3250000-0000-4000-8000-0000000001b0', 'Après retour à 2'),
+          pg_temp.v3_base_version('a3250000-0000-4000-8000-0000000001b0', 'Nouveaux coefficients')
+            - array['sale_coefficient_fo', 'sale_coefficient_mo'],
           '[]'::jsonb
         )
       ],
-      $a$select calc_engine_version::text from public.estimate_versions where id = 'a3250000-0000-4000-8000-0000000001b0'$a$
+      $a$select concat_ws('|', calc_engine_version, sale_coefficient_fo, sale_coefficient_mo) from public.estimate_versions where id = 'a3250000-0000-4000-8000-0000000001b0'$a$
     ),
-    pg_temp.v3_probe(array[
-      'set local role service_role',
-      pg_temp.v3_create_sql(
-        pg_temp.v3_oracle_version('a3250000-0000-4000-8000-000000000190', 'S1'),
-        pg_temp.v3_oracle_items('a3250000-0000-4000-8000-000000000190', 'S1')
-      )
-    ]),
     pg_temp.v3_probe(null, $a$
       select concat_ws('|', calc_engine_version, gross_ht_cents, total_ht_cents, total_tax_cents, total_ttc_cents)
       from public.estimate_versions where id = 'a3250000-0000-4000-8000-000000000110'
     $a$),
     pg_temp.v3_probe(null, format(
-      $a$select concat_ws('|', count(*), bool_or(previous_policy->>'new_estimate_calc_engine' = '3'
-           and new_policy->>'new_estimate_calc_engine' = '2')::text)
+      $a$select concat_ws('|', count(*), bool_or((previous_policy->>'default_sale_coefficient_fo')::numeric = 1.30
+           and (new_policy->>'default_sale_coefficient_fo')::numeric = 1.40)::text)
          from public.tenant_calc_policy_events where tenant_id = %L$a$,
       pg_temp.fx('tenant_a')
     ))
   ],
   array[
-    'ok:2',
-    '40001 ESTIMATE_CALC_POLICY_CONTEXT_CHANGED',
+    'ok:3|1.4000|1.2500',
     'ok:3|6905456|6905456|1381091|8286547',
     'ok:2|true'
   ],
-  'F25-17 back on policy 2: new versions are v2, a client still expecting 3 is refused, S1 keeps its engine and amounts, the change is journaled'
+  'F25-17 new drafts use the new coefficients and issued amounts stay unchanged after the journaled policy change'
 );
 
 select is(
@@ -2007,7 +1958,7 @@ select is(
        where version.id = current_setting('v3_test.duplicate_id')::uuid$a$
   ),
   'ok:3|1.3000|1.2000|101|0|6905456|101|0|6905355|1381071|8286426|0|true',
-  'F25-18 duplicating S2 under policy 2 gives a v3 with the same coefficients, intent, amounts and lines'
+  'F25-18 duplicating S2 after the policy change gives a v3 with the same coefficients, intent, amounts and lines'
 );
 
 -- F25-18 (revue 2.5, §10.5) : D13 départage les ex aequo des répartitions exactes (TVA, remise) par identifiant de

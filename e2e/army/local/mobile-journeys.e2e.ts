@@ -89,7 +89,11 @@ armyTest("MB03 mobile export downloads the persisted business values", options, 
   const rows: ExcelJS.Row[] = [];
   workbook.getWorksheet("Devis")!.eachRow((row) => { if (row.getCell(2).text === title) rows.push(row); });
   expect(rows.length).toBe(1);
-  expect([4, 5, 6, 7, 8].map((column) => rows[0].getCell(column).value)).toEqual([3, 12.34, 37.02, 7.4, 44.42]);
+  expect([4, 5, 6, 7, 8].map((column) => rows[0].getCell(column).value)).toEqual([3, "Chiffrée", 20, 12.34, 37.02]);
+  const summary = new Map<string, ExcelJS.CellValue>();
+  workbook.getWorksheet("Resume")!.eachRow((row) => summary.set(row.getCell(1).text, row.getCell(2).value));
+  expect([...summary].filter(([label]) => label.startsWith("TVA 20 % sur ")).map(([, value]) => value)).toEqual([7.4]);
+  expect(summary.get("Total TTC")).toBe(44.42);
   expect((await readEstimate(browser, ids.versionId)).version.total_ttc_cents).toBe(4442);
   await recordEvidence(army, "mobile-export", { ids, path: file, sha256: createHash("sha256").update(bytes).digest("hex"), values: [3, 12.34, 37.02, 7.4, 44.42] });
 });

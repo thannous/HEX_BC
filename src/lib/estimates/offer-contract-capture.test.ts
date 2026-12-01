@@ -11,28 +11,28 @@ import { captureOfferClientContract as capture } from "@/lib/estimates/offer-con
 // actual calculation Map becomes a zero placeholder in the preparer, numerically
 // indistinguishable from a genuine free line. Army cannot corrupt that Map.
 const vector = JSON.parse(readFileSync(path.resolve("src/test/fixtures/offer-contract-legacy-vectors.json"), "utf8"))
-  .vectors.find((entry: { id: string }) => entry.id === "source-defaults/engine2/payload4");
+  .vectors.find((entry: { id: string }) => entry.id === "source-defaults/engine1/payload1");
 const originalItem = vector.input.items[0] as EstimateItem;
 
 function source() {
   // This is a real zero-price/free-supply calculation input, not a fake item
   // manufactured from a commercial snapshot to fit an old renderer's type.
   const items: EstimateItem[] = [{ ...structuredClone(originalItem), line_nature: "supply_only",
-    unit_price_ht_cents: 0, h_mo: 0, h_mo_atelier: null, h_mo_chantier: null,
+    unit_price_ht_cents: 0, pu_ht_cents: 0, line_total_ht_cents: 0, line_tax_cents: 0, line_total_ttc_cents: 0, h_mo: 0, h_mo_atelier: null, h_mo_chantier: null,
     labor_role_id: null, labor_role_atelier_id: null, labor_role_chantier_id: null }];
   const breakdown = computeEstimateBreakdown({ items, marginMultiplier: 1.5, marginMode: "fixed", marginTiers: [],
     discountCents: 0, discountMode: "simple", discountStepsBp: [], globalCoefficient: 1, taxRateBp: 2000,
     roundingMode: "none", roundingStepCents: 0, isLaborSplitEnabled: false, laborRateById: new Map(),
-    laborRateAtelierById: new Map(), laborRateChantierById: new Map(), calcEngineVersion: 2 });
+    laborRateAtelierById: new Map(), laborRateChantierById: new Map(), calcEngineVersion: 1 });
   return { items, breakdown };
 }
 function captureInput(model: ReturnType<typeof source>) {
   const prepared = prepareEstimateDocumentData({ items: model.items, breakdown: model.breakdown,
-    calcEngineVersion: 2, taxRateBp: 2000, currency: "EUR", validiteJours: 45 });
+    calcEngineVersion: 1, taxRateBp: 2000, currency: "EUR", validiteJours: 45 });
   const totals = model.breakdown.totals;
   return {
     version: { id: vector.input.version.id, tenantId: vector.input.version.tenant_id, projectId: vector.input.version.project_id,
-      number: 2, contentRevision: 7, calcEngineVersion: 2 as const, dateDevis: "2026-10-13", validiteJours: 45,
+      number: 2, contentRevision: 7, calcEngineVersion: 1 as const, dateDevis: "2026-10-13", validiteJours: 45,
       currency: "EUR" as const, contractorRole: "principal" as const, taxRateBp: 2000 },
     project: { name: "ARMY actual free calculation", reference: null, estimateReference: "ARMY_FREE_V2",
       clientName: "Synthetic client", siteAddress: "Synthetic site" },
@@ -66,7 +66,7 @@ describe("offer capture source completeness with the actual calculator and prepa
     model.breakdown = computeEstimateBreakdown({ items: model.items, marginMultiplier: 1.5, marginMode: "fixed", marginTiers: [],
       discountCents: 0, discountMode: "simple", discountStepsBp: [], globalCoefficient: 1, taxRateBp: 2000,
       roundingMode: "none", roundingStepCents: 0, isLaborSplitEnabled: false, laborRateById: new Map(),
-      laborRateAtelierById: new Map(), laborRateChantierById: new Map(), calcEngineVersion: 2 });
+      laborRateAtelierById: new Map(), laborRateChantierById: new Map(), calcEngineVersion: 1 });
     const snapshot = capture(captureInput(model));
     expect(snapshot.rows).toHaveLength(8);
     expect(snapshot.rows.at(-1)).toMatchObject({ id: original.id, depth: 7, saleHtCents: 0 });

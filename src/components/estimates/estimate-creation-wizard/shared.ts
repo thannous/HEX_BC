@@ -8,7 +8,6 @@ import type { AffaireLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-contra
 import type { EstimateTemplateSummary } from "@/lib/estimates/templates-client";
 
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
-import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import {
   formatEstimateV3Coefficient,
   isValidEstimateV3SaleCoefficient,
@@ -19,25 +18,16 @@ export { DEFAULT_TAX_RATE_BP };
 export const STORAGE_KEY = "est-wizard-draft";
 export const DEFAULT_VALIDITE_JOURS = 30;
 
-/**
- * Lot 2, sous-lot 2.10a (N1, A4) : moteur des nouvelles versions de l'entreprise et coefficients de vente par
- * défaut, lus côté serveur par la page de l'assistant (`readTenantCalcPolicy`). Chaque création de l'assistant
- * envoie ce moteur comme attente ; la création relit la politique sous verrou (D3).
- */
 export type EstimateCreationEngine = {
-  engine: 2 | 3;
+  engine: 3;
   saleCoefficientFo: number | null;
   saleCoefficientMo: number | null;
 };
 
-/**
- * Moteur 2 historique : défaut d'un assistant monté sans page serveur (tests de composants). La page de l'assistant
- * lit la politique de l'entreprise ; depuis la bascule (2.10b, M8), une politique absente y vaut le moteur 3.
- */
-export const HISTORICAL_CREATION_ENGINE: EstimateCreationEngine = {
-  engine: 2,
-  saleCoefficientFo: null,
-  saleCoefficientMo: null,
+export const DEFAULT_CREATION_ENGINE: EstimateCreationEngine = {
+  engine: 3,
+  saleCoefficientFo: 1.3,
+  saleCoefficientMo: 1.2,
 };
 
 /** Moteur 3 : arrondi « aucun » ou inférieur seulement (D7) ; un autre mode restauré d'un brouillon vaut « aucun ». */
@@ -68,7 +58,7 @@ export const PROJECT_FAMILY_OPTIONS = [
 
 export const STEPS = [
   { label: "Projet", description: "Informations projet" },
-  { label: "Paramètres", description: "Marge, TVA, arrondi" },
+  { label: "Paramètres", description: "Coefficients de vente, TVA, arrondi" },
   { label: "Import", description: "Import optionnel" },
 ] as const;
 
@@ -135,7 +125,7 @@ export function todayISO(): string {
 }
 
 export function initialWizardData(
-  creationEngine: EstimateCreationEngine = HISTORICAL_CREATION_ENGINE
+  creationEngine: EstimateCreationEngine = DEFAULT_CREATION_ENGINE
 ): WizardData {
   return {
     projectName: "",
@@ -250,8 +240,7 @@ function getV3PricingErrors(data: WizardData): StepErrors | null {
 export function getStepValidationErrors(
   step: number,
   data: WizardData,
-  projectId?: string,
-  creationEngine: EstimateCreationEngine = HISTORICAL_CREATION_ENGINE
+  projectId?: string
 ): StepErrors | null {
   try {
     if (step === 0) {
@@ -263,7 +252,7 @@ export function getStepValidationErrors(
           title: data.title || null,
         });
       }
-    } else if (step === 1 && usesSaleCoefficients(creationEngine.engine)) {
+    } else if (step === 1) {
       const rounding = resolveWizardV3Rounding(data);
       wizardStep2Schema.parse({
         dateDevis: data.dateDevis,
@@ -275,20 +264,6 @@ export function getStepValidationErrors(
         currency: data.currency || undefined,
       });
       return getV3PricingErrors(data);
-    } else if (step === 1) {
-      wizardStep2Schema.parse({
-        dateDevis: data.dateDevis,
-        validiteJours: Number(data.validiteJours),
-        marginMode: data.marginMode,
-        marginBp: data.marginBp ? Number(data.marginBp) : undefined,
-        taxRateBp: Number(data.taxRateBp),
-        roundingMode: data.roundingMode,
-        roundingStepCents:
-          data.roundingMode !== "none"
-            ? Number(data.roundingStepCents)
-            : undefined,
-        currency: data.currency || undefined,
-      });
     } else if (step === 2) {
       wizardStep3Schema.parse({
         creationMode: data.creationMode,

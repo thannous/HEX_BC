@@ -8,7 +8,7 @@ import {
 } from "@/lib/estimate-calculations";
 
 /**
- * Deterministic v1/v2 document corpus for the Lot 2 document fingerprints
+ * Deterministic historical document corpus for the Lot 2 document fingerprints
  * (docs/audit-independant-2026-10-14/lot2/conception-lot2-moteur-v3.md §10.3).
  *
  * Every identity is fixed: seal payloads and client contracts embed the
@@ -104,7 +104,7 @@ type LineSpec = {
 };
 
 export type FamilyFlow =
-  /** Seeded draft, exported only; v2 live path, never frozen. */
+  /** Seeded draft, exported only. */
   | "export"
   /** Real PDF route sequence: markEstimatePdfProcessing + generateEstimatePdfNow. */
   | "document"
@@ -113,9 +113,7 @@ export type FamilyFlow =
   /** Emission, then real manual acceptance (sent -> accepted). */
   | "emission-accept"
   /** Synthetic historical issuance of a seeded v1 draft (seal written by TS). */
-  | "historical-v1"
-  /** Real v2 freeze (purpose send), then synthetic historical issuance. */
-  | "historical-v2";
+  | "historical-v1";
 
 export type HistoricalSeal = {
   payloadVersion: 1 | 2 | 3 | 4;
@@ -129,7 +127,7 @@ export type HistoricalSeal = {
 export type FamilySpec = {
   key: string;
   index: number;
-  engine: 1 | 2;
+  engine: 1;
   flow: FamilyFlow;
   title: string;
   exclusions: string | null;
@@ -167,8 +165,7 @@ const simple: Omit<FamilySpec["settings"], "margin_multiplier" | "tax_rate_bp"> 
 /**
  * Corpus families (§10.3): historical and fixed discounts, cascade,
  * reverse charge, several VAT rates, atelier/chantier split, decimal
- * quantities, tiers, coefficient and commercial rounding, across the v1 and
- * v2 engines and the draft, frozen, sent and accepted states.
+ * quantities, tiers, coefficient and commercial rounding, across historical draft, sent and accepted states.
  */
 export const FAMILIES: readonly FamilySpec[] = [
   {
@@ -258,154 +255,9 @@ export const FAMILIES: readonly FamilySpec[] = [
       { kind: "line", key: "l2", parent: "s1", position: 1, title: "Forfait désembouage", unit: "fft", quantity: 1, unitPriceCents: 125000, kFo: 1, hMo: 0, nature: "supply_only" },
     ],
   },
-  {
-    key: "v2-draft-fixed-amount",
-    index: 11,
-    engine: 2,
-    flow: "document",
-    title: "V2 brouillon remise fixe",
-    exclusions: "Hors percements.",
-    settings: { ...simple, margin_multiplier: 1.3, discount_amount_cents: 12345, tax_rate_bp: 2000 },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Plomberie" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Tube multicouche", unit: "ml", quantity: 8.5, unitPriceCents: 1560, kFo: 1.1, hMo: 4.25, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Mitigeur", unit: "u", quantity: 2, unitPriceCents: 31500, kFo: 1, hMo: 1.5, role: "pose", nature: "supply_and_labor" },
-      { kind: "section", key: "s2", position: 1, title: "Divers" },
-      { kind: "line", key: "l3", parent: "s2", position: 0, title: "Essais et réglages", unit: "ens", quantity: 1, unitPriceCents: 0, kFo: 1, hMo: 3, role: "pose", nature: "labor_only" },
-    ],
-  },
-  {
-    key: "v2-sent-accepted-discount-bp",
-    index: 12,
-    engine: 2,
-    flow: "emission-accept",
-    title: "V2 envoyé puis accepté",
-    exclusions: null,
-    settings: { ...simple, margin_multiplier: 1.22, discount_bp: 750, tax_rate_bp: 1000 },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Lot 1" },
-      { kind: "section", key: "s1a", parent: "s1", position: 0, title: "Sous-lot 1.1" },
-      { kind: "line", key: "l1", parent: "s1a", position: 0, title: "Carrelage", unit: "m2", quantity: 15, unitPriceCents: 4250, kFo: 1, hMo: 7.5, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1a", position: 1, title: "Vasque", unit: "u", quantity: 3, unitPriceCents: 18990, kFo: 1.05, hMo: 0, nature: "supply_only" },
-      { kind: "section", key: "s2", position: 1, title: "Lot 2" },
-      { kind: "line", key: "l3", parent: "s2", position: 0, title: "Acier galvanisé", unit: "t", quantity: 0.75, unitPriceCents: 120000, kFo: 1, hMo: 0.5, role: "pose", nature: "supply_and_labor" },
-    ],
-  },
-  {
-    key: "v2-sent-cascade-coefficient-rounding",
-    index: 13,
-    engine: 2,
-    flow: "emission",
-    title: "V2 cascade, coefficient et arrondi",
-    exclusions: null,
-    settings: {
-      ...simple, margin_multiplier: 1.28, discount_mode: "cascade", discount_steps: [1000, 500], global_coefficient: 1.08,
-      tax_rate_bp: 2000, rounding_mode: "down", rounding_step_cents: 1000,
-    },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Chauffage" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Tube acier", unit: "ml", quantity: 33, unitPriceCents: 1789, kFo: 1, hMo: 11, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Vanne trois voies", unit: "u", quantity: 5, unitPriceCents: 7450, kFo: 1.15, hMo: 2.5, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l3", parent: "s1", position: 2, title: "Chaudière", unit: "u", quantity: 1, unitPriceCents: 250000, kFo: 1, hMo: 0, nature: "supply_only" },
-    ],
-  },
-  {
-    key: "v2-sent-labor-split-majoration",
-    index: 14,
-    engine: 2,
-    flow: "emission",
-    title: "V2 ventilation atelier et chantier",
-    exclusions: null,
-    settings: { ...simple, margin_multiplier: 1.35, tax_rate_bp: 2000 },
-    documentPreset: "fo_mo",
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Atelier et chantier" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Gaine préfabriquée", unit: "ml", quantity: 7.125, unitPriceCents: 2890, kFo: 1, hMo: 0, majoration: 1.15, split: { hAtelier: 3.5, kAtelier: 1, hChantier: 6.25, kChantier: 1.2 }, nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Support", unit: "u", quantity: 2, unitPriceCents: 15000, kFo: 1, hMo: 4, majoration: 1.15, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l3", parent: "s1", position: 2, title: "Pose en hauteur", unit: "u", quantity: 1, unitPriceCents: 0, kFo: 1, hMo: 0, split: { hAtelier: 1, kAtelier: 1, hChantier: 8, kChantier: 1 }, nature: "labor_only" },
-    ],
-  },
-  {
-    key: "v2-sent-reverse-charge",
-    index: 15,
-    engine: 2,
-    flow: "emission",
-    title: "V2 sous-traitance autoliquidée",
-    exclusions: null,
-    settings: {
-      ...simple, margin_multiplier: 1.15, discount_bp: 250, tax_rate_bp: 2000, rounding_mode: "nearest",
-      rounding_step_cents: 100, contractor_role: "subcontractor",
-    },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Sous-traitance" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Chape", unit: "m2", quantity: 40, unitPriceCents: 2200, kFo: 1, hMo: 12, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Pompe à chaleur", unit: "u", quantity: 1, unitPriceCents: 48000, kFo: 1, hMo: 0, nature: "supply_only" },
-    ],
-  },
-  {
-    key: "v2-sent-tiered-reduced-rate",
-    index: 16,
-    engine: 2,
-    flow: "emission",
-    title: "V2 paliers, TVA 5,5 %",
-    exclusions: null,
-    settings: { ...simple, margin_mode: "tiered", margin_multiplier: 1.35, tax_rate_bp: 550 },
-    documentPreset: "decision_summary",
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Rénovation énergétique" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Isolation des combles", unit: "m2", quantity: 60, unitPriceCents: 5400, kFo: 1, hMo: 30, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Fenêtre", unit: "u", quantity: 12, unitPriceCents: 21000, kFo: 1.1, hMo: 6, role: "pose", nature: "supply_and_labor" },
-    ],
-  },
-  {
-    key: "v2-historical-seal4-fixed-amount",
-    index: 17,
-    engine: 2,
-    flow: "historical-v2",
-    title: "V2 historique, sceau 4",
-    exclusions: null,
-    settings: { ...simple, margin_multiplier: 1.2, discount_amount_cents: 5000, tax_rate_bp: 2000 },
-    historicalSeal: { payloadVersion: 4, marker: 4, status: "sent" },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Équipement" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Adoucisseur", unit: "u", quantity: 10, unitPriceCents: 4500, kFo: 1, hMo: 2, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Tube PVC", unit: "ml", quantity: 3.5, unitPriceCents: 1999, kFo: 1.2, hMo: 0, nature: "supply_only" },
-    ],
-  },
-  {
-    key: "v2-historical-seal2-multi-rate",
-    index: 18,
-    engine: 2,
-    flow: "historical-v2",
-    title: "V2 historique, sceau 2, taux mixtes",
-    exclusions: null,
-    settings: { ...simple, margin_multiplier: 1.25, discount_bp: 500, tax_rate_bp: 1000 },
-    historicalSeal: { payloadVersion: 2, marker: 2, status: "sent" },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Taux mixtes" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Climatiseur", unit: "u", quantity: 2, unitPriceCents: 30000, kFo: 1, hMo: 1, role: "pose", nature: "supply_and_labor", taxRateBp: 2000 },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Faïence", unit: "m2", quantity: 6, unitPriceCents: 3800, kFo: 1, hMo: 2, role: "pose", nature: "supply_and_labor", taxRateBp: 1000 },
-      { kind: "line", key: "l3", parent: "s1", position: 2, title: "Thermostat", unit: "u", quantity: 1, unitPriceCents: 9900, kFo: 1, hMo: 0, nature: "supply_only", taxRateBp: 550 },
-    ],
-  },
-  {
-    key: "v2-draft-live-cascade-coefficient",
-    index: 19,
-    engine: 2,
-    flow: "export",
-    title: "V2 brouillon non figé",
-    exclusions: null,
-    settings: {
-      ...simple, margin_multiplier: 1.3, discount_mode: "cascade", discount_steps: [300], global_coefficient: 0.98,
-      tax_rate_bp: 2000, rounding_mode: "up", rounding_step_cents: 500,
-    },
-    items: [
-      { kind: "section", key: "s1", position: 0, title: "Chantier" },
-      { kind: "line", key: "l1", parent: "s1", position: 0, title: "Tube cuivre recuit", unit: "ml", quantity: 9.999, unitPriceCents: 1111, kFo: 1.01, hMo: 2.222, role: "pose", nature: "supply_and_labor" },
-      { kind: "line", key: "l2", parent: "s1", position: 1, title: "Main-d'œuvre seule", unit: "h", quantity: 4, unitPriceCents: 0, kFo: 1, hMo: 5, role: "pose", nature: "labor_only" },
-    ],
-  },
+
 ];
+
 
 export function familyVersionId(family: Pick<FamilySpec, "index">) {
   return fingerprintId(300 + family.index);
@@ -684,15 +536,15 @@ $preflight$;`,
     }),
     ...plan.versions.map((version) => insertRow("estimate_versions", version)),
     ...plan.items.filter((item) => !hasStoredSplit(item)).map((item) => insertRow("estimate_items", item)),
-    // The stored FO/MO split columns are managed: guard_estimate_v2_snapshot_columns
+    // The stored FO/MO split columns are managed: guard_estimate_snapshot_columns
     // accepts them only from service_role inside a snapshot freeze, as the
     // pgTAP governance suite writes them. Only the v1 lines that carry a stored
     // split take this path; the marker and role end with the statement block.
     ...(plan.items.some(hasStoredSplit) ? [
       "set local role service_role;",
-      "select pg_catalog.set_config('miaouffrage.estimate_v2_snapshot_freeze', 'on', true);",
+      "select pg_catalog.set_config('miaouffrage.estimate_snapshot_freeze', 'on', true);",
       ...plan.items.filter(hasStoredSplit).map((item) => insertRow("estimate_items", item)),
-      "select pg_catalog.set_config('miaouffrage.estimate_v2_snapshot_freeze', 'off', true);",
+      "select pg_catalog.set_config('miaouffrage.estimate_snapshot_freeze', 'off', true);",
       "reset role;",
     ] : []),
     `insert into public.draft_locks (version_id, user_id, session_id, expires_at)

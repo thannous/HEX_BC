@@ -93,7 +93,7 @@ function input(overrides: Omit<Partial<ItemSendInput>, "plan"> & Pick<ItemSendIn
   };
 }
 
-function draft(lines: ItemSendDraftLine[], extra: { sections?: Array<{ id: string; parentId: string | null; title: string | null }>; engine?: 1 | 2 | 3 } = {}):
+function draft(lines: ItemSendDraftLine[], extra: { sections?: Array<{ id: string; parentId: string | null; title: string | null }>; engine?: 1 | 3 } = {}):
   ItemSendInput["destination"] {
   return { kind: "existing_draft", versionId: VERSION, engine: extra.engine ?? 3, maxSectionDepth: 3,
     sections: (extra.sections ?? []).map((section, index) => ({ ...section, position: index + 1 })), lines };
@@ -449,9 +449,9 @@ describe("planTakeoffItemSend — pages", () => {
 describe("planTakeoffItemSend — the destination", () => {
   it("checks engine 3 at the preview and says why another engine does not fit", () => {
     expect(planTakeoffItemSend(input({ items: [lavabo], answers: [measured(lavabo, [{ quantity: 1, page: 1 }])],
-      destination: draft([], { engine: 2 }) })).blocker).toEqual({ reason: "engine_not_v3", engine: 2 });
+      destination: draft([], { engine: 1 }) })).blocker).toEqual({ reason: "engine_not_v3", engine: 1 });
     expect(planTakeoffItemSend(input({ items: [lavabo], answers: [measured(lavabo, [{ quantity: 1, page: 1 }])],
-      destination: { kind: "first_draft", engine: 2, maxSectionDepth: 3 } })).blocker).toEqual({ reason: "engine_policy_v2", engine: 2 });
+      destination: { kind: "first_draft", engine: 1, maxSectionDepth: 3 } })).blocker).toEqual({ reason: "engine_not_v3", engine: 1 });
   });
 
   it("points to the confirmed import when the list holds the DPGF but the draft has none of its lines; it imports nothing", () => {

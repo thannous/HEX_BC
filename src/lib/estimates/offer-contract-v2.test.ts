@@ -267,7 +267,7 @@ const tHalf3 = () => single(1.005, 100);
 function contract1() {
   return {
     schemaVersion: 1,
-    version: { ...contract().version, calcEngineVersion: 2 },
+    version: { ...contract().version, calcEngineVersion: 1 },
     project: contract().project, issuer: contract().issuer, company: contract().company,
     rows: [{ kind: "line", id: lineId(1), parentId: null, position: 0, depth: 0, title: "ARMY line", quantity: 2,
       unit: "u", unitSaleHtCents: 5000, saleHtCents: 10_000 }],
@@ -600,7 +600,7 @@ describe("ClientContract2 : analyse stricte (D14, sous-lot 2.7)", () => {
     });
   });
 
-  describe("F27-V10 appariement : v3 ⇔ contrat 2, v1/v2 ⇔ contrat 1", () => {
+  describe("F27-V10 appariement : v3 ⇔ contrat 2, v1 ⇔ contrat 1", () => {
     it("le parseur 2 refuse une copie de contrat 1 valide", () => {
       expect(parseClientContractSnapshot(contract1())).toEqual(contract1());
       expectInvalid(() => parseClientContract2Snapshot(contract1()));

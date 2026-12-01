@@ -18,14 +18,8 @@ import {
 } from "@/lib/estimates/calc-policy-defaults";
 
 type TenantCalcPolicyAdminClientProps = {
-  engine: 2 | 3;
   initialForm: Omit<TenantCalcDefaultsForm, "changeReason">;
   lastChange: { reason: string; updatedAt: string } | null;
-};
-
-const ENGINE_LABELS: Record<2 | 3, string> = {
-  2: "Moteur 2 (marge)",
-  3: "Moteur 3 (coefficients de vente)",
 };
 
 /** Ordre des champs à l'écran : le premier refusé reçoit le focus. */
@@ -86,10 +80,10 @@ function TextField({ id, field, label, hint, value, error, disabled, multiline =
 }
 
 /**
- * Lot 3.2, entrée 5 (P-13) : un administrateur règle les coefficients de vente par défaut et les taux de TVA autorisés
- * de son entreprise. Le moteur des nouveaux devis est affiché sans être modifiable : il reste le levier de l'équipe.
+ * Un administrateur règle les coefficients de vente par défaut et les taux
+ * de TVA autorisés de son entreprise.
  */
-export function TenantCalcPolicyAdminClient({ engine, initialForm, lastChange }: Readonly<TenantCalcPolicyAdminClientProps>) {
+export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonly<TenantCalcPolicyAdminClientProps>) {
   const router = useRouter();
   const fieldId = useId();
   const [form, setForm] = useState<TenantCalcDefaultsForm>({ ...initialForm, changeReason: "" });
@@ -153,7 +147,7 @@ export function TenantCalcPolicyAdminClient({ engine, initialForm, lastChange }:
             Moteur de calcul des nouveaux devis
           </h2>
           <p className="mt-1 text-base font-medium text-foreground" data-testid="tenant-calc-policy-engine">
-            {ENGINE_LABELS[engine]}
+            Moteur 3 (coefficients de vente)
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Il est réglé par l&apos;équipe produit et ne se change pas ici.

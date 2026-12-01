@@ -26,8 +26,8 @@ import { frozenV3ExportDocument, takeoffProvisionMetadata } from "@/lib/estimate
 
 // TI-682 lot C, PR 1: only the internal CSV exports name a takeoff provision (« Provision métré »). The standard, DPGF
 // and BDC workbooks are, or can be, sent to a client or a supplier: a line built from a forced source, an hypothesis or
-// an unreadable marker exports exactly as the same line without a marker. dpgf-export.test.ts already guards the v1/v2
-// DPGF; this guards the v3 standard, DPGF and BDC workbooks and the v1/v2 standard and BDC workbooks.
+// an unreadable marker exports exactly as the same line without a marker. dpgf-export.test.ts already guards the v1
+// DPGF; this guards the v3 standard, DPGF and BDC workbooks and the v1 standard and BDC workbooks.
 
 const VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const INTERNAL_WORDING = /Provision métré|Provision interne|Hypothèse|takeoff_provision|forced_reason|entry_category|hypothesis_cause/;
@@ -116,7 +116,7 @@ describe("client and supplier workbooks never carry the takeoff provision (TI-68
     });
   });
 
-  describe("engine 2", () => {
+  describe("engine 1", () => {
     function mockV2(marked: boolean) {
       const items = TITLES.map((title, index) => ({
         id: `c2000000-0000-4000-8000-00000000000${index}`, item_type: "line", parent_id: null, position: index, title,
@@ -128,7 +128,7 @@ describe("client and supplier workbooks never carry the takeoff provision (TI-68
       }));
       vi.mocked(getEstimateVersionDetails).mockResolvedValue({
         version: { id: VERSION_ID, version_number: 1, title: "Provisions", status: "draft", date_devis: "2026-11-11",
-          calc_engine_version: 2, margin_multiplier: 1, tax_rate_bp: 2000, discount_bp: 0, estimate_projects: project },
+          calc_engine_version: 1, margin_multiplier: 1, tax_rate_bp: 2000, discount_bp: 0, estimate_projects: project },
         items, supply_types: [], labor_roles: [], categories: [],
       } as never);
       vi.mocked(listEstimateItems).mockResolvedValue({ items } as never);

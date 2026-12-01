@@ -11,7 +11,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await app.open("/dashboard/affaires");
   const projectName = `${army.runPrefix}-HUB02`;
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: projectName }, version: { title: "ARMY manual first", date_devis: "2026-10-15", validite_jours: 30 },
+    project: { name: projectName }, version: { title: "ARMY manual first", expected_calc_engine_version: 3, date_devis: "2026-10-15", validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
@@ -121,7 +121,7 @@ armyTest("HUB11 the affaire hub hydrates its streamed panel once when the reveal
   await app.open("/dashboard/affaires");
   const projectName = `${army.runPrefix}-HUB11`;
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: projectName }, version: { title: "ARMY hub hydration", date_devis: "2026-10-16", validite_jours: 30 },
+    project: { name: projectName }, version: { title: "ARMY hub hydration", expected_calc_engine_version: 3, date_devis: "2026-10-16", validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
@@ -165,7 +165,7 @@ async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: stri
   // The run day in Paris: the send refuses an offer whose validity has passed.
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: projectName }, version: { title: "ARMY page du devis", date_devis: today, validite_jours: 30 },
+    project: { name: projectName }, version: { title: "ARMY page du devis", expected_calc_engine_version: 3, date_devis: today, validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
@@ -277,7 +277,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
 }, async ({ ui: page }) => {
   await loginWithUi(page);
   const response = await page.request.post("/api/estimates", { data: {
-    project: { name: `${page.army.runPrefix}-Blank-dossier` }, version: { title: "Devis sans pièces" },
+    project: { name: `${page.army.runPrefix}-Blank-dossier` }, version: { title: "Devis sans pièces", expected_calc_engine_version: 3 },
   } });
   expect(response.status()).toBe(201);
   const payload = await response.json() as { data: { project: { id: string }; version: { id: string } } };

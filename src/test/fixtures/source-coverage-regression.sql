@@ -39,10 +39,10 @@ begin
     (pg_temp.cov_id(202),pg_temp.cov_id(101),pg_temp.cov_id(5),'ARMY coverage other P'),
     (pg_temp.cov_id(203),pg_temp.cov_id(102),pg_temp.cov_id(1),'ARMY coverage T2 P');
   insert into public.estimate_versions(id,project_id,version_number,calc_engine_version,max_section_depth,total_ht_cents,total_tax_cents,total_ttc_cents)
-    values(pg_temp.cov_id(301),pg_temp.cov_id(201),1,2,1,71000,14200,85200),
-    (pg_temp.cov_id(302),pg_temp.cov_id(202),1,2,1,0,0,0),
-    (pg_temp.cov_id(303),pg_temp.cov_id(203),1,2,1,0,0,0),
-    (pg_temp.cov_id(304),pg_temp.cov_id(201),2,2,1,0,0,0);
+    values(pg_temp.cov_id(301),pg_temp.cov_id(201),1,1,1,71000,14200,85200),
+    (pg_temp.cov_id(302),pg_temp.cov_id(202),1,1,1,0,0,0),
+    (pg_temp.cov_id(303),pg_temp.cov_id(203),1,1,1,0,0,0),
+    (pg_temp.cov_id(304),pg_temp.cov_id(201),2,1,1,0,0,0);
   insert into public.estimate_items(id,version_id,item_type,title,position) values
     (pg_temp.cov_id(501),pg_temp.cov_id(301),'section','SA',1),(pg_temp.cov_id(502),pg_temp.cov_id(301),'section','SB',2),
     (pg_temp.cov_id(505),pg_temp.cov_id(304),'section','Other version section',1);
@@ -282,15 +282,7 @@ begin
       perform pg_temp.cov_assert(jsonb_array_length(result->'dimensions')=4 and result->'counts'->>'total'='0','Version cascade deleted project dimensions or copied coverage');
     when 'nondraft-replay' then
       p:=before_row->'receipt'->'canonicalRequest'->'request'; perform pg_temp.cov_actor(null,'service_role');
-      -- Establish a genuinely valid non-draft prerequisite through the existing
-      -- freeze RPC. This is fixture preparation, not a calculator qualification.
-      perform public.freeze_estimate_v2_snapshot(pg_temp.cov_id(301),pg_temp.cov_id(101),
-        (select updated_at from public.estimate_versions where id=pg_temp.cov_id(301)),
-        (select content_revision from public.estimate_versions where id=pg_temp.cov_id(301)),pg_temp.cov_id(1),'approval',
-        jsonb_build_object('labor_split_enabled',false,'labor_roles',jsonb_build_array(jsonb_build_object('id',pg_temp.cov_id(321),'hourly_rate_cents',4000)),'margin_tiers','[]'::jsonb,'effective_margin_multiplier',1),
-        (select jsonb_agg(jsonb_build_object('id',id,'snapshot_pu_ht_cents',pu_ht_cents,'snapshot_fo_ht_cents',(quantity*unit_price_ht_cents*k_fo)::integer,'snapshot_mo_ht_cents',(h_mo*4000)::integer,'snapshot_mo_atelier_ht_cents',0,'snapshot_mo_chantier_ht_cents',(h_mo*4000)::integer,'line_total_ht_cents',line_total_ht_cents,'line_tax_cents',line_tax_cents,'line_total_ttc_cents',line_total_ttc_cents) order by id) from public.estimate_items where version_id=pg_temp.cov_id(301) and item_type='line'),
-        '{"total_ht_cents":71000,"total_tax_cents":14200,"total_ttc_cents":85200}');
-      update public.estimate_versions set status='sent',seal_hash=repeat('a',64) where id=pg_temp.cov_id(301);
+      update public.estimate_versions set status='sending' where id=pg_temp.cov_id(301);
       result:=public.decide_estimate_source_requirement(pg_temp.cov_id(1),pg_temp.cov_id(301),pg_temp.cov_id(8001),(p->>'expectedRequirementRevision')::bigint,1,(p->>'expectedContentRevision')::bigint,p->>'reviewedFingerprint',(p->>'operationKey')::uuid,p->'decision');
       perform pg_temp.cov_assert(result->>'replayed'='true','Nondraft historical replay refused');
       perform pg_temp.cov_actor(); perform pg_temp.cov_error('select pg_temp.cov_decide(1,''priced'',40001)');

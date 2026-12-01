@@ -53,7 +53,7 @@ import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
  * Lot 2, sous-lot 2.6 - cellules v3 de la grille (conception D4, D8, D9 ; contrat d'écran §9.4.2 de
  * docs/testing/estimate-engine-v3-2.6.md). `LineRow`, `StandardMoCells` et `EstimateEditorRow`
  * délèguent ici quand l'éditeur est ouvert sur une v3 (contexte fourni par `EstimateEditorPage`) ;
- * sans contexte (v1/v2), rien ne change. Aucun montant n'est calculé : PU, PT et heures totales
+ * sans contexte (v1), rien ne change. Aucun montant n'est calculé : PU, PT et heures totales
  * viennent de l'aperçu du moteur pur ; les cellules n'écrivent que des saisies (`unit_code`,
  * `pricing_status`, `h_mo_per_unit`, `tax_rate_bp`), jamais `h_mo` ni une projection.
  */
@@ -313,7 +313,7 @@ const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
 const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
 const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
 
-/** Modèle v3 de la grille, ou nul pour une v1/v2 (cellules historiques). */
+/** Modèle v3 de la grille, ou nul pour une v1 (cellules historiques). */
 export function useEstimateV3Grid(): EstimateV3GridModel | null {
   return useEstimateV3StoreSelector(selectV3Snapshot, null);
 }
@@ -339,7 +339,7 @@ export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
 
 /**
  * « Deboursé sec », « Marge € », « Marque % » d'une ligne v3, lus dans le moteur (revue de 2.6, F26-24) : jamais la
- * formule v1/v2 de `computeEstimateLineMargin`, qui prenait le net comme vente et les taux atelier/chantier du rôle.
+ * formule v1 de `computeEstimateLineMargin`, qui prenait le net comme vente et les taux atelier/chantier du rôle.
  */
 export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: string) {
   return readEstimateV3LineMargin(findEstimateV3Line(grid.lines, itemId));
@@ -347,7 +347,7 @@ export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: 
 
 /**
  * Unités des lignes lues hors de la cellule « U » (copie vers le presse-papiers) : sur une v3, le code du référentiel
- * `unit_code`, jamais `description` (vide sur une ligne faite par la grille) ; v1/v2 : les brouillons d'unité.
+ * `unit_code`, jamais `description` (vide sur une ligne faite par la grille) ; v1 : les brouillons d'unité.
  */
 export function useEstimateV3UnitDrafts(
   items: ReadonlyArray<Pick<EstimateItem, "id" | "item_type" | "unit_code">>,

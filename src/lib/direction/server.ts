@@ -7,7 +7,7 @@ import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import { forbidden } from "@/lib/http/api-response";
 import { resolveCalcEngineVersionForDisplay, resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEffectiveMarginBp, resolveV3NetMarginBp } from "@/lib/estimates/effective-margin";
-import { isUnifiedEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { resolveFixedDiscountSignal, type FixedDiscountSignal } from "@/lib/estimates/effective-discount";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
@@ -919,8 +919,7 @@ async function listDirectionPlansMetricsByProjectId(
 async function resolveDirectionFixedDiscount(context: Awaited<ReturnType<typeof getAuthenticatedContext>>, version: VersionRow): Promise<FixedDiscountSignal> {
   const captured = resolveFixedDiscountSignal(version);
   const calcEngineVersion = resolveCalcEngineVersionForDisplay(version);
-  if (captured.state !== "unavailable" || calcEngineVersion === null ||
-    (isUnifiedEngine(calcEngineVersion) && version.status !== "draft")) return captured;
+  if (captured.state !== "unavailable" || calcEngineVersion === null) return captured;
   const project = resolveEmbeddedProject(version.estimate_projects);
   if (!project) return { state: "unavailable" };
   try {

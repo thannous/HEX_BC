@@ -302,7 +302,7 @@ try {
     const initial = find(`${label}-initial`), s = scenario(label);
     same(initial.fixtureSha256, profile.generatedFixtureSha256, `${label}-fixture-sha`); same(initial.scenario, s, `${label}-fixture-scenario`);
     same(initial.initial.items.map((row) => row.id), [s.sectionId], `${label}-empty-start`);
-    same([initial.initial.version.calc_engine_version, initial.initial.version.discount_bp, ...totals(initial.initial.version)], [2, 0, 0, 0, 0], `${label}-canonical-empty-version`);
+    same([initial.initial.version.calc_engine_version, initial.initial.version.discount_bp, ...totals(initial.initial.version)], [3, 0, 0, 0, 0], `${label}-canonical-empty-version`);
     const ledger = find(`${label}-request-ledger`); same(ledger.bulk, [], `${label}-no-bulk`);
     check(ledger.calls.every((call) => !("draftLockSessionId" in call.request)), `${label}-lease-not-archived`);
     for (const call of inserts(ledger)) {

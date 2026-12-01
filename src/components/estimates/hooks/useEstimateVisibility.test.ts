@@ -115,7 +115,7 @@ describe("useEstimateVisibility", () => {
       createItem({
         id: "line-1",
         parent_id: "section-1",
-        unit_price_ht_cents: 1_000,
+        unit_price_ht_cents: 1_000, line_total_ht_cents: 1_100, line_tax_cents: 220,
         position: 1,
       }),
     ];
@@ -143,10 +143,10 @@ describe("useEstimateVisibility", () => {
         sectionCalculation: { ...calculation, calcEngineVersion: 1 },
       })
     );
-    const unified = renderHook(() =>
+    const fromStoredAmounts = renderHook(() =>
       useEstimateVisibility({
         ...base,
-        sectionCalculation: { ...calculation, calcEngineVersion: 2 },
+        sectionCalculation: { ...calculation, calcEngineVersion: 1, useStoredLineAmounts: true },
       })
     );
 
@@ -154,7 +154,7 @@ describe("useEstimateVisibility", () => {
       totalHtCents: 1_000,
       totalTtcCents: 1_200,
     });
-    expect(unified.result.current.getSectionTotals("section-1")).toMatchObject({
+    expect(fromStoredAmounts.result.current.getSectionTotals("section-1")).toMatchObject({
       totalHtCents: 1_100,
       totalTtcCents: 1_320,
     });

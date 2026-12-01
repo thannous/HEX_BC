@@ -54,7 +54,7 @@ type EstimateSettingsPanelProps = {
   /**
    * Lot 2, sous-lot 2.6 : réglages d'une v3 (`useEstimateV3Settings`). Présent, il remplace les blocs
    * marge, remise, TVA et arrondi par `EstimateV3SettingsSection` et porte les champs communs ; absent
-   * (v1/v2), le panneau est inchangé.
+   * (v1), le panneau est inchangé.
    */
   v3?: EstimateV3SettingsController | null;
   /**
@@ -130,7 +130,7 @@ export function EstimateSettingsPanel({
 }: EstimateSettingsPanelProps) {
   // Replié par défaut : le glossaire ne s'affiche que si l'utilisateur l'a ouvert (choix mémorisé).
   const [glossaryDismissed, setGlossaryDismissed] = useState(true);
-  // v3 : les champs communs sont ceux du brouillon v3, seule source de sa charge ; v1/v2 : inchangés.
+  // v3 : les champs communs sont ceux du brouillon v3, seule source de sa charge ; v1 : inchangés.
   const commonSettings = v3?.draft ?? settings;
   const changeCommon: (patch: CommonSettingsPatch) => void = v3 ? v3.updateDraft : onChange;
   // PR 5 : les phrases manquantes, ajoutées après le texte ; quand elles ne tiennent pas dans les 5 000 caractères des

@@ -5,7 +5,7 @@ import path from "node:path";
 import { credentials, expect, secrets, type App, type Screen } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 
-import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, type ArmyItem, type ArmyState } from "../critical/fixtures";
+import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, showEstimateColumn, type ArmyItem, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { admitCollectedReconciliation, admitCollectedResendDecision, offerTest, recordOfferEvidence } from "./resend-portal-fixtures";
 import { expireOwnedCollectedPortal, observeOwnedOffer } from "./offer-emission-state";
@@ -85,6 +85,10 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u");
   await ui.browser.keyboard.press("Tab");
   await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
+  await showEstimateColumn(ui.screen, "K FO");
+  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
+  await supplyCoefficient.fill("1");
+  await supplyCoefficient.press("Tab");
   await ui.browser.keyboard.press("Control+s");
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
@@ -304,7 +308,8 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     expect(second.receipt.pdf).toMatchObject({ sha256: first.receipt.pdf.sha256, bytes: first.receipt.pdf.bytes });
     const baseline = await readEstimate(ui.browser, prepared.ids.versionId);
     expect(baseline.version.status).toBe("sent");
-    expect(baseline.version.seal_payload_version).toBe(5);
+    // The outer offer seal stays at 5. The calculation sealed inside it uses engine 3.
+    expect([baseline.version.calc_engine_version, baseline.version.seal_payload_version]).toEqual([3, 5]);
     const sealHash = baseline.version.seal_hash;
     if (typeof sealHash !== "string" || !/^[a-f0-9]{64}$/i.test(sealHash)) throw new Error("Original emitted seal5 missing prerequisite.");
     expect(totals(baseline.version)).toEqual([2000, 400, 2400]);
@@ -380,7 +385,7 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     const persisted = await readEstimate(ui.browser, prepared.ids.versionId);
     expect(persisted.version.status).toBe(expectedParent);
     expect(persisted.version.seal_hash).toBe(sealHash);
-    expect(persisted.version.seal_payload_version).toBe(5);
+    expect(persisted.version.seal_payload_version).toBe(baseline.version.seal_payload_version);
     expect(persisted.version.content_revision).toBe(baseline.version.content_revision);
     expect(persisted.version.calc_snapshot_content_revision).toBe(baseline.version.calc_snapshot_content_revision);
     expect(totals(persisted.version)).toEqual([2000, 400, 2400]);

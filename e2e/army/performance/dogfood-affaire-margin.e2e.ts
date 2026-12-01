@@ -1,11 +1,11 @@
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "e2e";
 
 import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyVersion } from "../critical/fixtures";
-import { ownedEstimateContext } from "../local/calculation-gate-support";
-import { seedV2Lines } from "../local/engine-v3-creators-support";
+import { seedLegacyAffaire, seedLegacyLines } from "../local/engine-v3-creators-support";
 import { assertOwnedLocalBackend, switchToExpertMode } from "../local/engine-v3-editor-support";
 import { setTenantCalcPolicy } from "../local/engine-v3-persistence-support";
 
@@ -31,31 +31,21 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
     const backendOrigin = ownedOrigin();
     await app.open("/dashboard/affaires");
     const projectName = `${army.runPrefix} empty margin`;
-    const anchor = await apiRequest<Created>(browser, "POST", "/api/estimates", {
-      project: { name: projectName }, version: { title: `${army.runPrefix} margin anchor`, margin_multiplier: 1,
-        margin_mode: "fixed", discount_bp: 0, tax_rate_bp: 2000, rounding_mode: "none", max_section_depth: 1 },
-    });
-    expect([anchor.status, anchor.body.ok]).toEqual([201, true]);
-    const projectId = anchor.body.data.project.id;
-    ownEstimate(army, { projectId, versionId: anchor.body.data.version.id });
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PERFMARGIN" });
+    const { projectId, versionId: historicalId } = await seedLegacyAffaire(army, owner, projectName);
     const ui = { app, browser, screen };
-    await seedV2Lines(ui, anchor.body.data.version.id, [{ title: `${army.runPrefix} historical priced line`, description: "u",
+    await seedLegacyLines(ui, historicalId, [{ title: `${army.runPrefix} historical priced line`, description: "u",
       line_nature: "supply_only", quantity: 1, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1 }]);
-    const historical = await readEstimate(browser, anchor.body.data.version.id);
+    const historical = await readEstimate(browser, historicalId);
     expect(historical.items.filter((item) => item.item_type === "line").map((item) =>
       [item.quantity, item.unit_price_ht_cents, item.line_total_ht_cents])).toEqual([[1, 1000, 1000]]);
-    const owner = await ownedEstimateContext(projectId);
     let created: { status: number; body: Created } | null = null;
-    try {
-      await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} empty margin regression` });
-      created = await apiRequest<Created>(browser, "POST", "/api/estimates", { project_id: projectId,
-        version: { title: `${army.runPrefix} empty v3`, expected_calc_engine_version: 3, margin_multiplier: 1,
-          margin_mode: "fixed", discount_bp: 0, tax_rate_bp: 2000, rounding_mode: "none", max_section_depth: 1 },
-      });
-    } finally {
-      await setTenantCalcPolicy(owner, { engine: 2, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} empty margin regression end` });
-    }
+    await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} empty margin regression` });
+    created = await apiRequest<Created>(browser, "POST", "/api/estimates", { project_id: projectId,
+      version: { title: `${army.runPrefix} empty v3`, expected_calc_engine_version: 3, margin_multiplier: 1,
+        margin_mode: "fixed", discount_bp: 0, tax_rate_bp: 2000, rounding_mode: "none", max_section_depth: 1 },
+    });
     expect([created?.status, created?.body.ok, created?.body.data.version.calc_engine_version]).toEqual([201, true, 3]);
     const version = created!.body.data.version;
     ownEstimate(army, { projectId, versionId: version.id });
@@ -75,7 +65,7 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
     const after = await readEstimate(browser, version.id);
     expect([after.version.calc_engine_version, after.version.status, after.items.filter((item) => item.item_type === "line").length,
       after.version.total_ht_cents, after.version.total_tax_cents, after.version.total_ttc_cents]).toEqual([3, "draft", 0, 0, 0, 0]);
-    const historicalAfter = await readEstimate(browser, anchor.body.data.version.id);
+    const historicalAfter = await readEstimate(browser, historicalId);
     expect(historicalAfter.items).toEqual(historical.items);
     await recordEvidence(army, "empty-margin-v3-notice", { projectId, versionId: version.id, notice, values,
       allowedReadSideEffects: "owned approval projection and audit; exact money and line count retained" });

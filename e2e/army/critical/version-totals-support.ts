@@ -11,7 +11,7 @@ type LaborRole = { id: string; name: string; hourly_rate_cents: number; is_activ
 
 /**
  * The owned CI tenant has exactly one active labour role at 40 €/h, created for this run's account
- * (run-tester-army-ci.ts), as import-optima-v2 reads it. Journeys that price labour use it.
+ * (run-tester-army-ci.ts), used by the OPTIMA import. Journeys that price labour use it.
  */
 export async function basisLaborRole(browser: Browser, versionId: string) {
   const details = await apiRequest<Envelope<{ labor_roles: LaborRole[] }>>(browser, "GET", `/api/estimates/${versionId}`);
@@ -70,7 +70,7 @@ export async function expectStoredTotals(browser: Browser, army: ArmyState, inpu
 }
 
 /**
- * Ctrl+S with no buffered edit: on a V2 draft the editor's manual save writes the version totals
+ * Ctrl+S with no buffered edit: on a historical draft the editor's manual save writes the version totals
  * of its lines when the stored ones differ (allowManualTotalsReconciliation), and writes no line.
  * A journey calls it before an undo, so that the undo starts from stored totals equal to the lines
  * and its own write is the only one judged. Polled: this save is the reconciling one. The shortcut

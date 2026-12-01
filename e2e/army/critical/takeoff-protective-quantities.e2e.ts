@@ -6,6 +6,8 @@ import {
   TAKEOFF_SEND_CONFIRM, expectLandedOnTakeoffLine, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend,
 } from "../takeoff/fixtures";
 import type { TakeoffDpgfComparisonResponse } from "@/lib/takeoff/types";
+import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
+import { nativeEstimateOwner } from "../takeoff/native-ui";
 
 const cases: Array<{ name: string; reference: number | null; measured: number[]; priced: number }> = [
   { name: "higher DPGF reference", reference: 3000, measured: [2980], priced: 3000 },
@@ -17,7 +19,7 @@ type QuantityUi = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmySt
 
 async function prepareQuantityQuote(ui: QuantityUi, reference: number | null, measured: readonly number[]) {
   const { army } = ui;
-  const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TI680`, title: "Quantités fictives" }, army);
+  const ids = await seedLegacyAffaire(army, await nativeEstimateOwner(), `${army.runPrefix}-TI680`, { title: "Quantités fictives" });
   const owned = await localTakeoffFixture(army, ids);
   const sectionId = randomUUID();
   const lineId = randomUUID();

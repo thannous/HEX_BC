@@ -13,7 +13,7 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
 }, async ({ ui: page }) => {
   await loginWithUi(page);
   const response = await page.request.post("/api/estimates", { data: {
-    project: { name: `${page.army.runPrefix}-Parcours-drawer` }, version: { title: "Dossier fictif" },
+    project: { name: `${page.army.runPrefix}-Parcours-drawer` }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
   } });
   expect(response.status()).toBe(201);
   const payload = await response.json() as { data: { project: { id: string }; version: { id: string } } };
@@ -105,7 +105,7 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
 }, async ({ ui: page }) => {
   await loginWithUi(page);
   const response = await page.request.post("/api/estimates", { data: {
-    project: { name: `${page.army.runPrefix}-Confidence` }, version: { title: "Dossier fictif" },
+    project: { name: `${page.army.runPrefix}-Confidence` }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
   } });
   expect(response.status()).toBe(201);
   const payload = await response.json() as { data: { project: { id: string } } };

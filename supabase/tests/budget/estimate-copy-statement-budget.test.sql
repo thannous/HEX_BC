@@ -1,4 +1,4 @@
--- Copy into a v1/v2 draft, wall-clock statement budget. Opt-in: DB_CI_STATEMENT_BUDGET=enforce npm run db:ci:local
+-- Copy into a historical draft, wall-clock statement budget. Opt-in: DB_CI_STATEMENT_BUDGET=enforce npm run db:ci:local
 -- runs this directory after supabase/tests/database, on the machine the budget was calibrated on; never in CI.
 -- About 1 000 copied items exceeded the 8 s statement_timeout of the API roles (57014) when each item ran the insert
 -- policy and the per-item triggers under RLS. Isolation: a journey does not assert the duration of one API statement,

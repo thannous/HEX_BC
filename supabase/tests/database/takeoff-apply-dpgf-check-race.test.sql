@@ -27,7 +27,7 @@ create temp table check_race_connection as select format('host=%s port=%s dbname
 select is(extensions.dblink_connect(session.name, (select connection from check_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('check_setup'), ('check_holder'), ('check_a'), ('check_b')) as session(name);
 
--- One engineer. A source draft holds the DPGF line the copies take (reference 12 ml, as its DPGF printed it). Three engine 2
+-- One engineer. A source draft holds the DPGF line the copies take (reference 12 ml, as its DPGF printed it). Three engine 1
 -- drafts hold no DPGF line, each with one section, the engineer's draft lock and a takeoff of one line (4 ml) to apply.
 -- The third has a second takeoff, applied last.
 select is(extensions.dblink_exec('check_setup', $setup$
@@ -41,7 +41,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select 'd7280000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Course du contrôle DPGF (fictif)', false
 from public.tenant_memberships m where m.user_id = 'd7280000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select version.id, m.tenant_id, 'd7280000-0000-4000-8000-000000000010', version.number, 'draft', 2, 1, 0
+select version.id, m.tenant_id, 'd7280000-0000-4000-8000-000000000010', version.number, 'draft', 1, 1, 0
 from public.tenant_memberships m cross join (values ('d7280000-0000-4000-8000-000000000100'::uuid, 1),
   ('d7280000-0000-4000-8000-000000000101'::uuid, 2), ('d7280000-0000-4000-8000-000000000102'::uuid, 3),
   ('d7280000-0000-4000-8000-000000000103'::uuid, 4)) as version(id, number)

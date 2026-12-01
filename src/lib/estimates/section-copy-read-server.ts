@@ -158,7 +158,7 @@ export async function listEstimateImportSections(
 
 /**
  * Toutes les lignes d'une version copiée, par pages (l'API rend 1 000 lignes au plus), quel que soit le moteur.
- * Sous-lot 2.8b (C8, revue Codex de la PR #59, G3 ; PR #70 pour les v1/v2) : au-delà de 500 éléments, la lecture
+ * Sous-lot 2.8b (C8, revue Codex de la PR #59, G3 ; PR #70 pour les v1) : au-delà de 500 éléments, la lecture
  * prend plusieurs pages ; la version est relue après la dernière (jeton et révision de contenu lus avec l'accès),
  * sinon une modification concurrente entre deux pages donnerait une copie mêlant deux états. Version changée :
  * 409 VERSION_CONFLICT, rien n'est copié.

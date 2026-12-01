@@ -64,7 +64,7 @@ describe("largeAmounts: the lines that make 80 % of the priced amount, largest f
 });
 
 // Owner review of TI-701: the message gave « 820,00 € sur 855,00 € HT ». A takeoff line's amount is its quantity × its
-// estimate line's unit price, before engine 3's commercial discount and after engine 2's: an estimate to rank the lines,
+// estimate line's unit price, before the current engine’s commercial discount: an estimate to rank the lines,
 // never the estimate's HT total. Ways the message fails: it shows a euro figure or « HT », or calls the share « chiffré ».
 describe("largeAmountsSummary: the share of the estimated amount, never an HT total", () => {
   it("says how many lines make what share of the estimated amount, and how many are to review", () => {

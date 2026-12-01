@@ -8,8 +8,11 @@ export type PortalCapability = Pick<Database["public"]["Tables"]["portal_tokens"
 /** Server-only lookup; active tenant is checked for every read and decision. */
 export async function lookupPortalCapability(input: { supabase: ServerSupabaseClient; token: string }): Promise<PortalCapability | null> {
   const { data, error } = await input.supabase.from("portal_tokens")
-    .select("id, tenant_id, version_id, status, expires_at, email, estimate_email_dispatch_id, capability_contract_version, tenants!inner(is_active)")
-    .eq("token", input.token).eq("tenants.is_active", true).single();
+    .select("id, tenant_id, version_id, status, expires_at, email, estimate_email_dispatch_id, capability_contract_version, tenants!inner(is_active), estimate_versions!inner()")
+    .eq("token", input.token)
+    .eq("tenants.is_active", true)
+    .in("estimate_versions.calc_engine_version", [1, 3])
+    .single();
   if (error || !data || ![1, 2].includes(data.capability_contract_version)
     || !["pending", "accepted", "rejected", "expired"].includes(data.status)
     || !Number.isFinite(Date.parse(data.expires_at))) return null;

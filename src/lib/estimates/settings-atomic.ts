@@ -1,10 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import {
   assertNever,
-  isUnifiedEngine,
   requireEstimateEngineVersion,
   type EstimateEngineVersion,
 } from "@/lib/estimates/engine/capabilities";
@@ -30,7 +28,7 @@ type PreparedSettings = {
   dependencies: EstimateCalculationDependencies;
 };
 
-/** Réglages réservés au moteur 3 (D5, D8) : refusés par leur nom sur une v1/v2. */
+/** Réglages réservés au moteur 3 (D5, D8) : refusés par leur nom sur une v1. */
 const V3_SETTINGS_KEYS = ["sale_coefficient_fo", "sale_coefficient_mo"] as const;
 
 type PrepareInput = {
@@ -43,8 +41,8 @@ type PrepareInput = {
   applyTaxRateToLines: boolean;
 };
 
-/** v1/v2 : préparation inchangée (moteur historique, projection v2 ou lignes brutes v1). */
-async function prepareHistoricalSettings(input: PrepareInput & { calcEngineVersion: 1 | 2 }): Promise<PreparedSettings> {
+/** Préparation des réglages et des lignes brutes du moteur historique. */
+async function prepareHistoricalSettings(input: PrepareInput & { calcEngineVersion: 1 }): Promise<PreparedSettings> {
   const { supabase, tenantId, version, items } = input;
   const v3Keys = V3_SETTINGS_KEYS.filter((key) => input.patch[key] !== undefined);
   if (v3Keys.length > 0 || input.applyTaxRateToLines) {
@@ -59,9 +57,8 @@ async function prepareHistoricalSettings(input: PrepareInput & { calcEngineVersi
       prospectiveVersion.discount_mode !== "simple" || prospectiveVersion.discount_steps.length > 0)) {
     throw badRequest("Une remise fixe valide requiert le mode simple et aucun palier.");
   }
-  const isV2 = isUnifiedEngine(input.calcEngineVersion);
   const lineItems = items.filter((item) => item.item_type === "line")
-    .map((item) => isV2 ? item : { ...item, tax_rate_bp: prospectiveVersion.tax_rate_bp });
+    .map((item) => ({ ...item, tax_rate_bp: prospectiveVersion.tax_rate_bp }));
   const { breakdown, dependencies } = await calculateEstimateSnapshotForItems({
     supabase, tenantId, projectUserId: input.projectUserId, version: prospectiveVersion,
     lineItems, captureDependencies: true,
@@ -73,13 +70,7 @@ async function prepareHistoricalSettings(input: PrepareInput & { calcEngineVersi
     total_ttc_cents: breakdown.totals.roundedTtcCents,
     rounding_adjustment_cents: breakdown.totals.roundingAdjustmentCents,
   };
-  const projections = isV2
-    ? buildEstimateV2SnapshotProjection({ items: lineItems, breakdown }).items.map((line) => ({
-      id: line.id, pu_ht_cents: line.snapshot_pu_ht_cents,
-      line_total_ht_cents: line.line_total_ht_cents, line_tax_cents: line.line_tax_cents,
-      line_total_ttc_cents: line.line_total_ttc_cents,
-    }))
-    : lineItems.map((item) => {
+  const projections = lineItems.map((item) => {
       const line = breakdown.lineById.get(item.id);
       if (!line) throw internalError("Projection de ligne indisponible.");
       return { id: item.id, pu_ht_cents: line.puNetHtCents,
@@ -131,8 +122,7 @@ async function prepareV3Settings(input: PrepareInput): Promise<PreparedSettings>
 function prepareSettings(engine: EstimateEngineVersion, input: PrepareInput): Promise<PreparedSettings> {
   switch (engine) {
     case 1:
-    case 2:
-      return prepareHistoricalSettings({ ...input, calcEngineVersion: engine });
+    return prepareHistoricalSettings({ ...input, calcEngineVersion: engine });
     case 3:
       return prepareV3Settings(input);
     default:
@@ -160,7 +150,7 @@ export async function persistAtomicEstimateSettings(input: {
     .select("*").eq("tenant_id", tenantId).eq("id", authorizedVersion.id).single();
   if (readError) throw mapSupabaseError(readError, "Impossible de charger les paramètres du devis.");
   if (!version) throw notFound("Version de chiffrage introuvable.");
-  // Lot 2, sous-lot 2.5 : aiguillage à trois branches ; une v3 n'est jamais recalculée en v1/v2.
+  // Lot 2, sous-lot 2.5 : aiguillage à trois branches ; une v3 n'est jamais recalculée en v1.
   const engine = requireEstimateEngineVersion(version);
   if (version.project_id !== authorizedVersion.project_id || version.status !== "draft" ||
     version.updated_at !== authorizedVersion.updated_at || version.content_revision !== authorizedVersion.content_revision ||

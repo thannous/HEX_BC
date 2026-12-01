@@ -20,7 +20,7 @@ type Status = "processing" | "classified";
 async function createDossier(page: NativeUi, caseId: string) {
   await loginWithUi(page);
   const response = await page.request.post("/api/estimates", { data: {
-    project: { name: `${page.army.runPrefix}-${caseId}` }, version: { title: "Dossier fictif" },
+    project: { name: `${page.army.runPrefix}-${caseId}` }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
   } });
   expect(response.status()).toBe(201);
   const payload = await response.json() as { data: { project: { id: string } } };

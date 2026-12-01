@@ -52,7 +52,7 @@ def prerequisites(plan):
 
     def base(s, label, sections):
         add('estimate_projects', dict(common, id=s['projectId'], user_id=owner['userId'], name=plan['prefix'] + ' ' + label))
-        add('estimate_versions', dict(common, id=s['versionId'], project_id=s['projectId'], version_number=1, title=label, status='draft', currency='EUR', calc_engine_version=2, max_section_depth=3, margin_mode='fixed', margin_multiplier=1, margin_bp=0, discount_bp=0 if recovery else 1667, discount_mode='simple', discount_steps=[], global_coefficient=1, tax_rate_bp=2000 if recovery else 0, rounding_mode='none', rounding_step_cents=1, total_ht_cents=0, total_tax_cents=0, total_ttc_cents=0))
+        add('estimate_versions', dict(common, id=s['versionId'], project_id=s['projectId'], version_number=1, title=label, status='draft', currency='EUR', calc_engine_version=1, max_section_depth=3, margin_mode='fixed', margin_multiplier=1, margin_bp=0, discount_bp=0 if recovery else 1667, discount_mode='simple', discount_steps=[], global_coefficient=1, tax_rate_bp=2000 if recovery else 0, rounding_mode='none', rounding_step_cents=1, total_ht_cents=0, total_tax_cents=0, total_ttc_cents=0))
         for index, section in enumerate(sections):
             title = plan['prefix'] + (' génération lot' + str(index + 1) if label == 'generation' else ' ' + label + ' S')
             add('estimate_items', dict(common, id=section, version_id=s['versionId'], item_type='section', title=title, position=index + 1, parent_id=None))

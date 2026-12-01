@@ -43,14 +43,7 @@ function assertOwner(owner: V3Owner) {
   if (!UUID.test(owner.tenantId) || !UUID.test(owner.userId)) throw new Error("Invalid v3 persistence owner identity.");
 }
 
-/**
- * Dedicated owner of V3P01 (docs/testing/estimate-engine-v3-2.5.md §9.5, §10.2). The tenant policy is per
- * tenant and the critical campaign shares one ARMY tenant between its two workers: a policy-3 window there
- * makes every concurrent creation without an engine expectation fail with CONTEXT_CHANGED (observed on
- * V3FC02, 17/10/2026). V3P01 therefore runs as its own disposable account and tenant `ARMY V3P <run>`
- * (dedicated-owner.ts); the other contexts keep the campaign account. Since 2.10b its tenant starts at the
- * explicit policy 2 (D-i): the v2 anchor is created before the journey opens its policy-3 window.
- */
+/** Dedicated account and tenant for journeys that change estimate settings or roles. */
 export async function useDedicatedV3Owner(browser: Browser, appBaseUrl: string, runPrefix: string): Promise<V3Owner & { email: string }> {
   const { tenantId, userId, email } = await signUpDedicatedOwner(browser, appBaseUrl, runPrefix, { tag: "V3P" });
   return { tenantId, userId, email };
@@ -132,6 +125,7 @@ FROM public.tenant_calc_policies p WHERE p.tenant_id = '${owner.tenantId}' AND c
 /**
  * Sets the typed tenant policy as service_role, the only writer of lot 2 (P-13), through
  * public.set_tenant_calc_policy with named arguments (contract in the 2.5 E2E doc).
+ * The retired value is accepted as test input so the scenario can assert the SQL refusal.
  */
 export async function setTenantCalcPolicy(owner: V3Owner, input: { engine: 2 | 3; fo: string; mo: string; reason: string }) {
   assertOwner(owner);

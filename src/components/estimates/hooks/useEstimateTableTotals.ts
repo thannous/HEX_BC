@@ -8,7 +8,6 @@ import {
   type EstimateItemRecord,
   type SectionTotals,
 } from "@/lib/estimate-calculations";
-import { isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
 import { ITEMS_BY_PARENT_ROOT_KEY } from "@/lib/estimates/editor-item-tree";
 import type { EstimateSectionCalculation } from "@/lib/estimates/editor-table-types";
 import type { Database } from "@/types/database";
@@ -19,7 +18,6 @@ type StoredSaleSplitItem = Pick<
   | "id"
   | "parent_id"
   | "item_type"
-  | "line_total_ht_cents"
   | "snapshot_fo_ht_cents"
   | "snapshot_mo_ht_cents"
 >;
@@ -36,9 +34,8 @@ type Input = {
 };
 
 /**
- * Lightweight single-pass FO/MO split across root sections for stored snapshots
- * (v3 preview and finalized v2), matching `buildStoredEstimateBreakdown` +
- * `aggregateEstimateV2Sections` without constructing per-line/section maps.
+ * Single-pass FO/MO split across root sections using the projected or issued
+ * line amounts, without constructing per-line totals.
  */
 export function computeStoredVersionSaleSplit(
   items: readonly StoredSaleSplitItem[]
@@ -86,19 +83,8 @@ export function computeStoredVersionSaleSplit(
       for (let c = 0; c < children.length; c += 1) {
         const child = children[c];
         if (child.item_type === "line") {
-          const saleNetHtCents = Number.isFinite(child.line_total_ht_cents ?? Number.NaN)
-            ? Math.max(child.line_total_ht_cents ?? 0, 0)
-            : 0;
-          const storedFo = Number.isFinite(child.snapshot_fo_ht_cents ?? Number.NaN)
-            ? Math.max(child.snapshot_fo_ht_cents ?? 0, 0)
-            : 0;
-          const storedMo = Number.isFinite(child.snapshot_mo_ht_cents ?? Number.NaN)
-            ? Math.max(child.snapshot_mo_ht_cents ?? 0, 0)
-            : saleNetHtCents;
-          const foNetCents = Math.min(storedFo, saleNetHtCents);
-          const moNetCents = Math.min(storedMo, saleNetHtCents - foNetCents);
-          foTotal += foNetCents;
-          moTotal += moNetCents;
+          foTotal += child.snapshot_fo_ht_cents ?? 0;
+          moTotal += child.snapshot_mo_ht_cents ?? 0;
         } else if (child.item_type === "section" && !visitedSections.has(child.id)) {
           visitedSections.add(child.id);
           stack.push(child.id);
@@ -116,10 +102,7 @@ export function useEstimateTableTotals({
 }: Input) {
   // The footer describes the full version; table subtotals keep following the quick filter.
   const versionSaleSplit = useMemo(() => {
-    if (
-      isUnifiedEngine(sectionCalculation.calcEngineVersion) &&
-      sectionCalculation.preserveStoredSnapshot
-    ) {
+    if (sectionCalculation.useStoredLineAmounts) {
       return computeStoredVersionSaleSplit(items);
     }
 
@@ -133,7 +116,7 @@ export function useEstimateTableTotals({
       ...sectionCalculation,
     };
     const totalsBySection =
-      getCachedEditorSectionTotals({ ...sectionCalcInput, htOnly: true }) ??
+      getCachedEditorSectionTotals(sectionCalcInput) ??
       computeAllSectionTotals(sectionCalcInput);
 
     let foTotal = 0;

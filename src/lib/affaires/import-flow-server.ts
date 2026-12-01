@@ -51,7 +51,7 @@ export type RpcImportLinesPayload = {
   line_total_ht_cents: number;
   line_tax_cents: number;
   line_total_ttc_cents: number;
-  // Engine 3 only (2.8, D9, D4): absent from a v1/v2 payload, which stays unchanged.
+  // Engine 3 only (2.8, D9, D4): absent from a v1 payload, which stays unchanged.
   unit_code?: string | null;
   pricing_status?: EstimateV3PricingStatus;
   h_mo_per_unit?: number | null;

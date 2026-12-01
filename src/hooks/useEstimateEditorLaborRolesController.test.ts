@@ -18,7 +18,7 @@ import { createEstimateLaborRole, updateEstimateLaborRole } from "@/lib/estimate
 import { recomputeEstimateV3AfterLaborRate } from "@/lib/estimates/v3-editor-writer";
 
 // Characterises the labor roles edited from the settings drawer: the refusals met before any
-// request, in their order, the role list after a creation, and the v1/v2 repricing of the lines of
+// request, in their order, the role list after a creation, and the v1 repricing of the lines of
 // a role whose hourly rate changed (the lines merged back by id, then their writes queued in order).
 
 type Item = Record<string, unknown> & { id: string };

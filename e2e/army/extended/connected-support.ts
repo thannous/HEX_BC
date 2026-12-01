@@ -33,6 +33,7 @@ export async function connectedEstimate(ui: ConnectedUi, label: string, settings
   const name = `${ui.army.runPrefix} ${label}`;
   const created = await connectedApi<ArmyEstimate>(ui, "POST", "/api/estimates", {
     creation_mode: "blank", project: { name }, version: {
+      expected_calc_engine_version: 3,
       title: name, margin_mode: "fixed", margin_multiplier: 1.5, global_coefficient: 1,
       discount_bp: 0, tax_rate_bp: 0, currency: "EUR", rounding_mode: "none", ...settings,
     },

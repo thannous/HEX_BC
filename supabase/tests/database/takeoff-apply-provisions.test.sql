@@ -32,9 +32,9 @@
 --   reconciled from an estimated run, and a length line merging an estimated run with an ordinary one (only the
 --   estimated run is its source);
 -- - each source of a forced line or of an entered hypothesis names its cause (null, entered_hypothesis);
--- - a duplicated version (engine 3 and engine 2) keeps the marker with its cause.
+-- - a duplicated version (engine 3 and engine 1) keeps the marker with its cause.
 -- Guards: an estimate attested on a site survey is no hypothesis and carries no marker; stored amounts and totals equal
--- the same application where these lines are ordinary (engine 3 and engine 2). All values are fictional.
+-- the same application where these lines are ordinary (engine 3 and engine 1). All values are fictional.
 begin;
 
 create extension if not exists pgtap with schema extensions;
@@ -63,8 +63,8 @@ values ('c3000000-0000-4000-8000-000000000010', current_setting('test.tenant_id'
   'c3000000-0000-4000-8000-000000000001', 'Provisions de métré (fictif)');
 
 -- Drafts: ...101 v3 without DPGF line (4 arguments: forced, hypothesis, ouvrage, then a merge), ...102 its twin with V
--- instead of the override, ...103 engine 2 (4 arguments), ...104 v3 with a DPGF line (5 arguments: reconciled target),
--- ...105 engine 2 with a DPGF line (5 arguments), ...106 engine 2, twin of ...103 with ordinary lines and V instead of
+-- instead of the override, ...103 engine 1 (4 arguments), ...104 v3 with a DPGF line (5 arguments: reconciled target),
+-- ...105 engine 1 with a DPGF line (5 arguments), ...106 engine 1, twin of ...103 with ordinary lines and V instead of
 -- the override (TI-682 lot C).
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
   currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
@@ -78,10 +78,10 @@ select fixture.id, current_setting('test.tenant_id')::uuid, 'c3000000-0000-4000-
 from (values
   ('c3000000-0000-4000-8000-000000000101'::uuid, 1, 3),
   ('c3000000-0000-4000-8000-000000000102'::uuid, 2, 3),
-  ('c3000000-0000-4000-8000-000000000103'::uuid, 3, 2),
+  ('c3000000-0000-4000-8000-000000000103'::uuid, 3, 1),
   ('c3000000-0000-4000-8000-000000000104'::uuid, 4, 3),
-  ('c3000000-0000-4000-8000-000000000105'::uuid, 5, 2),
-  ('c3000000-0000-4000-8000-000000000106'::uuid, 6, 2)
+  ('c3000000-0000-4000-8000-000000000105'::uuid, 5, 1),
+  ('c3000000-0000-4000-8000-000000000106'::uuid, 6, 1)
 ) as fixture(id, number, engine);
 
 do $seed$
@@ -116,7 +116,7 @@ begin
     array['c3000000-0000-4000-8000-000000000124'::uuid]);
   perform set_config('miaouffrage.estimate_v3_writer', '', true);
 
-  -- An engine 2 DPGF line the 5-argument application leaves alone.
+  -- An engine 1 DPGF line the 5-argument application leaves alone.
   insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description, quantity,
     unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
     line_total_ttc_cents, source_provider, source_file_name, source_page, source_metadata, fo_provision)
@@ -179,14 +179,14 @@ insert into prov_items values
   ('c3000000-0000-4000-8000-000000000328', 'c3000000-0000-4000-8000-000000000203', 'P3 Gaine relevée', 5, 'u', 0.95, false, false, 8, null, '{"quantity_nature":"estimated"}', 'site_survey'),
   ('c3000000-0000-4000-8000-000000000329', 'c3000000-0000-4000-8000-000000000203', 'P3 Gaine estimée', 4.4, 'ml', 0.95, false, false, 9, null, '{}', null),
   ('c3000000-0000-4000-8000-00000000032a', 'c3000000-0000-4000-8000-000000000203', 'P3 Gaine estimée', 1.3, 'ml', 0.95, false, false, 10, null, '{}', null),
-  -- ...204 (4 arguments, engine 2): forced F (no page).
+  -- ...204 (4 arguments, engine 1): forced F (no page).
   ('c3000000-0000-4000-8000-000000000331', 'c3000000-0000-4000-8000-000000000204', 'P3 Tube forcé', 12.5, 'ml', 0.95, false, false, 1, 'page', '{}', null),
   ('c3000000-0000-4000-8000-000000000332', 'c3000000-0000-4000-8000-000000000204', 'P3 Collier supposé', 6, 'u', 0.95, false, true, 2, null, '{}', null),
   ('c3000000-0000-4000-8000-000000000333', 'c3000000-0000-4000-8000-000000000204', 'P3 Vanne vérifiée', 4, 'u', 0.3, true, false, 3, null, '{}', null),
   -- TI-682 lot C: an estimate and a quantity a plan cannot show, included without entry.
   ('c3000000-0000-4000-8000-000000000334', 'c3000000-0000-4000-8000-000000000204', 'P3 Support estimé', 8, 'u', 0.95, false, false, 4, null, '{"quantity_nature":"estimated"}', null),
   ('c3000000-0000-4000-8000-000000000335', 'c3000000-0000-4000-8000-000000000204', 'P3 Soudure non observable', 3, 'u', 0.95, false, false, 5, null, '{"rule_inputs":{"non_observable":"weld"}}', null),
-  -- ...209 (4 arguments, engine 2, TI-682 lot C): the same measures, F with its page and the hypotheses ordinary (twin of
+  -- ...209 (4 arguments, engine 1, TI-682 lot C): the same measures, F with its page and the hypotheses ordinary (twin of
   -- ...204).
   ('c3000000-0000-4000-8000-000000000371', 'c3000000-0000-4000-8000-000000000209', 'P3 Tube forcé', 12.5, 'ml', 0.95, false, false, 1, null, '{}', null),
   ('c3000000-0000-4000-8000-000000000372', 'c3000000-0000-4000-8000-000000000209', 'P3 Collier supposé', 6, 'u', 0.95, false, true, 2, null, '{}', null),
@@ -203,7 +203,7 @@ insert into prov_items values
   -- TI-682 lot C: an estimate folded into an ouvrage, a quantity a plan cannot show, both included without entry.
   ('c3000000-0000-4000-8000-000000000346', 'c3000000-0000-4000-8000-000000000205', 'P3 Ensemble estimé', 1, 'ens', 0.95, false, false, 6, null, '{"quantity_nature":"estimated"}', null),
   ('c3000000-0000-4000-8000-000000000347', 'c3000000-0000-4000-8000-000000000205', 'P3 Soudure non observable', 3, 'u', 0.95, false, false, 7, null, '{"rule_inputs":{"non_observable":"weld"}}', null),
-  -- ...207 (5 arguments, engine 2): forced F (results to compute again) and a hypothesis run of the same line (merged
+  -- ...207 (5 arguments, engine 1): forced F (results to compute again) and a hypothesis run of the same line (merged
   -- with it once rounded).
   ('c3000000-0000-4000-8000-000000000361', 'c3000000-0000-4000-8000-000000000207', 'P3 Tube forcé', 12.5, 'ml', 0.95, false, false, 1, 'stale', '{}', null),
   ('c3000000-0000-4000-8000-000000000362', 'c3000000-0000-4000-8000-000000000207', 'P3 Collier supposé', 6, 'u', 0.95, false, true, 2, null, '{}', null),
@@ -664,7 +664,7 @@ select ok(coalesce(not (pg_temp.prov_line('c3000000-0000-4000-8000-000000000101'
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000101', 'P3 Collier supposé') #>> '{source_metadata,takeoff_provision,job_id}',
   'c3000000-0000-4000-8000-000000000201', '4 arguments, v3: a line the later job does not touch keeps its marker');
 
--- 4 arguments, engine 2 ------------------------------------------------------------------------------------
+-- 4 arguments, engine 1 ------------------------------------------------------------------------------------
 
 set local role authenticated;
 select is(pg_temp.prov_apply('v2-4', 'c3000000-0000-4000-8000-000000000204', 'append',
@@ -674,33 +674,33 @@ select is(pg_temp.prov_apply('v2-4', 'c3000000-0000-4000-8000-000000000204', 'ap
     "c3000000-0000-4000-8000-000000000334": {"action": "set_price", "unit_price_cents": 700},
     "c3000000-0000-4000-8000-000000000335": {"action": "set_price", "unit_price_cents": 900}
   }', null), 'ok',
-  '4 arguments, engine 2: the admin applies the job with its override');
+  '4 arguments, engine 1: the admin applies the job with its override');
 reset role;
 select pg_temp.prov_clear();
 insert into prov_amounts values ('forced-v2', pg_temp.prov_amounts_of('c3000000-0000-4000-8000-000000000103'));
 select is(pg_temp.prov_consumed('c3000000-0000-4000-8000-000000000204'), 1,
-  '4 arguments, engine 2: a line without its page (level C) is still blocked, and the override lifts it');
+  '4 arguments, engine 1: a line without its page (level C) is still blocked, and the override lifts it');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000103', 'P3 Tube forcé') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000331', true, null, 'engineer_or_client_confirmation')),
-  '4 arguments, engine 2: the forced line enters as an internal provision with its coded reason');
+  '4 arguments, engine 1: the forced line enters as an internal provision with its coded reason');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000103', 'P3 Collier supposé') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000332', false, 'hypothesis')),
-  '4 arguments, engine 2: the hypothesis enters as a provision');
+  '4 arguments, engine 1: the hypothesis enters as a provision');
 select ok(coalesce(not (pg_temp.prov_line('c3000000-0000-4000-8000-000000000103', 'P3 Vanne vérifiée') -> 'source_metadata'
     ? 'takeoff_provision'), false),
-  '4 arguments, engine 2: a verified line carries no marker');
+  '4 arguments, engine 1: a verified line carries no marker');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000103', 'P3 Support estimé') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000334', false, null, null, 'estimated')),
-  '4 arguments, engine 2: an estimate included without entry enters as a provision, an hypothesis because it is estimated');
+  '4 arguments, engine 1: an estimate included without entry enters as a provision, an hypothesis because it is estimated');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000103', 'P3 Soudure non observable') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000335', false, null, null, 'non_observable')),
-  '4 arguments, engine 2: a quantity a plan cannot show, included without entry, enters as a provision');
+  '4 arguments, engine 1: a quantity a plan cannot show, included without entry, enters as a provision');
 
--- The engine 2 twin (TI-682 lot C): the forced line with its page, the hypotheses ordinary. The markers change no amount.
+-- The engine 1 twin (TI-682 lot C): the forced line with its page, the hypotheses ordinary. The markers change no amount.
 set local role authenticated;
 select is(pg_temp.prov_apply('v2-4-twin', 'c3000000-0000-4000-8000-000000000209', 'append',
   'c3000000-0000-4000-8000-000000000116', '{
@@ -709,20 +709,20 @@ select is(pg_temp.prov_apply('v2-4-twin', 'c3000000-0000-4000-8000-000000000209'
     "c3000000-0000-4000-8000-000000000374": {"action": "set_price", "unit_price_cents": 700},
     "c3000000-0000-4000-8000-000000000375": {"action": "set_price", "unit_price_cents": 900}
   }', null), 'ok',
-  'engine 2 twin: the same job with the line''s page instead of the override and ordinary lines applies');
+  'engine 1 twin: the same job with the line''s page instead of the override and ordinary lines applies');
 reset role;
 select pg_temp.prov_clear();
 select is(pg_temp.prov_consumed('c3000000-0000-4000-8000-000000000209'), 0,
-  'engine 2 twin: nothing blocked, no override consumed');
+  'engine 1 twin: nothing blocked, no override consumed');
 select ok(pg_temp.prov_unmarked('c3000000-0000-4000-8000-000000000106', 'P3 Tube forcé')
     and pg_temp.prov_unmarked('c3000000-0000-4000-8000-000000000106', 'P3 Support estimé')
     and pg_temp.prov_unmarked('c3000000-0000-4000-8000-000000000106', 'P3 Soudure non observable'),
-  'engine 2 twin: the admitted and ordinary lines carry no marker');
+  'engine 1 twin: the admitted and ordinary lines carry no marker');
 select ok((select (amounts #>> '{version,3}')::integer > 0 from prov_amounts where case_name = 'forced-v2'),
-  'engine 2 twin: the forced application has an amount to compare');
+  'engine 1 twin: the forced application has an amount to compare');
 select is(pg_temp.prov_amounts_of('c3000000-0000-4000-8000-000000000106'),
   (select amounts from prov_amounts where case_name = 'forced-v2'),
-  '(guard) engine 2: stored line amounts and version totals equal the same application without override nor hypothesis');
+  '(guard) engine 1: stored line amounts and version totals equal the same application without override nor hypothesis');
 
 -- 5 arguments (DPGF authorization), engine 3 ---------------------------------------------------------------
 
@@ -834,45 +834,45 @@ select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000104', 'EF cuivre D
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000352', false, null, null, 'estimated')),
   '5 arguments, v3: a DPGF line reconciled from an estimated run included without entry carries the hypothesis');
 
--- 5 arguments (DPGF authorization), engine 2 ---------------------------------------------------------------
+-- 5 arguments (DPGF authorization), engine 1 ---------------------------------------------------------------
 
 set local role authenticated;
 select is(pg_temp.prov_apply('v2-5', 'c3000000-0000-4000-8000-000000000207', 'append',
   'c3000000-0000-4000-8000-000000000115', '{}', 'provisions-207'), 'ok',
-  '5 arguments, engine 2: the admin applies the job with its override');
+  '5 arguments, engine 1: the admin applies the job with its override');
 reset role;
 select pg_temp.prov_clear();
 select is(pg_temp.prov_consumed('c3000000-0000-4000-8000-000000000207'), 1,
-  '5 arguments, engine 2: a line whose results are to compute again is still blocked, and the override lifts it');
+  '5 arguments, engine 1: a line whose results are to compute again is still blocked, and the override lifts it');
 select is(pg_temp.prov_line_count('c3000000-0000-4000-8000-000000000105', 'P3 Tube forcé'), 1,
-  '5 arguments, engine 2: the forced run and the hypothesis run of one length line are merged into one line (TI-681)');
+  '5 arguments, engine 1: the forced run and the hypothesis run of one length line are merged into one line (TI-681)');
 select is((pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Tube forcé') ->> 'quantity')::numeric, 15::numeric,
-  '5 arguments, engine 2: the merged line is rounded once, to the next metre (12,5 + 2,2 = 14,7 -> 15)');
+  '5 arguments, engine 1: the merged line is rounded once, to the next metre (12,5 + 2,2 = 14,7 -> 15)');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Tube forcé') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000207',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000361', true, null, 'controlled_correction'),
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000364', false, 'hypothesis')),
-  '5 arguments, engine 2: the merged line enters as an internal provision and names both of its provision sources');
+  '5 arguments, engine 1: the merged line enters as an internal provision and names both of its provision sources');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Collier supposé') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000207',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000362', false, 'hypothesis')),
-  '5 arguments, engine 2: the hypothesis enters as a provision');
+  '5 arguments, engine 1: the hypothesis enters as a provision');
 select ok(coalesce(not (pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Vanne vérifiée') -> 'source_metadata'
     ? 'takeoff_provision'), false),
-  '5 arguments, engine 2: a verified line carries no marker');
+  '5 arguments, engine 1: a verified line carries no marker');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Soudure non observable') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000207',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000365', false, null, null, 'non_observable')),
-  '5 arguments, engine 2: a quantity a plan cannot show, included without entry, enters as a provision');
+  '5 arguments, engine 1: a quantity a plan cannot show, included without entry, enters as a provision');
 select is((pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Gaine estimée') ->> 'quantity')::numeric, 6::numeric,
-  '5 arguments, engine 2: an estimated run and an ordinary run of one length line are merged once rounded (5,7 -> 6)');
+  '5 arguments, engine 1: an estimated run and an ordinary run of one length line are merged once rounded (5,7 -> 6)');
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'P3 Gaine estimée') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000207',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000366', false, null, null, 'estimated')),
-  '5 arguments, engine 2: the merged length line names its estimated run, never its ordinary run');
+  '5 arguments, engine 1: the merged length line names its estimated run, never its ordinary run');
 
 select is(pg_temp.prov_line('c3000000-0000-4000-8000-000000000105', 'Réseau DPGF fictif') -> 'source_metadata',
-  '{"dpgf_source_quantity": 2}'::jsonb, '5 arguments, engine 2: a DPGF line the job does not touch is left as it was');
+  '{"dpgf_source_quantity": 2}'::jsonb, '5 arguments, engine 1: a DPGF line the job does not touch is left as it was');
 
 -- Duplication (TI-682 lot C): a copy keeps the marker as written, its hypothesis causes included.
 set local role authenticated;
@@ -881,7 +881,7 @@ select set_config('test.duplicate_v2', public.duplicate_estimate_version('c30000
 reset role;
 select is((select array_agg(version.calc_engine_version order by version.calc_engine_version desc) from public.estimate_versions version
     where version.id in (current_setting('test.duplicate_v3')::uuid, current_setting('test.duplicate_v2')::uuid)),
-  array[3, 2]::smallint[], 'duplication: the v3 and the engine 2 versions are duplicated with their engine');
+  array[3, 1]::smallint[], 'duplication: the v3 and the engine 1 versions are duplicated with their engine');
 select is(
   (select jsonb_object_agg(item.title, item.source_metadata -> 'takeoff_provision') from public.estimate_items item
     where item.version_id = current_setting('test.duplicate_v3')::uuid and item.item_type = 'line'
@@ -896,7 +896,7 @@ select is(pg_temp.prov_line(current_setting('test.duplicate_v3')::uuid, 'P3 Supp
 select is(pg_temp.prov_line(current_setting('test.duplicate_v2')::uuid, 'P3 Soudure non observable') #> '{source_metadata,takeoff_provision}',
   pg_temp.prov_marker('c3000000-0000-4000-8000-000000000204',
     pg_temp.prov_source('c3000000-0000-4000-8000-000000000335', false, null, null, 'non_observable')),
-  'duplication, engine 2: the copy keeps the marker of a quantity a plan cannot show');
+  'duplication, engine 1: the copy keeps the marker of a quantity a plan cannot show');
 
 -- The writer -----------------------------------------------------------------------------------------------
 

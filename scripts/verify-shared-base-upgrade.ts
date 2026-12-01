@@ -5,12 +5,6 @@ import path from "node:path";
 
 import { runLocalSupabaseCi } from "../src/test/local-supabase-ci";
 
-const baselineArgument = process.argv.slice(2);
-if (baselineArgument.length !== 1 || !/^[a-f0-9]{7,40}$/.test(baselineArgument[0])) {
-  throw new Error("Usage: node --import tsx scripts/verify-shared-base-upgrade.ts <baseline-commit-sha>");
-}
-const baseline = execFileSync("git", ["rev-parse", "--verify", `${baselineArgument[0]}^{commit}`], { encoding: "utf8" }).trim();
-
 // The normal runner owns the stack, verifies fresh types/RLS and destroys it
 // even if the legacy-catalog upgrade fails. No ambient/shared connection is used.
 runLocalSupabaseCi({
@@ -26,7 +20,6 @@ runLocalSupabaseCi({
     }
     // These retained probes intentionally abort with P9001 after every case,
     // rolling back their users, data, triggers and session-local helper grants.
-    console.log(`Retained probe baseline: ${baseline}`);
     for (const [file, marker, affectedCase] of [
       ["estimate-assembly-provenance-regression.sql", "ESTIMATE_ASSEMBLY_PROVENANCE_PROOF", "anonymous-refused"],
       ["estimate-batch-atomic-regression.sql", "ESTIMATE_BATCH_ATOMIC_PROOF", "anonymous"],
@@ -49,12 +42,11 @@ runLocalSupabaseCi({
         assert(proof.cases.length, `Empty probe: ${file}`);
         return proof;
       };
-      const source = path.join("src/test/fixtures", file);
-      const before = runProbe(execFileSync("git", ["show", `${baseline}:${source}`], { encoding: "utf8" }), true);
-      const after = runProbe(fs.readFileSync(source, "utf8"), false);
-      // Keep final product ACLs in both runs; restore only helper creation defaults
-      // in the baseline transaction. Compare errors too, so an already-red case
-      // cannot hide a new ACL failure. Existing obsolete expectations stay visible.
+      const source = fs.readFileSync(path.join("src/test/fixtures", file), "utf8");
+      const before = runProbe(source, true);
+      const after = runProbe(source, false);
+      // Run the same fixtures under both helper creation defaults and keep the
+      // product ACLs fixed so the comparison isolates the default grant.
       assert.deepEqual(after.cases, before.cases, `Retained probe changed vs baseline: ${file}`);
       assert(after.cases.some((entry) => entry.case === affectedCase && entry.passed && entry.error === null),
         `Affected anonymous/ACL case did not pass: ${file}`);

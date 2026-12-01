@@ -26,7 +26,7 @@ const previewName = "Aperçu du collage";
 async function prepare(ui: Ui, army: ArmyState, suffix: string, manualKfo?: number) {
   await ui.app.open("/dashboard/affaires");
   const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, army.runPrefix,
-    { tag: suffix === "copie TSV" ? "LGCLIP1" : suffix === "grand collage" ? "LGCLIP5" : "LGCLIP2", uiMode: "expert", calcPolicy: "absent" });
+    { tag: suffix === "copie TSV" ? "LGCLIP1" : suffix === "grand collage" ? "LGCLIP5" : "LGCLIP2", uiMode: "expert" });
   const observation = ui.browser.waitForResponse("**/api/estimates").then(async (response) => {
     const body = await response.json<{ ok: boolean; data?: ArmyEstimate; error?: { code: string; message: string } }>();
     await recordEvidence(army, "clipboard-v3-creation-response", { status: response.status, ok: body.ok, error: body.error ?? null,
@@ -172,7 +172,7 @@ armyTest("LEGCLIP01 real clipboard Ctrl+C and Ctrl+V preserve all v3 TSV fields 
       return state.asyncFulfilled + state.fallbackSucceeded;
     }, { message: "The real async clipboard write or native copy fallback must finish before Ctrl+V" }).toBe(1);
     const copied = await copyObservation();
-    expect(copied.text).toBe([headers.join("\t"), [draft.seed.title, "2,5", "u", "12,5", "", "1,01", "", "1", "100"].join("\t")].join("\n"));
+    expect(copied.text).toBe([headers.join("\t"), [draft.seed.title, "2,5", "u", "12,5", "", "1,01", "0", "1", "100"].join("\t")].join("\n"));
     await recordEvidence(army, "legacy-native-copy-ack", { versionId: draft.versionId, sourceLineId: draft.seed.id, copied });
     await browser.keyboard.press("Escape");
     await focusGridCell(ui, draft.seed.id);
@@ -184,7 +184,7 @@ armyTest("LEGCLIP01 real clipboard Ctrl+C and Ctrl+V preserve all v3 TSV fields 
     const table = await previewTable(browser);
     expect(table).toEqual({
       columns: headers,
-      rows: [[draft.seed.title, "2,5", "u", "12,5", "", "1,01", "", "1", "100"]],
+      rows: [[draft.seed.title, "2,5", "u", "12,5", "", "1,01", "0", "1", "100"]],
     });
     await expect(dialog.getByLabel("Inclure la ligne 2", { exact: true })).toBeChecked();
     await expect(dialog.getByTestId("paste-preview-dialog-confirm-button")).toBeEnabled();

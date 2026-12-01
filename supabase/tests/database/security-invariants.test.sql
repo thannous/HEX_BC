@@ -1054,7 +1054,7 @@ insert into public.estimate_projects(id,tenant_id,user_id,name) values
    '33000000-0000-4000-8000-000000000001','Lot 3.3 draft lock');
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version) values
   ('33000000-0000-4000-8000-000000000011',current_setting('test.lot33_tenant')::uuid,
-   '33000000-0000-4000-8000-000000000010',1,2);
+   '33000000-0000-4000-8000-000000000010',1,1);
 insert into public.draft_locks(id,version_id,user_id,tenant_id,locked_at,expires_at,session_id) values
   ('33000000-0000-4000-8000-000000000012','33000000-0000-4000-8000-000000000011',
    '33000000-0000-4000-8000-000000000001',current_setting('test.lot33_tenant')::uuid,

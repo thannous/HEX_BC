@@ -87,9 +87,7 @@ create function pg_temp.add_line(n integer, job uuid) returns uuid language sql 
   select (public.atomic_create_estimate_item(pg_temp.id(105),
     jsonb_build_object('id',pg_temp.id(n),'parent_id',pg_temp.id(205),'item_type','line',
       'position',n,'title','Ligne fictive','source_job_id', job),
-    (select jsonb_agg(jsonb_build_object('id',rows.id,'pu_ht_cents',0,'line_total_ht_cents',0,'line_tax_cents',0,
-      'line_total_ttc_cents',0)) from (select pg_temp.id(n) as id union all select id from public.estimate_items
-      where version_id=pg_temp.id(105) and item_type='line') rows),
+    '[]'::jsonb,
     '{"total_ht_cents":0,"total_tax_cents":0,"total_ttc_cents":0}'::jsonb,
     coalesce((select updated_at from public.estimate_versions where id=pg_temp.id(105)),now()),
     pg_temp.id(305),'{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}'::jsonb) #>> '{item,id}')::uuid

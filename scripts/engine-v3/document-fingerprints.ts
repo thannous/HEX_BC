@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { runLocalSupabaseCi } from "../../src/test/local-supabase-ci";
 import { createLocalCiEnvironment, type SupabaseEnvironment } from "../../src/test/supabase-cli";
 import { buildSourceEvidence, redactOutput, sqlInventory } from "../tester-army/local-recipe-common.mjs";
-import { corpusDigest, FAMILIES } from "./document-fingerprints-corpus";
+import { FAMILIES, corpusDigest } from "./document-fingerprints-corpus";
 import {
   aggregateFingerprints,
   assertComparatorSensitivity,
@@ -24,10 +24,10 @@ import {
  * Lot 2, sub-lot 2.0 — document fingerprints (conception-lot2-moteur-v3.md
  * §10.3, invariant I3). On an owned disposable native stack
  * (runLocalSupabaseCi: db reset, pgTAP, RLS matrix, then this hook), the
- * worker seeds a fixed v1/v2 corpus and drives the real server functions; this
+ * worker seeds the supported families of the fixed corpus and drives the real server functions; this
  * entry point records the baseline or compares a later run with it.
  *
- *   node --import tsx scripts/engine-v3/document-fingerprints.ts record [--out <file>] [--force]
+ *   node --import tsx scripts/engine-v3/document-fingerprints.ts record --out <file> [--force]
  *   node --import tsx scripts/engine-v3/document-fingerprints.ts check [--baseline <file>]
  *
  * Linux or macOS only (native runtime), one owned stack at a time; on Windows,
@@ -42,12 +42,12 @@ type WorkerResult = {
   families: FingerprintSet;
 };
 
-const usage = "Usage: document-fingerprints.ts record [--out <file>] [--force] | check [--baseline <file>]";
+const usage = "Usage: document-fingerprints.ts record --out <file> [--force] | check [--baseline <file>]";
 
 function parseArguments(argv: string[]) {
   const mode = argv[0];
   if (mode !== "record" && mode !== "check") throw new Error(usage);
-  let file = DEFAULT_BASELINE_PATH;
+  let file = mode === "check" ? DEFAULT_BASELINE_PATH : null;
   let force = false;
   const seen = new Set<string>();
   for (let index = 1; index < argv.length; index += 1) {
@@ -65,6 +65,7 @@ function parseArguments(argv: string[]) {
       throw new Error(usage);
     }
   }
+  if (!file) throw new Error(usage);
   return { mode: mode as Mode, file, force };
 }
 
@@ -97,8 +98,11 @@ async function main() {
     throw new Error("Run the document fingerprints from the repository root.");
   }
   const target = insideRoot(root, file);
+  if (mode === "record" && target === path.resolve(root, DEFAULT_BASELINE_PATH)) {
+    throw new Error("The archived baseline is read-only. Choose a separate output file.");
+  }
   if (mode === "record" && fs.existsSync(target) && !force) {
-    throw new Error("A baseline already exists. Record it again only on the unmodified 2.0 base, with --force.");
+    throw new Error("The requested output file already exists.");
   }
   const baseline = mode === "check" ? readBaseline(target) : null;
   const evidence = path.join(root, ".e2e", "engine-v3", "document-fingerprints",
@@ -206,7 +210,7 @@ async function main() {
     const source = manifest.source as { revision: string; diffSha256: string };
     const document: FingerprintDocument = {
       schemaVersion: FINGERPRINT_SCHEMA_VERSION,
-      description: "Empreintes SHA-256 des documents client v1/v2 (données préparées du PDF, contrat client, preuve et sceaux 1 à 5, export XLSX relu, montants persistés) sur le corpus figé de scripts/engine-v3/document-fingerprints-corpus.ts. Chaque sous-lot du lot 2 doit les reproduire à l'identique avec `check`.",
+      description: "Empreintes SHA-256 des documents client du moteur 1 établies à partir du corpus figé de scripts/engine-v3/document-fingerprints-corpus.ts.",
       generator: {
         script: "scripts/engine-v3/document-fingerprints.ts",
         design: "docs/audit-independant-2026-10-14/lot2/conception-lot2-moteur-v3.md §10.3",
@@ -234,14 +238,19 @@ async function main() {
       manifest.status = "recorded";
     } else {
       fs.writeFileSync(path.join(evidence, "after.json"), text);
-      const differences = compareFingerprints(baseline!.fingerprints, document.fingerprints);
+      const supportedKeys = new Set(FAMILIES.map((family) => family.key));
+      const supportedBaseline = Object.fromEntries(
+        Object.entries(baseline!.fingerprints).filter(([key]) => supportedKeys.has(key))
+      );
+      const differences = compareFingerprints(supportedBaseline, document.fingerprints);
       const runtimeWarnings = [
         ...(baseline!.recorded.node !== document.recorded.node ? [`node ${baseline!.recorded.node} -> ${document.recorded.node}`] : []),
         ...(baseline!.recorded.icu !== document.recorded.icu ? [`icu ${baseline!.recorded.icu} -> ${document.recorded.icu}`] : []),
       ];
       fs.writeFileSync(path.join(evidence, "comparison.json"), `${JSON.stringify({
         baseline: path.relative(root, target).replaceAll("\\", "/"),
-        baselineAggregateSha256: baseline!.aggregateSha256,
+        baselineAggregateSha256: aggregateFingerprints(supportedBaseline),
+        archivedBaselineAggregateSha256: baseline!.aggregateSha256,
         afterAggregateSha256: document.aggregateSha256,
         differences,
         runtimeWarnings,

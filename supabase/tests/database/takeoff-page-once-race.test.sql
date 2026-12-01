@@ -19,7 +19,7 @@ create temp table page_race_connection as select format('host=%s port=%s dbname=
 select is(extensions.dblink_connect(session.name, (select connection from page_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('page_setup'), ('page_a'), ('page_b')) as session(name);
 
--- One engineer, one engine 2 draft, three takeoffs of one page: M1 applied, M2 and M3 measuring it again.
+-- One engineer, one engine 1 draft, three takeoffs of one page: M1 applied, M2 and M3 measuring it again.
 select is(extensions.dblink_exec('page_setup', $setup$
 begin;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
@@ -31,7 +31,7 @@ insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select 'd2900000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Course d''une page (fictif)', false
 from public.tenant_memberships m where m.user_id = 'd2900000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select 'd2900000-0000-4000-8000-000000000101', m.tenant_id, 'd2900000-0000-4000-8000-000000000010', 1, 'draft', 2, 1, 0
+select 'd2900000-0000-4000-8000-000000000101', m.tenant_id, 'd2900000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0
 from public.tenant_memberships m where m.user_id = 'd2900000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
 select 'd2900000-0000-4000-8000-000000000201', m.tenant_id, 'd2900000-0000-4000-8000-000000000101', 'section', 0, 'Lot fictif'
@@ -76,7 +76,7 @@ returns text language sql as $$
     'source_page', 1, 'earlier_job_ids', '[]'::jsonb, 'decision', %2$L, 'reason_code', %3$s, 'note', null,
     'lines', (select jsonb_agg(jsonb_build_object('estimate_item_id', item.id, 'expected_updated_at', item.updated_at,
       'action', %4$L, 'take', %5$s,
-      -- The earlier source line of the page, as the proposal lists it: none for an engine 2 line, the replaced line's own
+      -- The earlier source line of the page, as the proposal lists it: none for an engine 1 line, the replaced line's own
       -- source once a relaunch replaced it.
       'item_ids', case when item.source_metadata ? 'takeoff_item_id' then jsonb_build_array(item.source_metadata -> 'takeoff_item_id')
         else '[]'::jsonb end)) from public.estimate_items item
@@ -84,7 +84,7 @@ returns text language sql as $$
     'pairs', %6$s))$decisions$, p_job, p_decision,
     case when p_decision = 'keep_both' then quote_literal('other_zone') else 'null' end,
     case when p_decision = 'keep_both' then 'keep' else 'update' end,
-    -- An engine 2 line names no source: whether it was changed by hand cannot be seen, so the estimator chooses.
+    -- An engine 1 line names no source: whether it was changed by hand cannot be seen, so the estimator chooses.
     case when p_decision = 'keep_both' then 'null' else quote_literal('new') end,
     case when p_decision = 'keep_both' then '''[]''::jsonb' else format($pairs$(select jsonb_agg(jsonb_build_object('takeoff_item_id', %1$L,
       'estimate_item_id', item.id)) from public.estimate_items item

@@ -46,7 +46,7 @@ values ('a6860000-0000-4000-8000-000000000010', current_setting('test.tenant_id'
   'a6860000-0000-4000-8000-000000000001', 'Motifs d''acceptation (fictif)', false);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
 values ('a6860000-0000-4000-8000-000000000101', current_setting('test.tenant_id')::uuid,
-  'a6860000-0000-4000-8000-000000000010', 1, 'draft', 2, 1, 0);
+  'a6860000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0);
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, status, source_file_name, created_by)
 values ('a6860000-0000-4000-8000-000000000301', current_setting('test.tenant_id')::uuid,
   'a6860000-0000-4000-8000-000000000101', 'A', 'completed', 'plan-fictif.pdf', 'a6860000-0000-4000-8000-000000000001');

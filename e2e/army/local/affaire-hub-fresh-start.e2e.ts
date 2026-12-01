@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import { armyTest, recordEvidence, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import {
-  captureScreen, closePolicy, createV2Affaire, linkDpgfThroughHub, openPolicy3, openWizard, policySnapshot, seedV2Lines,
+  captureScreen, seedLegacyAffaire, linkDpgfThroughHub, openPolicy3, openWizard, policySnapshot, seedLegacyLines,
   sentExpectation, signUpCreatorOwner, storedVersions, submitWizard, type Ui,
 } from "./engine-v3-creators-support";
 import { switchToExpertMode } from "./engine-v3-editor-support";
@@ -18,17 +18,16 @@ import { switchToExpertMode } from "./engine-v3-editor-support";
 //  H2  Même démarrage quand la V2 vierge est une v3 : l'avis de sa marge indisponible (« … : V2. ») n'apparaît pas.
 // Gardes : sans ligne dans aucune version, le démarrage reste, même avec deux versions (HFS03) ; hors démarrage,
 // l'analyse de marge ne lit toujours que la version courante (H3, option C écartée) et le badge « Étape 1 sur 6 · Dossier »
-// suit les seuls documents (H4, non tranché). Propriétaire dédié par parcours (politique 2 explicite), en mode
-// Expert, seul mode où le hub monte la carte de marge ; la politique 3 de HFS02 est refermée à 2 en fin de parcours.
+// suit les seuls documents (H4, non tranché). Chaque parcours utilise un propriétaire dédié en mode Expert,
+// qui affiche la carte de marge.
 // Parcours qui capturent : sans la session de campagne restaurée (engine-v3-creators.e2e.ts), une sélection faite
 // d'eux seuls est refusée par le runner ; y joindre V3C01 par exemple.
 const capturing = { tags: ["critical", "local", "affaire-hub", "fresh-start"], timeout: 600_000 } as const;
 const HUB_CARDS = ["Résumé financier", "Analyse de marge", "Versions", "Points à traiter", "Approbation"] as const;
-/** The full hub of a v1/v2 current version without a line: its margin analysis is empty, hence no card (H3). */
-const WITHOUT_MARGIN = HUB_CARDS.filter((title) => title !== "Analyse de marge");
-const V3_NOTICE_V2 = "Marge indisponible pour V2 : aucun déboursé calculable.";
+/** The full hub of a v1 current version without a line: its margin analysis is empty, hence no card (H3). */
+const SECOND_VERSION_MARGIN_NOTICE = "Marge indisponible pour V2 : aucun déboursé calculable.";
 
-/** One supply line at 2 × 100,00 € in a section of the V1, by the items API (v2). */
+/** One supply line at 2 × 100,00 € in a section of the V1, by the items API (historical engine). */
 const pricedLine = (army: ArmyState) => ({
   title: `${army.runPrefix} V1 fourniture`, description: "u", line_nature: "supply_only", quantity: 2,
   unit_price_ht_cents: 10000, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
@@ -105,13 +104,13 @@ const withEntry = (read: HubRead, versions: Versions) => ({
   manual: versions.find((version) => version.id === read.manualVersionId)?.versionNumber ?? null,
 });
 
-/** A v2 affaire whose V1 is priced (one section, one line), or left blank, the owner in Expert mode. */
-async function v2Affaire(ui: Ui, army: ArmyState, projectName: string, input: { priced: boolean }) {
+/** A historical affaire whose V1 is priced (one section, one line), or left blank, the owner in Expert mode. */
+async function legacyAffaire(ui: Ui, army: ArmyState, projectName: string, input: { priced: boolean }) {
   const owner = await signUpCreatorOwner(ui, army);
-  const anchor = await createV2Affaire(ui, army, projectName, {
+  const anchor = await seedLegacyAffaire(army, owner, projectName, {
     title: `${army.runPrefix} V1 ${input.priced ? "chiffrée" : "vierge"}`, margin_multiplier: 1.15, margin_bp: 1500,
   });
-  if (input.priced) await seedV2Lines(ui, anchor.versionId, [pricedLine(army)]);
+  if (input.priced) await seedLegacyLines(ui, anchor.versionId, [pricedLine(army)]);
   await switchToExpertMode(ui);
   return { owner, anchor };
 }
@@ -119,73 +118,44 @@ async function v2Affaire(ui: Ui, army: ArmyState, projectName: string, input: { 
 const versionFacts = (versions: Versions) =>
   versions.map((version) => [version.versionNumber, version.engine, version.totals[0] > 0]);
 
-armyTest("HFS01 a priced V1 then a blank V2 from « Créer directement » keeps the full hub: summary, versions, register and approval, no margin card for a v2", capturing,
+armyTest("HFS02 a priced historical V1 then a blank v3 V2 from « Créer directement » keeps the full hub, the margin card naming the v3 as unavailable", capturing,
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
-    const { owner, anchor } = await v2Affaire(ui, army, `ARMY-HFS01-${army.runPrefix}`, { priced: true });
-    const pricedV1 = await readHub(ui, anchor.projectId);
+    const { owner, anchor } = await legacyAffaire(ui, army, `ARMY-HFS02-${army.runPrefix}`, { priced: true });
+    const policy = await openPolicy3(owner, army, "HFS02");
     await openWizard(ui, anchor.projectId);
-    const created = await submitWizard(ui, army, "hfs01", { trigger: "quick", endpoint: "estimates" });
+    const created = await submitWizard(ui, army, "hfs02", { trigger: "quick", endpoint: "estimates" });
     const versions = await storedVersions(owner, anchor.projectId);
-    const blankV2 = await readHub(ui, anchor.projectId);
-    await captureScreen(ui, army, "hfs01-blank-v2-after-priced-v1");
+    const blankV3 = await readHub(ui, anchor.projectId);
+    await browser.evaluate(() => {
+      document.querySelector("[data-testid=\"margin-evolution-v3-notice\"]")?.scrollIntoView({ block: "center" });
+      return true;
+    });
+    await captureScreen(ui, army, "hfs02-blank-v3-notice");
     const linked = await linkDpgfThroughHub(ui, army, anchor.projectId);
     const withDpgf = await readHub(ui, anchor.projectId);
+    const notice = { notice: SECOND_VERSION_MARGIN_NOTICE, kpis: false, chart: false };
     const observed = {
-      created: [created.status, created.code], versions: versionFacts(versions), pricedV1: pricing(pricedV1),
-      blankV2: withEntry(blankV2, versions), withDpgf: pricing(withDpgf),
+      created: [created.status, created.code, sentExpectation(created)], versions: versionFacts(versions),
+      blankV3: withEntry(blankV3, versions), withDpgf: pricing(withDpgf),
+      policyUnchanged: JSON.stringify(await policySnapshot(owner)) === JSON.stringify(policy),
     };
-    await recordEvidence(army, "hfs01", { owner, anchor, created, versions, linked, reads: { pricedV1, blankV2, withDpgf }, observed });
+    await recordEvidence(army, "hfs02", { owner, anchor, created, versions, linked, reads: { blankV3, withDpgf }, observed });
     expect(observed).toEqual({
-      created: [201, null], versions: [[1, 2, true], [2, 2, false]],
-      pricedV1: { cards: [...HUB_CARDS], margin: { notice: null, kpis: true, chart: false }, versionCount: "1", editLink: "Éditer V1" },
-      blankV2: { cards: WITHOUT_MARGIN, margin: null, versionCount: "2", editLink: "Éditer V2", newAffaire: true, manual: 2 },
-      withDpgf: { cards: WITHOUT_MARGIN, margin: null, versionCount: "2", editLink: "Éditer V2" },
+      created: [201, null, 3], versions: [[1, 1, true], [2, 3, false]],
+      blankV3: { cards: [...HUB_CARDS], margin: notice, versionCount: "2", editLink: "Éditer V2", newAffaire: true, manual: 2 },
+      withDpgf: { cards: [...HUB_CARDS], margin: notice, versionCount: "2", editLink: "Éditer V2" },
+      policyUnchanged: true,
     });
-  });
-
-armyTest("HFS02 a priced v2 V1 then a blank v3 V2 from « Créer directement » keeps the full hub, the margin card naming the v3 as unavailable", capturing,
-  async ({ app, screen, browser, army }) => {
-    const ui: Ui = { app, screen, browser };
-    const { owner, anchor } = await v2Affaire(ui, army, `ARMY-HFS02-${army.runPrefix}`, { priced: true });
-    const policy = await openPolicy3(owner, army, "HFS02");
-    try {
-      await openWizard(ui, anchor.projectId);
-      const created = await submitWizard(ui, army, "hfs02", { trigger: "quick", endpoint: "estimates" });
-      const versions = await storedVersions(owner, anchor.projectId);
-      const blankV3 = await readHub(ui, anchor.projectId);
-      await browser.evaluate(() => {
-        document.querySelector("[data-testid=\"margin-evolution-v3-notice\"]")?.scrollIntoView({ block: "center" });
-        return true;
-      });
-      await captureScreen(ui, army, "hfs02-blank-v3-notice");
-      const linked = await linkDpgfThroughHub(ui, army, anchor.projectId);
-      const withDpgf = await readHub(ui, anchor.projectId);
-      const notice = { notice: V3_NOTICE_V2, kpis: false, chart: false };
-      const observed = {
-        created: [created.status, created.code, sentExpectation(created)], versions: versionFacts(versions),
-        blankV3: withEntry(blankV3, versions), withDpgf: pricing(withDpgf),
-        policyUnchanged: JSON.stringify(await policySnapshot(owner)) === JSON.stringify(policy),
-      };
-      await recordEvidence(army, "hfs02", { owner, anchor, created, versions, linked, reads: { blankV3, withDpgf }, observed });
-      expect(observed).toEqual({
-        created: [201, null, 3], versions: [[1, 2, true], [2, 3, false]],
-        blankV3: { cards: [...HUB_CARDS], margin: notice, versionCount: "2", editLink: "Éditer V2", newAffaire: true, manual: 2 },
-        withDpgf: { cards: [...HUB_CARDS], margin: notice, versionCount: "2", editLink: "Éditer V2" },
-        policyUnchanged: true,
-      });
-    } finally {
-      await closePolicy(owner, army, "HFS02");
-    }
   });
 
 armyTest("HFS03 guard: an affaire with no line in any version keeps its fresh start, a second blank version and a priced sibling affaire included", capturing,
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
-    const { owner, anchor } = await v2Affaire(ui, army, `ARMY-HFS03-${army.runPrefix}`, { priced: false });
+    const { owner, anchor } = await legacyAffaire(ui, army, `ARMY-HFS03-${army.runPrefix}`, { priced: false });
     // The lines of another affaire of the same tenant never count: the read is bounded by the affaire's versions.
-    const sibling = await createV2Affaire(ui, army, `ARMY-HFS03-voisine-${army.runPrefix}`, { title: `${army.runPrefix} voisine chiffrée` });
-    await seedV2Lines(ui, sibling.versionId, [pricedLine(army)]);
+    const sibling = await seedLegacyAffaire(army, owner, `ARMY-HFS03-voisine-${army.runPrefix}`, { title: `${army.runPrefix} voisine chiffrée` });
+    await seedLegacyLines(ui, sibling.versionId, [pricedLine(army)]);
     const blankV1 = await readHub(ui, anchor.projectId);
     await openWizard(ui, anchor.projectId);
     const created = await submitWizard(ui, army, "hfs03", { trigger: "quick", endpoint: "estimates" });
@@ -198,7 +168,7 @@ armyTest("HFS03 guard: an affaire with no line in any version keeps its fresh st
     };
     await recordEvidence(army, "hfs03", { owner, anchor, sibling, created, versions, reads: { blankV1, blankV2 }, observed });
     expect(observed).toEqual({
-      created: [201, null], versions: [[1, 2, false], [2, 2, false]], sibling: [[1, 2, true]],
+      created: [201, null], versions: [[1, 1, false], [2, 3, false]], sibling: [[1, 1, true]],
       blankV1: { cards: [], margin: null, versionCount: null, editLink: "Éditer V1", newAffaire: true, manual: 1 },
       blankV2: { cards: [], margin: null, versionCount: null, editLink: "Éditer V2", newAffaire: true, manual: 2 },
     });

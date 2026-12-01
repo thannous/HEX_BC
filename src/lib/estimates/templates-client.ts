@@ -50,7 +50,7 @@ export type InstantiateEstimateTemplatePayload = {
   validiteJours?: number;
   projectNotes?: string | null;
   /** Sous-lot 2.10a (D3) : moteur des nouvelles versions lu par la page. */
-  expectedCalcEngineVersion?: 2 | 3;
+  expectedCalcEngineVersion?: 3;
 };
 
 /** Sous-lot 2.10a (P-12, D-h) : modèle entré dans une v3, lignes converties et réglages non repris. */

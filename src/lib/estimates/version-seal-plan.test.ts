@@ -43,8 +43,9 @@ function source(engine: 1 | 2 | 3) {
 }
 
 describe("historical estimate seal compatibility", () => {
-  it.each([2, 3, 4])("verifies engine 2 payload %i and returns the matched historical hash", (payloadVersion) => {
-    const sealSource = source(2);
+  it("verifies an engine-1 payload 2 and returns the matched historical hash", () => {
+    const payloadVersion = 2;
+    const sealSource = source(1);
     const hash = computeEstimateSealHash(buildCanonicalEstimateSealPayload(sealSource, { payloadVersion }));
     sealSource.version.seal_hash = `  ${hash.toUpperCase()}  `;
 
@@ -57,7 +58,7 @@ describe("historical estimate seal compatibility", () => {
     });
   });
 
-  it("retains old engine 1 payloads without accepting that fallback for engine 2", () => {
+  it("retains old engine 1 payloads", () => {
     const sealSource = source(1);
     const hash = computeEstimateSealHash(buildCanonicalEstimateSealPayload(sealSource, {
       payloadVersion: 1,
@@ -70,16 +71,10 @@ describe("historical estimate seal compatibility", () => {
       calc_payload_version: 1,
     });
 
-    sealSource.version.calc_engine_version = 2;
-    expect(evaluateHistoricalEstimateSeal(sealSource)).toMatchObject({
-      valid: false,
-      matched_seal_scheme: null,
-      calc_payload_version: null,
-    });
   });
 
   it("reports the current engine-specific diagnostic hash when no stored seal matches", () => {
-    const sealSource = source(2);
+    const sealSource = source(1);
     const hash = computeEstimateSealHash(buildCanonicalEstimateSealPayload(sealSource));
     expect(evaluateHistoricalEstimateSeal(sealSource)).toMatchObject({
       valid: false,

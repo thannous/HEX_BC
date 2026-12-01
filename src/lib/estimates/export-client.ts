@@ -11,7 +11,7 @@ export type EstimateExportMode = "standard" | "dpgf" | "bdc";
 
 export async function exportEstimate(
   versionId: string,
-  /** csv : CSV d'une v3 écrit par le serveur (sous-lot 2.7b) ; celui d'une v1/v2 reste construit par l'éditeur. */
+  /** csv : CSV d'une v3 écrit par le serveur (sous-lot 2.7b) ; celui d'une v1 reste construit par l'éditeur. */
   format: "xlsx" | "csv" = "xlsx",
   options: {
     mode?: EstimateExportMode;

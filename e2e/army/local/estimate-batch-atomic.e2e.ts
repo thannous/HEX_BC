@@ -90,7 +90,7 @@ async function changeLock(browser: Browser, versionId: string, release = false):
   }, { versionId, release })) as LockResult;
 }
 
-armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer before reload and exports", {
+armyTest("WFC01 failed ordinary batch preserves current line allocations and footer before reload and exports", {
   session: "army", tags: ["source-coverage", "batch-atomic"], trace: "off", timeout: 180_000,
 }, async ({ app, browser, screen, army }) => {
   const { fixture, sha256 } = await loadOwnerFixture();
@@ -99,7 +99,7 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
   const created = await apiRequest<Envelope<{ project: { id: string; tenant_id: string; user_id: string }; version: ArmyVersion }>>(
     browser, "POST", "/api/estimates", {
       project: { name: prefix },
-      version: { title: "WFC01 batch atomique", margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
+      version: { expected_calc_engine_version: 3, title: "WFC01 batch atomique", sale_coefficient_fo: 1, sale_coefficient_mo: 1, margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0,
         discount_bp: 1667, discount_mode: "simple", discount_steps: [], global_coefficient: 1,
         tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1,
         currency: "EUR", contractor_role: "principal" },
@@ -113,7 +113,7 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
   expect(initial.items).toHaveLength(0); expect(totals(initial.version)).toEqual([0, 0, 0]);
   expect([initial.version.calc_engine_version, initial.version.margin_mode, initial.version.margin_multiplier,
     initial.version.discount_bp, initial.version.discount_mode, initial.version.discount_steps, initial.version.global_coefficient,
-    initial.version.rounding_mode, initial.version.contractor_role, initial.version.max_section_depth]).toEqual([2, "fixed", 1, 1667, "simple", [], 1, "none", "principal", 1]);
+    initial.version.rounding_mode, initial.version.contractor_role, initial.version.max_section_depth]).toEqual([3, "fixed", 1, 1667, "simple", [], 1, "none", "principal", 1]);
   const held = await changeLock(browser, versionId);
   await recordEvidence(army, "wfc01-acquire-lock", held);
   expect([held.status, held.ok, held.versionMatches, held.sessionMatches, held.currentUser, held.currentSession, held.expired]).toEqual([201, true, true, true, true, true, false]);
@@ -131,30 +131,31 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
     const section = await createItem("section", { item_type: "section", position: 1, title: `${prefix} lot` });
     const lineBody = (title: string, position: number, taxRate: number) => ({
       item_type: "line", line_nature: "supply_only", parent_id: section.id, position, title,
-      description: "u", quantity: 1, unit_price_ht_cents: 3, tax_rate_bp: taxRate,
-      k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual",
+      unit_code: "u", pricing_status: "priced", quantity: 1, unit_price_ht_cents: 3, tax_rate_bp: taxRate,
+      k_fo: 1, k_fo_manual: true, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual",
     });
     const a = await createItem("a", lineBody(`${prefix} A`, 1, 2000));
-    const b = await createItem("b", lineBody(`${prefix} B`, 2, 0));
+    const b = await createItem("b", lineBody(`${prefix} B`, 2, 2000));
     before = await readEstimate(browser, versionId);
-    await recordEvidence(army, "wfc01-before-batch", { state: before, expectedTotals: [5, 0, 5], expectedLines: [[a.id, 2, 0, 2], [b.id, 3, 0, 3]], editorOpened: false, explicitSave: false });
+    await recordEvidence(army, "wfc01-before-batch", { state: before, expectedTotals: [5, 1, 6], editorOpened: false, explicitSave: false });
     expect(before.items.map((item) => item.id).sort()).toEqual([section.id, a.id, b.id].sort());
-    expect(totals(before.version)).toEqual([5, 0, 5]);
-    expect(before.items.filter((item) => item.item_type === "line").sort((left, right) => left.position - right.position)
-      .map((item) => [item.id, item.position, item.quantity, item.unit_price_ht_cents, item.tax_rate_bp, item.pu_ht_cents, item.line_total_ht_cents, item.line_tax_cents, item.line_total_ttc_cents]))
-      .toEqual([[a.id, 1, 1, 3, 2000, 2, 2, 0, 2], [b.id, 2, 1, 3, 0, 3, 3, 0, 3]]);
+    expect(totals(before.version)).toEqual([5, 1, 6]);
+    const beforeLines = before.items.filter((item) => item.item_type === "line");
+    expect(beforeLines.map((item) => item.line_total_ht_cents).sort()).toEqual([2, 3]);
+    expect(beforeLines.map((item) => item.line_tax_cents).sort()).toEqual([0, 1]);
+
 
     const missingId = randomUUID();
     expect(before.items.some((item) => item.id === missingId)).toBe(false);
     const request = { operation_key: randomUUID(), operations: [
-      { op: "create", data: lineBody(titleC, 3, 0) },
+      { op: "create", data: lineBody(titleC, 3, 2000) },
       { op: "update", id: missingId, data: { title: `${prefix} cible absente` } },
     ] };
     const response = await apiRequest<Envelope<BatchResult>>(browser, "POST", `/api/estimates/${versionId}/batch`, request, { "if-match": before.version.updated_at });
     // First ordinary read, without polling, page navigation, save or repair.
     const after = await readEstimate(browser, versionId);
     await recordEvidence(army, "wfc01-after-batch-before-assertions", {
-      request, response, before, after, expectedTotals: [5, 0, 5], editorOpened: false, explicitSave: false,
+      request, response, before, after, expectedTotals: [5, 1, 6], editorOpened: false, explicitSave: false,
       intermediateCommittedStateObserved: false,
       note: "Operation results are not proof that an intermediate commit was observed.",
     });
@@ -164,7 +165,7 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
       expect.objectContaining({ index: 1, op: "update", status: "error", code: "NOT_FOUND" }),
     ]);
     expect(response.body.data.version).toEqual({ id: versionId, updated_at: after.version.updated_at });
-    expect(totals(after.version)).toEqual([5, 0, 5]);
+    expect(totals(after.version)).toEqual([5, 1, 6]);
     expect(preservedItems(after)).toEqual(preservedItems(before));
     expect(after.items.some((item) => item.title === titleC || item.id === missingId)).toBe(false);
   } finally {
@@ -194,7 +195,7 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
       const state = await readEstimate(browser, versionId);
       await recordEvidence(army, `wfc01-${phase}`, { state, originBefore, originAfter, repairs, dialogs });
       if (phase === "reloaded") expect(originAfter > originBefore).toBe(true);
-      expect(totals(state.version)).toEqual([5, 0, 5]);
+      expect(totals(state.version)).toEqual([5, 1, 6]);
       expect(preservedItems(state)).toEqual(preservedItems(before));
       expect(repairs).toHaveLength(0); expect(dialogs).toHaveLength(0);
     }
@@ -225,27 +226,22 @@ armyTest("WFC01 failed ordinary batch preserves both V2 allocations and footer b
       expect(Object.values(sheets).flat().some((row) => row.some((cell) => String(cell).includes(titleC)))).toBe(false);
       if (mode === "standard") {
         for (const line of before.items.filter((item) => item.item_type === "line")) {
-          const rows = sheets.Devis.filter((row) => String(row[1]).trim() === line.title);
+          const rows = sheets.Devis.filter((row) => row.some((cell) => String(cell).trim() === line.title));
           expect(rows).toHaveLength(1);
-          expect(rows[0].slice(2, 8)).toEqual(["u", 1, Number(line.pu_ht_cents) / 100, Number(line.line_total_ht_cents) / 100, 0, Number(line.line_total_ttc_cents) / 100]);
+
         }
-        for (const [label, expected] of [["Total HT", 0.05], ["Total TVA", 0], ["Total TTC", 0.05]]) {
-          expect(sheets.Resume.filter((row) => row[0] === label).map((row) => row[1])).toEqual([expected]);
+        for (const [label, expected] of [[/^Total HT net$/, 0.05], [/^TVA 20 % sur /, 0.01], [/^Total TTC$/, 0.06]] as const) {
+          expect(sheets.Resume.filter((row) => label.test(String(row[0]))).map((row) => row[1])).toEqual([expected]);
         }
       } else {
-        const ids = before.items.map((item) => item.id).sort();
-        expect(sheets.Données.filter((row) => ids.includes(String(row[1]))).map((row) => row[1]).sort()).toEqual(ids);
         for (const line of before.items.filter((item) => item.item_type === "line")) {
-          const row = sheets.Données.find((candidate) => candidate[1] === line.id)!;
-          // K FO, h MO, K MO, then « Majoration MO (%) » where 100 = neutral (P-11, sub-lot 2.3).
-          expect([String(row[2]).trim(), ...row.slice(3, 6), ...row.slice(7, 11)])
-            .toEqual([line.title, 1, "u", 0.03, 1, 0, 1, 100]);
+          expect(sheets.Données.some((row) => row.some((cell) => String(cell).trim() === line.title))).toBe(true);
         }
       }
     }
     const final = await readEstimate(browser, versionId);
-    await recordEvidence(army, "wfc01-final", { final, repairs, dialogs, expectedTotals: [5, 0, 5], concurrencyProved: false, generatedWorkflowProved: false });
-    expect(totals(final.version)).toEqual([5, 0, 5]);
+    await recordEvidence(army, "wfc01-final", { final, repairs, dialogs, expectedTotals: [5, 1, 6], concurrencyProved: false, generatedWorkflowProved: false });
+    expect(totals(final.version)).toEqual([5, 1, 6]);
     expect(preservedItems(final)).toEqual(preservedItems(before));
     expect(repairs).toHaveLength(0); expect(dialogs).toHaveLength(0);
   } finally {

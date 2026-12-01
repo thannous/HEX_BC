@@ -21,7 +21,7 @@ import {
   fetchAffaireHubSummary,
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
-import { createInMemoryRestApi, type InMemoryRestRequest } from "@/test/in-memory-rest-api";
+import { createInMemoryRestApi, type InMemoryRestHandler, type InMemoryRestRequest } from "@/test/in-memory-rest-api";
 import { runInRequestScope } from "@/test/react-request-cache";
 
 // Reads of the affaire page that asked the database a question another read already answered.
@@ -55,7 +55,11 @@ function planSet(id: string, affaire: string, estimateVersionId: string, created
   return { id, tenant_id: TENANT_ID, project_id: affaire, name: `Plans ${id.slice(-1)}`, metadata: {}, estimate_version_id: estimateVersionId, created_at: createdAt };
 }
 
-function affaireApi(extra: { versions?: Array<Record<string, unknown>>; failFirstCurrentVersionRead?: boolean } = {}) {
+function affaireApi(extra: {
+  versions?: Array<Record<string, unknown>>;
+  failFirstCurrentVersionRead?: boolean;
+  readVersions?: InMemoryRestHandler;
+} = {}) {
   const items = [
     item("cccccccc-cccc-4ccc-8ccc-000000000001", versionId(AFFAIRE, 2), "section"),
     item("cccccccc-cccc-4ccc-8ccc-000000000002", versionId(AFFAIRE, 2), "line"),
@@ -74,6 +78,7 @@ function affaireApi(extra: { versions?: Array<Record<string, unknown>>; failFirs
     ],
   }, {
     ...(extra.failFirstCurrentVersionRead ? { estimate_versions: failingFirstCurrentVersionRead() } : {}),
+    ...(extra.readVersions ? { estimate_versions: extra.readVersions } : {}),
     "rpc/read_estimate_version_items": (url) => {
       const versionOf = url.searchParams.get("p_version_id");
       const itemType = url.searchParams.get("item_type")?.replace(/^eq\./, "");
@@ -121,6 +126,30 @@ describe("affaire hub reads asked once", () => {
     expect(summary.currentVersion?.id).toBe(versionId(AFFAIRE, 2));
     expect(requests.filter((request) => request.table === "rpc/read_estimate_version_items")
       .map((request) => request.method)).toEqual(["GET"]);
+  });
+
+  it("does not present a version archived between the list and the detail read as accepted", async () => {
+    const accepted = { ...version(AFFAIRE, 1), status: "accepted" };
+    const draft = version(AFFAIRE, 2);
+    affaireApi({
+      readVersions: (url) => {
+        const filters = url.searchParams;
+        const id = filters.get("id");
+        const response = id
+          ? [{ ...accepted, status: "archived" }]
+          : filters.get("order")?.startsWith("version_number.desc") ? [draft] : [accepted, draft];
+        return response.filter((row) =>
+          filters.get("tenant_id") === `eq.${row.tenant_id}` &&
+          filters.get("project_id") === `eq.${row.project_id}` &&
+          (id === null || id === `eq.${row.id}`) &&
+          (!filters.has("status") || filters.get("status") === `eq.${row.status}`));
+      },
+    });
+
+    const summary = await fetchAffaireHubSummary(AFFAIRE, { liveV3Margin: false });
+
+    expect(summary.currentVersion?.id).toBe(draft.id);
+    expect(summary.acceptedVersion).toBeNull();
   });
 
   it("gives the plans summary the hub's current version, read once per affaire in a request", async () => {
