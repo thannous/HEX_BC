@@ -254,6 +254,16 @@ select is(pg_temp.save_request('29500000-0000-4000-8000-000000000814', '29500000
 select matches(pg_temp.save_request('29500000-0000-4000-8000-000000000815', '29500000-0000-4000-8000-000000000004',
   (select lines from dictated)), '^42501 ',
   'a member who cannot write the affaire''s requests saves nothing');
+-- A director reads the affaire and its requests but writes none: the project check passes, the insert is refused.
+update public.tenant_memberships set is_default = false where user_id = '29500000-0000-4000-8000-000000000003';
+update public.tenant_memberships set role = 'director'::public.tenant_role, is_default = true
+  where user_id = '29500000-0000-4000-8000-000000000003' and tenant_id = current_setting('test.tenant_id')::uuid;
+select is(pg_temp.ro29_call('29500000-0000-4000-8000-000000000003', $$
+  select count(*)::text from public.estimate_projects where id = '29500000-0000-4000-8000-000000000010'
+$$), '1', 'the director reads the affaire');
+select is(pg_temp.save_request('29500000-0000-4000-8000-000000000819', '29500000-0000-4000-8000-000000000003',
+  (select lines from dictated)), '42501 new row violates row-level security policy for table "material_requests"',
+  'a member who reads the affaire without writing its requests saves nothing');
 select results_eq($$
   select pg_temp.save_request(('29500000-0000-4000-8000-00000000081' || n)::uuid, '29500000-0000-4000-8000-000000000001',
     (select lines from dictated), technician)
@@ -268,7 +278,7 @@ select is(pg_temp.save_request('29500000-0000-4000-8000-000000000818', '29500000
   (select lines from dictated), null), '42501 ASSISTANT_MATERIAL_DRAFT_AFFAIRE',
   'an admin of both companies cannot save into the affaire of the inactive one');
 select is((select count(*) from public.material_requests where id between
-  '29500000-0000-4000-8000-000000000813' and '29500000-0000-4000-8000-000000000818'), 0::bigint,
+  '29500000-0000-4000-8000-000000000813' and '29500000-0000-4000-8000-000000000819'), 0::bigint,
   'no refusal leaves a request');
 
 select * from finish();
