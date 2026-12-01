@@ -884,12 +884,18 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
   // With the card open, the chatbox keeps its header and its whole composer on screen and clickable, the send button of
   // its row included: what sits at their centre is them, not the application bar above nor the edge of the screen.
-  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant", "Envoyer"].every((label) => {
-    const target = window.document.querySelector(`#mergeone-assistant [aria-label="${label}"]`);
-    if (!target) return false;
-    const box = target.getBoundingClientRect();
-    const hit = window.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return Boolean(hit && (hit === target || target.contains(hit)));
+  // Names what is not reachable; empty when all are. A disabled button takes no pointer: what sits at its centre is then
+  // the chatbox element holding it, which still proves nothing else covers it.
+  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant", "Envoyer"].filter((label) => {
+    const shown = Array.from(window.document.querySelectorAll(`#mergeone-assistant [aria-label="${label}"]`))
+      .filter((element) => element.getBoundingClientRect().width > 0);
+    return !shown.some((target) => {
+      const box = target.getBoundingClientRect();
+      const hit = window.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!hit) return false;
+      if (hit === target || target.contains(hit)) return true;
+      return getComputedStyle(target).pointerEvents === "none" && hit.contains(target) && Boolean(hit.closest("#mergeone-assistant"));
+    });
   }));
   const listScrollsInCard = () => browser.evaluate(() => {
     const list = window.document.querySelector('#mergeone-assistant [role="log"] ol[aria-label="Lignes de la demande"]');
@@ -989,10 +995,10 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
     // The card is drawn in the conversation, after four questions and their answers.
     await expect(browser.locator('#mergeone-assistant [role="log"] form[aria-label="Brouillon de demande de matériel"]')).toHaveCount(1);
-    await expect.poll(reachable).toBe(true);
+    await expect.poll(reachable).toEqual([]);
     await app.screenshot("assistant-material-draft-three-lines-1280");
     await browser.setViewport({ width: 390, height: 844 });
-    await expect.poll(reachable).toBe(true);
+    await expect.poll(reachable).toEqual([]);
     await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await app.screenshot("assistant-material-draft-three-lines-390");
     await browser.setViewport({ width: 1280, height: 800 });
@@ -1023,11 +1029,11 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     expect(await call(name, { ...dictation, lines: Array.from({ length: 50 }, (_, index) => ({ ...dictation.lines[0], quantity: index + 1 })) }))
       .toMatchObject({ message: expect.stringContaining("brouillon") });
     await expect(line(50)).toHaveCount(1, DEV_SERVER_WORK);
-    await expect.poll(reachable).toBe(true);
+    await expect.poll(reachable).toEqual([]);
     expect(await listScrollsInCard()).toBe(true);
     await app.screenshot("assistant-material-draft-50-lines-1280");
     await browser.setViewport({ width: 390, height: 844 });
-    await expect.poll(reachable).toBe(true);
+    await expect.poll(reachable).toEqual([]);
     expect(await listScrollsInCard()).toBe(true);
     await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await app.screenshot("assistant-material-draft-50-lines-390");
