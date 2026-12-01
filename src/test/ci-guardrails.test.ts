@@ -293,8 +293,10 @@ describe("CI and local quality guardrails", () => {
   // A browser cannot observe its parent CI's verdict or the local gate's
   // command selection. Execute the actual workflow shell and package chain;
   // only the child npm commands are controlled, without running other suites.
+  const qualityJobs = ["static", "typecheck", "tests", "node-tests", "build"];
   it.each([
     { event: "pull_request", job: "static", status: "skipped" },
+    { event: "pull_request", job: "typecheck", status: "skipped" },
     { event: "pull_request", job: "tests", status: "skipped" },
     { event: "pull_request", job: "node-tests", status: "skipped" },
     { event: "pull_request", job: "build", status: "skipped" },
@@ -302,12 +304,12 @@ describe("CI and local quality guardrails", () => {
     { event: "push", job: "tests", status: "skipped" },
     { event: "push", job: "build", status: "skipped" },
     { event: "workflow_dispatch", job: "build", status: "skipped" },
-    ...["static", "tests", "node-tests", "build"].flatMap((job) =>
+    ...qualityJobs.flatMap((job) =>
       ["failure", "cancelled", "", "unknown"].map((status) => ({ event: "pull_request", job, status }))
     ),
   ])("refuses $job=$status in the quality aggregate for $event", ({ event, job, status }) => {
     let script = runScript(stepNamed(read(".github/workflows/quality-gate.yml"), "Aggregate results"));
-    for (const name of ["static", "tests", "node-tests", "build"]) {
+    for (const name of qualityJobs) {
       script = script.replaceAll(`\${{ needs.${name}.result }}`, name === job ? status : "success");
     }
     const result = spawnSync("bash", ["-c", script], {
@@ -323,20 +325,20 @@ describe("CI and local quality guardrails", () => {
     "validate-openapi", "typecheck", "lint", "check:army-recipes", "test:ci:node", "test:ci:jsdom", "test:critical-coverage",
   ];
 
-  /** Runs a gate with a controlled npm: every `npm run X` is logged, and X fails with 31 when it is FAIL_COMMAND. */
-  function runGate(gate: { shell: string } | { node: string[] }, fail: string) {
+  /** Runs the gate with an npm stub that records commands and can fail two of them with distinct exit codes. */
+  function runGate(gate: { shell: string } | { node: string[] }, fail: string, secondFailure = "") {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "quality-gate-commands-"));
     try {
       const executable = path.join(directory, "npm");
       const log = path.join(directory, "commands.log");
-      fs.writeFileSync(executable, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\nif [ "$1" = run ] && [ "$2" = "$FAIL_COMMAND" ]; then exit 31; fi\n');
+      fs.writeFileSync(executable, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\nif [ "$1" = run ] && [ "$2" = "$FAIL_COMMAND" ]; then exit 31; fi\nif [ "$1" = run ] && [ "$2" = "$SECOND_FAIL_COMMAND" ]; then exit 33; fi\n');
       fs.chmodSync(executable, 0o755);
       fs.writeFileSync(log, "");
       const options = {
         cwd: directory, encoding: "utf8" as const, env: {
           NODE_ENV: "test" as const,
           PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-          COMMAND_LOG: log, FAIL_COMMAND: fail,
+          COMMAND_LOG: log, FAIL_COMMAND: fail, SECOND_FAIL_COMMAND: secondFailure,
         },
       };
       const result = "shell" in gate ? spawnSync("bash", ["-c", gate.shell], options) : spawnSync(process.execPath, gate.node, options);
@@ -351,7 +353,7 @@ describe("CI and local quality guardrails", () => {
     { command: "audit:dependencies", job: "static" },
     { command: "audit:signatures", job: "static" },
     { command: "check:architecture", job: "static" },
-    { command: "check:army-recipes", job: "tests" },
+    { command: "check:army-recipes", job: "static" },
     { command: "test:critical-coverage", job: "tests" },
   ])("runs $command and propagates its child failure in the CI gate", ({ command, job }) => {
     const jobs = workflowJobs(read(".github/workflows/quality-gate.yml"));
@@ -359,7 +361,10 @@ describe("CI and local quality guardrails", () => {
       new RegExp(`^\\s+run: npm run ${command}\\s*$`, "mu").test(candidate)
     );
     expect(step, `${job} must run the real ${command} command`).toBeDefined();
-    expect(step).toMatch(/^\s+if: \$\{\{ !cancelled\(\) \}\}$/mu);
+    const condition = command === "test:critical-coverage"
+      ? /^\s+if: \$\{\{ !cancelled\(\) && matrix\.shard == 1 \}\}$/mu
+      : /^\s+if: \$\{\{ !cancelled\(\) \}\}$/mu;
+    expect(step).toMatch(condition);
     const ciCommand = /^\s+run: (.+)$/mu.exec(step!)?.[1];
     expect(ciCommand).toBeDefined();
     for (const fail of ["", command]) {
@@ -413,6 +418,14 @@ describe("CI and local quality guardrails", () => {
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(31);
     expect(`${result.stdout}${result.stderr}`).toContain(`échec : ${command} (code 31)`);
     // One pass shows every problem: no check is skipped or repeated because another one is red.
+    expect(localChecks(calls)).toEqual(everyCheckOnce);
+  });
+
+  it("returns the lint exit code when lint and recipes both fail", () => {
+    const { result, calls } = runGate(localGate(), "lint", "check:army-recipes");
+    expect(result.status, result.stdout + result.stderr).toBe(31);
+    expect(result.stdout).toContain("échec : lint (code 31)");
+    expect(result.stdout).toContain("échec : check:army-recipes (code 33)");
     expect(localChecks(calls)).toEqual(everyCheckOnce);
   });
 

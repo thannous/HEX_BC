@@ -1,13 +1,31 @@
-import { beforeAll, expect, it, vi } from "vitest";
+import { hash } from "node:crypto";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import * as vectorExtraction from "../../vectors/extraction";
 import { FICTION_SEED } from "./fiction";
 import * as fiction from "./fiction";
 import * as proposers from "./propose";
 import { runCountBench } from "./run";
 
 let result: Awaited<ReturnType<typeof runCountBench>>;
+let sheets: Awaited<ReturnType<typeof fiction.fictionalSheets>>;
 beforeAll(async () => {
+  const extract = vectorExtraction.extractVectorPage;
+  const extracted = new Map<string, Awaited<ReturnType<typeof extract>>>();
+  // The scoring cases vary truth and marks while keeping the same seed,
+  // PDF bytes, page and extraction mode. Evaluate each such input once.
+  vi.spyOn(vectorExtraction, "extractVectorPage").mockImplementation(async (bytes, page, options) => {
+    if (options?.clock || options?.timeoutMs !== undefined) return extract(bytes, page, options);
+    const key = `${page}:${options?.includeFilledSymbols === true}:${hash("sha256", bytes, "hex")}`;
+    const previous = extracted.get(key);
+    if (previous) return structuredClone(previous);
+    const actual = await extract(bytes, page, options);
+    extracted.set(key, structuredClone(actual));
+    return actual;
+  });
   result = await runCountBench(["label", "cluster"], FICTION_SEED);
+  sheets = await fiction.fictionalSheets();
 }, 15_000);
+afterAll(() => vi.restoreAllMocks());
 
 it("withholds whole-poste exactness on the unread scan, including zero-count postes", () => {
   const label = result.methods.find(({ method }) => method === "label")!;
@@ -46,7 +64,7 @@ it("includes a paired reader comparison on each page both selected readers compl
 });
 
 it("withholds precision for a family that an optionally unmatched unknown mark could touch", async () => {
-  const [fixture] = await fiction.fictionalSheets();
+  const [fixture] = sheets;
   const truth: typeof fixture.truth = [
     { ...fixture.truth[0], x: 2, y: 10, organ: "vanne", poste: "vanne-ef", dn: "DN 20" },
     { ...fixture.truth[0], x: 50, y: 10, organ: "pompe", poste: "pompe-service", dn: null },
@@ -80,7 +98,7 @@ it("withholds precision for a family that an optionally unmatched unknown mark c
 type Mark = { x: number; organ: "vanne" | "filtre" | null; dn: string | null };
 
 async function familyRows(truthX: number[], marks: Mark[]) {
-  const [fixture] = await fiction.fictionalSheets();
+  const [fixture] = sheets;
   const truth = truthX.map((x) => ({ ...fixture.truth[0], x, y: 10, organ: "vanne" as const, poste: "vanne-ef" as const, dn: "DN 20" }));
   const read = proposers.readDeterministic;
   const fixtures = vi.spyOn(fiction, "fictionalSheets").mockResolvedValue([{
@@ -137,7 +155,7 @@ it("charges marks of a family outside the list on the unattributed row", async (
 });
 
 it("rejects a replayed legend-boundary mark after CropBox and rotation roundoff", async () => {
-  const fixture = (await fiction.fictionalSheets()).find(({ id }) => id === "fiction-4")!;
+  const fixture = sheets.find(({ id }) => id === "fiction-4")!;
   expect(fixture.rotation).toBe(180);
   expect(fixture.negativeZones.legend.x1).toBe(111);
   const fixtures = vi.spyOn(fiction, "fictionalSheets").mockResolvedValue([{

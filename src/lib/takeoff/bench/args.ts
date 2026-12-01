@@ -1,4 +1,4 @@
-import { CHATGPT_REASONING_EFFORTS, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
+import { CHATGPT_REASONING_EFFORTS, type ChatGptReasoningEffort } from "../../ai/chatgpt-model-preferences";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 
 // Command line of `npm run takeoff:bench` (TI-660). Every flag is given once,
@@ -30,6 +30,8 @@ export class BenchUsageError extends Error {
     this.name = "BenchUsageError";
   }
 }
+
+export class BenchRefusal extends Error {}
 
 export type BenchEffort = ChatGptReasoningEffort | null;
 

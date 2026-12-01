@@ -180,6 +180,37 @@ function unreached(journey: string): ImpactMap {
 }
 
 describe("TesterArmy critical impact map", () => {
+  it("rebuilds the import and API edges after a source file changes", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "army-graph-source-"));
+    try {
+      const source = "src/client.ts";
+      const fixtureMap: ImpactMap = {
+        ...map,
+        runnerEntries: [],
+        graph: { ...map.graph, apiCallers: [source], apiCallersExcluded: [], importersExcluded: [] },
+      };
+      const paths = [source, "src/lib/one.ts", "src/lib/two.ts", "src/app/api/one/route.ts", "src/app/api/two/route.ts"];
+      for (const file of paths) {
+        fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+        fs.writeFileSync(path.join(directory, file), "");
+      }
+      const select = (name: string) => {
+        fs.writeFileSync(path.join(directory, source), `import "@/lib/${name}"; fetch("/api/${name}");`);
+        return buildSourceGraph(directory, fixtureMap, paths);
+      };
+
+      const before = select("one");
+      expect(before.imports.get(source)).toEqual(new Set(["src/lib/one.ts"]));
+      expect(before.apiCallers.get("src/app/api/one/route.ts")).toEqual(new Set([source]));
+      const after = select("two");
+      expect(after.imports.get(source)).toEqual(new Set(["src/lib/two.ts"]));
+      expect(after.apiCallers.get("src/app/api/one/route.ts")).toBeUndefined();
+      expect(after.apiCallers.get("src/app/api/two/route.ts")).toEqual(new Set([source]));
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("is structurally valid and names only existing paths", () => {
     expect(validateImpactMap(map, (file) => fileSet.has(file))).toEqual([]);
     const stale: string[] = [];

@@ -92,7 +92,9 @@ import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
-const SPAWN = { timeout: 30_000 } as const;
+// Each synthetic PDF gets its own child process. Vitest caps the tests that
+// can wait for those children concurrently within this worker.
+const SPAWN = { timeout: 30_000, concurrent: true } as const;
 
 async function buildPdf(build: (doc: PDFDocument) => Promise<void> | void) {
   const doc = await PDFDocument.create();
@@ -474,7 +476,7 @@ describe("extractVectorPage", () => {
     }
   });
 
-  it("stops at the deadline with reason timeout on a valid PDF", SPAWN, async () => {
+  it("stops at the deadline with reason timeout on a valid PDF", { timeout: SPAWN.timeout }, async () => {
     const bytes = await buildPdf((doc) => {
       addRawPage(doc, [200, 200], ["10 10 m 46 10 l S"]);
     });

@@ -37,7 +37,7 @@
 // never cut. A list the runner would refuse or that cannot be established is
 // one unsharded shard running the runner's own whole suite.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, hash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -246,6 +246,21 @@ export function scanModuleSpecifiers(text: string): string[] {
 }
 
 export type ApiReference = { segments: string[]; prefix: boolean };
+type SourceSyntax = { specifiers: string[]; apiReferences?: ApiReference[] };
+const sourceSyntax = new Map<string, SourceSyntax>();
+
+function readSourceSyntax(text: string): SourceSyntax {
+  const digest = hash("sha256", text, "base64url");
+  let syntax = sourceSyntax.get(digest);
+  if (!syntax) {
+    // Keep only parsed facts. File contents and the available paths are read
+    // again when the selector builds a graph for the current checkout.
+    if (sourceSyntax.size >= 8_192) sourceSyntax.clear();
+    syntax = { specifiers: scanModuleSpecifiers(text) };
+    sourceSyntax.set(digest, syntax);
+  }
+  return syntax;
+}
 
 /**
  * /api/... paths named in code: ${...}, {param}, [param] and :param are
@@ -369,7 +384,8 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
   };
   for (const file of sources) {
     const text = fs.readFileSync(path.join(root, file), "utf8");
-    for (const specifier of scanModuleSpecifiers(text)) {
+    const syntax = readSourceSyntax(text);
+    for (const specifier of syntax.specifiers) {
       const target = resolveSpecifier(file, specifier, files);
       if (!target || target === file) continue;
       link(imports, file, target);
@@ -377,7 +393,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
     }
     if (path.posix.extname(file) === ".css" || !matchesAny(file, map.graph.apiCallers) ||
       matchesAny(file, map.graph.apiCallersExcluded)) continue;
-    for (const reference of scanApiReferences(text)) {
+    for (const reference of (syntax.apiReferences ??= scanApiReferences(text))) {
       let matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, false));
       // A base constant ("/api/takeoff") followed by a computed suffix.
       if (matched.length === 0) matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, true));
