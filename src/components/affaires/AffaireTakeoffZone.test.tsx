@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Mounted as the app mounts them: the global SWR configuration (a 4 s deduping window).
+import { APP_SWR_CONFIG } from "@/app/providers";
+
 import { AffaireTakeoffZone } from "@/components/affaires/AffaireTakeoffZone";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
@@ -45,7 +48,7 @@ function blocked(overrides: Partial<NonNullable<AffaireTakeoffZoneData["request"
 }
 
 function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn()) {
-  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+  render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <AffaireTakeoffZone projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
       currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
       onAddDocuments={vi.fn()} onChanged={onChanged} />
@@ -57,7 +60,7 @@ function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn
 function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeoffZoneData | null, cache: Map<string, unknown>) {
   const profile = { id: viewer.userId, full_name: "Membre fictif", phone: null, job_title: null, work_email: null, role: "admin",
     ui_mode: "expert", tenant_id: viewer.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
-  return render(<SWRConfig value={{ provider: () => cache as never, dedupingInterval: 0 }}>
+  return render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <AffaireTakeoffZone projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
         currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
@@ -216,6 +219,22 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(15_000);
     expect(read).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).not.toBe(before);
+  });
+
+  // The app's SWR configuration dedupes reads within 4 s: a read the marker asks for 1 s after another is still sent.
+  it("reads the zone again 1 s after a read when a gesture finds the marker moved again", async () => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(100);
+    marker.value = "m2";
+    read.mockImplementation(async () => ({ ok: true, data: running() }));
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    marker.value = "m3";
+    marker.pace = null;
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(1_000); });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).toContain("Terminé");
   });
 
   it("checks the marker every 8 s while a plan is read, and shows its end within 10 s", async () => {

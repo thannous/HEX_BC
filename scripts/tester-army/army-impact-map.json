@@ -921,6 +921,7 @@
         "src/components/takeoff/takeoff-activity-feed.ts",
         "src/components/takeoff/useTakeoffActivityFeed.ts",
         "src/lib/takeoff/activity-marker*",
+        "src/lib/takeoff/activity-pace.ts",
         "src/components/affaires/AffaireTakeoffZone.tsx",
         "src/components/affaires/PlansMetresCard.tsx",
         "src/components/takeoff/TakeoffActivityCenter.tsx",

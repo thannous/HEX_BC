@@ -2,6 +2,9 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Mounted as the app mounts them: the global SWR configuration (a 4 s deduping window).
+import { APP_SWR_CONFIG } from "@/app/providers";
+
 import { TAKEOFF_ACTIVITY_MARKER_PATH, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
@@ -117,7 +120,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
 
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -163,7 +166,7 @@ describe("TakeoffActivityCenter polling", () => {
     });
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -204,7 +207,7 @@ describe("TakeoffActivityCenter polling", () => {
       observedAt: new Date().toISOString(), activityMarker: marker.value }));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -224,7 +227,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => listOf([{ ...row(JOB, "completed"), statusLabel: applied ? "Reportée" : "Terminée",
       appliedCount: applied ? 1 : 0 }]));
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -262,7 +265,7 @@ describe("TakeoffActivityCenter polling", () => {
     });
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -291,7 +294,7 @@ describe("TakeoffActivityCenter polling", () => {
       return emptyList();
     });
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -331,7 +334,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => listOf([{ ...row(JOB, "completed"), statusLabel: label(),
       appliedCount: applied ? 1 : 0 }]));
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null}
           analysisOverview={{ canManageTemplate: false, only: true }} />
       </SWRConfig>,
@@ -353,7 +356,7 @@ describe("TakeoffActivityCenter polling", () => {
       fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
       fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
       render(
-        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
           <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
         </SWRConfig>,
       );
@@ -381,7 +384,7 @@ describe("TakeoffActivityCenter polling", () => {
     )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -405,7 +408,7 @@ describe("TakeoffActivityCenter polling", () => {
       observedAt: new Date().toISOString(), activityMarker: marker.value }));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -427,7 +430,7 @@ describe("TakeoffActivityCenter polling", () => {
     )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -454,7 +457,7 @@ describe("TakeoffActivityCenter polling", () => {
     )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -477,7 +480,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "settled"));
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -501,7 +504,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     const cache = new Map();
     const page = (viewerKey: string) => (
-      <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey={viewerKey} versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>
     );
@@ -518,7 +521,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffRequestActivity.mockImplementation(async () => fixtureActivityResponse(fixtureThreePlans()));
     fetchTakeoffActivityCenter.mockImplementation(async () => listOf([row(JOB, "processing")]));
     const page = (viewerKey: string) => (
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey={viewerKey} versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>
     );
@@ -546,7 +549,7 @@ describe("TakeoffActivityCenter polling", () => {
     });
     fetchTakeoffActivityCenter.mockImplementation(async () => { if (refused) throw refusal(); return emptyList(); });
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -575,7 +578,7 @@ describe("TakeoffActivityCenter polling", () => {
     // The list and the summary keep answering: only the light read is refused.
     fetchTakeoffActivityCenter.mockImplementation(async () => listOf([row(JOB, "processing")]));
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -601,7 +604,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => listOf([row(JOB, listed++ === 0 ? "processing" : "canceled")]));
     fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "stopped"));
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );
@@ -626,7 +629,7 @@ describe("TakeoffActivityCenter polling", () => {
     fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     fetchTakeoffRequestActivity.mockImplementation(async () => { throw new TakeoffApiError("Indisponible.", 503, null, "INTERNAL_ERROR"); });
     render(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
       </SWRConfig>,
     );

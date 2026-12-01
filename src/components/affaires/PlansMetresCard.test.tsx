@@ -2,6 +2,9 @@ import { act, cleanup, render } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Mounted as the app mounts them: the global SWR configuration (a 4 s deduping window).
+import { APP_SWR_CONFIG } from "@/app/providers";
+
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
@@ -36,7 +39,7 @@ const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAs
 function show() {
   const profile = { id: VIEWER.userId, full_name: "Membre fictif", phone: null, job_title: null, work_email: null, role: "admin",
     ui_mode: "expert", tenant_id: VIEWER.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
-  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+  render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <PlansMetresCard plans={plans} projectId={PROJECT} />
     </UserProvider>
