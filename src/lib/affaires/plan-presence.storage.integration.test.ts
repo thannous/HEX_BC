@@ -266,7 +266,8 @@ describe.runIf(ENABLED)("plan presence through stored_object_sizes, against per-
       p_user_id: members.a.userId, p_google_account_id: `account-${randomUUID()}`, p_email: "drive-fictif@example.test",
       p_display_name: "Compte fictif", p_refresh_token_ciphertext: "v1.aaaa.bbbb.cccc" } as never), "Drive connection") as unknown as string;
     const copySet = await planSet("a", projectId);
-    const drivePlan = async (copy: { stored: number; cleanupPending?: boolean }) => {
+    const otherAffaireSet = await planSet("a", await project("a"));
+    const drivePlan = async (copy: { stored: number; cleanupPending?: boolean; setId?: string }) => {
       const id = randomUUID();
       const driveFileId = `drive-${id.slice(0, 8)}`;
       must(await service.from("affaire_intake_documents").insert({ id, tenant_id: members.a.tenantId, project_id: projectId,
@@ -278,7 +279,7 @@ describe.runIf(ENABLED)("plan presence through stored_object_sizes, against per-
       "Drive classification") as { plan_copy_generation: string };
       const document = { id, storage_path: null, size_bytes: 9, source_provider: "google_drive", drive_file_id: driveFileId,
         plan_copy_generation: classified.plan_copy_generation };
-      const file = await planFile("a", copySet, { size: 9, stored: copy.stored, metadata: { source: "affaire-intake",
+      const file = await planFile("a", copy.setId ?? copySet, { size: 9, stored: copy.stored, metadata: { source: "affaire-intake",
         intake_document_id: id, intake_storage_path: null, intake_drive_file_id: driveFileId, intake_generation: document.plan_copy_generation } });
       if (copy.cleanupPending) {
         // Reclassified since: a new generation, the copy awaits its cleanup, the caller still holds the previous document.
@@ -293,6 +294,8 @@ describe.runIf(ENABLED)("plan presence through stored_object_sizes, against per-
     // The dossier moved to a new generation of the Drive file: the copy is of the previous one.
     const stale = { ...await drivePlan({ stored: 9 }), plan_copy_generation: randomUUID() };
     const pending = await drivePlan({ stored: 9, cleanupPending: true });
+    // A complete copy of the current generation, filed in another affaire of the tenant: it is not this affaire's plan.
+    const elsewhere = await drivePlan({ stored: 9, setId: otherAffaireSet });
     const short = await drivePlan({ stored: 4 });
 
     const fixtures: Array<{ kind: string; documents: IntakePlanDocument[]; present: boolean; rpc: number }> = [
@@ -306,6 +309,7 @@ describe.runIf(ENABLED)("plan presence through stored_object_sizes, against per-
       { kind: "Drive plan whose copy is of another generation", documents: [stale], present: false, rpc: 0 },
       { kind: "Drive plan whose copy awaits cleanup", documents: [pending], present: false, rpc: 0 },
       { kind: "Drive plan whose copy is truncated", documents: [short], present: false, rpc: 1 },
+      { kind: "Drive plan whose only complete copy is in another affaire", documents: [elsewhere], present: false, rpc: 0 },
       { kind: "missing piece and incomplete Drive plans, then a complete Drive plan", documents: [missing, stale, short, linked],
         present: true, rpc: 2 },
     ];
