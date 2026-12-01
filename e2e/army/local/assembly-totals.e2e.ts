@@ -148,7 +148,7 @@ for (const specification of [
     if (specification.discountAmountCents) {
       await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
       const discount = ui.screen.getByLabel("Remise (EUR HT)", { exact: true });
-      await expect(discount).toHaveValue("2");
+      await expect(discount).toHaveValue("2,00");
       await observe("discount-synchronized", { fixedAmountInput: await discount.inputValue(), expectedAmountCents: specification.discountAmountCents });
       await ui.screen.getByTestId("estimate-editor-drawer-close-button").click();
     }
@@ -171,7 +171,7 @@ for (const specification of [
     if (specification.discountAmountCents) {
       await ui.screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).click();
       const discount = ui.screen.getByLabel("Remise (EUR HT)", { exact: true });
-      await expect(discount).toHaveValue("2"); reloadedDiscount = await discount.inputValue();
+      await expect(discount).toHaveValue("2,00"); reloadedDiscount = await discount.inputValue();
       await ui.screen.getByTestId("estimate-editor-drawer-close-button").click();
     }
     await observe("ui-reload", { footerText: await footer.textContent(), oldRowText: await oldUi.textContent(), reloadedDiscount, requests: [...requests] });

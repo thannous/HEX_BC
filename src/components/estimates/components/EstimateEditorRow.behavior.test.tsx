@@ -294,8 +294,8 @@ describe("EstimateEditorRow behavior", () => {
 
   // TI-539 : hors moteur 3, le devis émis n'imprime pas la mention ; la nature n'y est donc pas proposée.
   it("does not offer POSE SEULE on a quote whose issued document could not print it", () => {
-    renderRow(createItem({ id: "line-v2", title: "Ligne moteur 2", line_nature: "labor_only", unit_price_ht_cents: 0, h_mo: 2 }));
-    const options = [...screen.getByRole("combobox", { name: /nature de ligne pour Ligne moteur 2$/ }).querySelectorAll("option")];
+    renderRow(createItem({ id: "line-legacy", title: "Ligne historique", line_nature: "labor_only", unit_price_ht_cents: 0, h_mo: 2 }));
+    const options = [...screen.getByRole("combobox", { name: /nature de ligne pour Ligne historique$/ }).querySelectorAll("option")];
 
     expect(options.map((option) => option.value)).toEqual(["supply_only", "supply_and_labor", "labor_only"]);
   });

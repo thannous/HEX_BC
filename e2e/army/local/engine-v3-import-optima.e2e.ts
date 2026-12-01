@@ -168,12 +168,14 @@ async function saveSettings(browser: Browser, army: ArmyState, versionId: string
 }
 
 /** Owner, Tuyauteur role at 40 €/h and an affaire with a v1 anchor, then the tenant policy at 3. */
-async function prepareV3Owner(ui: Ui, army: ArmyState, label: string) {
+async function prepareV3Owner(ui: Ui, army: ArmyState, label: string, anchorDepth = 1) {
   const { app, browser } = ui;
   const dedicated = await signUpDedicatedV3Owner(browser, app.baseUrl!, army.runPrefix);
   await app.open("/dashboard/affaires");
   const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
-  const { projectId, versionId: anchorId } = await seedLegacyAffaire(army, owner, `ARMY-L2-IO-${label}-${army.runPrefix}`);
+  const { projectId, versionId: anchorId } = await seedLegacyAffaire(army, owner, `ARMY-L2-IO-${label}-${army.runPrefix}`, {
+    max_section_depth: anchorDepth,
+  });
   await retakeLease(browser, anchorId);
   const role = await apiRequest<Envelope<{ labor_role: { id: string } }>>(browser, "POST",
     `/api/estimates/${anchorId}/labor-roles`, { name: "Tuyauteur", hourly_rate_cents: 4000 });
@@ -491,10 +493,10 @@ armyTest("V3E20 the status lines of the hydraulic OPTIMA lot imported into a v3 
   });
 
 /** A blank v3 draft under the policy (1,30 / 1,20) with one section. */
-async function blankV3(ui: Ui, army: ArmyState, projectId: string, label: string) {
+async function blankV3(ui: Ui, army: ArmyState, projectId: string, label: string, maxSectionDepth = 1) {
   const { browser } = ui;
   const created = await createVersion(browser, { project_id: projectId,
-    version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ${label} v3`, expected_calc_engine_version: 3 } });
+    version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ${label} v3`, expected_calc_engine_version: 3, max_section_depth: maxSectionDepth } });
   expect([created.status, created.body.ok, created.body.data.version.calc_engine_version]).toEqual([201, true, 3]);
   const versionId = created.body.data.version.id;
   ownEstimate(army, { projectId, versionId });
@@ -1453,7 +1455,7 @@ WHERE c.parent_id = '${copiedSectionId}'::uuid AND c.item_type = 'line' AND c.so
 armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operations and refused by name beyond it, pointing to the affaire import, nothing written", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser };
-    const { owner, projectId, anchorId } = await prepareV3Owner(ui, army, "limite");
+    const { owner, projectId, anchorId } = await prepareV3Owner(ui, army, "limite", 2);
     const largeSectionId = await seedLargeV1Section(owner, anchorId, 1000, 900);
     // At the limit, every line carries the provenance of an imported row: the copy keeps it (F2), the receipt of the
     // writer does not echo it (owner decision of 18/10: no limit is raised for it).
@@ -1464,7 +1466,7 @@ armyTest("IO13 a section copy into a v3 is one atomic batch up to 1 000 operatio
     // 1 000 operations under the compact 1 Mio (about 1,02 Mo with 500-character titles and 161-character
     // descriptions) but over it as the jsonb text the database measures (« ": " and ", », about 37 Ko more).
     const spacedSectionId = await seedLargeV1Section(owner, anchorId, 999, 904, 500, false, 161);
-    const versionId = await blankV3(ui, army, projectId, "limite");
+    const versionId = await blankV3(ui, army, projectId, "limite", 2);
     await retakeLease(browser, versionId);
     const before = await readEstimate(browser, versionId);
     const response = await apiRequest<Envelope<unknown>>(browser, "POST", `/api/estimates/${versionId}/import-sections`,

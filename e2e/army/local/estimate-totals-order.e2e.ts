@@ -56,15 +56,17 @@ test("canonical save keeps the discount and exact VAT when display order changes
   expect(actual).toEqual(expected);
   // Reorder the same persisted identities through the current batch endpoint.
   const current = await readEstimate(browser, f.versionId);
+  const parentId = current.items.find((item) => item.id === f.lineA)?.parent_id;
+  if (!parentId) throw new Error("The two lines must belong to a section.");
   const swapped = JSON.parse(await browser.evaluate(async (input) => {
     const sessionId = sessionStorage.getItem(`__miaouffrageEstimateDraftLockSession:${input.versionId}`);
     if (!sessionId) throw new Error("Real editor lock session required");
-    const response = await fetch(`/api/estimates/${input.versionId}/batch`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "If-Match": input.updatedAt, "x-estimate-draft-lock-session-id": sessionId }, body: JSON.stringify({ operation_key: crypto.randomUUID(), operations: [{ op: "update", id: input.lineA, data: { position: 2 } }, { op: "update", id: input.lineB, data: { position: 1 } }] }) });
+    const response = await fetch(`/api/estimates/${input.versionId}/batch`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "If-Match": input.updatedAt, "x-estimate-draft-lock-session-id": sessionId }, body: JSON.stringify({ operation_key: crypto.randomUUID(), operations: [{ op: "reorder", data: { parent_id: input.parentId, ordered_ids: [input.lineB, input.lineA] } }] }) });
     const payload = await response.json();
-    return JSON.stringify({ status: response.status, ok: payload.ok === true, totals: payload.data?.totals ?? null, errorCode: payload.error?.code ?? null });
-  }, { versionId: f.versionId, lineA: f.lineA, lineB: f.lineB, updatedAt: current.version.updated_at })) as { status: number; ok: boolean; totals: { total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number } };
+    return JSON.stringify({ status: response.status, ok: payload.ok === true, committed: payload.data?.committed === true, totals: payload.data?.totals ?? null, errorCode: payload.error?.code ?? null });
+  }, { versionId: f.versionId, parentId, lineA: f.lineA, lineB: f.lineB, updatedAt: current.version.updated_at })) as { status: number; ok: boolean; committed: boolean; totals: { total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number } };
   await recordEvidence(army, "position-tax-http-response-before-assertion", { sentPositions: [{ id: f.lineA, position: 2 }, { id: f.lineB, position: 1 }], response: swapped });
-  expect(swapped.status).toBe(200); expect(swapped.ok).toBe(true);
+  expect([swapped.status, swapped.ok, swapped.committed]).toEqual([200, true, true]);
   expect(swapped.totals).toEqual({ total_ht_cents: 5, total_tax_cents: 1, total_ttc_cents: 6 });
   await browser.reload({ timeout: 15_000 });
   const reordered = await readEstimate(browser, f.versionId);

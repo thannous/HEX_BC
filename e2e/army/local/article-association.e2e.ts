@@ -72,6 +72,7 @@ armyTest(
       const unit = screen.getByLabel(`Unité pour ${title}`, { exact: true });
       await expect(unit).toBeEnabled({ timeout: 30_000 });
       const expectedUnit = product.unit === "m" ? "ml" : product.unit;
+      const expectedUnitLabel = expectedUnit === "ml" ? "ml — mètre linéaire" : "u — unité";
       await unit.fill(expectedUnit);
       await unit.press("Tab");
 
@@ -87,7 +88,7 @@ armyTest(
       await search.fill(product.designation);
       await screen.getByText(product.designation, { exact: true }).first().tap();
       title = product.designation;
-      await expect(screen.getByLabel(`Unité pour ${title}`, { exact: true })).toHaveValue(expectedUnit);
+      await expect(screen.getByLabel(`Unité pour ${title}`, { exact: true })).toHaveValue(expectedUnitLabel);
 
       const expectedTotals = index === 0 ? [3085, 617, 3702] : [6250, 1250, 7500];
       const saved = await waitForAutoSave(ui, ids.versionId, (snapshot) =>
@@ -105,7 +106,7 @@ armyTest(
       await browser.goto(editUrl, { waitUntil: "domcontentloaded" });
       await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
       const reloadedUnit = await screen.getByLabel(`Unité pour ${title}`, { exact: true }).inputValue();
-      expect(reloadedUnit).toBe(expectedUnit);
+      expect(reloadedUnit).toBe(expectedUnitLabel);
       expect(Number((await screen.getByLabel(`Quantité pour ${title}`, { exact: true }).inputValue()).replace(",", "."))).toBe(2.5);
       const price = await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).inputValue();
       expect(Math.round(Number(price.replace(/\s/g, "").replace(",", ".")) * 100)).toBe(product.unit_price_cents);

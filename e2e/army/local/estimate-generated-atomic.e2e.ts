@@ -117,11 +117,15 @@ for (const label of ["existing", "fallback"]) {
       await route.fallback();
     });
     const bulkUrl = new URL(`/api/estimates/${s.versionId}/items/bulk`, app.baseUrl!).href;
-    await browser.route(bulkUrl, async (route) => { repairs.push({ path: new URL(route.request.url).pathname, method: route.request.method }); await route.fallback(); });
     try {
       await app.open(new URL(editorUrl).pathname);
       await expect(screen.getByLabel(`Quantité pour WFC02 ${label} A`, { exact: true })).toBeEnabled();
+      await browser.keyboard.press("Control+s");
       await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await browser.route(bulkUrl, async (route) => {
+        repairs.push({ path: new URL(route.request.url).pathname, method: route.request.method });
+        await route.fallback();
+      });
       const opener = screen.getByTestId("estimate-editor-open-generated-ouvrage-button");
       if (!await opener.isVisible()) {
 

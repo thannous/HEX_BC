@@ -167,7 +167,7 @@ describe("estimate reading for the assistant", () => {
       },
     });
     expect(estimateLineDetail(reading, "l-chaudiere").calcul).toBeNull();
-    expect(estimateLineDetail({ ...reading, nodes: [line("l-v2", null, "Ligne moteur 2", 1, 1_000, { foCostText: null })] }, "l-v2").saisie)
+    expect(estimateLineDetail({ ...reading, nodes: [line("ligne-historique", null, "Ligne historique", 1, 1_000, { foCostText: null })] }, "ligne-historique").saisie)
       .toMatchObject({ k_fo: 1.2 });
     expect(() => estimateLineDetail(reading, "s-cvc")).toThrow("Ligne introuvable");
   });
