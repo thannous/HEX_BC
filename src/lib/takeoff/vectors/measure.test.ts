@@ -545,6 +545,58 @@ describe("network centrelines (measure.ts)", () => {
   });
 });
 
+describe("a pipe drawn as a closed outline (TI-751)", () => {
+  /** The closed outline of a band `width` wide around the axis (x0, y) to (x1, y), its two caps drawn. */
+  const outline = (x0: number, x1: number, y: number, width: number): Stroke => ({ color: BLUE, closed: true,
+    points: [x0, y - width / 2, x1, y - width / 2, x1, y + width / 2, x0, y + width / 2, x0, y - width / 2] });
+
+  it("measures once, on its axis and without its caps, an outline whose edges are further apart than two strokes of one band", () => {
+    // 3 pt between the edges: as two strokes they would be two pipes of 5 m, and the caps 0.11 m more.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 100 + FIVE_M, 300, 3)] }]));
+    expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 1, length_m: expect.closeTo(5, 2) }]);
+    const [run] = reading.networks?.runs ?? [];
+    expect(run.width_pt).toBeCloseTo(3, 2);
+    expect([run.segment.y0, run.segment.y1]).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
+  });
+
+  it("measures a mitred outline along its axis: each leg ends where the axis turns, not at the outer corner", () => {
+    // Axis (100, 300) → (400, 300) → (400, 500), 4 pt wide: 500 pt. The outer edges are 302 and 202 pt long.
+    const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true,
+      points: [100, 298, 402, 298, 402, 500, 398, 500, 398, 302, 100, 302, 100, 298] }] }]));
+    expect(reading.networks?.runs.map((run) => run.length_pt).sort((left, right) => left - right)).toEqual([expect.closeTo(200, 2), expect.closeTo(300, 2)]);
+    expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(500, 50), 2);
+  });
+
+  it("keeps two pipes of one network, each drawn as a single stroke 3 pt apart, as two pipes", () => {
+    const reading = read(page([...LEGEND, { strokes: [line(BLUE, 100, 300, 100 + FIVE_M, 300), line(BLUE, 100, 303, 100 + FIVE_M, 303)] }]));
+    expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 2, length_m: expect.closeTo(10, 2) }]);
+  });
+
+  it("keeps the two legs of an outline that turns back on itself as two pipes, however near they run", () => {
+    // A 2 pt band going out along y 300 and back along y 303: 1 pt of paper lies between the legs, outside the outline,
+    // and the whole is 5 pt wide, no more than one band may be. Axis: 403 pt out, 3 pt across, 403 pt back.
+    const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true,
+      points: [100, 299, 504, 299, 504, 304, 100, 304, 100, 302, 502, 302, 502, 301, 100, 301, 100, 299] }] }]));
+    const legs = (reading.networks?.runs ?? []).filter((run) => run.length_pt > 100);
+    expect(legs.map((run) => [run.segment.y0, run.width_pt, run.length_pt])).toEqual([
+      [expect.closeTo(300, 2), expect.closeTo(2, 2), expect.closeTo(403, 2)],
+      [expect.closeTo(303, 2), expect.closeTo(2, 2), expect.closeTo(403, 2)],
+    ]);
+  });
+
+  it("leaves a closed outline no longer than twice its width to its strokes: a square is not a band", () => {
+    // A square of 6 pt: its edges face each other across its inside, but alongside for one width only.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 106, 300, 6)] }]));
+    expect(reading.networks?.runs.map((run) => run.length_pt)).toEqual([6, 6, 6, 6].map((length) => expect.closeTo(length, 2)));
+  });
+
+  it("leaves a closed outline wider than a band to its strokes: a loop of pipe is measured all along", () => {
+    // A loop 300 pt by 20 pt drawn as one closed stroke: 640 pt of pipe.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 20)] }]));
+    expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(640, 50), 2);
+  });
+});
+
 describe("legend colours and keywords (legend.ts, classify.ts, colors.ts)", () => {
   it("gives a code alone (« EF », « EU/EV », « EG VC ») the colours of the samples on its row, never a pipe label's", () => {
     const model = buildPageModel(page([

@@ -325,6 +325,20 @@ est une constante nommée et versionnée dans le code.
        tant qu'ils sont à moins de 2,5 pt l'un de l'autre, dans une bande de 7 pt au
        plus : un trait parallèle ailleurs sur la feuille ne coupe jamais une bande ;
      - intervalles fusionnés au-delà des trous de 1 pt au plus ;
+     - un tuyau exporté en polygone rempli puis tracé sur son bord (TI-751) : le
+       remplissage n'est pas un trait, rien ne relie donc ses deux rives. Les bords
+       d'un contour fermé qui se font face à travers son intérieur, parallèles, à
+       7 pt au plus l'un de l'autre et côte à côte sur deux fois cette distance au
+       moins, sont les deux rives d'une seule bande, même à plus de 2,5 pt. La bande
+       finit à mi-chemin de ses deux rives là où elles s'arrêtent ensemble (bout
+       carré, coude à onglet jusqu'à l'angle droit) : là où son axe finit ou tourne.
+       Les bords qui ferment le contour sont des embouts. Restent deux tuyaux : deux
+       bords qui se font face par l'extérieur du contour ou de part et d'autre d'un
+       autre de ses bords (l'aller et le retour d'une bande repliée), et deux
+       tuyaux tracés chacun d'un trait à plus de 2,5 pt l'un de l'autre. Un contour
+       plus large qu'une bande (une boucle tracée d'un seul trait fermé) ou plus
+       court que deux fois sa largeur (un carré) garde ses traits.
+       Voir [les bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur
        propre axe. Les calques distincts et les flèches qui désignent deux

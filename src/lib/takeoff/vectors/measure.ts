@@ -16,6 +16,7 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
@@ -30,6 +31,9 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 //   across that overlap along, a cluster at most BAND_MAX_PT wide), then in runs (intervals along the
 //   direction merged across gaps up to RUN_GAP_PT): a run's length is the
 //   union of its intervals, so overlapping or duplicated strokes count once;
+// - the edges of a closed outline that face each other across its inside are the sides of one band, however
+//   far apart within BAND_MAX_PT, cut where its axis ends or turns (TI-751, pipe-outlines.ts); the edges
+//   closing it are caps, dropped as below. Two single strokes further apart than BAND_GAP_PT stay two pipes;
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
@@ -88,7 +92,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // network, material, size and notation.
 
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
-export const MEASURE_RULE_VERSION = 11;
+// 12: a closed outline is one band between the edges facing each other across its inside (TI-751).
+export const MEASURE_RULE_VERSION = 12;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -139,7 +144,9 @@ export type NetworkMeasure = {
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
 
-export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number };
+export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
+  /** The band of a closed outline this stroke is a side of (pipe-outlines.ts): its sides are one band whatever lies between them. */
+  band?: number };
 
 function isDark(color: string) {
   const rgb = parseHexColor(color);
@@ -236,7 +243,10 @@ type Projected = { lo: number; hi: number; offset: number; member: RawSegment };
  * they are within BAND_GAP_PT across and overlap (or touch within RUN_GAP_PT)
  * along; a group wider than BAND_MAX_PT (pipes side by side) is then split by
  * offset within itself only. An unrelated parallel stroke elsewhere on the
- * sheet never moves where a band starts.
+ * sheet never moves where a band starts. The sides of a closed outline's band
+ * belong together at any distance, with every stroke lying between them; two
+ * such bands are never one, and a band joins nearby strokes only when the
+ * whole still fits in BAND_MAX_PT.
  */
 function localClusters(projected: readonly Projected[]): Projected[][] {
   const parent = projected.map((_, index) => index);
@@ -260,6 +270,14 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
       active.push(index);
     }
   }
+  const sides = new Map<number, number>();
+  projected.forEach((entry, index) => {
+    const { band } = entry.member;
+    if (band === undefined) return;
+    const known = sides.get(band);
+    if (known === undefined) sides.set(band, index);
+    else parent[find(index)] = find(known);
+  });
   const components = new Map<number, Projected[]>();
   projected.forEach((entry, index) => {
     const root = find(index);
@@ -270,11 +288,23 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
   const clusters: Projected[][] = [];
   for (const component of components.values()) {
     const byOffset = [...component].sort((left, right) => left.offset - right.offset);
+    /** The far side of each closed outline's band. */
+    const far = new Map<number, number>();
+    for (const entry of byOffset) if (entry.member.band !== undefined) far.set(entry.member.band, entry.offset);
     let start = 0;
     while (start < byOffset.length) {
-      let end = start + 1;
-      while (end < byOffset.length && byOffset[end].offset - byOffset[end - 1].offset <= BAND_GAP_PT
-        && byOffset[end].offset - byOffset[start].offset <= BAND_MAX_PT) end += 1;
+      let end = start, open = -Infinity, outlined = false;
+      for (; end < byOffset.length; end += 1) {
+        const { offset, member: { band } } = byOffset[end];
+        const reach = band === undefined ? offset : far.get(band) as number;
+        // Past the first stroke: inside an outline's band already held, or near the last stroke as any two strokes are.
+        if (end > start && offset > open && (byOffset[end].offset - byOffset[end - 1].offset > BAND_GAP_PT
+          || reach - byOffset[start].offset > BAND_MAX_PT || (band !== undefined && outlined))) break;
+        if (band !== undefined) {
+          open = Math.max(open, reach);
+          outlined = true;
+        }
+      }
       clusters.push(byOffset.slice(start, end));
       start = end;
     }
@@ -829,7 +859,7 @@ export function measureNetworks(input: {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes);
   const excludedBoxes = [...input.legendBoxes, ...frames];
-  const raw: RawSegment[] = [];
+  const read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
     const entry = classes[model.segmentGroup[id]];
@@ -841,8 +871,15 @@ export function measureNetworks(input: {
       excluded += 1;
       return;
     }
-    if (segmentLength(segment) <= 1e-6) return;
-    raw.push({ segment, network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates, style: model.segmentStyle[id] });
+    if (segmentLength(segment) > 1e-6) read.push(id);
+  });
+  // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
+  const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
+  const raw = read.map((id): RawSegment => {
+    const entry = classes[model.segmentGroup[id]];
+    const side = outlines.get(id);
+    return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
+      style: model.segmentStyle[id], band: side?.band };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
