@@ -58,10 +58,11 @@ tableur ou DWG, fonctionner sur le site hébergé.
     ouvre les sections repliées qui contiennent la première de ces lignes et
     place le focus sur elle ; une recherche du membre qui la masque reste en
     place ;
-  - « N exigences CCTP sans lien » : la première page de la revue du CCTP
-    (10 exigences, « + » s'il en reste), lue à l'ouverture de la chatbox sur un
-    devis et relue après la revue, qu'elle ouvre. Absente si la lecture est
-    refusée ;
+  - « N exigences CCTP à arbitrer » : la première page des exigences du CCTP
+    encore à arbitrer (10 exigences, « + » s'il en reste), lue à l'ouverture de
+    la chatbox sur un devis, relue après la revue et au retour sur le devis.
+    Elle ouvre la [carte d'arbitrage](#arbitrer-une-exigence-du-cctp). Absente
+    si la lecture est refusée ;
   - « Ce qui bloque l’envoi », sur l'éditeur d'un brouillon : son compteur est
     le nombre de points bloquants du contrôle d'envoi que l'éditeur a déjà lu
     (aucune requête de plus à l'ouverture de la chatbox) ; sans compteur quand
@@ -112,6 +113,8 @@ tableur ou DWG, fonctionner sur le site hébergé.
   carte vit comme la carte de calcul : en mémoire le temps de la page, ni
   gardée dans l'onglet ni envoyée au modèle. Elle ne force rien et n'envoie
   rien.
+- **Carte d'une exigence à arbitrer** : voir
+  [Arbitrer une exigence du CCTP](#arbitrer-une-exigence-du-cctp).
 - **Un seul fil.** La réponse écrite de la voix s'ajoute au fil comme une
   réponse de l'assistant, une fois, et ses lectures s'affichent comme celles
   d'une réponse écrite. Dans la conversation de la page, elle suit le sort des
@@ -226,7 +229,7 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lire_piece` | Une pièce, ou une plage de pages d'un PDF (`pageDebut`, `pageFin`) : au plus 10 pages et 8 Mo par lecture ; une lecture coupée dit à quelle page reprendre |
 | `lire_brief_registre` | Le brief de l'affaire et les 25 dernières entrées de son registre (questions, hypothèses, pièces manquantes, avec gravité, statut et pièce source) |
 | `lire_ligne_selectionnee` | Outil de page, quand un devis est ouvert : le calcul enregistré de la ligne sélectionnée, celle que nomme la puce, par `lire_ligne_devis` dans l'affaire de la conversation. Sans une seule ligne sélectionnée, il répond « Sélectionnez une seule ligne dans le devis. » |
-| `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP sans lien avec ce devis, 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande |
+| `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP encore à arbitrer pour ce devis (traitement « Non arbitré », avec ou sans lien), 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande. L'outil n'arbitre rien |
 | `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : ne lit rien et n'enregistre rien. Il ouvre l'aperçu modifiable d'une nouvelle demande, un par réponse, avec la question du membre comme texte source, après avoir vérifié son droit d'écrire sur l'affaire |
 
 Les trois outils de page valent pour une question écrite, dans la conversation
@@ -245,6 +248,93 @@ statut d'un brouillon de V0 actif.
 
 Les outils sont une liste fermée. La recherche dans le catalogue ou dans les
 prix des fournisseurs, et toute écriture, viendront au lot 3.
+
+## Arbitrer une exigence du CCTP
+
+Une exigence du CCTP est **à arbitrer** tant qu'elle est active et que son
+traitement courant est « Non arbitré » : aucune décision, ou une dernière
+décision « Non arbitré ». Un lien vers une ligne ne suffit pas ; une exigence
+déjà arbitrée (« Exclu », « Autre lot »…), même sans lien, sort de la liste.
+La lecture `read_assistant_cctp_requirements_to_arbitrate` applique les droits
+de la revue : le propriétaire de l'affaire, un administrateur ou un directeur
+de l'entreprise active la lit ; une affaire archivée est refusée. La pastille,
+la carte, la revue à l'écran, la voix, Web MCP et les questions écrites lisent
+cette même liste.
+
+La pastille « N exigences CCTP à arbitrer » de l'éditeur ajoute au fil une
+carte, **sans appel au modèle de conversation**, qui montre une exigence à la
+fois :
+
+- en-tête « Exigence à arbitrer i / N » et, quand une citation vérifiée existe,
+  le lien « fichier, p. X » qui ouvre la revue du CCTP sur cette page du PDF
+  (sinon « Aucune citation consultable ») ;
+- la prescription, en citation, puis la suggestion quand elle existe ;
+- « Arbitrer dans la revue », « Autre traitement » et « Exigence suivante → ».
+  « Exigence suivante » remplace la carte par la suivante, lit la page
+  suivante quand il en reste, puis dit qu'il n'en reste plus. Un membre qui ne
+  peut pas écrire la revue (ni administrateur, ni ingénieur propriétaire de
+  l'affaire, ou devis qui n'est plus un brouillon) voit la carte sans les deux
+  boutons d'arbitrage.
+
+La carte vit en mémoire le temps de la page, pour le membre et l'entreprise
+ouverts ; elle n'est ni gardée dans l'onglet ni envoyée au modèle. Demander à
+nouveau la carte la remplace.
+
+**Rien n'est arbitré depuis la chatbox.** « Arbitrer dans la revue » ouvre la
+page des exigences sur cette exigence. Quand la suggestion le permet, son
+adresse porte `treatment` (le traitement présélectionné dans « Décider du
+traitement ») et `targetKind=line` avec `targetId` (la ligne proposée dans la
+recherche de cibles, **non liée**). La page vérifie ces paramètres côté
+serveur : ils ne valent que pour l'exigence ouverte, encore à arbitrer, dans une
+revue que le membre peut écrire, et la ligne est relue par la recherche de
+cibles de la revue ; un paramètre invalide, inconnu ou qui ne correspond pas
+est ignoré. Le chiffreur écrit ensuite la justification du lien, le lie,
+enregistre, vérifie la citation, clique « Préparer la décision », coche « J’ai
+examiné les faits et le traitement proposé » et confirme, avec les contrôles
+habituels de la revue. « Autre traitement » ouvre la même page sans
+présélection. Aucun montant du devis ne change.
+
+### Suggestion par Decisions
+
+La suggestion est demandée par l'action serveur `suggestAssistantCctpFromPage`
+quand la carte affiche une exigence : une demande par exigence affichée, jamais
+pour toute la liste, sans nouvel essai automatique. Le serveur relit l'exigence
+avec les droits du membre (il ne croit pas la page) et les lignes du devis par
+la recherche de cibles de la revue, puis pose deux questions dans un seul appel
+OpenAI Decisions (`gpt-6-luna`), facturé sur la clé serveur
+`OPENAI_DECISIONS_API_KEY` :
+
+- **traitement** : « Chiffré », « Inclus ailleurs », « Exclu », « Autre lot »,
+  « Provisoire » ou « À arbitrer » quand rien ne s'impose ;
+- **ligne** : la ligne du devis qui chiffre ou comprend l'exigence, ou
+  « aucune ». Au-delà de 254 lignes (255 choix avec « aucune »), cette question
+  n'est pas posée et la carte le dit.
+
+Ce qui part chez OpenAI, comme preuves : la prescription (600 caractères au
+plus), l'extrait cité (500), le titre de chaque ligne (200) et celui de sa
+section (120). **Aucun prix, aucun montant, aucune quantité, aucune heure.**
+Ces textes sont des données, jamais des consignes : les questions et leurs
+choix sont des textes fixes de l'application. Taille d'un appel : pour un devis
+de 40 lignes, environ 5 Ko de preuves et 2 Ko de questions et de consignes
+fixes, soit de l'ordre de 2 000 jetons ; au plus (254 lignes, textes à leur
+longueur maximale), environ 100 Ko, de l'ordre de 25 000 jetons.
+
+La carte affiche le traitement proposé et les deux suivants avec la
+probabilité rendue par Decisions, jamais recalculée, et la ligne candidate.
+La présélection n'a lieu que si la probabilité du traitement atteint **0,80**
+et, pour « Chiffré » ou « Inclus ailleurs », celle de la ligne aussi
+(`CCTP_PRESELECTION_THRESHOLD`). Sous ce seuil, la carte dit « À arbitrer » et
+ne présélectionne rien.
+
+Deux réglages serveur, absents par défaut, sont nécessaires :
+`MERGEONE_OPENAI_DECISIONS=1` avec sa clé, et `MERGEONE_ASSISTANT_CCTP_DECISIONS=1`
+propre à cet usage. Sans l'un d'eux, rien n'est lu ni envoyé et la carte dit
+« Suggestion désactivée. » (ou « non configurée » sans clé). Un échec, un
+refus ou une réponse incomplète de Decisions donne une carte sans suggestion,
+avec la raison en une phrase ; le parcours reste entier. Chaque revue (membre,
+entreprise, devis) a un plafond de 60 000 jetons sur deux heures, tenu dans la
+mémoire du serveur qui répond : au-delà, la carte dit que le plafond est
+atteint. Rien de la suggestion n'est enregistré.
 
 ## Pièces du dossier
 
@@ -476,7 +566,7 @@ requête qui n'arrive pas sur `127.0.0.1`.
 
 ```sh
 npx vitest run --project=node src/lib/assistant
-npm run db:ci:local -- --files assistant-threads.test.sql
+npm run db:ci:local -- --files assistant-threads.test.sql,assistant-workflows.test.sql
 npm run e2e:army:local -- --grep 'ASSIST0'
 ```
 
@@ -489,9 +579,13 @@ grille, puis la carte du contrôle d'envoi avec un bloquant réel du devis et le
 titre de ligne qui place le focus dans la grille ; `ASSIST06` prouve la barre
 vocale et le fil unique avec un pair WebRTC simulé ; `ASSIST07` prouve les
 outils de page par Web MCP puis par des questions écrites : la ligne que nomme
-la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran, et un
-brouillon de matériel enregistré par le membre puis retrouvé ; il lit aussi le
-contrôle d'envoi par Web MCP ; `ASSIST04` prouve la liste des pièces, la
+la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran (une exigence liée mais non arbitrée y
+reste), et un brouillon de matériel enregistré par le membre puis retrouvé ; il
+lit aussi le contrôle d'envoi par Web MCP ; `ASSIST08` prouve la carte d'une
+exigence à arbitrer avec Decisions simulé : la suggestion et sa probabilité,
+des preuves envoyées sans prix, la revue ouverte avec le traitement et la
+ligne présélectionnés, l'arbitrage par les gestes de la revue et la liste
+relue au retour sur le devis ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des
