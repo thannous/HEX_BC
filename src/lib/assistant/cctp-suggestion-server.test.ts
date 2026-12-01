@@ -30,10 +30,10 @@ type Call = { name: string; args: Record<string, unknown> };
  * The member's client: each RPC answers from its name and arguments, and every call is recorded. An unexpected read
  * fails the test.
  */
-function member(options: { lines?: number; version?: string; requirementRead?: () => { data: unknown; error: unknown } } = {}) {
+function member(options: { lines?: number; titleLength?: number; version?: string; requirementRead?: () => { data: unknown; error: unknown } } = {}) {
   const calls: Call[] = [];
   const lines = Array.from({ length: options.lines ?? 2 }, (_, index) => index === 0 ? target(1, "Calorifuge ECS DN 50")
-    : target(index + 1, `Tube cuivre ${index + 1}`));
+    : target(index + 1, `Tube cuivre ${index + 1}`.padEnd(options.titleLength ?? 0, " calorifugé")));
   const answer = (name: string, args: Record<string, unknown>) => {
     if (name === "read_assistant_cctp_requirements_to_arbitrate") {
       return options.requirementRead?.() ?? { data: { items: [requirement], nextAfterId: null, canDecide: true }, error: null };
@@ -85,6 +85,31 @@ function decisions(treatments: Probabilities, lines: Probabilities = {}, usage =
 }
 
 const fetchMock = vi.fn<typeof fetch>();
+
+/**
+ * Decisions holding every answer until `release`, so that requests are in flight together. A call's usage is the size
+ * of its request at 3.5 bytes a token, the ratio of a typical call (7 KB, about 2 000 tokens).
+ */
+function heldDecisions() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const usages: number[] = [];
+  fetchMock.mockImplementation(async (_url, init) => {
+    const usage = Math.ceil(Buffer.byteLength(String(init?.body)) / 3.5);
+    usages.push(usage);
+    await gate;
+    return decisions({ excluded: 0.9, other_lot: 0.1 }, {}, usage);
+  });
+  return { release, usages, spent: () => usages.reduce((sum, usage) => sum + usage, 0) };
+}
+/** Sends `count` requests together on an estimate of `lines` lines with titles at their full length. */
+function launchTogether(version: string, lines: number, count: number) {
+  let settled = 0;
+  const answers = Array.from({ length: count }, () => suggestAssistantCctpTreatment(
+    member({ version, lines, titleLength: 200 }).context, version, REQUIREMENT).finally(() => { settled += 1; }));
+  return { answers, settled: () => settled };
+}
+const estimateVersion = (n: number) => `5a7c0000-0000-4000-8000-${String(3_000 + n).padStart(12, "0")}`;
 /** What each call sent to Decisions. */
 const sent = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as {
   input: { role: string; content: { type: string; data?: unknown; text?: string }[] }[];
@@ -272,5 +297,56 @@ describe("suggested treatment of a CCTP requirement", () => {
     const allowed = (CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER - usage) / usage + 1;
     expect(fetchMock).toHaveBeenCalledTimes(allowed);
     expect(answers.at(allowed)).toEqual({ status: "none", reason: "Votre plafond de suggestions dans cette entreprise est atteint." });
+  });
+
+  it("keeps 30 requests sent together on a 254-line estimate within the review's ceiling", async () => {
+    const held = heldDecisions();
+    const burst = launchTogether(VERSION, CCTP_SUGGESTION_MAX_LINES, 30);
+    await vi.waitFor(() => expect(fetchMock.mock.calls.length + burst.settled()).toBe(30));
+    held.release();
+    const answers = await Promise.all(burst.answers);
+
+    expect(held.usages.length).toBeGreaterThan(0);
+    expect(held.spent()).toBeLessThanOrEqual(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW);
+    expect(answers.filter(({ status }) => status === "suggested")).toHaveLength(held.usages.length);
+    expect(answers.find(({ status }) => status === "none")).toEqual({ status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
+  });
+
+  it("keeps requests sent together on several estimates within the member's ceiling, smaller ones after larger ones", async () => {
+    const held = heldDecisions();
+    const large = Array.from({ length: 6 }, (_, n) => launchTogether(estimateVersion(n), CCTP_SUGGESTION_MAX_LINES, 30));
+    await vi.waitFor(() => expect(fetchMock.mock.calls.length + large.reduce((sum, burst) => sum + burst.settled(), 0)).toBe(180));
+    // While the large ones are in flight, smaller estimates ask too.
+    const smaller = Array.from({ length: 4 }, (_, n) => launchTogether(estimateVersion(10 + n), 80, 30));
+    const settled = () => [...large, ...smaller].reduce((sum, burst) => sum + burst.settled(), 0);
+    await vi.waitFor(() => expect(fetchMock.mock.calls.length + settled()).toBe(300));
+    held.release();
+    const answers = await Promise.all([...large, ...smaller].flatMap(({ answers: burst }) => burst));
+
+    expect(held.usages.length).toBeGreaterThan(0);
+    expect(held.spent()).toBeLessThanOrEqual(CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER);
+    expect(answers).toContainEqual({ status: "none", reason: "Votre plafond de suggestions dans cette entreprise est atteint." });
+  });
+
+  it("no longer counts a call at its estimate once it is answered", async () => {
+    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 1_000));
+    await suggestAssistantCctpTreatment(member({ lines: CCTP_SUGGESTION_MAX_LINES, titleLength: 200 }).context, VERSION, REQUIREMENT);
+    fetchMock.mockImplementation(async () => decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 2_000));
+    let typical = 0;
+    while ((await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).status === "suggested") typical += 1;
+    // Refused only once the tokens spent leave less than one reserve.
+    expect(1_000 + 2_000 * typical + CCTP_SUGGESTION_CALL_RESERVE_TOKENS).toBeGreaterThan(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW);
+  });
+
+  it("counts a failed call on a large estimate at its estimated size", async () => {
+    fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    const failed = [];
+    for (let index = 0; index < 20; index += 1) {
+      failed.push(await suggestAssistantCctpTreatment(member({ lines: CCTP_SUGGESTION_MAX_LINES, titleLength: 200 }).context, VERSION, REQUIREMENT));
+    }
+    // A failed call may have been billed at its real size: the calls sent stay within the review's ceiling at that size.
+    const size = Math.ceil(Buffer.byteLength(String(fetchMock.mock.calls[0][1]?.body)) / 3.5);
+    expect(fetchMock.mock.calls.length * size).toBeLessThanOrEqual(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW);
+    expect(failed.at(-1)).toEqual({ status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
   });
 });

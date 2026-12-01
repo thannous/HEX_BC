@@ -24,10 +24,12 @@ import { assistantCctpReportSchema } from "./workflow-contract";
 
 /*
  * Decisions spending, provisional values (owner's decision before any activation). Each call reserves room in two
- * ceilings over a two-hour window: its review's (member, company, estimate) and its member's in that company, all
- * estimates together. A call starts only if both have room for the tokens already spent, the calls in flight and this
- * one, each counted at the largest call seen or the initial reserve. A call that fails or times out is counted at its
- * whole reserve: OpenAI may have billed it.
+ * ceilings over a fixed two-hour window (it starts at its first call; a member may spend a ceiling at the end of one
+ * window and another at the start of the next): its review's (member, company, estimate) and its member's in that
+ * company, all estimates together. A call starts only if both have room for the tokens already spent, the calls in
+ * flight and this one, each counted at the largest of the call seen, the initial reserve and the estimates of the
+ * calls in flight and of this one. A call that fails or times out is counted at its whole reserve or its estimate,
+ * the larger: OpenAI may have billed it.
  *
  * Both ceilings live in the memory of the server that answers. That is enough while the assistant answers only
  * locally, on one instance; on a hosting with several instances they bound nothing, and a durable ceiling (in the
@@ -37,6 +39,8 @@ export const CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW = 120_000;
 export const CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER = 600_000;
 /** The reserve of a call before any answer was seen. */
 export const CCTP_SUGGESTION_CALL_RESERVE_TOKENS = 6_000;
+/** Added to a call's estimate for Decisions' answer and its own framing of the request. */
+export const CCTP_SUGGESTION_ANSWER_MARGIN_TOKENS = 2_000;
 const BUDGET_WINDOW_MS = 2 * 60 * 60 * 1000;
 const MAX_TRACKED_REVIEWS = 500;
 /** A choice question holds 255 choices at most: the lines and « aucune ». */
@@ -60,7 +64,8 @@ const TREATMENT_QUESTION = "Quel traitement convient à cette exigence, d’apr�
 const LINE_QUESTION = "Quelle ligne du devis (liste « lignes », par son code « choix ») chiffre ou comprend cette "
   + "exigence ? Choisis « aucune » si aucune ligne ne la couvre.";
 
-type WindowBudget = { budget: DecisionsTokenBudget; startedAt: number };
+/** A window's budget, with the estimates of its calls in flight. */
+type WindowBudget = { budget: DecisionsTokenBudget; startedAt: number; inFlight: number[] };
 const reviewBudgets = new Map<string, WindowBudget>();
 const memberBudgets = new Map<string, WindowBudget>();
 
@@ -70,36 +75,50 @@ const memberBudgets = new Map<string, WindowBudget>();
  */
 function windowBudget(budgets: Map<string, WindowBudget>, key: string, maxTokens: number, now: number, cap?: number) {
   const current = budgets.get(key);
-  if (current && now - current.startedAt < BUDGET_WINDOW_MS) return current.budget;
+  if (current && now - current.startedAt < BUDGET_WINDOW_MS) return current;
   budgets.delete(key);
   for (const [other, entry] of budgets) if (now - entry.startedAt >= BUDGET_WINDOW_MS) budgets.delete(other);
   while (cap !== undefined && budgets.size >= cap) budgets.delete(budgets.keys().next().value!);
-  const budget = createDecisionsTokenBudget(maxTokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS);
-  budgets.set(key, { budget, startedAt: now });
-  return budget;
+  const entry: WindowBudget = { budget: createDecisionsTokenBudget(maxTokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS), startedAt: now, inFlight: [] };
+  budgets.set(key, entry);
+  return entry;
 }
 
 /**
- * Reserves one call in the review's and the member's ceilings, or in neither. The returned `finish` releases both
- * once, counting the call's usage, or its whole reserve without one.
+ * A call's size before it is sent, overestimated: a token holds about 4 bytes of this mostly French JSON, so counting
+ * one per 3 bytes, plus a margin for the answer, stays above it.
  */
-function reserveCall(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, now = Date.now()):
-  { refused: string } | { finish(usage: { total_tokens: number } | null): void } {
+export function estimateCctpSuggestionTokens(request: { evidence: unknown; questions: unknown; developer: string }) {
+  return Math.ceil(Buffer.byteLength(JSON.stringify(request), "utf8") / 3) + CCTP_SUGGESTION_ANSWER_MARGIN_TOKENS;
+}
+
+/**
+ * Reserves one call of `estimate` tokens in the review's and the member's ceilings, or in neither. The returned
+ * `finish` releases both once, counting the call's usage, or without one its whole reserve or its estimate, the larger.
+ */
+function reserveCall(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, estimate: number,
+  now = Date.now()): { refused: string } | { finish(usage: { total_tokens: number } | null): void } {
   const review = windowBudget(reviewBudgets, `${member.tenantId}:${member.userId}:${versionId}`,
     CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW, now, MAX_TRACKED_REVIEWS);
   const own = windowBudget(memberBudgets, `${member.tenantId}:${member.userId}`, CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER, now);
-  if (!review.fits()) return { refused: "Le plafond de suggestions de cette revue est atteint." };
-  if (!own.fits()) return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." };
-  const reserved = [review, own].map((budget) => {
-    budget.tryStart();
-    return { budget, reserve: Math.max(budget.snapshot().largest_call_tokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS) };
+  // Each call in flight and this one at the largest estimate among them: a larger call in flight is never undercounted.
+  const fits = ({ budget, inFlight }: WindowBudget) => budget.fits(Math.max(estimate, ...inFlight));
+  if (!fits(review)) return { refused: "Le plafond de suggestions de cette revue est atteint." };
+  if (!fits(own)) return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." };
+  const reserved = [review, own].map((entry) => {
+    entry.budget.tryStart();
+    entry.inFlight.push(estimate);
+    return { entry, reserve: Math.max(entry.budget.snapshot().largest_call_tokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS, estimate) };
   });
   let finished = false;
   return {
     finish(usage: { total_tokens: number } | null) {
       if (finished) return;
       finished = true;
-      for (const { budget, reserve } of reserved) budget.finish(usage ?? { total_tokens: reserve });
+      for (const { entry, reserve } of reserved) {
+        entry.inFlight.splice(entry.inFlight.indexOf(estimate), 1);
+        entry.budget.finish(usage ?? { total_tokens: reserve });
+      }
     },
   };
 }
@@ -196,7 +215,7 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
 
   // Nothing may interrupt between the reservation and the block that releases it.
   signal?.throwIfAborted();
-  const call = reserveCall(member, versionId);
+  const call = reserveCall(member, versionId, estimateCctpSuggestionTokens({ evidence, questions, developer: DEVELOPER }));
   if ("refused" in call) return { status: "none", reason: call.refused };
   let result;
   try {

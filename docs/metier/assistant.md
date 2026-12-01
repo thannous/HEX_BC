@@ -360,21 +360,29 @@ n'est enregistré.
 **Plafonds de dépense** (valeurs provisoires, à confirmer avant toute
 activation). Deux plafonds sur deux heures : 120 000 jetons par revue (membre,
 entreprise, devis) et 600 000 jetons par membre dans une entreprise, tous devis
-confondus. Un appel ne part que s'il reste, dans les deux, la place des jetons
-déjà dépensés, des appels en cours et du sien, chacun compté au plus gros appel
-déjà vu, ou à 6 000 jetons avant la première réponse. Un appel qui échoue ou
-expire compte pour cette réserve entière : OpenAI peut l'avoir facturé. Au-delà,
-la carte dit quel plafond est atteint. Au pire, appels suivis :
+confondus. Avant l'appel, le serveur estime sa taille à partir des preuves, des
+questions et des consignes déjà construites, en la surestimant : un jeton par
+3 octets, plus 2 000 jetons pour la réponse (environ 4 500 jetons pour un devis
+type, 35 000 pour 254 lignes à leur longueur maximale). Un appel ne part que
+s'il reste, dans les deux plafonds, la place des jetons déjà dépensés, des
+appels en cours et du sien, chacun compté au plus grand du plus gros appel déjà
+vu, de 6 000 jetons et des estimations des appels en cours et du sien. Un appel
+qui échoue ou expire compte pour sa réserve ou son estimation, la plus grande :
+OpenAI peut l'avoir facturé. Au-delà, la carte dit quel plafond est atteint.
+Au pire :
 
 - devis type (environ 2 000 jetons par appel) : 58 suggestions par revue,
-  298 par membre ;
-- devis de 254 lignes (environ 25 000 jetons par appel) : 4 par revue
-  (100 000 jetons), 24 par membre (600 000 jetons) ;
-- appels en échec : 20 par revue, 100 par membre.
+  298 par membre, les unes après les autres ; envoyées ensemble, 20 en cours
+  par revue et 100 par membre ;
+- devis de 254 lignes (environ 25 000 jetons par appel) : les unes après les
+  autres, 4 par revue (100 000 jetons) et 23 par membre (575 000 jetons) ;
+  envoyées ensemble, 3 en cours par revue (75 000 jetons) et 16 par membre
+  (400 000 jetons) ;
+- appels en échec : 20 par revue et 100 par membre sur un devis type, 3 et 16
+  sur un devis de 254 lignes.
 
-Des demandes envoyées en parallèle avant toute réponse sont chacune comptées à
-6 000 jetons : sur un gros devis, elles peuvent dépasser le plafond de l'écart
-entre cette réserve et leur taille réelle.
+Les demandes envoyées ensemble restent sous les plafonds tant qu'un appel ne
+dépasse pas son estimation.
 
 **Ces plafonds vivent dans la mémoire du serveur qui répond.** C'est suffisant
 aujourd'hui : l'assistant ne répond qu'en local, sur une seule instance. Sur un
