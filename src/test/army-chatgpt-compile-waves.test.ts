@@ -9,9 +9,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { chatGptCompileRequests } from "../../e2e/army/local/chatgpt-server-support";
+import {
+  chatGptCompileRequests,
+  clearWarmedChatGptRoutes,
+  compileChatGptRoutes,
+  compileRequestNeedsAuth,
+} from "../../e2e/army/local/chatgpt-server-support";
 
 const root = process.cwd();
 const absent = "00000000-0000-4000-8000-000000000001";
@@ -72,5 +77,156 @@ describe("ChatGPT local compile waves", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(hook).toBeGreaterThan(start);
     expect(hook).toBeLessThan(source.search(/^(?:if \([^\n]*\) )?test\(/m));
+  });
+
+  it("classifies anonymous and /api OPTIONS probes as unauthenticated while requiring auth for pages and GET APIs", () => {
+    expect(compileRequestNeedsAuth({ path: "/api/imports", method: "OPTIONS", expected: [204] })).toBe(false);
+    expect(compileRequestNeedsAuth({ path: "/login", anonymous: true, expected: [200] })).toBe(false);
+    expect(compileRequestNeedsAuth({ path: "/dashboard", expected: [200] })).toBe(true);
+    expect(compileRequestNeedsAuth({ path: `/api/estimates/${absent}`, expected: [404] })).toBe(true);
+    expect(compileRequestNeedsAuth({ path: "/dashboard/profile", method: "OPTIONS", expected: [204] })).toBe(true);
+
+    for (const wave of ["takeoff-jobs", "intake", "intake-dpgf", "takeoff-activity", "takeoff-launch-panel"] as const) {
+      expect(chatGptCompileRequests(wave).some(compileRequestNeedsAuth), wave).toBe(false);
+    }
+  });
+});
+
+describe("compileChatGptRoutes optimization and deduplication", () => {
+  const artifactsToClean: string[] = [];
+
+  afterEach(() => {
+    clearWarmedChatGptRoutes();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    for (const file of artifactsToClean.splice(0)) {
+      fs.rmSync(file, { force: true });
+    }
+  });
+
+  it("skips Supabase auth for OPTIONS/anonymous-only waves, skips failed-route caching, and deduplicates warmed routes per origin", async () => {
+    const port = 43991;
+    const origin = `http://127.0.0.1:${port}`;
+    const seen: Array<{ method: string; url: string; cookie: string | null }> = [];
+    let failFirstImports = true;
+
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54399");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "unused-anon-key");
+    vi.stubEnv("E2E_LOGIN_PASSWORD", "unused-password");
+
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("http://127.0.0.1:54399")) {
+        throw new Error(`Unexpected Supabase auth request: ${url}`);
+      }
+      const method = init?.method ?? "GET";
+      const headers = new Headers(init?.headers);
+      const parsed = new URL(url);
+      seen.push({ method, url: `${parsed.pathname}${parsed.search}`, cookie: headers.get("cookie") });
+      if (parsed.pathname === "/api/imports" && failFirstImports) {
+        failFirstImports = false;
+        return new Response("boom", { status: 500 });
+      }
+      return method === "OPTIONS" ? new Response(null, { status: 204 }) : new Response("ok", { status: 200 });
+    });
+
+    artifactsToClean.push(
+      path.resolve(".e2e/army/critical/artifacts", `chatgpt-readiness-${port}-intake-dpgf.json`),
+      path.resolve(".e2e/army/critical/artifacts", `chatgpt-readiness-${port}-takeoff-launch-panel.json`),
+    );
+
+    // First attempt fails on /api/imports (500): the failed route must NOT be marked warmed, while the sibling succeeds.
+    await expect(compileChatGptRoutes(origin, "fixture@example.test", "intake-dpgf"))
+      .rejects.toThrow("ChatGPT readiness failed for OPTIONS /api/imports: 500.");
+    expect(seen.every((entry) => entry.cookie === null)).toBe(true);
+
+    // Second attempt retries ONLY /api/imports (the already-warmed sibling is skipped).
+    seen.length = 0;
+    await compileChatGptRoutes(origin, "fixture@example.test", "intake-dpgf");
+    expect(seen).toEqual([{ method: "OPTIONS", url: "/api/imports", cookie: null }]);
+
+    // Third attempt skips both warmed routes completely.
+    seen.length = 0;
+    await compileChatGptRoutes(origin, "fixture@example.test", "intake-dpgf");
+    expect(seen).toEqual([]);
+
+    // After clearing warmed routes for this origin, both routes are requested again.
+    clearWarmedChatGptRoutes(origin);
+    seen.length = 0;
+    await compileChatGptRoutes(origin, "fixture@example.test", "intake-dpgf");
+    expect(seen.map((entry) => `${entry.method} ${entry.url}`).sort()).toEqual([
+      `OPTIONS /api/affaires/${absent}/intake/files/${absent}`,
+      "OPTIONS /api/imports",
+    ]);
+
+    // Anonymous + OPTIONS mixed wave also skips Supabase auth cleanly.
+    seen.length = 0;
+    await compileChatGptRoutes(origin, "fixture@example.test", "takeoff-launch-panel");
+    expect(seen.map((entry) => `${entry.method} ${entry.url}`).sort()).toEqual([
+      "GET /_next/static/chunks/pages/_error.js",
+      "OPTIONS /api/affaires/analysis-progress",
+    ]);
+    expect(seen.every((entry) => entry.cookie === null)).toBe(true);
+  });
+
+  it("skips duplicate /plans and /takeoff SSR compiles in takeoff-editor after journeys warmed them", async () => {
+    const port = 43992;
+    const origin = `http://127.0.0.1:${port}`;
+    const seen: Array<{ method: string; url: string; cookie: string | null }> = [];
+
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54399");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "unused-anon-key");
+    vi.stubEnv("E2E_LOGIN_PASSWORD", "unused-password");
+
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = init?.method ?? "GET";
+      const parsed = new URL(url);
+      if (url.startsWith("http://127.0.0.1:54399")) {
+        if (parsed.pathname.includes("/token")) {
+          return new Response(JSON.stringify({
+            access_token: "test-access-token",
+            refresh_token: "test-refresh-token",
+            token_type: "bearer",
+            expires_in: 3600,
+            user: { id: absent, email: "fixture@example.test" },
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const headers = new Headers(init?.headers);
+      seen.push({ method, url: `${parsed.pathname}${parsed.search}`, cookie: headers.get("cookie") });
+      if (parsed.pathname === "/auth/chatgpt/callback") return new Response("", { status: 302 });
+      if (parsed.pathname === `/api/estimates/${absent}`) return new Response("", { status: 404 });
+      if (parsed.pathname.endsWith("/suggestion-learning")) {
+        return new Response(JSON.stringify({ ok: true, data: { config: { enabled: false }, proposals: [] } }),
+          { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (parsed.pathname.startsWith("/api/takeoff/plan-sets/")) return new Response("", { status: 404 });
+      return method === "OPTIONS" ? new Response(null, { status: 204 }) : new Response("ok", { status: 200 });
+    });
+
+    artifactsToClean.push(
+      path.resolve(".e2e/army/critical/artifacts", `chatgpt-readiness-${port}-journeys.json`),
+      path.resolve(".e2e/army/critical/artifacts", `chatgpt-readiness-${port}-takeoff-editor.json`),
+    );
+
+    await compileChatGptRoutes(origin, "fixture@example.test", "journeys");
+    expect(seen.map((entry) => entry.url)).toEqual(expect.arrayContaining([
+      `/dashboard/affaires/${absent}/plans`,
+      `/dashboard/affaires/${absent}/takeoff`,
+    ]));
+
+    seen.length = 0;
+    await compileChatGptRoutes(origin, "fixture@example.test", "takeoff-editor");
+    const urls = seen.map((entry) => entry.url);
+    expect(urls).toContain(`/dashboard/affaires/${absent}`);
+    expect(urls).toContain("/login");
+    expect(urls).not.toContain(`/dashboard/affaires/${absent}/plans`);
+    expect(urls).not.toContain(`/dashboard/affaires/${absent}/takeoff`);
+    // Authenticated dashboard page sends cookies; anonymous /login and /api OPTIONS probes do not.
+    expect(seen.find((entry) => entry.url === `/dashboard/affaires/${absent}`)?.cookie).toBeTruthy();
+    expect(seen.find((entry) => entry.url === "/login")?.cookie).toBeNull();
+    expect(seen.filter((entry) => entry.method === "OPTIONS").every((entry) => entry.cookie === null)).toBe(true);
   });
 });
