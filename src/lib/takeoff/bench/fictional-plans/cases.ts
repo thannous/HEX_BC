@@ -419,4 +419,3 @@ export function fictionalCases(seed: number): FictionalCase[] {
   const networks = () => witnessPipes(seededRandom(seed * 1000));
   return builders.map((build, index) => build({ networks, random: seededRandom(seed * 1000 + 1 + index) }));
 }
-
