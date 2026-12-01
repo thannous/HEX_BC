@@ -3,13 +3,17 @@
 import {
   memo,
   useCallback,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type FocusEvent,
+  type KeyboardEvent,
 } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+
+import type { EstimateTypeOption } from "@/lib/estimates/type-search";
 
 import {
   type SectionTotals,
@@ -108,6 +112,7 @@ export type EstimateEditorRowProps = {
   detectedOutlierFlags: EstimateOutlierFlagKey[];
   dismissedOutlierFlags: EstimateOutlierFlagKey[];
   supplyTypeById: Map<string, SupplyType>;
+  supplyTypeOptions?: readonly EstimateTypeOption[];
   laborRoles: LaborRole[];
   isLineSelected: boolean;
   hasSupplierComparisonMismatch: boolean;
@@ -216,6 +221,7 @@ function areEstimateEditorRowPropsEqual(
     areStringArraysEqual(previous.detectedOutlierFlags, next.detectedOutlierFlags) &&
     areStringArraysEqual(previous.dismissedOutlierFlags, next.dismissedOutlierFlags) &&
     previous.supplyTypeById === next.supplyTypeById &&
+    previous.supplyTypeOptions === next.supplyTypeOptions &&
     previous.laborRoles === next.laborRoles &&
     previous.isLineSelected === next.isLineSelected &&
     previous.hasSupplierComparisonMismatch === next.hasSupplierComparisonMismatch &&
@@ -254,6 +260,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   detectedOutlierFlags,
   dismissedOutlierFlags,
   supplyTypeById,
+  supplyTypeOptions,
   laborRoles,
   isLineSelected,
   hasSupplierComparisonMismatch,
@@ -301,7 +308,13 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     onConvertLineToSection,
     onToggleOutlierDismiss,
     onLineSelectionInteraction,
+    onFlushDraftSave,
   } = useEstimateEditorRowActions();
+
+  const sortableData = useMemo(
+    () => ({ parentId: item.parent_id ?? null }),
+    [item.parent_id]
+  );
 
   const {
     attributes,
@@ -312,9 +325,20 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     isDragging,
   } = useSortable({
     id: item.id,
-    data: { parentId: item.parent_id ?? null },
+    data: sortableData,
     disabled: isReadOnly || isDragDisabled,
   });
+
+  const resolvedSupplyTypeOptions = useMemo<readonly EstimateTypeOption[]>(
+    () =>
+      supplyTypeOptions ??
+      Array.from(supplyTypeById.values(), (type) => ({
+        id: type.id,
+        code: type.code,
+        label: type.name,
+      })),
+    [supplyTypeById, supplyTypeOptions]
+  );
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -333,8 +357,16 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     hasVisibleChildren: false,
   };
 
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const displayedTitle = titleDraft ?? item.title;
+  const clearTitleDraft = useCallback(() => {
+    setTitleDraft(null);
+  }, []);
+
   const aidValue = typeof item.aid === "string" ? item.aid : "";
-  const normalizedAidValue = aidValue.trim();
+  const [aidDraft, setAidDraft] = useState<string | null>(null);
+  const displayedAid = aidDraft ?? aidValue;
+  const normalizedAidValue = displayedAid.trim();
   const [isAidEditorRequested, setIsAidEditorRequested] = useState(false);
   const aidInputRef = useRef<HTMLInputElement | null>(null);
   const isAidEditorVisible = normalizedAidValue.length > 0 || isAidEditorRequested;
@@ -361,6 +393,10 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     supplyTypes: supplyTypeById.values(),
     versionId,
     item,
+    titleValue: displayedTitle,
+    hasTitleDraft: titleDraft !== null,
+    onClearTitleDraft: clearTitleDraft,
+    onFlushDraftSave,
     isReadOnly,
     titleEditorProps,
     onPatchItem,
@@ -380,27 +416,53 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
 
   const handleAidBlur = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
-      const nextAid = normalizeAidInput(event.target.value);
-      onPatchItem(item.id, { aid: nextAid }, { persist: true });
+      const raw = (event.currentTarget ?? event.target)?.value ?? "";
+      const nextAid = normalizeAidInput(raw);
+      setAidDraft(null);
+      if (nextAid !== (item.aid ?? null) || aidDraft !== null) {
+        onPatchItem(item.id, { aid: nextAid }, { persist: true });
+      }
       if (!nextAid) {
         setIsAidEditorRequested(false);
       }
     },
-    [item.id, onPatchItem]
+    [aidDraft, item.aid, item.id, onPatchItem]
+  );
+
+  const handleAidKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        const raw = (event.currentTarget ?? event.target)?.value ?? "";
+        const nextAid = normalizeAidInput(raw);
+        setAidDraft(null);
+        if (nextAid !== (item.aid ?? null) || aidDraft !== null) {
+          onPatchItem(item.id, { aid: nextAid }, { persist: true });
+          if (onFlushDraftSave) {
+            event.preventDefault();
+            event.stopPropagation();
+            onFlushDraftSave();
+          }
+        }
+      }
+    },
+    [aidDraft, item.aid, item.id, onFlushDraftSave, onPatchItem]
   );
 
   const aidInput = isAidEditorVisible ? (
     <input
       ref={aidInputRef}
       className="estimate-input estimate-aid-inline"
-      value={aidValue}
-      title={aidValue || "AID"}
+      value={displayedAid}
+      title={displayedAid || "AID"}
       disabled={isReadOnly}
       placeholder="AID"
       onFocus={handleAidFocus}
-      onChange={(event) =>
-        onPatchItem(item.id, { aid: event.target.value }, { persist: false })
-      }
+      onKeyDown={handleAidKeyDown}
+      onChange={(event) => setAidDraft(event.target.value)}
       onBlur={handleAidBlur}
     />
   ) : null;
@@ -417,6 +479,11 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     return (
       <SectionRow
         item={item}
+        titleValue={displayedTitle}
+        hasTitleDraft={titleDraft !== null}
+        onTitleDraftChange={setTitleDraft}
+        onClearTitleDraft={clearTitleDraft}
+        onFlushDraftSave={onFlushDraftSave}
         itemNumber={itemNumber}
         depth={depth}
         estimateCurrency={estimateCurrency}
@@ -472,6 +539,18 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   ]);
   const sourceMetadata = (item as Record<string, unknown>).source_metadata ?? null;
 
+  const isSupplyTypeVisible =
+    isLaborSplitEnabled || !visibleColumns || visibleColumns.has("supply_type");
+  const isKFoVisible =
+    isLaborSplitEnabled || !visibleColumns || visibleColumns.has("k_fo");
+  const isSupplierVisible = visibleColumns?.has("supplier") === true;
+  const isHMoMajorationVisible =
+    isLaborSplitEnabled || !visibleColumns || visibleColumns.has("h_mo_majoration");
+  const isLaborRoleVisible =
+    !isLaborSplitEnabled && (!visibleColumns || visibleColumns.has("labor_role"));
+  const isKMoVisible =
+    !isLaborSplitEnabled && (!visibleColumns || visibleColumns.has("k_mo"));
+
   const quantityCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.quantity,
@@ -490,8 +569,12 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.supplyType,
   };
-  const supplyTypeCellProps = navigation.getCellProps(supplyTypeCell);
-  const supplyTypeEditorProps = navigation.getEditorProps<HTMLInputElement>(supplyTypeCell);
+  const supplyTypeCellProps = isSupplyTypeVisible
+    ? navigation.getCellProps(supplyTypeCell)
+    : undefined;
+  const supplyTypeEditorProps = isSupplyTypeVisible
+    ? navigation.getEditorProps<HTMLInputElement>(supplyTypeCell)
+    : undefined;
   const kFoCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.kFo,
@@ -500,85 +583,111 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.supplier,
   };
-  const supplierCellProps = navigation.getCellProps(supplierCell);
-  const kFoCellProps = navigation.getCellProps(kFoCell);
-  const kFoEditorProps = navigation.getEditorProps<HTMLInputElement>(kFoCell);
+  const supplierCellProps = isSupplierVisible
+    ? navigation.getCellProps(supplierCell)
+    : undefined;
+  const kFoCellProps = isKFoVisible ? navigation.getCellProps(kFoCell) : undefined;
+  const kFoEditorProps = isKFoVisible
+    ? navigation.getEditorProps<HTMLInputElement>(kFoCell)
+    : undefined;
   const hMoCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.hMo,
   };
-  const hMoCellProps = navigation.getCellProps(hMoCell);
-  const hMoEditorProps = navigation.getEditorProps<HTMLInputElement>(hMoCell);
+  const hMoCellProps = !isLaborSplitEnabled
+    ? navigation.getCellProps(hMoCell)
+    : undefined;
+  const hMoEditorProps = !isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(hMoCell)
+    : undefined;
   const hMoMajorationCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.hMoMajoration,
   };
-  const hMoMajorationCellProps = navigation.getCellProps(hMoMajorationCell);
-  const hMoMajorationEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    hMoMajorationCell
-  );
+  const hMoMajorationCellProps = isHMoMajorationVisible
+    ? navigation.getCellProps(hMoMajorationCell)
+    : undefined;
+  const hMoMajorationEditorProps = isHMoMajorationVisible
+    ? navigation.getEditorProps<HTMLInputElement>(hMoMajorationCell)
+    : undefined;
   const laborRoleCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.laborRole,
   };
-  const laborRoleCellProps = navigation.getCellProps(laborRoleCell);
-  const laborRoleEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    laborRoleCell
-  );
+  const laborRoleCellProps = isLaborRoleVisible
+    ? navigation.getCellProps(laborRoleCell)
+    : undefined;
+  const laborRoleEditorProps = isLaborRoleVisible
+    ? navigation.getEditorProps<HTMLInputElement>(laborRoleCell)
+    : undefined;
   const kMoCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.kMo,
   };
-  const kMoCellProps = navigation.getCellProps(kMoCell);
-  const kMoEditorProps = navigation.getEditorProps<HTMLInputElement>(kMoCell);
+  const kMoCellProps = isKMoVisible ? navigation.getCellProps(kMoCell) : undefined;
+  const kMoEditorProps = isKMoVisible
+    ? navigation.getEditorProps<HTMLInputElement>(kMoCell)
+    : undefined;
   const hMoAtelierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.hMoAtelier,
   };
-  const hMoAtelierCellProps = navigation.getCellProps(hMoAtelierCell);
-  const hMoAtelierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    hMoAtelierCell
-  );
+  const hMoAtelierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(hMoAtelierCell)
+    : undefined;
+  const hMoAtelierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(hMoAtelierCell)
+    : undefined;
   const laborRoleAtelierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.laborRoleAtelier,
   };
-  const laborRoleAtelierCellProps = navigation.getCellProps(laborRoleAtelierCell);
-  const laborRoleAtelierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    laborRoleAtelierCell
-  );
+  const laborRoleAtelierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(laborRoleAtelierCell)
+    : undefined;
+  const laborRoleAtelierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(laborRoleAtelierCell)
+    : undefined;
   const kMoAtelierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.kMoAtelier,
   };
-  const kMoAtelierCellProps = navigation.getCellProps(kMoAtelierCell);
-  const kMoAtelierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    kMoAtelierCell
-  );
+  const kMoAtelierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(kMoAtelierCell)
+    : undefined;
+  const kMoAtelierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(kMoAtelierCell)
+    : undefined;
   const hMoChantierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.hMoChantier,
   };
-  const hMoChantierCellProps = navigation.getCellProps(hMoChantierCell);
-  const hMoChantierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    hMoChantierCell
-  );
+  const hMoChantierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(hMoChantierCell)
+    : undefined;
+  const hMoChantierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(hMoChantierCell)
+    : undefined;
   const laborRoleChantierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.laborRoleChantier,
   };
-  const laborRoleChantierCellProps = navigation.getCellProps(laborRoleChantierCell);
-  const laborRoleChantierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    laborRoleChantierCell
-  );
+  const laborRoleChantierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(laborRoleChantierCell)
+    : undefined;
+  const laborRoleChantierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(laborRoleChantierCell)
+    : undefined;
   const kMoChantierCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.kMoChantier,
   };
-  const kMoChantierCellProps = navigation.getCellProps(kMoChantierCell);
-  const kMoChantierEditorProps = navigation.getEditorProps<HTMLInputElement>(
-    kMoChantierCell
-  );
+  const kMoChantierCellProps = isLaborSplitEnabled
+    ? navigation.getCellProps(kMoChantierCell)
+    : undefined;
+  const kMoChantierEditorProps = isLaborSplitEnabled
+    ? navigation.getEditorProps<HTMLInputElement>(kMoChantierCell)
+    : undefined;
   const puCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.pu,
@@ -595,6 +704,9 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       projectId={projectId}
       versionId={versionId}
       item={item}
+      v3Line={v3Line}
+      titleValue={displayedTitle}
+      onTitleDraftChange={setTitleDraft}
       depth={depth}
       estimateCurrency={estimateCurrency}
       navigation={navigation}
@@ -653,7 +765,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       totalCell={totalCell}
       totalCellProps={totalCellProps}
       unitValue={unitValue}
-      supplyTypeOptions={Array.from(supplyTypeById.values(), (type) => ({ id: type.id, code: type.code, label: type.name }))}
+      supplyTypeOptions={resolvedSupplyTypeOptions}
       qualityFlags={qualityFlags}
       detectedOutlierFlags={detectedOutlierFlags}
       dismissedOutlierFlags={dismissedOutlierFlags}

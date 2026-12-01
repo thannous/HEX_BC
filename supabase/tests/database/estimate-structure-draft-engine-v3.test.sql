@@ -36,7 +36,7 @@ select set_config(
 create temporary table sd_outcome (case_name text primary key, outcome text) on commit drop;
 grant all on sd_outcome to authenticated;
 
--- Une affaire, deux brouillons v3 (...101 application, ...102 refus sans écriture partielle) et un brouillon v2
+-- Une affaire, deux brouillons v3 (...101 application, ...102 refus sans écriture partielle) et un brouillon v1
 -- (...103, chemin historique inchangé).
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('8e000000-0000-4000-8000-000000000010', current_setting('test.tenant_id')::uuid,
@@ -54,7 +54,7 @@ from (values
 ) as fixture(id, version_number);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth, currency)
 values ('8e000000-0000-4000-8000-000000000103', current_setting('test.tenant_id')::uuid, '8e000000-0000-4000-8000-000000000010',
-  3, 2, 3, 'EUR');
+  3, 1, 3, 'EUR');
 -- Une v3 envoyée (...104, historique synthétique) : une structure n'y entre pas, même par une simple fusion.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
   currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
@@ -76,7 +76,7 @@ set constraints public.estimate_items_parent_id_fkey deferred;
 alter table public.estimate_items enable trigger bump_estimate_content_revision_from_item;
 
 -- Contenu existant : une section et une ligne chiffrée par le moteur 3 dans chaque v3, écrites sous le contrat
--- d'écrivain de leur version ; une section dans la v2.
+-- d'écrivain de leur version ; une section dans la v1.
 do $seed$
 declare
   seeded record;
@@ -126,7 +126,7 @@ from (values
   ('8e000000-0000-4000-8000-000000000301'::uuid, '8e000000-0000-4000-8000-000000000201'::uuid, null::uuid, 1, 'SD lot existant', 'merge'),
   ('8e000000-0000-4000-8000-000000000302'::uuid, '8e000000-0000-4000-8000-000000000201'::uuid, '8e000000-0000-4000-8000-000000000301'::uuid, 2, 'SD sous-lot IA', 'create'),
   ('8e000000-0000-4000-8000-000000000303'::uuid, '8e000000-0000-4000-8000-000000000202'::uuid, null::uuid, 1, 'SD lot refusé', 'create'),
-  ('8e000000-0000-4000-8000-000000000304'::uuid, '8e000000-0000-4000-8000-000000000203'::uuid, null::uuid, 1, 'SD lot v2', 'create'),
+  ('8e000000-0000-4000-8000-000000000304'::uuid, '8e000000-0000-4000-8000-000000000203'::uuid, null::uuid, 1, 'SD lot v1', 'create'),
   ('8e000000-0000-4000-8000-000000000305'::uuid, '8e000000-0000-4000-8000-000000000205'::uuid, null::uuid, 1, 'SD lot existant', 'merge'),
   ('8e000000-0000-4000-8000-000000000306'::uuid, '8e000000-0000-4000-8000-000000000206'::uuid, null::uuid, 1, 'SD lot renommé', 'merge')
 ) as fixture(id, draft_id, parent_id, level, label, action);
@@ -202,9 +202,9 @@ select pg_temp.sd_apply('V3-partial', '8e000000-0000-4000-8000-000000000202', '8
      "source_page": null}]',
   '[]',
   '[{"draft_node_id": "8e000000-0000-4000-8000-000000000399", "estimate_item_id": "8e000000-0000-4000-8000-000000000132", "applied_action": "create"}]');
-select pg_temp.sd_apply('V2', '8e000000-0000-4000-8000-000000000203', '8e000000-0000-4000-8000-000000000103',
+select pg_temp.sd_apply('V1', '8e000000-0000-4000-8000-000000000203', '8e000000-0000-4000-8000-000000000103',
   '[{"id": "8e000000-0000-4000-8000-000000000133", "parent_id": null, "item_type": "section", "position": 2,
-     "title": "SD lot v2", "source_provider": "ai_structure", "source_job_id": null, "source_file_name": "Structure IA",
+     "title": "SD lot v1", "source_provider": "ai_structure", "source_job_id": null, "source_file_name": "Structure IA",
      "source_page": null}]',
   '[]',
   '[{"draft_node_id": "8e000000-0000-4000-8000-000000000304", "estimate_item_id": "8e000000-0000-4000-8000-000000000133", "applied_action": "create"}]');
@@ -220,14 +220,14 @@ reset role;
 select results_eq(
   $$select case_name, regexp_replace(outcome, ' \| .*$', '') from sd_outcome order by case_name$$,
   $$values
-    ('V2'::text, 'ok created=1 updated=0 applications=1'::text),
+    ('V1'::text, 'ok created=1 updated=0 applications=1'::text),
     ('V3', 'ok created=1 updated=1 applications=2'),
     ('V3-applied', 'P0001 ESTIMATE_STRUCTURE_DRAFT_NOT_PENDING'),
     ('V3-merge-only', 'ok created=0 updated=0 applications=1'),
     ('V3-not-draft', '42501 ESTIMATE_VERSION_READ_ONLY'),
     ('V3-partial', '23503 insert or update on table "estimate_structure_draft_applications" violates foreign key constraint "estimate_structure_draft_applications_draft_node_id_fkey"'),
     ('V3-replay', 'P0001 ESTIMATE_STRUCTURE_DRAFT_NOT_PENDING')$$,
-  'a v3 draft takes an AI structure (merge with rename, sub-section created, merge alone), and so does a v2; a sent v3, a replay or an applied preview is refused by name, and a failing provenance write refuses the whole apply'
+  'a v3 draft takes an AI structure (merge with rename, sub-section created, merge alone), and so does a v1; a sent v3, a replay or an applied preview is refused by name, and a failing provenance write refuses the whole apply'
 );
 
 -- V3 : sections, provenance et preview dans la même transaction, sous le moteur 3 --------------------
@@ -283,7 +283,7 @@ select results_eq(
     ('8e000000-0000-4000-8000-000000000102', false, true),
     ('8e000000-0000-4000-8000-000000000103', true, true),
     ('8e000000-0000-4000-8000-000000000104', false, true)$$,
-  'the content revision moves with the structure on a v3 and on a v2, the totals do not (sections only); the refused v3 drafts are untouched'
+  'the content revision moves with the structure on a v3 and on a v1, the totals do not (sections only); the refused v3 drafts are untouched'
 );
 
 select ok(
@@ -308,7 +308,7 @@ select results_eq(
       '8e000000-0000-4000-8000-000000000133'::uuid, 'create'::text),
     ('8e000000-0000-4000-8000-000000000206', '8e000000-0000-4000-8000-000000000306',
       '8e000000-0000-4000-8000-000000000111', 'merge')$$,
-  'the v2 and merge-alone provenance is written; the sent v3 records none'
+  'the v1 and merge-alone provenance is written; the sent v3 records none'
 );
 
 select results_eq(
@@ -318,9 +318,9 @@ select results_eq(
     order by item.version_id, item.position$$,
   $$values
     ('8e000000-0000-4000-8000-000000000113'::uuid, null::uuid, 1, 'SD lot existant'::text, 'manual'::text),
-    ('8e000000-0000-4000-8000-000000000133', null, 2, 'SD lot v2', 'ai_structure'),
+    ('8e000000-0000-4000-8000-000000000133', null, 2, 'SD lot v1', 'ai_structure'),
     ('8e000000-0000-4000-8000-000000000114', null, 1, 'SD lot existant', 'manual')$$,
-  'the v2 receives its section after the existing one; the sent v3 keeps its single section'
+  'the v1 receives its section after the existing one; the sent v3 keeps its single section'
 );
 
 select is(

@@ -726,7 +726,7 @@ export function useEstimateEditorImportController({
         getResultVersionId: (result) => result.targetVersionId,
         getVersionToken: (result) => result.versionToken,
         buildSummary: (result) => {
-          // Sous-lot 2.8b (A7, P-12) : sections v1/v2 entrées dans une v3, lignes dont les heures changent.
+          // Sous-lot 2.8b (A7, P-12) : sections v1 entrées dans une v3, lignes dont les heures changent.
           const converted = describeV3ConvertedLines(result.convertedLines);
           return `${result.importedSectionsCount} section(s) et ${result.importedLinesCount} ligne(s) importées.` +
             (converted ? ` ${converted}` : "");

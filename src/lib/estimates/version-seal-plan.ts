@@ -1,7 +1,5 @@
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import {
-  isUnifiedEngine,
-  requireHistoricalEngine,
   usesSaleCoefficients,
 } from "@/lib/estimates/engine/capabilities";
 import {
@@ -9,7 +7,6 @@ import {
   computeEstimateSealHash,
   LEGACY_ESTIMATE_SEAL_PAYLOAD_VERSION,
   PREVIOUS_ESTIMATE_SEAL_PAYLOAD_VERSION,
-  UNIFIED_ESTIMATE_SEAL_PAYLOAD_VERSION,
 } from "@/lib/estimates/estimate-seal";
 
 /** Charge de calcul de chaque schéma historique retrouvé par la vérification. */
@@ -33,23 +30,11 @@ export function evaluateHistoricalEstimateSeal(sealSource: EstimateSealSource) {
       matched_seal_scheme: null,
     };
   }
-  const currentSealCandidate = {
-    scheme: "v4" as const,
-    hash: computeEstimateSealHash(buildCanonicalEstimateSealPayload(sealSource)),
-  };
   const previousSealCandidate = {
     scheme: "v2" as const,
     hash: computeEstimateSealHash(
       buildCanonicalEstimateSealPayload(sealSource, {
         payloadVersion: PREVIOUS_ESTIMATE_SEAL_PAYLOAD_VERSION,
-      })
-    ),
-  };
-  const unifiedSealCandidate = {
-    scheme: "v3" as const,
-    hash: computeEstimateSealHash(
-      buildCanonicalEstimateSealPayload(sealSource, {
-        payloadVersion: UNIFIED_ESTIMATE_SEAL_PAYLOAD_VERSION,
       })
     ),
   };
@@ -74,13 +59,8 @@ export function evaluateHistoricalEstimateSeal(sealSource: EstimateSealSource) {
       ),
     },
   ];
-  // Les nouveaux sceaux engine v2 couvrent aussi la nature de ligne et
-  // l'arrondi commercial explicite en v4. Les candidats v3/v2 conservent la
-  // compatibilite des sceaux emis avant ce contrat.
   const sealCandidates =
-    isUnifiedEngine(requireHistoricalEngine(resolveEstimateEngineVersion(sealSource.version)))
-      ? [currentSealCandidate, unifiedSealCandidate, previousSealCandidate]
-      : [previousSealCandidate, ...legacySealCandidates];
+    [previousSealCandidate, ...legacySealCandidates];
   const storedHash = sealSource.version.seal_hash?.trim().toLowerCase() || null;
   const matchedCandidate =
     storedHash === null

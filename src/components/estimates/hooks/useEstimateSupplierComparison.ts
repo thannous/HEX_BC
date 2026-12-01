@@ -2,10 +2,10 @@
 
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type { Database } from "@/types/database";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
@@ -19,7 +19,7 @@ type SupplierComparisonContextMenuState = {
 };
 
 type SupplierComparisonPatch = {
-  /** v1/v2 only: the unit of a v3 line is its referential unit_code (sub-lot 2.6, F26-20). */
+  /** v1 only: the unit of a v3 line is its referential unit_code (sub-lot 2.6, F26-20). */
   description?: string | null;
   unit_price_ht_cents: number;
   selected_supplier_price_id: string | null;
@@ -75,6 +75,11 @@ export function useEstimateSupplierComparison({
     null
   );
   const supplierComparisonAbortRef = useRef<AbortController | null>(null);
+  const itemByIdRef = useRef(itemById);
+  itemByIdRef.current = itemById;
+  useLayoutEffect(() => {
+    itemByIdRef.current = itemById;
+  }, [itemById]);
 
   const closeSupplierComparisonContextMenu = useCallback(() => {
     setSupplierComparisonMenu(null);
@@ -133,19 +138,19 @@ export function useEstimateSupplierComparison({
 
   const openSupplierComparisonPanel = useCallback(
     (itemId: string) => {
-      const item = itemById.get(itemId);
+      const item = itemByIdRef.current.get(itemId);
       if (!item || item.item_type !== "line") return;
 
       setSupplierComparisonPanelItemId(itemId);
       setSupplierComparisonError(null);
       void loadSupplierComparison(itemId);
     },
-    [itemById, loadSupplierComparison]
+    [loadSupplierComparison]
   );
 
   const handleOpenSupplierComparisonContextMenu = useCallback(
     (itemId: string, position: { x: number; y: number }) => {
-      const item = itemById.get(itemId);
+      const item = itemByIdRef.current.get(itemId);
       if (!item || item.item_type !== "line") return;
 
       const menuWidth = 240;
@@ -159,7 +164,7 @@ export function useEstimateSupplierComparison({
         y,
       });
     },
-    [itemById]
+    []
   );
 
   const handleCloseSupplierComparisonPanel = useCallback(() => {
@@ -178,8 +183,8 @@ export function useEstimateSupplierComparison({
     return item && item.item_type === "line" ? item : null;
   }, [itemById, supplierComparisonPanelItemId]);
   // Lot 2, sub-lot 2.6 (F26-20): the unit of a v3 line is its referential unit_code, never description
-  // (empty on a v3 line); v1/v2 keep description. Every offer is judged and priced in that unit.
-  const isV3 = useEstimateV3Grid() !== null;
+  // (empty on a v3 line); v1 keeps description. Every offer is judged and priced in that unit.
+  const isV3 = useEstimateV3IsActive();
   const activeSupplierComparisonUnit = activeSupplierComparisonItem
     ? (isV3 ? activeSupplierComparisonItem.unit_code : activeSupplierComparisonItem.description)
     : null;

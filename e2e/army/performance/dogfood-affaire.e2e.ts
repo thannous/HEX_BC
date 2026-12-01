@@ -114,7 +114,7 @@ armyTest("remaining affaire performance: 1000 real lines, register freshness and
       const projectName = `${army.runPrefix} remaining affaire`;
       const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(
         browser, "POST", "/api/estimates", { project: { name: projectName, client_name: "ARMY performance" },
-          version: { title: "ARMY real 1000-line performance", expected_calc_engine_version: 2,
+          version: { title: "ARMY real 1000-line performance", expected_calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1,
             margin_multiplier: 1, margin_mode: "fixed", discount_bp: 0, tax_rate_bp: 2000, rounding_mode: "none", max_section_depth: 1 } });
       expect(created.status).toBe(201);
       expect(created.body.ok).toBe(true);
@@ -122,29 +122,36 @@ armyTest("remaining affaire performance: 1000 real lines, register freshness and
       ownEstimate(army, { projectId, versionId });
       const beforeSeed = await readEstimate(browser, versionId);
       expect(beforeSeed.project.name).toBe(projectName);
-      expect(beforeSeed.version.calc_engine_version).toBe(2);
+      expect(beforeSeed.version.calc_engine_version).toBe(3);
       expect(beforeSeed.items.filter((item) => item.item_type === "line")).toHaveLength(0);
       const owner = await ownedEstimateContext(projectId);
       const sectionId = beforeSeed.items.find((item) => item.item_type === "section" && item.parent_id === null)?.id ?? randomUUID();
       receipt = { projectId, versionId, projectName, runPrefix: army.runPrefix, tenantId: owner.tenantId,
         userId: owner.userId, sectionId, assumptionId: randomUUID(), missingPieceId: randomUUID(), backendOrigin };
       if (![projectId, versionId, sectionId, receipt.assumptionId, receipt.missingPieceId].every((id) => uuid.test(id))) throw new Error("Invalid seeded identity.");
-      await querySql(`INSERT INTO public.estimate_items(id, tenant_id, version_id, item_type, position, title)
+      await querySql(`BEGIN;
+SET LOCAL miaouffrage.estimate_v3_writer = '${versionId}';
+INSERT INTO public.estimate_items(id, tenant_id, version_id, item_type, position, title)
 SELECT '${sectionId}', v.tenant_id, v.id, 'section', 1, 'ARMY performance section' FROM public.estimate_versions v
 JOIN public.estimate_projects p ON p.id = v.project_id WHERE v.id = '${versionId}' AND p.id = '${projectId}'
-AND p.tenant_id = '${owner.tenantId}' AND p.user_id = '${owner.userId}' AND v.calc_engine_version = 2
-ON CONFLICT(id) DO UPDATE SET title = EXCLUDED.title;`);
+AND p.tenant_id = '${owner.tenantId}' AND p.user_id = '${owner.userId}' AND v.calc_engine_version = 3
+ON CONFLICT(id) DO UPDATE SET title = EXCLUDED.title;
+COMMIT;`);
       for (let from = 1; from <= 1000; from += 250) {
-        await querySql(`INSERT INTO public.estimate_items(tenant_id, version_id, parent_id, item_type, position, title,
-description, quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents,
-line_total_ht_cents, line_tax_cents, line_total_ttc_cents)
-SELECT s.tenant_id, s.version_id, s.id, 'line', n, 'ARMY performance line ' || n, 'u', 1, 5*n, 2000, 1, 0, 1, 1,
-5*n, 5*n, n, 6*n FROM public.estimate_items s CROSS JOIN generate_series(${from}, ${from + 249}) AS n
-WHERE s.id = '${sectionId}' AND s.version_id = '${versionId}' AND s.tenant_id = '${owner.tenantId}';`);
+        await querySql(`BEGIN;
+SET LOCAL miaouffrage.estimate_v3_writer = '${versionId}';
+INSERT INTO public.estimate_items(tenant_id, version_id, parent_id, item_type, position, title,
+unit_code, pricing_status, fo_provision, h_mo_per_unit, quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents,
+line_total_ht_cents, line_tax_cents, line_total_ttc_cents, snapshot_fo_ht_cents, snapshot_mo_ht_cents, snapshot_gross_ht_cents, snapshot_gross_fo_ht_cents)
+SELECT s.tenant_id, s.version_id, s.id, 'line', n, 'ARMY performance line ' || n, 'u', 'priced', 1, 0, 1, 5*n, 2000, 1, 0, 1, 1,
+5*n, 5*n, n, 6*n, 5*n, 0, 5*n, 5*n FROM public.estimate_items s CROSS JOIN generate_series(${from}, ${from + 249}) AS n
+WHERE s.id = '${sectionId}' AND s.version_id = '${versionId}' AND s.tenant_id = '${owner.tenantId}';
+COMMIT;`);
       }
       await querySql(`BEGIN;
-UPDATE public.estimate_versions SET total_ht_cents = ${totals[0]}, total_tax_cents = ${totals[1]}, total_ttc_cents = ${totals[2]}
-WHERE id = '${versionId}' AND project_id = '${projectId}' AND calc_engine_version = 2 AND status = 'draft';
+SET LOCAL miaouffrage.estimate_v3_writer = '${versionId}';
+UPDATE public.estimate_versions SET gross_ht_cents = ${totals[0]}, total_ht_cents = ${totals[0]}, total_tax_cents = ${totals[1]}, total_ttc_cents = ${totals[2]}
+WHERE id = '${versionId}' AND project_id = '${projectId}' AND calc_engine_version = 3 AND status = 'draft';
 INSERT INTO public.affaire_register_entries(id, tenant_id, project_id, kind, text, severity, status, scope_type, scope_label, created_by, updated_by)
 VALUES ('${receipt.assumptionId}', '${owner.tenantId}', '${projectId}', 'assumption', '${assumption}', 'warning', 'open', 'project', 'Affaire', '${owner.userId}', '${owner.userId}'),
 ('${receipt.missingPieceId}', '${owner.tenantId}', '${projectId}', 'missing_piece', '${missingPiece}', 'critical', 'open', 'project', 'Affaire', '${owner.userId}', '${owner.userId}');

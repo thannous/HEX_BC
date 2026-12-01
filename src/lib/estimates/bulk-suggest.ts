@@ -29,7 +29,7 @@ type SuggestionUpdatePayload = Pick<
 type RankedSuggestion = SuggestionScore<SuggestionRuleRow>;
 
 /**
- * Lot 2, sous-lot 2.6b (A15) : champ qui reçoit l'unité d'une règle. v1/v2 : `description` (historique, inchangé) ;
+ * Lot 2, sous-lot 2.6b (A15) : champ qui reçoit l'unité d'une règle. v1 : `description` (historique, inchangé) ;
  * v3 : `unit_code`, proposé avec le texte de la règle sur une ligne qui n'en a pas ; l'appelant le résout dans le
  * référentiel (une unité inconnue y est refusée par son nom, sans écriture).
  */
@@ -184,8 +184,8 @@ function buildPreviewChanges(
 
 /**
  * v3 : l'unité proposée va dans `unit_code`, jamais dans `description`, et seulement sur une ligne sans unité du
- * référentiel (une règle ne remplace pas une unité choisie, comme en v1/v2 où elle ne remplace pas `description`).
- * Les lignes éligibles restent celles de v1/v2 (2.6) ; une suggestion réduite à rien est écartée.
+ * référentiel (une règle ne remplace pas une unité choisie, comme en v1 où elle ne remplace pas `description`).
+ * Les lignes éligibles restent celles de v1 (2.6) ; une suggestion réduite à rien est écartée.
  */
 function toUnitCodeSuggestion(
   suggestion: BulkSuggestion
@@ -385,6 +385,18 @@ function buildDiff(
   }, []);
 }
 
+function getRulePatch(
+  rule: SuggestionRuleRow,
+  unifiedKfo: boolean | undefined,
+  cache: Map<string, SuggestionUpdatePayload>
+): SuggestionUpdatePayload {
+  const cached = cache.get(rule.id);
+  if (cached) return cached;
+  const patch = toRulePatch(rule, unifiedKfo);
+  cache.set(rule.id, patch);
+  return patch;
+}
+
 /** Keep the bulk eligibility filter before ranking: a rule with no patch
  * must never take one of the five slots away from an applicable rule. */
 export function createBulkSuggestionRanker(rules: SuggestionRuleRow[], unifiedKfo?: boolean) {
@@ -393,30 +405,47 @@ export function createBulkSuggestionRanker(rules: SuggestionRuleRow[], unifiedKf
 
 export function findSuggestibleLines(input: FindSuggestibleLinesInput): SuggestibleLine[] {
   const rank = input.ranker ?? createBulkSuggestionRanker(input.rules, input.unifiedKfo);
-
   const suggestionLimit = input.suggestionLimit ?? 5;
+  const rulePatchCache = new Map<string, SuggestionUpdatePayload>();
 
-  return input.items.reduce<SuggestibleLine[]>((acc, item) => {
-    if (!isLineNeutralForSuggestion(item, input.unifiedKfo)) {
-      return acc;
-    }
+  const result: SuggestibleLine[] = [];
+  for (let index = 0; index < input.items.length; index += 1) {
+    const item = input.items[index]!;
+    if (!isLineNeutralForSuggestion(item, input.unifiedKfo)) continue;
 
     const current = toTargetValues(item);
-    const rankedSuggestions = rank(item.title, input.rules.length).filter((entry) => {
-      const patch = buildApplicablePatchForLine(item, toRulePatch(entry.rule, input.unifiedKfo), input.unifiedKfo);
-      return hasPatchValue(patch) && buildDiff(current, applyPatchToValues(current, patch), Boolean(input.unifiedKfo && "k_fo" in patch)).length > 0;
-    }).slice(0, suggestionLimit);
-
-    if (rankedSuggestions.length === 0) {
-      return acc;
+    const rankedCandidates = rank(item.title, input.rules.length);
+    const rankedSuggestions: RankedSuggestion[] = [];
+    if (suggestionLimit > 0) {
+      for (let candidateIndex = 0; candidateIndex < rankedCandidates.length; candidateIndex += 1) {
+        const entry = rankedCandidates[candidateIndex]!;
+        const patch = buildApplicablePatchForLine(
+          item,
+          getRulePatch(entry.rule, input.unifiedKfo, rulePatchCache),
+          input.unifiedKfo
+        );
+        if (
+          hasPatchValue(patch) &&
+          buildDiff(
+            current,
+            applyPatchToValues(current, patch),
+            Boolean(input.unifiedKfo && "k_fo" in patch)
+          ).length > 0
+        ) {
+          rankedSuggestions.push(entry);
+          if (rankedSuggestions.length >= suggestionLimit) break;
+        }
+      }
     }
 
-    acc.push({
+    if (rankedSuggestions.length === 0) continue;
+
+    result.push({
       line: item,
       rankedSuggestions,
     });
-    return acc;
-  }, []);
+  }
+  return result;
 }
 
 export function computeBulkSuggestions(
@@ -424,32 +453,35 @@ export function computeBulkSuggestions(
 ): BulkSuggestionsComputation {
   const lineFilter =
     input.lineIds && input.lineIds.length > 0 ? new Set(input.lineIds) : null;
-  const suggestibleLines = findSuggestibleLines(input);
+  const targetItems = lineFilter
+    ? input.items.filter((item) => lineFilter.has(item.id))
+    : input.items;
+  const suggestibleLines = findSuggestibleLines({
+    ...input,
+    items: targetItems,
+  });
+  const rulePatchCache = new Map<string, SuggestionUpdatePayload>();
 
-  const suggestions = suggestibleLines.reduce<BulkSuggestion[]>((acc, entry) => {
-    if (lineFilter && !lineFilter.has(entry.line.id)) {
-      return acc;
-    }
-
+  const suggestions: BulkSuggestion[] = [];
+  for (let index = 0; index < suggestibleLines.length; index += 1) {
+    const entry = suggestibleLines[index]!;
     const best = entry.rankedSuggestions[0];
-    if (!best) {
-      return acc;
-    }
+    if (!best) continue;
 
-    const updates = buildApplicablePatchForLine(entry.line, toRulePatch(best.rule, input.unifiedKfo), input.unifiedKfo);
-    if (!hasPatchValue(updates)) {
-      return acc;
-    }
+    const updates = buildApplicablePatchForLine(
+      entry.line,
+      getRulePatch(best.rule, input.unifiedKfo, rulePatchCache),
+      input.unifiedKfo
+    );
+    if (!hasPatchValue(updates)) continue;
 
     const current = toTargetValues(entry.line);
     const proposed = applyPatchToValues(current, updates);
     const diff = buildDiff(current, proposed, Boolean(input.unifiedKfo && "k_fo" in updates));
 
-    if (diff.length === 0) {
-      return acc;
-    }
+    if (diff.length === 0) continue;
 
-    acc.push({
+    suggestions.push({
       lineId: entry.line.id,
       line: entry.line,
       rule: best.rule,
@@ -462,11 +494,15 @@ export function computeBulkSuggestions(
       updates,
       diff,
     });
-    return acc;
-  }, []);
+  }
+
+  let scannedLineCount = 0;
+  for (let index = 0; index < input.items.length; index += 1) {
+    if (input.items[index]!.item_type === "line") scannedLineCount += 1;
+  }
 
   return {
-    scannedLineCount: input.items.filter((item) => item.item_type === "line").length,
+    scannedLineCount,
     suggestibleLineCount: suggestions.length,
     suggestions,
   };

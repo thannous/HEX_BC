@@ -2,10 +2,10 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { requestMemo } from "@/lib/supabase/request-memo";
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
-import { affaireOwnerFilter } from "@/lib/affaires/access-server";
+import { affaireOwnerFilter, readAffaireRow } from "@/lib/affaires/access-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { normalizeAffaireCounters } from "@/lib/affaires/status-counts";
 import type { DashboardQuery } from "@/lib/affaires/dashboard";
@@ -15,10 +15,11 @@ import {
   type DiscountMode,
   type MarginMode,
 } from "@/lib/estimate-calculations";
+import { allocateProRata } from "@/lib/estimate-allocation";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
-import { computeV3MarginAnalysis } from "@/lib/affaires/margin-analysis-v3";
+import { computeV3MarginAnalysis, groupMarginAmountsBySection } from "@/lib/affaires/margin-analysis-v3";
 import {
   buildMarginVersionEvolution,
   MARGIN_ANALYSIS_ITEM_COLUMNS,
@@ -174,7 +175,7 @@ type AffaireHubVersionRow = Pick<
   | "calc_snapshot_context"
 >;
 
-/** Colonnes lues par le hub pour une version (marge v1/v2, marque nette d'un gel v3 frais ou de sa preuve vivante). */
+/** Colonnes lues par le hub pour une version (marge v1, marque nette d'un gel v3 frais ou de sa preuve vivante). */
 const AFFAIRE_HUB_VERSION_COLUMNS =
   "id, tenant_id, project_id, version_number, status, total_ht_cents, margin_multiplier, updated_at, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context";
 
@@ -212,9 +213,9 @@ export type AffaireHubVersionSummary = {
   versionNumber: number;
   status: AffaireStatus;
   totalHtCents: number;
-  /** Multiplicateur de marge v1/v2 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
+  /** Multiplicateur de marge v1 ; `null` pour une v3 (marge fixe à 1, coefficients de vente). */
   marginMultiplier: number | null;
-  /** Marge v1/v2, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
+  /** Marge v1, marque nette v3 (gel frais ou brouillon en direct) ; `null` = indisponible, jamais 0 par défaut. */
   marginPercent: number | null;
   updatedAt: string;
   /** Sous-lot 2.10a (N3) : moteur de la version, `null` s'il est illisible (le métré et la structure IA l'ignorent depuis M2 et le lot 3.2). */
@@ -328,7 +329,6 @@ export type AffaireHubTimelineResult = ListEstimateProjectVersionsResult;
 
 export type AffaireHubCoreDataResult = {
   summary: AffaireHubSummaryResult;
-  timelineResult: PromiseSettledResult<AffaireHubTimelineResult>;
   dpgfSourceResult: PromiseSettledResult<AffaireHubDpgfSourceResult>;
 };
 
@@ -675,7 +675,7 @@ function toAffaireHubVersionSummary(row: AffaireHubVersionRow, v3Evidence?: V3Ma
  * (`resolveDirectionMarginBp`) ; `null` (indisponible) si le calcul course. Une seule fois par rendu pour une même
  * révision : le résumé et sa relecture après les contrôles d'approbation la partagent.
  */
-const loadAffaireHubV3MarginEvidence = cache(async (
+const loadAffaireHubV3MarginEvidence = requestCache(async (
   context: AffaireContext,
   projectUserId: string,
   versionId: string,
@@ -882,31 +882,23 @@ export function buildAffaireHubReadinessSnapshot(input: {
 const PLAN_FILE_SUM_BATCH_SIZE = 500;
 const AFFAIRE_PROJECT_VERSIONS_BATCH_SIZE = 1000;
 
-export const findReadableAffaireProject = cache(async (
+export const findReadableAffaireProject = requestCache(async (
   context: AffaireContext,
   projectId: string
 ): Promise<AffaireHubProjectRow | null> => {
-  let query = context.supabase
-    .from("estimate_projects")
-    .select("id, tenant_id, user_id, name, reference, client_name, site_address, site_contacts, is_archived")
-    .eq("id", projectId)
-    .eq("tenant_id", context.tenantId)
-    .eq("is_archived", false);
-
-  const ownerScopeUserId = affaireOwnerFilter(context, "read");
-  if (ownerScopeUserId) {
-    query = query.eq("user_id", ownerScopeUserId);
-  }
-
-  const { data, error } = await query.maybeSingle();
+  // The affaire rule in read mode over the row the request's other checks share: not archived, and the member's own
+  // unless their role reads every affaire of the tenant.
+  const { data, error } = await readAffaireRow(context.supabase, context.tenantId, projectId);
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger le projet affaire.");
   }
 
-  return (data ?? null) as AffaireHubProjectRow | null;
+  const ownerScopeUserId = affaireOwnerFilter(context, "read");
+  if (!data || data.is_archived || (ownerScopeUserId && data.user_id !== ownerScopeUserId)) return null;
+  return data as AffaireHubProjectRow;
 });
 
-const fetchAffaireHubProjectOrThrow = cache(async (context: AffaireContext, projectId: string) => {
+const fetchAffaireHubProjectOrThrow = requestCache(async (context: AffaireContext, projectId: string) => {
   const project = await findReadableAffaireProject(context, projectId);
   if (!project) {
     throw notFound("Affaire introuvable.");
@@ -919,18 +911,8 @@ const fetchAffaireHubProjectOrThrow = cache(async (context: AffaireContext, proj
  * Une ligne dans l'une des versions de l'affaire : ses versions d'abord, puis une ligne au plus par lot de versions.
  * La lecture reste bornée par l'affaire, jamais par toutes les lignes de l'entreprise.
  */
-async function readAffaireHasLineInAnyVersion(context: AffaireContext, projectId: string): Promise<boolean> {
-  const { data: versions, error: versionsError } = await readAllRows(() => context.supabase
-    .from("estimate_versions")
-    .select("id", { count: "exact" })
-    .eq("tenant_id", context.tenantId)
-    .eq("project_id", projectId));
-
-  if (versionsError) {
-    throw mapSupabaseError(versionsError, "Impossible de charger les versions de l'affaire.");
-  }
-
-  const { data, error } = await selectInChunks((versions ?? []).map((version) => version.id), (versionIds) =>
+async function readAffaireHasLineInAnyVersion(context: AffaireContext, versions: readonly { id: string }[]): Promise<boolean> {
+  const { data, error } = await selectInChunks(versions.map((version) => version.id), (versionIds) =>
     context.supabase
       .from("estimate_items")
       .select("id")
@@ -963,37 +945,49 @@ const readAffaireHubCurrentVersion = requestMemo(
   { failed: (answer) => answer.error !== null }
 );
 
+type AffaireVersionListRow = AffaireProjectVersionListItem & { status: string; updated_at: string };
+
+/**
+ * Every version of the affaire, a few columns each, page by page (the exact count ends the loop). Per request: the hub's
+ * count and accepted version and the takeoff's version list share it. Its readers start before the approval projection,
+ * which writes a draft's approval columns only (and its updated_at, used here to order accepted versions).
+ */
+const readAffaireProjectVersions = requestMemo(async (context: AffaireContext, projectId: string) => {
+  const versions: AffaireVersionListRow[] = [];
+  for (let offset = 0; ;) {
+    // The exact count ends the loop on the last page, without asking for one more empty page; it does not depend on the
+    // server's row cap, which may cut a page below the batch size.
+    const { data, error, count } = await context.supabase
+      .from("estimate_versions")
+      .select("id, version_number, calc_engine_version, status, updated_at", { count: "exact" })
+      .eq("project_id", projectId)
+      .eq("tenant_id", context.tenantId)
+      .order("version_number", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + AFFAIRE_PROJECT_VERSIONS_BATCH_SIZE - 1);
+    if (error) throw mapSupabaseError(error, "Impossible de charger la liste des versions.");
+    const rows = (data ?? []) as AffaireVersionListRow[];
+    versions.push(...rows);
+    offset += rows.length;
+    if (rows.length === 0 || (typeof count === "number" && offset >= count)) return versions;
+  }
+});
+
+/** The latest accepted version, as its own read ordered them: the highest number, then the latest change. */
+function latestAcceptedVersion(versions: readonly AffaireVersionListRow[]) {
+  return versions.filter((version) => version.status === "accepted")
+    .sort((left, right) => right.version_number - left.version_number || right.updated_at.localeCompare(left.updated_at))[0] ?? null;
+}
+
 async function fetchAffaireHubSummaryWithContext(
   context: AffaireContext,
   project: AffaireHubProjectRow,
   options: { liveV3Margin?: boolean } = {}
 ): Promise<AffaireHubSummaryResult> {
-  const [versionsCountResult, currentVersionResult, acceptedVersionResult] = await Promise.all([
-    context.supabase
-      .from("estimate_versions")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", context.tenantId)
-      .eq("project_id", project.id)
-      .limit(1),
+  const [versions, currentVersionResult] = await Promise.all([
+    readAffaireProjectVersions(context, project.id),
     readAffaireHubCurrentVersion(context, project.id),
-    context.supabase
-      .from("estimate_versions")
-      .select(AFFAIRE_HUB_VERSION_COLUMNS)
-      .eq("tenant_id", context.tenantId)
-      .eq("project_id", project.id)
-      .eq("status", "accepted")
-      .order("version_number", { ascending: false })
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
   ]);
-
-  if (versionsCountResult.error) {
-    throw mapSupabaseError(
-      versionsCountResult.error,
-      "Impossible de compter les versions affaire."
-    );
-  }
 
   if (currentVersionResult.error) {
     throw mapSupabaseError(
@@ -1002,15 +996,24 @@ async function fetchAffaireHubSummaryWithContext(
     );
   }
 
-  if (acceptedVersionResult.error) {
-    throw mapSupabaseError(
-      acceptedVersionResult.error,
-      "Impossible de charger la dernière version acceptée."
-    );
-  }
-
   const currentVersion = (currentVersionResult.data ?? null) as AffaireHubVersionRow | null;
-  const acceptedVersion = (acceptedVersionResult.data ?? null) as AffaireHubVersionRow | null;
+  // The accepted version's own columns: none to read when no version is accepted or when it is the current one.
+  const accepted = latestAcceptedVersion(versions);
+  const acceptedVersionPromise: Promise<AffaireHubVersionRow | null> = !accepted ? Promise.resolve(null)
+    : accepted.id === currentVersion?.id && currentVersion.status === "accepted" ? Promise.resolve(currentVersion)
+      : Promise.resolve(context.supabase
+        .from("estimate_versions")
+        .select(AFFAIRE_HUB_VERSION_COLUMNS)
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .eq("id", accepted.id)
+        .eq("status", "accepted")
+        .maybeSingle()).then(({ data, error }) => {
+        if (error) throw mapSupabaseError(error, "Impossible de charger la dernière version acceptée.");
+        return (data ?? null) as AffaireHubVersionRow | null;
+      });
+  // Its failure is observed now and thrown once the reads below are done.
+  void acceptedVersionPromise.catch(() => undefined);
   // Lot 3.2 (entrée 4) : la marque nette en direct d'un brouillon v3 se calcule pendant les lectures suivantes ;
   // sa preuve absorbe ses erreurs, la promesse ne rejette pas.
   const currentVersionSummaryPromise = !currentVersion
@@ -1137,11 +1140,12 @@ async function fetchAffaireHubSummaryWithContext(
     }
   }
 
-  const versionsCount = versionsCountResult.count ?? 0;
+  const versionsCount = versions.length;
   // Une version courante vide ne suffit pas au démarrage quand une autre version de l'affaire a des lignes.
   const affaireHasLines =
     lineCount > 0 ||
-    (currentVersion !== null && versionsCount > 1 && (await readAffaireHasLineInAnyVersion(context, project.id)));
+    (currentVersion !== null && versionsCount > 1 && (await readAffaireHasLineInAnyVersion(context, versions)));
+  const acceptedVersion = await acceptedVersionPromise;
 
   return {
     project: {
@@ -1163,7 +1167,7 @@ async function fetchAffaireHubSummaryWithContext(
   };
 }
 
-const fetchAffaireHubDpgfSourceWithContext = cache(async (
+const fetchAffaireHubDpgfSourceWithContext = requestCache(async (
   context: AffaireContext,
   project: AffaireHubProjectRow
 ): Promise<AffaireHubDpgfSourceResult> => {
@@ -2094,7 +2098,7 @@ export async function fetchAffairePageData(
   };
 }
 
-export const fetchAffaireProjectBasic = cache(
+export const fetchAffaireProjectBasic = requestCache(
   async (projectId: string): Promise<AffaireHubProject> => {
     const context = await getAuthenticatedContext();
     const row = await fetchAffaireHubProjectOrThrow(context, projectId);
@@ -2156,7 +2160,7 @@ export async function fetchAffaireHubDpgfSource(
   return fetchAffaireHubDpgfSourceWithContext(context, project);
 }
 
-export const fetchAffaireHubPlansSummary = cache(
+export const fetchAffaireHubPlansSummary = requestCache(
   async (projectId: string): Promise<AffaireHubPlansSummaryResult> => {
     const context = await getAuthenticatedContext();
     const project = await fetchAffaireHubProjectOrThrow(context, projectId);
@@ -2166,12 +2170,10 @@ export const fetchAffaireHubPlansSummary = cache(
 
 async function fetchAffaireHubCoreDataWithContext(
   context: AffaireContext,
-  project: AffaireHubProjectRow,
-  page: number
+  project: AffaireHubProjectRow
 ): Promise<AffaireHubCoreDataResult> {
-  const [summaryResult, timelineResult, dpgfSourceResult] = await Promise.allSettled([
+  const [summaryResult, dpgfSourceResult] = await Promise.allSettled([
     fetchAffaireHubSummaryWithContext(context, project),
-    listEstimateProjectVersions({ projectId: project.id, page }),
     fetchAffaireHubDpgfSourceWithContext(context, project),
   ]);
 
@@ -2179,17 +2181,25 @@ async function fetchAffaireHubCoreDataWithContext(
     throw summaryResult.reason;
   }
 
-  return { summary: summaryResult.value, timelineResult, dpgfSourceResult };
+  return { summary: summaryResult.value, dpgfSourceResult };
 }
 
 export async function fetchAffaireHubCoreData(
-  projectId: string,
-  page?: number
+  projectId: string
 ): Promise<AffaireHubCoreDataResult> {
   const context = await getAuthenticatedContext();
-  const safePage = normalizeHubTimelinePage(page);
   const project = await fetchAffaireHubProjectOrThrow(context, projectId);
-  return fetchAffaireHubCoreDataWithContext(context, project, safePage);
+  return fetchAffaireHubCoreDataWithContext(context, project);
+}
+
+/** The versions of « Chiffrage », page by page, behind the hub's own check of the affaire. */
+export async function fetchAffaireHubTimeline(
+  projectId: string,
+  page?: number
+): Promise<AffaireHubTimelineResult> {
+  const context = await getAuthenticatedContext();
+  const project = await fetchAffaireHubProjectOrThrow(context, projectId);
+  return listEstimateProjectVersions({ projectId: project.id, page: normalizeHubTimelinePage(page) });
 }
 
 async function fetchAffaireHubMarginAnalysisWithContext(
@@ -2228,8 +2238,6 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const items = (itemsData ?? []) as MarginAnalysisItem[];
   if (items.length === 0) return marginEvolutionV3Notice([currentVersion]);
 
-  const laborRateById = await readMarginLaborRates(context, items);
-
   const rootSections = items.filter(
     (item) => item.item_type === "section" && item.parent_id === null
   );
@@ -2267,20 +2275,22 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   // Le flag remplace l'auto-détection du payload split (4e copie divergente
   // supprimée, cf. phase B §4) ; le barème n'est chargé qu'en mode paliers,
   // ignoré jusqu'ici au profit d'un `marginMode: "fixed"` codé en dur.
-  const isLaborSplitEnabled = await isFeatureEnabled(
-    context.tenantId,
-    "EST_031_LABOR_SPLIT",
-    { supabase: context.supabase }
-  );
-  const marginTiers: MarginTier[] =
+  const [laborRateById, isLaborSplitEnabled, marginTiers] = await Promise.all([
+    readMarginLaborRates(context, items),
+    isFeatureEnabled(
+      context.tenantId,
+      "EST_031_LABOR_SPLIT",
+      { supabase: context.supabase }
+    ),
     marginMode === "tiered"
-      ? await loadMarginTiersForTotals({
+      ? loadMarginTiersForTotals({
           supabase: context.supabase,
           tenantId: context.tenantId,
         })
-      : [];
+      : Promise.resolve([] as MarginTier[]),
+  ]);
 
-  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais en v2 supposée.
+  // Lot 2, sous-lot 2.5 (F19) : une v3 est analysée par la façade (moteur 3), jamais par le moteur historique.
   const currentEngine = resolveEstimateEngineVersionForDisplay(currentVersion);
   const currentIsV3 = currentEngine !== null && usesSaleCoefficients(currentEngine);
   const v3Analysis = currentIsV3
@@ -2311,17 +2321,8 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     };
   }
 
-  // 6. Dual-pass calculation — moteur unifié (EST-E26 §2.1).
-  //
-  // `calcEngineVersion: 2` est ASSUMÉ ici alors que les devis sont encore en v1 :
-  //  - l'analyse de marge est une vue interne, en lecture seule et non
-  //    contractuelle (aucune écriture, aucun document envoyé) — le sceau des
-  //    versions `sent`/`accepted` n'est donc pas concerné ;
-  //  - le pied ne dépend pas du gate (`computeEstimateBreakdown` calcule toujours
-  //    `computeEstimateTotals`), donc la vente globale reste EXACTEMENT le total
-  //    du devis ;
-  //  - seule la v2 redescend le coefficient dans les sections : en v1 elles
-  //    l'ignorent, et la ventilation par lot ne sommerait plus au global.
+  // Les lots de l’analyse se partagent la vente du pied, y compris le coefficient
+  // global et la remise. Le calcul du devis conserve son propre moteur.
   const baseComputationInput = {
     items,
     isLaborSplitEnabled,
@@ -2331,7 +2332,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     // L'arrondi ne joue que sur le TTC, non utilisé par l'analyse de marge.
     roundingMode: "none" as const,
     roundingStepCents: 0,
-    calcEngineVersion: 2 as const,
+    calcEngineVersion: 1 as const,
   };
 
   // Pass 1 — Costs (margin=1, no coefficient, no discount)
@@ -2370,13 +2371,21 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const globalMarginPercent =
     globalCostCents > 0 ? ((globalSaleCents - globalCostCents) / globalCostCents) * 100 : 0;
 
+  const lines = [...saleBreakdown.lineById];
+  const costs = allocateProRata(costBreakdown.totals.saleSubtotalCents, lines.map(([id]) =>
+    costBreakdown.lineById.get(id)?.saleGrossCents ?? 0));
+  const sales = allocateProRata(saleBreakdown.totals.saleSubtotalCents, lines.map(([, line]) => line.saleGrossCents));
+  const discounts = allocateProRata(saleBreakdown.totals.discountCents, sales);
+  const amountsBySection = groupMarginAmountsBySection(items, lines.map(([id], index) => ({
+    id, costCents: costs[index], saleCents: sales[index] - discounts[index],
+  })));
+
   const sections: MarginSectionBreakdown[] = rootSections
     .sort((a, b) => a.position - b.position)
     .map((section) => {
-      const cost = costBreakdown.sectionById.get(section.id);
-      const sale = saleBreakdown.sectionById.get(section.id);
-      const costCents = cost?.totalHtCents ?? 0;
-      const saleCents = sale?.totalHtCents ?? 0;
+      const amounts = amountsBySection.get(section.id);
+      const costCents = amounts?.cost ?? 0;
+      const saleCents = amounts?.sale ?? 0;
       const marginEurCents = saleCents - costCents;
       const marginPercent =
         costCents > 0 ? ((saleCents - costCents) / costCents) * 100 : 0;
@@ -2414,48 +2423,14 @@ async function fetchAffaireHubMarginAnalysisWithContext(
 /** Sous-lot 2.10a (N3) : le moteur de chaque version dit aux entrées du métré si elle peut en être la cible. */
 export type AffaireProjectVersionListItem = { id: string; version_number: number; calc_engine_version: number | null };
 
-export const fetchProjectVersionList = cache(
+export const fetchProjectVersionList = requestCache(
   async (
     projectId: string
   ): Promise<AffaireProjectVersionListItem[]> => {
     const context = await getAuthenticatedContext();
     const project = await fetchAffaireHubProjectOrThrow(context, projectId);
-    const versions: AffaireProjectVersionListItem[] = [];
-    let offset = 0;
-
-    while (true) {
-      const end = offset + AFFAIRE_PROJECT_VERSIONS_BATCH_SIZE - 1;
-      // The exact count ends the loop on the last page, without asking for one more empty page; it does not
-      // depend on the server's row cap, which may cut a page below the batch size.
-      const { data, error, count } = await context.supabase
-        .from("estimate_versions")
-        .select("id, version_number, calc_engine_version", { count: "exact" })
-        .eq("project_id", project.id)
-        .eq("tenant_id", context.tenantId)
-        .order("version_number", { ascending: true })
-        .order("id", { ascending: true })
-        .range(offset, end);
-
-      if (error) {
-        throw mapSupabaseError(
-          error,
-          "Impossible de charger la liste des versions."
-        );
-      }
-
-      const rows = (data ?? []) as AffaireProjectVersionListItem[];
-      if (rows.length === 0) {
-        break;
-      }
-
-      versions.push(...rows);
-      offset += rows.length;
-      if (typeof count === "number" && offset >= count) {
-        break;
-      }
-    }
-
-    return versions;
+    const versions = await readAffaireProjectVersions(context, project.id);
+    return versions.map(({ id, version_number, calc_engine_version }) => ({ id, version_number, calc_engine_version }));
   }
 );
 

@@ -78,12 +78,22 @@ function countDelimiterOutsideQuotes(line: string, delimiter: string): number {
   return count;
 }
 
+function findFirstNonEmptyLine(text: string): string {
+  let cursor = 0;
+  while (cursor < text.length) {
+    const nl = text.indexOf("\n", cursor);
+    const end = nl === -1 ? text.length : nl;
+    const lineEnd = end > cursor && text.charCodeAt(end - 1) === 13 ? end - 1 : end;
+    const trimmed = text.slice(cursor, lineEnd).trim();
+    if (trimmed.length > 0) return trimmed;
+    if (nl === -1) break;
+    cursor = nl + 1;
+  }
+  return "";
+}
+
 function detectDelimiter(text: string): string {
-  const firstDataLine =
-    text
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line.length > 0) ?? "";
+  const firstDataLine = findFirstNonEmptyLine(text);
 
   let bestDelimiter = ",";
   let bestScore = -1;
@@ -101,54 +111,67 @@ function detectDelimiter(text: string): string {
 
 function parseCsvMatrix(rawText: string, delimiter: string): string[][] {
   const rows: string[][] = [];
+  const length = rawText.length;
+  const delimCode = delimiter.charCodeAt(0);
   let currentRow: string[] = [];
-  let currentCell = "";
+  let cellPrefix = "";
+  let cellStart = 0;
   let inQuotes = false;
 
-  for (let index = 0; index < rawText.length; index += 1) {
-    const character = rawText[index];
+  const flushCell = (end: number): string => {
+    const tail = end > cellStart ? rawText.slice(cellStart, end) : "";
+    if (cellPrefix.length === 0) return tail;
+    const combined = cellPrefix + tail;
+    cellPrefix = "";
+    return combined;
+  };
+
+  for (let index = 0; index < length; index += 1) {
+    const code = rawText.charCodeAt(index);
 
     if (inQuotes) {
-      if (character === "\"") {
-        if (rawText[index + 1] === "\"") {
-          currentCell += "\"";
+      if (code === 34) {
+        if (index + 1 < length && rawText.charCodeAt(index + 1) === 34) {
+          cellPrefix += rawText.slice(cellStart, index + 1);
           index += 1;
+          cellStart = index + 1;
         } else {
+          if (index > cellStart) cellPrefix += rawText.slice(cellStart, index);
+          cellStart = index + 1;
           inQuotes = false;
         }
-      } else {
-        currentCell += character;
       }
       continue;
     }
 
-    if (character === "\"") {
+    if (code === 34) {
+      if (index > cellStart) cellPrefix += rawText.slice(cellStart, index);
+      cellStart = index + 1;
       inQuotes = true;
       continue;
     }
 
-    if (character === delimiter) {
-      currentRow.push(currentCell);
-      currentCell = "";
+    if (code === delimCode) {
+      currentRow.push(flushCell(index));
+      cellStart = index + 1;
       continue;
     }
 
-    if (character === "\n") {
-      currentRow.push(currentCell);
+    if (code === 10) {
+      currentRow.push(flushCell(index));
       rows.push(currentRow);
       currentRow = [];
-      currentCell = "";
+      cellStart = index + 1;
       continue;
     }
 
-    if (character === "\r") {
-      continue;
+    if (code === 13) {
+      if (index > cellStart) cellPrefix += rawText.slice(cellStart, index);
+      cellStart = index + 1;
     }
-
-    currentCell += character;
   }
 
-  currentRow.push(currentCell);
+  currentRow.push(flushCell(length));
   rows.push(currentRow);
 
   return rows;
@@ -221,15 +244,15 @@ function toImportRows(
 
     const row: ParsedImportRow = {};
     const maxLength = Math.max(headers.length, sourceRow.length);
+    let hasValues = false;
 
     for (let cellIndex = 0; cellIndex < maxLength; cellIndex += 1) {
       const key = headers[cellIndex] ?? `col_${cellIndex + 1}`;
-      row[key] = (sourceRow[cellIndex] ?? "").trim();
+      const trimmed = (sourceRow[cellIndex] ?? "").trim();
+      row[key] = trimmed;
+      if (trimmed.length > 0) hasValues = true;
     }
 
-    const hasValues = Object.values(row).some(
-      (value) => String(value ?? "").trim().length > 0
-    );
     if (!hasValues) continue;
 
     rows.push(row);

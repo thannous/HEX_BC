@@ -17,19 +17,13 @@ import type { Database } from "@/types/database";
 /**
  * Lot 2, sous-lot 2.5 - politique de calcul de l'entreprise (conception D3, §6.3, P-13).
  *
- * La politique dit quel moteur reçoivent les nouvelles versions ; elle n'est écrite que par
- * `public.set_tenant_calc_policy` (service_role, lot 2), dont `public.set_tenant_calc_defaults` (administrateur, lot 3.2)
- * n'ouvre que les coefficients et les taux, et lue ici avec le client de l'utilisateur
- * (RLS : lecture par les membres). Depuis la bascule (sous-lot 2.10b, M8), une politique absente vaut le
- * moteur 3 aux coefficients 1,30 / 1,20 ; une ligne de politique 2 explicite garde le moteur 2.
- * La décision finale appartient à `persist_estimate_creation_atomic`, qui relit la politique
- * `FOR SHARE` : la lecture TS ne sert qu'à échouer tôt et à connaître les coefficients par défaut.
+ * Les nouvelles versions utilisent le moteur 3. Les coefficients de vente et les taux restent
+ * propres à l'entreprise. La création relit ces réglages sous verrou avant d'écrire le devis.
  */
 
 type Supabase = SupabaseClient<Database>;
 
-/** Moteur des nouvelles versions : 2 (historique) ou 3 (CHECK de `tenant_calc_policies`). */
-export type NewEstimateEngine = 2 | 3;
+export type NewEstimateEngine = typeof NEW_ESTIMATE_CALC_ENGINE_VERSION;
 
 export type TenantCalcPolicy = {
   engine: NewEstimateEngine;
@@ -59,16 +53,6 @@ export const ESTIMATE_CALC_POLICY_CONTEXT_CHANGED = "ESTIMATE_CALC_POLICY_CONTEX
 const CONTEXT_CHANGED_MESSAGE =
   "Le moteur de calcul des nouvelles versions de l'entreprise a changé. Rechargez la page avant de créer la version.";
 
-function toNewEstimateEngine(value: unknown): NewEstimateEngine {
-  switch (value) {
-    case 2:
-    case 3:
-      return value;
-    default:
-      throw internalError("Politique de calcul de l'entreprise illisible.");
-  }
-}
-
 function toNullableNumber(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const parsed = typeof value === "number" ? value : Number(value);
@@ -78,14 +62,14 @@ function toNullableNumber(value: unknown): number | null {
 
 type TenantCalcPolicyRow = Pick<
   Database["public"]["Tables"]["tenant_calc_policies"]["Row"],
-  "new_estimate_calc_engine" | "default_sale_coefficient_fo" | "default_sale_coefficient_mo" | "allowed_tax_rates_bp"
+  "default_sale_coefficient_fo" | "default_sale_coefficient_mo" | "allowed_tax_rates_bp"
 >;
 
 function toTenantCalcPolicy(data: TenantCalcPolicyRow): TenantCalcPolicy {
   return {
-    engine: toNewEstimateEngine(data.new_estimate_calc_engine),
-    defaultSaleCoefficientFo: toNullableNumber(data.default_sale_coefficient_fo),
-    defaultSaleCoefficientMo: toNullableNumber(data.default_sale_coefficient_mo),
+    engine: NEW_ESTIMATE_CALC_ENGINE_VERSION,
+    defaultSaleCoefficientFo: toNullableNumber(data.default_sale_coefficient_fo) ?? ABSENT_TENANT_CALC_POLICY.defaultSaleCoefficientFo,
+    defaultSaleCoefficientMo: toNullableNumber(data.default_sale_coefficient_mo) ?? ABSENT_TENANT_CALC_POLICY.defaultSaleCoefficientMo,
     allowedTaxRatesBp: Array.isArray(data.allowed_tax_rates_bp)
       ? data.allowed_tax_rates_bp.map((rate) => Number(rate))
       : DEFAULT_ALLOWED_TAX_RATES_BP,
@@ -95,7 +79,7 @@ function toTenantCalcPolicy(data: TenantCalcPolicyRow): TenantCalcPolicy {
 export async function readTenantCalcPolicy(supabase: Supabase, tenantId: string): Promise<TenantCalcPolicy> {
   const { data, error } = await supabase
     .from("tenant_calc_policies")
-    .select("tenant_id, new_estimate_calc_engine, default_sale_coefficient_fo, default_sale_coefficient_mo, allowed_tax_rates_bp")
+    .select("tenant_id, default_sale_coefficient_fo, default_sale_coefficient_mo, allowed_tax_rates_bp")
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire la politique de calcul de l'entreprise.");
@@ -110,7 +94,7 @@ export type TenantCalcPolicySettings = TenantCalcPolicy & {
 export async function readTenantCalcPolicySettings(supabase: Supabase, tenantId: string): Promise<TenantCalcPolicySettings> {
   const { data, error } = await supabase
     .from("tenant_calc_policies")
-    .select("new_estimate_calc_engine, default_sale_coefficient_fo, default_sale_coefficient_mo, allowed_tax_rates_bp, change_reason, updated_at")
+    .select("default_sale_coefficient_fo, default_sale_coefficient_mo, allowed_tax_rates_bp, change_reason, updated_at")
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire la politique de calcul de l'entreprise.");
@@ -126,8 +110,8 @@ const TENANT_CALC_DEFAULTS_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Lot 3.2, entrée 5 (P-13) : un administrateur écrit les coefficients de vente par défaut et les taux de TVA autorisés
- * par `public.set_tenant_calc_defaults`, qui garde le moteur en vigueur (absente : 3) et journalise le changement.
+ * Un administrateur écrit les coefficients de vente par défaut et les taux autorisés.
+ * La base journalise le changement.
  */
 export async function writeTenantCalcDefaults(
   supabase: Supabase,
@@ -161,15 +145,9 @@ export function isCalcPolicyContextChangedError(error: SupabaseErrorLike | null 
 }
 
 /**
- * Moteur de la nouvelle version : celui de la politique, à condition que le client l'attende.
- * Un client sans attente est traité comme attendant 2 (D3) : un ancien bundle échoue fermé chez
- * une entreprise passée au moteur 3, et une attente 3 sans politique 3 ne crée jamais une v2.
+ * L'appelant doit avoir préparé ses données pour le moteur de création actuel.
  */
-export function resolveNewEstimateEngine(input: {
-  policy: TenantCalcPolicy;
-  expectedEngine?: number | null;
-}): NewEstimateEngine {
-  const expected = input.expectedEngine ?? 2;
-  if (expected !== input.policy.engine) throw calcPolicyContextChanged();
-  return input.policy.engine;
+export function resolveNewEstimateEngine(expectedEngine?: number | null): NewEstimateEngine {
+  if (expectedEngine !== NEW_ESTIMATE_CALC_ENGINE_VERSION) throw calcPolicyContextChanged();
+  return NEW_ESTIMATE_CALC_ENGINE_VERSION;
 }

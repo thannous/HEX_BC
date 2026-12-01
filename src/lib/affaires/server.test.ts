@@ -1827,7 +1827,7 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
     };
   }
 
-  const v2Version = (id: string, versionNumber: number, marginMultiplier: number) => ({
+  const historicalVersion = (id: string, versionNumber: number, marginMultiplier: number) => ({
     id,
     project_id: PROJECT_ID,
     version_number: versionNumber,
@@ -1841,7 +1841,7 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
     discount_steps: [],
     global_coefficient: 1,
     updated_at: V3_UPDATED_AT,
-    calc_engine_version: 2,
+    calc_engine_version: 1,
   });
 
   const v3Version = (id: string, versionNumber: number, overrides: Record<string, unknown>) => ({
@@ -1870,10 +1870,10 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
     ...overrides,
   });
 
-  // V1 v2, V2 brouillon v3 sans gel, V3 v3 émise gelée, V4 v3 émise sans gel, V5 courante v2.
+  // Versions 1 et 5 historiques, versions 2 à 4 moteur 3, dont une seule émission gelée.
   function evolutionVersions() {
     return [
-      v2Version("ev-1", 1, 1.15),
+      historicalVersion("ev-1", 1, 1.15),
       v3Version("ev-2", 2, { status: "draft" }),
       v3Version("ev-3", 3, {
         status: "sent",
@@ -1883,7 +1883,7 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
         calc_snapshot_context: { engine: 3, cost_subtotal_cents: 10_000 },
       }),
       v3Version("ev-4", 4, { status: "sent" }),
-      { ...v2Version("ev-5", 5, 1.2), status: "draft" },
+      { ...historicalVersion("ev-5", 5, 1.2), status: "draft" },
     ];
   }
 
@@ -1973,7 +1973,7 @@ describe("affaires hub v3 margin (lot 3.2)", () => {
     const contextFor = (current: Record<string, unknown>) => createHubContext({
       tableScenarios: {
         estimate_projects: [{ maybeSingle: { data: project, error: null } }],
-        estimate_versions: [{ limit: { data: [v2Version("ev-1", 1, 1.15), current], error: null } }],
+        estimate_versions: [{ limit: { data: [historicalVersion("ev-1", 1, 1.15), current], error: null } }],
         estimate_items: [{ limit: { data: currentItems, error: null } }],
       },
     });

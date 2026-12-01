@@ -83,7 +83,7 @@ export function ItemSendDestination({ data, disabled, onChange }: {
       ) : null}
       {data.destination?.kind === "first_draft" ? (
         <p className="text-sm text-foreground" data-testid="item-send-destination">
-          L’affaire n’a pas encore de devis : la confirmation crée son premier brouillon (V1), du moteur de calcul 3, et y écrit
+          La confirmation crée un brouillon avec le moteur de calcul 3 et y écrit
           les postes de ce plan.
         </p>
       ) : data.destination ? (

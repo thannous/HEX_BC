@@ -20,7 +20,7 @@ import {
   fetchCatalogueSuggestions,
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import { type SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { areSupplierUnitsCompatible } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 
@@ -28,6 +28,10 @@ type UseCatalogueSuggestionsOptions = {
   supplyTypes: Iterable<{ id: string; code?: string | null; name: string }>;
   versionId: string;
   item: EstimateItem;
+  titleValue?: string;
+  hasTitleDraft?: boolean;
+  onClearTitleDraft?: () => void;
+  onFlushDraftSave?: () => void;
   isReadOnly: boolean;
   titleEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
   onPatchItem: (
@@ -41,11 +45,16 @@ export function useCatalogueSuggestions({
   supplyTypes,
   versionId,
   item,
+  titleValue,
+  hasTitleDraft = false,
+  onClearTitleDraft,
+  onFlushDraftSave,
   isReadOnly,
   titleEditorProps,
   onPatchItem,
 }: UseCatalogueSuggestionsOptions) {
-  const isV3 = useEstimateV3Grid() !== null;
+  const isV3 = useEstimateV3IsActive();
+  const effectiveTitle = titleValue ?? item.title;
   const [isTitleFocused, setIsTitleFocused] = useState(false);
   const [catalogueSuggestions, setCatalogueSuggestions] = useState<
     CataloguePriceSuggestion[]
@@ -84,7 +93,7 @@ export function useCatalogueSuggestions({
       return;
     }
 
-    const normalizedQuery = item.title.trim();
+    const normalizedQuery = effectiveTitle.trim();
     if (normalizedQuery.length < 2) {
       setCatalogueSuggestions([]);
       setCatalogueError(null);
@@ -136,7 +145,7 @@ export function useCatalogueSuggestions({
         catalogueAbortRef.current.abort();
       }
     };
-  }, [isReadOnly, isTitleFocused, item.item_type, item.title, versionId]);
+  }, [effectiveTitle, isReadOnly, isTitleFocused, item.item_type, versionId]);
 
   useEffect(() => {
     setActiveCatalogueSuggestionIndex((previous) => {
@@ -173,8 +182,8 @@ export function useCatalogueSuggestions({
       const selectedSupplierPriceId =
         alternative?.supplier_price_id ?? suggestion.supplier_price_id;
       const selectedDescription = suggestion.product_designation.trim();
-      // The line unit lives in `description` (v1/v2) or in the referential `unit_code` (v3, sub-lot
-      // 2.6, F26-10). Keep it; on v1/v2 fill it from the chosen offer only when the line has none
+      // The line unit lives in `description` (v1) or in the referential `unit_code` (v3, sub-lot
+      // 2.6, F26-10). Keep it; on v1 fill it from the chosen offer only when the line has none
       // (sub-lot 2.2: the designation was written there before), and never price a line with an
       // offer in another unit. A v3 line unit is never replaced by a suggestion.
       const lineUnit = isV3 ? item.unit_code : item.description;
@@ -182,7 +191,7 @@ export function useCatalogueSuggestions({
       const linePrice = alternativePriceForLineUnit(alternative ?? suggestion, lineUnit);
       const suggestedUnit = linePrice.unit?.trim() ?? "";
       // On a v3 line every suggested price is judged in unit_code, a product reference price without
-      // any offer as well (F26-26, Codex review of PR #44). v1/v2 judge an offer only: their unit is
+      // any offer as well (F26-26, Codex review of PR #44). v1 judge an offer only: their unit is
       // free text in `description`, which may still hold a designation (sub-lot 2.2).
       if ((isV3 || selectedSupplierPriceId) && !areSupplierUnitsCompatible(lineUnit, suggestedUnit)) {
         setCatalogueError(`Unité différente du devis : offre en ${suggestedUnit}, ligne en ${lineUnit?.trim()}.`);
@@ -200,10 +209,11 @@ export function useCatalogueSuggestions({
         selected_supplier_price_id: selectedSupplierPriceId,
       };
 
+      onClearTitleDraft?.();
       onPatchItem(item.id, patch, { persist: true });
       setIsTitleFocused(false);
     },
-    [supplyTypes, isReadOnly, isV3, item.description, item.id, item.item_type, item.unit_code, onPatchItem]
+    [supplyTypes, isReadOnly, isV3, item.description, item.id, item.item_type, item.unit_code, onClearTitleDraft, onPatchItem]
   );
 
   const handleLineTitleFocus = useCallback(
@@ -223,14 +233,39 @@ export function useCatalogueSuggestions({
         setIsTitleFocused(false);
       }, 120);
 
-      const nextTitle = event.target.value.trim() || "Nouvelle ligne";
-      onPatchItem(item.id, { title: nextTitle }, { persist: true });
+      const raw = (event.currentTarget ?? event.target)?.value ?? "";
+      const nextTitle = raw.trim() || "Nouvelle ligne";
+      onClearTitleDraft?.();
+      if (nextTitle !== item.title || hasTitleDraft) {
+        onPatchItem(item.id, { title: nextTitle }, { persist: true });
+      }
     },
-    [clearCatalogueBlurTimeout, item.id, onPatchItem, titleEditorProps]
+    [clearCatalogueBlurTimeout, hasTitleDraft, item.id, item.title, onClearTitleDraft, onPatchItem, titleEditorProps]
   );
 
   const handleLineTitleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        const raw = event.currentTarget?.value;
+        if (typeof raw === "string") {
+          const nextTitle = raw.trim() || "Nouvelle ligne";
+          onClearTitleDraft?.();
+          if (nextTitle !== item.title || hasTitleDraft) {
+            onPatchItem(item.id, { title: nextTitle }, { persist: true });
+            if (onFlushDraftSave) {
+              event.preventDefault();
+              event.stopPropagation();
+              onFlushDraftSave();
+            }
+          }
+        }
+        return;
+      }
+
       if (showCatalogueSuggestions && catalogueSuggestions.length > 0) {
         if (event.key === "ArrowDown") {
           event.preventDefault();
@@ -272,6 +307,12 @@ export function useCatalogueSuggestions({
       activeCatalogueSuggestionIndex,
       applyCatalogueSuggestion,
       catalogueSuggestions,
+      hasTitleDraft,
+      item.id,
+      item.title,
+      onClearTitleDraft,
+      onFlushDraftSave,
+      onPatchItem,
       showCatalogueSuggestions,
       titleEditorProps,
     ]

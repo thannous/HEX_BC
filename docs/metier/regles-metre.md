@@ -777,8 +777,8 @@ techniques de matériaux restent en vigueur.
   (une mesure sans page en dernier), sa position dans la section, puis sa ligne de
   métré ; jamais un identifiant tiré à chaque application (suivi de l'envoi, migration
   [`…_takeoff_send_grouped_lines_and_parts.sql`](../../supabase/migrations/20261121085058_takeoff_send_grouped_lines_and_parts.sql)).
-  La ligne nomme cette ligne de métré (`takeoff_length_rounding.representative_item_id`) :
-  sur le moteur 2, où une ligne n'en nomme aucune, c'est ce que l'envoi compare.
+  L'envoi compare cette ligne de métré à la source conservée par le devis
+  (`takeoff_length_rounding.representative_item_id`).
 
 Le temps de métré/quantitatif, contrôle et corrections compris, a un objectif de
 division par quatre minimum. La référence de valorisation est 60 € HT/h.
@@ -888,7 +888,7 @@ décision et le refus à l'application.
   - moteur 3 : la ligne de métré de la ligne, toutes celles d'une longueur regroupée
     puis arrondie, toutes celles d'une ligne DPGF alimentée ; le fichier et la page
     d'une ligne DPGF sont ceux du DPGF et ne comptent pas ;
-  - moteurs 1 et 2 : le métré, le fichier et la page de la ligne.
+  - moteur 1 : le métré, le fichier et la page de la ligne.
 
   Une ligne supprimée ne compte plus ; une version copiée garde sa provenance, donc
   ses pages. Une ligne collée ou saisie à la main n'a pas de provenance : elle n'est
@@ -911,7 +911,7 @@ décision et le refus à l'application.
     métré antérieur a lue sur cette page compare deux lectures de la même page : le
     bandeau dit de ne pas retirer la ligne pour le régler. Le métré antérieur seul ne
     suffit pas (il a pu lire aussi une autre zone) ; faute de pouvoir placer la ligne
-    partenaire sur la page (ligne de devis sans ligne source, moteurs 1 et 2), il ne
+    partenaire sur la page (ligne de devis sans ligne source, moteur 1), il ne
     dit rien ;
   - dans l'écran « Envoyer au tableau de chiffrage », avant la confirmation : la
     décision « Pages déjà au devis » (section suivante) ;
@@ -926,7 +926,7 @@ décision et le refus à l'application.
   par un autre métré que le dernier de la ligne (une fusion ultérieure l'a gardée) ne
   compte pas.
 - Une ligne peut renvoyer à une analyse de son entreprise et de son affaire lorsque sa
-  version détient cette analyse ou en a hérité. Dans une copie de section au moteur 2,
+  version détient cette analyse ou en a hérité. Dans une copie de section,
   la ligne garde ce lien si la version de destination détient l’analyse. Sinon, le badge
   de provenance conserve le fichier et la page disponibles, sans lien vers l’analyse.
   La copie conserve la quantité et le prix. Dans une autre affaire, cette ligne compte
@@ -990,7 +990,7 @@ seconde fois sans décision.
 - **Quantité modifiée à la main** (elle diffère de ce que ses sources donnent) :
   « Prendre la nouvelle mesure » ou « Garder ma quantité » ; jamais écrasée sans ce
   choix. Une longueur appliquée avant TI-681 (sa mesure brute, jamais arrondie) n'est
-  pas une quantité modifiée. Une ligne des moteurs 1 et 2 ne nomme pas ses sources :
+  pas une quantité modifiée. Une ligne des moteur 1 ne nomme pas ses sources :
   elle est remplacée entière, et comme une modification à la main ne peut pas s'y
   voir, le choix est toujours demandé.
 - **Garder les deux**, avec un motif codé : autre zone de la même feuille, autre lot
@@ -1230,8 +1230,8 @@ devis, ni version, ni section, ni quantité.
   créées, modifiées (quantité avant et après) ou retirées par une décision de page, chacune
   dans sa section, avec l'unité et la quantité écrites (une longueur arrondie une fois au
   mètre, deux longueurs identiques réunies en une ligne) — à côté des mesures envoyées.
-  L'unité est celle que la ligne garde : son code d'unité sur le moteur 3, le texte de sa
-  description sur le moteur 2 (une unité libre, « sac », reste « sac »). La confirmation
+  L'aperçu reprend le code d'unité enregistré sur un devis du moteur 3. Sur un devis
+  du moteur 1, il reprend la description, qui peut porter une unité libre comme « sac ». La confirmation
   porte ce résultat ; si l'envoi écrirait autre chose, tout est refusé. Ce qui est comparé :
   pour chaque ligne créée, modifiée ou retirée, sa section, son titre, son unité (une ligne
   sans unité est nommée par son statut de prix, à part : une unité libre « status:lot » reste
@@ -1250,7 +1250,7 @@ devis, ni version, ni section, ni quantité.
   de page l'identifiant de sa raison, sans aucun texte de la base ; toute autre erreur
   interrompt l'appel et n'est écrite que dans le journal du serveur.
 - **Destination** ([`send-plan.ts`](../../src/lib/takeoff/send-plan.ts)). Sans version :
-  « Créer le premier brouillon et y envoyer N lignes », la section proposée
+  « Créer un brouillon et y envoyer N lignes », la section proposée
   « Métré — <jeu de plans> » créée avec lui. Un seul brouillon : il est proposé. Plusieurs
   brouillons : l'écran demande lequel. Seulement des versions émises : la copie de la plus
   récente est annoncée, créée à la confirmation, et l'original n'est jamais modifié. Un
@@ -1270,11 +1270,9 @@ devis, ni version, ni section, ni quantité.
   modifiée après l'aperçu le rend caduc.
 - **Plan A puis plan B.** Envoyé dans la section où une ligne d'un autre métré porte déjà la
   même désignation et la même unité, un comptage s'ajoute à cette ligne au lieu d'en créer
-  une seconde (3 lavabos, puis 2 : une ligne de 5, son prix inchangé). Sur les deux moteurs :
-  le moteur 3 complète la ligne comme son écrivain, le moteur 2 recalcule la version comme
-  pour une ligne DPGF qui somme les métrés qu'elle garde ; une ligne du moteur 2 garde son
-  unité dans sa description, et ne reçoit que la même unité écrite de même (« m » et « ml »
-  restent deux lignes, comme l'aperçu les montre). Seulement sur une ligne alimentée par des métrés seuls, qui les
+  une seconde. L'envoi de 3 lavabos puis de 2 donne une ligne de 5 au prix d'origine.
+  L'unité doit correspondre à celle enregistrée sur la ligne. Le cumul s'applique à une ligne
+  alimentée par des métrés seuls, qui les
   nomme, dont la quantité est encore la somme de leurs lignes (une quantité saisie à la
   main n'est jamais modifiée par un envoi), sans longueur arrondie ni hypothèse d'un côté ou
   de l'autre, et quand la désignation ne nomme qu'une ligne de la section (deux homonymes
@@ -1286,9 +1284,8 @@ devis, ni version, ni section, ni quantité.
   un ajout reprend les parts des sources actives de la ligne avant la sienne. Une ligne qu'un
   remplacement antérieur à ce suivi a laissée avec la part du métré remplacé n'est pas
   réécrite : son prochain ajout la corrige (sa quantité et ses sources actives étaient déjà
-  justes ; seule la liste des parts, qu'aucun écran ne lit, le nommait). Chaque ligne qu'un envoi crée sur un
-  brouillon du moteur 2 nomme ainsi ses lignes de métré. Une ligne plus ancienne du moteur 2,
-  qui n'en nomme aucune, reste à part : deux lignes, et l'aperçu le montre.
+  justes ; seule la liste des parts, qu'aucun écran ne lit, le nommait). Si une ligne
+  antérieure ne nomme aucune source de métré, l'aperçu propose d'envoyer une ligne distincte.
 - **Contrôles.** Les doublons et la couverture entre métrés, marqués « Comparaison au devis
   disponible à l'envoi » dans les revues, sont évalués pour la destination choisie, avec les
   métrés d'où viennent ses lignes : ceux du brouillon et ceux qu'une copie y a reportés
@@ -2451,7 +2448,7 @@ restent en C. Le garde TS et le trigger tournent donc sur tous les niveaux.
     `hypothesis_cause` n'est pas nul se lit « Hypothèse », et le détail dit pourquoi : quantité saisie sur hypothèse,
     quantité estimée sans mesure sur un plan, ou quantité qu'un plan ne montre pas, comptées sans saisie.
   - Les exports CSV internes le portent (TI-682, lot C ; H12 levé pour le CSV) : le CSV d'une v3, écrit par le serveur,
-    et le CSV d'une v1/v2, écrit par l'éditeur, ont une dernière colonne « Provision métré », après toutes les autres
+    et le CSV d'un devis du moteur 1, écrit par l'éditeur, ont une dernière colonne « Provision métré », après toutes les autres
     (ventilation atelier/chantier comprise). Elle vaut « Provision interne » pour une source forcée, « Hypothèse » pour
     une source qui est une hypothèse (saisie, estimée, non observable) ou forcée en « Hypothèse chiffrée », et reste
     vide sans marqueur ; un marqueur illisible s'y lit « Provision interne », jamais vide. La lecture des lignes par
@@ -2694,9 +2691,8 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
     Des lignes de même montant entrent ensemble à la coupure : la liste ne dépend jamais
     de l'ordre de lecture. Une ligne non chiffrée, ou chiffrée à zéro, n'en fait jamais
     partie et ne compte pas dans le total. Ce montant classe les lignes ; ce n'est pas un
-    total HT du devis : le prix unitaire est pris avant la remise commerciale au moteur 3,
-    après elle au moteur 2, et plusieurs lignes du métré partagent une ligne de devis dont
-    la quantité arrondit leur somme. Le filtre actif dit donc seulement la part couverte et
+    total HT du devis. Le moteur 3 prend le prix unitaire avant remise commerciale. Plusieurs
+    lignes de métré peuvent partager une ligne de devis dont la quantité arrondit leur somme. Le filtre actif dit donc seulement la part couverte et
     ce qu'il en reste à revoir, sans montant en euros (« 2 lignes du métré, 95 % du montant
     estimé (quantité × prix unitaire), dont 2 à revoir ») ;
   - **Hypothèses** : les lignes dont la quantité est une hypothèse de TI-682
@@ -2708,8 +2704,7 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
     elle n'est ni non chiffrée ni un gros montant. Une ligne exclue n'est ni l'une ni l'autre.
     Portée par plusieurs lignes de devis, une ligne du métré prend la meilleure, quel que soit
     leur ordre : un prix unitaire non nul, sinon un prix écarté exprès, sinon un prix nul,
-    sinon « Non chiffrée » ; un prix négatif (remise) compte comme un prix nul. Le moteur 2
-    ne donne pas de prix unitaire à une ligne sans quantité ;
+    sinon « Non chiffrée ». Un prix négatif (remise) compte comme un prix nul ;
   - **Réseau ou lot**, **Niveau ou zone**, **Plan et indice** : des valeurs que les lignes
     portent, jamais un texte libre. Le réseau vient des entrées des règles, sinon le lot
     (section racine) de la ligne de devis qui porte la ligne ; le niveau et la zone de la

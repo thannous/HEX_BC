@@ -54,7 +54,7 @@ if (versionId !== null) {
   assert.equal(version.error, null);
   assert.equal(version.data.project_id, projectId);
   assert.equal(version.data.tenant_id, tenantId);
-  assert.equal(version.data.calc_engine_version, 2, "Positive worker journeys require an actual compatible v2.");
+  assert.equal(version.data.calc_engine_version, 3, "The worker journey requires a current estimate.");
 } else if (process.env.ARMY_TAKEOFF_AFFAIRE_WITHOUT_VERSION === "1") {
   // The journeys of an affaire without an estimate (TKAW01, TKAW02) begin without any version at all.
   const versions = await user.from("estimate_versions").select("id", { count: "exact", head: true }).eq("project_id", projectId);

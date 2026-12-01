@@ -55,7 +55,7 @@ armyTest("SET02 a frozen read uses its captured coefficient without changing the
   expect(response.status).toBe(200); expect(response.body.ok).toBe(true);
   const variant = structuredClone(response.body);
   Object.assign(variant.data.version, {
-    status: "sent", margin_mode: "tiered", calc_engine_version: 2,
+    status: "sent", margin_mode: "tiered", calc_engine_version: 1,
     calc_snapshot_content_revision: variant.data.version.content_revision,
     calc_snapshot_context: { ...(variant.data.version.calc_snapshot_context as object ?? {}), effective_margin_multiplier: 1.7 },
     total_ht_cents: 5100, total_tax_cents: 0, total_ttc_cents: 5100,

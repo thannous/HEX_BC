@@ -7,9 +7,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
-import { resolveCalcEngineVersion, resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, notFound } from "@/lib/http/api-response";
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
@@ -20,9 +19,10 @@ import { isTransportSensitiveFoType, sameFoPriceOrigin } from "@/lib/estimates/f
 import { projectUnifiedKfo, deriveFoProvision, poseOnlyChanged, supplyTypeChanged, type FoProvisionValue } from "@/lib/estimates/fo-provision";
 import { applyStatusReasonRules, isEstimateExcludedPricingStatus, sameStatusReason } from "@/lib/estimates/status-reason";
 import {
-  buildHierarchyIndex, clampMaxSectionDepth, getDefaultSectionTitleForLevel,
+  clampMaxSectionDepth, getDefaultSectionTitleForLevel,
   isAncestorOrSelf, resolveSectionLevel, type HierarchyIndex,
 } from "@/lib/estimates/hierarchy";
+import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
 import {
   DEFAULT_ESTIMATE_ITEM_AID_REGEX_PATTERN, ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY,
@@ -52,7 +52,7 @@ export type EstimateBatchItem = Item;
 export type PreparedEstimateBatch = {
   createdIds: EstimateBatchCreatedId[];
   itemUpdates: ItemProjection[];
-  /** v1/v2 : trois totaux ; v3 : les six totaux de `EstimateV3VersionTotals`. */
+  /** v1 : trois totaux ; v3 : les six totaux de `EstimateV3VersionTotals`. */
   versionPatch: CalculatedEstimateTotals | EstimateV3VersionTotals;
   calculationContext: EstimateCalculationDependencies;
   expectedAidPolicy: EstimateBatchAidPolicy;
@@ -104,15 +104,22 @@ export async function prepareEstimateBatch(input: {
   createdIds?: EstimateBatchCreatedId[];
   /** Server-side copies only (lot 3.1): every item of the version, read by the caller at `expectedUpdatedAt`. */
   targetItems?: readonly Item[];
+  /** Already-authorized version row loaded by the caller, skipping a duplicate `estimate_versions` read. */
+  version?: Version;
 }): Promise<PreparedEstimateBatch> {
   const { context, versionId } = input;
   const { supabase, tenantId } = context;
-  const { data: versionData, error: versionError } = await supabase.from("estimate_versions")
-    .select("*").eq("tenant_id", tenantId).eq("id", versionId).single();
-  if (versionError) throw unavailable();
-  if (!versionData) throw notFound("Version de chiffrage introuvable.");
-  const version: Version = versionData;
-  // Lot 2, sous-lot 2.5 : une v3 reçoit ses colonnes de saisie (D4, D9) ; une v1/v2 aucune.
+  let version: Version;
+  if (input.version) {
+    version = input.version;
+  } else {
+    const { data: versionData, error: versionError } = await supabase.from("estimate_versions")
+      .select("*").eq("tenant_id", tenantId).eq("id", versionId).single();
+    if (versionError) throw unavailable();
+    if (!versionData) throw notFound("Version de chiffrage introuvable.");
+    version = versionData;
+  }
+  // Lot 2, sous-lot 2.5 : une v3 reçoit ses colonnes de saisie (D4, D9) ; une v1 aucune.
   const perUnitLabor = usesPerUnitLabor(resolveEstimateEngineVersion(version));
   const engineItemWrite = <T extends Record<string, unknown>>(data: T, itemType: "section" | "line"): T => {
     if (perUnitLabor) return normalizeV3ItemWrite(data, itemType);
@@ -129,43 +136,258 @@ export async function prepareEstimateBatch(input: {
       ...operation.undo_creation_proofs,
     }).map(([id, creation_key]) => ({ id, creation_key }));
   }) : [];
-  const undoEligible = new Set<string>();
-  for (let offset = 0; offset < undoProofs.length; offset += 1000) {
-    const { data, error } = await supabase.rpc("read_estimate_batch_undo_eligible", {
-      p_version_id: versionId, p_proofs: undoProofs.slice(offset, offset + 1000),
-    });
-    if (error || !data) throw unavailable();
-    data.forEach((key) => undoEligible.add(key));
+
+  async function loadUndoEligible(): Promise<Set<string>> {
+    const eligible = new Set<string>();
+    for (let offset = 0; offset < undoProofs.length; offset += 1000) {
+      const { data, error } = await supabase.rpc("read_estimate_batch_undo_eligible", {
+        p_version_id: versionId, p_proofs: undoProofs.slice(offset, offset + 1000),
+      });
+      if (error || !data) throw unavailable();
+      data.forEach((key) => eligible.add(key));
+    }
+    return eligible;
   }
-  const items = new Map<string, Item>();
-  if (input.targetItems) {
-    // Lot 3.1: the copy already read every item of this version at this token; same order as the read below.
-    if (input.targetItems.some((item) => item.tenant_id !== tenantId || item.version_id !== versionId)) {
-      throw internalError("Les éléments de la version cible sont incohérents.");
+
+  type RefTable = "estimate_categories" | "labor_roles" | "supply_types" | "products" | "supplier_pricebook";
+  type SupplyTypeRow = {
+    id: string;
+    code: string;
+    name: string;
+    default_fo_provision: number;
+    transport_fo_coefficient: number | null;
+  };
+  const checkedTableIds: Record<RefTable, Set<string>> = {
+    estimate_categories: new Set(),
+    labor_roles: new Set(),
+    supply_types: new Set(),
+    products: new Set(),
+    supplier_pricebook: new Set(),
+  };
+  const validTableIds: Record<RefTable, Set<string>> = {
+    estimate_categories: new Set(),
+    labor_roles: new Set(),
+    supply_types: new Set(),
+    products: new Set(),
+    supplier_pricebook: new Set(),
+  };
+  const loadedSupplyTypeRows: SupplyTypeRow[] = [];
+
+  function collectRefIdsFromRecord(record: Partial<Item>, pending: Record<RefTable, Set<string>>) {
+    const add = (table: RefTable, value: unknown) => {
+      if (typeof value !== "string") return;
+      const normalized = value.toLowerCase();
+      if (!checkedTableIds[table].has(normalized)) pending[table].add(normalized);
+    };
+    add("estimate_categories", record.category_id);
+    add("labor_roles", record.labor_role_id);
+    add("labor_roles", record.labor_role_atelier_id);
+    add("labor_roles", record.labor_role_chantier_id);
+    add("supply_types", record.supply_type_id);
+    add("products", record.product_id);
+    add("supplier_pricebook", record.selected_supplier_price_id);
+  }
+
+  async function bulkPreloadReferences(pending: Record<RefTable, Set<string>>) {
+    const categories = [...pending.estimate_categories];
+    const laborRoles = [...pending.labor_roles];
+    const supplyTypes = [...pending.supply_types];
+    const products = [...pending.products];
+    const supplierPrices = [...pending.supplier_pricebook];
+    for (const id of categories) checkedTableIds.estimate_categories.add(id);
+    for (const id of laborRoles) checkedTableIds.labor_roles.add(id);
+    for (const id of supplyTypes) checkedTableIds.supply_types.add(id);
+    for (const id of products) checkedTableIds.products.add(id);
+    for (const id of supplierPrices) checkedTableIds.supplier_pricebook.add(id);
+
+    const [catRes, roleRes, supplyRes, prodRes, priceRes] = await Promise.all([
+      categories.length > 0
+        ? selectInChunks(categories, (chunk) => supabase.from("estimate_categories").select("id")
+            .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).in("id", chunk))
+        : Promise.resolve({ data: [] as Array<{ id: string }>, error: null }),
+      laborRoles.length > 0
+        ? selectInChunks(laborRoles, (chunk) => supabase.from("labor_roles").select("id")
+            .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).in("id", chunk))
+        : Promise.resolve({ data: [] as Array<{ id: string }>, error: null }),
+      supplyTypes.length > 0
+        ? selectInChunks(supplyTypes, (chunk) => supabase.from("supply_types")
+            .select("id, code, name, default_fo_provision, transport_fo_coefficient").eq("tenant_id", tenantId).in("id", chunk))
+        : Promise.resolve({ data: [] as SupplyTypeRow[], error: null }),
+      products.length > 0
+        ? selectInChunks(products, (chunk) => supabase.from("products").select("id")
+            .eq("tenant_id", tenantId).in("id", chunk))
+        : Promise.resolve({ data: [] as Array<{ id: string }>, error: null }),
+      supplierPrices.length > 0
+        ? selectInChunks(supplierPrices, (chunk) => supabase.from("supplier_pricebook").select("id")
+            .eq("tenant_id", tenantId).in("id", chunk))
+        : Promise.resolve({ data: [] as Array<{ id: string }>, error: null }),
+    ]);
+
+    if (catRes.error || roleRes.error || supplyRes.error || prodRes.error || priceRes.error) {
+      throw unavailable();
     }
-    for (const item of [...input.targetItems].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      items.set(item.id, { ...item });
+    for (const row of catRes.data) validTableIds.estimate_categories.add(row.id.toLowerCase());
+    for (const row of roleRes.data) validTableIds.labor_roles.add(row.id.toLowerCase());
+    for (const row of supplyRes.data) {
+      validTableIds.supply_types.add(row.id.toLowerCase());
+      loadedSupplyTypeRows.push(row);
     }
-  } else {
+    for (const row of prodRes.data) validTableIds.products.add(row.id.toLowerCase());
+    for (const row of priceRes.data) validTableIds.supplier_pricebook.add(row.id.toLowerCase());
+  }
+
+  const initialPendingRefs: Record<RefTable, Set<string>> = {
+    estimate_categories: new Set(),
+    labor_roles: new Set(),
+    supply_types: new Set(),
+    products: new Set(),
+    supplier_pricebook: new Set(),
+  };
+  for (const operation of input.operations) {
+    if (operation.op === "create" || operation.op === "update") {
+      collectRefIdsFromRecord(operation.data as Partial<Item>, initialPendingRefs);
+    }
+  }
+
+  async function loadAllItemsIntoMap(): Promise<Map<string, Item>> {
+    const loaded = new Map<string, Item>();
+    if (input.targetItems) {
+      // Lot 3.1: the copy already read every item of this version at this token; same order as the read below.
+      if (input.targetItems.some((item) => item.tenant_id !== tenantId || item.version_id !== versionId)) {
+        throw internalError("Les éléments de la version cible sont incohérents.");
+      }
+      for (const item of [...input.targetItems].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+        loaded.set(item.id, { ...item });
+      }
+      return loaded;
+    }
     for (let offset = 0; ; offset += 1000) {
       const { data, error } = await supabase.from("estimate_items").select("*")
         .eq("tenant_id", tenantId).eq("version_id", versionId)
         .order("id").range(offset, offset + 999);
       if (error) throw unavailable();
-      for (const item of data ?? []) items.set(item.id, { ...item });
+      for (const item of data ?? []) loaded.set(item.id, { ...item });
       if (!data || data.length < 1000) break;
     }
+    return loaded;
   }
-  // Lot 3.1: the hierarchy index by id of the current items, live (no children index: only an existing section's
-  // subtree check reads it, from a full index).
-  const idIndex: HierarchyIndex = { byId: items, childrenByParentId: new Map() };
-  const { data: aidPolicy, error: aidError } = await supabase.from("feature_flags")
-    .select("id, enabled, value").eq("tenant_id", tenantId)
-    .eq("flag_key", ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY).maybeSingle();
-  if (aidError) throw unavailable();
+
+  const [items, aidPolicyRes, preferences, undoEligible] = await Promise.all([
+    loadAllItemsIntoMap(),
+    supabase.from("feature_flags")
+      .select("id, enabled, value").eq("tenant_id", tenantId)
+      .eq("flag_key", ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY).maybeSingle(),
+    perUnitLabor
+      ? supabase.from("estimate_fo_preferences").select("supply_type_id, coefficient")
+          .eq("tenant_id", tenantId).eq("user_id", input.projectUserId)
+      : Promise.resolve({ data: [] as Array<{ supply_type_id: string; coefficient: number }>, error: null }),
+    loadUndoEligible(),
+    bulkPreloadReferences(initialPendingRefs),
+  ]);
+
+  if (aidPolicyRes.error) throw unavailable();
+  if (preferences.error) throw unavailable();
+  const aidPolicy = aidPolicyRes.data;
   const expectedAidPolicy = aidPolicy ?? null;
   const aidRegex = parseEstimateItemAidRegexPattern(aidPolicy?.enabled ? aidPolicy.value : null);
   const maximumDepth = clampMaxSectionDepth(version.max_section_depth);
+
+  // Incremental live structural indexes maintained in O(1) alongside `items`.
+  const childrenIdsByParent = new Map<string | null, Set<string>>();
+  const positionMapByParent = new Map<string | null, Map<number, string>>();
+  const maxPositionByParent = new Map<string | null, number | null>();
+
+  function addItemToIndexes(item: Item) {
+    let children = childrenIdsByParent.get(item.parent_id);
+    if (!children) {
+      children = new Set();
+      childrenIdsByParent.set(item.parent_id, children);
+    }
+    children.add(item.id);
+
+    let positions = positionMapByParent.get(item.parent_id);
+    if (!positions) {
+      positions = new Map();
+      positionMapByParent.set(item.parent_id, positions);
+    }
+    positions.set(item.position, item.id);
+
+    const currentMax = maxPositionByParent.get(item.parent_id);
+    if (currentMax === undefined) {
+      maxPositionByParent.set(item.parent_id, item.position);
+    } else if (currentMax !== null && item.position > currentMax) {
+      maxPositionByParent.set(item.parent_id, item.position);
+    }
+  }
+
+  function removeItemFromIndexes(item: Item) {
+    const children = childrenIdsByParent.get(item.parent_id);
+    if (children) {
+      children.delete(item.id);
+      if (children.size === 0) childrenIdsByParent.delete(item.parent_id);
+    }
+
+    const positions = positionMapByParent.get(item.parent_id);
+    if (positions) {
+      if (positions.get(item.position) === item.id) {
+        positions.delete(item.position);
+      }
+      if (positions.size === 0) {
+        positionMapByParent.delete(item.parent_id);
+        maxPositionByParent.delete(item.parent_id);
+        return;
+      }
+    }
+
+    const currentMax = maxPositionByParent.get(item.parent_id);
+    if (currentMax === item.position) {
+      maxPositionByParent.set(item.parent_id, null);
+    }
+  }
+
+  function getMaxPosition(parentId: string | null): number {
+    const cached = maxPositionByParent.get(parentId);
+    if (typeof cached === "number") return cached;
+    const positions = positionMapByParent.get(parentId);
+    if (!positions || positions.size === 0) {
+      maxPositionByParent.delete(parentId);
+      return 0;
+    }
+    let max = 0;
+    for (const pos of positions.keys()) {
+      if (pos > max) max = pos;
+    }
+    maxPositionByParent.set(parentId, max);
+    return max;
+  }
+
+  function buildSubtreeHierarchyIndex(rootId: string): HierarchyIndex {
+    const childrenByParentId = new Map<string, Item[]>();
+    const stack = [rootId];
+    const visited = new Set<string>();
+    while (stack.length > 0) {
+      const currentId = stack.pop()!;
+      if (visited.has(currentId)) continue;
+      visited.add(currentId);
+      const childIds = childrenIdsByParent.get(currentId);
+      if (!childIds || childIds.size === 0) continue;
+      const children: Item[] = [];
+      for (const childId of childIds) {
+        const child = items.get(childId);
+        if (!child) continue;
+        children.push(child);
+        stack.push(childId);
+      }
+      if (children.length > 0) childrenByParentId.set(currentId, children);
+    }
+    return { byId: items, childrenByParentId };
+  }
+
+  for (const item of items.values()) {
+    addItemToIndexes(item);
+  }
+  const idIndex: HierarchyIndex = { byId: items, childrenByParentId: new Map() };
+
   const createdIds: PreparedEstimateBatch["createdIds"] = [];
   const suppliedIds = new Map<number, string>();
   const suppliedMetadata = new Map<number, Record<string, unknown>>();
@@ -186,55 +408,114 @@ export async function prepareEstimateBatch(input: {
   const changedLineIds = new Set<string>();
   const checkedReferences = new Map<string, Promise<void>>();
   // TI-534: the supply type provisions read by the reference checks, for the mirror of
-  // private.derive_estimate_item_fo_provision (1.000 on v1/v2 and on sections).
+  // private.derive_estimate_item_fo_provision (1.000 on v1 and on sections).
   const supplyTypeProvisions = new Map<string, FoProvisionValue>();
-  const preferences = perUnitLabor ? await supabase.from("estimate_fo_preferences").select("supply_type_id, coefficient").eq("tenant_id", tenantId).eq("user_id", input.projectUserId) : { data: [], error: null };
-  if (preferences.error) throw unavailable();
   const userCoefficients = new Map((preferences.data ?? []).map(row => [row.supply_type_id, row.coefficient]));
+  const registerSupplyTypeProvision = (found: SupplyTypeRow) => {
+    supplyTypeProvisions.set(found.id.toLowerCase(), {
+      value: Number(found.default_fo_provision),
+      transportSensitive: isTransportSensitiveFoType(found),
+      unified: true,
+      user: userCoefficients.get(found.id),
+      transportIncluded: found.transport_fo_coefficient ?? undefined,
+    });
+  };
+
+  // Preload any FK IDs retained on existing items touched by sparse update operations, alongside FO price preloading.
+  const existingItemPendingRefs: Record<RefTable, Set<string>> = {
+    estimate_categories: new Set(),
+    labor_roles: new Set(),
+    supply_types: new Set(),
+    products: new Set(),
+    supplier_pricebook: new Set(),
+  };
+  for (const operation of input.operations) {
+    if (operation.op === "update") {
+      const current = items.get(operation.id);
+      if (current) collectRefIdsFromRecord(current, existingItemPendingRefs);
+    }
+  }
   const resolveFoPrice = createFoPriceResolver(supabase, tenantId);
+  const foPreloadLines = perUnitLabor ? input.operations.flatMap<import("./fo-price-origin").FoPriceLine>(operation => {
+    if (operation.op === "create") return operation.data.item_type === "line" &&
+      (operation.data.product_id || operation.data.selected_supplier_price_id || operation.data.fo_price_origin) ? [operation.data] : [];
+    if (operation.op !== "update") return [];
+    const current = items.get(operation.id);
+    return current && (operation.data.fo_price_origin ||
+      operation.data.product_id && operation.data.product_id !== current.product_id ||
+      operation.data.selected_supplier_price_id && operation.data.selected_supplier_price_id !== current.selected_supplier_price_id)
+      ? [{ ...current, ...operation.data }] : [];
+  }) : [];
+
+  await Promise.all([
+    bulkPreloadReferences(existingItemPendingRefs),
+    foPreloadLines.length > 0 ? resolveFoPrice.preload(foPreloadLines) : Promise.resolve(),
+  ]);
+  for (const found of loadedSupplyTypeRows) {
+    registerSupplyTypeProvision(found);
+  }
   const foProvisionOf = (supplyTypeId: string | null, origin?: unknown, lineNature?: string | null) =>
     perUnitLabor ? deriveFoProvision(supplyTypeId, supplyTypeProvisions, origin, lineNature) : 1;
 
-  function references(data: Partial<Item>, previousAnalysis?: Item["source_job_id"]) {
-    const checks: Promise<void>[] = [];
-    const check = (field: keyof Item, table: "estimate_categories" | "labor_roles" | "supply_types" |
-      "products" | "supplier_pricebook", owner: boolean) => {
+  async function references(data: Partial<Item>, previousAnalysis?: Item["source_job_id"]) {
+    const refFields: ReadonlyArray<readonly [keyof Item, RefTable, boolean]> = [
+      ["category_id", "estimate_categories", true],
+      ["labor_role_id", "labor_roles", true],
+      ["labor_role_atelier_id", "labor_roles", true],
+      ["labor_role_chantier_id", "labor_roles", true],
+      ["supply_type_id", "supply_types", false],
+      ["product_id", "products", false],
+      ["selected_supplier_price_id", "supplier_pricebook", false],
+    ];
+    // Fast synchronous pass over bulk-preloaded FK existence sets before launching any fallback queries.
+    for (const [field, table] of refFields) {
       const id = data[field];
-      if (typeof id !== "string") return;
-      const cacheKey = `${table}:${id}`;
+      if (typeof id === "string") {
+        const normalizedId = id.toLowerCase();
+        if (checkedTableIds[table].has(normalizedId) && !validTableIds[table].has(normalizedId)) {
+          throw badRequest(`${field} invalide.`);
+        }
+      }
+    }
+    const checks: Promise<void>[] = [];
+    for (const [field, table, owner] of refFields) {
+      const id = data[field];
+      if (typeof id !== "string") continue;
+      const normalizedId = id.toLowerCase();
+      if (checkedTableIds[table].has(normalizedId)) continue;
+      const cacheKey = `${table}:${normalizedId}`;
       let promise = checkedReferences.get(cacheKey);
       if (!promise) {
         promise = (async () => {
           if (owner) {
             const ownerTable = table as "estimate_categories" | "labor_roles";
             const { data: found, error } = await supabase.from(ownerTable).select("id")
-              .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("user_id", input.projectUserId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
+            validTableIds[table].add(found.id.toLowerCase());
           } else if (table === "supply_types") {
             const { data: found, error } = await supabase.from("supply_types").select("id, code, name, default_fo_provision, transport_fo_coefficient")
-              .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
-            supplyTypeProvisions.set(found.id.toLowerCase(), { value: Number(found.default_fo_provision), transportSensitive: isTransportSensitiveFoType(found), unified: true, user: userCoefficients.get(found.id), transportIncluded: found.transport_fo_coefficient ?? undefined });
+            validTableIds[table].add(found.id.toLowerCase());
+            registerSupplyTypeProvision(found);
           } else {
             const { data: found, error } = await supabase.from(table).select("id")
-              .eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+              .eq("tenant_id", tenantId).eq("id", normalizedId).maybeSingle();
             if (error) throw unavailable();
+            checkedTableIds[table].add(normalizedId);
             if (!found) throw badRequest(`${field} invalide.`);
+            validTableIds[table].add(found.id.toLowerCase());
           }
         })();
         checkedReferences.set(cacheKey, promise);
       }
       checks.push(promise);
-    };
-    check("category_id", "estimate_categories", true);
-    for (const field of ["labor_role_id", "labor_role_atelier_id", "labor_role_chantier_id"] as const) {
-      check(field, "labor_roles", true);
     }
-    check("supply_type_id", "supply_types", false);
-    check("product_id", "products", false);
-    check("selected_supplier_price_id", "supplier_pricebook", false);
     if (typeof data.source_job_id === "string" && data.source_job_id !== previousAnalysis) {
       const jobId = data.source_job_id;
       const cacheKey = `takeoff_jobs:${jobId}`;
@@ -251,7 +532,7 @@ export async function prepareEstimateBatch(input: {
       }
       checks.push(promise);
     }
-    return Promise.all(checks);
+    if (checks.length > 0) await Promise.all(checks);
   }
 
   function validatePlacement(item: Item) {
@@ -259,26 +540,24 @@ export async function prepareEstimateBatch(input: {
     if (item.parent_id !== null && (!parent || parent.item_type !== "section")) {
       throw badRequest("Le parent doit être une section de cette version.");
     }
-    // Lot 3.1: a new item has no subtree, so the live map by id is its index (a 1 000-creation copy rebuilt the full
-    // index at each operation); an existing item still gets the full one for its subtree check.
-    const index = items.has(item.id) ? buildHierarchyIndex([...items.values()]) : idIndex;
-    if (isAncestorOrSelf(index, item.id, item.parent_id)) {
+    if (isAncestorOrSelf(idIndex, item.id, item.parent_id)) {
       throw badRequest("Un élément ne peut pas être déplacé dans sa descendance.");
     }
-    const parentLevel = parent ? resolveSectionLevel(index, parent.id) : null;
+    const parentLevel = parent ? resolveSectionLevel(idIndex, parent.id) : null;
     if (parent && parentLevel === null) throw badRequest("Hiérarchie invalide.");
     if (item.item_type === "line") {
       assertLinePlacementAllowed({ maxSectionDepth: maximumDepth, parentSectionLevel: parentLevel });
     } else {
       const nextSectionLevel = (parentLevel ?? 0) + (isKitSection(item) ? 0 : 1);
       assertSectionPlacementAllowed({ maxSectionDepth: maximumDepth, nextSectionLevel });
-      if (items.has(item.id)) assertSectionSubtreePlacementAllowed({ hierarchyIndex: index,
-        sectionId: item.id, nextSectionLevel, maxSectionDepth: maximumDepth });
+      if (items.has(item.id)) assertSectionSubtreePlacementAllowed({
+        hierarchyIndex: buildSubtreeHierarchyIndex(item.id),
+        sectionId: item.id, nextSectionLevel, maxSectionDepth: maximumDepth,
+      });
     }
-    for (const other of items.values()) {
-      if (other.id !== item.id && other.parent_id === item.parent_id && other.position === item.position) {
-        throw conflict("Cette position est déjà occupée.");
-      }
+    const occupant = positionMapByParent.get(item.parent_id)?.get(item.position);
+    if (occupant !== undefined && occupant !== item.id) {
+      throw conflict("Cette position est déjà occupée.");
     }
   }
 
@@ -295,16 +574,6 @@ export async function prepareEstimateBatch(input: {
     }
   }
 
-  if (perUnitLabor) await resolveFoPrice.preload(input.operations.flatMap<import("./fo-price-origin").FoPriceLine>(operation => {
-    if (operation.op === "create") return operation.data.item_type === "line" &&
-      (operation.data.product_id || operation.data.selected_supplier_price_id || operation.data.fo_price_origin) ? [operation.data] : [];
-    if (operation.op !== "update") return [];
-    const current = items.get(operation.id);
-    return current && (operation.data.fo_price_origin ||
-      operation.data.product_id && operation.data.product_id !== current.product_id ||
-      operation.data.selected_supplier_price_id && operation.data.selected_supplier_price_id !== current.selected_supplier_price_id)
-      ? [{ ...current, ...operation.data }] : [];
-  }));
   for (let index = 0; index < input.operations.length; index += 1) {
     const operation = input.operations[index];
     try {
@@ -312,9 +581,7 @@ export async function prepareEstimateBatch(input: {
         let data = engineItemWrite(normalizeStoredItemNumerics(operation.data), operation.data.item_type);
         if (perUnitLabor && data.item_type === "line") data = await resolveFoPrice(data);
         const parentId = data.parent_id ?? null;
-        // Lot 3.1: the sibling scan and the parent level only feed the default position and title.
-        const position = data.position ?? [...items.values()].filter((item) => item.parent_id === parentId)
-          .reduce((max, item) => Math.max(max, item.position), 0) + 1;
+        const position = data.position ?? getMaxPosition(parentId) + 1;
         const isLine = data.item_type === "line";
         const parentLevel = data.title != null || isLine ? 0 : parentId ? resolveSectionLevel(idIndex, parentId) : 0;
         const item: Item = {
@@ -361,6 +628,7 @@ export async function prepareEstimateBatch(input: {
         if (isLine) item.was_not_priced = item.pricing_status === "not_priced";
         assertStatusReasonMatchesStatus(item, null);
         items.set(item.id, item);
+        addItemToIndexes(item);
         const sourceMetadata = suppliedMetadata.get(index);
         createdIds.push(sourceMetadata ? { index, id: item.id, source_metadata: sourceMetadata } : { index, id: item.id });
         if (isLine) changedLineIds.add(item.id);
@@ -370,8 +638,17 @@ export async function prepareEstimateBatch(input: {
           try { resized = resizeOuvrage([...items.values()], operation.id, operation.data.assembly_quantity, perUnitLabor); }
           catch (error) { throw badRequest(error instanceof Error ? error.message : "Quantité d’ouvrage invalide."); }
           for (const item of resized) {
-            if (item !== items.get(item.id) && item.item_type === "line") changedLineIds.add(item.id);
-            items.set(item.id, item);
+            const previous = items.get(item.id);
+            if (item !== previous) {
+              if (item.item_type === "line") changedLineIds.add(item.id);
+              if (previous && (previous.parent_id !== item.parent_id || previous.position !== item.position)) {
+                removeItemFromIndexes(previous);
+                items.set(item.id, item);
+                addItemToIndexes(item);
+              } else {
+                items.set(item.id, item);
+              }
+            }
           }
         }
         const current = items.get(operation.id);
@@ -403,47 +680,70 @@ export async function prepareEstimateBatch(input: {
           Object.assign(next, applyOfferChoiceRules(current, applyStatusReasonRules(current, next)));
           assertStatusReasonMatchesStatus(next, current);
         }
-        validatePlacement(next);
-        items.set(next.id, next);
+        const placementChanged =
+          next.parent_id !== current.parent_id ||
+          next.position !== current.position ||
+          next.item_type !== current.item_type ||
+          isKitSection(next) !== isKitSection(current);
+        if (placementChanged) {
+          validatePlacement(next);
+          removeItemFromIndexes(current);
+          items.set(next.id, next);
+          addItemToIndexes(next);
+        } else {
+          items.set(next.id, next);
+        }
       } else if (operation.op === "delete") {
         if (!items.has(operation.id)) throw notFound("Élément de chiffrage introuvable.");
         const pending = [operation.id];
         while (pending.length) {
           const id = pending.pop()!;
-          const item = items.get(id)!;
+          const item = items.get(id);
+          if (!item) continue;
           const key = operation.undo_creation_proofs?.[id] ?? (id === operation.id ? operation.undo_creation_operation_key : undefined);
           const canUndoCreation = key && undoEligible.has(`${id.toLowerCase()}:${key.toLowerCase()}`) && !changedLineIds.has(id);
           if (perUnitLabor && !canUndoCreation && requiresOfferLineDeletionProof(item)) {
             throw conflict(OFFER_LINE_DELETE_BLOCKED_MESSAGE, { item_id: id }, "ESTIMATE_OFFER_LINE_DELETE_REQUIRES_CLASSIFICATION");
           }
-          for (const child of items.values()) if (child.parent_id === id) pending.push(child.id);
+          const childIds = childrenIdsByParent.get(id);
+          if (childIds) {
+            for (const childId of childIds) pending.push(childId);
+          }
+          removeItemFromIndexes(item);
           items.delete(id);
         }
       } else {
         const parentId = operation.data.parent_id ?? null;
         if (parentId !== null && items.get(parentId)?.item_type !== "section") throw badRequest("parent_id invalide.");
-        const siblings = [...items.values()].filter((item) => item.parent_id === parentId);
+        const siblingIds = childrenIdsByParent.get(parentId);
         const requested = new Set(operation.data.ordered_ids);
-        if (siblings.length === 0) throw notFound("Aucun élément à réordonner pour ce parent.");
-        if (requested.size !== operation.data.ordered_ids.length || requested.size !== siblings.length ||
-          siblings.some((item) => !requested.has(item.id))) throw conflict("La liste de réordonnancement est obsolète.");
+        if (!siblingIds || siblingIds.size === 0) throw notFound("Aucun élément à réordonner pour ce parent.");
+        if (requested.size !== operation.data.ordered_ids.length || requested.size !== siblingIds.size) {
+          throw conflict("La liste de réordonnancement est obsolète.");
+        }
+        for (const id of siblingIds) {
+          if (!requested.has(id)) throw conflict("La liste de réordonnancement est obsolète.");
+        }
+        const positions = new Map<number, string>();
         operation.data.ordered_ids.forEach((id, itemIndex) => {
-          items.set(id, { ...items.get(id)!, position: itemIndex + 1 });
+          const position = itemIndex + 1;
+          items.set(id, { ...items.get(id)!, position });
+          positions.set(position, id);
         });
+        positionMapByParent.set(parentId, positions);
+        maxPositionByParent.set(parentId, operation.data.ordered_ids.length);
       }
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) throw new EstimateBatchPreparationError(index, operation.op, error);
       throw error;
     }
   }
-  const lines: EstimateItemRecord[] = [...items.values()].filter((item) => item.item_type === "line")
+  const sortedLines = [...items.values()].filter((item) => item.item_type === "line")
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
   if (perUnitLabor) {
     // v3 : remise et TVA par taux touchent toutes les lignes, donc toutes sont projetées.
-    const v3Lines = [...items.values()].filter((item) => item.item_type === "line")
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     const calculated = await calculateEstimateV3SnapshotForItems({
-      supabase, tenantId, projectUserId: input.projectUserId, version, lineItems: v3Lines, captureDependencies: true,
+      supabase, tenantId, projectUserId: input.projectUserId, version, lineItems: sortedLines, captureDependencies: true,
     });
     if (!calculated.dependencies) throw internalError("Contexte de calcul indisponible.");
     await assertBatchVersionUnchanged();
@@ -451,26 +751,18 @@ export async function prepareEstimateBatch(input: {
       calculationContext: calculated.dependencies, expectedAidPolicy,
       versionPatch: toEstimateV3VersionTotals(calculated.breakdown) };
   }
+  const lines: EstimateItemRecord[] = sortedLines;
   const { breakdown, dependencies } = await calculateEstimateSnapshotForItems({
     supabase, tenantId, projectUserId: input.projectUserId, version,
     lineItems: lines, captureDependencies: true,
   });
   if (!dependencies) throw internalError("Contexte de calcul indisponible.");
-  let itemUpdates: ItemProjection[];
-  if (isUnifiedEngine(resolveCalcEngineVersion(version))) {
-    if (!breakdown.invariants.matchesFooter) throw badRequest("Le calcul des lignes ne correspond pas au pied du devis.");
-    itemUpdates = buildEstimateV2SnapshotProjection({ items: lines, breakdown }).items.map((item) => ({
-      id: item.id, pu_ht_cents: item.snapshot_pu_ht_cents, line_total_ht_cents: item.line_total_ht_cents,
-      line_tax_cents: item.line_tax_cents, line_total_ttc_cents: item.line_total_ttc_cents,
-    }));
-  } else {
-    itemUpdates = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
-      const line = breakdown.lineById.get(item.id);
-      if (!line) throw internalError("Projection de ligne indisponible.");
-      return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
-        line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
-    });
-  }
+  const itemUpdates: ItemProjection[] = lines.filter((item) => changedLineIds.has(item.id)).map((item) => {
+    const line = breakdown.lineById.get(item.id);
+    if (!line) throw internalError("Projection de ligne indisponible.");
+    return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
+      line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
+  });
   await assertBatchVersionUnchanged();
   return { createdIds, itemUpdates, calculationContext: dependencies, expectedAidPolicy,
     versionPatch: { total_ht_cents: breakdown.totals.saleTotalCents,

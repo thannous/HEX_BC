@@ -14,7 +14,7 @@ export type EstimateReadingSource = {
   items: Array<Database["public"]["Tables"]["estimate_items"]["Row"]>;
   calculation:
     | { kind: "v3"; breakdown: EstimateV3Breakdown }
-    | { kind: "v2"; breakdown: EstimateBreakdown }
+    | { kind: "legacy"; breakdown: EstimateBreakdown }
     /** The engine refuses the draft as it stands, with the reason it words for the estimator. */
     | { kind: "refused"; message: string }
     /** An issued version: its frozen amounts, never recalculated at today's rates. */
@@ -75,7 +75,7 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
       coefficient_de_vente_realise: breakdown.totals.realized_sale_coefficient,
       arrondi_commercial: breakdown.commercial_rounding.mode, autoliquidation_tva: breakdown.params.reverse_charge,
     };
-  } else if (calculation.kind === "v2") {
+  } else if (calculation.kind === "legacy") {
     const { breakdown } = calculation;
     for (const [id, line] of breakdown.lineById) {
       amounts.set(id, {
@@ -123,7 +123,6 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
     case 1:
       warnings.push("Sur ce moteur de calcul, la somme des sections peut différer du total du pied (coefficient global, remise).");
       break;
-    case 2:
     case 3:
       break;
     default:

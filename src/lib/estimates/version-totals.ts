@@ -4,12 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   computeEstimateBreakdown,
   computeInitialDiscountCents,
-  hasActiveLaborSplitPayload,
   type EstimateBreakdown,
   type EstimateItemRecord,
 } from "@/lib/estimate-calculations";
 import { resolveCalcEngineVersion, resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { engineFreezesSnapshot, isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
+import { engineFreezesSnapshot } from "@/lib/estimates/engine/capabilities";
 import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
 import {
   type EstimateV3Breakdown,
@@ -92,79 +91,6 @@ type ResolvedEstimateCalculationContext = {
   >;
   dependencies?: EstimateCalculationDependencies;
 };
-
-type MissingLaborRoleAssignment = {
-  item_id: string;
-  hours_field: "h_mo" | "h_mo_atelier" | "h_mo_chantier";
-  role_field:
-    | "labor_role_id"
-    | "labor_role_atelier_id"
-    | "labor_role_chantier_id";
-};
-
-function hasPositiveHours(value: number | null | undefined): boolean {
-  return Number.isFinite(value ?? Number.NaN) && (value ?? 0) > 0;
-}
-
-function hasLaborRoleId(value: string | null | undefined): boolean {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function assertCompleteV2PublicationLaborAssignments(input: {
-  lineItems: EstimateItemRecord[];
-  isLaborSplitEnabled: boolean;
-}) {
-  const missingAssignments: MissingLaborRoleAssignment[] = [];
-
-  input.lineItems.forEach((item) => {
-    if (item.item_type !== "line") return;
-
-    const shouldUseLaborSplit =
-      input.isLaborSplitEnabled && hasActiveLaborSplitPayload(item);
-    if (!shouldUseLaborSplit) {
-      if (
-        hasPositiveHours(item.h_mo) &&
-        !hasLaborRoleId(item.labor_role_id)
-      ) {
-        missingAssignments.push({
-          item_id: item.id,
-          hours_field: "h_mo",
-          role_field: "labor_role_id",
-        });
-      }
-      return;
-    }
-
-    if (
-      hasPositiveHours(item.h_mo_atelier) &&
-      !hasLaborRoleId(item.labor_role_atelier_id)
-    ) {
-      missingAssignments.push({
-        item_id: item.id,
-        hours_field: "h_mo_atelier",
-        role_field: "labor_role_atelier_id",
-      });
-    }
-    if (
-      hasPositiveHours(item.h_mo_chantier) &&
-      !hasLaborRoleId(item.labor_role_chantier_id)
-    ) {
-      missingAssignments.push({
-        item_id: item.id,
-        hours_field: "h_mo_chantier",
-        role_field: "labor_role_chantier_id",
-      });
-    }
-  });
-
-  if (missingAssignments.length > 0) {
-    throw badRequest(
-      "Un rôle de main-d'oeuvre est requis pour chaque composante horaire avant publication.",
-      { missing_assignments: missingAssignments },
-      "ESTIMATE_LABOR_ROLE_REQUIRED"
-    );
-  }
-}
 
 function toArrayNumberOrNull(value: unknown): Array<number | null> | null {
   if (!Array.isArray(value)) return null;
@@ -256,7 +182,7 @@ async function resolveEstimateCalculationContext(input: {
       );
     }
 
-    // Moteurs qui figent (2 et 3) : les rôles doivent appartenir au propriétaire (v1/v2 inchangés).
+    // Moteurs qui figent : les rôles doivent appartenir au propriétaire.
     if (engineFreezesSnapshot(resolveEstimateEngineVersion(input.version))) {
       const missingRoleIds = uniqueRoleIds.filter(
         (roleId) => !laborRatesById.has(roleId)
@@ -349,8 +275,7 @@ export async function calculateEstimateBreakdownForItems(input: {
     laborRatesById,
     isLaborSplitEnabled,
     laborRatesById,
-    laborRatesById,
-    { calcEngineVersion, marginTiers }
+    laborRatesById
   );
 
   return computeEstimateBreakdown({
@@ -393,15 +318,7 @@ export async function calculateEstimateSnapshotForItems(input: {
     (step): step is number => step !== null
   );
   const calcEngineVersion = resolveCalcEngineVersion(input.version);
-  if (
-    isUnifiedEngine(calcEngineVersion) &&
-    input.requireCompleteLaborRoleAssignments === true
-  ) {
-    assertCompleteV2PublicationLaborAssignments({
-      lineItems: input.lineItems,
-      isLaborSplitEnabled: resolved.isLaborSplitEnabled,
-    });
-  }
+
   const discountCents = computeInitialDiscountCents(
     {
       margin_multiplier: input.version.margin_multiplier ?? 1,
@@ -417,8 +334,7 @@ export async function calculateEstimateSnapshotForItems(input: {
     resolved.laborRatesById,
     resolved.isLaborSplitEnabled,
     resolved.laborRatesById,
-    resolved.laborRatesById,
-    { calcEngineVersion, marginTiers: resolved.marginTiers }
+    resolved.laborRatesById
   );
   const breakdown = computeEstimateBreakdown({
     items: input.lineItems,
@@ -485,7 +401,7 @@ export type EstimateV3CalculationResult = {
  * Lot 2, sous-lot 2.5 - calcul v3 d'une version (conception D5 à D8, §6.5) : aucun barème, les
  * deux coefficients de vente, les taux horaires des rôles du propriétaire, la ventilation de
  * l'entreprise, puis la façade `computeVersionBreakdown` (moteur pur 2.4). La projection porte
- * les colonnes et le contexte figé v3 (`labor_roles` par `id` croissant, comme le gel v2).
+ * les colonnes et le contexte figé v3 (`labor_roles` par `id` croissant).
  */
 export async function calculateEstimateV3SnapshotForItems(input: {
   supabase: Supabase;

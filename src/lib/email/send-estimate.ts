@@ -12,7 +12,7 @@ import { assertDispatchMatchesSubmission, canRearmUnfrozenEmailRequest, hashSubm
 import { ApiError, badRequest, conflict, forbidden, internalError } from "@/lib/http/api-response";
 import { loadVerifiedOfferDocument, type VerifiedOfferDocument } from "@/lib/estimates/offer-document";
 import type { SendEstimateInput } from "@/lib/estimates/schemas";
-import { freezeEstimateV2SnapshotForSend, getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
+import { freezeEstimateDocumentForSend, getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
 import { normalizeConcurrencyToken } from "@/lib/estimates/version-concurrency";
 import { engineFreezesSnapshot, requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
@@ -104,7 +104,7 @@ export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<
       }
       reservationUpdatedAt = originalUpdatedAt;
       if (engineFreezesSnapshot(engine)) {
-        const frozen = await freezeEstimateV2SnapshotForSend(
+        const frozen = await freezeEstimateDocumentForSend(
           input.versionId,
           originalUpdatedAt,
           { draftLockSessionId }

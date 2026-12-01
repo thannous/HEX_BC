@@ -24,7 +24,7 @@ declare e integer; n integer; p uuid := gen_random_uuid(); v uuid; s uuid; t uui
 begin
   insert into public.estimate_projects(id,tenant_id,user_id,name) values(p,current_setting('test.tenant_id')::uuid,
     '68000000-0000-4000-8000-000000000001','TI-680 fictif');
-  foreach e in array array[2,3] loop
+  foreach e in array array[1,3] loop
     for n in 1..4 loop
       v:=gen_random_uuid(); s:=gen_random_uuid(); t:=gen_random_uuid(); j:=gen_random_uuid();
       insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version,max_section_depth,

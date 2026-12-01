@@ -290,7 +290,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
     designation: item.designation, quantity: after.items.find(row => row.title === item.designation)?.quantity ?? null,
     qtyStatus: truth(item.designation) ?? null })) });
   // TI-682 lot C (H12 lifted for the CSV): the CSV the editor downloads names both forced lines « Provision interne »; the
-  // admitted line and the line created by hand stay empty. The editor writes it for a v1/v2 (this campaign's engine 2) and
+  // admitted line and the line created by hand stay empty. The editor writes it for the historical writer and
   // the server for a v3. The client and supplier workbooks never carry it (TKF02, takeoff-provision-exports.test.ts).
   await app.open(`/dashboard/estimates/${ids.versionId}/edit`);
   await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -311,7 +311,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   const csv = { filename: csvFile.suggestedFilename, column: header.at(-1) ?? null, lines: titles.map(title => [title, provisionOf(title)]) };
   await recordEvidence(army, "takeoff-ui-forced-apply-csv", { ids, engine: after.version.calc_engine_version, path: csvPath,
     bytes: csvBytes.length, csv });
-  expect(csv).toEqual({ filename: expect.stringMatching(/\.csv$/), column: "Provision métré",
+  expect(csv).toEqual({ filename: expect.stringMatching(/\.csv$/), column: "Mention provisionnelle",
     lines: [[titles[0], "Provision interne"], [titles[1], "Provision interne"], [titles[2], ""], [titles[3], ""]] });
 });
 
@@ -612,7 +612,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // 6. A saved comparison of two readings of the plan, once both are on a version (as a send would put them): never
     // redirected, the comparator reads the difference; the job's ordinary link on that version opens its review.
     const created = await apiRequest<Envelope<{ version: { id: string } }>>(ui.browser, "POST", "/api/estimates",
-      { project_id: seeded.projectId, version: { title: "Version fictive des lectures" } });
+      { project_id: seeded.projectId, version: { title: "Version fictive des lectures", expected_calc_engine_version: 3 } });
     expect(created.status).toBe(201);
     const version = created.body.data.version.id;
     const attached = await querySql(`begin;

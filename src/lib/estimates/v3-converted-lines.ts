@@ -1,11 +1,11 @@
-/** Ligne v1/v2 dont les heures changent en entrant dans une v3 (P-12) : heures source → heures dérivées. */
+/** Ligne v1 dont les heures changent en entrant dans une v3 (P-12) : heures source → heures dérivées. */
 export type V3ConvertedLine = { title: string; templateHours: number; convertedHours: number };
 
 const HOURS_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
 const LISTED_LINES = 5;
 
 /**
- * Sous-lot 2.8b (A6, A7, P-12) : lignes v1/v2 dont les heures changent en entrant dans une v3 par une copie de
+ * Sous-lot 2.8b (A6, A7, P-12) : lignes v1 dont les heures changent en entrant dans une v3 par une copie de
  * section, listées comme pour un modèle (`converted_lines`) : heures de la source → heures dérivées de h/u.
  */
 export function describeV3ConvertedLines(lines: readonly V3ConvertedLine[] | undefined): string | null {

@@ -2,11 +2,11 @@
  * Corpus figé des moteurs de calcul 1 et 2 (lot 2, sous-lot 2.0 ; conception
  * `docs/audit-independant-2026-10-14/lot2/conception-lot2-moteur-v3.md`, §2 I1 (b) et §10.3).
  *
- * Génère 300 devis v1 et 300 devis v2 à partir d'une graine fixe, calcule leurs sorties avec les
+ * Génère 300 devis du moteur 1 à partir d'une graine fixe, calcule leurs sorties avec les
  * moteurs de l'arbre courant et les écrit dans `src/test/fixtures/engine-frozen-corpus.json`.
  * Le test `src/lib/estimates/engine-frozen-corpus.test.ts` recalcule chaque devis et exige la
  * même ligne JSON, octet pour octet. La fixture se génère une fois, avant toute modification du
- * lot 2 ; elle ne se régénère jamais pour absorber un changement de montant v1/v2.
+ * lot 2 ; elle ne se régénère jamais pour absorber un changement de montant v1.
  *
  * Chaîne rejouée, celle de l'application :
  *  - brouillon : computeInitialDiscountCents puis computeEstimateBreakdown
@@ -40,7 +40,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import {
-  computeAllSectionTotals,
   computeEstimateBreakdown,
   computeInitialDiscountCents,
   computeReadOnlyTotals,
@@ -56,7 +55,6 @@ import {
   type RoundingMode,
   type SectionTotals,
 } from "../../src/lib/estimate-calculations";
-import { buildEstimateV2SnapshotProjection, buildStoredEstimateBreakdown, type EstimateV2SnapshotProjection } from "../../src/lib/estimate-v2-snapshot";
 import type { CalcEngineVersion } from "../../src/lib/estimates/engine/capabilities";
 import {
   resolveMarginMultiplier,
@@ -72,7 +70,7 @@ const FROZEN_CORPUS_GENERATOR = "scripts/engine-v3/frozen-corpus.ts";
 /** Sources dont dépendent les montants : la génération exige qu'elles soient identiques à HEAD. */
 const ENGINE_SOURCE_FILES = [
   "src/lib/estimate-calculations.ts",
-  "src/lib/estimate-v2-snapshot.ts",
+  "src/lib/estimate-decimal-cents.ts",
   "src/lib/estimate-allocation.ts",
   "src/lib/money.ts",
   "src/lib/numeric-input/parsers.ts",
@@ -136,17 +134,6 @@ export const FROZEN_CORPUS_COLUMNS = {
     "line_tax_cents",
     "line_total_ttc_cents",
   ],
-  projectionLine: [
-    "id",
-    "snapshot_pu_ht_cents",
-    "line_total_ht_cents",
-    "line_tax_cents",
-    "line_total_ttc_cents",
-    "snapshot_fo_ht_cents",
-    "snapshot_mo_ht_cents",
-    "snapshot_mo_atelier_ht_cents",
-    "snapshot_mo_chantier_ht_cents",
-  ],
 } as const;
 
 type ItemColumn = (typeof FROZEN_CORPUS_COLUMNS.item)[number];
@@ -192,14 +179,7 @@ export type FrozenCorpusOutput = {
   // v1
   storedDiscountCents?: number;
   readOnlyTotals?: EstimateTotals;
-  // v2
-  readOnlyLiveTotals?: EstimateTotals;
-  projection?:
-    | { items: unknown[][]; totals: EstimateV2SnapshotProjection["totals"] }
-    | { error: string };
-  storedBreakdown?: FrozenCorpusBreakdown | null;
-  readOnlyStoredTotals?: EstimateTotals | null;
-  storedSections?: unknown[][] | null;
+
 };
 
 export type FrozenCorpusCase = {
@@ -224,7 +204,7 @@ export type FrozenCorpusFile = {
   generator: string;
   casesPerEngine: number;
   columns: typeof FROZEN_CORPUS_COLUMNS;
-  coverage: { v1: FrozenCorpusCoverage; v2: FrozenCorpusCoverage };
+  coverage: { v1: FrozenCorpusCoverage };
   fingerprint: string;
   provenance: FrozenCorpusProvenance;
   cases: FrozenCorpusCase[];
@@ -369,8 +349,7 @@ export function computeFrozenCorpusOutput(
     rates,
     isLaborSplitEnabled,
     atelierRates,
-    chantierRates,
-    { calcEngineVersion: engine, marginTiers }
+    chantierRates
   );
   const breakdown = computeEstimateBreakdown({
     items,
@@ -417,116 +396,25 @@ export function computeFrozenCorpusOutput(
       ]),
   };
 
-  if (engine === 1) {
-    // v1 envoyée : lignes brutes normalisées, pied figé par calculateEstimateTotalsForItems.
-    const storedVersion: EstimateVersionForCalc = {
-      ...draftVersion,
-      status: "sent",
-      total_ht_cents: breakdown.totals.saleTotalCents,
-      total_tax_cents: breakdown.totals.adjustedTaxCents,
-      total_ttc_cents: breakdown.totals.roundedTtcCents,
-    };
-    const storedDiscountCents = computeStoredDiscountCents(storedVersion, normalizedItems);
-    return {
-      ...output,
-      storedDiscountCents,
-      readOnlyTotals: computeReadOnlyTotals({
-        ...readOnlyOptions,
-        items: normalizedItems,
-        version: storedVersion,
-        discountCents: storedDiscountCents,
-        calcEngineVersion: 1,
-        preserveStoredSnapshot: true,
-      }),
-    };
-  }
-
-  const readOnlyLiveTotals = computeReadOnlyTotals({
-    ...readOnlyOptions,
-    items,
-    version: draftVersion,
-    discountCents: initialDiscountCents,
-    calcEngineVersion: 2,
-    preserveStoredSnapshot: false,
-  });
-  let projection: EstimateV2SnapshotProjection;
-  try {
-    projection = buildEstimateV2SnapshotProjection({ items, breakdown });
-  } catch (error) {
-    return {
-      ...output,
-      readOnlyLiveTotals,
-      projection: { error: error instanceof Error ? error.message : String(error) },
-      storedBreakdown: null,
-      readOnlyStoredTotals: null,
-      storedSections: null,
-    };
-  }
-
-  // v2 envoyée : colonnes figées par le gel, contexte de remise fixe comme version-totals.ts.
-  const projectedById = new Map(projection.items.map((line) => [line.id, line]));
-  const storedItems = items.map((item) => {
-    const projected = projectedById.get(item.id);
-    return projected ? { ...item, ...projected } : item;
-  });
+  // v1 envoyée : lignes brutes normalisées, pied figé par calculateEstimateTotalsForItems.
   const storedVersion: EstimateVersionForCalc = {
     ...draftVersion,
     status: "sent",
-    ...projection.totals,
-    content_revision: 2,
-    calc_snapshot_content_revision: 2,
-    calc_snapshot_context: {
-      effective_margin_multiplier: breakdown.totals.appliedMarginMultiplier,
-      ...(settings.discount_amount_cents != null
-        ? {
-            fixed_discount: {
-              requested_cents: settings.discount_amount_cents,
-              base_cents: breakdown.totals.saleSubtotalCents,
-              applied_cents: breakdown.totals.discountCents,
-            },
-          }
-        : {}),
-    },
+    total_ht_cents: breakdown.totals.saleTotalCents,
+    total_tax_cents: breakdown.totals.adjustedTaxCents,
+    total_ttc_cents: breakdown.totals.roundedTtcCents,
   };
+  const storedDiscountCents = computeStoredDiscountCents(storedVersion, normalizedItems);
   return {
     ...output,
-    readOnlyLiveTotals,
-    projection: {
-      items: projection.items.map((line) =>
-        toRow(line, FROZEN_CORPUS_COLUMNS.projectionLine, `projection ligne ${line.id}`)
-      ),
-      totals: projection.totals,
-    },
-    storedBreakdown: tabulateBreakdown(
-      buildStoredEstimateBreakdown({ items: storedItems, version: storedVersion }),
-      "storedBreakdown"
-    ),
-    readOnlyStoredTotals: computeReadOnlyTotals({
+    storedDiscountCents,
+    readOnlyTotals: computeReadOnlyTotals({
       ...readOnlyOptions,
-      items: storedItems,
+      items: normalizedItems,
       version: storedVersion,
-      discountCents: 0,
-      calcEngineVersion: 2,
-      preserveStoredSnapshot: true,
+      discountCents: storedDiscountCents,
+      calcEngineVersion: 1,
     }),
-    storedSections: tabulateSections(
-      computeAllSectionTotals({
-        items: storedItems,
-        marginMultiplier: settings.margin_multiplier,
-        taxRateBp: settings.tax_rate_bp,
-        discountCents: 0,
-        marginMode: settings.margin_mode,
-        marginTiers,
-        globalCoefficient: settings.global_coefficient,
-        discountMode: settings.discount_mode,
-        discountStepsBp,
-        calcEngineVersion: 2,
-        isLaborSplitEnabled,
-        ...rateMaps,
-        preserveStoredSnapshot: true,
-      }),
-      "storedSections"
-    ),
   };
 }
 
@@ -580,25 +468,22 @@ function featuresOf(corpusCase: FrozenCorpusCase): string[] {
   }
   if (lines.some((line) => line.parent_id === null)) features.push("structure:rootLines");
   if (lines.length === 0) features.push("structure:empty");
-  if (corpusCase.output.projection && "error" in corpusCase.output.projection) {
-    features.push("v2:projectionError");
-  }
   return features;
 }
 
 export function describeFrozenCorpusCoverage(
   cases: readonly FrozenCorpusCase[]
-): { v1: FrozenCorpusCoverage; v2: FrozenCorpusCoverage } {
-  const counts = { v1: new Map<string, number>(), v2: new Map<string, number>() };
+): { v1: FrozenCorpusCoverage } {
+  const counts = { v1: new Map<string, number>() };
   for (const corpusCase of cases) {
-    const engineCounts = corpusCase.engine === 1 ? counts.v1 : counts.v2;
+    const engineCounts = counts.v1;
     for (const feature of featuresOf(corpusCase)) {
       engineCounts.set(feature, (engineCounts.get(feature) ?? 0) + 1);
     }
   }
   const sorted = (map: Map<string, number>) =>
     Object.fromEntries([...map].sort(([left], [right]) => left.localeCompare(right)));
-  return { v1: sorted(counts.v1), v2: sorted(counts.v2) };
+  return { v1: sorted(counts.v1) };
 }
 
 type Random = {
@@ -947,7 +832,7 @@ function generateCaseInput(engine: CalcEngineVersion, index: number): FrozenCorp
 
 export function generateFrozenCorpusCases(): FrozenCorpusCase[] {
   const cases: FrozenCorpusCase[] = [];
-  for (const engine of [1, 2] as const) {
+  for (const engine of [1] as const) {
     for (let index = 0; index < FROZEN_CORPUS_CASES_PER_ENGINE; index += 1) {
       // Les sorties se calculent sur l'entrée relue depuis le JSON, exactement comme le test.
       const input = JSON.parse(
@@ -972,10 +857,10 @@ export function serializeFrozenCorpus(
   const header: Omit<FrozenCorpusFile, "cases"> = {
     format: FROZEN_CORPUS_FORMAT,
     description:
-      "Corpus figé des moteurs de calcul 1 et 2 (lot 2, sous-lot 2.0, invariant I1 b). Entrées " +
-      "tirées d'une graine fixe ; sorties calculées par les moteurs de la révision indiquée en " +
+      "Corpus figé du moteur de calcul 1 (lot 2, sous-lot 2.0, invariant I1 b). Entrées " +
+      "tirées d'une graine fixe ; sorties calculées par le moteur de la révision indiquée en " +
       "provenance, avant toute modification du lot 2. Ne jamais régénérer pour absorber un " +
-      "changement de montant v1/v2. Un cas par ligne ; les lignes et sections tabulées " +
+      "changement de montant v1. Un cas par ligne ; les lignes et sections tabulées " +
       "commencent par leur identifiant puis suivent `columns`.",
     seed: FROZEN_CORPUS_SEED,
     generator: FROZEN_CORPUS_GENERATOR,
@@ -1094,7 +979,7 @@ function runCli(argv: readonly string[]): number {
   if (regenerated !== stored) {
     console.error(
       `Corpus régénéré différent de ${FROZEN_CORPUS_PATH} : ${firstDifferingCase(stored, regenerated)}. ` +
-        "Soit un montant v1/v2 a changé (le test engine-frozen-corpus le localise), soit le " +
+        "Soit un montant v1 a changé (le test engine-frozen-corpus le localise), soit le " +
         "générateur n'est plus déterministe."
     );
     return 1;

@@ -14,8 +14,8 @@ select set_config('test.pagination_tenant',(select tenant_id::text from public.t
 insert into public.estimate_projects(id,tenant_id,user_id,name) values
   ('10001000-0000-4000-8000-000000000010',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000001','ARMY pagination');
 insert into public.estimate_versions(id,tenant_id,project_id,version_number,calc_engine_version) values
-  ('10001000-0000-4000-8000-000000000011',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000010',1,2),
-  ('10001000-0000-4000-8000-000000000012',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000010',2,2);
+  ('10001000-0000-4000-8000-000000000011',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000010',1,1),
+  ('10001000-0000-4000-8000-000000000012',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000010',2,1);
 insert into public.estimate_templates(id,tenant_id,created_by,name) values
   ('10001000-0000-4000-8000-000000000020',current_setting('test.pagination_tenant')::uuid,'10001000-0000-4000-8000-000000000001','ARMY large template');
 insert into public.estimate_template_items(id,tenant_id,template_id,item_type,position,title) values

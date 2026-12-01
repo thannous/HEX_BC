@@ -12,7 +12,7 @@ import {
   type EstimateItemRecord,
 } from "@/lib/estimate-calculations";
 import { allocateProRata } from "@/lib/estimate-allocation";
-import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimate-v2-snapshot";
+import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimates/document-section-totals";
 import { getMarginTiers } from "@/lib/estimates/margin-tiers";
 import { bankersRound, MAX_CENTS } from "@/lib/money";
 import { createSeededRandom } from "@/test/seeded-random";
@@ -1416,7 +1416,7 @@ describe("estimate calculations", () => {
 });
 
 describe("B5: extracted business helpers", () => {
-  it("preserves line tax rates only for the unified engine", () => {
+  it("applies the estimate tax rate to historical draft lines", () => {
     const version = { margin_multiplier: 1, tax_rate_bp: 2_000, discount_bp: 0 };
     const items = [
       createItemRecord({
@@ -1433,29 +1433,10 @@ describe("B5: extracted business helpers", () => {
       isLaborSplitEnabled: false,
       calcEngineVersion: 1,
     });
-    const unified = normalizeDraftItems({
-      items,
-      version,
-      rateById,
-      isLaborSplitEnabled: false,
-      calcEngineVersion: 2,
-    });
-
     expect(legacy[0]).toMatchObject({ tax_rate_bp: 2_000, line_tax_cents: 200 });
-    expect(unified[0]).toMatchObject({ tax_rate_bp: 1_000, line_tax_cents: 100 });
   });
 
-  it("keeps a v2 inherited line rate nullable", () => {
-    const result = normalizeDraftItems({
-      items: [createItemRecord({ unit_price_ht_cents: 1_000, tax_rate_bp: null })],
-      version: { margin_multiplier: 1, tax_rate_bp: 2_000, discount_bp: 0 },
-      rateById: new Map(),
-      isLaborSplitEnabled: false,
-      calcEngineVersion: 2,
-    });
 
-    expect(result[0]).toMatchObject({ tax_rate_bp: null, line_tax_cents: 200 });
-  });
 });
 
 describe("allocateProRata (EST-E26 phase C, étape 7)", () => {
@@ -1586,5 +1567,72 @@ describe("EST-E27 — TVA autoliquidee (sous-traitance)", () => {
     });
     expect(totals.taxCents).toBe(0);
     expect(totals.roundedTtcCents).toBe(totals.saleTotalCents);
+  });
+});
+
+describe("fast-path decimal rounding and fused breakdown parity", () => {
+  it("preserves exact half-away-from-zero rounding across safe-integer fast path and BigInt fallback", () => {
+    // Fast path: 3 * 1 * 1.5 = 4.5 -> 5 (half-up, NOT bankers 4); 2 * 1 * 1.25 = 2.5 -> 3
+    const halfUpFast = computeEstimateLineValues(
+      {
+        quantity: 3,
+        unit_price_ht_cents: 1,
+        tax_rate_bp: 0,
+        k_fo: 1.5,
+        h_mo: 0,
+        h_mo_majoration: 1,
+        k_mo: 1,
+        pu_ht_cents: null,
+        labor_role_hourly_rate_cents: 0,
+      },
+      { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: false }
+    );
+    expect(halfUpFast.costLineCents).toBe(5);
+    expect(halfUpFast.saleLineCents).toBe(5);
+
+    // BigInt fallback (scientific notation 1e-7 + large quantity): 10_000_000 * 5 * 1e-7 = 5.0,
+    // and 15_000_000 * 1 * 1e-7 = 1.5 -> 2 (exact BigInt half-away-from-zero)
+    const halfUpBigInt = computeEstimateLineValues(
+      {
+        quantity: 15_000_000,
+        unit_price_ht_cents: 1,
+        tax_rate_bp: 0,
+        k_fo: 1e-7,
+        h_mo: 0,
+        h_mo_majoration: 1,
+        k_mo: 1,
+        pu_ht_cents: null,
+        labor_role_hourly_rate_cents: 0,
+      },
+      { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: false }
+    );
+    expect(halfUpBigInt.costLineCents).toBe(2);
+    expect(halfUpBigInt.saleLineCents).toBe(2);
+
+    // BigInt fallback (> 4e15 intermediate product with 3 labor-split terms):
+    // 5_000_000 * 100_000_000 * 1e-7 = 50_000_000 exact, plus 0.5 labor -> 50_000_001
+    const largeProductSplit = computeEstimateLineValues(
+      {
+        quantity: 5_000_000,
+        unit_price_ht_cents: 100_000_000,
+        tax_rate_bp: 0,
+        k_fo: 1e-7,
+        h_mo: 0,
+        h_mo_majoration: 1,
+        k_mo: 1,
+        h_mo_atelier: 0.25,
+        k_mo_atelier: 1,
+        labor_role_atelier_id: "role-a",
+        labor_role_atelier_hourly_rate_cents: 1,
+        h_mo_chantier: 0.25,
+        k_mo_chantier: 1,
+        labor_role_chantier_id: "role-c",
+        labor_role_chantier_hourly_rate_cents: 1,
+        pu_ht_cents: null,
+        labor_role_hourly_rate_cents: 0,
+      },
+      { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: true }
+    );
+    expect(largeProductSplit.costLineCents).toBe(50_000_001);
   });
 });

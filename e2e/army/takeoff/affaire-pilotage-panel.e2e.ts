@@ -1,7 +1,8 @@
-import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
 import type { Locator } from "e2e";
 import { randomUUID } from "node:crypto";
 import { waitForHydration } from "../critical/hydration-support";
+import { createLineViaApi } from "../critical/fixtures";
 import { localTakeoffWorkerClient, seedOwnedSupplyType } from "./fixtures";
 
 
@@ -24,6 +25,7 @@ async function createEstimateViaApi(
       },
       version: {
         title: options.title,
+        expected_calc_engine_version: 3,
         date_devis: options.dateDevis ?? "2026-03-10",
         validite_jours: options.validiteJours ?? 30,
       },
@@ -723,7 +725,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("US51-FINISH"),
       title: "US-5.1 Finish line",
     });
@@ -753,15 +755,10 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       projectName,
       title: "US-5.2 Sortie finish line",
     });
-    const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
-      unitPriceHtCents: 2_500,
-      puHtCents: 2_500,
+    await createLineViaApi(page.browser, versionId, `${page.army.runPrefix} fournitures`, {
+      supply_type_id: supplyTypeId, unit_code: "u", unit_price_ht_cents: 2_500,
     });
     await ensureEstimatePdfReady(page, versionId);
 
@@ -792,7 +789,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("prepare des brouillons commandes par fournisseur sans cacher les lignes bloquees", async ({ ui: page }) => {
-    const { versionId, projectId } = await createEstimateViaApi(page, {
+    const { versionId, projectId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("US53-COMMANDES"),
       title: "US-5.3 Brouillons commandes",
     });

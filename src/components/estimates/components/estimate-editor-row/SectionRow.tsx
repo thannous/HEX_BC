@@ -13,7 +13,7 @@ import {
 import { Popover } from "@/components/ui-legacy/Popover";
 
 import { type SectionTotals } from "@/lib/estimate-calculations";
-import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimate-v2-snapshot";
+import { UNASSIGNED_SUPPLY_TYPE_KEY } from "@/lib/estimates/document-section-totals";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import { type TreeConnectorMeta, buildTreeConnectorSegments } from "@/lib/estimates/tree-connectors";
@@ -32,8 +32,93 @@ import {
   toCellKeyDownHandler,
 } from "./shared";
 
+type SectionQuickActionsMenuBodyProps = {
+  itemId: string;
+  isOuvrage: boolean;
+  isReadOnly: boolean;
+  isPendingCreate: boolean;
+  canAddLine: boolean;
+  canAddSection: boolean;
+  addLineLabel: string;
+  addSectionLabel: string;
+  isAidEditorVisible: boolean;
+  onInsertOuvrage?: (itemId: string) => void;
+  onAddLine: (parentId: string | null) => void;
+  onAddSection: (parentId: string | null) => void;
+  onRevealAidEditor: () => void;
+};
+
+function SectionQuickActionsMenuBody({
+  itemId,
+  isOuvrage,
+  isReadOnly,
+  isPendingCreate,
+  canAddLine,
+  canAddSection,
+  addLineLabel,
+  addSectionLabel,
+  isAidEditorVisible,
+  onInsertOuvrage,
+  onAddLine,
+  onAddSection,
+  onRevealAidEditor,
+}: SectionQuickActionsMenuBodyProps) {
+  return (
+    <div className="estimate-section-quick-actions__items">
+      {isOuvrage && onInsertOuvrage ? (
+        <button
+          type="button"
+          className="estimate-section-hover-btn"
+          disabled={isReadOnly || isPendingCreate}
+          onClick={() => onInsertOuvrage(itemId)}
+        >
+          Insérer un ouvrage après cette ligne
+        </button>
+      ) : null}
+      {canAddLine ? (
+        <button
+          className="estimate-section-hover-btn"
+          type="button"
+          onClick={() => onAddLine(itemId)}
+          disabled={isReadOnly || isPendingCreate}
+          data-testid="estimate-section-add-line-button"
+        >
+          {addLineLabel}
+        </button>
+      ) : null}
+      {canAddSection ? (
+        <button
+          className="estimate-section-hover-btn"
+          type="button"
+          onClick={() => onAddSection(itemId)}
+          disabled={isReadOnly || isPendingCreate}
+          data-testid="estimate-section-add-section-button"
+        >
+          {addSectionLabel}
+        </button>
+      ) : null}
+      {!isAidEditorVisible ? (
+        <button
+          className="estimate-section-hover-btn"
+          type="button"
+          onClick={onRevealAidEditor}
+          disabled={isReadOnly}
+          data-testid="estimate-section-add-aid-button"
+        >
+          + AID
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type SectionRowProps = {
   item: EstimateItem;
+  titleValue: string;
+  hasTitleDraft: boolean;
+  onTitleDraftChange: (value: string) => void;
+  onClearTitleDraft: () => void;
+  onFlushDraftSave?: () => void;
   itemNumber?: string | null;
   depth: number;
   estimateCurrency: SupportedEstimateCurrency;
@@ -122,6 +207,11 @@ function renderTreeConnectors(
 
 export function SectionRow({
   item,
+  titleValue,
+  hasTitleDraft,
+  onTitleDraftChange,
+  onClearTitleDraft,
+  onFlushDraftSave,
   itemNumber,
   depth,
   estimateCurrency,
@@ -162,7 +252,7 @@ export function SectionRow({
   const togglePressBounds = useRef<DOMRect | null>(null);
   const isOuvrage = isKitSection(item);
   const defaultSectionTitle = getDefaultSectionTitleForLevel(sectionLevel ?? 1);
-  const shouldSelectTitleOnInteraction = item.title === defaultSectionTitle;
+  const shouldSelectTitleOnInteraction = titleValue === defaultSectionTitle;
   const supplyTypeTotals = sectionTotals?.supplyTypeFoTotalsCents ?? {};
   const supplyTypeEntries = Object.entries(supplyTypeTotals).sort(
     ([, leftValue], [, rightValue]) => rightValue - leftValue
@@ -265,8 +355,8 @@ export function SectionRow({
                 className="estimate-input estimate-input--title"
                 ref={titleEditorProps.ref}
                 tabIndex={titleEditorProps.tabIndex}
-                value={item.title}
-                title={item.title}
+                value={titleValue}
+                title={titleValue}
                 disabled={isReadOnly}
                 data-testid="estimate-section-title-input"
                 onFocus={(event) => {
@@ -280,13 +370,35 @@ export function SectionRow({
                     event.currentTarget.select();
                   }
                 }}
-                onKeyDown={titleEditorProps.onKeyDown}
-                onChange={(event) =>
-                  onPatchItem(item.id, { title: event.target.value }, { persist: false })
-                }
+                onKeyDown={(event) => {
+                  if (
+                    (event.ctrlKey || event.metaKey) &&
+                    !event.altKey &&
+                    event.key.toLowerCase() === "s"
+                  ) {
+                    const nextTitle = event.currentTarget.value.trim() || "Sans titre";
+                    onClearTitleDraft();
+                    if (hasTitleDraft || nextTitle !== item.title) {
+                      onPatchItem(item.id, { title: nextTitle }, { persist: true });
+                      if (onFlushDraftSave) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onFlushDraftSave();
+                        return;
+                      }
+                    }
+                  }
+                  titleEditorProps.onKeyDown(event);
+                }}
+                onChange={(event) => onTitleDraftChange(event.target.value)}
                 onBlur={(event) => {
                   titleEditorProps.onBlur(event);
-                  const nextTitle = event.target.value.trim() || "Sans titre";
+                  const rawValue = (event.currentTarget ?? event.target)?.value ?? "";
+                  const nextTitle = rawValue.trim() || "Sans titre";
+                  onClearTitleDraft();
+                  if (!hasTitleDraft && nextTitle === item.title) {
+                    return;
+                  }
                   onPatchItem(item.id, { title: nextTitle }, { persist: true });
                 }}
               />
@@ -311,43 +423,21 @@ export function SectionRow({
                 </button>
               }
             >
-              <div className="estimate-section-quick-actions__items">
-                {isOuvrage && onInsertOuvrage ? <button type="button" className="estimate-section-hover-btn"
-                  disabled={isReadOnly || isPendingCreate} onClick={() => onInsertOuvrage(item.id)}>Insérer un ouvrage après cette ligne</button> : null}
-                {canAddLine ? (
-                  <button
-                    className="estimate-section-hover-btn"
-                    type="button"
-                    onClick={() => onAddLine(item.id)}
-                    disabled={isReadOnly || isPendingCreate}
-                    data-testid="estimate-section-add-line-button"
-                  >
-                    {addLineLabel}
-                  </button>
-                ) : null}
-                {canAddSection ? (
-                  <button
-                    className="estimate-section-hover-btn"
-                    type="button"
-                    onClick={() => onAddSection(item.id)}
-                    disabled={isReadOnly || isPendingCreate}
-                    data-testid="estimate-section-add-section-button"
-                  >
-                    {addSectionLabel}
-                  </button>
-                ) : null}
-                {!isAidEditorVisible ? (
-                  <button
-                    className="estimate-section-hover-btn"
-                    type="button"
-                    onClick={onRevealAidEditor}
-                    disabled={isReadOnly}
-                    data-testid="estimate-section-add-aid-button"
-                  >
-                    + AID
-                  </button>
-                ) : null}
-              </div>
+              <SectionQuickActionsMenuBody
+                itemId={item.id}
+                isOuvrage={isOuvrage}
+                isReadOnly={isReadOnly}
+                isPendingCreate={isPendingCreate}
+                canAddLine={canAddLine}
+                canAddSection={canAddSection}
+                addLineLabel={addLineLabel}
+                addSectionLabel={addSectionLabel}
+                isAidEditorVisible={isAidEditorVisible}
+                onInsertOuvrage={onInsertOuvrage}
+                onAddLine={onAddLine}
+                onAddSection={onAddSection}
+                onRevealAidEditor={onRevealAidEditor}
+              />
             </Popover>
           ) : null}
         </div>

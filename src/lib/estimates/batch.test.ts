@@ -70,7 +70,7 @@ function readOnlyDatabase() {
     updated_at: UPDATED_AT, content_revision: 0, max_section_depth: 1,
     margin_mode: "fixed", margin_multiplier: 1, margin_bp: 0, tax_rate_bp: 2000,
     discount_bp: 0, discount_mode: "simple", discount_steps: [], global_coefficient: 1,
-    rounding_mode: "none", rounding_step_cents: null, calc_engine_version: 2,
+    rounding_mode: "none", rounding_step_cents: null, calc_engine_version: 1,
     contractor_role: "principal", total_ht_cents: 1000, total_tax_cents: 200,
     total_ttc_cents: 1200, calc_snapshot_context: null,
     calc_snapshot_content_revision: null, estimate_projects: project,
@@ -437,7 +437,7 @@ describe("executeEstimateBatch", () => {
       expect(db.commit).not.toHaveBeenCalled();
     });
 
-    it("refuses a reason on an engine 2 line by name", async () => {
+    it("refuses a reason on an engine 1 line by name", async () => {
       await expect(executeEstimateBatch(VERSION_ID, [
         { op: "update", id: ITEM_ID, data: { status_reason: { code: "other_trade", note: null } } },
       ], OPTIONS)).resolves.toMatchObject({
@@ -485,5 +485,70 @@ describe("executeEstimateBatch", () => {
     // Créée POSE SEULE : 2 × (500 × 1) = 1 000, sans le 1,010 d'une ligne neuve.
     expect(Object.fromEntries(sent.p_item_updates.map((update) => [update.id, [update.pu_ht_cents, update.line_total_ht_cents]])))
       .toEqual({ [ITEM_ID]: [1000, 1000], [POSE_ID]: [1030, 1030], [sent.p_created_ids[0].id]: [500, 1000] });
+  });
+
+  it("bulk-verifies FK references in one query per table, accepts uppercase UUIDs, and skips redundant estimate_versions re-reads", async () => {
+    const PROD_1 = "10000000-0000-4000-8000-0000000000ab";
+    const PROD_2 = "10000000-0000-4000-8000-0000000000cd";
+    const PROD_3 = "10000000-0000-4000-8000-0000000000ef";
+    const PROD_MISSING = "10000000-0000-4000-8000-000000000099";
+    db.rows.products = [
+      { id: PROD_1, tenant_id: TENANT_ID },
+      { id: PROD_2, tenant_id: TENANT_ID },
+      { id: PROD_3, tenant_id: TENANT_ID },
+    ];
+    const validOps: BatchOperationInput[] = [
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L1", product_id: PROD_1.toUpperCase() } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L2", product_id: PROD_2 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "L3", product_id: PROD_3.toUpperCase() } },
+    ];
+    const preview = await executeEstimateBatch(VERSION_ID, validOps, { ...OPTIONS, dryRun: true });
+    expect(preview.results.every((entry) => entry.status === "ok")).toBe(true);
+    const productReads = db.from.mock.calls.filter(([table]) => table === "products");
+    const versionReads = db.from.mock.calls.filter(([table]) => table === "estimate_versions");
+    // All 3 distinct product_ids are checked in a single bulk `.in(...)` query instead of 3 `.maybeSingle()` calls.
+    expect(productReads).toHaveLength(1);
+    // Version is read once for access and once for assertBatchVersionUnchanged (no extra prepareEstimateBatch re-read).
+    expect(versionReads).toHaveLength(2);
+
+    const invalidResult = await executeEstimateBatch(VERSION_ID, [
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "OK", product_id: PROD_1 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "Bad", product_id: PROD_MISSING } },
+    ], OPTIONS);
+    expect(invalidResult).toMatchObject({
+      committed: false,
+      results: [
+        { index: 0, op: "create", status: "ok", data: { rolled_back: true } },
+        { index: 1, op: "create", status: "error", code: "BAD_REQUEST", message: "product_id invalide." },
+      ],
+    });
+  });
+
+  it("maintains incremental position and sibling indexes across create, move, delete and reorder", async () => {
+    db.rows.estimate_items.push(line(CHILD_ID, 2));
+    const moved = await executeEstimateBatch(VERSION_ID, [
+      { op: "delete", id: ITEM_ID },
+      { op: "update", id: CHILD_ID, data: { position: 1 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, title: "Apres suppression" } },
+      { op: "reorder", data: { parent_id: SECTION_ID, ordered_ids: [CHILD_ID] } },
+    ], { ...OPTIONS, dryRun: true });
+    // Reorder omits the newly created item (which landed at position 2), so conflict is detected at index 3.
+    expect(moved).toMatchObject({
+      committed: false,
+      results: [
+        { index: 0, op: "delete", status: "ok", data: { rolled_back: true } },
+        { index: 1, op: "update", status: "ok", data: { rolled_back: true } },
+        { index: 2, op: "create", status: "ok", data: { rolled_back: true } },
+        { index: 3, op: "reorder", status: "error", code: "CONFLICT" },
+      ],
+    });
+
+    const collision = await executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: CHILD_ID, data: { position: 1 } },
+    ], OPTIONS);
+    expect(collision).toMatchObject({
+      committed: false,
+      results: [{ index: 0, op: "update", status: "error", code: "CONFLICT" }],
+    });
   });
 });

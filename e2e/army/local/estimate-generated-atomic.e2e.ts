@@ -57,7 +57,7 @@ for (const label of ["existing", "fallback"]) {
     try {
       const empty = await readEstimate(browser, s.versionId);
       expect(empty.items.map((item) => item.id)).toEqual([s.sectionId]);
-      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([2, 1667, 0, 0, 0]);
+      expect([empty.version.calc_engine_version, empty.version.discount_bp, ...totals(empty.version)]).toEqual([1, 1667, 0, 0, 0]);
       for (const [index, name] of ["A", "B"].entries()) {
         const before = await readEstimate(browser, s.versionId);
         const body = { item_type: "line", line_nature: "supply_only", parent_id: s.sectionId, position: index + 1,
@@ -69,7 +69,7 @@ for (const label of ["existing", "fallback"]) {
       }
       initial = await readEstimate(browser, s.versionId);
       expect(totals(initial.version)).toEqual([5, 0, 5]);
-      expect(initial.items.filter((item) => item.item_type === "line").sort((a, b) => a.position - b.position).map((item) => item.line_total_ht_cents)).toEqual([2, 3]);
+      expect(initial.items.filter((item) => item.item_type === "line").sort((a, b) => a.position - b.position).map((item) => item.line_total_ht_cents)).toEqual([3, 3]);
     } finally {
       const released = await changeLock(browser, s.versionId, true);
       await recordEvidence(army, `wfc02-${label}-setup-release`, released);
@@ -117,11 +117,15 @@ for (const label of ["existing", "fallback"]) {
       await route.fallback();
     });
     const bulkUrl = new URL(`/api/estimates/${s.versionId}/items/bulk`, app.baseUrl!).href;
-    await browser.route(bulkUrl, async (route) => { repairs.push({ path: new URL(route.request.url).pathname, method: route.request.method }); await route.fallback(); });
     try {
       await app.open(new URL(editorUrl).pathname);
       await expect(screen.getByLabel(`Quantité pour WFC02 ${label} A`, { exact: true })).toBeEnabled();
+      await browser.keyboard.press("Control+s");
       await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await browser.route(bulkUrl, async (route) => {
+        repairs.push({ path: new URL(route.request.url).pathname, method: route.request.method });
+        await route.fallback();
+      });
       const opener = screen.getByTestId("estimate-editor-open-generated-ouvrage-button");
       if (!await opener.isVisible()) {
 

@@ -214,6 +214,9 @@ describe("MaterialRequestsList", () => {
     expect(within(dialog).getByRole("button", { name: "Créer la demande" })).toBeDisabled();
     await user.selectOptions(within(dialog).getByLabelText("Technicien"), "Bravo");
     await user.type(within(dialog).getByLabelText(/Message reçu/), "6 raccords DN 32{Enter}un rouleau de filasse");
+    expect(writes()).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Annuler l’aperçu" }));
+    expect(writes()).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Créer la demande" }));
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith(REQUEST_HREF));

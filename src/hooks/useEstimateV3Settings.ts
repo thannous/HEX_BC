@@ -36,8 +36,8 @@ import {
   applyEstimateV3SettingsInput,
   applyEstimateV3TaxRateInput,
   buildEstimateV3SettingsPayload,
-  computeEstimateV3SettingsPreview,
   countEstimateV3LinesWithOtherTaxRate,
+  createEstimateV3SettingsPreviewCalculator,
   resolveEstimateV3MarginTierHint,
   type EstimateV3PreviewLaborRole,
   type EstimateV3PreviewLine,
@@ -48,8 +48,8 @@ import {
 
 /**
  * Lot 2, sous-lot 2.6 - état des réglages d'une v3 (§1.3 de docs/testing/estimate-engine-v3-2.6.md).
- * Actif si et seulement si la version est au moteur 3 : sur une v1/v2 le hook rend `null` et la
- * sauvegarde v2 (et sa réécriture du taux, P-04) reste celle de `saveEstimateEditorSettings`.
+ * Actif si et seulement si la version est au moteur 3 : sur une v1 le hook rend `null` et la
+ * sauvegarde du moteur 1 (et sa réécriture du taux, P-04) reste celle de `saveEstimateEditorSettings`.
  * Le cœur pur (`v3-settings-payload.ts`) est réexporté ici.
  */
 export * from "@/lib/estimates/v3-settings-payload";
@@ -343,17 +343,18 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     update(freshState(document ? readBaseline(document.getSnapshot().version) : baseline));
   }, [baseline, document, isCurrentDocument, settleAnswer, update]);
 
+  const [computePreview] = useState(() => createEstimateV3SettingsPreviewCalculator());
   const { draft } = current;
   const preview = useMemo(
     () => (draft
-      ? computeEstimateV3SettingsPreview({
+      ? computePreview({
         draft,
         lines: input.items,
         laborRoles: input.laborRoles,
         laborSplitEnabled: input.laborSplitEnabled,
       })
       : null),
-    [draft, input.items, input.laborRoles, input.laborSplitEnabled]
+    [computePreview, draft, input.items, input.laborRoles, input.laborSplitEnabled]
   );
   const costSubtotalCents = preview?.breakdown?.totals.cost_subtotal_cents ?? null;
   const marginTierHint = useMemo(() => {

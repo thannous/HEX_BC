@@ -48,7 +48,7 @@ le montant HT nécessitant une approbation. Ce dernier seuil est **inclusif**
 (`total_ht_cents >= seuil`). Les valeurs et sévérités sont configurées par tenant ;
 ne pas recopier leur liste ou leur nombre dans une procédure.
 
-Avant soumission d'une v2/v3, le moteur correspondant fige son snapshot puis le
+Avant soumission d'un devis du moteur 3, le moteur fige son snapshot puis le
 workflow relit la version. L'ouverture du cycle capture la révision examinée,
 le validateur assigné et les règles à approuver. Une décision ancienne n'autorise
 pas une nouvelle révision : une modification du contenu rend l'approbation
@@ -72,8 +72,7 @@ Sources : [rule-evaluation.ts](../../src/lib/estimates/rule-evaluation.ts),
 [rule-evaluation-server.ts](../../src/lib/estimates/rule-evaluation-server.ts),
 [approval-workflow-server.ts](../../src/lib/estimates/approval-workflow-server.ts),
 [approval-decision-journal-server.ts](../../src/lib/estimates/approval-decision-journal-server.ts),
-[approval-v2-snapshot.ts](../../src/lib/estimates/approval-v2-snapshot.ts)
-(aiguille aussi la v3),
+[gel d’approbation](../../src/lib/estimates/approval-snapshot.ts),
 [review-cycle-submission.ts](../../src/lib/estimates/review-cycle-submission.ts),
 [approvals/server.ts](../../src/lib/approvals/server.ts).
 
@@ -242,8 +241,7 @@ sont conservés. Une publication obsolète ou provenant d'un autre jeton de
 génération est refusée. Le document émis n'est pas régénéré depuis des données
 vivantes.
 
-Sources : [v2-snapshot-server.ts](../../src/lib/estimates/v2-snapshot-server.ts),
-[v3-snapshot-server.ts](../../src/lib/estimates/v3-snapshot-server.ts),
+Sources : [v3-snapshot-server.ts](../../src/lib/estimates/v3-snapshot-server.ts),
 [pdf-publication.ts](../../src/lib/estimates/pdf-publication.ts),
 [estimate-seal.ts](../../src/lib/estimates/estimate-seal.ts),
 [offer-document.ts](../../src/lib/estimates/offer-document.ts).
@@ -287,6 +285,7 @@ du moteur cible, comme les autres chemins d'entrée.
 
 Pour modifier ce cycle, lire aussi les [règles de calcul](regles-de-calcul.md),
 les [frontières de sécurité](../domaines/securite-multi-tenant.md), les
-[tests SQL de gouvernance](../../supabase/tests/database/estimate-calc-engine-governance.test.sql),
+[tests SQL des devis du moteur 1](../../supabase/tests/database/estimate-engine-v1-legacy.test.sql),
+les [tests SQL du moteur 3](../../supabase/tests/database/estimate-calc-engine-v3-guards.test.sql),
 d'[outbox](../../supabase/tests/database/estimate-email-outbox.test.sql) et de
 [portail](../../supabase/tests/database/portal-security-definer.test.sql).

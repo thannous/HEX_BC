@@ -95,7 +95,7 @@ export function parseTenantCalcDefaultsForm(form: TenantCalcDefaultsForm): Tenan
   };
 }
 
-/** Champs de l'écran pour une politique lue ; un coefficient absent (politique 2 explicite) laisse son champ vide. */
+/** Champs de l’écran pour la politique lue. Un coefficient absent laisse son champ vide. */
 export function formatTenantCalcDefaults(policy: {
   defaultSaleCoefficientFo: number | null;
   defaultSaleCoefficientMo: number | null;

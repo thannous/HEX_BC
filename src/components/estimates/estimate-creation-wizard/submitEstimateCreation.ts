@@ -4,10 +4,9 @@ import {
   instantiateEstimateFromTemplate,
   type InstantiateEstimateTemplateConversion,
 } from "@/lib/estimates/templates-client";
-import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import {
   DEFAULT_VALIDITE_JOURS,
-  HISTORICAL_CREATION_ENGINE,
+  DEFAULT_CREATION_ENGINE,
   buildDpgfImportCreatePayload,
   buildProjectNotes,
   parseWizardSaleCoefficient,
@@ -30,7 +29,7 @@ type SubmitEstimateCreationArgs = {
   creationEngine?: EstimateCreationEngine;
 };
 
-/** Sous-lot 2.10a (A4) : réglages de prix envoyés à une v3, aucune clé réservée au moteur 2. */
+/** Sous-lot 2.10a (A4) : réglages de prix envoyés à une v3, coefficients, TVA et arrondi. */
 function buildV3PricingPayload(data: WizardData) {
   const saleCoefficientFo = parseWizardSaleCoefficient(data.saleCoefficientFo);
   const saleCoefficientMo = parseWizardSaleCoefficient(data.saleCoefficientMo);
@@ -46,24 +45,10 @@ function buildV3PricingPayload(data: WizardData) {
   };
 }
 
-function buildV2PricingPayload(data: WizardData) {
-  const marginBpNum = data.marginBp ? Number(data.marginBp) : 0;
-  return {
-    marginMode: data.marginMode,
-    marginBp: marginBpNum > 0 ? marginBpNum : undefined,
-    marginMultiplier: marginBpNum > 0 ? 1 + marginBpNum / 10000 : undefined,
-    roundingMode: data.roundingMode,
-    roundingStepCents:
-      data.roundingMode !== "none"
-        ? Number(data.roundingStepCents)
-        : undefined,
-  };
-}
-
 export async function submitEstimateCreation({
   data,
   projectId,
-  creationEngine = HISTORICAL_CREATION_ENGINE,
+  creationEngine = DEFAULT_CREATION_ENGINE,
 }: SubmitEstimateCreationArgs): Promise<SubmitEstimateCreationResult> {
   if (data.creationMode === "template" && data.selectedTemplateId) {
     const templateResult = await instantiateEstimateFromTemplate(
@@ -115,7 +100,7 @@ export async function submitEstimateCreation({
       clientName: data.clientName.trim() || null,
       reference: data.reference.trim() || null,
     }),
-    ...(usesSaleCoefficients(creationEngine.engine) ? buildV3PricingPayload(data) : buildV2PricingPayload(data)),
+    ...buildV3PricingPayload(data),
     taxRateBp: Number(data.taxRateBp),
     currency: data.currency || undefined,
     projectNotes: buildProjectNotes(data.projectFamily),
@@ -129,7 +114,7 @@ export async function submitEstimateCreation({
 export async function quickCreateEstimateCreation({
   data,
   projectId,
-  creationEngine = HISTORICAL_CREATION_ENGINE,
+  creationEngine = DEFAULT_CREATION_ENGINE,
 }: SubmitEstimateCreationArgs): Promise<string> {
   return createEstimate({
     ...(projectId

@@ -93,7 +93,7 @@ describe("proposePagePairs — which new line replaces which earlier line", () =
     })).toEqual([]);
   });
 
-  it("pairs an engine 1/2 line, which names no source, by its title, once", () => {
+  it("pairs an engine 1 line, which names no source, by its title, once", () => {
     const pairs = proposePagePairs({
       newLines: [fresh(101, "WC suspendu", "u", 5), fresh(102, "WC suspendu", "u", 1)],
       candidates: [line(201, "WC suspendu", null, [], { description: "u" })],
@@ -141,7 +141,7 @@ describe("replacementQuantities — what a replacement gives an earlier line", (
     expect(replacementQuantities({ quantity: 6, factor: null, sources: [{ id: id(1), quantity: 4 }],
       removedSourceIds: new Set([id(1)]), added: [{ quantity: 5 }] })).toMatchObject({ measured: 4, changedByHand: true, next: 5 });
   });
-  it("replaces an engine 1/2 line whole, and asks: whether its quantity was changed by hand cannot be seen", () => {
+  it("replaces an engine 1 line whole, and asks: whether its quantity was changed by hand cannot be seen", () => {
     expect(replacementQuantities({ quantity: 4, factor: null, sources: [], removedSourceIds: new Set(),
       added: [{ quantity: 5 }] })).toEqual({ current: 4, measured: null, changedByHand: true, next: 5 });
   });
@@ -180,12 +180,12 @@ describe("the helpers the pairing rests on", () => {
       { id: id(102), designation: "WC suspendu", unit: "u", created_at: "2026-11-11T10:00:01Z" }], sections, 3))
       .toEqual(new Map([[id(102), id(201)], [id(101), id(202)]]));
   });
-  it("replays the engine 1/2 writer: the title and the unit as written, against the line's title and description", () => {
-    // Engine 1/2 lines carry their unit in the description and no unit code; the engine 3 key would never match them.
+  it("replays the engine 1 writer: the title and the unit as written, against the line's title and description", () => {
+    // Engine 1 lines carry their unit in the description and no unit code; the engine 3 key would never match them.
     expect(mergeMatches([{ id: id(101), designation: "WC suspendu", unit: "U", created_at: "2026-11-11T10:00:00Z" }],
-      [section(201, "wc suspendu", null, 1, "u")], 2)).toEqual(new Map([[id(101), id(201)]]));
+      [section(201, "wc suspendu", null, 1, "u")], 1)).toEqual(new Map([[id(101), id(201)]]));
     expect(mergeMatches([{ id: id(101), designation: "WC suspendu", unit: "pièce", created_at: "2026-11-11T10:00:00Z" }],
-      [section(201, "wc suspendu", null, 1, "u")], 2)).toEqual(new Map());
+      [section(201, "wc suspendu", null, 1, "u")], 1)).toEqual(new Map());
   });
   it("feeds the replay with the writer's designations: a mapping rename, the lines it skips or folds left out", () => {
     const lines = [{ id: id(101), designation: "WC", unit: "u", created_at: "2026-11-11T10:00:00Z", is_excluded: false },

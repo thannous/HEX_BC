@@ -100,13 +100,13 @@ describe("PUT/DELETE …/items/{itemId}/offer-choice (TI-682)", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("refuses a sent version, a v2 and a malformed reserve, before any write", async () => {
+  it("refuses a sent version, a historical estimate and a malformed reserve, before any write", async () => {
     vi.mocked(getVersionAccessOrThrow).mockResolvedValueOnce({
       version: { id: VERSION_ID, status: "sent", updated_at: UPDATED_AT, calc_engine_version: 3 }, project: { id: "p" },
     } as never);
     const sent = await read(await PUT(request("PUT", reserve), params));
     vi.mocked(getVersionAccessOrThrow).mockResolvedValueOnce({
-      version: { id: VERSION_ID, status: "draft", updated_at: UPDATED_AT, calc_engine_version: 2 }, project: { id: "p" },
+      version: { id: VERSION_ID, status: "draft", updated_at: UPDATED_AT, calc_engine_version: 1 }, project: { id: "p" },
     } as never);
     const v2 = await read(await PUT(request("PUT", reserve), params));
     const malformed = await Promise.all([

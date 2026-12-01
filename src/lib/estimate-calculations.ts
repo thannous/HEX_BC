@@ -1,10 +1,16 @@
-import { bankersRound, computeTaxCents, MAX_CENTS } from "@/lib/money";
-import { allocateProRata } from "@/lib/estimate-allocation";
+import { bankersRound, computeTaxCents } from "@/lib/money";
 import {
-  aggregateEstimateV2Sections,
-  buildStoredEstimateBreakdown,
+  capCents,
+  exceedsMaxCents,
+  parseDecimalFactor,
+  roundActiveCoefficientProduct,
+  roundCentsByParsedFactor,
+  roundDecimalCentsProducts,
+} from "@/lib/estimate-decimal-cents";
+import {
+  aggregateStoredEstimateSections,
   UNASSIGNED_SUPPLY_TYPE_KEY,
-} from "@/lib/estimate-v2-snapshot";
+} from "@/lib/estimates/document-section-totals";
 import {
   resolveMarginMultiplier,
   type MarginTier,
@@ -107,11 +113,6 @@ function clampGlobalCoefficient(value: number | null | undefined): number {
   return Math.max(toSafeNumber(value, 1), 0);
 }
 
-function roundActiveCoefficientProduct(subtotalCents: number, coefficient: number): number {
-  const product = subtotalCents * coefficient;
-  return Number.isFinite(product) ? bankersRound(product) : MAX_CENTS + 1;
-}
-
 function normalizeDiscountStepsBp(
   steps: Array<number | null | undefined> | null | undefined
 ): number[] {
@@ -147,51 +148,6 @@ export function hasActiveLaborSplitPayload(
   );
 }
 
-/** Cap a cents value to the PostgreSQL integer range. */
-function capCents(value: number): number {
-  return Math.min(value, MAX_CENTS);
-}
-
-/** Round the sum of normalized, nonnegative decimal products once, then cap it. */
-function roundDecimalCentsProducts(terms: readonly (readonly number[])[]): {
-  cents: number;
-  isCapped: boolean;
-} {
-  const products = terms.map((factors) => {
-    let coefficient = BigInt(1);
-    let exponent = 0;
-    for (const factor of factors) {
-      const [mantissa, scientificExponent = "0"] = factor.toString().split("e");
-      const [whole, fraction = ""] = mantissa.split(".");
-      coefficient *= BigInt(whole + fraction);
-      exponent += Number(scientificExponent) - fraction.length;
-    }
-    return { coefficient, exponent };
-  });
-  const exponent = Math.min(0, ...products.map((product) => product.exponent));
-  const denominator = BigInt(10) ** BigInt(-exponent);
-  const sum = products.reduce(
-    (total, product) => total + product.coefficient *
-      BigInt(10) ** BigInt(product.exponent - exponent),
-    BigInt(0)
-  );
-  // Decimal values sent in JSON match PostgreSQL numeric, including half cents.
-  const rounded = (sum * BigInt(2) + denominator) / (denominator * BigInt(2));
-  const limit = BigInt(MAX_CENTS);
-  return { cents: Number(rounded > limit ? limit : rounded), isCapped: rounded > limit };
-}
-
-/**
- * Vrai quand un montant dépasse la capacité de stockage (integer PostgreSQL,
- * soit 21 474 836,47 €). capCents l'écrête alors SANS erreur : le total
- * affiché, le PDF et les exports annoncent un montant inférieur au vrai
- * montant. Sur des marchés d'infrastructure ou multi-lots, ce plafond est
- * franchissable — il doit donc être signalé à l'utilisateur, pas subi.
- */
-export function exceedsMaxCents(value: number): boolean {
-  return Number.isFinite(value) && value > MAX_CENTS;
-}
-
 function applyRounding(value: number, mode: RoundingMode, step: number) {
   if (mode === "none") return value;
   const safeStep = step > 0 ? step : 1;
@@ -199,6 +155,117 @@ function applyRounding(value: number, mode: RoundingMode, step: number) {
   if (mode === "up") return Math.ceil(ratio) * safeStep;
   if (mode === "down") return Math.floor(ratio) * safeStep;
   return Math.round(ratio) * safeStep;
+}
+
+type ComputedLineCost = {
+  costLineCents: number;
+  isCapped: boolean;
+  quantity: number;
+  foCostRaw: number;
+  moAtelierCostRaw: number;
+  moChantierCostRaw: number;
+};
+
+function computeLineCostParts(
+  item: EstimateLineLike,
+  isLaborSplitEnabled: boolean,
+  hourlyRateLegacyOverride?: number,
+  laborRateAtelierCents?: number | null,
+  laborRateChantierCents?: number | null
+): ComputedLineCost {
+  const quantity = Math.max(toSafeNumber(item.quantity, 0), 0);
+  const unitPrice = Math.max(toSafeNumber(item.unit_price_ht_cents, 0), 0);
+  const kFo = Math.max(toSafeNumber(item.k_fo, 1), 0);
+  const hMoMajoration = Math.max(toSafeNumber(item.h_mo_majoration, 1), 0);
+  const shouldUseLaborSplit =
+    isLaborSplitEnabled && hasActiveLaborSplitPayload(item);
+
+  const foCostRaw = quantity * unitPrice * kFo;
+
+  if (shouldUseLaborSplit) {
+    const hourlyRateAtelier = Math.max(
+      toSafeNumber(
+        laborRateAtelierCents ?? item.labor_role_atelier_hourly_rate_cents,
+        0
+      ),
+      0
+    );
+    const hourlyRateChantier = Math.max(
+      toSafeNumber(
+        laborRateChantierCents ?? item.labor_role_chantier_hourly_rate_cents,
+        0
+      ),
+      0
+    );
+    const hMoAtelier = Math.max(toSafeNumber(item.h_mo_atelier, 0), 0);
+    const kMoAtelier = Math.max(toSafeNumber(item.k_mo_atelier, 1), 0);
+    const hMoChantier = Math.max(toSafeNumber(item.h_mo_chantier, 0), 0);
+    const kMoChantier = Math.max(toSafeNumber(item.k_mo_chantier, 1), 0);
+    const cost = roundDecimalCentsProducts([
+      [quantity, unitPrice, kFo],
+      [hMoMajoration, hMoAtelier, hourlyRateAtelier, kMoAtelier],
+      [hMoMajoration, hMoChantier, hourlyRateChantier, kMoChantier],
+    ]);
+    return {
+      costLineCents: cost.cents,
+      isCapped: cost.isCapped,
+      quantity,
+      foCostRaw,
+      moAtelierCostRaw: hMoMajoration * hMoAtelier * hourlyRateAtelier * kMoAtelier,
+      moChantierCostRaw: hMoMajoration * hMoChantier * hourlyRateChantier * kMoChantier,
+    };
+  }
+
+  const hourlyRateLegacy = Math.max(
+    toSafeNumber(hourlyRateLegacyOverride ?? item.labor_role_hourly_rate_cents ?? 0, 0),
+    0
+  );
+  const hMo = Math.max(toSafeNumber(item.h_mo, 0), 0);
+  const kMo = Math.max(toSafeNumber(item.k_mo, 1), 0);
+  const cost = roundDecimalCentsProducts([
+    [quantity, unitPrice, kFo],
+    [hMoMajoration, hMo, hourlyRateLegacy, kMo],
+  ]);
+  return {
+    costLineCents: cost.cents,
+    isCapped: cost.isCapped,
+    quantity,
+    foCostRaw,
+    moAtelierCostRaw: 0,
+    moChantierCostRaw: hMoMajoration * hMo * hourlyRateLegacy * kMo,
+  };
+}
+
+function resolveItemLaborRates(
+  item: EstimateItemRecord,
+  laborRateById: Map<string, number>,
+  laborRateAtelierById?: Map<string, number>,
+  laborRateChantierById?: Map<string, number>
+): { legacy: number; atelier: number; chantier: number } {
+  const legacy = item.labor_role_id
+    ? Math.max(toSafeNumber(laborRateById.get(item.labor_role_id), 0), 0)
+    : 0;
+  const atelier = item.labor_role_atelier_id
+    ? Math.max(
+        toSafeNumber(
+          laborRateAtelierById?.get(item.labor_role_atelier_id) ??
+            laborRateById.get(item.labor_role_atelier_id),
+          0
+        ),
+        0
+      )
+    : 0;
+  const chantier = item.labor_role_chantier_id
+    ? Math.max(
+        toSafeNumber(
+          laborRateChantierById?.get(item.labor_role_chantier_id) ??
+            laborRateById.get(item.labor_role_chantier_id),
+          0
+        ),
+        0
+      )
+    : 0;
+  return { legacy, atelier, chantier };
 }
 
 export function computeEstimateLineValues(
@@ -211,62 +278,25 @@ export function computeEstimateLineValues(
     laborRateChantierCents,
   }: ComputeEstimateLineValuesOptions
 ): EstimateLineValues {
-  const quantity = Math.max(toSafeNumber(item.quantity, 0), 0);
-  const unitPrice = Math.max(toSafeNumber(item.unit_price_ht_cents, 0), 0);
-  const kFo = Math.max(toSafeNumber(item.k_fo, 1), 0);
-  const hMoMajoration = Math.max(toSafeNumber(item.h_mo_majoration, 1), 0);
-  const hourlyRateLegacy = Math.max(
-    toSafeNumber(item.labor_role_hourly_rate_cents ?? 0, 0),
-    0
-  );
-  const hourlyRateAtelier = Math.max(
-    toSafeNumber(
-      laborRateAtelierCents ?? item.labor_role_atelier_hourly_rate_cents,
-      0
-    ),
-    0
-  );
-  const hourlyRateChantier = Math.max(
-    toSafeNumber(
-      laborRateChantierCents ?? item.labor_role_chantier_hourly_rate_cents,
-      0
-    ),
-    0
-  );
-  const hMo = Math.max(toSafeNumber(item.h_mo, 0), 0);
-  const kMo = Math.max(toSafeNumber(item.k_mo, 1), 0);
-  const hMoAtelier = Math.max(toSafeNumber(item.h_mo_atelier, 0), 0);
-  const kMoAtelier = Math.max(toSafeNumber(item.k_mo_atelier, 1), 0);
-  const hMoChantier = Math.max(toSafeNumber(item.h_mo_chantier, 0), 0);
-  const kMoChantier = Math.max(toSafeNumber(item.k_mo_chantier, 1), 0);
-  // EST-E26 (T6, étape 5) : sémantique unique du split main-d'œuvre. Le flag
-  // tenant est désormais requis et ne déclenche le split que si la ligne porte
-  // un vrai payload atelier/chantier. On supprime l'auto-détection implicite
-  // `isLaborSplitEnabled ?? hasSplitPayload`, alignée sur computeEstimateLineSaleSplit.
-  const shouldUseLaborSplit =
-    isLaborSplitEnabled && hasActiveLaborSplitPayload(item);
-  const laborProducts = shouldUseLaborSplit
-    ? [
-        [hMoMajoration, hMoAtelier, hourlyRateAtelier, kMoAtelier],
-        [hMoMajoration, hMoChantier, hourlyRateChantier, kMoChantier],
-      ]
-    : [[hMoMajoration, hMo, hourlyRateLegacy, kMo]];
   // A6: cap margin to prevent integer overflow
   const safeMargin = clampMarginMultiplier(marginMultiplier);
   const safeTaxRate = Math.max(toSafeNumber(taxRateBp, 0), 0);
 
   // A1: single round after summation (was rounding FO and MO independently)
-  const cost = roundDecimalCentsProducts([
-    [quantity, unitPrice, kFo],
-    ...laborProducts,
-  ]);
-  const costLineCents = cost.cents;
+  const cost = computeLineCostParts(
+    item,
+    isLaborSplitEnabled,
+    undefined,
+    laborRateAtelierCents,
+    laborRateChantierCents
+  );
+  const costLineCents = cost.costLineCents;
   // A6: cap sale line to avoid DB overflow
-  const sale = roundDecimalCentsProducts([[costLineCents, safeMargin]]);
+  const sale = roundCentsByParsedFactor(costLineCents, parseDecimalFactor(safeMargin));
   const saleLineCents = sale.cents;
   // A2: banker's rounding for PU to avoid systematic upward bias
   const puHtCents =
-    quantity > 0 ? bankersRound(saleLineCents / quantity) : 0;
+    cost.quantity > 0 ? bankersRound(saleLineCents / cost.quantity) : 0;
   const taxLineCents = computeTaxCents(saleLineCents, safeTaxRate);
   const ttcLineCents = saleLineCents + taxLineCents;
 
@@ -395,54 +425,51 @@ export function computeEstimateTotals({
     ? 0
     : Math.max(toSafeNumber(taxRateBp, 0), 0);
 
-  // EST-028 pass 1: compute raw costs to resolve the applicable margin tier.
-  const firstPassTotals = lineItems.reduce(
-    (acc, item) => {
-      const line = computeEstimateLineValues(item, {
-        marginMultiplier: 1,
-        taxRateBp: 0,
-        isLaborSplitEnabled,
-      });
-      acc.costSubtotalCents += line.costLineCents;
-      acc.isCapped ||= line.isCapped === true;
-      return acc;
-    },
-    { costSubtotalCents: 0, isCapped: false }
-  );
+  // EST-028: compute raw costs once; reuse them directly when resolving fixed or tiered margin.
+  let costSubtotalCents = 0;
+  let saleSubtotalBeforeCoefficientCents = 0;
+  let lineTaxTotalCents = 0;
+  let lineIsCapped = false;
+  let appliedMarginMultiplier: number;
 
-  const appliedMarginMultiplier =
-    safeMarginMode === "tiered"
-      ? clampMarginMultiplier(
-          resolveMarginMultiplier(firstPassTotals.costSubtotalCents, safeMarginTiers)
-        )
-      : safeMargin;
-
-  // EST-028 pass 2 + A5: compute sale/tax with selected margin and sum per-line taxes.
-  const secondPassTotals = lineItems.reduce(
-    (acc, item) => {
-      const line = computeEstimateLineValues(item, {
-        marginMultiplier: appliedMarginMultiplier,
-        taxRateBp: safeTaxRate,
-        isLaborSplitEnabled,
-      });
-      acc.saleSubtotalBeforeCoefficientCents += line.saleLineCents;
-      acc.lineTaxTotalCents += line.taxLineCents;
-      acc.isCapped ||= line.isCapped === true;
-      return acc;
-    },
-    {
-      saleSubtotalBeforeCoefficientCents: 0,
-      lineTaxTotalCents: 0,
-      isCapped: false,
+  if (safeMarginMode === "fixed") {
+    appliedMarginMultiplier = safeMargin;
+    const parsedMargin = parseDecimalFactor(appliedMarginMultiplier);
+    for (let i = 0; i < lineItems.length; i += 1) {
+      const cost = computeLineCostParts(lineItems[i], isLaborSplitEnabled);
+      costSubtotalCents += cost.costLineCents;
+      const sale = roundCentsByParsedFactor(cost.costLineCents, parsedMargin);
+      saleSubtotalBeforeCoefficientCents += sale.cents;
+      lineTaxTotalCents += computeTaxCents(sale.cents, safeTaxRate);
+      if (cost.isCapped || sale.isCapped) lineIsCapped = true;
     }
-  );
+  } else {
+    const lineCount = lineItems.length;
+    const costs = new Int32Array(lineCount);
+    for (let i = 0; i < lineCount; i += 1) {
+      const cost = computeLineCostParts(lineItems[i], isLaborSplitEnabled);
+      costs[i] = cost.costLineCents;
+      costSubtotalCents += cost.costLineCents;
+      if (cost.isCapped) lineIsCapped = true;
+    }
+    appliedMarginMultiplier = clampMarginMultiplier(
+      resolveMarginMultiplier(costSubtotalCents, safeMarginTiers)
+    );
+    const parsedMargin = parseDecimalFactor(appliedMarginMultiplier);
+    for (let i = 0; i < lineCount; i += 1) {
+      const sale = roundCentsByParsedFactor(costs[i], parsedMargin);
+      saleSubtotalBeforeCoefficientCents += sale.cents;
+      lineTaxTotalCents += computeTaxCents(sale.cents, safeTaxRate);
+      if (sale.isCapped) lineIsCapped = true;
+    }
+  }
+
   const saleSubtotalBeforeCapCents = roundActiveCoefficientProduct(
-    secondPassTotals.saleSubtotalBeforeCoefficientCents, safeGlobalCoefficient
+    saleSubtotalBeforeCoefficientCents, safeGlobalCoefficient
   );
   // Le plafond int32 écrête silencieusement : on mémorise le dépassement pour
   // pouvoir l'afficher, plutôt que d'annoncer un total minoré sans le dire.
-  const isCapped = firstPassTotals.isCapped || secondPassTotals.isCapped ||
-    exceedsMaxCents(saleSubtotalBeforeCapCents);
+  const isCapped = lineIsCapped || exceedsMaxCents(saleSubtotalBeforeCapCents);
   const saleSubtotalCents = clampNonNegative(
     capCents(saleSubtotalBeforeCapCents)
   );
@@ -487,7 +514,7 @@ export function computeEstimateTotals({
   const saleTotalCents = Math.max(saleSubtotalCents - safeDiscount, 0);
   const taxBeforeDiscountCents =
     safeGlobalCoefficient === 1
-      ? secondPassTotals.lineTaxTotalCents
+      ? lineTaxTotalCents
       : computeTaxCents(saleSubtotalCents, safeTaxRate);
   // A5: tax = sum of per-line taxes minus tax on the discount amount
   const discountTaxCents = computeTaxCents(safeDiscount, safeTaxRate);
@@ -504,9 +531,8 @@ export function computeEstimateTotals({
   const adjustedTaxCents = roundedTtcCents - saleTotalCents;
 
   return {
-    costSubtotalCents: firstPassTotals.costSubtotalCents,
-    saleSubtotalBeforeCoefficientCents:
-      secondPassTotals.saleSubtotalBeforeCoefficientCents,
+    costSubtotalCents,
+    saleSubtotalBeforeCoefficientCents,
     saleSubtotalCents,
     discountCents: safeDiscount,
     appliedMarginMultiplier,
@@ -588,8 +614,6 @@ export type ComputeSectionTotalsInput = {
   marginMultiplier: number;
   taxRateBp: number;
   discountCents: number;
-  // Grandeurs de VERSION (EST-E26 étape 9) : ignorées en calcEngineVersion 1,
-  // portées jusqu'au moteur unifié en version 2.
   marginMode: MarginMode;
   marginTiers: MarginTier[];
   globalCoefficient: number;
@@ -607,8 +631,6 @@ export type ComputeAllSectionTotalsInput = {
   marginMultiplier: number;
   taxRateBp: number;
   discountCents: number;
-  // Grandeurs de VERSION (EST-E26 étape 9) : ignorées en calcEngineVersion 1,
-  // portées jusqu'au moteur unifié en version 2.
   marginMode: MarginMode;
   marginTiers: MarginTier[];
   globalCoefficient: number;
@@ -619,8 +641,8 @@ export type ComputeAllSectionTotalsInput = {
   isLaborSplitEnabled: boolean;
   laborRateAtelierById?: Map<string, number>;
   laborRateChantierById?: Map<string, number>;
-  /** Utilise exclusivement les montants ligne figes, sans tarif ni flag live. */
-  preserveStoredSnapshot?: boolean;
+  /** Agrège les montants déjà calculés pour le devis. */
+  useStoredLineAmounts?: boolean;
   sectionIds?: Iterable<string>;
 };
 
@@ -794,6 +816,49 @@ function convertSectionSubtotalToTotals(input: {
   };
 }
 
+function buildLineSaleSplitFromCost(
+  cost: ComputedLineCost,
+  saleLineCents: number,
+  taxLineCents: number,
+  marginMultiplier: number
+): EstimateLineSaleSplit {
+  const moCostRaw = cost.moAtelierCostRaw + cost.moChantierCostRaw;
+  const costRawTotal = cost.foCostRaw + moCostRaw;
+
+  if (costRawTotal <= 0 || saleLineCents <= 0) {
+    return {
+      foSaleLineCents: 0,
+      moSaleLineCents: saleLineCents,
+      moAtelierSaleLineCents: 0,
+      moChantierSaleLineCents: saleLineCents,
+      saleLineCents,
+      taxLineCents,
+    };
+  }
+
+  // Keep the MO component independent from FO inputs. Any cent-level rounding
+  // residual from the canonical line total is assigned to FO, never to MO.
+  const moSaleLineCents = Math.min(
+    Math.max(bankersRound(moCostRaw * marginMultiplier), 0),
+    saleLineCents
+  );
+  const foSaleLineCents = saleLineCents - moSaleLineCents;
+  const moAtelierSaleLineCents = Math.min(
+    Math.max(bankersRound(cost.moAtelierCostRaw * marginMultiplier), 0),
+    moSaleLineCents
+  );
+  const moChantierSaleLineCents = moSaleLineCents - moAtelierSaleLineCents;
+
+  return {
+    foSaleLineCents,
+    moSaleLineCents,
+    moAtelierSaleLineCents,
+    moChantierSaleLineCents,
+    saleLineCents,
+    taxLineCents,
+  };
+}
+
 export function computeEstimateLineSaleSplit(
   item: EstimateItemRecord,
   {
@@ -812,98 +877,25 @@ export function computeEstimateLineSaleSplit(
     laborRateChantierById: Map<string, number>;
   }
 ): EstimateLineSaleSplit {
-  const quantity = Math.max(toSafeNumber(item.quantity, 0), 0);
-  const unitPrice = Math.max(toSafeNumber(item.unit_price_ht_cents, 0), 0);
-  const kFo = Math.max(toSafeNumber(item.k_fo, 1), 0);
-  const hMoMajoration = Math.max(toSafeNumber(item.h_mo_majoration, 1), 0);
-  const hMo = Math.max(toSafeNumber(item.h_mo, 0), 0);
-  const kMo = Math.max(toSafeNumber(item.k_mo, 1), 0);
-  const legacyHourlyRate = item.labor_role_id
-    ? Math.max(toSafeNumber(laborRateById.get(item.labor_role_id), 0), 0)
-    : 0;
-  const atelierHourlyRate = item.labor_role_atelier_id
-    ? Math.max(
-        toSafeNumber(
-          laborRateAtelierById.get(item.labor_role_atelier_id) ??
-            laborRateById.get(item.labor_role_atelier_id),
-          0
-        ),
-        0
-      )
-    : 0;
-  const chantierHourlyRate = item.labor_role_chantier_id
-    ? Math.max(
-        toSafeNumber(
-          laborRateChantierById.get(item.labor_role_chantier_id) ??
-            laborRateById.get(item.labor_role_chantier_id),
-          0
-        ),
-        0
-      )
-    : 0;
-  const hMoAtelier = Math.max(toSafeNumber(item.h_mo_atelier, 0), 0);
-  const kMoAtelier = Math.max(toSafeNumber(item.k_mo_atelier, 1), 0);
-  const hMoChantier = Math.max(toSafeNumber(item.h_mo_chantier, 0), 0);
-  const kMoChantier = Math.max(toSafeNumber(item.k_mo_chantier, 1), 0);
-  const shouldUseLaborSplit =
-    isLaborSplitEnabled && hasActiveLaborSplitPayload(item);
-
-  const foCostRaw = quantity * unitPrice * kFo;
-  const moAtelierCostRaw = shouldUseLaborSplit
-    ? hMoMajoration * hMoAtelier * atelierHourlyRate * kMoAtelier
-    : 0;
-  const moChantierCostRaw = shouldUseLaborSplit
-    ? hMoMajoration * hMoChantier * chantierHourlyRate * kMoChantier
-    : hMoMajoration * hMo * legacyHourlyRate * kMo;
-  const moCostRaw = moAtelierCostRaw + moChantierCostRaw;
-  const costRawTotal = foCostRaw + moCostRaw;
-
-  const lineValues = computeEstimateLineValues(
-    {
-      ...item,
-      labor_role_hourly_rate_cents: legacyHourlyRate,
-    },
-    {
-      marginMultiplier,
-      taxRateBp,
-      isLaborSplitEnabled: shouldUseLaborSplit,
-      laborRateAtelierCents: atelierHourlyRate,
-      laborRateChantierCents: chantierHourlyRate,
-    }
+  const rates = resolveItemLaborRates(
+    item,
+    laborRateById,
+    laborRateAtelierById,
+    laborRateChantierById
   );
-
-  if (costRawTotal <= 0 || lineValues.saleLineCents <= 0) {
-    return {
-      foSaleLineCents: 0,
-      moSaleLineCents: lineValues.saleLineCents,
-      moAtelierSaleLineCents: 0,
-      moChantierSaleLineCents: lineValues.saleLineCents,
-      saleLineCents: lineValues.saleLineCents,
-      taxLineCents: lineValues.taxLineCents,
-    };
-  }
-
-  // Keep the MO component independent from FO inputs. Any cent-level rounding
-  // residual from the canonical line total is assigned to FO, never to MO.
-  const moSaleLineCents = Math.min(
-    Math.max(bankersRound(moCostRaw * marginMultiplier), 0),
-    lineValues.saleLineCents
+  const cost = computeLineCostParts(
+    item,
+    isLaborSplitEnabled,
+    rates.legacy,
+    rates.atelier,
+    rates.chantier
   );
-  const foSaleLineCents = lineValues.saleLineCents - moSaleLineCents;
-  const moAtelierSaleLineCents = Math.min(
-    Math.max(bankersRound(moAtelierCostRaw * marginMultiplier), 0),
-    moSaleLineCents
-  );
-  const moChantierSaleLineCents = moSaleLineCents - moAtelierSaleLineCents;
+  const safeMargin = clampMarginMultiplier(marginMultiplier);
+  const safeTaxRate = Math.max(toSafeNumber(taxRateBp, 0), 0);
+  const sale = roundCentsByParsedFactor(cost.costLineCents, parseDecimalFactor(safeMargin));
+  const taxLineCents = computeTaxCents(sale.cents, safeTaxRate);
 
-  return {
-    foSaleLineCents,
-    moSaleLineCents,
-    moAtelierSaleLineCents,
-    moChantierSaleLineCents,
-    saleLineCents: lineValues.saleLineCents,
-    taxLineCents: lineValues.taxLineCents,
-  };
+  return buildLineSaleSplitFromCost(cost, sale.cents, taxLineCents, marginMultiplier);
 }
 
 /**
@@ -951,134 +943,71 @@ export function computeSectionTotals({
   };
 }
 
-/**
- * Compute HT/TTC totals for multiple sections in a single pass.
- * This is optimized for editor rendering paths where many section totals are needed.
- */
-export function computeAllSectionTotals({
+function aggregateV1SectionsFromSplits({
   items,
-  marginMultiplier,
-  taxRateBp,
-  discountCents,
-  marginMode,
-  marginTiers,
-  globalCoefficient,
-  discountMode,
-  discountStepsBp,
-  calcEngineVersion,
-  laborRateById,
-  isLaborSplitEnabled,
-  laborRateAtelierById = laborRateById,
-  laborRateChantierById = laborRateById,
-  preserveStoredSnapshot = false,
+  lineSplitById,
+  estimateSaleSubtotalCents,
+  safeDiscount,
+  safeTaxRate,
   sectionIds,
-}: ComputeAllSectionTotalsInput): Map<string, SectionTotals> {
-  // EST-E26 (T6, étape 9) : en version 2, les sections DÉRIVENT du moteur unifié
-  // (agrégation nette réconciliée, le coefficient global entre enfin dans les
-  // sections). En version 1, chemin historique strictement inchangé ci-dessous.
-  if (calcEngineVersion === 2) {
-    const breakdown = preserveStoredSnapshot
-      ? buildStoredEstimateBreakdown({ items })
-      : computeEstimateBreakdown({
-          items,
-          marginMultiplier,
-          marginMode,
-          marginTiers,
-          globalCoefficient,
-          discountMode,
-          discountCents,
-          discountStepsBp,
-          taxRateBp,
-          roundingMode: "none",
-          roundingStepCents: 0,
-          isLaborSplitEnabled,
-          laborRateById,
-          laborRateAtelierById,
-          laborRateChantierById,
-          calcEngineVersion,
-        });
-    if (!sectionIds) return breakdown.sectionById;
-    const filtered = new Map<string, SectionTotals>();
-    for (const sectionId of sectionIds) {
-      filtered.set(
-        sectionId,
-        breakdown.sectionById.get(sectionId) ?? {
-          ...ZERO_SECTION_TOTALS,
-          supplyTypeFoTotalsCents: {},
-        }
-      );
-    }
-    return filtered;
-  }
-
+}: {
+  items: EstimateItemRecord[];
+  lineSplitById: Map<string, EstimateLineSaleSplit>;
+  estimateSaleSubtotalCents: number;
+  safeDiscount: number;
+  safeTaxRate: number;
+  sectionIds?: Iterable<string>;
+}): Map<string, SectionTotals> {
   const result = new Map<string, SectionTotals>();
   if (items.length === 0) {
     return result;
   }
 
   const sectionIdFilter = sectionIds ? new Set(sectionIds) : null;
-  const sectionSet = new Set<string>();
+  const sectionById = new Map<string, EstimateItemRecord>();
   const sectionIdsInSource: string[] = [];
   const childrenByParent = new Map<string, EstimateItemRecord[]>();
-  const allLines: EstimateItemRecord[] = [];
 
-  items.forEach((item) => {
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
     if (item.item_type === "section") {
-      sectionSet.add(item.id);
+      sectionById.set(item.id, item);
       sectionIdsInSource.push(item.id);
-    } else if (item.item_type === "line") {
-      allLines.push(item);
     }
 
-    if (!item.parent_id) return;
-    const siblings = childrenByParent.get(item.parent_id) ?? [];
+    if (!item.parent_id) continue;
+    let siblings = childrenByParent.get(item.parent_id);
+    if (!siblings) {
+      siblings = [];
+      childrenByParent.set(item.parent_id, siblings);
+    }
     siblings.push(item);
-    childrenByParent.set(item.parent_id, siblings);
-  });
-
-  if (sectionSet.size === 0) {
-    return result;
   }
 
-  const safeMargin = clampMarginMultiplier(marginMultiplier);
-  const safeTaxRate = Math.max(toSafeNumber(taxRateBp, 0), 0);
-  const safeDiscount = Math.max(toSafeNumber(discountCents, 0), 0);
-
-  const lineSplitById = new Map<string, EstimateLineSaleSplit>();
-  const estimateSaleSubtotalCents = allLines.reduce((sum, item) => {
-    const split = computeEstimateLineSaleSplit(item, {
-      marginMultiplier: safeMargin,
-      taxRateBp: safeTaxRate,
-      laborRateById,
-      isLaborSplitEnabled,
-      laborRateAtelierById,
-      laborRateChantierById,
-    });
-    lineSplitById.set(item.id, split);
-    return sum + split.saleLineCents;
-  }, 0);
+  if (sectionById.size === 0) {
+    return result;
+  }
 
   const sectionTotalsBeforeDiscountById = new Map<
     string,
     SectionSubtotalAccumulator
   >();
-  const rootSectionIds = sectionIdsInSource.filter((id) => {
-    const section = items.find((item) => item.id === id);
-    if (!section || section.item_type !== "section") return false;
-    if (!section.parent_id) return true;
-    return !sectionSet.has(section.parent_id);
-  });
+  const rootSectionIds: string[] = [];
+  for (let i = 0; i < sectionIdsInSource.length; i += 1) {
+    const id = sectionIdsInSource[i];
+    const section = sectionById.get(id);
+    if (!section || section.item_type !== "section") continue;
+    if (!section.parent_id || !sectionById.has(section.parent_id)) {
+      rootSectionIds.push(id);
+    }
+  }
 
   const visited = new Set<string>();
-  const traversalRoots = [...rootSectionIds];
-  sectionIdsInSource.forEach((sectionId) => {
-    if (!visited.has(sectionId)) {
-      traversalRoots.push(sectionId);
-    }
-  });
+  const traversalRoots = [...rootSectionIds, ...sectionIdsInSource];
 
-  traversalRoots.forEach((rootSectionId) => {
-    if (visited.has(rootSectionId)) return;
+  for (let r = 0; r < traversalRoots.length; r += 1) {
+    const rootSectionId = traversalRoots[r];
+    if (visited.has(rootSectionId)) continue;
 
     const stack: Array<{ sectionId: string; visitedChildren: boolean }> = [
       { sectionId: rootSectionId, visitedChildren: false },
@@ -1094,59 +1023,64 @@ export function computeAllSectionTotals({
           sectionId: current.sectionId,
           visitedChildren: true,
         });
-        const children = childrenByParent.get(current.sectionId) ?? [];
-        for (let index = children.length - 1; index >= 0; index -= 1) {
-          const child = children[index];
-          if (child.item_type === "section") {
-            stack.push({
-              sectionId: child.id,
-              visitedChildren: false,
-            });
+        const children = childrenByParent.get(current.sectionId);
+        if (children) {
+          for (let index = children.length - 1; index >= 0; index -= 1) {
+            const child = children[index];
+            if (child.item_type === "section") {
+              stack.push({
+                sectionId: child.id,
+                visitedChildren: false,
+              });
+            }
           }
         }
         continue;
       }
 
       const subtotal = createSectionSubtotalAccumulator();
-      const children = childrenByParent.get(current.sectionId) ?? [];
+      const children = childrenByParent.get(current.sectionId);
+      if (children) {
+        for (let c = 0; c < children.length; c += 1) {
+          const child = children[c];
+          if (child.item_type === "line") {
+            const split = lineSplitById.get(child.id);
+            if (!split) continue;
 
-      children.forEach((child) => {
-        if (child.item_type === "line") {
-          const split = lineSplitById.get(child.id);
-          if (!split) return;
+            subtotal.foSaleSubtotalCents += split.foSaleLineCents;
+            subtotal.moSaleSubtotalCents += split.moSaleLineCents;
+            subtotal.moAtelierSaleSubtotalCents += split.moAtelierSaleLineCents;
+            subtotal.moChantierSaleSubtotalCents += split.moChantierSaleLineCents;
+            subtotal.htSubtotalCents += split.saleLineCents;
+            subtotal.taxSubtotalCents += split.taxLineCents;
 
-          subtotal.foSaleSubtotalCents += split.foSaleLineCents;
-          subtotal.moSaleSubtotalCents += split.moSaleLineCents;
-          subtotal.moAtelierSaleSubtotalCents += split.moAtelierSaleLineCents;
-          subtotal.moChantierSaleSubtotalCents += split.moChantierSaleLineCents;
-          subtotal.htSubtotalCents += split.saleLineCents;
-          subtotal.taxSubtotalCents += split.taxLineCents;
-
-          if (split.foSaleLineCents > 0) {
-            const key = child.supply_type_id ?? UNASSIGNED_SUPPLY_TYPE_KEY;
-            subtotal.foSaleSubtotalBySupplyType.set(
-              key,
-              (subtotal.foSaleSubtotalBySupplyType.get(key) ?? 0) +
-                split.foSaleLineCents
-            );
+            if (split.foSaleLineCents > 0) {
+              const key = child.supply_type_id ?? UNASSIGNED_SUPPLY_TYPE_KEY;
+              subtotal.foSaleSubtotalBySupplyType.set(
+                key,
+                (subtotal.foSaleSubtotalBySupplyType.get(key) ?? 0) +
+                  split.foSaleLineCents
+              );
+            }
+            continue;
           }
-          return;
-        }
 
-        const childTotalsBeforeDiscount =
-          sectionTotalsBeforeDiscountById.get(child.id);
-        if (!childTotalsBeforeDiscount) return;
-        mergeSectionSubtotalAccumulators(subtotal, childTotalsBeforeDiscount);
-      });
+          const childTotalsBeforeDiscount =
+            sectionTotalsBeforeDiscountById.get(child.id);
+          if (!childTotalsBeforeDiscount) continue;
+          mergeSectionSubtotalAccumulators(subtotal, childTotalsBeforeDiscount);
+        }
+      }
 
       sectionTotalsBeforeDiscountById.set(current.sectionId, subtotal);
       visited.add(current.sectionId);
     }
-  });
+  }
 
-  sectionIdsInSource.forEach((sectionId) => {
+  for (let i = 0; i < sectionIdsInSource.length; i += 1) {
+    const sectionId = sectionIdsInSource[i];
     if (sectionIdFilter && !sectionIdFilter.has(sectionId)) {
-      return;
+      continue;
     }
 
     const subtotal =
@@ -1161,7 +1095,7 @@ export function computeAllSectionTotals({
         safeTaxRate,
       })
     );
-  });
+  }
 
   if (sectionIdFilter) {
     sectionIdFilter.forEach((sectionId) => {
@@ -1177,7 +1111,80 @@ export function computeAllSectionTotals({
   return result;
 }
 
-/* ---------- moteur unifié (EST-E26, T6 phase C, étape 8) ---------- */
+/**
+ * Compute HT/TTC totals for multiple sections in a single pass.
+ * This is optimized for editor rendering paths where many section totals are needed.
+ */
+export function computeAllSectionTotals({
+  items,
+  marginMultiplier,
+  taxRateBp,
+  discountCents,
+  laborRateById,
+  isLaborSplitEnabled,
+  laborRateAtelierById = laborRateById,
+  laborRateChantierById = laborRateById,
+  useStoredLineAmounts = false,
+  sectionIds,
+}: ComputeAllSectionTotalsInput): Map<string, SectionTotals> {
+  if (useStoredLineAmounts) return aggregateStoredEstimateSections(items, sectionIds);
+
+  if (items.length === 0) {
+    return new Map<string, SectionTotals>();
+  }
+
+  let hasSection = false;
+  for (let i = 0; i < items.length; i += 1) {
+    if (items[i].item_type === "section") {
+      hasSection = true;
+      break;
+    }
+  }
+  if (!hasSection) {
+    return new Map<string, SectionTotals>();
+  }
+
+  const safeMargin = clampMarginMultiplier(marginMultiplier);
+  const parsedMargin = parseDecimalFactor(safeMargin);
+  const safeTaxRate = Math.max(toSafeNumber(taxRateBp, 0), 0);
+  const safeDiscount = Math.max(toSafeNumber(discountCents, 0), 0);
+
+  const lineSplitById = new Map<string, EstimateLineSaleSplit>();
+  let estimateSaleSubtotalCents = 0;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.item_type !== "line") continue;
+    const rates = resolveItemLaborRates(
+      item,
+      laborRateById,
+      laborRateAtelierById,
+      laborRateChantierById
+    );
+    const cost = computeLineCostParts(
+      item,
+      isLaborSplitEnabled,
+      rates.legacy,
+      rates.atelier,
+      rates.chantier
+    );
+    const sale = roundCentsByParsedFactor(cost.costLineCents, parsedMargin);
+    const taxLineCents = computeTaxCents(sale.cents, safeTaxRate);
+    const split = buildLineSaleSplitFromCost(cost, sale.cents, taxLineCents, safeMargin);
+    lineSplitById.set(item.id, split);
+    estimateSaleSubtotalCents += split.saleLineCents;
+  }
+
+  return aggregateV1SectionsFromSplits({
+    items,
+    lineSplitById,
+    estimateSaleSubtotalCents,
+    safeDiscount,
+    safeTaxRate,
+    sectionIds,
+  });
+}
+
+/* ---------- Détail du calcul historique ---------- */
 
 export type EstimateLineBreakdown = {
   costLineCents: number;
@@ -1227,18 +1234,7 @@ export type EstimateComputationInput = {
   vatReverseCharge?: boolean;
 };
 
-/**
- * Fonction d'autorité du moteur de totaux (EST-E26 §2.1). Produit un breakdown
- * complet — pied, par ligne, par section, lignes racine — où l'invariant
- * « Σ lignes === Σ sections === pied » est vrai AU CENTIME en version 2.
- *
- * Garde-fou `calcEngineVersion` : en version 1 (tous les devis existants tant
- * que le rollout n'a pas eu lieu), on DÉLÈGUE au chemin historique
- * (computeEstimateTotals + computeAllSectionTotals), sans allocation
- * descendante, et on marque `invariants.matchesFooter = false` — comportement
- * strictement inchangé. Seule la version 2 (opt-in) applique l'allocation
- * réconciliée et la TVA par ligne sur le net (suppression de la double branche).
- */
+/** Calcule le pied et le détail du devis historique. */
 export function computeEstimateBreakdown(
   input: EstimateComputationInput
 ): EstimateBreakdown {
@@ -1249,201 +1245,220 @@ export function computeEstimateBreakdown(
     laborRateAtelierById,
     laborRateChantierById,
     taxRateBp,
-    calcEngineVersion,
   } = input;
-  const effectiveTaxRateBp = input.vatReverseCharge ? 0 : taxRateBp;
+  const isVatReverseCharge = input.vatReverseCharge === true;
+  const safeTaxRate = isVatReverseCharge
+    ? 0
+    : Math.max(toSafeNumber(taxRateBp, 0), 0);
+  const safeMargin = clampMarginMultiplier(input.marginMultiplier);
+  const safeMarginMode: MarginMode =
+    input.marginMode === "tiered" ? "tiered" : "fixed";
+  const safeDiscountMode: DiscountMode =
+    input.discountMode === "cascade" ? "cascade" : "simple";
+  const safeDiscountStepsBp = normalizeDiscountStepsBp(input.discountStepsBp);
+  const safeGlobalCoefficient = clampGlobalCoefficient(input.globalCoefficient);
 
-  const withRates = (item: EstimateItemRecord): EstimateItemRecord => ({
-    ...item,
-    labor_role_hourly_rate_cents: item.labor_role_id
-      ? (laborRateById.get(item.labor_role_id) ?? 0)
-      : 0,
-    labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
-      ? (laborRateAtelierById.get(item.labor_role_atelier_id) ??
-          laborRateById.get(item.labor_role_atelier_id) ??
-          0)
-      : 0,
-    labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
-      ? (laborRateChantierById.get(item.labor_role_chantier_id) ??
-          laborRateById.get(item.labor_role_chantier_id) ??
-          0)
-      : 0,
-  });
+  const lines: EstimateItemRecord[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (items[i].item_type === "line") lines.push(items[i]);
+  }
+  const lineCount = lines.length;
 
-  const lines = items.filter((item) => item.item_type === "line");
+  // Fused pass: compute each line's cost parts ONCE (no object spreads or redundant recomputation).
+  const costParts: ComputedLineCost[] = new Array(lineCount);
+  let costSubtotalCents = 0;
+  let lineIsCapped = false;
 
-  // Le pied ne change pas : on réutilise la logique testée de computeEstimateTotals.
-  const footer = computeEstimateTotals({
-    lineItems: lines.map(withRates),
-    marginMultiplier: input.marginMultiplier,
-    marginMode: input.marginMode,
-    marginTiers: input.marginTiers,
-    discountCents: input.discountCents,
-    discountMode: input.discountMode,
-    discountStepsBp: input.discountStepsBp,
-    globalCoefficient: input.globalCoefficient,
-    taxRateBp,
-    roundingMode: input.roundingMode,
-    roundingStepCents: input.roundingStepCents,
-    isLaborSplitEnabled,
-    vatReverseCharge: input.vatReverseCharge,
-  });
-
-  const splits = lines.map((item) =>
-    computeEstimateLineSaleSplit(item, {
-      marginMultiplier: footer.appliedMarginMultiplier,
-      taxRateBp: effectiveTaxRateBp,
+  for (let i = 0; i < lineCount; i += 1) {
+    const item = lines[i];
+    const rates = resolveItemLaborRates(
+      item,
       laborRateById,
-      isLaborSplitEnabled,
       laborRateAtelierById,
-      laborRateChantierById,
-    })
-  );
-  const costLineCents = lines.map(
-    (item) =>
-      computeEstimateLineValues(withRates(item), {
-        marginMultiplier: 1,
-        taxRateBp: 0,
-        isLaborSplitEnabled,
-      }).costLineCents
-  );
-  const grossSale = splits.map((split) => split.saleLineCents);
-
-  let coefficientShare: number[];
-  let discountShare: number[];
-  let saleNet: number[];
-  let foNet: number[];
-  let moNet: number[];
-  let moAtelierNet: number[];
-  let moChantierNet: number[];
-  let taxNet: number[];
-
-  if (calcEngineVersion === 2) {
-    // Allocation descendante : coefficient puis remise redescendus par ligne
-    // au plus grand reste, puis FO/MO rebasés sur le net.
-    coefficientShare = allocateProRata(footer.saleSubtotalCents, grossSale);
-    discountShare = allocateProRata(footer.discountCents, coefficientShare);
-    saleNet = coefficientShare.map((share, index) => share - discountShare[index]);
-    foNet = [];
-    moNet = [];
-    moAtelierNet = [];
-    moChantierNet = [];
-    taxNet = [];
-    lines.forEach((item, index) => {
-      const [fo, mo] = allocateProRata(saleNet[index], [
-        splits[index].foSaleLineCents,
-        splits[index].moSaleLineCents,
-      ]);
-      const [atelier, chantier] = allocateProRata(mo, [
-        splits[index].moAtelierSaleLineCents,
-        splits[index].moChantierSaleLineCents,
-      ]);
-      foNet.push(fo);
-      moNet.push(mo);
-      moAtelierNet.push(atelier);
-      moChantierNet.push(chantier);
-      taxNet.push(
-        computeTaxCents(
-          saleNet[index],
-          input.vatReverseCharge
-            ? 0
-            : (item.tax_rate_bp ?? taxRateBp)
-        )
-      );
-    });
-  } else {
-    // Version 1 : chemin historique, aucune allocation (net = brut).
-    coefficientShare = grossSale.slice();
-    discountShare = grossSale.map(() => 0);
-    saleNet = grossSale.slice();
-    foNet = splits.map((split) => split.foSaleLineCents);
-    moNet = splits.map((split) => split.moSaleLineCents);
-    moAtelierNet = splits.map((split) => split.moAtelierSaleLineCents);
-    moChantierNet = splits.map((split) => split.moChantierSaleLineCents);
-    taxNet = splits.map((split) => split.taxLineCents);
+      laborRateChantierById
+    );
+    const cost = computeLineCostParts(
+      item,
+      isLaborSplitEnabled,
+      rates.legacy,
+      rates.atelier,
+      rates.chantier
+    );
+    costParts[i] = cost;
+    costSubtotalCents += cost.costLineCents;
+    if (cost.isCapped) lineIsCapped = true;
   }
 
+  const appliedMarginMultiplier =
+    safeMarginMode === "tiered"
+      ? clampMarginMultiplier(
+          resolveMarginMultiplier(costSubtotalCents, input.marginTiers)
+        )
+      : safeMargin;
+  const parsedMargin = parseDecimalFactor(appliedMarginMultiplier);
+
+  const grossSale: number[] = new Array(lineCount);
+  const splits: EstimateLineSaleSplit[] = new Array(lineCount);
+  let saleSubtotalBeforeCoefficientCents = 0;
+  let lineTaxTotalCents = 0;
+
+  for (let i = 0; i < lineCount; i += 1) {
+    const cost = costParts[i];
+    const sale = roundCentsByParsedFactor(cost.costLineCents, parsedMargin);
+    if (sale.isCapped) lineIsCapped = true;
+    const taxLineCents = computeTaxCents(sale.cents, safeTaxRate);
+    grossSale[i] = sale.cents;
+    saleSubtotalBeforeCoefficientCents += sale.cents;
+    lineTaxTotalCents += taxLineCents;
+    splits[i] = buildLineSaleSplitFromCost(
+      cost,
+      sale.cents,
+      taxLineCents,
+      appliedMarginMultiplier
+    );
+  }
+
+  const saleSubtotalBeforeCapCents = roundActiveCoefficientProduct(
+    saleSubtotalBeforeCoefficientCents,
+    safeGlobalCoefficient
+  );
+  const isCapped = lineIsCapped || exceedsMaxCents(saleSubtotalBeforeCapCents);
+  const saleSubtotalCents = clampNonNegative(capCents(saleSubtotalBeforeCapCents));
+
+  let safeDiscount = 0;
+  let discountStepTotals: DiscountStepTotal[] = [];
+
+  if (safeDiscountMode === "cascade") {
+    const cascadeDiscount = computeCascadeDiscountCents(
+      saleSubtotalCents,
+      safeDiscountStepsBp
+    );
+    safeDiscount = cascadeDiscount.discountCents;
+    discountStepTotals = cascadeDiscount.steps;
+  } else if (safeDiscountStepsBp.length > 0) {
+    const simpleDiscount = computeCascadeDiscountCents(saleSubtotalCents, [
+      safeDiscountStepsBp[0],
+    ]);
+    safeDiscount = simpleDiscount.discountCents;
+    discountStepTotals = simpleDiscount.steps;
+  } else {
+    safeDiscount = Math.min(
+      Math.max(toSafeNumber(input.discountCents, 0), 0),
+      saleSubtotalCents
+    );
+    if (safeDiscount > 0) {
+      const subtotalAfterCents = saleSubtotalCents - safeDiscount;
+      discountStepTotals = [
+        {
+          stepNumber: 1,
+          stepBp: null,
+          subtotalBeforeCents: saleSubtotalCents,
+          discountCents: safeDiscount,
+          subtotalAfterCents,
+          cumulativeDiscountCents: safeDiscount,
+        },
+      ];
+    }
+  }
+
+  const saleTotalCents = Math.max(saleSubtotalCents - safeDiscount, 0);
+  const taxBeforeDiscountCents =
+    safeGlobalCoefficient === 1
+      ? lineTaxTotalCents
+      : computeTaxCents(saleSubtotalCents, safeTaxRate);
+  const discountTaxCents = computeTaxCents(safeDiscount, safeTaxRate);
+  const footerTaxCents = Math.max(taxBeforeDiscountCents - discountTaxCents, 0);
+  const footerTtcCents = saleTotalCents + footerTaxCents;
+  const roundedCandidate = isVatReverseCharge
+    ? footerTtcCents
+    : applyRounding(footerTtcCents, input.roundingMode, input.roundingStepCents);
+  const footerRoundedTtcCents = Math.max(roundedCandidate, saleTotalCents);
+  const footer: EstimateTotals = {
+    costSubtotalCents,
+    saleSubtotalBeforeCoefficientCents,
+    saleSubtotalCents,
+    discountCents: safeDiscount,
+    appliedMarginMultiplier,
+    globalCoefficient: safeGlobalCoefficient,
+    discountMode: safeDiscountMode,
+    discountStepTotals,
+    saleTotalCents,
+    taxCents: footerTaxCents,
+    ttcCents: footerTtcCents,
+    roundedTtcCents: footerRoundedTtcCents,
+    roundingAdjustmentCents: footerRoundedTtcCents - footerTtcCents,
+    adjustedTaxCents: footerRoundedTtcCents - saleTotalCents,
+    isCapped,
+  };
+
   const lineById = new Map<string, EstimateLineBreakdown>();
-  lines.forEach((item, index) => {
-    const quantity = Math.max(toSafeNumber(item.quantity, 0), 0);
+  let sumAllocatedHtCents = 0;
+
+  // Version 1 : chemin historique, aucune allocation (net = brut).
+  const safeTaxRateV1 = Math.max(toSafeNumber(taxRateBp, 0), 0);
+  const needsV1TaxAdjust = safeTaxRateV1 !== safeTaxRate;
+  const lineSplitById = new Map<string, EstimateLineSaleSplit>();
+
+  for (let i = 0; i < lineCount; i += 1) {
+    const item = lines[i];
+    const split = splits[i];
+    const saleGross = grossSale[i];
+    const quantity = costParts[i].quantity;
+    sumAllocatedHtCents += saleGross;
+
     lineById.set(item.id, {
-      costLineCents: costLineCents[index],
-      saleGrossCents: grossSale[index],
-      coefficientShareCents: coefficientShare[index],
-      discountShareCents: discountShare[index],
-      saleNetHtCents: saleNet[index],
-      foNetCents: foNet[index],
-      moNetCents: moNet[index],
-      moAtelierNetCents: moAtelierNet[index],
-      moChantierNetCents: moChantierNet[index],
-      puNetHtCents: quantity > 0 ? bankersRound(saleNet[index] / quantity) : 0,
-      taxCents: taxNet[index],
+      costLineCents: costParts[i].costLineCents,
+      saleGrossCents: saleGross,
+      coefficientShareCents: saleGross,
+      discountShareCents: 0,
+      saleNetHtCents: saleGross,
+      foNetCents: split.foSaleLineCents,
+      moNetCents: split.moSaleLineCents,
+      moAtelierNetCents: split.moAtelierSaleLineCents,
+      moChantierNetCents: split.moChantierSaleLineCents,
+      puNetHtCents: quantity > 0 ? bankersRound(saleGross / quantity) : 0,
+      taxCents: split.taxLineCents,
     });
+
+    lineSplitById.set(
+      item.id,
+      needsV1TaxAdjust
+        ? {
+            ...split,
+            taxLineCents: computeTaxCents(split.saleLineCents, safeTaxRateV1),
+          }
+        : split
+    );
+  }
+
+  const sectionById = aggregateV1SectionsFromSplits({
+    items,
+    lineSplitById,
+    estimateSaleSubtotalCents: saleSubtotalBeforeCoefficientCents,
+    safeDiscount: Math.max(toSafeNumber(footer.discountCents, 0), 0),
+    safeTaxRate: safeTaxRateV1,
   });
 
-  const sumAllocatedHtCents = saleNet.reduce((sum, value) => sum + value, 0);
-
-  let sectionById: Map<string, SectionTotals>;
-  let rootLineIds: string[];
-  let totals: EstimateTotals;
-
-  if (calcEngineVersion === 2) {
-    ({ sectionById, rootLineIds } = aggregateEstimateV2Sections(
-      items,
-      lineById
-    ));
-    // TVA par ligne sur le net : supprime la double branche coefficient===1.
-    const taxCents = taxNet.reduce((sum, value) => sum + value, 0);
-    const ttcCents = footer.saleTotalCents + taxCents;
-    const roundedTtcCents = input.vatReverseCharge ? ttcCents : Math.max(
-      applyRounding(ttcCents, input.roundingMode, input.roundingStepCents),
-      footer.saleTotalCents
-    );
-    totals = {
-      ...footer,
-      taxCents,
-      ttcCents,
-      roundedTtcCents,
-      roundingAdjustmentCents: roundedTtcCents - ttcCents,
-      adjustedTaxCents: roundedTtcCents - footer.saleTotalCents,
-    };
-  } else {
-    sectionById = computeAllSectionTotals({
-      items,
-      marginMultiplier: footer.appliedMarginMultiplier,
-      taxRateBp,
-      discountCents: footer.discountCents,
-      // Grandeurs de version ignorées par le corps v1 ; `calcEngineVersion: 1`
-      // force le chemin historique (pas de récursion vers le breakdown).
-      marginMode: input.marginMode,
-      marginTiers: input.marginTiers,
-      globalCoefficient: input.globalCoefficient,
-      discountMode: input.discountMode,
-      discountStepsBp: input.discountStepsBp,
-      calcEngineVersion: 1,
-      laborRateById,
-      isLaborSplitEnabled,
-      laborRateAtelierById,
-      laborRateChantierById,
-    });
-    const sectionSet = new Set(
-      items.filter((item) => item.item_type === "section").map((item) => item.id)
-    );
-    rootLineIds = lines
-      .filter((item) => !item.parent_id || !sectionSet.has(item.parent_id))
-      .map((item) => item.id);
-    totals = footer;
+  const sectionSet = new Set<string>();
+  for (let i = 0; i < items.length; i += 1) {
+    if (items[i].item_type === "section") sectionSet.add(items[i].id);
+  }
+  const rootLineIds: string[] = [];
+  for (let i = 0; i < lineCount; i += 1) {
+    const item = lines[i];
+    if (!item.parent_id || !sectionSet.has(item.parent_id)) {
+      rootLineIds.push(item.id);
+    }
   }
 
   return {
-    totals,
+    totals: footer,
     lineById,
     sectionById,
     rootLineIds,
     invariants: {
       sumAllocatedHtCents,
-      matchesFooter:
-        calcEngineVersion === 2 && sumAllocatedHtCents === totals.saleTotalCents,
+      matchesFooter: false,
     },
   };
 }
@@ -1469,77 +1484,54 @@ export function computeInitialDiscountCents(
    */
   isLaborSplitEnabled: boolean,
   laborRateAtelierById?: Map<string, number>,
-  laborRateChantierById?: Map<string, number>,
-  calculation?: {
-    calcEngineVersion: CalcEngineVersion;
-    marginTiers: MarginTier[];
-  }
+  laborRateChantierById?: Map<string, number>
 ): number {
   if (version.discount_amount_cents != null) {
     return version.discount_amount_cents;
   }
-  const lineItems = items
-    .filter((item) => item.item_type === "line")
-    .map((item) => {
-      const hourlyRate = item.labor_role_id
-        ? laborRateById.get(item.labor_role_id) ?? 0
-        : 0;
-      // Meme cascade que `withRates` : taux dedie -> taux par defaut -> 0.
-      const hourlyRateAtelier = item.labor_role_atelier_id
-        ? (laborRateAtelierById?.get(item.labor_role_atelier_id) ??
-            laborRateById.get(item.labor_role_atelier_id) ??
-            0)
-        : 0;
-      const hourlyRateChantier = item.labor_role_chantier_id
-        ? (laborRateChantierById?.get(item.labor_role_chantier_id) ??
-            laborRateById.get(item.labor_role_chantier_id) ??
-            0)
-        : 0;
-      return {
-        ...item,
-        labor_role_hourly_rate_cents: hourlyRate,
-        labor_role_atelier_hourly_rate_cents: hourlyRateAtelier,
-        labor_role_chantier_hourly_rate_cents: hourlyRateChantier,
-      };
-    });
-
-  const saleSubtotal = lineItems.reduce((sum, item) => {
-    const lineValues = computeEstimateLineValues(item, {
-      marginMultiplier: version.margin_multiplier,
-      taxRateBp: version.tax_rate_bp,
-      isLaborSplitEnabled,
-    });
-    return sum + lineValues.saleLineCents;
-  }, 0);
-
-  if (!saleSubtotal) return 0;
-
-  const saleSubtotalAfterCoefficientCents =
-    calculation?.calcEngineVersion === 2
-      ? computeEstimateTotals({
-          lineItems,
-          marginMultiplier: version.margin_multiplier,
-          marginMode: version.margin_mode ?? "fixed",
-          marginTiers: calculation.marginTiers,
-          discountCents: 0,
-          discountMode: "simple",
-          discountStepsBp: [],
-          globalCoefficient: version.global_coefficient ?? 1,
-          taxRateBp: version.tax_rate_bp,
-          roundingMode: "none",
-          roundingStepCents: 0,
-          isLaborSplitEnabled,
-        }).saleSubtotalCents
-      : clampNonNegative(
-          capCents(
-            roundActiveCoefficientProduct(
-              saleSubtotal, clampGlobalCoefficient(version.global_coefficient)
-            )
-          )
-        );
   const safeMode: DiscountMode =
     version.discount_mode === "cascade" ? "cascade" : "simple";
   const safeSteps = normalizeDiscountStepsBp(version.discount_steps);
+  if (safeMode === "cascade" && safeSteps.length === 0) {
+    return 0;
+  }
+  if (safeMode !== "cascade" && safeSteps.length === 0 && version.discount_bp === 0) {
+    return 0;
+  }
+
+  const fixedMargin = clampMarginMultiplier(version.margin_multiplier);
+  const parsedFixedMargin = parseDecimalFactor(fixedMargin);
+
+  let saleSubtotal = 0;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.item_type !== "line") continue;
+    const rates = resolveItemLaborRates(
+      item,
+      laborRateById,
+      laborRateAtelierById,
+      laborRateChantierById
+    );
+    const cost = computeLineCostParts(
+      item,
+      isLaborSplitEnabled,
+      rates.legacy,
+      rates.atelier,
+      rates.chantier
+    );
+    saleSubtotal += roundCentsByParsedFactor(cost.costLineCents, parsedFixedMargin).cents;
+  }
+
+  if (!saleSubtotal) return 0;
+
+  const saleSubtotalAfterCoefficientCents = clampNonNegative(
+    capCents(
+      roundActiveCoefficientProduct(
+        saleSubtotal,
+        clampGlobalCoefficient(version.global_coefficient)
+      )
+    )
+  );
 
   if (safeMode === "cascade") {
     return computeCascadeDiscountCents(
@@ -1621,7 +1613,6 @@ export function normalizeDraftItems<
   rateAtelierById,
   rateChantierById,
   isLaborSplitEnabled,
-  calcEngineVersion = 1,
 }: {
   items: T[];
   version: EstimateVersionForCalc;
@@ -1638,7 +1629,6 @@ export function normalizeDraftItems<
   rateAtelierById?: Map<string, number>;
   rateChantierById?: Map<string, number>;
   isLaborSplitEnabled: boolean;
-  /** Version stockee : v1 impose le taux global, v2 preserve le taux de ligne. */
   calcEngineVersion?: CalcEngineVersion;
 }): T[] {
   return items.map((item) => {
@@ -1662,10 +1652,7 @@ export function normalizeDraftItems<
           rateById.get(item.labor_role_chantier_id) ??
           0)
       : 0;
-    const taxRate =
-      calcEngineVersion === 2
-        ? (item.tax_rate_bp ?? version.tax_rate_bp ?? 0)
-        : (version.tax_rate_bp ?? item.tax_rate_bp ?? 0);
+    const taxRate = version.tax_rate_bp ?? item.tax_rate_bp ?? 0;
     const lineValues = computeEstimateLineValues(
       {
         ...item,
@@ -1686,8 +1673,7 @@ export function normalizeDraftItems<
     );
     return {
       ...item,
-      tax_rate_bp:
-        calcEngineVersion === 2 ? item.tax_rate_bp : taxRate,
+      tax_rate_bp: taxRate,
       k_fo: kFo,
       h_mo: hMo,
       h_mo_majoration: hMoMajoration,
@@ -1709,67 +1695,20 @@ export function computeReadOnlyTotals({
   discountCents,
   laborRateById,
   isLaborSplitEnabled,
-  marginTiers,
-  roundingMode,
-  roundingStepCents,
-  calcEngineVersion,
-  preserveStoredSnapshot = false,
-  vatReverseCharge,
-  laborRateAtelierById = laborRateById,
-  laborRateChantierById = laborRateById,
 }: {
   items: EstimateItemRecord[];
   version: EstimateVersionForCalc;
   discountCents: number;
   laborRateById: Map<string, number>;
   isLaborSplitEnabled: boolean;
-  /**
-   * Grandeurs de VERSION requises par le moteur unifie. Elles sont IGNOREES par
-   * le corps v1 ci-dessous (qui derive le pied des colonnes stockees) : les
-   * exiger malgre tout evite qu'un appelant se retrouve avec un chiffre faux
-   * au moment de la bascule, sans que rien ne l'ait signale.
-   */
   marginTiers: MarginTier[];
   roundingMode: RoundingMode;
   roundingStepCents: number;
   calcEngineVersion: CalcEngineVersion;
-  /** Hors brouillon, les montants contractuels figes sont l'unique source. */
-  preserveStoredSnapshot?: boolean;
-  /** Regime fiscal explicite du devis envoye. Ignore par le chemin v1 stocke. */
   vatReverseCharge?: boolean;
   laborRateAtelierById?: Map<string, number>;
   laborRateChantierById?: Map<string, number>;
 }): EstimateTotals {
-  if (calcEngineVersion === 2 && preserveStoredSnapshot) {
-    return buildStoredEstimateBreakdown({ items, version }).totals;
-  }
-
-  // EST-E26 (T6, etape 9, dernier wrapper) : en version 2, le pied DERIVE du
-  // moteur unifie et cesse donc de renvoyer les colonnes figees
-  // (`total_ht_cents` / `total_tax_cents` / `total_ttc_cents`). En version 1,
-  // corps historique strictement inchange ci-dessous.
-  if (calcEngineVersion === 2) {
-    return computeEstimateBreakdown({
-      items,
-      marginMultiplier: version.margin_multiplier,
-      marginMode: version.margin_mode ?? "fixed",
-      marginTiers,
-      globalCoefficient: clampGlobalCoefficient(version.global_coefficient),
-      discountMode: version.discount_mode === "cascade" ? "cascade" : "simple",
-      discountCents,
-      discountStepsBp: normalizeDiscountStepsBp(version.discount_steps),
-      taxRateBp: version.tax_rate_bp,
-      roundingMode,
-      roundingStepCents,
-      isLaborSplitEnabled,
-      laborRateById,
-      laborRateAtelierById,
-      laborRateChantierById,
-      calcEngineVersion,
-      vatReverseCharge,
-    }).totals;
-  }
-
   const costSubtotalCents = items.reduce((sum, item) => {
     if (item.item_type !== "line") return sum;
     const hourlyRate = item.labor_role_id

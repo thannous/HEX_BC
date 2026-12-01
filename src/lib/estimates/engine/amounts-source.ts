@@ -34,7 +34,7 @@ export function hasFreshCalcSnapshot(version: RevisionColumns): boolean {
 
 /**
  * A version that is no longer a draft is read from its frozen amounts, whatever its engine: an
- * issued estimate never changes with today's rates or flags. A draft of engine 2 or 3 is read from
+ * issued estimate never changes with today's rates or flags. A draft of engine 3 is read from
  * its snapshot while it describes the current revision (a review freezes it before approval);
  * otherwise, and always for an engine-1 draft, its amounts are calculated live.
  */
@@ -51,7 +51,7 @@ export function resolveEstimateAmountsSource(
  * costs, not its sale amounts: the BDC writes q × PU FO × K FO and h × K × hourly rate, and the DPGF
  * is re-imported as inputs. An engine-1 version stores neither its costs nor the hourly rates it was
  * priced with, so its costing sheets are built from its inputs (read-only once it is sent) at every
- * status. Engines 2 and 3 follow `resolveEstimateAmountsSource`.
+ * status. Engine 3 follows `resolveEstimateAmountsSource`.
  */
 export function resolveEstimateCostingSheetSource(
   engine: EstimateEngineVersion,

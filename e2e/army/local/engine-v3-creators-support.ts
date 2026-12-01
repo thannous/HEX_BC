@@ -20,8 +20,7 @@ import {
 
 // Lot 2, sous-lot 2.10a : préalables et lectures des parcours engine-v3-creators
 // (docs/testing/estimate-engine-v3-2.10a.md §3). Propriétaire dédié par parcours (aide du 2.5), politique 3
-// posée par le transport SQL possédé le temps du parcours puis remise à 2 ; les gardes ne posent aucune
-// politique. Les versions sont relues en SQL par le propriétaire natif de la pile, les lignes par l'API.
+// posée par le transport SQL de la pile locale. Les versions sont relues en SQL par le propriétaire natif de la pile, les lignes par l'API.
 
 export type Ui = { app: App; screen: Screen; browser: Browser };
 export type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
@@ -44,7 +43,7 @@ export const normalized = (text: string | null | undefined) => (text ?? "").repl
 const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A disposable owner on the owned loopback stack, its personal ARMY tenant at the explicit policy 2 (2.10b D-i). */
+/** A disposable owner on the owned loopback stack, its personal ARMY tenant using the default engine. */
 export async function signUpCreatorOwner(ui: Ui, army: ArmyState): Promise<V3Owner> {
   const dedicated = await signUpDedicatedV3Owner(ui.browser, ui.app.baseUrl!, army.runPrefix);
   await ui.app.open("/dashboard/affaires");
@@ -54,10 +53,6 @@ export async function signUpCreatorOwner(ui: Ui, army: ArmyState): Promise<V3Own
 // ASCII only: setTenantCalcPolicy guards the reason with /^ARMY-[A-Za-z0-9 :.,'()-]{5,200}$/.
 export async function openPolicy3(owner: V3Owner, army: ArmyState, label: string) {
   return setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} recette 2.10a ${label}` });
-}
-
-export async function closePolicy(owner: V3Owner, army: ArmyState, label: string) {
-  return setTenantCalcPolicy(owner, { engine: 2, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} recette 2.10a ${label} fin` });
 }
 
 export const policySnapshot = readTenantCalcPolicy;
@@ -194,22 +189,52 @@ export async function takeLease(browser: Browser, versionId: string) {
   expect([200, 201]).toContain(lease.status);
 }
 
-/** A v2 affaire created by the API under the explicit policy 2 (the anchor of the journeys). */
-export async function createV2Affaire(ui: Ui, army: ArmyState, projectName: string, version: Record<string, unknown> = {}) {
-  const created = await createVersion(ui, { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre v2`, ...version } });
-  expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 2]);
-  const ids = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
+/** Seed a pre-existing engine-1 version in a disposable owner's local database. */
+async function seedLegacyVersion(army: ArmyState, owner: V3Owner, projectId: string,
+  projectName: string | null, title: string, version: Record<string, unknown> = {}) {
+  if (![projectId, owner.tenantId, owner.userId].every((id) => UUID.test(id))) {
+    throw new Error("Invalid legacy estimate fixture identity.");
+  }
+  const versionId = randomUUID();
+  const data = Buffer.from(JSON.stringify({ ...NEUTRAL_VERSION, title, ...version })).toString("hex");
+  const encodedName = Buffer.from(projectName ?? "").toString("hex");
+  const [created] = await querySql(`WITH fixture_project AS (
+  ${projectName === null ? `SELECT p.id, p.tenant_id FROM public.estimate_projects p
+    WHERE p.id = '${projectId}' AND p.tenant_id = '${owner.tenantId}' AND p.user_id = '${owner.userId}'`
+      : `INSERT INTO public.estimate_projects (id, tenant_id, user_id, name)
+    SELECT '${projectId}', m.tenant_id, m.user_id, convert_from(decode('${encodedName}', 'hex'), 'UTF8')
+    FROM public.tenant_memberships m
+    WHERE m.tenant_id = '${owner.tenantId}' AND m.user_id = '${owner.userId}'
+    RETURNING id, tenant_id`}
+)
+INSERT INTO public.estimate_versions (
+  id, tenant_id, project_id, version_number, title, calc_engine_version, currency, max_section_depth,
+  margin_mode, margin_multiplier, margin_bp, discount_bp, discount_mode, discount_steps,
+  global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, contractor_role
+)
+SELECT '${versionId}', p.tenant_id, p.id, COALESCE((
+  SELECT max(v.version_number) FROM public.estimate_versions v WHERE v.project_id = p.id AND v.tenant_id = p.tenant_id
+), 0) + 1, data.title, 1, data.currency, data.max_section_depth,
+  data.margin_mode, data.margin_multiplier, data.margin_bp, data.discount_bp, data.discount_mode,
+  data.discount_steps, data.global_coefficient, data.tax_rate_bp, data.rounding_mode,
+  data.rounding_step_cents, data.contractor_role
+FROM fixture_project p
+CROSS JOIN jsonb_populate_record(null::public.estimate_versions, convert_from(decode('${data}', 'hex'), 'UTF8')::jsonb) data
+RETURNING id;
+`);
+  if (created !== versionId) throw new Error("The owned legacy estimate was not seeded.");
+  const ids = { projectId, versionId };
   ownEstimate(army, ids);
   return ids;
 }
 
-/** One more v2 version in the affaire, under the explicit policy 2. */
-export async function createV2Version(ui: Ui, army: ArmyState, projectId: string, title: string, version: Record<string, unknown> = {}) {
-  const created = await createVersion(ui, { project_id: projectId, version: { ...NEUTRAL_VERSION, title, ...version } });
-  expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 2]);
-  const versionId = created.body.data.version.id;
-  ownEstimate(army, { projectId, versionId });
-  return versionId;
+export function seedLegacyAffaire(army: ArmyState, owner: V3Owner, projectName: string, version: Record<string, unknown> = {}) {
+  return seedLegacyVersion(army, owner, randomUUID(), projectName, `${army.runPrefix} ancre historique`, version);
+}
+
+export async function seedLegacyVersionInAffaire(army: ArmyState, owner: V3Owner, projectId: string, title: string,
+  version: Record<string, unknown> = {}) {
+  return (await seedLegacyVersion(army, owner, projectId, null, title, version)).versionId;
 }
 
 /** A v3 created by the API with the expectation 3 (the policy is open). */
@@ -242,17 +267,17 @@ export function templateLines(army: ArmyState) {
   return { tube: `${army.runPrefix} tube`, collier: `${army.runPrefix} collier` };
 }
 
-/** One section and the two IO06 lines in a v2 by the items API (v2 line hours are totals). */
-export async function seedV2TemplateLines(ui: Ui, army: ArmyState, versionId: string, roleId: string) {
+/** One section and the two IO06 lines in a historical estimate by the items API (les heures historiques sont des heures de ligne). */
+export async function seedLegacyTemplateLines(ui: Ui, army: ArmyState, versionId: string, roleId: string) {
   const titles = templateLines(army);
-  await seedV2Lines(ui, versionId, [
+  await seedLegacyLines(ui, versionId, [
     { title: titles.tube, description: "ml", quantity: 10, h_mo: 5, unit_price_ht_cents: 1000, labor_role_id: roleId },
     { title: titles.collier, description: "u", quantity: 3000, h_mo: 1, unit_price_ht_cents: 1000, labor_role_id: roleId },
   ]);
 }
 
-/** One section « Modèle lot » and these lines in a v2, by the items API. */
-export async function seedV2Lines(ui: Ui, versionId: string, lines: ReadonlyArray<Record<string, unknown>>) {
+/** One section « Modèle lot » and these lines in a historical estimate, by the items API. */
+export async function seedLegacyLines(ui: Ui, versionId: string, lines: ReadonlyArray<Record<string, unknown>>) {
   await takeLease(ui.browser, versionId);
   const empty = await readEstimate(ui.browser, versionId);
   const section = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${versionId}/items`,
@@ -511,11 +536,6 @@ export async function chooseRounding(ui: Ui, optionLabel: string) {
   await ui.screen.getByLabel("Arrondi", { exact: true }).selectOption({ value });
 }
 
-/** Fixed margin of N % in the v2 pricing step (stored as the multiplier 1 + N / 100). */
-export async function chooseV2FixedMargin(ui: Ui, percent: string) {
-  await ui.screen.getByRole("button", "Marge fixe", { exact: true }).tap();
-  await fillLabelled(ui, "Marge (%)", percent);
-}
 
 export async function chooseTemplate(ui: Ui, templateId: string) {
   const templateMode = ui.screen.getByRole("button", "Depuis un modèle", { exact: true });
@@ -688,7 +708,7 @@ export async function linkDpgfThroughHub(ui: Ui, army: ArmyState, projectId: str
   return { importId, filename, lines };
 }
 
-export async function seedSupplyLine(ui: Ui, versionId: string, title: string, engine: 2 | 3) {
+export async function seedSupplyLine(ui: Ui, versionId: string, title: string, engine: 1 | 3) {
   await takeLease(ui.browser, versionId);
   const empty = await readEstimate(ui.browser, versionId);
   const section = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${versionId}/items`,
@@ -697,7 +717,7 @@ export async function seedSupplyLine(ui: Ui, versionId: string, title: string, e
   const current = await readEstimate(ui.browser, versionId);
   const line = { item_type: "line", parent_id: section.body.data.item.id, position: 1, title, line_nature: "supply_only", quantity: 1,
     unit_price_ht_cents: 10000, tax_rate_bp: 2000, k_fo: 1, h_mo_majoration: 1, k_mo: 1 };
-  if (engine === 2) {
+  if (engine === 1) {
     const created = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${versionId}/items`,
       { ...line, description: "u", h_mo: 0 }, { "if-match": current.version.updated_at });
     expect([created.status, created.body.ok]).toEqual([201, true]);

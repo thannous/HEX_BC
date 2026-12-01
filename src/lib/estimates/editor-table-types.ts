@@ -77,7 +77,7 @@ export type EstimateSectionCalculation = Pick<
   | "discountMode"
   | "discountStepsBp"
   | "calcEngineVersion"
-  | "preserveStoredSnapshot"
+  | "useStoredLineAmounts"
 >;
 
 export type LaborSplitItemFields = {

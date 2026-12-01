@@ -3910,11 +3910,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         apiEstimateCreatedSchemaDefinition
       ),
       "400": jsonResponse(
-        "Requete invalide ou payload non conforme. ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED : version.sale_coefficient_fo ou version.sale_coefficient_mo fourni pour une version en moteur 2 ; rien n'est cree. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
+        "Requete invalide ou payload non conforme. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
       "409": jsonResponse(
-        "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+        "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
     },
@@ -4864,7 +4864,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/estimates/templates/{templateId}/instantiate",
     summary: "Instancier un template",
     description:
-      "Cree un nouveau chiffrage depuis un template existant, dans le moteur des nouvelles versions de l'entreprise (expected_calc_engine_version, absent = 2). Moteur 3 (sous-lot 2.10a) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
+      "Cree un nouveau chiffrage depuis un template existant, dans le moteur 3 (expected_calc_engine_version = 3) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
     tags: ["Estimate Templates"],
     parameters: [templateIdPathParameter],
     requestBody: instantiateTemplateBody,
@@ -4878,7 +4878,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
       "409": jsonResponse(
-        "CONTEXT_CHANGED : expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+        "CONTEXT_CHANGED : expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
     },

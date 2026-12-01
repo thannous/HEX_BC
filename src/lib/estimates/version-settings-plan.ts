@@ -67,7 +67,7 @@ export function prepareEstimateVersionSettingsPatch(input: PatchEstimateVersionI
       DEFAULT_MAX_SECTION_DEPTH
     );
   }
-  // Lot 2, sous-lot 2.5 (D5, D8) : réglages v3, refusés par leur nom sur une v1/v2.
+  // Lot 2, sous-lot 2.5 (D5, D8) : réglages v3, refusés par leur nom sur une v1.
   if ("sale_coefficient_fo" in input) payload.sale_coefficient_fo = input.sale_coefficient_fo;
   if ("sale_coefficient_mo" in input) payload.sale_coefficient_mo = input.sale_coefficient_mo;
   return payload;

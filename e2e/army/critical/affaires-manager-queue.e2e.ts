@@ -23,7 +23,7 @@ armyTest("MGRQ01 the affaires list qualifies a thirty-affaire portfolio and filt
     const create = async (label: string) => {
       const name = `${army.runPrefix}-${label}`;
       const response = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(
-        browser, "POST", "/api/estimates", { project: { name }, version: { title: "Version de travail" } });
+        browser, "POST", "/api/estimates", { project: { name }, version: { title: "Version de travail", expected_calc_engine_version: 3 } });
       expect(response.status).toBe(201);
       const ids = { projectId: response.body.data.project.id, versionId: response.body.data.version.id };
       ownEstimate(army, ids);
@@ -51,7 +51,7 @@ armyTest("MGRQ01 the affaires list qualifies a thirty-affaire portfolio and filt
       "INSERT INTO public.estimate_projects(id, name, tenant_id, user_id) " +
       `SELECT r."projectId", r.name, '${owner.tenantId}', '${owner.userId}' FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, name text); ` +
       "INSERT INTO public.estimate_versions(id, project_id, tenant_id, version_number, status, calc_engine_version) " +
-      `SELECT r."versionId", r."projectId", '${owner.tenantId}', 1, 'draft', 2 FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, "versionId" uuid);`,
+      `SELECT r."versionId", r."projectId", '${owner.tenantId}', 1, 'draft', 1 FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, "versionId" uuid);`,
     );
     for (const affaire of bare) ownEstimate(army, { projectId: affaire.projectId, versionId: affaire.versionId });
 

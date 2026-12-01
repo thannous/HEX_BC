@@ -4,7 +4,7 @@ import type {
   SupabaseClient,
   User,
 } from "@supabase/supabase-js";
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import {
   badRequest,
@@ -33,6 +33,7 @@ export type AuthenticatedTenantContext = {
   supabase: ServerSupabaseClient;
   userId: string;
   tenantId: string;
+  tenantName?: string | null;
   tenantRole: TenantRole;
   isTenantAdmin: boolean;
   membership: ActiveTenantMembership;
@@ -113,7 +114,7 @@ async function loadActiveTenantMembership(
   };
 }
 
-export const readActiveTenantMembership = cache(loadActiveTenantMembership);
+export const readActiveTenantMembership = requestCache(loadActiveTenantMembership);
 
 /**
  * Canonical strict boundary for authenticated tenant-scoped server workflows.
@@ -125,7 +126,7 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
     throw unauthorized();
   }
 
-  const { membership, error: membershipError } =
+  const { membership, tenantName, error: membershipError } =
     await (scopedSupabaseReadClient() ? loadActiveTenantMembership : readActiveTenantMembership)(supabase, user.id);
 
   if (membershipError) {
@@ -143,13 +144,14 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
     supabase,
     userId: user.id,
     tenantId: membership.tenant_id,
+    tenantName,
     tenantRole: membership.role,
     isTenantAdmin: membership.role === "admin",
     membership,
   };
 }
 
-const readRequestTenantContext = cache(loadAuthenticatedTenantContext);
+const readRequestTenantContext = requestCache(loadAuthenticatedTenantContext);
 export function getAuthenticatedTenantContext() {
   return scopedSupabaseReadClient() ? loadAuthenticatedTenantContext("reuse-on-read") : readRequestTenantContext("reuse-on-read");
 }

@@ -18,10 +18,10 @@ import {
 // (docs/testing/estimate-engine-v3-2.5.md §9, V3P-01 à V3P-12). Défaillances observables,
 // écrites avant le code :
 //  V3P-01 La politique n'existe pas ou n'est pas typée : aucune v3 ne peut naître (premier rouge).
-//  V3P-02 Une création sans attente de moteur, ou avec une attente fausse, réussit (v2 ou v3)
+//  V3P-02 Une création sans attente de moteur, ou avec une attente fausse, réussit
 //         au lieu de lever CONTEXT_CHANGED sans rien écrire.
 //  V3P-03 Une v3 créée ne porte pas les coefficients de la politique (1,30 / 1,20) ou garde une
-//         marge, un coefficient global ou un palier v2.
+//         marge, un coefficient global ou un palier de marge historique.
 //  V3P-04 Les colonnes v3 d'une ligne (unité, statut, heures par unité) sont ignorées ou perdues
 //         par le lot ; h_mo n'est pas dérivé de Q × h/u.
 //  V3P-05 Un PU, un brut, une TVA de ligne ou un total diffère d'un centime de l'oracle (§5.1, S1).
@@ -32,12 +32,11 @@ import {
 //  V3P-08 « Appliquer à toutes les lignes » ne change que la version, ou que certaines lignes.
 //  V3P-09 Le gel d'approbation n'est pas un gel v3 (contexte, bruts figés, marque) ou la marque nette
 //         lue par la règle et par la file d'approbation est 0, NULL ou fausse.
-//  V3P-10 La duplication rend une v2, perd une colonne v3 ou change un montant.
-//  V3P-11 Politique remise à 2 : la création suivante n'est pas une v2 aux valeurs de base de 2.0.
+//  V3P-10 La duplication perd une colonne v3 ou change un montant.
 //  V3P-12 Une v3 existante change de moteur ou de montant quand la politique change.
 // Revue du sous-lot (§10.5), sondes écrites rouges avant les correctifs :
-//  V3P-13 Des coefficients de vente fournis à la création sont retirés en silence (v3) ou ignorés (v2).
-//  V3P-14 Le hub d'affaire affiche pour une v3 la marge v2 (multiplicateur 1 → « 0.0 % ») ; depuis le lot 3.2
+//  V3P-13 Des coefficients de vente fournis à la création sont retirés en silence.
+//  V3P-14 Le hub d'affaire affiche pour une v3 la marge historique (multiplicateur 1 → « 0.0 % ») ; depuis le lot 3.2
 //         (entrée 4), un brouillon v3 sans gel y montre « Indisponible » au lieu de sa marque nette en direct.
 //  V3P-15 La suppression directe d'une ligne v3 laisse ses six montants stockés périmés.
 //  V3P-16 Une ligne non chiffrée à un taux hors politique bloque le gel ; le lot ou le gel d'une copie
@@ -154,7 +153,6 @@ const REVIEW_EXPECTED = {
     ],
   },
   directDelete: { response: [409, false, "ESTIMATE_ENGINE_UNAVAILABLE"], unchanged: true },
-  v2Coefficient: { response: [400, false, "ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED"], created: 0 },
   batchDelete: { response: [200, true, true], lines: 0, totals: [0, 0, 0], footer: [0, 0, 0] },
   affaireDelete: { response: [200, true, true], itemsBefore: true, versions: 0, items: 0 },
 };
@@ -290,8 +288,10 @@ async function submitForReviewFromJourneyProcess(app: App, browser: Browser, ver
 async function visibleRowText(browser: Browser, selector: { href?: string; heading?: string }) {
   return browser.evaluate((input) => {
     if (input.href) {
-      // The row (hub version list item or table row) that holds a link to the version.
-      const row = Array.from(document.querySelectorAll(`a[href="${input.href}"]`)).map(link => link.closest("li, tr")).find(Boolean);
+      // The row on screen (hub version list item or table row) that holds a link to the version; a row inside a closed
+      // section of the page has no box.
+      const row = Array.from(document.querySelectorAll(`a[href="${input.href}"]`)).map(link => link.closest("li, tr"))
+        .find((candidate) => candidate && candidate.getClientRects().length > 0);
       return row?.textContent ?? null;
     }
     const article = Array.from(document.querySelectorAll("article"))
@@ -307,9 +307,9 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await app.open("/dashboard/affaires");
   const projectName = `ARMY-L2-V3-${army.runPrefix}`;
 
-  // Préparation, sans dépendance à M4 : affaire et ancre v2 par l'API, rôle « Tuyauteur » 40 €/h.
-  const anchorCreated = await createVersion(browser, { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre v2` } });
-  expect([anchorCreated.status, anchorCreated.body.ok, anchorCreated.body.data.version.calc_engine_version]).toEqual([201, true, 2]);
+  // Affaire et rôle « Tuyauteur » à 40 €/h dans l'entreprise du parcours.
+  const anchorCreated = await createVersion(browser, { project: { name: projectName }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} ancre`, expected_calc_engine_version: 3 } });
+  expect([anchorCreated.status, anchorCreated.body.ok, anchorCreated.body.data.version.calc_engine_version]).toEqual([201, true, 3]);
   const projectId = anchorCreated.body.data.project.id;
   const anchorId = anchorCreated.body.data.version.id;
   ownEstimate(army, { projectId, versionId: anchorId });
@@ -324,41 +324,22 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   const policyBefore = schema.policyTable ? await readTenantCalcPolicy(owner) : null;
   await recordEvidence(army, "v3p-schema", { projectId, owner, tuyauteur, expected: COMPLETE_SCHEMA, actual: schema, policyBefore });
   expect(schema).toEqual(COMPLETE_SCHEMA);
-  // Sous-lot 2.10b (D-i) : le propriétaire dédié part d'une politique 2 explicite ; absente vaut 3 depuis M8.
-  expect(policyBefore?.engine).toBe(2);
+  expect(policyBefore).toBeNull();
 
-  // V3P-02, V3P-03 : fenêtre de politique 3 aussi courte que possible (l'entreprise de recette est
-  // partagée par les parcours concurrents) ; elle est refermée même si une création échoue.
-  const reason = `${army.runPrefix} recette 2.5 moteur 3`;
-  let policyOpened = false;
-  let policy3: Awaited<ReturnType<typeof setTenantCalcPolicy>> | null = null;
-  let policy2: Awaited<ReturnType<typeof setTenantCalcPolicy>> | null = null;
-  let unexpected: Response<Created> | null = null;
-  let oracleCreated: Response<Created> | null = null;
-  let euhistCreated: Response<Created> | null = null;
-  let suppliedCreated: Response<Created> | null = null;
-  let countAroundUnexpected: [number, number] = [0, 0];
+  const reason = `${army.runPrefix} coefficients de vente`;
+  const policy3 = await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason });
   const review: Record<keyof typeof REVIEW_EXPECTED, unknown> = {
-    creationCoefficients: null, hubMargin: null, copyFreeze: null, takeoff: null, directDelete: null, v2Coefficient: null,
+    creationCoefficients: null, hubMargin: null, copyFreeze: null, takeoff: null, directDelete: null,
     batchDelete: null, affaireDelete: null,
   };
-  try {
-    policy3 = await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason });
-    policyOpened = true;
-    const countBefore = await versionCountOf(projectId);
-    unexpected = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} sans attente` } });
-    countAroundUnexpected = [countBefore, await versionCountOf(projectId)];
-    // V3P-13 : des coefficients fournis à la création sont repris (§1.3), jamais remplacés par la politique.
-    suppliedCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} coefficients fournis`,
-      expected_calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1.5 } });
-    // EUHIST first: the oracle is then the affaire's current (highest-numbered) version, whose lines
-    // make the hub show its version list for the on-screen reading below (§10.2).
-    euhistCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} EUHIST v3`, expected_calc_engine_version: 3 } });
-    oracleCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} oracle v3`, expected_calc_engine_version: 3 } });
-  } finally {
-    if (policyOpened) policy2 = await setTenantCalcPolicy(owner, { engine: 2, fo: "1.30", mo: "1.20", reason: `${reason} fin` });
-  }
-  await recordEvidence(army, "v3p-policy-window", { policy3, policy2, unexpected, countAroundUnexpected, oracleCreated, euhistCreated, suppliedCreated });
+  const countBefore = await versionCountOf(projectId);
+  const unexpected = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} sans attente` } });
+  const countAroundUnexpected = [countBefore, await versionCountOf(projectId)];
+  const suppliedCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} coefficients fournis`,
+    expected_calc_engine_version: 3, sale_coefficient_fo: 1, sale_coefficient_mo: 1.5 } });
+  const euhistCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} EUHIST v3`, expected_calc_engine_version: 3 } });
+  const oracleCreated = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} oracle v3`, expected_calc_engine_version: 3 } });
+  await recordEvidence(army, "v3p-policy", { policy3, unexpected, countAroundUnexpected, oracleCreated, euhistCreated, suppliedCreated });
   const suppliedId = suppliedCreated?.body.data?.version?.id ?? null;
   if (suppliedId) ownEstimate(army, { projectId, versionId: suppliedId });
   review.creationCoefficients = {
@@ -366,8 +347,6 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
     saleCoefficients: suppliedId ? v3Version(await readEstimate(browser, suppliedId)).saleCoefficients : null,
   };
   expect(policy3).toMatchObject({ engine: 3, fo: 1.3, mo: 1.2, allowedTaxRatesBp: [2000, 1000, 550, 210] });
-  expect(policy2?.engine).toBe(2);
-  expect(policy2!.events - policy3!.events).toBe(1);
   expect([unexpected?.status, unexpected?.body.ok, unexpected?.body.error?.code]).toEqual([409, false, "CONTEXT_CHANGED"]);
   expect(countAroundUnexpected[1]).toBe(countAroundUnexpected[0]);
   for (const created of [oracleCreated, euhistCreated]) expect([created?.status, created?.body.ok]).toEqual([201, true]);
@@ -411,7 +390,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(v3Version(s1)).toEqual({ ...emptyV3, gross: 6947354, totals: S1.totals });
 
   // V3P-06, réécrit en 2.6 (doc 2.6 §1.4, F26-15) : l'éditeur v3 s'ouvre sur la v3 persistée, sans le
-  // bandeau du moteur 3 de 2.1, et l'ouvrir ne la réécrit pas (ni normalisation v2, ni total client).
+  // bandeau du moteur 3 de 2.1, et l'ouvrir ne la réécrit pas (ni normalisation historique, ni total client).
   // Le bail de brouillon pris par l'API de ce document est rendu d'abord : l'éditeur ouvert par une
   // navigation est une autre session de page (useDraftLock) et resterait « Verrouillé par vous dans un
   // autre onglet ». Les écritures suivantes le reprennent (`retakeLease`).
@@ -427,12 +406,13 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(stamp(afterEditor)).toEqual(stamp(s1));
 
   // Lecture à l'écran (2.5) : la liste des versions de l'affaire affiche le HT stocké de la v3
-  // (/dashboard/estimates redirige vers /dashboard/affaires depuis next.config.ts, §10.2).
-  await app.open(`/dashboard/affaires/${projectId}`);
+  // (/dashboard/estimates redirige vers /dashboard/affaires depuis next.config.ts, §10.2). La liste est dans « Chiffrage » :
+  // le membre l'ouvre, comme ce lien.
+  await app.open(`/dashboard/affaires/${projectId}?view=estimate`);
   // TI-691: a version card opens its estimate page, draft or not (the editor is one click further).
   await expect.poll(async () => normalized(await visibleRowText(browser, { href: `/dashboard/estimates/${oracleId}` }) ?? ""), { timeout: 30_000 })
     .toContain("69 473,54 €");
-  // V3P-14 : la marge du résumé financier d'une v3 n'est jamais la marge v2 (multiplicateur 1 → « 0.0 % ») ; celle du
+  // V3P-14 : la marge du résumé financier d'une v3 n'est jamais la marge historique (multiplicateur 1 → « 0.0 % ») ; celle du
   // brouillon, sans gel, est sa marque nette en direct (lot 3.2, entrée 4).
   const hubMarginText = normalized(await browser.evaluate(() => {
     const label = Array.from(document.querySelectorAll("#financial p")).find(node => node.textContent?.trim() === "Marge appliquée");
@@ -507,7 +487,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await recordEvidence(army, "v3p-approval-queue", { projectName, expected: ["62 526,19 € HT", "Marge 11.7 %"], actual: card });
   expect(card).toContain("Marge 11.7 %");
 
-  // V3P-10 : duplication sous politique 2 : la copie reste une v3, aux mêmes colonnes et montants.
+  // V3P-10 : la duplication conserve le moteur, les colonnes et les montants.
   const duplicated = await apiRequest<Envelope<{ version_id: string }>>(browser, "POST", `/api/estimates/${oracleId}/duplicate`);
   expect([duplicated.status, duplicated.body.ok]).toEqual([201, true]);
   const copyId = duplicated.body.data.version_id;
@@ -518,37 +498,6 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(copy.version.status).toBe("draft");
   expect(v3Version(copy)).toEqual(v3Version(vat10));
   expect(lineItems(copy).map(lineView)).toEqual(expectedLines(S3_VAT10, 1000));
-
-  // V3P-11 : politique à 2 ; une attente 3 est refusée, la création suivante est une v2 de base.
-  const countBeforeStale = await versionCountOf(projectId);
-  const staleExpectation = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} attente 3 périmée`, expected_calc_engine_version: 3 } });
-  const countAfterStale = await versionCountOf(projectId);
-  const v2Created = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} v2 après politique 2` } });
-  await recordEvidence(army, "v3p-policy-2", { staleExpectation, counts: [countBeforeStale, countAfterStale], v2Created });
-  expect([staleExpectation.status, staleExpectation.body.ok, staleExpectation.body.error?.code]).toEqual([409, false, "CONTEXT_CHANGED"]);
-  expect(countAfterStale).toBe(countBeforeStale);
-  expect([v2Created.status, v2Created.body.ok]).toEqual([201, true]);
-  const v2Id = v2Created.body.data.version.id;
-  ownEstimate(army, { projectId, versionId: v2Id });
-  await lockVersion(browser, v2Id);
-  const v2Empty = await readEstimate(browser, v2Id);
-  const v2Section = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${v2Id}/items`,
-    { item_type: "section", position: 1, title: `${army.runPrefix} lot v2` }, { "if-match": v2Empty.version.updated_at });
-  expect(v2Section.status).toBe(201);
-  const v2Ready = await readEstimate(browser, v2Id);
-  const v2Line = await apiRequest<Envelope<{ item: ArmyItem }>>(browser, "POST", `/api/estimates/${v2Id}/items`, {
-    item_type: "line", line_nature: "supply_only", parent_id: v2Section.body.data.item.id, position: 1, title: `${army.runPrefix} base 2.0`,
-    description: "u", quantity: 1, unit_price_ht_cents: 2000, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1, source_provider: "manual",
-  }, { "if-match": v2Ready.version.updated_at });
-  expect(v2Line.status).toBe(201);
-  const v2 = await readEstimate(browser, v2Id);
-  const v2View = { ...v3Version(v2), lines: lineItems(v2).map(lineView) };
-  await recordEvidence(army, "v3p-v2-baseline", { versionId: v2Id, actual: v2View });
-  expect(v2View).toEqual({
-    engine: 2, saleCoefficients: [null, null], margin: ["fixed", 1, 1], discount: { mode: "simple", bp: 0, amountCents: null },
-    gross: null, applied: null, commercialRounding: null, roundingAdjustment: 0, taxRateBp: 2000, totals: [2000, 400, 2400],
-    lines: [{ unit: null, status: "priced", quantity: 1, prFo: 2000, hPerUnit: null, hMo: 0, pu: 2000, net: 2000, tax: 400, ttc: 2400, taxRateBp: 2000 }],
-  });
 
   // V3P-12 : les versions existantes gardent leur moteur et leurs montants.
   const finals = {
@@ -641,17 +590,6 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await recordEvidence(army, "v3p-direct-delete", { versionId: euhistId, response: deleted, before: stamp(euhistBeforeDelete),
     after: stamp(euhistAfterDelete) });
 
-  // V3P-13 (v2) : sous politique 2, un coefficient de vente à la création est refusé par son nom, rien n'est créé.
-  const countBeforeV2Coefficient = await versionCountOf(projectId);
-  const v2Coefficient = await createVersion(browser, { project_id: projectId, version: { ...NEUTRAL_VERSION,
-    title: `${army.runPrefix} v2 avec coefficient`, sale_coefficient_fo: 1 } });
-  const v2CoefficientId = v2Coefficient.body.data?.version?.id;
-  if (v2CoefficientId) ownEstimate(army, { projectId, versionId: v2CoefficientId });
-  review.v2Coefficient = {
-    response: [v2Coefficient.status, v2Coefficient.body.ok, v2Coefficient.body.error?.code ?? null],
-    created: (await versionCountOf(projectId)) - countBeforeV2Coefficient,
-  };
-
   // V3P-18 : une ligne v3 se supprime par le lot (contrat d'écrivain), qui recalcule : EUHIST sans ligne a un pied nul.
   await retakeLease(browser, euhistId);
   const euhistBeforeBatchDelete = await readEstimate(browser, euhistId);
@@ -672,7 +610,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await recordEvidence(army, "v3p-batch-delete", { versionId: euhistId, request: batchDeleteRequest, response: batchDelete,
     before: stamp(euhistBeforeBatchDelete), after: stamp(euhistAfterBatchDelete) });
 
-  // V3P-18 : l'affaire brouillon (v2, v3 chiffrées, copie v3 en revue) se supprime par son chemin contrôlé, cascades comprises.
+  // V3P-18 : l'affaire brouillon (devis chiffrés et copie en revue) se supprime par son chemin contrôlé, cascades comprises.
   const projectVersionIds = await versionIdsOf(projectId);
   const itemsBeforeAffaireDelete = await itemCountOfVersions(projectVersionIds);
   const affaireDelete = await apiRequest<Envelope<{ deleted: boolean }>>(browser, "DELETE", `/api/affaires/${projectId}`);
@@ -684,7 +622,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   };
   await recordEvidence(army, "v3p-affaire-delete", { projectId, versionIds: projectVersionIds, itemsBefore: itemsBeforeAffaireDelete,
     response: affaireDelete, actual: review.affaireDelete });
-  await recordEvidence(army, "v3p-review", { expected: REVIEW_EXPECTED, actual: review, v2Coefficient });
+  await recordEvidence(army, "v3p-review", { expected: REVIEW_EXPECTED, actual: review });
   expect(review).toEqual(REVIEW_EXPECTED);
 });
 

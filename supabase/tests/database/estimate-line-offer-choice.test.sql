@@ -106,7 +106,7 @@ select is(
 -- ---------------------------------------------------------------------------
 -- Fixture : un administrateur et un ingénieur de la même entreprise, l'administrateur d'une autre entreprise.
 --   ...8000-000000000001 administrateur ; ...003 ingénieur ; ...002 autre entreprise ; ...010 affaire ;
---   versions ...110 v3 brouillon, ...120 v2 brouillon, ...130 v3 envoyée. Lignes : « -8001- », puis le rang.
+--   versions ...110 v3 brouillon, ...120 v1 brouillon, ...130 v3 envoyée. Lignes : « -8001- », puis le rang.
 -- ---------------------------------------------------------------------------
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -215,7 +215,7 @@ insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, sess
    current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes',
    '68400000-0000-4000-8000-000000000403');
 
--- Une v2 brouillon (une ligne chiffrée) et une v3 envoyée (une ligne « Non chiffrée » réservée), écrites sans les
+-- Une v1 brouillon (une ligne chiffrée) et une v3 envoyée (une ligne « Non chiffrée » réservée), écrites sans les
 -- déclencheurs d'effets ni d'effacement : seules leurs gardes comptent ici.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, title,
   sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
@@ -224,7 +224,7 @@ values
    '68400000-0000-4000-8000-000000000010', 3, 'sent', 3, 'Réserve envoyée', 1, 1, 0, 0, 0);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, title)
 values ('68400000-0000-4000-8000-000000000120', current_setting('test.tenant_id')::uuid,
-  '68400000-0000-4000-8000-000000000010', 2, 'draft', 2, 'Réserve v2');
+  '68400000-0000-4000-8000-000000000010', 2, 'draft', 1, 'Réserve v1');
 set constraints public.estimate_items_parent_id_fkey immediate; set constraints public.estimate_items_parent_id_fkey deferred;
 alter table public.estimate_items disable trigger bump_estimate_content_revision_from_item;
 set constraints public.estimate_items_parent_id_fkey immediate; set constraints public.estimate_items_parent_id_fkey deferred;
@@ -244,12 +244,12 @@ set constraints public.estimate_items_parent_id_fkey immediate; set constraints 
 alter table public.estimate_items enable trigger af_clear_estimate_item_offer_choice;
 insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title)
 values (pg_temp.oc_item('68400000-0000-4000-8000-000000000120', 0), current_setting('test.tenant_id')::uuid,
-  '68400000-0000-4000-8000-000000000120', null, 'section', 1, 'Lot v2');
+  '68400000-0000-4000-8000-000000000120', null, 'section', 1, 'Lot v1');
 insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, quantity,
   unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, h_mo_majoration, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
   line_total_ttc_cents)
 values (pg_temp.oc_item('68400000-0000-4000-8000-000000000120', 1), current_setting('test.tenant_id')::uuid,
-  '68400000-0000-4000-8000-000000000120', pg_temp.oc_item('68400000-0000-4000-8000-000000000120', 0), 'line', 1, 'V2',
+  '68400000-0000-4000-8000-000000000120', pg_temp.oc_item('68400000-0000-4000-8000-000000000120', 0), 'line', 1, 'V1',
   1, 0, 2000, 1, 0, 1, 1, 0, 0, 0, 0);
 set constraints public.estimate_items_parent_id_fkey immediate; set constraints public.estimate_items_parent_id_fkey deferred;
 alter table public.estimate_items enable trigger bump_estimate_content_revision_from_item;
@@ -337,7 +337,7 @@ select is(
     '22023 ESTIMATE_OFFER_CHOICE_LINE_REQUIRED',
     '22023 ESTIMATE_OFFER_CHOICE_LINE_REQUIRED'
   ],
-  'refused to an engineer, to another company''s administrator (with its tenant or this one), on a sent version, on a v2, '
+  'refused to an engineer, to another company''s administrator (with its tenant or this one), on a sent version, on a v1, '
     || 'on a priced or « Hors lot » line, on a section and on a line of another version'
 );
 
@@ -477,7 +477,7 @@ select is(
   ],
   array['0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED', '0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED',
     '23514 new row for relation "estimate_items" violates check constraint "estimate_items_offer_choice_check"'],
-  'the Data API neither declares nor withdraws a reserve on a v3 draft, and cannot put one on a v2 line'
+  'the Data API neither declares nor withdraws a reserve on a v3 draft, and cannot put one on a v1 line'
 );
 
 create function pg_temp.oc_writer(p_statement text, p_index integer)
@@ -661,7 +661,7 @@ select is(
 
 -- TI-698: exercise the two status changes used by manual and email dispatch on persisted rows.
 -- The fixture isolates classification from the financial snapshot check, exercised by estimate-offer-contract-v2.
-alter table public.estimate_versions disable trigger aad_require_fresh_v2_snapshot_for_publication;
+alter table public.estimate_versions disable trigger aad_require_fresh_snapshot_for_publication;
 select is(
   array[
     pg_temp.oc_probe(array[
@@ -688,7 +688,7 @@ select is(
     '23514 ESTIMATE_OFFER_LIMITS_REQUIRED'],
   'the database refuses an unclassified line, a symbolic one-cent price and a placeholder limit on a reserved offer'
 );
-alter table public.estimate_versions enable trigger aad_require_fresh_v2_snapshot_for_publication;
+alter table public.estimate_versions enable trigger aad_require_fresh_snapshot_for_publication;
 
 create function pg_temp.oc_paste_and_undo(p_change text)
 returns text language plpgsql as $$

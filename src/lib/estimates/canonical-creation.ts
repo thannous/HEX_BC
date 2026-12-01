@@ -9,7 +9,6 @@ import type { EstimateItemRecord } from "@/lib/estimate-calculations";
 import type { RpcImportItemPayload } from "@/lib/affaires/import-flow-server";
 import type { ImportStructureDecision } from "@/lib/imports/structure";
 import type { DpgfStructuralExclusion } from "@/lib/takeoff/poste-list-dpgf";
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
 import {
   calcPolicyContextChanged,
   isCalcPolicyContextChangedError,
@@ -18,13 +17,7 @@ import {
   type TenantCalcPolicy,
 } from "@/lib/estimates/calc-policy-server";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
-import {
-  assertNever,
-  type CalcEngineVersion,
-  EstimateEngineUnavailableError,
-  usesPerUnitLabor,
-  usesSaleCoefficients,
-} from "@/lib/estimates/engine/capabilities";
+import { EstimateEngineUnavailableError } from "@/lib/estimates/engine/capabilities";
 import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import {
   assertTemplateLaborRolesOwnedForV3,
@@ -44,11 +37,7 @@ import {
 } from "@/lib/estimates/template-v3-hours";
 import { resolveTemplateV3VersionSettings, type TemplateV3DroppedSetting } from "@/lib/estimates/template-v3-settings";
 import { assertEstimateV3VersionShape, toEstimateV3VersionTotals } from "@/lib/estimates/v3-persistence";
-import {
-  calculateEstimateSnapshotForItems,
-  calculateEstimateV3SnapshotForItems,
-  type EstimateTotalsVersionConfig,
-} from "@/lib/estimates/version-totals";
+import { calculateEstimateV3SnapshotForItems } from "@/lib/estimates/version-totals";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import type { Database, Json } from "@/types/database";
@@ -77,7 +66,7 @@ type NewProjectTarget = {
   notes?: string | null;
 };
 
-type CanonicalV2VersionOverrides = Partial<
+type CanonicalVersionOverrides = Partial<
   Pick<
     EstimateVersionRow,
     | "title"
@@ -102,7 +91,7 @@ type CanonicalV2VersionOverrides = Partial<
   >
 >;
 
-export type CanonicalV2TemplateItem = Pick<
+export type CanonicalTemplateItem = Pick<
   EstimateItemInsert,
   | "id"
   | "parent_id"
@@ -159,18 +148,17 @@ export type CanonicalTemplateSettings = Pick<
   | "sale_coefficient_mo"
 >;
 
-type CanonicalV2CreationSource =
+type CanonicalCreationSource =
   | {
       kind: "blank";
       importId?: string | null;
     }
   | {
       kind: "template";
-      items: CanonicalV2TemplateItem[];
+      items: CanonicalTemplateItem[];
       /**
-       * Sous-lot 2.10a (A1, D-h) : réglages du modèle. En v2, ceux de la version créée ; en v3, seuls ceux
-       * qu'elle sait représenter, les autres listés (`templateConversion`), et les coefficients du modèle
-       * issu d'une v3, sinon ceux de la politique.
+       * Réglages représentables du modèle et coefficients du modèle s’ils existent.
+       * La conversion liste les réglages écartés. Les coefficients d’entreprise servent de défaut.
        */
       settings?: CanonicalTemplateSettings;
     }
@@ -188,16 +176,16 @@ type CanonicalV2CreationSource =
       engine?: number;
     };
 
-export type PersistCanonicalEstimateV2Input = {
+export type PersistCanonicalEstimateInput = {
   supabase: Supabase;
   tenantId: string;
   actorUserId: string;
   project: ExistingProjectTarget | NewProjectTarget;
-  version?: CanonicalV2VersionOverrides;
-  source: CanonicalV2CreationSource;
+  version?: CanonicalVersionOverrides;
+  source: CanonicalCreationSource;
   /**
-   * Lot 2, sous-lot 2.5 (D3) : moteur que le client attend pour ses projections. Absent = 2 ;
-   * tout écart avec la politique de l'entreprise lève `CONTEXT_CHANGED` sans rien écrire.
+   * Moteur pour lequel le client a préparé ses projections. Une attente absente ou
+   * incompatible lève `CONTEXT_CHANGED`.
    */
   expectedCalcEngineVersion?: number | null;
   /**
@@ -216,7 +204,7 @@ export type CanonicalTemplateV3Conversion = {
   dropped_settings: TemplateV3DroppedSetting[];
 };
 
-export type PersistCanonicalEstimateV2Result = {
+export type PersistCanonicalEstimateResult = {
   project: EstimateProjectRow;
   version: EstimateVersionRow;
   insertedLineCount: number;
@@ -226,7 +214,7 @@ export type PersistCanonicalEstimateV2Result = {
   templateConversion?: CanonicalTemplateV3Conversion;
 };
 
-export type InstantiateCanonicalEstimateV2FromTemplateInput = {
+export type InstantiateCanonicalEstimateFromTemplateInput = {
   supabase: Supabase;
   tenantId: string;
   actorUserId: string;
@@ -239,8 +227,7 @@ export type InstantiateCanonicalEstimateV2FromTemplateInput = {
   expectedCalcEngineVersion?: number | null;
 };
 
-/** Moteur historique de la préparation v2, atteinte seulement quand la politique vaut 2. */
-const CANONICAL_V2_CALC_ENGINE_VERSION: CalcEngineVersion = 2;
+
 
 type LatestVersionDefaults = Pick<
   EstimateVersionRow,
@@ -348,12 +335,8 @@ function createBaseItem(input: {
   };
 }
 
-function cloneTemplateItems(
-  items: CanonicalV2TemplateItem[],
-  // Sous-lot 2.10a : conversion d'une ligne pour le moteur 3 (heures par unité, unité, défauts de M6).
-  mapLine?: (cloned: CanonicalEstimateCreationItem, source: CanonicalV2TemplateItem) => CanonicalEstimateCreationItem
-): CanonicalEstimateCreationItem[] {
-  const sourceById = new Map<string, CanonicalV2TemplateItem>();
+function cloneTemplateItems(items: CanonicalTemplateItem[]): CanonicalEstimateCreationItem[] {
+  const sourceById = new Map<string, CanonicalTemplateItem>();
   for (const item of items) {
     if (!item.id || sourceById.has(item.id)) {
       throw new Error("ESTIMATE_TEMPLATE_ITEM_ID_INVALID");
@@ -433,7 +416,7 @@ function cloneTemplateItems(
     }
     visiting.delete(sourceId);
     visited.add(sourceId);
-    ordered.push(mapLine && cloned.item_type === "line" ? mapLine(cloned, source) : cloned);
+    ordered.push(cloned.item_type === "line" ? toV3TemplateLine(cloned, source) : cloned);
   };
 
   for (const item of items) visit(item.id!);
@@ -449,7 +432,7 @@ function cloneTemplateItems(
  */
 function toV3TemplateLine(
   cloned: CanonicalEstimateCreationItem,
-  source: CanonicalV2TemplateItem
+  source: CanonicalTemplateItem
 ): CanonicalEstimateCreationItem {
   const hours = templateLineHoursPerUnitForV3({
     item_type: source.item_type,
@@ -484,7 +467,7 @@ function toV3TemplateLine(
   };
 }
 
-function createImportItems(source: Extract<CanonicalV2CreationSource, { kind: "import" }>) {
+function createImportItems(source: Extract<CanonicalCreationSource, { kind: "import" }>) {
   const rootSectionId = randomUUID();
   const items: CanonicalEstimateCreationItem[] = [
     {
@@ -613,7 +596,7 @@ async function loadExistingProjectContext(input: {
     .eq("is_archived", false)
     .maybeSingle();
   if (projectError || !project) {
-    throw new Error("ESTIMATE_CANONICAL_V2_PROJECT_NOT_FOUND", {
+    throw new Error("ESTIMATE_CANONICAL_PROJECT_NOT_FOUND", {
       cause: projectError ?? undefined,
     });
   }
@@ -630,7 +613,7 @@ async function loadExistingProjectContext(input: {
     .limit(1)
     .maybeSingle();
   if (versionError) {
-    throw new Error("ESTIMATE_CANONICAL_V2_DEFAULTS_UNAVAILABLE", {
+    throw new Error("ESTIMATE_CANONICAL_DEFAULTS_UNAVAILABLE", {
       cause: versionError,
     });
   }
@@ -679,50 +662,7 @@ function resolveCreationSectionDepth(input: {
   return depth;
 }
 
-function resolveVersionPayload(input: {
-  overrides?: CanonicalV2VersionOverrides;
-  latestVersion: LatestVersionDefaults | null;
-  requiredSectionDepth: number;
-}) {
-  const base = {
-    ...DEFAULT_VERSION_SETTINGS,
-    date_devis: todayDateOnly(),
-    ...(input.latestVersion ?? {}),
-    ...(input.overrides ?? {}),
-  };
-  const maxSectionDepth = resolveCreationSectionDepth({
-    supplied: input.overrides?.max_section_depth,
-    inherited: input.latestVersion?.max_section_depth,
-    required: input.requiredSectionDepth,
-  });
-
-  return {
-    id: randomUUID(),
-    title: toNonEmptyString(input.overrides?.title),
-    date_devis: base.date_devis,
-    validite_jours: base.validite_jours,
-    margin_multiplier: base.margin_multiplier,
-    margin_mode: base.margin_mode,
-    currency: base.currency,
-    margin_bp: base.margin_bp,
-    discount_bp: base.discount_bp,
-    discount_amount_cents: base.discount_amount_cents,
-    discount_mode: base.discount_mode,
-    discount_steps: base.discount_steps,
-    global_coefficient: base.global_coefficient,
-    tax_rate_bp: base.tax_rate_bp,
-    rounding_mode: base.rounding_mode,
-    rounding_step_cents: base.rounding_step_cents,
-    max_section_depth: maxSectionDepth,
-    contractor_role: base.contractor_role,
-    calc_engine_version: CANONICAL_V2_CALC_ENGINE_VERSION,
-    total_ht_cents: 0,
-    total_tax_cents: 0,
-    total_ttc_cents: 0,
-  };
-}
-
-/** Réglages neutres repris de la dernière version de l'affaire pour une v3 (jamais sa marge v2). */
+/** Réglages de la dernière version que la nouvelle version reprend. */
 const V3_INHERITED_SETTINGS = [
   "date_devis",
   "validite_jours",
@@ -732,17 +672,17 @@ const V3_INHERITED_SETTINGS = [
   "contractor_role",
 ] as const satisfies ReadonlyArray<keyof LatestVersionDefaults>;
 
-/** Réglages de création propres au moteur 3 (D5) : fournis ou ceux de la politique ; refusés sur une v2. */
+/** Coefficients issus de la saisie ou des réglages de l’entreprise. */
 const V3_CREATION_SETTINGS = ["sale_coefficient_fo", "sale_coefficient_mo"] as const;
 
 /**
  * Lot 2, sous-lot 2.5 - charge de version v3 (D5 à D7, §6.2). Une v3 naît en marge fixe à 1,
  * coefficient global 1, remise simple, avec les coefficients de vente fournis ou ceux de la
- * politique ; elle ne reprend de la dernière version que des réglages neutres (une v2 peut porter
- * un palier, un coefficient global ou deux intentions de remise que la v3 interdit).
+ * politique. Elle reprend la date, la validité, la devise, la TVA, la profondeur des sections
+ * et le rôle de la dernière version.
  */
 function resolveV3VersionPayload(input: {
-  overrides?: CanonicalV2VersionOverrides;
+  overrides?: CanonicalVersionOverrides;
   latestVersion: LatestVersionDefaults | null;
   policy: TenantCalcPolicy;
   requiredSectionDepth: number;
@@ -841,7 +781,7 @@ type CanonicalSourceResult = {
   rootSectionId: string | null;
 };
 
-function resolveCanonicalSource(source: CanonicalV2CreationSource, engine: 2 | 3): CanonicalSourceResult {
+function resolveCanonicalSource(source: CanonicalCreationSource): CanonicalSourceResult {
   return source.kind === "blank"
     ? {
         items: [],
@@ -851,7 +791,7 @@ function resolveCanonicalSource(source: CanonicalV2CreationSource, engine: 2 | 3
       }
     : source.kind === "template"
     ? {
-        items: cloneTemplateItems(source.items, usesPerUnitLabor(engine) ? toV3TemplateLine : undefined),
+        items: cloneTemplateItems(source.items),
         insertedLineCount: source.items.filter(
           (item) => item.item_type === "line"
         ).length,
@@ -864,36 +804,15 @@ function resolveCanonicalSource(source: CanonicalV2CreationSource, engine: 2 | 3
 }
 
 /**
- * Sous-lot 2.10a (A1, D-h) : réglages de la version créée depuis un modèle. En v2, ceux du modèle tels quels (comme
- * avant 2.10a) ; en v3, ceux qu'elle sait représenter, les autres listés, et les coefficients du modèle issu
- * d'une v3, sinon ceux de la politique (fournis : les montants des lignes en dépendent).
+ * Réglages repris lors de la création depuis un modèle. Les coefficients du modèle
+ * ou de l’entreprise servent au calcul des montants des lignes.
  */
-function resolveCreationVersionOverrides(input: PersistCanonicalEstimateV2Input, engine: 2 | 3, policy: TenantCalcPolicy): {
-  overrides: CanonicalV2VersionOverrides | undefined;
+function resolveCreationVersionOverrides(input: PersistCanonicalEstimateInput, policy: TenantCalcPolicy): {
+  overrides: CanonicalVersionOverrides | undefined;
   droppedSettings: TemplateV3DroppedSetting[];
 } {
   const template = input.source.kind === "template" ? input.source.settings : undefined;
   if (!template) return { overrides: input.version, droppedSettings: [] };
-  if (!usesSaleCoefficients(engine)) {
-    return {
-      overrides: {
-        ...input.version,
-        margin_multiplier: template.margin_multiplier,
-        margin_mode: template.margin_mode,
-        currency: template.currency,
-        margin_bp: template.margin_bp,
-        discount_bp: template.discount_bp,
-        discount_amount_cents: template.discount_amount_cents,
-        discount_mode: template.discount_mode,
-        discount_steps: template.discount_steps,
-        global_coefficient: template.global_coefficient,
-        tax_rate_bp: template.tax_rate_bp,
-        rounding_mode: template.rounding_mode,
-        rounding_step_cents: template.rounding_step_cents,
-      },
-      droppedSettings: [],
-    };
-  }
   const { settings, dropped } = resolveTemplateV3VersionSettings(template);
   return {
     overrides: {
@@ -906,76 +825,14 @@ function resolveCreationVersionOverrides(input: PersistCanonicalEstimateV2Input,
   };
 }
 
-/** Préparation v2 inchangée : projection du moteur historique et charge canonique v2. */
-async function prepareCanonicalV2Creation(input: PersistCanonicalEstimateV2Input, context: {
-  projectUserId: string;
-  latestVersion: LatestVersionDefaults | null;
-  sourceResult: CanonicalSourceResult;
-  overrides: CanonicalV2VersionOverrides | undefined;
-}) {
-  const { projectUserId, sourceResult } = context;
-  const versionPayload = resolveVersionPayload({
-    overrides: context.overrides,
-    latestVersion: context.latestVersion,
-    requiredSectionDepth: requiredSectionDepthOf(sourceResult.items),
-  });
-  const calculationItems = sourceResult.items.map(toCalculationItem);
-  const versionConfig: EstimateTotalsVersionConfig = {
-    margin_multiplier: versionPayload.margin_multiplier,
-    margin_mode: versionPayload.margin_mode,
-    tax_rate_bp: versionPayload.tax_rate_bp,
-    discount_bp: versionPayload.discount_bp,
-    discount_amount_cents: versionPayload.discount_amount_cents,
-    discount_mode: versionPayload.discount_mode,
-    discount_steps: versionPayload.discount_steps,
-    global_coefficient: versionPayload.global_coefficient,
-    rounding_mode: versionPayload.rounding_mode,
-    rounding_step_cents: versionPayload.rounding_step_cents,
-    contractor_role: versionPayload.contractor_role,
-    calc_engine_version: CANONICAL_V2_CALC_ENGINE_VERSION,
-  };
-  const calculated = await calculateEstimateSnapshotForItems({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    projectUserId,
-    version: versionConfig,
-    lineItems: calculationItems,
-  });
-  if (!calculated.breakdown.invariants.matchesFooter) {
-    throw new Error("ESTIMATE_CANONICAL_V2_TOTALS_OUT_OF_SYNC");
-  }
-  const projection = buildEstimateV2SnapshotProjection({
-    items: calculationItems,
-    breakdown: calculated.breakdown,
-  });
-  const projectionById = new Map(projection.items.map((item) => [item.id, item]));
-  const persistedItems = sourceResult.items.map((item) => {
-    const projected = projectionById.get(item.id!);
-    if (!projected) return item;
-    return {
-      ...item,
-      line_total_ht_cents: projected.line_total_ht_cents,
-      line_tax_cents: projected.line_tax_cents,
-      line_total_ttc_cents: projected.line_total_ttc_cents,
-    };
-  });
-  Object.assign(versionPayload, {
-    total_ht_cents: projection.totals.total_ht_cents,
-    total_tax_cents: projection.totals.total_tax_cents,
-    total_ttc_cents: projection.totals.total_ttc_cents,
-  });
-
-  return { versionPayload, persistedItems };
-}
-
 /**
- * The canonical payload of a creation, computed as persistCanonicalEstimateV2 persists it: the engine of the tenant
+ * The canonical payload of a creation, computed as persistCanonicalEstimate persists it: the engine of the tenant
  * policy (compared with the one the caller expects), the version settings and totals of that engine, and the items.
  * Lot 2 M2: the send of a takeoff creates its first draft with this same payload, inside its own transaction
  * (public.send_takeoff_job calls persist_estimate_creation_atomic), so that a first draft created by a send is the one
  * « Créer un devis » would create.
  */
-export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEstimateV2Input) {
+export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEstimateInput) {
   const existingContext =
     input.project.kind === "existing"
       ? await loadExistingProjectContext({
@@ -986,121 +843,93 @@ export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEs
       : null;
   const projectUserId = existingContext?.projectUserId ?? input.actorUserId;
   const policy = await readTenantCalcPolicy(input.supabase, input.tenantId);
-  // Sous-lot 2.8 (D16) : sous politique 3, seuls une v3 vierge, un modèle (2.10a, converti ci-dessous) et un import
-  // normalisé pour le moteur 3 entrent ; tout autre chemin (import normalisé pour la v2) reçoit un refus nommé et
-  // définitif avant la comparaison des attentes : un chemin sans attente ne doit pas recevoir le CONTEXT_CHANGED
-  // « rechargez la page », qui boucle (revue 2.5).
+  // Le refus d’un import préparé pour un autre moteur précède la vérification de
+  // l’attente client. Un tel import doit être préparé à nouveau avant la création.
   const entersV3 = input.source.kind === "blank" || input.source.kind === "template" ||
     (input.source.kind === "import" && input.source.engine === 3);
-  if (!entersV3 && usesSaleCoefficients(policy.engine)) throw new EstimateEngineUnavailableError();
-  const engine = resolveNewEstimateEngine({ policy, expectedEngine: input.expectedCalcEngineVersion });
-  const sourceResult = resolveCanonicalSource(input.source, engine);
-  const { overrides, droppedSettings } = resolveCreationVersionOverrides(input, engine, policy);
-  let prepared: { versionPayload: Record<string, unknown>; persistedItems: CanonicalEstimateCreationItem[] };
-  switch (engine) {
-    case 2: {
-      // Revue 2.5 (V3P-13) : un coefficient de vente est un réglage v3 ; refus nommé, jamais un retrait silencieux.
-      const v3Fields = V3_CREATION_SETTINGS.filter((key) => input.version?.[key] != null);
-      if (v3Fields.length > 0) {
-        throw badRequest("Ces réglages sont réservés au moteur de calcul 3.", { fields: v3Fields },
-          "ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED");
-      }
-      prepared = await prepareCanonicalV2Creation(input, {
-        projectUserId,
-        latestVersion: existingContext?.latestVersion ?? null,
-        sourceResult,
-        overrides,
-      });
-      break;
-    }
-    case 3: {
-      const versionPayload = resolveV3VersionPayload({
-        overrides,
-        latestVersion: existingContext?.latestVersion ?? null,
-        policy,
-        requiredSectionDepth: requiredSectionDepthOf(sourceResult.items),
-      });
-      // Sous-lot 2.8 : un import (2.10a : ou un modèle) entre avec ses lignes v3 ; leurs montants sont ceux du
-      // moteur 3 aux coefficients fournis (la RPC les revérifie, estimate_v3_assert_draft_for_writer).
-      if (sourceResult.items.length > 0 && V3_CREATION_SETTINGS.some((key) => overrides?.[key] == null)) {
-        throw internalError("Un import vers le moteur 3 fournit ses coefficients de vente.");
-      }
-      if (input.source.kind === "template") {
-        await assertTemplateLaborRolesOwnedForV3({
-          supabase: input.supabase,
-          tenantId: input.tenantId,
-          projectUserId,
-          templateItems: input.source.items,
-        });
-      }
-      // Ligne sans TVA (modèle) : celle de la version, comme le déclencheur v3 et l'insertion M6.
-      let v3Items = sourceResult.items.map((item) =>
-        item.item_type === "line" && item.tax_rate_bp == null ? { ...item, tax_rate_bp: versionPayload.tax_rate_bp } : item);
-      const resolveFoPrice = createFoPriceResolver(input.supabase, input.tenantId);
-      await resolveFoPrice.preload(v3Items.filter(item => item.item_type === "line"));
-      v3Items = await Promise.all(v3Items.map(item => item.item_type === "line" ? resolveFoPrice(item) : item));
-      // TI-534 : provision FO que le déclencheur donne à chaque ligne créée, selon son type FO.
-      const { provisions: foProvisions, error: foProvisionError } = await loadSupplyTypeFoProvisions(
-        input.supabase, input.tenantId, v3Items.map((item) => item.supply_type_id), projectUserId);
-      if (foProvisionError) throw mapSupabaseError(foProvisionError, "Impossible de lire les familles de fourniture.");
-      const lineItems = v3Items
-        .filter((item) => item.item_type === "line")
-        .map((item) => ({
-          ...projectUnifiedKfo(toCalculationItem(item), foProvisions),
-          unit_code: item.unit_code ?? null,
-          pricing_status: item.pricing_status ?? "priced",
-          h_mo_per_unit: item.h_mo_per_unit ?? null,
-          h_mo_atelier_per_unit: item.h_mo_atelier_per_unit ?? null,
-          h_mo_chantier_per_unit: item.h_mo_chantier_per_unit ?? null,
-        }));
-      const calculated = await calculateEstimateV3SnapshotForItems({
-        supabase: input.supabase,
-        tenantId: input.tenantId,
-        projectUserId,
-        version: versionPayload,
-        lineItems,
-      });
-      const lineById = new Map(lineItems.length > 0 ? calculated.breakdown.lines.map((line) => [line.id, line]) : []);
-      // Coefficients que le client n'a pas fournis : la RPC prend ceux de la politique qu'elle relit FOR SHARE
-      // sous le verrou consultatif, jamais ceux lus ici sans verrou (revue 2.5). Une v3 à blanc vaut 0 sous
-      // n'importe quels coefficients : les totaux calculés restent exacts.
-      const persistedPayload: Record<string, unknown> = { ...versionPayload };
-      for (const key of V3_CREATION_SETTINGS) {
-        if (overrides?.[key] == null) delete persistedPayload[key];
-      }
-      prepared = {
-        versionPayload: { ...persistedPayload, ...toEstimateV3VersionTotals(calculated.breakdown) },
-        persistedItems: v3Items.map((item) => {
-          const line = item.item_type === "line" ? lineById.get(item.id!) : undefined;
-          return line
-            ? {
-                ...item,
-                pu_ht_cents: line.pu_ht_cents,
-                line_total_ht_cents: line.line_total_ht_cents,
-                line_tax_cents: line.line_tax_cents,
-                line_total_ttc_cents: line.line_total_ttc_cents,
-              }
-            : item;
-        }),
-      };
-      break;
-    }
-    default:
-      return assertNever(engine);
+  if (!entersV3) throw new EstimateEngineUnavailableError();
+  const engine = resolveNewEstimateEngine(input.expectedCalcEngineVersion);
+  const sourceResult = resolveCanonicalSource(input.source);
+  const { overrides, droppedSettings } = resolveCreationVersionOverrides(input, policy);
+  const versionSettings = resolveV3VersionPayload({
+    overrides,
+    latestVersion: existingContext?.latestVersion ?? null,
+    policy,
+    requiredSectionDepth: requiredSectionDepthOf(sourceResult.items),
+  });
+  // Sous-lot 2.8 : un import (2.10a : ou un modèle) entre avec ses lignes v3 ; leurs montants sont ceux du
+  // moteur 3 aux coefficients fournis (la RPC les revérifie, estimate_v3_assert_draft_for_writer).
+  if (sourceResult.items.length > 0 && V3_CREATION_SETTINGS.some((key) => overrides?.[key] == null)) {
+    throw internalError("Un import vers le moteur 3 fournit ses coefficients de vente.");
   }
-  const { versionPayload, persistedItems } = prepared;
+  if (input.source.kind === "template") {
+    await assertTemplateLaborRolesOwnedForV3({
+      supabase: input.supabase,
+      tenantId: input.tenantId,
+      projectUserId,
+      templateItems: input.source.items,
+    });
+  }
+  // Ligne sans TVA (modèle) : celle de la version, comme le déclencheur v3 et l'insertion M6.
+  let v3Items = sourceResult.items.map((item) =>
+    item.item_type === "line" && item.tax_rate_bp == null ? { ...item, tax_rate_bp: versionSettings.tax_rate_bp } : item);
+  const resolveFoPrice = createFoPriceResolver(input.supabase, input.tenantId);
+  await resolveFoPrice.preload(v3Items.filter(item => item.item_type === "line"));
+  v3Items = await Promise.all(v3Items.map(item => item.item_type === "line" ? resolveFoPrice(item) : item));
+  // TI-534 : provision FO que le déclencheur donne à chaque ligne créée, selon son type FO.
+  const { provisions: foProvisions, error: foProvisionError } = await loadSupplyTypeFoProvisions(
+    input.supabase, input.tenantId, v3Items.map((item) => item.supply_type_id), projectUserId);
+  if (foProvisionError) throw mapSupabaseError(foProvisionError, "Impossible de lire les familles de fourniture.");
+  const lineItems = v3Items
+    .filter((item) => item.item_type === "line")
+    .map((item) => ({
+      ...projectUnifiedKfo(toCalculationItem(item), foProvisions),
+      unit_code: item.unit_code ?? null,
+      pricing_status: item.pricing_status ?? "priced",
+      h_mo_per_unit: item.h_mo_per_unit ?? null,
+      h_mo_atelier_per_unit: item.h_mo_atelier_per_unit ?? null,
+      h_mo_chantier_per_unit: item.h_mo_chantier_per_unit ?? null,
+    }));
+  const calculated = await calculateEstimateV3SnapshotForItems({
+    supabase: input.supabase,
+    tenantId: input.tenantId,
+    projectUserId,
+    version: versionSettings,
+    lineItems,
+  });
+  const lineById = new Map(lineItems.length > 0 ? calculated.breakdown.lines.map((line) => [line.id, line]) : []);
+  // Coefficients que le client n'a pas fournis : la RPC prend ceux de la politique qu'elle relit FOR SHARE
+  // sous le verrou consultatif, jamais ceux lus ici sans verrou (revue 2.5). Une v3 à blanc vaut 0 sous
+  // n'importe quels coefficients : les totaux calculés restent exacts.
+  const persistedPayload: Record<string, unknown> = { ...versionSettings };
+  for (const key of V3_CREATION_SETTINGS) {
+    if (overrides?.[key] == null) delete persistedPayload[key];
+  }
+  const versionPayload = { ...persistedPayload, ...toEstimateV3VersionTotals(calculated.breakdown) };
+  const persistedItems = v3Items.map((item) => {
+    const line = item.item_type === "line" ? lineById.get(item.id!) : undefined;
+    return line
+      ? {
+          ...item,
+          pu_ht_cents: line.pu_ht_cents,
+          line_total_ht_cents: line.line_total_ht_cents,
+          line_tax_cents: line.line_tax_cents,
+          line_total_ttc_cents: line.line_total_ttc_cents,
+        }
+      : item;
+  });
   return { versionPayload, persistedItems, engine, sourceResult, droppedSettings };
 }
 
 /**
  * Unique seam for every non-duplication estimate creation path. It owns source
- * normalization, hierarchy remapping, v2 calculation and the protected atomic
+ * normalization, hierarchy remapping, calculation and the protected atomic
  * persistence contract; callers only provide authenticated domain context.
  */
-export async function persistCanonicalEstimateV2(
-  input: PersistCanonicalEstimateV2Input
-): Promise<PersistCanonicalEstimateV2Result> {
-  const { versionPayload, persistedItems, engine, sourceResult, droppedSettings } =
+export async function persistCanonicalEstimate(
+  input: PersistCanonicalEstimateInput
+): Promise<PersistCanonicalEstimateResult> {
+  const { versionPayload, persistedItems, sourceResult, droppedSettings } =
     await prepareCanonicalEstimateCreation(input);
 
   const projectId =
@@ -1147,7 +976,7 @@ export async function persistCanonicalEstimateV2(
     : await persistenceClient.rpc("persist_estimate_creation_atomic", creation);
   if (isCalcPolicyContextChangedError(error)) throw calcPolicyContextChanged();
   if (error || !data) {
-    throw new Error("ESTIMATE_CANONICAL_V2_PERSIST_FAILED", {
+    throw new Error("ESTIMATE_CANONICAL_PERSIST_FAILED", {
       cause: error ?? undefined,
     });
   }
@@ -1157,7 +986,7 @@ export async function persistCanonicalEstimateV2(
     version?: EstimateVersionRow;
   };
   if (!persisted.project?.id || !persisted.version?.id) {
-    throw new Error("ESTIMATE_CANONICAL_V2_RESPONSE_INVALID");
+    throw new Error("ESTIMATE_CANONICAL_RESPONSE_INVALID");
   }
 
   return {
@@ -1166,7 +995,7 @@ export async function persistCanonicalEstimateV2(
     insertedLineCount: sourceResult.insertedLineCount,
     insertedSectionCount: sourceResult.insertedSectionCount,
     rootSectionId: sourceResult.rootSectionId,
-    ...(usesSaleCoefficients(engine) && input.source.kind === "template"
+    ...(input.source.kind === "template"
       ? {
           templateConversion: {
             // Même rapport que l'insertion du modèle dans une v3 (M6) : heures MO totales changées par h / Q.
@@ -1188,8 +1017,8 @@ export async function persistCanonicalEstimateV2(
 
 /** Template adapter at the same seam: loading and translating template defaults
  * stay private to the canonical creation module instead of leaking to callers. */
-export async function instantiateCanonicalEstimateV2FromTemplate(
-  input: InstantiateCanonicalEstimateV2FromTemplateInput
+export async function instantiateCanonicalEstimateFromTemplate(
+  input: InstantiateCanonicalEstimateFromTemplateInput
 ) {
   const { data: templateData, error: templateError } = await input.supabase
     .from("estimate_templates")
@@ -1198,7 +1027,7 @@ export async function instantiateCanonicalEstimateV2FromTemplate(
     .eq("id", input.templateId)
     .maybeSingle();
   if (templateError || !templateData) {
-    throw new Error("ESTIMATE_CANONICAL_V2_TEMPLATE_NOT_FOUND", {
+    throw new Error("ESTIMATE_CANONICAL_TEMPLATE_NOT_FOUND", {
       cause: templateError ?? undefined,
     });
   }
@@ -1213,12 +1042,12 @@ export async function instantiateCanonicalEstimateV2FromTemplate(
     }, { count: "exact", get: true })
     .order("position", { ascending: true }));
   if (itemError) {
-    throw new Error("ESTIMATE_CANONICAL_V2_TEMPLATE_ITEMS_UNAVAILABLE", {
+    throw new Error("ESTIMATE_CANONICAL_TEMPLATE_ITEMS_UNAVAILABLE", {
       cause: itemError,
     });
   }
 
-  return persistCanonicalEstimateV2({
+  return persistCanonicalEstimate({
     supabase: input.supabase,
     tenantId: input.tenantId,
     actorUserId: input.actorUserId,

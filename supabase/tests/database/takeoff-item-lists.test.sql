@@ -521,17 +521,15 @@ delete from public.estimate_versions where id = pg_temp.fx(80);
 select is((select count(*)::integer from public.dpgf_import_confirmations where estimate_version_id = pg_temp.fx(80)), 0,
   'deleting that version clears the reference and keeps the confirmation');
 
--- The estimate created from the import and its confirmation's record commit together (engine 2 policy, as the
--- creations of transactional-workflows.test.sql): a record refused leaves no version.
-select public.set_tenant_calc_policy(p_tenant_id => pg_temp.fx(10), p_new_estimate_calc_engine => 2::smallint,
-  p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null, p_allowed_tax_rates_bp => null,
-  p_change_reason => 'Fixture: liste de postes (lot 4)', p_actor_user_id => pg_temp.fx(5));
+-- The estimate created from the import and the import confirmation commit together.
+-- A record refused leaves no version.
 create function pg_temp.version_payload(version integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', pg_temp.fx(version), 'title', 'Import DPGF fictif', 'date_devis', '2026-11-21',
     'validite_jours', 30, 'margin_multiplier', 1, 'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0,
     'discount_bp', 0, 'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1,
     'tax_rate_bp', 2000, 'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'total_ht_cents', 0,
-    'total_tax_cents', 0, 'total_ttc_cents', 0)
+    'total_tax_cents', 0, 'total_ttc_cents', 0, 'calc_engine_version', 3,
+    'gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0)
 $$;
 -- The released creation records the imports its own lines came from, when they are imports of its tenant and affaire
 -- (a line may name any identifier: another affaire's import, one of no affaire, none at all); a section copied into
@@ -549,9 +547,11 @@ select isnt(public.persist_estimate_creation_atomic(pg_temp.fx(10), pg_temp.fx(5
       'title', 'Identifiant inconnu', 'source_provider', 'dpgf', 'source_metadata', jsonb_build_object('import_id', pg_temp.fx(999)))),
   pg_temp.fx(190)), null, 'the released creation from an import');
 reset role;
+select set_config('miaouffrage.estimate_v3_writer', pg_temp.fx(230)::text, true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, fo_provision, source_metadata)
 values (pg_temp.fx(232), pg_temp.fx(10), pg_temp.fx(230), 'section', 2, 'Section copiée', 1,
   jsonb_build_object('import_id', pg_temp.fx(200)));
+select set_config('miaouffrage.estimate_v3_writer', '', true);
 select results_eq($$ select import_ids from private.estimate_version_creations where version_id = pg_temp.fx(230) $$,
   $$ values (array[pg_temp.fx(190)]) $$,
   'the creation records its affaire''s import, never another identifier nor a section copied into it afterwards');
@@ -755,12 +755,9 @@ select x.id, i.tenant_id, i.id, x.raw, x.payload, 'mapped' from public.dpgf_impo
 cross join (values (%6$L::uuid, %3$L::uuid, '{"mapped_row":{"designation":"Lavabo","quantity":"2"}}'::jsonb),
   (%7$L::uuid, %4$L::uuid, '{"mapped_row":{"designation":"Option vasque","quantity":"1"}}'::jsonb)) as x(id, raw, payload)
 where i.id = %1$L;
-select public.set_tenant_calc_policy(p_tenant_id => (select tenant_id from public.estimate_projects where id = %2$L),
-  p_new_estimate_calc_engine => 2::smallint, p_default_sale_coefficient_fo => null, p_default_sale_coefficient_mo => null,
-  p_allowed_tax_rates_bp => null, p_change_reason => 'Fixture: liste de postes (lot 4)', p_actor_user_id => %8$L);
 commit;
 $setup$, pg_temp.fx(160), pg_temp.fx(22), pg_temp.fx(161), pg_temp.fx(162), pg_temp.fx(170), pg_temp.fx(171),
-  pg_temp.fx(172), pg_temp.fx(6))), 'COMMIT', 'an import of that affaire, mapped, its rows committed');
+  pg_temp.fx(172))), 'COMMIT', 'an import of that affaire, mapped, its rows committed');
 create function pg_temp.race_confirm(rows integer[], reviewed text default null) returns text language sql stable as $$
   select format($call$select public.record_dpgf_import_confirmation((select tenant_id from public.dpgf_imports where id = %L),
     %L, %L, %L, %L, null, '[{"rowIndex":1,"kind":"ignore","level":null}]', '[{"rowIndex":1,"reason":"user_ignored"}]',
@@ -824,6 +821,7 @@ $blank$, pg_temp.fx(160), pg_temp.fx(6), pg_temp.fx(22), pg_temp.version_payload
   'a blank draft of the affaire, after B''s record');
 select is(extensions.dblink_exec('race_setup', format($copied$
 begin;
+select set_config('miaouffrage.estimate_v3_writer', %4$L, true);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, fo_provision, source_metadata)
 select %1$L, v.tenant_id, v.id, 'section', 0, 'Import DPGF', 1, jsonb_build_object('import_id', %2$L, 'mapping_id', %3$L)
 from public.estimate_versions v where v.id = %4$L;
@@ -834,9 +832,10 @@ select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, fals
   'a section copied later is not a creation from the import: B''s structure stays established');
 select is(extensions.dblink_exec('race_setup', format($uncopied$
 begin;
-delete from public.estimate_items where id = %L;
+select set_config('miaouffrage.estimate_v3_writer', %2$L, true);
+delete from public.estimate_items where id = %1$L;
 commit;
-$uncopied$, pg_temp.fx(189))), 'COMMIT', 'the member removes the copied section again');
+$uncopied$, pg_temp.fx(189), pg_temp.fx(188))), 'COMMIT', 'the member removes the copied section again');
 select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, false) $$,
   'B''s structure stays established');
 -- The previous application version, with an empty mapping, creates an estimate on the same mapping and rows: it records
@@ -855,7 +854,8 @@ select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, true
 -- Deleting the imported section from that estimate's draft later changes nothing: the creation recorded its import.
 select is(extensions.dblink_exec('race_a', format($deleted$
 begin;
-delete from public.estimate_items where version_id = %L;
+select set_config('miaouffrage.estimate_v3_writer', %1$L, true);
+delete from public.estimate_items where version_id = %1$L;
 commit;
 $deleted$, pg_temp.fx(184))), 'COMMIT', 'a member deletes the imported section from the previous version''s draft');
 select results_eq($$ select * from pg_temp.race_read() $$, $$ values (true, true) $$,

@@ -37,7 +37,7 @@ export const estimateEditorVersionSchema = z.object({
   project_id: uuid, version_number: integer, status: z.enum(ESTIMATE_STATUS_VALUES),
   title: z.string().nullable(), exclusions: z.string().nullable(),
   date_devis: z.string(), validite_jours: integer, currency: z.string(),
-  calc_engine_version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  calc_engine_version: z.union([z.literal(1), z.literal(3)]),
   content_revision: integer.nonnegative(),
   calc_snapshot_content_revision: integer.nullable(), calc_snapshot_context: json.nullable(),
   margin_mode: z.enum(["fixed", "tiered"]), margin_multiplier: number, margin_bp: integer,

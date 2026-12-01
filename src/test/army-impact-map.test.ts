@@ -95,7 +95,7 @@ const REQUIRED_FULL = [
   "src/app/layout.tsx",
   "src/lib/auth/server.ts",
   "src/lib/estimate-calculations.ts",
-  "src/lib/estimate-v2-snapshot.ts",
+  "src/lib/estimates/document-section-totals.ts",
   "src/types/database.ts",
   "supabase/migrations/29991231000000_new_migration.sql",
 ] as const;

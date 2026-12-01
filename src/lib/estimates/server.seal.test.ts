@@ -47,7 +47,7 @@ vi.mock("@/lib/estimates/offer-document", async (importOriginal) => {
   };
 });
 
-import { buildCanonicalEstimateSealPayload, computeEstimateSealHash } from "@/lib/estimates/estimate-seal";
+import { buildCanonicalEstimateSealPayload } from "@/lib/estimates/estimate-seal";
 import { patchEstimateStatus } from "@/lib/estimates/version-lifecycle-server";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { evaluateEstimateSendGating } from "./gating";
@@ -562,77 +562,6 @@ describe("estimate seal payload versions", () => {
     seal_hash: null,
   };
 
-  it("uses v4 for engine 2 and seals line nature plus explicit rounding", () => {
-    const payload = buildCanonicalEstimateSealPayload({
-      version: version as never,
-      items: [item] as never,
-    });
-
-    expect(payload).toMatchObject({
-      meta: { payload_version: 4 },
-      version: {
-        rounding_adjustment_cents: 50,
-        validite_jours: 45,
-        title: "Offre v2",
-        exclusions: "Hors peinture",
-        currency: "EUR",
-        margin_mode: "tiered",
-        discount_mode: "cascade",
-        discount_steps: [500, 250],
-        global_coefficient: 1.1,
-        max_section_depth: 4,
-        calc_engine_version: 2,
-        calc_snapshot_content_revision: 7,
-        calc_snapshot_context: version.calc_snapshot_context,
-        contractor_role: "subcontractor",
-      },
-    });
-
-    const baseHash = computeEstimateSealHash(payload);
-    const mutations = [
-      { margin_mode: "fixed" },
-      { discount_mode: "simple" },
-      { discount_steps: [750] },
-      { global_coefficient: 1.2 },
-      { max_section_depth: 5 },
-      { currency: "USD" },
-      { validite_jours: 30 },
-      { title: "Offre v2 modifiée" },
-      { exclusions: "Hors peinture et échafaudage" },
-      { rounding_adjustment_cents: 49 },
-      { calc_snapshot_content_revision: 8 },
-      {
-        calc_snapshot_context: {
-          labor_split_enabled: false,
-          labor_roles: [],
-          margin_tiers: [],
-        },
-      },
-    ];
-    mutations.forEach((mutation) => {
-      const mutated = buildCanonicalEstimateSealPayload({
-        version: { ...version, ...mutation } as never,
-        items: [item] as never,
-      });
-      expect(computeEstimateSealHash(mutated)).not.toBe(baseHash);
-    });
-
-    const snapshotMutation = buildCanonicalEstimateSealPayload({
-      version: version as never,
-      items: [{ ...item, snapshot_pu_ht_cents: 4_949 }] as never,
-    });
-    expect(computeEstimateSealHash(snapshotMutation)).not.toBe(baseHash);
-    const lineNatureMutation = buildCanonicalEstimateSealPayload({
-      version: version as never,
-      items: [{ ...item, line_nature: "supply_only" }] as never,
-    });
-    expect(computeEstimateSealHash(lineNatureMutation)).not.toBe(baseHash);
-    const hierarchyMutation = buildCanonicalEstimateSealPayload({
-      version: version as never,
-      items: [{ ...item, parent_id: "another-section" }] as never,
-    });
-    expect(computeEstimateSealHash(hierarchyMutation)).not.toBe(baseHash);
-  });
 
   it("keeps engine 1 on payload v2 by default", () => {
     const payload = buildCanonicalEstimateSealPayload({
@@ -854,58 +783,17 @@ describe("estimate status seal flow", () => {
     expect(supabase.__mocks.updatePayloads).toEqual([]);
   });
 
-  it("blocks a v2 seal when the stored footer is stale", async () => {
-    const accessVersion = {
-      ...createVersionAccessRow("draft"),
-      calc_engine_version: 2,
-    };
+  it("refuses to open or send a quote from the retired engine", async () => {
+    const accessVersion = { ...createVersionAccessRow("draft"), calc_engine_version: 2 };
     const supabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: accessVersion, error: null },
-        {
-          data: {
-            id: VERSION_ID,
-            margin_multiplier: 1.2,
-            margin_mode: "fixed",
-            tax_rate_bp: 2_000,
-            discount_bp: 0,
-            discount_mode: "simple",
-            discount_steps: [],
-            global_coefficient: 1,
-            rounding_mode: "none",
-            rounding_step_cents: 1,
-            calc_engine_version: 2,
-            contractor_role: "principal",
-            estimate_projects: { user_id: USER_ID },
-          },
-          error: null,
-        },
-      ],
+      versionSelectResponses: [{ data: accessVersion, error: null }],
       estimateItemsResult: { data: [], error: null },
     });
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-    vi.mocked(calculateEstimateSnapshotForItems).mockResolvedValueOnce({
-      context: {
-        effective_margin_multiplier: 1,
-        labor_split_enabled: false,
-        labor_roles: [],
-        margin_tiers: [],
-      },
-      breakdown: {
-        totals: {} as never,
-        lineById: new Map(),
-        sectionById: new Map(),
-        rootLineIds: [],
-        invariants: { sumAllocatedHtCents: 9_000, matchesFooter: false },
-      },
-    });
 
     await expect(
       patchEstimateStatus(VERSION_ID, { status: "sent" }, UPDATED_AT, { draftLockSessionId: LOCK_SESSION_ID })
-    ).rejects.toMatchObject({
-      status: 400,
-      code: "ESTIMATE_TOTALS_OUT_OF_SYNC",
-    });
+    ).rejects.toMatchObject({ status: 404 });
 
     expect(vi.mocked(generateEstimatePdfNow)).not.toHaveBeenCalled();
     expect(mockServiceRoleRpc).not.toHaveBeenCalledWith(
@@ -1132,131 +1020,6 @@ describe("verifyEstimateSeal", () => {
     });
   });
 
-  it("protege le moteur et la ventilation des nouveaux sceaux v2 sans fallback permissif", async () => {
-    const version = {
-      id: VERSION_ID,
-      tenant_id: TENANT_ID,
-      project_id: PROJECT_ID,
-      version_number: 1,
-      date_devis: "2026-02-21",
-      total_ht_cents: 10000,
-      total_tax_cents: 2000,
-      total_ttc_cents: 12000,
-      margin_multiplier: 1.2,
-      discount_bp: 0,
-      tax_rate_bp: 2000,
-      rounding_mode: "none" as const,
-      rounding_step_cents: 1,
-      calc_engine_version: 2,
-      contractor_role: "principal",
-    };
-    const item = {
-      id: "99999999-9999-4999-8999-999999999999",
-      position: 1,
-      item_type: "line" as const,
-      title: "Ligne ventilée",
-      quantity: 1,
-      unit_price_ht_cents: 10000,
-      tax_rate_bp: 2000,
-      k_fo: 1,
-      h_mo: 0,
-      h_mo_majoration: null,
-      k_mo: 1,
-      h_mo_atelier: 5,
-      k_mo_atelier: 1,
-      labor_role_atelier_id: "role-a",
-      h_mo_chantier: null,
-      k_mo_chantier: 1,
-      labor_role_chantier_id: null,
-      supply_type_id: null,
-      pu_ht_cents: 10000,
-      line_total_ht_cents: 10000,
-      line_tax_cents: 2000,
-      line_total_ttc_cents: 12000,
-    };
-    const v2Hash = createExpectedSplitSealHash({
-      version,
-      items: [item],
-    });
-
-    const validSupabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: createVersionAccessRow("sent"), error: null },
-        { data: { ...version, seal_hash: v2Hash }, error: null },
-      ],
-      estimateItemsResult: { data: [item], error: null },
-    });
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(
-      validSupabase as never
-    );
-    await expect(verifyEstimateSeal(VERSION_ID)).resolves.toMatchObject({
-      valid: true,
-      computed_hash: v2Hash,
-    });
-
-    const v1HashOnEngineV2 = createExpectedSplitSealHash(
-      { version, items: [item] },
-      {
-        payloadVersion: 1,
-        includeCalcEngineVersion: false,
-      }
-    );
-    const legacyHashOnEngineV2Supabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: createVersionAccessRow("sent"), error: null },
-        {
-          data: { ...version, seal_hash: v1HashOnEngineV2 },
-          error: null,
-        },
-      ],
-      estimateItemsResult: { data: [item], error: null },
-    });
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(
-      legacyHashOnEngineV2Supabase as never
-    );
-    await expect(verifyEstimateSeal(VERSION_ID)).resolves.toMatchObject({
-      valid: false,
-      stored_hash: v1HashOnEngineV2,
-    });
-
-    const splitTamperedSupabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: createVersionAccessRow("sent"), error: null },
-        { data: { ...version, seal_hash: v2Hash }, error: null },
-      ],
-      estimateItemsResult: {
-        data: [{ ...item, h_mo_atelier: 6 }],
-        error: null,
-      },
-    });
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(
-      splitTamperedSupabase as never
-    );
-    await expect(verifyEstimateSeal(VERSION_ID)).resolves.toMatchObject({
-      valid: false,
-    });
-
-    const engineTamperedSupabase = createSupabaseSealMock({
-      versionSelectResponses: [
-        { data: createVersionAccessRow("sent"), error: null },
-        {
-          data: {
-            ...version,
-            calc_engine_version: 1,
-            seal_hash: v2Hash,
-          },
-          error: null,
-        },
-      ],
-      estimateItemsResult: { data: [item], error: null },
-    });
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(
-      engineTamperedSupabase as never
-    );
-    await expect(verifyEstimateSeal(VERSION_ID)).resolves.toMatchObject({
-      valid: false,
-    });
-  });
 
   it("EST-E27 : ajouter le regime de TVA n invalide aucun sceau existant", async () => {
     // La lecon de b74a0c8, appliquee avant de commettre la meme erreur : une cle

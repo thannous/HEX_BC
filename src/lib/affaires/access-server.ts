@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getAuthenticatedContext, type AuthenticatedTenantContext, type TenantRole } from "@/lib/auth/tenant-context";
+import { getAuthenticatedContext, type AuthenticatedTenantContext, type ServerSupabaseClient, type TenantRole } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { requestMemo } from "@/lib/supabase/request-memo";
 
@@ -18,6 +18,7 @@ const MODES_ON_ANY_AFFAIRE: Record<TenantRole, readonly AffaireAccessMode[]> = {
 };
 
 export const AFFAIRE_ACCESS_PROJECT_COLUMNS = "id, tenant_id, user_id, name, reference, client_name, is_archived";
+const AFFAIRE_ROW_COLUMNS = `${AFFAIRE_ACCESS_PROJECT_COLUMNS}, site_address, site_contacts`;
 
 export type AffaireAccessProject = {
   id: string;
@@ -35,6 +36,22 @@ export type AffaireAccess = {
 };
 
 type Member = Pick<AuthenticatedTenantContext, "userId" | "tenantRole">;
+
+/**
+ * The affaire's row as the member's client reads it in their tenant, whatever its owner or archive state. Read once per
+ * server request and client for every check of the affaire (the hub's, each access mode, the takeoff preparation's), each
+ * applying its own rule to it: no write of a page render touches estimate_projects. A failed read (an error value) is
+ * never held. Its columns: the access check's and the hub's (site address and contacts).
+ */
+export const readAffaireRow = requestMemo(
+  async (supabase: ServerSupabaseClient, tenantId: string, projectId: string) => supabase
+    .from("estimate_projects")
+    .select(AFFAIRE_ROW_COLUMNS)
+    .eq("id", projectId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle(),
+  { failed: (answer) => answer.error !== null }
+);
 
 /** The role rule alone: the caller still checks that the affaire is in the member's tenant and not archived. */
 export function canAccessAffaire(member: Member, affaireOwnerId: string, mode: AffaireAccessMode): boolean {
@@ -57,12 +74,7 @@ type AffaireAccessCheck = {
 
 async function checkAffaireAccess(projectId: string, mode: AffaireAccessMode): Promise<AffaireAccessCheck> {
   const context = await getAuthenticatedContext();
-  const { data: project, error } = await context.supabase
-    .from("estimate_projects")
-    .select(AFFAIRE_ACCESS_PROJECT_COLUMNS)
-    .eq("id", projectId)
-    .eq("tenant_id", context.tenantId)
-    .maybeSingle();
+  const { data: project, error } = await readAffaireRow(context.supabase, context.tenantId, projectId);
 
   // A failed read rejects, so the request memo never holds it.
   if (error) throw mapSupabaseError(error, "Impossible de charger l'affaire.");

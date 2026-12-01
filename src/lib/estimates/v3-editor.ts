@@ -181,7 +181,7 @@ export function buildEstimateV3ItemUpdatePayload(item: EstimateItem): EstimateIt
 
 /**
  * Référence de synchronisation d'une ligne relue : charge historique plus les saisies v3 que la
- * ligne porte. Ces clés de plus ne changent rien en v1/v2 (une charge v1/v2 n'en porte aucune, la
+ * ligne porte. Ces clés de plus ne changent rien en v1 (une charge v1 n'en porte aucune, la
  * comparaison ne lit que les clés de la charge) ; en v3 elles évitent qu'une saisie inchangée
  * repasse pour une modification.
  */
@@ -222,7 +222,7 @@ export function buildEstimateV3ItemInsertPayload(
 const NO_MARGIN: EstimateLineMargin = { costCents: 0, saleCents: 0, marginCents: 0, markupRatio: null };
 
 /**
- * Sous-détail d'une ligne v3 lu dans le moteur, jamais recalculé par la formule v1/v2 : déboursé sec =
+ * Sous-détail d'une ligne v3 lu dans le moteur, jamais recalculé par la formule v1 : déboursé sec =
  * `cost_ht_cents`, vente = brut `gross_ht_cents` (avant la remise et l'arrondi commercial du pied, comme le dit
  * l'aide de la colonne), marge = brut − déboursé, marque = marge / brut (nulle sans brut). Une ligne non chiffrée
  * a un brut et un déboursé nuls ; une ligne encore inconnue du moteur (en création) n'affiche rien.
@@ -267,7 +267,7 @@ export type EstimateV3ItemConversionOperation =
 /**
  * Conversion d'une v3 en un seul lot atomique : chaque élément est supprimé puis recréé à la même place (même
  * parent, position, titre, AID et source), avec un nouvel identifiant : ce qui est rattaché à l'ancien (métré,
- * justificatifs, `source_metadata`) ne suit pas. Règles v1/v2 transposées : une ligne devenue section ne garde ni
+ * justificatifs, `source_metadata`) ne suit pas. Règles v1 transposées : une ligne devenue section ne garde ni
  * prix, ni quantité, ni unité, ni statut, ni heures ; seule une section vide, sous une section, devient une ligne, en
  * fourniture seule, Q 1, PR FO 0 et sans unité (à saisir avant le gel). Le serveur vérifie la profondeur.
  */
@@ -399,7 +399,7 @@ export function resolveEstimateV3RuleUnit(raw: string): { ok: true; unitCode: st
 }
 
 /**
- * Lot 2, sous-lot 2.6b (A15, revue) : ce que l'unité d'une règle de suggestion écrit sur une ligne. v1/v2 :
+ * Lot 2, sous-lot 2.6b (A15, revue) : ce que l'unité d'une règle de suggestion écrit sur une ligne. v1 :
  * `description`, inchangé. v3 : `unit_code` du référentiel et seulement sur une ligne sans unité, une règle ne
  * remplaçant jamais une unité choisie (comme en lot, `bulk-suggest.ts`) ; une unité inconnue est refusée par son nom.
  */
@@ -417,7 +417,7 @@ export function resolveEstimateRuleUnitPatch(
   return { ok: true, patch: resolution.unitCode ? { unit_code: resolution.unitCode } : {} };
 }
 
-/** Fiche article d'une ligne : unité affichée et refus d'une offre (v3 : `unit_code` ; v1/v2 : saisie ou description). */
+/** Fiche article d'une ligne : unité affichée et refus d'une offre (v3 : `unit_code` ; v1 : saisie ou description). */
 export function resolveEstimateArticleSheetUnit(
   v3: boolean,
   item: Pick<EstimateItem, "unit_code" | "description">,
@@ -432,7 +432,7 @@ export function resolveEstimateArticleSheetUnit(
 
 /**
  * Lot 2, sous-lot 2.6b (revue) : ligne de la liste mobile d'une v3. Une ligne non chiffrée affiche son statut ; une
- * ligne chiffrée, son unité du référentiel ou « sans unité » (que le gel refuse), jamais l'unité « u » d'une v1/v2.
+ * ligne chiffrée, son unité du référentiel ou « sans unité » (que le gel refuse), jamais l'unité « u » d'une v1.
  */
 export function resolveEstimateV3MobileLineMeta(item: Pick<EstimateItem, "pricing_status" | "unit_code">): {
   unitValue: string; metaLabel: string | null;
@@ -445,9 +445,11 @@ export function resolveEstimateV3MobileLineMeta(item: Pick<EstimateItem, "pricin
 
 /* ---------- TVA (D8) ---------- */
 
+const TAX_RATE_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
 /** « 20 », « 5,5 », « 2,1 » : taux de TVA en pourcentage fr-FR. */
 export function formatEstimateV3TaxRate(rateBp: number): string {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(rateBp / 100);
+  return TAX_RATE_FORMAT.format(rateBp / 100);
 }
 
 /** Taux proposés par la cellule « TVA % » : la politique, plus le taux de la ligne s'il en sort. */

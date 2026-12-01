@@ -81,7 +81,7 @@ import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import {
-  reconcilesEditorTotals, resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
+  resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
   resolveEditorQualityItems,
 } from "@/lib/estimates/editor-engine";
 import {
@@ -142,6 +142,8 @@ type SupplyType = EstimateEditorData["supplyTypes"][number];
 type SuggestionRule =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"];
 
+const EMPTY_SEND_GATING_FLAGS: EstimateSendGatingDialogProps["blockingFlags"] = [];
+
 export type EstimateEditorStateModel = {
   state: {
     versionId: string;
@@ -162,6 +164,7 @@ export type EstimateEditorStateModel = {
   actions: {
     openSettingsDrawer: (section?: SettingsSection) => void;
     closeSettingsDrawer: () => void;
+    flushDraftSave: () => void;
   };
   meta:
     | {
@@ -178,7 +181,7 @@ export type EstimateEditorStateModel = {
         kind: "ready";
         projectId: string | null;
         canRetryHistoryRecovery: boolean;
-        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1/v2. */
+        /** Lot 2, sous-lot 2.6 : lignes du moteur v3 pour la grille, nul en v1. */
         v3Grid: EstimateV3GridModel | null;
         toolbarProps: EstimateEditorToolbarProps;
         alertsProps: EstimateEditorAlertsProps;
@@ -350,7 +353,7 @@ export function useEstimateEditorState({
   const getPersistedTotals = useCallback(() => persistedTotalsRef.current, []);
   const applyRestoredDraft = useCallback(
     (draft: EstimateEditorConflictDraft) => {
-      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme v2 (marge, mode, paliers) ; une v3
+      // Lot 2, sous-lot 2.6b (A14) : les réglages d'un brouillon local ont la forme historique (marge, mode, paliers) ; une v3
       // ne les reprend jamais (sa marge vient des coefficients de vente, réglés et enregistrés par le tiroir v3) ; ses
       // lignes restaurées partent par la charge v3 (saisies seulement).
       const isV3Draft = resolveEditorEngineContext(versionRef.current).isV3;
@@ -444,6 +447,14 @@ export function useEstimateEditorState({
     [versionRef]
   );
 
+  const handleSaveSettingsImplRef = useRef<() => Promise<boolean | undefined>>(
+    () => Promise.resolve(undefined)
+  );
+  const handleSaveSettings = useCallback<() => Promise<boolean | undefined>>(
+    () => handleSaveSettingsImplRef.current(),
+    []
+  );
+
   const syncController = useEstimateEditorSyncController({
     document: editorDocument,
     routeVersionId: resolvedVersionId,
@@ -459,9 +470,6 @@ export function useEstimateEditorState({
     isViewerReadOnly,
     hasPendingSettingsChanges: hasUnsavedSettings,
     isSavingSettings,
-    allowManualTotalsReconciliation:
-      !isLoading && !loadError && Boolean(settings && savedSettings) &&
-      version?.id === resolvedVersionId && reconcilesEditorTotals(version),
     savePendingSettings: async () => {
       return (await handleSaveSettings()) === true;
     },
@@ -842,22 +850,8 @@ export function useEstimateEditorState({
     persistedTotalsRef.current = persistedTotals;
   }, [persistedTotals]);
 
-  // A reload can discover committed structural writes whose header has not
-  // yet been reconciled. Show the discrepancy without scheduling a new write.
-  const calculatedVersionTotals = buildVersionTotalsPatch(persistedTotals);
-  const hasStoredTotalsMismatch = Boolean(
-    !isLoading && !loadError && version?.id === resolvedVersionId &&
-    version.status === "draft" && reconcilesEditorTotals(version) && calculatedVersionTotals &&
-    (version.total_ht_cents !== calculatedVersionTotals.total_ht_cents ||
-      version.total_tax_cents !== calculatedVersionTotals.total_tax_cents ||
-      version.total_ttc_cents !== calculatedVersionTotals.total_ttc_cents)
-  );
-  const showTotalsReconciliation = hasStoredTotalsMismatch &&
-    (syncAutoSaveStatus === "idle" || syncAutoSaveStatus === "saved" || syncAutoSaveStatus === "disabled");
-  const autoSaveStatus = showTotalsReconciliation ? "pending" : syncAutoSaveStatus;
-  const autoSaveStatusLabel = showTotalsReconciliation
-    ? "Totaux à synchroniser"
-    : syncAutoSaveStatusLabel;
+  const autoSaveStatus = syncAutoSaveStatus;
+  const autoSaveStatusLabel = syncAutoSaveStatusLabel;
 
   const autoSaveStatusClassName = useMemo(
     () => estimateEditorAutoSaveStatusClassName(autoSaveStatus),
@@ -899,19 +893,21 @@ export function useEstimateEditorState({
     }
   }, [editorDocument, documentScope, reloadItemsForStructuralMutation]);
 
-  function handleSaveSettings(): Promise<boolean | undefined> {
-    if (!editorDocument.isCurrent(documentScope)) return Promise.resolve(undefined);
-    if (settingsSavePromiseRef.current?.versionId === resolvedVersionId) {
-      return settingsSavePromiseRef.current.promise;
-    }
-    const promise = performSaveSettings().finally(() => {
-      if (settingsSavePromiseRef.current?.promise === promise) {
-        settingsSavePromiseRef.current = null;
+  useLayoutEffect(() => {
+    handleSaveSettingsImplRef.current = () => {
+      if (!editorDocument.isCurrent(documentScope)) return Promise.resolve(undefined);
+      if (settingsSavePromiseRef.current?.versionId === resolvedVersionId) {
+        return settingsSavePromiseRef.current.promise;
       }
-    });
-    settingsSavePromiseRef.current = { versionId: resolvedVersionId, promise };
-    return promise;
-  }
+      const promise = performSaveSettings().finally(() => {
+        if (settingsSavePromiseRef.current?.promise === promise) {
+          settingsSavePromiseRef.current = null;
+        }
+      });
+      settingsSavePromiseRef.current = { versionId: resolvedVersionId, promise };
+      return promise;
+    };
+  });
 
   function performSaveSettings() {
     return saveEstimateEditorSettings({
@@ -1542,12 +1538,10 @@ export function useEstimateEditorState({
       discountMode: settings?.discount_mode ?? "simple",
       discountStepsBp: settings?.discount_steps ?? [],
       calcEngineVersion,
-      // v3 : les sections somment les nets de l'aperçu, sans calcul v2.
-      preserveStoredSnapshot: isReadOnly || isV3,
+      useStoredLineAmounts: isV3,
     }),
     [
       calcEngineVersion,
-      isReadOnly,
       isV3,
       settings?.discount_mode,
       settings?.discount_steps,
@@ -1793,69 +1787,120 @@ export function useEstimateEditorState({
     },
     [closeEstimateStructureDraftDialogAction, highlightAiMutationItems]
   );
-  const toolbarProps: EstimateEditorToolbarProps | null = version
-    ? {
-        projectName,
-        versionNumber: version.version_number,
-        status: version.status,
-        autoSaveStatus,
-        autoSaveStatusLabel,
-        autoSaveStatusClassName,
-        showAutoSaveStatus: version.status === "draft",
-        isAutoSaveEnabled,
-        hasPendingChanges,
-        lastSavedAt: resolveLatestSavedAt(lastSavedAt, version.updated_at),
-        isSaveNowDisabled:
-          (!hasPendingChanges && (!hasStoredTotalsMismatch || hasRestorableDraft)) ||
-          isSaveBlocked ||
-          isAutoSaveSaving ||
-          isSavingSettings,
-        onAutoSaveEnabledChange: setAutoSaveEnabled,
-        onSaveNow: () => {
-          if (hasUnsavedSettings) {
-            void handleSaveSettings();
-            return;
+  const toolbarProps = useMemo<EstimateEditorToolbarProps | null>(
+    () =>
+      version
+        ? {
+            projectName,
+            versionNumber: version.version_number,
+            status: version.status,
+            autoSaveStatus,
+            autoSaveStatusLabel,
+            autoSaveStatusClassName,
+            showAutoSaveStatus: version.status === "draft",
+            isAutoSaveEnabled,
+            hasPendingChanges,
+            lastSavedAt: resolveLatestSavedAt(lastSavedAt, version.updated_at),
+            isSaveNowDisabled:
+              !hasPendingChanges ||
+              isSaveBlocked ||
+              isAutoSaveSaving ||
+              isSavingSettings,
+            onAutoSaveEnabledChange: setAutoSaveEnabled,
+            onSaveNow: () => {
+              if (hasUnsavedSettings) {
+                void handleSaveSettings();
+                return;
+              }
+              void saveNow();
+            },
+            onBeforeGeneratePdf: flushBeforeExternalAction,
+            onPdfPrepared: reconcileEditorData,
+            onPdfReady: requestPdfGatingRead,
+            canSend,
+            canAccept,
+            canArchive,
+            isStatusActionsDisabled,
+            isUpdatingStatus,
+            isDraftLockedByOther,
+            isDraftLockAcquiring,
+            isForcingDraftUnlock,
+            onSend: () => void handleStatusChange("sent"),
+            onAccept: () => void handleStatusChange("accepted"),
+            onOpenExclusions: () => handleOpenSettingsDrawer("exclusions"),
+            onArchive: () => void handleStatusChange("archived"),
+            onExportExcel: () => void handleExportExcel(),
+            onExportCSV: () => void handleExportCSV(),
+            onExportDpgf: () => void handleExportDpgf(),
+            onExportBdc: () => void handleExportBdc(),
+            onImportDpgfSource: () => void handleImportDpgfSource(),
+            showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
+            onOpenVersionZeroDialog: handleOpenVersionZeroDialog,
+            versionZeroActionLabel,
+            isVersionZeroActionDisabled,
+            // Excel et DPGF : GET …/export, ouvert à une v3 par 2.7 (v3-export.ts). CSV et BDC V1.1 d'une v3 : même route,
+            // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
+            isExcelExportDisabled: isStreamingExportDisabled,
+            isDpgfExportDisabled: isStreamingExportDisabled,
+            isCsvExportDisabled,
+            isBdcExportDisabled: isStreamingExportDisabled,
+            isExporting,
+            exportLoadingLabel,
+            activeExportMode,
+            isImportingDpgfSource,
+            isImportDpgfSourceDisabled,
+            versionId,
           }
-          void saveNow();
-        },
-        onBeforeGeneratePdf: flushBeforeExternalAction,
-        onPdfPrepared: reconcileEditorData,
-        onPdfReady: requestPdfGatingRead,
-        canSend,
-        canAccept,
-        canArchive,
-        isStatusActionsDisabled,
-        isUpdatingStatus,
-        isDraftLockedByOther,
-        isDraftLockAcquiring,
-        isForcingDraftUnlock,
-        onSend: () => void handleStatusChange("sent"),
-        onAccept: () => void handleStatusChange("accepted"),
-        onOpenExclusions: () => handleOpenSettingsDrawer("exclusions"),
-        onArchive: () => void handleStatusChange("archived"),
-        onExportExcel: () => void handleExportExcel(),
-        onExportCSV: () => void handleExportCSV(),
-        onExportDpgf: () => void handleExportDpgf(),
-        onExportBdc: () => void handleExportBdc(),
-        onImportDpgfSource: () => void handleImportDpgfSource(),
-        showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
-        onOpenVersionZeroDialog: handleOpenVersionZeroDialog,
-        versionZeroActionLabel,
-        isVersionZeroActionDisabled,
-        // Excel et DPGF : GET …/export, ouvert à une v3 par 2.7 (v3-export.ts). CSV et BDC V1.1 d'une v3 : même route,
-        // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
-        isExcelExportDisabled: isStreamingExportDisabled,
-        isDpgfExportDisabled: isStreamingExportDisabled,
-        isCsvExportDisabled,
-        isBdcExportDisabled: isStreamingExportDisabled,
-        isExporting,
-        exportLoadingLabel,
-        activeExportMode,
-        isImportingDpgfSource,
-        isImportDpgfSourceDisabled,
-        versionId,
-      }
-    : null;
+        : null,
+    [
+      activeExportMode,
+      autoSaveStatus,
+      autoSaveStatusClassName,
+      autoSaveStatusLabel,
+      canAccept,
+      canArchive,
+      canSend,
+      exportLoadingLabel,
+      flushBeforeExternalAction,
+      handleExportBdc,
+      handleExportCSV,
+      handleExportDpgf,
+      handleExportExcel,
+      handleImportDpgfSource,
+      handleOpenSettingsDrawer,
+      handleOpenVersionZeroDialog,
+      handleSaveSettings,
+      handleStatusChange,
+      hasLinkedDpgfSource,
+      hasPendingChanges,
+      hasUnsavedSettings,
+      isAutoSaveEnabled,
+      isAutoSaveSaving,
+      isCsvExportDisabled,
+      isDraftLockAcquiring,
+      isDraftLockedByOther,
+      isExporting,
+      isForcingDraftUnlock,
+      isImportDpgfSourceDisabled,
+      isImportingDpgfSource,
+      isLoadingLinkedDpgfSource,
+      isSaveBlocked,
+      isSavingSettings,
+      isStatusActionsDisabled,
+      isStreamingExportDisabled,
+      isUpdatingStatus,
+      isVersionZeroActionDisabled,
+      lastSavedAt,
+      projectName,
+      reconcileEditorData,
+      requestPdfGatingRead,
+      saveNow,
+      setAutoSaveEnabled,
+      version,
+      versionId,
+      versionZeroActionLabel,
+    ]
+  );
 
   const alertsProps = useMemo<EstimateEditorAlertsProps>(
     () => ({
@@ -1953,65 +1998,111 @@ export function useEstimateEditorState({
     [handleOpenSettingsDrawer, isExpert, qualityCounts.byFlag.missing_price, settings, totals, v3Breakdown]
   );
 
-  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, calcEngineVersion, version, settings });
+  const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, settings });
 
-  const drawerProps: EstimateEditorDrawerProps | null =
-    version && settings
-      ? {
-          isOpen: isSettingsDrawerOpen,
-          onClose: closeSettingsDrawer,
-          hasUnsavedSettings,
-          onDiscardSettings: () => {
-            editorDocument.discardSettings();
-            v3Settings?.reset();
-          },
-          v3Settings,
-          showMarginTiers: !isV3,
-          onSaveBeforeClose: async () => (await handleSaveSettings()) === true,
-          projectName,
-          versionNumber: version.version_number,
-          settings,
-          totals,
-          isSavingSettings,
-          isSaveBlocked,
-          recovery: batchRecovery,
-          isFrozen: version.status !== "draft",
-          storedMarginMultiplier,
-          reservedLineTitles,
-          provisionalQuantityMentions,
-          onChangeSettings: updateSettings,
-          onSaveSettings: handleSaveSettings,
-          laborRoles,
-          onCreateRole: handleCreateRole,
-          onUpdateRole: handleUpdateRole,
-          isSavingMarginTiers,
-          marginTiersError,
-          canEditMarginTiers,
-          onCreateTier: handleCreateTier,
-          onUpdateTier: handleUpdateTier,
-          onDeleteTier: handleDeleteTier,
-          suggestionRules,
-          categories,
-          isSavingRules,
-          rulesError,
-          onCreateSuggestionRule: handleCreateSuggestionRule,
-          onUpdateSuggestionRule: handleUpdateSuggestionRule,
-          isAdmin,
-          timelineEvents,
-          isTimelineLoading,
-          timelineError,
-          onRefreshTimeline: () => {
-            void loadTimelineEvents();
-          },
-          isAuditLoading,
-          auditError,
-          auditLogs,
-          onRefreshAuditLogs: () => {
-            void loadAuditLogs();
-          },
-          formatAuditTimestamp: formatEstimateEditorAuditTimestamp,
-        }
-      : null;
+  const drawerProps = useMemo<EstimateEditorDrawerProps | null>(
+    () =>
+      version && settings
+        ? {
+            isOpen: isSettingsDrawerOpen,
+            onClose: closeSettingsDrawer,
+            hasUnsavedSettings,
+            onDiscardSettings: () => {
+              editorDocument.discardSettings();
+              v3Settings?.reset();
+            },
+            v3Settings,
+            showMarginTiers: !isV3,
+            onSaveBeforeClose: async () => (await handleSaveSettings()) === true,
+            projectName,
+            versionNumber: version.version_number,
+            settings,
+            totals,
+            isSavingSettings,
+            isSaveBlocked,
+            recovery: batchRecovery,
+            isFrozen: version.status !== "draft",
+            storedMarginMultiplier,
+            reservedLineTitles,
+            provisionalQuantityMentions,
+            onChangeSettings: updateSettings,
+            onSaveSettings: handleSaveSettings,
+            laborRoles,
+            onCreateRole: handleCreateRole,
+            onUpdateRole: handleUpdateRole,
+            isSavingMarginTiers,
+            marginTiersError,
+            canEditMarginTiers,
+            onCreateTier: handleCreateTier,
+            onUpdateTier: handleUpdateTier,
+            onDeleteTier: handleDeleteTier,
+            suggestionRules,
+            categories,
+            isSavingRules,
+            rulesError,
+            onCreateSuggestionRule: handleCreateSuggestionRule,
+            onUpdateSuggestionRule: handleUpdateSuggestionRule,
+            isAdmin,
+            timelineEvents,
+            isTimelineLoading,
+            timelineError,
+            onRefreshTimeline: () => {
+              void loadTimelineEvents();
+            },
+            isAuditLoading,
+            auditError,
+            auditLogs,
+            onRefreshAuditLogs: () => {
+              void loadAuditLogs();
+            },
+            formatAuditTimestamp: formatEstimateEditorAuditTimestamp,
+          }
+        : null,
+    [
+      auditError,
+      auditLogs,
+      batchRecovery,
+      canEditMarginTiers,
+      categories,
+      closeSettingsDrawer,
+      editorDocument,
+      handleCreateRole,
+      handleCreateSuggestionRule,
+      handleCreateTier,
+      handleDeleteTier,
+      handleSaveSettings,
+      handleUpdateRole,
+      handleUpdateSuggestionRule,
+      handleUpdateTier,
+      hasUnsavedSettings,
+      isAdmin,
+      isAuditLoading,
+      isSaveBlocked,
+      isSavingMarginTiers,
+      isSavingRules,
+      isSavingSettings,
+      isSettingsDrawerOpen,
+      isTimelineLoading,
+      isV3,
+      laborRoles,
+      loadAuditLogs,
+      loadTimelineEvents,
+      marginTiersError,
+      projectName,
+      provisionalQuantityMentions,
+      reservedLineTitles,
+      rulesError,
+      settings,
+      storedMarginMultiplier,
+      suggestionRules,
+      timelineError,
+      timelineEvents,
+      totals,
+      updateSettings,
+      v3Settings,
+      version,
+    ]
+  );
 
   const bulkSuggestDialogProps = useMemo<BulkSuggestDialogProps>(
     () => ({
@@ -2042,18 +2133,32 @@ export function useEstimateEditorState({
     ]
   );
 
-  const supplierPreselectionDialogProps: SupplierPreselectionDialogProps = {
-    isOpen: isSupplierPreselectionDialogOpen,
-    review: supplierPreselectionReview,
-    selectedItemIds: selectedSupplierPreselectionItemIds,
-    isLoading: isLoadingSupplierPreselection,
-    isApplying: isApplyingSupplierPreselection,
-    error: supplierPreselectionDialogError,
-    onClose: handleCloseSupplierPreselectionDialog,
-    onConfirm: handleConfirmSupplierPreselection,
-    onToggleItem: handleToggleSupplierPreselectionItem,
-    onToggleAll: handleToggleAllSupplierPreselectionItems,
-  };
+  const supplierPreselectionDialogProps = useMemo<SupplierPreselectionDialogProps>(
+    () => ({
+      isOpen: isSupplierPreselectionDialogOpen,
+      review: supplierPreselectionReview,
+      selectedItemIds: selectedSupplierPreselectionItemIds,
+      isLoading: isLoadingSupplierPreselection,
+      isApplying: isApplyingSupplierPreselection,
+      error: supplierPreselectionDialogError,
+      onClose: handleCloseSupplierPreselectionDialog,
+      onConfirm: handleConfirmSupplierPreselection,
+      onToggleItem: handleToggleSupplierPreselectionItem,
+      onToggleAll: handleToggleAllSupplierPreselectionItems,
+    }),
+    [
+      handleCloseSupplierPreselectionDialog,
+      handleConfirmSupplierPreselection,
+      handleToggleAllSupplierPreselectionItems,
+      handleToggleSupplierPreselectionItem,
+      isApplyingSupplierPreselection,
+      isLoadingSupplierPreselection,
+      isSupplierPreselectionDialogOpen,
+      selectedSupplierPreselectionItemIds,
+      supplierPreselectionDialogError,
+      supplierPreselectionReview,
+    ]
+  );
 
   const importFromEstimateDialogProps = useMemo<ImportFromEstimateDialogProps | null>(
     () =>
@@ -2107,22 +2212,48 @@ export function useEstimateEditorState({
     ]
   );
 
-  const sendGatingDialogProps: EstimateSendGatingDialogProps = {
-    isOpen: isSendGatingDialogOpen,
-    isSubmitting: isUpdatingStatus,
-    phaseLabel: sendWorkflowPhaseLabel,
-    blockingFlags: sendGating?.blockingFlags ?? [],
-    warningFlags: sendGating?.warningFlags ?? [],
-    canForce: isAdmin,
-    projectId: version?.project_id ?? null,
-    statusReasonLines,
-    onSaveStatusReason: isReadOnly || isConflictLocked || isViewerReadOnly ? undefined : saveStatusReasonFromSendDialog,
-    reserveLines,
-    onOpenLimits: isReadOnly || isConflictLocked || isViewerReadOnly ? undefined : openLimitsFromSendDialog,
-    onClose: closeSendGatingDialog,
-    onConfirm: () => void handleConfirmSend(false),
-    onForceConfirm: () => void handleConfirmSend(true),
-  };
+  const sendGatingDialogProps = useMemo<EstimateSendGatingDialogProps>(
+    () => ({
+      isOpen: isSendGatingDialogOpen,
+      isSubmitting: isUpdatingStatus,
+      phaseLabel: sendWorkflowPhaseLabel,
+      blockingFlags: sendGating?.blockingFlags ?? EMPTY_SEND_GATING_FLAGS,
+      warningFlags: sendGating?.warningFlags ?? EMPTY_SEND_GATING_FLAGS,
+      canForce: isAdmin,
+      projectId: version?.project_id ?? null,
+      statusReasonLines,
+      onSaveStatusReason:
+        isReadOnly || isConflictLocked || isViewerReadOnly
+          ? undefined
+          : saveStatusReasonFromSendDialog,
+      reserveLines,
+      onOpenLimits:
+        isReadOnly || isConflictLocked || isViewerReadOnly
+          ? undefined
+          : openLimitsFromSendDialog,
+      onClose: closeSendGatingDialog,
+      onConfirm: () => void handleConfirmSend(false),
+      onForceConfirm: () => void handleConfirmSend(true),
+    }),
+    [
+      closeSendGatingDialog,
+      handleConfirmSend,
+      isAdmin,
+      isConflictLocked,
+      isReadOnly,
+      isSendGatingDialogOpen,
+      isUpdatingStatus,
+      isViewerReadOnly,
+      openLimitsFromSendDialog,
+      reserveLines,
+      saveStatusReasonFromSendDialog,
+      sendGating?.blockingFlags,
+      sendGating?.warningFlags,
+      sendWorkflowPhaseLabel,
+      statusReasonLines,
+      version?.project_id,
+    ]
+  );
 
   const stateModel: EstimateEditorStateModel["state"] = {
     versionId,
@@ -2141,9 +2272,22 @@ export function useEstimateEditorState({
     isSendGatingDialogOpen,
   };
 
+  const flushDraftSave = useCallback(() => {
+    if (hasUnsavedSettings) {
+      void handleSaveSettings().then(() => {
+        if (hasPendingUpdatesNow()) {
+          void saveNow();
+        }
+      });
+      return;
+    }
+    void saveNow();
+  }, [handleSaveSettings, hasPendingUpdatesNow, hasUnsavedSettings, saveNow]);
+
   const actionsModel: EstimateEditorStateModel["actions"] = {
     openSettingsDrawer: handleOpenSettingsDrawer,
     closeSettingsDrawer,
+    flushDraftSave,
   };
 
   if (!versionId) {

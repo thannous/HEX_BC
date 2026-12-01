@@ -238,7 +238,7 @@ async function token(
     purpose === "write"
       ? row.write_refresh_token_ciphertext!
       : row.refresh_token_ciphertext;
-  const key = cacheKey(id, ciphertext, row.grant_version);
+  const key = `${cacheKey(id, ciphertext, row.grant_version)}:${purpose}:${configuration.readScope ?? ""}`;
   const cached = accessTokens.get(key);
   const verify = async () => {
     const current = await secret(id);
@@ -274,6 +274,7 @@ async function token(
           ),
         ),
         purpose,
+        readScope: configuration.readScope,
       },
       signal,
     );
@@ -324,6 +325,7 @@ export async function driveWriteToken(
   version: string,
   signal?: AbortSignal,
 ) {
+  if (configuration.readScope) throw new DriveError(403, "DRIVE_WRITE_DISABLED", "Le pilote est en lecture seule.");
   await requireOwnDriveConnection(member, id);
   return token(configuration, id, member, "write", version, signal);
 }

@@ -1,3 +1,4 @@
+import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { readAllRows, readAllRowsInChunks, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
@@ -6,7 +7,7 @@ import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import { forbidden } from "@/lib/http/api-response";
 import { resolveCalcEngineVersionForDisplay, resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEffectiveMarginBp, resolveV3NetMarginBp } from "@/lib/estimates/effective-margin";
-import { isUnifiedEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { resolveFixedDiscountSignal, type FixedDiscountSignal } from "@/lib/estimates/effective-discount";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
@@ -918,8 +919,7 @@ async function listDirectionPlansMetricsByProjectId(
 async function resolveDirectionFixedDiscount(context: Awaited<ReturnType<typeof getAuthenticatedContext>>, version: VersionRow): Promise<FixedDiscountSignal> {
   const captured = resolveFixedDiscountSignal(version);
   const calcEngineVersion = resolveCalcEngineVersionForDisplay(version);
-  if (captured.state !== "unavailable" || calcEngineVersion === null ||
-    (isUnifiedEngine(calcEngineVersion) && version.status !== "draft")) return captured;
+  if (captured.state !== "unavailable" || calcEngineVersion === null) return captured;
   const project = resolveEmbeddedProject(version.estimate_projects);
   if (!project) return { state: "unavailable" };
   try {
@@ -973,20 +973,25 @@ export const fetchDirectionProjectSignals = cache(
         listRiskAlertsByVersionId([version.id]),
         fetchAffaireIntakeWorkspace(projectId).catch(() => null),
       ]);
-    const plansMetricsByProjectId = await listDirectionPlansMetricsByProjectId(
-      context,
-      [version],
-      latestJobsByVersionId
-    ).catch(async (error) => {
-      await writeDirectionDebugLog(
-        "server",
-        `project-signals:metrics-failed project=${projectId} message=${getSafeErrorMessage(error)}`
-      );
-      return new Map<string, DirectionPlansMetrics>();
-    });
 
     const project = resolveEmbeddedProject(version.estimate_projects);
     if (!project) return { latestJobId: null, marginBp: null, alerts: [] };
+
+    const [plansMetricsByProjectId, marginBp, fixedDiscountSignal] = await Promise.all([
+      listDirectionPlansMetricsByProjectId(
+        context,
+        [version],
+        latestJobsByVersionId
+      ).catch(async (error) => {
+        await writeDirectionDebugLog(
+          "server",
+          `project-signals:metrics-failed project=${projectId} message=${getSafeErrorMessage(error)}`
+        );
+        return new Map<string, DirectionPlansMetrics>();
+      }),
+      resolveDirectionMarginBp(context, version),
+      resolveDirectionFixedDiscount(context, version),
+    ]);
 
     const latestJobId = latestJobsByVersionId.get(version.id)?.id ?? null;
     const versionAlerts = alertsByVersionId.get(version.id) ?? [];
@@ -995,8 +1000,6 @@ export const fetchDirectionProjectSignals = cache(
     const actionableAlerts = filterAlertsForLatestJob(versionAlerts, latestJobId);
     const plansMetrics = plansMetricsByProjectId.get(projectId);
 
-    const marginBp = await resolveDirectionMarginBp(context, version);
-    const fixedDiscountSignal = await resolveDirectionFixedDiscount(context, version);
     return {
       latestJobId,
       latestJobReadsList: latestJobsByVersionId.get(version.id)?.reads_list ?? false,
@@ -1042,6 +1045,21 @@ export async function fetchDirectionDashboardPageData(
 
   const versionIds = versions.map((version) => version.id);
 
+  const fixedDiscountByVersionId = new Map<string, FixedDiscountSignal>();
+  const marginByVersionId = new Map<string, number | null>();
+  const versionFinancialsPromise = startConcurrentRead((async () => {
+    for (let offset = 0; offset < versions.length; offset += 4) {
+      await Promise.all(versions.slice(offset, offset + 4).map(async (version) => {
+        const [fixedDiscount, marginBp] = await Promise.all([
+          resolveDirectionFixedDiscount(context, version),
+          resolveDirectionMarginBp(context, version),
+        ]);
+        fixedDiscountByVersionId.set(version.id, fixedDiscount);
+        marginByVersionId.set(version.id, marginBp);
+      }));
+    }
+  })());
+
   const [
     { cyclesByVersionId, reviewerStateByCycleId },
     latestJobsByVersionId,
@@ -1055,30 +1073,24 @@ export async function fetchDirectionDashboardPageData(
     "server",
     `page-data:deps cycles=${cyclesByVersionId.size} reviewerStates=${reviewerStateByCycleId.size} latestJobs=${latestJobsByVersionId.size} alertBuckets=${alertsByVersionId.size}`
   );
-  const plansMetricsByProjectId = await listDirectionPlansMetricsByProjectId(
-    context,
-    versions,
-    latestJobsByVersionId
-  ).catch(async (error) => {
-    await writeDirectionDebugLog(
-      "server",
-      `page-data:plans-metrics-failed message=${getSafeErrorMessage(error)}`
-    );
-    return new Map<string, DirectionPlansMetrics>();
-  });
+  const [plansMetricsByProjectId] = await Promise.all([
+    listDirectionPlansMetricsByProjectId(
+      context,
+      versions,
+      latestJobsByVersionId
+    ).catch(async (error) => {
+      await writeDirectionDebugLog(
+        "server",
+        `page-data:plans-metrics-failed message=${getSafeErrorMessage(error)}`
+      );
+      return new Map<string, DirectionPlansMetrics>();
+    }),
+    versionFinancialsPromise,
+  ]);
 
   const profileById = new Map(
     ownerOptions.map((option) => [option.userId, option.label])
   );
-
-  const fixedDiscountByVersionId = new Map<string, FixedDiscountSignal>();
-  const marginByVersionId = new Map<string, number | null>();
-  for (let offset = 0; offset < versions.length; offset += 4) {
-    await Promise.all(versions.slice(offset, offset + 4).map(async (version) => {
-      fixedDiscountByVersionId.set(version.id, await resolveDirectionFixedDiscount(context, version));
-      marginByVersionId.set(version.id, await resolveDirectionMarginBp(context, version));
-    }));
-  }
 
   const filteredCards = versions
     .map((version): DirectionPortfolioCard | null => {

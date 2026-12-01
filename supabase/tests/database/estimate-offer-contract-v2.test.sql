@@ -7,7 +7,7 @@
 -- (sous-bloc toujours annulé) ou pg_temp.v3_try (sous-bloc conservé s'il réussit) : avant M5, chaque
 -- assertion d'exigence échoue sur son propre motif (fonction absente, ESTIMATE_V3_EMISSION_NOT_READY
 -- de M1, contrat 1 seul admis) et la suite va jusqu'au bout sans interrompre la transaction.
--- Les témoins du contrat 1 (v1/v2) passent avant et après M5 : ils prouvent que M5 ne les change pas.
+-- Les témoins du contrat 1 (v1) passent avant et après M5 : ils prouvent que M5 ne les change pas.
 --
 -- Montants : les sept lignes-oracle du §5.1 (nombres seuls), S2 (remise 1,01 €, TVA 20 %) et S5
 -- (S2, O1-O3 à 10 %, O4-O7 à 20 %) du §5.2. Les nets, la ventilation FO/MO et la TVA par ligne
@@ -80,7 +80,7 @@ $try$;
 --   de la politique) ; ...010 projet ; ...020 rôle « Tuyauteur » 40 €/h ; ...021 rôle « Tuyauteur
 --   bis » 40 €/h, cité par la seule version de fraîcheur.
 --   Versions : ...120 S2 ; ...150 S5 ; ...160 fraîcheur (S2, rôle bis) ; ...170 témoin v1 sans
---   ligne ; ...180 témoin v2 sans ligne.
+--   ligne.
 --   Lignes : même suffixe en « -8001- », dernier chiffre = rang (0 = section).
 --   Baux : ...31x (identifiants), ...41x (sessions de page).
 -- ---------------------------------------------------------------------------
@@ -278,49 +278,10 @@ values
 insert into public.supply_types (id, tenant_id, code, name, default_fo_provision)
 values ('a3270000-0000-4000-8000-000000000040', pg_temp.fx('tenant_a'), 'fixture_neutre', 'Type FO neutre (fixture)', 1.000);
 
--- Témoins v1 et v2 sans ligne, insérés avant la politique 3 (aucun montant à figer).
-select is(
-  array[
-    pg_temp.v3_try(array[
-      $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, date_devis, validite_jours)
-         select 'a3270000-0000-4000-8000-000000000170', tenant_id, id, 50, 'draft', current_date, 30
-         from public.estimate_projects where id = 'a3270000-0000-4000-8000-000000000010'$s$
-    ]),
-    pg_temp.v3_try(array[
-      $s$select set_config('miaouffrage.estimate_version_insert_contract', 'canonical_v2', true)$s$,
-      $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, date_devis, validite_jours)
-         select 'a3270000-0000-4000-8000-000000000180', tenant_id, id, 51, 'draft', current_date, 30
-         from public.estimate_projects where id = 'a3270000-0000-4000-8000-000000000010'$s$
-    ])
-  ],
-  array['ok', 'ok'],
-  'fixture: an empty v1 and an empty v2 draft witness of the contract 1 pairing'
-);
-
-select is(
-  array(
-    select calc_engine_version::integer from public.estimate_versions
-    where id in ('a3270000-0000-4000-8000-000000000170', 'a3270000-0000-4000-8000-000000000180')
-    order by id
-  ),
-  array[1, 2],
-  'fixture: the witnesses are engine 1 and engine 2'
-);
-
-select is(
-  pg_temp.v3_try(array[
-    'set local role service_role',
-    format(
-      'select public.set_tenant_calc_policy(p_tenant_id => %L::uuid, p_new_estimate_calc_engine => 3::smallint, '
-        'p_default_sale_coefficient_fo => 1.30, p_default_sale_coefficient_mo => 1.20, '
-        'p_allowed_tax_rates_bp => ''{2000,1000,550,210}''::integer[], p_change_reason => ''Pilote émission v3'', '
-        'p_actor_user_id => ''a3270000-0000-4000-8000-000000000002''::uuid)',
-      pg_temp.fx('tenant_a')
-    )
-  ]),
-  'ok',
-  'fixture: service_role sets tenant A to engine 3 (1,30 / 1,20, 20 / 10 / 5,5 / 2,1 %)'
-);
+-- Existing empty engine-1 draft used to test the original offer contract.
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, date_devis, validite_jours, calc_engine_version)
+select 'a3270000-0000-4000-8000-000000000170', tenant_id, id, 50, 'draft', current_date, 30, 1
+from public.estimate_projects where id = 'a3270000-0000-4000-8000-000000000010';
 
 -- ---------------------------------------------------------------------------
 -- Constructeurs (évalués par postgres avant tout changement de rôle).
@@ -446,7 +407,7 @@ as $$
   )
 $$;
 
--- Gel documentaire v3 de M5 (D15) : signature jumelle de freeze_estimate_v2_document_snapshot.
+-- Gel documentaire du moteur 3 (M5, D15).
 create function pg_temp.c2_document_freeze_sql(p_version uuid, p_scenario text, p_role uuid, p_session uuid)
 returns text
 language sql
@@ -600,7 +561,7 @@ as $$
   where scenario.scenario = p_scenario
 $$;
 
--- Contrat d'une version sans ligne (témoins v1/v2), au schéma 1 ou 2.
+-- Contrat d'une version sans ligne (témoin v1), au schéma 1 ou 2.
 create function pg_temp.c2_empty_contract(p_version uuid, p_schema integer)
 returns jsonb
 language sql
@@ -750,8 +711,7 @@ from (
     ('a3270000-0000-4000-8000-000000000312'::uuid, 'a3270000-0000-4000-8000-000000000120'::uuid, 'a3270000-0000-4000-8000-000000000412'::uuid),
     ('a3270000-0000-4000-8000-000000000315'::uuid, 'a3270000-0000-4000-8000-000000000150'::uuid, 'a3270000-0000-4000-8000-000000000415'::uuid),
     ('a3270000-0000-4000-8000-000000000316'::uuid, 'a3270000-0000-4000-8000-000000000160'::uuid, 'a3270000-0000-4000-8000-000000000416'::uuid),
-    ('a3270000-0000-4000-8000-000000000317'::uuid, 'a3270000-0000-4000-8000-000000000170'::uuid, 'a3270000-0000-4000-8000-000000000417'::uuid),
-    ('a3270000-0000-4000-8000-000000000318'::uuid, 'a3270000-0000-4000-8000-000000000180'::uuid, 'a3270000-0000-4000-8000-000000000418'::uuid)
+    ('a3270000-0000-4000-8000-000000000317'::uuid, 'a3270000-0000-4000-8000-000000000170'::uuid, 'a3270000-0000-4000-8000-000000000417'::uuid)
 ) as fixture(id, version_id, session_id);
 
 -- ---------------------------------------------------------------------------
@@ -1216,7 +1176,7 @@ select is(
     'set local role service_role',
     $s$update public.estimate_versions set status = 'sending' where id = 'a3270000-0000-4000-8000-000000000160'$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F27-14 a never-frozen v3 cannot move to sending: the inherited freshness refusal replaces ESTIMATE_V3_EMISSION_NOT_READY'
 );
 
@@ -1248,15 +1208,12 @@ select matches(
 );
 
 -- ---------------------------------------------------------------------------
--- F27-16, F27-17 : contrat 1 inchangé ; une v1/v2 ne reçoit jamais le contrat 2 (témoins).
+-- F27-16, F27-17: an engine-1 estimate keeps the original offer contract.
 -- ---------------------------------------------------------------------------
 select is(
-  array[
-    pg_temp.v3_try(array['set local role service_role', pg_temp.c2_claim_sql('a3270000-0000-4000-8000-000000000170')]),
-    pg_temp.v3_try(array['set local role service_role', pg_temp.c2_claim_sql('a3270000-0000-4000-8000-000000000180')])
-  ],
-  array['ok', 'ok'],
-  'F27-16 fixture: the v1 and v2 witnesses claim a manual PDF generation'
+  pg_temp.v3_try(array['set local role service_role', pg_temp.c2_claim_sql('a3270000-0000-4000-8000-000000000170')]),
+  'ok',
+  'F27-16 the original engine can claim manual PDF generation'
 );
 
 select is(
@@ -1265,15 +1222,12 @@ select is(
     from unnest(array[
       pg_temp.c2_publish('a3270000-0000-4000-8000-000000000170', pg_temp.c2_empty_contract('a3270000-0000-4000-8000-000000000170', 2)),
       pg_temp.c2_publish('a3270000-0000-4000-8000-000000000170', pg_temp.c2_set(
-        pg_temp.c2_empty_contract('a3270000-0000-4000-8000-000000000170', 2), '{version,calcEngineVersion}', '3')),
-      pg_temp.c2_publish('a3270000-0000-4000-8000-000000000180', pg_temp.c2_empty_contract('a3270000-0000-4000-8000-000000000180', 2)),
-      pg_temp.c2_publish('a3270000-0000-4000-8000-000000000180', pg_temp.c2_set(
-        pg_temp.c2_empty_contract('a3270000-0000-4000-8000-000000000180', 2), '{version,calcEngineVersion}', '3'))
+        pg_temp.c2_empty_contract('a3270000-0000-4000-8000-000000000170', 2), '{version,calcEngineVersion}', '3'))
     ]) with ordinality as result(value, ordinality)
     where result.value not in ('22023 ESTIMATE_PDF_PUBLICATION_INVALID', '23514 OFFER_CLIENT_CONTRACT_ANCHOR_MISMATCH')
   ),
   null::text[],
-  'F27-16 a v1 or a v2 never publishes a contract 2, even one that claims engine 3 (pairing witness, green before M5)'
+  'F27-16 an engine-1 estimate never publishes a contract 2, even one that claims engine 3 (pairing witness, green before M5)'
 );
 
 select is(

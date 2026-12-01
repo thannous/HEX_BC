@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, duplicateEstimateViaApi, loginWithUi, localClient, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, duplicateEstimateViaApi, loginWithUi, localClient, seedHistoricalEstimate, type NativeUi as Page } from "./native-ui";
 import { resolveDownload, recordEvidence } from "../critical/fixtures";
 import { localTakeoffWorkerClient } from "./fixtures";
 import { randomUUID } from "node:crypto";
@@ -29,70 +29,6 @@ type SeededTakeoffItem = {
 };
 
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
-
-async function createEstimateViaApi(
-  page: Page,
-  options: {
-    projectName: string;
-    title: string;
-    dateDevis?: string;
-    validiteJours?: number;
-  }
-) {
-  const response = await page.request.post("/api/estimates", {
-    failOnStatusCode: false,
-    data: {
-      project: {
-        name: `${page.army.runPrefix}-${options.projectName}`,
-      },
-      version: {
-        title: options.title,
-        date_devis: options.dateDevis ?? "2026-02-02",
-        validite_jours: options.validiteJours ?? 30,
-      },
-    },
-  });
-  const body = await response.text();
-
-  expect(
-    response.status(),
-    `Failed to create estimate. status=${response.status()} body=${body}`
-  ).toBe(201);
-
-  let payload: unknown = null;
-  try {
-    payload = JSON.parse(body);
-  } catch {
-    payload = null;
-  }
-
-  if (!payload || typeof payload !== "object") {
-    throw new Error(`Invalid create estimate payload: ${body}`);
-  }
-
-  const root = payload as Record<string, unknown>;
-  const data =
-    root.data && typeof root.data === "object"
-      ? (root.data as Record<string, unknown>)
-      : root;
-  const version =
-    data.version && typeof data.version === "object"
-      ? (data.version as Record<string, unknown>)
-      : null;
-  const versionId =
-    (version && typeof version.id === "string" ? version.id : null) ??
-    (typeof data.version_id === "string" ? data.version_id : null) ??
-    (typeof data.versionId === "string" ? data.versionId : null) ??
-    (typeof root.version_id === "string" ? root.version_id : null) ??
-    (typeof root.versionId === "string" ? root.versionId : null) ??
-    null;
-
-  if (!versionId) {
-    throw new Error(`Unable to extract created version id from payload: ${body}`);
-  }
-
-  return { versionId };
-}
 
 async function getAuthenticatedUserId() { return (await localClient()).userId; }
 
@@ -482,7 +418,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   test("defaults to the affaire-first validation review with clear next steps", async ({ ui: page }) => {
     const dpgfFileName = `dpgf-validation-${Date.now()}.xlsx`;
     const takeoffFileName = `plans-validation-${Date.now()}.pdf`;
-    const { versionId } = await createEstimateViaApi(page, {
+    const { versionId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("V3010-VALIDATION"),
       title: "V3-010 validation review affaire-first",
     });
@@ -561,7 +497,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   // and its refusal text by src/lib/takeoff/apply-errors.test.ts; « merge » by src/lib/takeoff/server.apply.test.ts.
   test("opens « Envoyer au tableau de chiffrage » with its impact preview and provenance, without a strategy choice", async ({ ui: page }) => {
     const takeoffFileName = `plans-apply-${Date.now()}.pdf`;
-    const { versionId } = await createEstimateViaApi(page, {
+    const { versionId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("V3010-APPLY"),
       title: "V3-010 apply wizard affaire-first",
     });
@@ -621,7 +557,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   test("supports exceptions export and manual multi-linking", async ({ ui: page }) => {
     const dpgfFileName = `dpgf-current-${Date.now()}.xlsx`;
     const takeoffFileName = `plans-current-${Date.now()}.pdf`;
-    const { versionId } = await createEstimateViaApi(page, {
+    const { versionId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("V3010-DPGF"),
       title: "V3-010 DPGF review current",
     });
@@ -813,7 +749,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   test("keeps carried-over provenance visible while allowing a new explicit decision", async ({ ui: page }) => {
     const dpgfFileName = `dpgf-carry-${Date.now()}.pdf`;
     const takeoffFileName = `plans-carry-${Date.now()}.pdf`;
-    const { versionId: sourceVersionId } = await createEstimateViaApi(page, {
+    const { versionId: sourceVersionId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("V3010-CARRY"),
       title: "V3-010 DPGF review carry-over",
     });
@@ -1019,7 +955,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   async function openTi721Review(page: Page, tag: string) {
     const dpgfFileName = `dpgf-${tag}-${Date.now()}.xlsx`;
     const takeoffFileName = `plans-${tag}-${Date.now()}.pdf`;
-    const { versionId } = await createEstimateViaApi(page, { projectName: buildEstimateName(tag), title: "TI-721 decision being typed" });
+    const { versionId } = await seedHistoricalEstimate(page, { projectName: buildEstimateName(tag), title: "TI-721 decision being typed" });
     const projectId = await extractProjectId(page, versionId);
     const tenantId = await getTenantIdForVersion(versionId);
     const userId = await getAuthenticatedUserId();
@@ -1144,7 +1080,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   test("calculates a seeded price suggestion and requires explicit human validation before apply", async ({ ui: page }) => {
     const dpgfFileName = `dpgf-est392-${Date.now()}.xlsx`;
     const takeoffFileName = `plans-est392-${Date.now()}.pdf`;
-    const { versionId: sourceVersionId } = await createEstimateViaApi(page, {
+    const { versionId: sourceVersionId } = await seedHistoricalEstimate(page, {
       projectName: buildEstimateName("EST392-PRICE"),
       title: "EST-392 source history",
     });

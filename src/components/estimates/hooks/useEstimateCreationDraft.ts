@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   FIELD_STEP_INDEX,
-  HISTORICAL_CREATION_ENGINE,
+  DEFAULT_CREATION_ENGINE,
   STORAGE_KEY,
   getStepValidationErrors,
   initialWizardData,
@@ -42,7 +42,7 @@ export function clearEstimateCreationDraft() {
 
 export function useEstimateCreationDraft(
   projectId?: string,
-  creationEngine: EstimateCreationEngine = HISTORICAL_CREATION_ENGINE
+  creationEngine: EstimateCreationEngine = DEFAULT_CREATION_ENGINE
 ) {
   const [validatedSteps, setValidatedSteps] = useState<Set<number>>(
     () => new Set()
@@ -52,7 +52,7 @@ export function useEstimateCreationDraft(
     const draft = loadDraft();
     if (!draft) return initial;
     const restored = { ...initial, ...draft };
-    // Sous-lot 2.10a : un brouillon sans coefficient (enregistré en moteur 2) reprend ceux de la politique.
+    // Sous-lot 2.10a : un brouillon sans coefficient reprend ceux de la politique.
     return {
       ...restored,
       saleCoefficientFo: restored.saleCoefficientFo || initial.saleCoefficientFo,
@@ -100,7 +100,7 @@ export function useEstimateCreationDraft(
 
   const validateStep = useCallback(
     (step: number) => {
-      const stepErrors = getStepValidationErrors(step, data, projectId, creationEngine);
+      const stepErrors = getStepValidationErrors(step, data, projectId);
       if (stepErrors) {
         setErrors(stepErrors);
         return false;
@@ -108,7 +108,7 @@ export function useEstimateCreationDraft(
       setErrors({});
       return true;
     },
-    [creationEngine, data, projectId]
+    [data, projectId]
   );
 
   const markStepValidated = useCallback((step: number) => {

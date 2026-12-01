@@ -92,7 +92,7 @@ const CLIPBOARD_TARGET_FIELD_LABELS: Record<ClipboardMappingTarget, string> = {
   h_mo_majoration_percent: "Majoration MO (%), 100 = neutre",
   h_mo_majoration_coefficient: "Majoration MO (coefficient), 1 = neutre",
   h_mo_majoration_additive: "Majoration MO (additive OPTIMA), 0 = neutre",
-  // Sub-lot 2.8: OPTIMA « Tps pose unitaire » (h/u × Q on a v1/v2) and the « Prix Unitaire » control.
+  // Sub-lot 2.8: OPTIMA « Tps pose unitaire » (h/u × Q on a v1) and the « Prix Unitaire » control.
   h_mo_per_unit: "Heures MO par unité (h/u)",
   control_unit_price: "Prix Unitaire (contrôle, non collé)",
   // Sub-lot 2.8: OPTIMA « Taux horaire », the rate that chooses the labour role of a v3 paste.
@@ -298,7 +298,7 @@ export function useEstimateClipboard({
 
         const preview = buildClipboardPreviewRows(pasteMatrix, next);
         // v3 : une ligne que la nouvelle association rend écrivable (ou non) est incluse (ou exclue) d'office ;
-        // un choix manuel sur une ligne dont l'état ne change pas est gardé. v1/v2 : inchangé.
+        // un choix manuel sur une ligne dont l'état ne change pas est gardé. v1 : inchangé.
         const wasPasteable = new Map(pastePreviewRows.map((row) => [row.lineNumber, isPasteableRow(row)]));
         setPastePreviewRows(preview.rows);
         setPasteIncludedByLineNumber((previousInclude) => {

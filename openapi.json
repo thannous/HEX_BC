@@ -684,6 +684,116 @@
         }
       }
     },
+    "/api/affaires/{projectId}/hub/{panel}": {
+      "get": {
+        "tags": [
+          "Affaires"
+        ],
+        "summary": "Lire un panneau de l'affaire à son ouverture",
+        "description": "Lecture privée sans cache d'un panneau que la page de l'affaire ne lit pas avant l'ouverture de sa section. Même lecteur, mêmes arguments et même contrôle de l'affaire que la page, vérifié par le lecteur avant toute autre lecture : 404 pour un membre qu'elle refuse, 400 pour un panneau inconnu. La requête reprend l'adresse de la page. Le panneau répond la forme décrite par son schéma.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Identifiant UUID de l'affaire.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelProjectIdParameter"
+            }
+          },
+          {
+            "name": "panel",
+            "in": "path",
+            "description": "Panneau à lire.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelPanelParameter"
+            }
+          },
+          {
+            "name": "timelinePage",
+            "in": "query",
+            "description": "Page de la timeline (timeline).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireHubPanelTimelinePageParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le panneau demandé, avec Cache-Control private/no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AffaireHubPanelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/intake": {
       "get": {
         "tags": [
@@ -12189,7 +12299,7 @@
             }
           },
           "400": {
-            "description": "Requete invalide ou payload non conforme. ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED : version.sale_coefficient_fo ou version.sale_coefficient_mo fourni pour une version en moteur 2 ; rien n'est cree. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
+            "description": "Requete invalide ou payload non conforme. ESTIMATE_SECTION_DEPTH_TOO_SHALLOW : version.max_section_depth fourni plus faible que la profondeur des sections importees (creation_mode=linked_dpgf_source) ; omis, il reprend celui de la derniere version de l'affaire, releve au besoin des sections importees ; rien n'est cree. creation_mode=linked_dpgf_source en moteur 3 (sous-lot 2.10a) : lignes normalisees pour le moteur 3 (unite du referentiel, PU aux coefficients de vente fournis, sinon ceux de la politique) ; une colonne d'heures par ligne demande l'apercu de l'import de l'affaire, comme les heures par unite ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12229,7 +12339,7 @@
             }
           },
           "409": {
-            "description": "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+            "description": "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13770,7 +13880,7 @@
           {
             "name": "format",
             "in": "query",
-            "description": "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1/v2 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
+            "description": "Format d'export : xlsx (defaut) ou csv. Le csv est le CSV de l'editeur d'une version du moteur de calcul 3, ecrit depuis son document (mode standard uniquement) ; une version v1 recoit 409 ESTIMATE_CSV_EXPORT_V3_ONLY.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExportFormatQueryParameter"
@@ -14079,7 +14189,7 @@
           "Estimates"
         ],
         "summary": "Importer des sections d'une autre version",
-        "description": "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1/v2 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
+        "description": "Copie une selection de sections dans la version cible en mode append ou merge. Cible moteur 3 (2.8b) : saisies v3 copiees depuis une v3, ou converties depuis une v1 par la regle P-12 (h/u = h / Q au demi superieur, liste converted_lines) ; ecriture par l'ecrivain de lot v3 en un seul lot, source_metadata des elements gardee (413 ESTIMATE_V3_COPY_TOO_LARGE au-dela de 1 000 elements ou d'un recu de l'ecrivain de plus de 2 Mio, rien n'est ecrit ; 400 ESTIMATE_V3_COPY_ITEM_INVALID pour un element hors des bornes de l'ecrivain, nomme). Source v3 vers une cible v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL, rien n'est ecrit.",
         "parameters": [
           {
             "name": "versionId",
@@ -17336,7 +17446,7 @@
           "Estimates"
         ],
         "summary": "Dupliquer une section de devis",
-        "description": "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1/v2 avec converted_lines, un seul lot atomique). Section v3 vers une v1/v2 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
+        "description": "Duplique la section source dans une version cible optionnelle. Cible moteur 3 (2.8b) : memes regles que l'import de sections (saisies v3 copiees, conversion P-12 depuis une v1 avec converted_lines, un seul lot atomique). Section v3 vers une v1 : 409 ESTIMATE_V3_SECTION_COPY_TO_HISTORICAL.",
         "parameters": [
           {
             "name": "versionId",
@@ -23427,7 +23537,7 @@
           "Estimate Templates"
         ],
         "summary": "Instancier un template",
-        "description": "Cree un nouveau chiffrage depuis un template existant, dans le moteur des nouvelles versions de l'entreprise (expected_calc_engine_version, absent = 2). Moteur 3 (sous-lot 2.10a) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
+        "description": "Cree un nouveau chiffrage depuis un template existant, dans le moteur 3 (expected_calc_engine_version = 3) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
         "parameters": [
           {
             "name": "templateId",
@@ -23502,7 +23612,7 @@
             }
           },
           "409": {
-            "description": "CONTEXT_CHANGED : expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+            "description": "CONTEXT_CHANGED : expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38269,6 +38379,177 @@
         ],
         "additionalProperties": false
       },
+      "ReadAffaireHubPanelProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReadAffaireHubPanelPanelParameter": {
+        "type": "string",
+        "enum": [
+          "timeline"
+        ]
+      },
+      "ReadAffaireHubPanelTimelinePageParameter": {
+        "type": "string",
+        "pattern": "^[1-9]\\d*$"
+      },
+      "AffaireHubPanelResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "project_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "version_number": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "total_ht_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "total_ttc_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "parent_version_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "variant_label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "project_id",
+                    "version_number",
+                    "status",
+                    "title",
+                    "updated_at",
+                    "created_at",
+                    "total_ht_cents",
+                    "total_ttc_cents",
+                    "currency",
+                    "parent_version_id",
+                    "variant_label",
+                    "author_name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pagination": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "page_size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total_count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "total_pages": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "has_prev": {
+                    "type": "boolean"
+                  },
+                  "has_next": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "page",
+                  "page_size",
+                  "total_count",
+                  "total_pages",
+                  "has_prev",
+                  "has_next"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "items",
+              "pagination"
+            ],
+            "additionalProperties": false,
+            "description": "timeline: the versions of « Chiffrage », page by page (timelinePage)."
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "ReadAffaireIntakeWorkspaceProjectIdParameter": {
         "type": "string",
         "format": "uuid",
@@ -38661,6 +38942,25 @@
               "action",
               "connectionId",
               "location"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "picker_read"
+              },
+              "connectionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "action",
+              "connectionId"
             ],
             "additionalProperties": false
           },
@@ -66314,21 +66614,10 @@
                     "maximum": 4
                   },
                   "expected_calc_engine_version": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
-                        "const": 3
-                      }
-                    ],
-                    "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
                   },
                   "sale_coefficient_fo": {
                     "type": "number",
@@ -66503,21 +66792,10 @@
                     "maximum": 4
                   },
                   "expected_calc_engine_version": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
-                        "const": 3
-                      }
-                    ],
-                    "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
                   },
                   "sale_coefficient_fo": {
                     "type": "number",
@@ -66684,10 +66962,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -67062,10 +67336,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -69278,10 +69548,6 @@
                       {
                         "type": "number",
                         "const": 1
-                      },
-                      {
-                        "type": "number",
-                        "const": 2
                       },
                       {
                         "type": "number",
@@ -76491,7 +76757,7 @@
                       ]
                     },
                     "unit_code": {
-                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1/v2.",
+                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1.",
                       "type": [
                         "string",
                         "null"
@@ -96792,10 +97058,6 @@
                       },
                       {
                         "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
                         "const": 3
                       }
                     ]
@@ -100428,10 +100690,6 @@
                       },
                       {
                         "type": "number",
-                        "const": 2
-                      },
-                      {
-                        "type": "number",
                         "const": 3
                       }
                     ]
@@ -102294,7 +102552,7 @@
                       ]
                     },
                     "unit_code": {
-                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1/v2.",
+                      "description": "Moteur 3 : code d'unité du référentiel ; nul en v1.",
                       "type": [
                         "string",
                         "null"
@@ -103296,21 +103554,10 @@
                 ]
               },
               "expected_calc_engine_version": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "const": 1
-                  },
-                  {
-                    "type": "number",
-                    "const": 2
-                  },
-                  {
-                    "type": "number",
-                    "const": 3
-                  }
-                ],
-                "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
               }
             },
             "required": [
@@ -103361,21 +103608,10 @@
                 ]
               },
               "expected_calc_engine_version": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "const": 1
-                  },
-                  {
-                    "type": "number",
-                    "const": 2
-                  },
-                  {
-                    "type": "number",
-                    "const": 3
-                  }
-                ],
-                "description": "Moteur de calcul attendu par le client (absent = 2). S'il diffère de la politique de l'entreprise, la création est refusée en 409 CONTEXT_CHANGED sans rien écrire. Depuis la bascule (sous-lot 2.10b, M8), une entreprise sans politique crée en moteur 3 aux coefficients de vente 1,30 (FO) et 1,20 (MO) : un client sans attente y reçoit ce 409 ; une politique 2 explicite garde le moteur 2."
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Envoyer 3. Une valeur différente ou absente entraîne un refus 409 CONTEXT_CHANGED avant toute écriture."
               }
             },
             "required": [
@@ -103524,6 +103760,10 @@
               },
               "writingAvailable": {
                 "type": "boolean"
+              },
+              "pickerRead": {
+                "type": "boolean",
+                "const": true
               },
               "connection": {
                 "anyOf": [
@@ -121852,7 +122092,6 @@
                             "choose_destination",
                             "issued_only",
                             "engine_not_v3",
-                            "engine_policy_v2",
                             "dpgf_import_required",
                             "no_line"
                           ]
@@ -121957,7 +122196,6 @@
                           "choose_destination",
                           "issued_only",
                           "engine_not_v3",
-                          "engine_policy_v2",
                           "dpgf_import_required",
                           "no_line"
                         ]
@@ -126202,7 +126440,6 @@
                                         "choose_destination",
                                         "issued_only",
                                         "engine_not_v3",
-                                        "engine_policy_v2",
                                         "dpgf_import_required",
                                         "no_line"
                                       ]
@@ -126307,7 +126544,6 @@
                                       "choose_destination",
                                       "issued_only",
                                       "engine_not_v3",
-                                      "engine_policy_v2",
                                       "dpgf_import_required",
                                       "no_line"
                                     ]

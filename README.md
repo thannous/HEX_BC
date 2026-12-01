@@ -68,11 +68,20 @@ compilateur par défaut (Turbopack) compile l'éditeur de devis et ses routes AP
 
 ## Vérifier une modification
 
+Après `npm ci`, activer le hook une fois par clone avec
+`git config --local core.hooksPath .githooks`. Lors de `git push`, il vérifie
+les espaces fautifs et les marqueurs de conflit du patch. ESLint contrôle les
+fichiers JavaScript et TypeScript des commits envoyés. Pour la première
+publication d’une branche, le diff part de son ancêtre commun avec le `main`
+suivi du remote de destination. Les URL de lecture et d’envoi de ce remote
+doivent correspondre. GitHub Actions conserve le contrôle TypeScript complet.
+
 | Besoin | Commande |
 |---|---|
 | Types / lint | `npm run typecheck` / `npm run lint` |
-| Boucle rapide pendant une itération | `npm run verify:fast` |
-| Qualité avant livraison de code | `npm run verify:pr` |
+| Test ciblé pendant une itération | `npm test -- <fichier>` |
+| Contrôle complet de la PR | `quality-gate` sur GitHub |
+| Contrôle complet en local si nécessaire | `npm run verify:pr` |
 | Parcours affecté sur pile locale jetable | `npm run e2e:army:local -- --grep '<pattern>'` |
 | Migrations et RLS locales | `npm run db:ci:local` |
 | Préparer une publication (ne déploie rien) | `npm run check:release` |

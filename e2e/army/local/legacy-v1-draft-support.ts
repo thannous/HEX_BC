@@ -6,7 +6,7 @@ import type { StoredTotals } from "../critical/version-totals-support";
 import { querySql } from "./calculation-gate-support";
 
 // A legacy V1 draft on the owned local stack, for the version-totals journeys (V1PT01, V1BT01 to V1BT03).
-// The public creation schema only makes V2 drafts, so the V1 draft is inserted in SQL by the native
+// The public creation schema only makes engine 3 drafts, so the V1 draft is inserted in SQL by the native
 // owner of the owned stack, as engine-v3-fail-closed does for v3: fixed margin x1, 20 % VAT, no
 // discount, no rounding, one section and one line whose stored totals are given consistent.
 export type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };

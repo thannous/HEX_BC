@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { assertProjectAccessOrThrow } from "@/lib/affaires/import-flow-server";
+import { canAccessAffaire, readAffaireRow } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -42,7 +42,12 @@ export async function assertPreparationProjectAccess(context: Context, projectId
   if (write && context.tenantRole !== "admin" && context.tenantRole !== "engineer") {
     throw new TakeoffError({ status: 403, code: TakeoffErrorCode.FORBIDDEN, message: "Votre rôle ne permet pas de préparer un métré.", retryable: false });
   }
-  await assertProjectAccessOrThrow({ ...context, projectId, mode: write ? "write" : "read" });
+  // The affaire rule in the mode, refused like a missing affaire, over the row the request's other checks share.
+  const { data: project, error } = await readAffaireRow(context.supabase, context.tenantId, projectId);
+  if (error) throw new Error("Impossible de vérifier le projet cible.");
+  if (!project || project.is_archived || !canAccessAffaire(context, project.user_id, write ? "write" : "read")) {
+    throw new Error("Projet cible introuvable ou non autorise.");
+  }
 }
 
 export async function readPreparationRecord(context: ReadContext, projectId: string): Promise<PreparationRecordRow | null> {

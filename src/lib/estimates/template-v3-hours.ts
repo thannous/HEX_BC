@@ -1,5 +1,5 @@
 /**
- * Lot 2, sous-lot 2.8 (P-12) : lignes d'un modèle v1/v2 dont les heures changent en entrant dans une v3.
+ * Lot 2, sous-lot 2.8 (P-12) : lignes d'un modèle v1 dont les heures changent en entrant dans une v3.
  *
  * Miroir de `insert_estimate_template_into_version` (M6) : h/u = arrondi demi-supérieur de h / Q à
  * 4 décimales (Q absente = 1), puis le déclencheur v3 dérive h = arrondi(Q × h/u, 3). Une ligne dont

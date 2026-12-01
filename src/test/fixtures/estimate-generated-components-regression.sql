@@ -33,10 +33,10 @@ begin
     (pg_temp.ga_id(202),pg_temp.ga_id(102),pg_temp.ga_id(1),'ARMY inactive generated tenant'),
     (pg_temp.ga_id(203),pg_temp.ga_id(101),pg_temp.ga_id(5),'ARMY other generated owner');
   insert into public.estimate_versions(id,project_id,version_number,calc_engine_version,max_section_depth,margin_mode,margin_multiplier,tax_rate_bp,discount_bp,total_ht_cents,total_tax_cents,total_ttc_cents)
-    values(pg_temp.ga_id(301),pg_temp.ga_id(201),1,2,1,'fixed',1,0,1667,5,0,5),
+    values(pg_temp.ga_id(301),pg_temp.ga_id(201),1,1,1,'fixed',1,0,1667,5,0,5),
           (pg_temp.ga_id(302),pg_temp.ga_id(201),2,1,1,'fixed',1,0,1667,5,0,5),
-          (pg_temp.ga_id(303),pg_temp.ga_id(202),1,2,1,'fixed',1,0,0,0,0,0),
-          (pg_temp.ga_id(304),pg_temp.ga_id(203),1,2,1,'fixed',1,0,0,0,0,0);
+          (pg_temp.ga_id(303),pg_temp.ga_id(202),1,1,1,'fixed',1,0,0,0,0,0),
+          (pg_temp.ga_id(304),pg_temp.ga_id(203),1,1,1,'fixed',1,0,0,0,0,0);
   insert into public.estimate_items(id,version_id,item_type,position,title) select pg_temp.ga_id(n+100),pg_temp.ga_id(n),'section',1,'CVC' from generate_series(301,304)n;
   insert into public.estimate_items(id,version_id,parent_id,item_type,position,title,description,quantity,unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents,line_nature)
     values(pg_temp.ga_id(501),pg_temp.ga_id(301),pg_temp.ga_id(401),'line',1,'A','m',1,3,2000,1,0,1,2,2,0,2,'supply_only'),
@@ -75,7 +75,7 @@ begin
   end $f$;
   create function pg_temp.ga_read() returns jsonb language sql as $f$ select public.read_generated_ouvrage_review(pg_temp.ga_id(301),pg_temp.ga_id(901),pg_temp.ga_id(911)) $f$;
   create function pg_temp.ga_money(id integer,amount integer) returns jsonb language sql as $f$ select jsonb_build_object('id',pg_temp.ga_id(id),'pu_ht_cents',amount,'line_total_ht_cents',amount,'line_tax_cents',0,'line_total_ttc_cents',amount) $f$;
-  create function pg_temp.ga_updates() returns jsonb language sql as $f$ select jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,2),pg_temp.ga_money(801,3)) $f$;
+  create function pg_temp.ga_updates() returns jsonb language sql as $f$ select jsonb_build_array(pg_temp.ga_money(801,3)) $f$;
   create function pg_temp.ga_footer() returns jsonb language sql as $f$ select '{"total_ht_cents":7,"total_tax_cents":0,"total_ttc_cents":7}'::jsonb $f$;
   create function pg_temp.ga_context() returns jsonb language sql as $f$ select '{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}'::jsonb $f$;
   create function pg_temp.ga_accepted() returns jsonb language sql as $f$
@@ -228,7 +228,7 @@ begin
     p:=jsonb_set(p,'{0,item}',p->0->'item'||jsonb_build_object('unit_price_ht_cents',amount,'h_mo',stored_quantity,'k_fo',0,'k_mo',coefficient,'labor_role_id',role_value->'id'));
     perform pg_temp.ga_sync();
     return jsonb_build_object('prepared',p,'preferred',role_value,'context',context_value,
-      'updates',jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,3),pg_temp.ga_money(801,amount)),
+      'updates',jsonb_build_array(pg_temp.ga_money(801,amount)),
       'footer',jsonb_build_object('total_ht_cents',5+amount,'total_tax_cents',0,'total_ttc_cents',5+amount));
   end $f$;
   create function pg_temp.ga_target() returns jsonb language plpgsql security definer set search_path='' as $f$
@@ -322,7 +322,7 @@ begin
       p:=jsonb_set(p,'{0,componentProjections}',(p->0->'componentProjections')||jsonb_build_array(jsonb_build_object('componentId',pg_temp.ga_id(952),'kFo',1,'kMo',0,'hMo',0,'dsCents',7)));
       p:=jsonb_set(p,'{0,estimateItemMapping}',(p->0->'estimateItemMapping')||jsonb_build_object('unitPriceHtCents',10,'totalDsCents',10,'nonLaborDsCents',10,'costBreakdown',jsonb_build_array(jsonb_build_object('costType','material','componentCount',2,'quantity',2,'dsCents',10))));
       p:=jsonb_set(p,'{0,item,unit_price_ht_cents}','10');
-      r:=pg_temp.ga_call(p=>p,u=>jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,3),pg_temp.ga_money(801,10)),footer=>'{"total_ht_cents":15,"total_tax_cents":0,"total_ttc_cents":15}');
+      r:=pg_temp.ga_call(p=>p,u=>jsonb_build_array(pg_temp.ga_money(801,10)),footer=>'{"total_ht_cents":15,"total_tax_cents":0,"total_ttc_cents":15}');
       perform pg_temp.ga_assert((select count(*)=2 and count(distinct source_metadata->>'component_id')=2 and bool_and(source_metadata->>'kind'='generated_ouvrage' and source_metadata->>'component_id'=case when title='FO C' then pg_temp.ga_id(951)::text else pg_temp.ga_id(952)::text end) from public.estimate_assembly_items where assembly_id=pg_temp.ga_id(802)),'Library citations substituted for validated component identity');
       perform pg_temp.ga_assert((select bool_and(source_metadata->'sources'->0->>'sourceFragmentId'=pg_temp.ga_id(924)::text) from public.estimate_assembly_items where assembly_id=pg_temp.ga_id(802)),'Shared citation was not retained for both distinct components');
     when 'commit-rejected-projection-refused' then
@@ -330,7 +330,7 @@ begin
       p:=jsonb_set(p,'{0,componentProjections}',p->0->'componentProjections'||jsonb_build_array(jsonb_build_object('componentId',pg_temp.ga_id(952),'kFo',1,'kMo',0,'hMo',0,'dsCents',7)));
       p:=jsonb_set(p,'{0,estimateItemMapping}',p->0->'estimateItemMapping'||jsonb_build_object('unitPriceHtCents',10,'totalDsCents',10,'nonLaborDsCents',10,'costBreakdown',jsonb_build_array(jsonb_build_object('costType','material','componentCount',2,'quantity',2,'dsCents',10))));
       p:=jsonb_set(p,'{0,item,unit_price_ht_cents}','10');
-      perform pg_temp.ga_refusal(format('select pg_temp.ga_call(p=>%L,u=>%L,footer=>%L)',p,jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,3),pg_temp.ga_money(801,10)),'{"total_ht_cents":15,"total_tax_cents":0,"total_ttc_cents":15}'::jsonb));
+      perform pg_temp.ga_refusal(format('select pg_temp.ga_call(p=>%L,u=>%L,footer=>%L)',p,jsonb_build_array(pg_temp.ga_money(801,10)),'{"total_ht_cents":15,"total_tax_cents":0,"total_ttc_cents":15}'::jsonb));
     when 'commit-retained-missing-refused' then perform pg_temp.ga_add_component('manual'); perform pg_temp.ga_refusal('select pg_temp.ga_call()');
     when 'commit-duplicate-retained-id-refused' then p:=jsonb_set(p,'{0,componentProjections}',(p->0->'componentProjections')||(p->0->'componentProjections')); perform pg_temp.ga_assert(p is not null and jsonb_array_length(p->0->'componentProjections')=2,'Duplicate vector fell back to default'); perform pg_temp.ga_refusal(format('select pg_temp.ga_call(p=>%L)',p));
     when 'commit-foreign-retained-id-refused' then p:=jsonb_set(p,'{0,componentProjections,0,componentId}',to_jsonb(pg_temp.ga_id(999))); perform pg_temp.ga_refusal(format('select pg_temp.ga_call(p=>%L)',p));
@@ -340,7 +340,7 @@ begin
       perform pg_temp.ga_actor(null,'none'); update public.estimate_generated_ouvrage_subdetail_items set unit_cost_ht_cents=0 where id=pg_temp.ga_id(951); update public.estimate_generated_ouvrage_subdetail_drafts set summary=summary||'{"ds_cents":0,"indicative_target_price_cents":0}'::jsonb where id=pg_temp.ga_id(941); perform pg_temp.ga_sync();
       p:=jsonb_set(p,'{0,componentProjections,0,dsCents}','0'); p:=jsonb_set(p,'{0,item,unit_price_ht_cents}','0');
       p:=jsonb_set(p,'{0,estimateItemMapping}',p->0->'estimateItemMapping'||jsonb_build_object('unitPriceHtCents',0,'totalDsCents',0,'nonLaborDsCents',0,'costBreakdown',jsonb_build_array(jsonb_build_object('costType','material','componentCount',1,'quantity',1,'dsCents',0))));
-      r:=pg_temp.ga_call(p=>p,u=>jsonb_build_array(pg_temp.ga_money(501,2),pg_temp.ga_money(502,3),pg_temp.ga_money(801,0)),footer=>'{"total_ht_cents":5,"total_tax_cents":0,"total_ttc_cents":5}');
+      r:=pg_temp.ga_call(p=>p,u=>jsonb_build_array(pg_temp.ga_money(801,0)),footer=>'{"total_ht_cents":5,"total_tax_cents":0,"total_ttc_cents":5}');
       perform pg_temp.ga_assert((select jsonb_array_length(components)=1 and components->0->>'componentId'=pg_temp.ga_id(951)::text and (components->0->>'dsCents')::integer=0 from public.estimate_generated_ouvrage_work_snapshots where id=pg_temp.ga_id(804)) and (select count(*)=1 from public.estimate_assembly_items where assembly_id=pg_temp.ga_id(802)),'Zero retained material lost identity/provenance');
     when 'commit-labor-preferred-role-library','commit-free-labor-hours-library' then
       bundle:=pg_temp.ga_labor(case_key='commit-free-labor-hours-library');

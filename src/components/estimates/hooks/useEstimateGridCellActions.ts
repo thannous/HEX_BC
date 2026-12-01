@@ -35,7 +35,7 @@ type UseEstimateGridCellActionsParams = {
   currency: SupportedEstimateCurrency;
   supplyTypes: readonly SupplyType[];
   laborRoles: readonly LaborRole[];
-  /** v1/v2 only: unit text shown per line id. */
+  /** v1 only: unit text shown per line id. */
   legacyUnitByItemId: Readonly<Record<string, string>>;
   rows: readonly SpreadsheetNavigationRow[];
   /** Row id (client key) → item. */
@@ -47,9 +47,9 @@ type UseEstimateGridCellActionsParams = {
   onApplyCellPatches?: (
     entries: ReadonlyArray<{ itemId: string; patch: ItemPatch }>,
   ) => Promise<boolean | void>;
-  /** v1/v2 unit of a line still being created: the cell shows the draft until the line is stored. */
+  /** v1 unit of a line still being created: the cell shows the draft until the line is stored. */
   onLegacyUnitDraftChange: (itemId: string, value: string) => void;
-  /** v1/v2 unit of a stored line: the cell goes back to the stored value, which undo restores. */
+  /** v1 unit of a stored line: the cell goes back to the stored value, which undo restores. */
   onLegacyUnitDraftDiscard: (itemId: string, rowId: string) => void;
   onLeftovers: (message: { title: string; description: string }) => void;
 };
@@ -109,7 +109,7 @@ export function useEstimateGridCellActions(
       (isStoredLine ? bulkEntries : singleEntries).push({ ...write, rowId, isStoredLine });
     }
 
-    // The unit cell of a v1/v2 line shows a draft over the stored value. On a
+    // The unit cell of a v1 line shows a draft over the stored value. On a
     // stored line the write is the value: the draft goes, so undo is visible.
     const syncLegacyUnitDraft = (entry: Entry) => {
       if (entry.legacyUnitDraft === undefined) return;

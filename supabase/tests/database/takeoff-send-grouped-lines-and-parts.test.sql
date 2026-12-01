@@ -33,10 +33,8 @@ select pg_temp.fx(n), 'takeoff-grouped-' || n || '@example.test', '{}'::jsonb fr
 update public.tenant_memberships set is_default = false where user_id::text like 'ab260000-%';
 insert into public.tenants(id, name, slug) values
   (pg_temp.fx(10), 'Takeoff grouped lines', 'takeoff-grouped-test'),
-  (pg_temp.fx(12), 'Takeoff grouped lines engine 2', 'takeoff-grouped-engine-2-test'),
+  (pg_temp.fx(12), 'Takeoff grouped lines engine 1', 'takeoff-grouped-engine-1-test'),
   (pg_temp.fx(14), 'Takeoff send audit', 'takeoff-send-audit-test');
-insert into public.tenant_calc_policies(tenant_id, new_estimate_calc_engine, change_reason)
-values (pg_temp.fx(12), 2, 'Moteur 2 du tenant fictif');
 insert into public.tenant_memberships(tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.fx(10), pg_temp.fx(1), 'engineer', true, '2020-01-01'),
   (pg_temp.fx(12), pg_temp.fx(6), 'engineer', true, '2020-01-01'),
@@ -145,16 +143,23 @@ create function pg_temp.command(p_job integer, p_destination jsonb, p_section js
     'accumulations', p_accumulations, 'override', null, 'price_rules_ignored', '[]'::jsonb, 'expected_outcome', null)
   from public.takeoff_jobs j where j.id = pg_temp.fx(p_job)
 $$;
-create function pg_temp.first_draft(p_version integer, p_engine integer default 3) returns jsonb language sql immutable as $$
+create function pg_temp.first_draft(p_version integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('kind', 'first_draft', 'version_payload', jsonb_build_object(
     'id', pg_temp.fx(p_version), 'title', null, 'date_devis', '2026-11-21', 'validite_jours', 30, 'margin_multiplier', 1,
     'margin_mode', 'fixed', 'currency', 'EUR', 'margin_bp', 0, 'discount_bp', 0, 'discount_amount_cents', null,
     'discount_mode', 'simple', 'discount_steps', '[]'::jsonb, 'global_coefficient', 1, 'tax_rate_bp', 2000,
     'rounding_mode', 'none', 'rounding_step_cents', 1, 'max_section_depth', 3, 'contractor_role', 'principal',
-    'calc_engine_version', p_engine, 'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0)
-    -- Engine 2 versions carry none of the engine 3 totals.
-    || case when p_engine = 3 then jsonb_build_object('gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0)
-      else '{}'::jsonb end)
+    'calc_engine_version', 3, 'total_ht_cents', 0, 'total_tax_cents', 0, 'total_ttc_cents', 0,
+    'gross_ht_cents', 0, 'discount_applied_cents', 0, 'commercial_rounding_cents', 0))
+$$;
+create function pg_temp.legacy_draft(p_version integer, p_project integer) returns void language sql as $$
+  insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
+  select pg_temp.fx(p_version), project.tenant_id, project.id, 1, 'draft', 1
+  from public.estimate_projects project where project.id = pg_temp.fx(p_project);
+
+  insert into public.draft_locks(version_id, user_id, tenant_id, expires_at, session_id)
+  select pg_temp.fx(p_version), project.user_id, project.tenant_id, now() + interval '30 minutes', gen_random_uuid()
+  from public.estimate_projects project where project.id = pg_temp.fx(p_project);
 $$;
 create function pg_temp.new_section(p_id integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('kind', 'new', 'id', pg_temp.fx(p_id), 'title', 'Métré — plans fictifs')
@@ -308,14 +313,14 @@ select is((select line -> 'source' from public.takeoff_send_receipts receipt
     cross join jsonb_array_elements(receipt.result #> '{outcome,lines}') as line where receipt.job_id = pg_temp.fx(61)),
   jsonb_build_object('file', 'plan-50.pdf', 'page', 1, 'takeoff_item_id', pg_temp.fx(82)), 'and its receipt names that source');
 
--- 2. The previous application's call, unchanged: an engine 2 takeoff of a version applied through
+-- 2. The previous application's call, unchanged: an engine 1 takeoff of a version applied through
 -- apply_takeoff_job_with_page_decisions (as v0.8.0 and main call it), the same two tubes: the same single line of 8 m,
 -- its title, section and price as before, and page 1's tube as its source on every run.
-select pg_temp.affaire(22, 12, 6, 'Affaire versionnée moteur 2');
+select pg_temp.affaire(22, 12, 6, 'Affaire versionnée moteur 1');
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
   currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
   rounding_mode, rounding_step_cents, total_ht_cents, total_tax_cents, total_ttc_cents)
-values (pg_temp.fx(120), pg_temp.fx(12), pg_temp.fx(22), 1, 2, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1,
+values (pg_temp.fx(120), pg_temp.fx(12), pg_temp.fx(22), 1, 1, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1,
   0, 0, 0);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
 values (pg_temp.fx(121), pg_temp.fx(12), pg_temp.fx(120), 'section', 1, 'Lot fictif');
@@ -667,37 +672,38 @@ select is(jsonb_build_array(trim_scale((pg_temp.line(160, 'Siphon')).quantity),
   jsonb_build_array(2, false, pg_temp.fx(76)), 'the line holds the new measure and no parts');
 
 
--- 7. Engine 2, two equal tubes of one file and one page: the line names no takeoff line of its own, so the outcome names
+-- 7. Engine 1, two equal tubes of one file and one page: the line names no takeoff line of its own, so the outcome names
 -- the representative's (the first by position), recorded by the finalizer; every preview names it, and the line keeps
 -- its position.
-select pg_temp.affaire(28, 12, 6, 'Affaire moteur 2 aux tubes');
+select pg_temp.affaire(28, 12, 6, 'Affaire moteur 1 aux tubes');
 select pg_temp.plan(51, 63, 28, 12);
 select pg_temp.prepare(28, 12, 6, 63, 1);
 select pg_temp.admit(83, 28, 51, 12, 6);
 select pg_temp.measure(105, 83, 12, 63, 'Tube PER', 2.4, 'm');
 select pg_temp.measure(106, 83, 12, 63, 'Tube PER', 2.4, 'm');
-insert into commands values ('tubes-2', pg_temp.command(83, pg_temp.first_draft(180, 2), pg_temp.new_section(181)));
+select pg_temp.legacy_draft(180, 28);
+insert into commands values ('tubes-legacy', pg_temp.command(83, pg_temp.draft(180), pg_temp.new_section(181)));
 drop table if exists pg_temp._takeoff_apply_source, pg_temp._takeoff_apply_created_ids, pg_temp._takeoff_apply_matches,
   pg_temp._takeoff_apply_unmatched;
 select pg_temp.sign_in(6);
 set local role authenticated;
-create temp table engine2_previews as select pg_temp.previewed_sources('tubes-2', 'Tube PER', 6) as source;
+create temp table legacy_previews as select pg_temp.previewed_sources('tubes-legacy', 'Tube PER', 6) as source;
 reset role;
-select results_eq($$select distinct source from engine2_previews$$,
+select results_eq($$select distinct source from legacy_previews$$,
   $$values (jsonb_build_object('file', 'plan-63.pdf', 'page', 1, 'takeoff_item_id', pg_temp.fx(105)))$$,
-  'on engine 2, every preview names the representative''s takeoff line: the first tube by position');
+  'on engine 1, every preview names the representative''s takeoff line: the first tube by position');
 drop table if exists pg_temp._takeoff_apply_source, pg_temp._takeoff_apply_created_ids, pg_temp._takeoff_apply_matches,
   pg_temp._takeoff_apply_unmatched;
 select pg_temp.sign_in(6);
 set local role authenticated;
-select lives_ok($$select pg_temp.confirm('tubes-2')$$, 'the engine 2 send is confirmed as shown');
+select lives_ok($$select pg_temp.confirm('tubes-legacy')$$, 'the engine 1 send is confirmed as shown');
 reset role;
 select is((select jsonb_build_object('position', i.position, 'representative', i.source_metadata #>> '{takeoff_length_rounding,representative_item_id}',
     'quantity', trim_scale(i.quantity), 'lines', (select count(*) from public.estimate_items other where other.version_id = i.version_id
       and other.item_type = 'line'))
   from public.estimate_items i where i.version_id = pg_temp.fx(180) and i.item_type = 'line'),
   jsonb_build_object('position', 1, 'representative', pg_temp.fx(105)::text, 'quantity', 5, 'lines', 1),
-  'the engine 2 line keeps the first tube''s position and names it as its representative');
+  'the engine 1 line keeps the first tube''s position and names it as its representative');
 
 -- 8. The format of a command is part of its request's identity. The same confirmation staged by a server of format 1
 -- and then by one of format 2, or in the reverse order, is refused at the second staging (the member previews again).

@@ -1,10 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EstimateItemRecord } from "@/lib/estimate-calculations";
-import { buildEstimateV2SnapshotProjection } from "@/lib/estimate-v2-snapshot";
-import { resolveCalcEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine } from "@/lib/estimates/engine/capabilities";
-import { ApiError, badRequest, conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { ApiError, conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { calculateEstimateSnapshotForItems } from "@/lib/estimates/version-totals";
 import type { Database, Json } from "@/types/database";
 
@@ -49,22 +46,13 @@ export async function finalizeAssemblyCalculation(input: {
       total_tax_cents: breakdown.totals.adjustedTaxCents,
       total_ttc_cents: breakdown.totals.roundedTtcCents,
     };
-    let updates: Array<{ id: string; pu_ht_cents: number; line_total_ht_cents: number; line_tax_cents: number; line_total_ttc_cents: number }>;
-    if (isUnifiedEngine(resolveCalcEngineVersion(version))) {
-      if (!breakdown.invariants.matchesFooter) throw badRequest("Le calcul des lignes ne correspond pas au pied du devis.");
-      updates = buildEstimateV2SnapshotProjection({ items, breakdown }).items.map((line) => ({
-        id: line.id, pu_ht_cents: line.snapshot_pu_ht_cents, line_total_ht_cents: line.line_total_ht_cents,
-        line_tax_cents: line.line_tax_cents, line_total_ttc_cents: line.line_total_ttc_cents,
-      }));
-    } else {
-      // Legacy drafts keep gross line values; their footer includes discounts.
-      updates = items.map((item) => {
-        const line = breakdown.lineById.get(item.id);
-        if (!line) throw internalError("Projection de ligne indisponible.");
-        return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
-          line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
-      });
-    }
+    // Legacy drafts keep gross line values; their footer includes discounts.
+    const updates = items.map((item) => {
+      const line = breakdown.lineById.get(item.id);
+      if (!line) throw internalError("Projection de ligne indisponible.");
+      return { id: item.id, pu_ht_cents: line.puNetHtCents, line_total_ht_cents: line.saleGrossCents,
+        line_tax_cents: line.taxCents, line_total_ttc_cents: line.saleGrossCents + line.taxCents };
+    });
     const { data: current, error: readError } = await supabase.from("estimate_versions")
       .select("updated_at, content_revision, status").eq("tenant_id", tenantId).eq("id", versionId).single();
     if (readError) throw mapSupabaseError(readError, "Impossible de vérifier la version calculée.");

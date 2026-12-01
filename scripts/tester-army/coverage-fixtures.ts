@@ -17,7 +17,7 @@ async function generatedFixtures(context: CalcV3FixtureContext, campaign: string
     const projectId = randomUUID(), versionId = randomUUID();
     add("estimate_projects", { ...common, id: projectId, user_id: owner.userId, name: `${prefix} ${label}` });
     add("estimate_versions", { ...versionDefaults, ...common, id: versionId, project_id: projectId, title: label,
-      calc_engine_version: 2, max_section_depth: 3, discount_bp: recovery ? 0 : 1667,
+      calc_engine_version: 1, max_section_depth: 3, discount_bp: recovery ? 0 : 1667,
       discount_mode: "simple", discount_steps: [], tax_rate_bp: recovery ? 2000 : 0 });
     sections.forEach((id, index) => add("estimate_items", { ...common, id, version_id: versionId, item_type: "section",
       title: label === "generation" ? `${prefix} génération lot${index + 1}` : `${prefix} ${label} S`, position: index + 1, parent_id: null }));

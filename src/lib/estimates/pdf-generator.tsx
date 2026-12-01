@@ -14,7 +14,6 @@ import {
 
 import { hasFreshCalcSnapshot, resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import {
-  engineFreezesSnapshot,
   isLegacyEngine,
   requireEstimateEngineVersion,
   requireHistoricalEngine,
@@ -81,7 +80,7 @@ import {
   getVersionAccessOrThrow,
   type VersionAccessQuery,
 } from "@/lib/estimates/server-context";
-import { freezeEstimateV2Snapshot } from "@/lib/estimates/v2-snapshot-server";
+import { freezeEstimateV3DocumentSnapshot } from "@/lib/estimates/v3-document-snapshot-server";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import type { Database, Json } from "@/types/database";
 
@@ -593,8 +592,8 @@ export async function markEstimatePdfProcessing(
   }
   const publicationClient = createServiceRoleClient();
 
-  if (engineFreezesSnapshot(engine)) {
-    const frozen = await freezeEstimateV2Snapshot({
+  if (usesSaleCoefficients(engine)) {
+    const frozen = await freezeEstimateV3DocumentSnapshot({
       supabase: context.supabase,
       rpcClient: publicationClient,
       tenantId: context.tenantId,
@@ -602,7 +601,6 @@ export async function markEstimatePdfProcessing(
       expectedUpdatedAt: access.version.updated_at,
       expectedContentRevision: access.version.content_revision,
       actorUserId: context.userId,
-      purpose: "document",
       draftLockSessionId,
     });
     access = await getVersionAccessOrThrow<VersionWithProject, EmbeddedProject>(

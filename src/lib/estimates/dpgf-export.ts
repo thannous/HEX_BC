@@ -80,7 +80,7 @@ type DpgfExportPayload = {
   versionTitle: string | null;
   dateDevis: string;
   rows: DpgfLineRow[];
-  /** Lot 2, sous-lot 2.7 : document d'une v3 et ses référentiels (aucune ligne DPGF v1/v2). */
+  /** Lot 2, sous-lot 2.7 : document d'une v3 et ses référentiels (aucune ligne DPGF v1). */
   v3?: {
     document: EstimateV3ExportDocument;
     supplyTypeById: Map<string, string>;

@@ -45,7 +45,7 @@ const engineLiteralComparisonWhitelist = [
   "src/lib/estimates/engine/**",
   "src/lib/estimates/engine-v3/**",
   "src/lib/estimate-calculations.ts",
-  "src/lib/estimate-v2-snapshot.ts",
+  "src/lib/estimates/document-section-totals.ts",
   "src/**/*.test.ts",
   "src/**/*.test.tsx",
 ];

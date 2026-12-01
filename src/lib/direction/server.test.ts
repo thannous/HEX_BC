@@ -668,55 +668,11 @@ describe("fetchDirectionDashboardPageData", () => {
     });
   });
 
-  it("projects frozen tier margins on Direction cards", async () => {
-    const lowCost = {
-      ...createVersionRow("project-low", "version-low", 1),
-      calc_engine_version: 2,
-      margin_mode: "tiered",
-      margin_multiplier: 1.4,
-      content_revision: 2,
-      calc_snapshot_content_revision: 2,
-      calc_snapshot_context: { effective_margin_multiplier: 1.6 },
-    };
-    const highCost = {
-      ...createVersionRow("project-high", "version-high", 1),
-      calc_engine_version: 2,
-      margin_mode: "tiered",
-      margin_multiplier: 1.6,
-      content_revision: 2,
-      calc_snapshot_content_revision: 2,
-      calc_snapshot_context: { effective_margin_multiplier: 1.4 },
-    };
-    vi.mocked(getAuthenticatedContext).mockResolvedValue({
-      tenantId: "tenant-1",
-      tenantRole: "director",
-      userId: "user-1",
-      supabase: createSupabaseMock({
-        versions: [lowCost, highCost],
-        jobs: [],
-        alerts: [],
-      }),
-    } as never);
 
-    const result = await fetchDirectionDashboardPageData({
-      page: 1,
-      ownerUserId: null,
-      lot: null,
-      horizon: "all",
-      onlyExceptions: false,
-    });
-    const margins = new Map(
-      result.cards.map((card) => [card.versionId, card.marginBp])
-    );
-
-    expect(margins.get("version-low")).toBe(3_750);
-    expect(margins.get("version-high")).toBe(2_857);
-  });
-
-  it("does not project a stale tier margin on Direction cards", async () => {
+  it("does not project a stale margin on Direction cards", async () => {
     const stale = {
       ...createVersionRow("project-stale", "version-stale", 1),
-      calc_engine_version: 2,
+      calc_engine_version: 3,
       margin_mode: "tiered",
       content_revision: 3,
       calc_snapshot_content_revision: 2,
@@ -738,5 +694,25 @@ describe("fetchDirectionDashboardPageData", () => {
     });
 
     expect(result.cards[0]?.marginBp).toBeNull();
+  });
+
+  it("does not issue dead owner-options queries during fetchDirectionProjectSignals", async () => {
+    const supabase = createSupabaseMock({
+      versions: [createVersionRow("project-1", "version-1", 1)],
+      jobs: [],
+      alerts: [],
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      tenantId: "tenant-1",
+      tenantRole: "director",
+      userId: "user-1",
+      supabase,
+    } as never);
+
+    await fetchDirectionProjectSignals("project-1", "version-1");
+
+    const queriedTables = supabase.from.mock.calls.map(([table]) => table);
+    expect(queriedTables).not.toContain("tenant_memberships");
+    expect(queriedTables).not.toContain("profiles");
   });
 });

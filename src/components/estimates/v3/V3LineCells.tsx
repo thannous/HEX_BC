@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 import {
@@ -44,12 +53,131 @@ import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
  * Lot 2, sous-lot 2.6 - cellules v3 de la grille (conception D4, D8, D9 ; contrat d'écran §9.4.2 de
  * docs/testing/estimate-engine-v3-2.6.md). `LineRow`, `StandardMoCells` et `EstimateEditorRow`
  * délèguent ici quand l'éditeur est ouvert sur une v3 (contexte fourni par `EstimateEditorPage`) ;
- * sans contexte (v1/v2), rien ne change. Aucun montant n'est calculé : PU, PT et heures totales
+ * sans contexte (v1), rien ne change. Aucun montant n'est calculé : PU, PT et heures totales
  * viennent de l'aperçu du moteur pur ; les cellules n'écrivent que des saisies (`unit_code`,
  * `pricing_status`, `h_mo_per_unit`, `tax_rate_bp`), jamais `h_mo` ni une projection.
  */
 
-const EstimateV3GridContext = createContext<EstimateV3GridModel | null>(null);
+type V3LineStateConfig = {
+  allowedTaxRatesBp: readonly number[];
+  canDeclareOfferReserve: boolean;
+};
+
+const EMPTY_TAX_RATES: readonly number[] = [];
+const EMPTY_LINE_STATE_CONFIG: V3LineStateConfig = {
+  allowedTaxRatesBp: EMPTY_TAX_RATES,
+  canDeclareOfferReserve: false,
+};
+
+function areNumberArraysEqual(left: readonly number[], right: readonly number[]) {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function areV3LineResultsEqual(
+  left: EstimateV3LineResult | undefined,
+  right: EstimateV3LineResult
+): boolean {
+  if (!left) return false;
+  if (left === right) return true;
+  return (
+    left.id === right.id &&
+    left.pu_ht_cents === right.pu_ht_cents &&
+    left.gross_ht_cents === right.gross_ht_cents &&
+    left.gross_fo_ht_cents === right.gross_fo_ht_cents &&
+    left.gross_mo_ht_cents === right.gross_mo_ht_cents &&
+    left.gross_mo_atelier_ht_cents === right.gross_mo_atelier_ht_cents &&
+    left.gross_mo_chantier_ht_cents === right.gross_mo_chantier_ht_cents &&
+    left.cost_ht_cents === right.cost_ht_cents &&
+    left.reduction_cents === right.reduction_cents &&
+    left.line_total_ht_cents === right.line_total_ht_cents &&
+    left.snapshot_fo_ht_cents === right.snapshot_fo_ht_cents &&
+    left.snapshot_mo_ht_cents === right.snapshot_mo_ht_cents &&
+    left.snapshot_mo_atelier_ht_cents === right.snapshot_mo_atelier_ht_cents &&
+    left.snapshot_mo_chantier_ht_cents === right.snapshot_mo_chantier_ht_cents &&
+    left.line_tax_cents === right.line_tax_cents &&
+    left.line_total_ttc_cents === right.line_total_ttc_cents &&
+    left.h_mo === right.h_mo &&
+    left.h_mo_atelier === right.h_mo_atelier &&
+    left.h_mo_chantier === right.h_mo_chantier &&
+    left.pricing_status === right.pricing_status &&
+    left.tax_rate_bp === right.tax_rate_bp &&
+    left.labor_split === right.labor_split
+  );
+}
+
+type EstimateV3GridStore = {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => EstimateV3GridModel | null;
+  getIsActive: () => boolean;
+  getLine: (itemId: string) => EstimateV3LineResult | null;
+  getSaleCoefficientFo: () => string | null;
+  getLineStateConfig: () => V3LineStateConfig;
+  setSnapshot: (next: EstimateV3GridModel | null) => void;
+  notify: () => void;
+};
+
+function createEstimateV3GridStore(initialValue: EstimateV3GridModel | null): EstimateV3GridStore {
+  let snapshot: EstimateV3GridModel | null = null;
+  let stableLines = new Map<string, EstimateV3LineResult>();
+  let lineStateConfig: V3LineStateConfig = EMPTY_LINE_STATE_CONFIG;
+  const listeners = new Set<() => void>();
+
+  const setSnapshot = (next: EstimateV3GridModel | null) => {
+    if (next === snapshot) return;
+    snapshot = next;
+    if (!next) {
+      stableLines = new Map();
+      lineStateConfig = EMPTY_LINE_STATE_CONFIG;
+      return;
+    }
+
+    const nextStableLines = new Map<string, EstimateV3LineResult>();
+    next.lines.forEach((line, key) => {
+      const normalizedKey = key.toLowerCase();
+      const previous = stableLines.get(normalizedKey);
+      nextStableLines.set(normalizedKey, areV3LineResultsEqual(previous, line) ? previous! : line);
+    });
+    stableLines = nextStableLines;
+
+    const nextCanDeclare = Boolean(next.offerReserve?.canDeclare);
+    if (
+      lineStateConfig.canDeclareOfferReserve !== nextCanDeclare ||
+      !areNumberArraysEqual(lineStateConfig.allowedTaxRatesBp, next.allowedTaxRatesBp)
+    ) {
+      lineStateConfig = {
+        allowedTaxRatesBp: next.allowedTaxRatesBp,
+        canDeclareOfferReserve: nextCanDeclare,
+      };
+    }
+  };
+
+  setSnapshot(initialValue);
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => snapshot,
+    getIsActive: () => snapshot !== null,
+    getLine: (itemId) => stableLines.get(itemId.toLowerCase()) ?? null,
+    getSaleCoefficientFo: () => snapshot?.saleCoefficientFo ?? null,
+    getLineStateConfig: () => lineStateConfig,
+    setSnapshot,
+    notify: () => {
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+const EstimateV3GridStoreContext = createContext<EstimateV3GridStore | null>(null);
 const UNIT_OPTIONS_ID = "estimate-v3-unit-options";
 
 /**
@@ -82,12 +210,24 @@ type OfferReserveRequest = {
 const OfferReserveRequestContext = createContext<((request: OfferReserveRequest) => void) | null>(null);
 
 export function EstimateV3GridProvider({ value, children }: { value: EstimateV3GridModel | null; children: ReactNode }) {
+  const [store] = useState(() => createEstimateV3GridStore(value));
+  const notifiedValueRef = useRef<EstimateV3GridModel | null>(value);
+  if (store.getSnapshot() !== value) {
+    store.setSnapshot(value);
+  }
+  useLayoutEffect(() => {
+    if (notifiedValueRef.current !== value) {
+      notifiedValueRef.current = value;
+      store.notify();
+    }
+  }, [store, value]);
+
   const [statusReasonRequest, setStatusReasonRequest] = useState<StatusReasonRequest | null>(null);
   const [offerReserveRequest, setOfferReserveRequest] = useState<OfferReserveRequest | null>(null);
   const saveOfferReserve = value?.offerReserve?.save;
   const suggestEstablishedOn = value?.offerReserve?.suggestEstablishedOn;
   return (
-    <EstimateV3GridContext.Provider value={value}>
+    <EstimateV3GridStoreContext.Provider value={store}>
       <OfferReserveRequestContext.Provider value={setOfferReserveRequest}>
       <StatusReasonRequestContext.Provider value={setStatusReasonRequest}>
         {children}
@@ -133,24 +273,73 @@ export function EstimateV3GridProvider({ value, children }: { value: EstimateV3G
         ) : null}
       </StatusReasonRequestContext.Provider>
       </OfferReserveRequestContext.Provider>
-    </EstimateV3GridContext.Provider>
+    </EstimateV3GridStoreContext.Provider>
   );
 }
 
-/** Modèle v3 de la grille, ou nul pour une v1/v2 (cellules historiques). */
-export function useEstimateV3Grid(): EstimateV3GridModel | null {
-  return useContext(EstimateV3GridContext);
+function useEstimateV3StoreSelector<T>(
+  selector: (store: EstimateV3GridStore) => T,
+  fallback: T
+): T {
+  const store = useContext(EstimateV3GridStoreContext);
+  const value = store ? selector(store) : fallback;
+  const [, forceRender] = useReducer((count: number) => count + 1, 0);
+  const renderedValueRef = useRef(value);
+  const selectorRef = useRef(selector);
+
+  useLayoutEffect(() => {
+    renderedValueRef.current = value;
+    selectorRef.current = selector;
+  });
+
+  useLayoutEffect(() => {
+    if (!store) return;
+    const checkForUpdates = () => {
+      const nextValue = selectorRef.current(store);
+      if (!Object.is(renderedValueRef.current, nextValue)) {
+        renderedValueRef.current = nextValue;
+        forceRender();
+      }
+    };
+    checkForUpdates();
+    return store.subscribe(checkForUpdates);
+  }, [store]);
+
+  return value;
 }
 
-/** Ligne calculée par le moteur pour un élément de la grille, ou nulle. */
+const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
+const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
+const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
+const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
+
+/** Modèle v3 de la grille, ou nul pour une v1 (cellules historiques). */
+export function useEstimateV3Grid(): EstimateV3GridModel | null {
+  return useEstimateV3StoreSelector(selectV3Snapshot, null);
+}
+
+/** Vrai quand la grille est sur une version moteur 3, sans souscrire aux recalculs de lignes. */
+export function useEstimateV3IsActive(): boolean {
+  return useEstimateV3StoreSelector(selectV3IsActive, false);
+}
+
+/** Coefficient de vente FO de l'aperçu v3 courant, sans souscrire aux autres lignes. */
+export function useEstimateV3SaleCoefficientFo(): string | null {
+  return useEstimateV3StoreSelector(selectV3SaleCoefficientFo, null);
+}
+
+function useEstimateV3LineStateConfig(): V3LineStateConfig {
+  return useEstimateV3StoreSelector(selectV3LineStateConfig, EMPTY_LINE_STATE_CONFIG);
+}
+
+/** Ligne calculée par le moteur pour un élément de la grille, ou nulle (référence stable si inchangée). */
 export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
-  const grid = useEstimateV3Grid();
-  return grid ? findEstimateV3Line(grid.lines, itemId) : null;
+  return useEstimateV3StoreSelector((store) => store.getLine(itemId), null);
 }
 
 /**
  * « Deboursé sec », « Marge € », « Marque % » d'une ligne v3, lus dans le moteur (revue de 2.6, F26-24) : jamais la
- * formule v1/v2 de `computeEstimateLineMargin`, qui prenait le net comme vente et les taux atelier/chantier du rôle.
+ * formule v1 de `computeEstimateLineMargin`, qui prenait le net comme vente et les taux atelier/chantier du rôle.
  */
 export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: string) {
   return readEstimateV3LineMargin(findEstimateV3Line(grid.lines, itemId));
@@ -158,16 +347,16 @@ export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: 
 
 /**
  * Unités des lignes lues hors de la cellule « U » (copie vers le presse-papiers) : sur une v3, le code du référentiel
- * `unit_code`, jamais `description` (vide sur une ligne faite par la grille) ; v1/v2 : les brouillons d'unité.
+ * `unit_code`, jamais `description` (vide sur une ligne faite par la grille) ; v1 : les brouillons d'unité.
  */
 export function useEstimateV3UnitDrafts(
   items: ReadonlyArray<Pick<EstimateItem, "id" | "item_type" | "unit_code">>,
   historicalDrafts: Record<string, string>
 ): Record<string, string> {
-  const grid = useEstimateV3Grid();
-  return useMemo(() => (grid
+  const isV3 = useEstimateV3IsActive();
+  return useMemo(() => (isV3
     ? Object.fromEntries(items.filter((item) => item.item_type === "line").map((item) => [item.id, item.unit_code ?? ""]))
-    : historicalDrafts), [grid, historicalDrafts, items]);
+    : historicalDrafts), [isV3, historicalDrafts, items]);
 }
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;
@@ -371,7 +560,6 @@ export function V3LaborHoursCellContent({
         title="Heures de main-d’œuvre par unité : la quantité les multiplie (h MO total = Qté × h MO / u)."
         onFocus={editorProps.onFocus}
         onKeyDown={editorProps.onKeyDown}
-        onValueChange={(value) => onPatchItem(item.id, { h_mo_per_unit: value }, { persist: false })}
         onBlur={editorProps.onBlur}
         onValueCommit={(value) => onPatchItem(item.id, { h_mo_per_unit: value }, { persist: true })}
         placeholder="0"
@@ -403,7 +591,7 @@ export function V3LineStateControls({
   onPatchItem: PatchItem;
 }) {
   const status = isEstimateV3PricingStatus(item.pricing_status) ? item.pricing_status : "priced";
-  const allowedRates = useEstimateV3Grid()?.allowedTaxRatesBp ?? [];
+  const { allowedTaxRatesBp: allowedRates, canDeclareOfferReserve } = useEstimateV3LineStateConfig();
   const taxRates = resolveEstimateV3TaxRateOptions(allowedRates, item.tax_rate_bp);
   const requestStatusReason = useContext(StatusReasonRequestContext);
   const labelOf = (value: string) => ESTIMATE_V3_PRICING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? value;
@@ -415,7 +603,7 @@ export function V3LineStateControls({
   const missingReason = requiresStatusReason(item);
   // TI-682, lot C, PR 4 : réserve écrite d'une ligne « Non chiffrée » (déclarée par un administrateur, lue par tous).
   const requestOfferReserve = useContext(OfferReserveRequestContext);
-  const canDeclareReserve = Boolean(useEstimateV3Grid()?.offerReserve?.canDeclare) && !isReadOnly;
+  const canDeclareReserve = canDeclareOfferReserve && !isReadOnly;
   const reserve = readOfferReserve(item);
   const showsReserve = status === "not_priced" && (reserve !== null || canDeclareReserve);
   // PR 5 : une ligne chiffrée dont la quantité repose sur une hypothèse du métré peut annoncer une quantité provisionnelle.

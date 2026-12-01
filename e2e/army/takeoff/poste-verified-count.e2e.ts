@@ -12,7 +12,7 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
   test("POSTE-COMPTAGE01 retient un repère au lieu des deux unités mesurées et retrouve une unité au devis",
     { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
       const { app, army, screen } = ui;
-      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "POSTECPT", calcPolicy: "absent" });
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "POSTECPT" });
       const name = "plan-comptage.pdf";
       const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-POSTE-COMPTAGE`, labels: ["Lavabo"],
         plans: [{ name, measures: { Lavabo: { quantity: 2, page: 2 } }, pdf: await fictionalSendPlanPdf("Comptage") }] });

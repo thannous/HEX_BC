@@ -88,7 +88,7 @@ describe("estimate reading for the assistant", () => {
   });
 
   it("says that line totals are already net where the engine deducts the discount from each line", () => {
-    // Engine 2: the line's shown total is its net; telling the model it is « before the discount » would contradict it.
+    // The historical line is shown at its net amount.
     const netLines: EstimateReading = {
       ...reading,
       totals: { ...reading.totals, grossHtCents: null, discountCents: 1_000, totalHtCents: 9_000 },
@@ -167,7 +167,7 @@ describe("estimate reading for the assistant", () => {
       },
     });
     expect(estimateLineDetail(reading, "l-chaudiere").calcul).toBeNull();
-    expect(estimateLineDetail({ ...reading, nodes: [line("l-v2", null, "Ligne moteur 2", 1, 1_000, { foCostText: null })] }, "l-v2").saisie)
+    expect(estimateLineDetail({ ...reading, nodes: [line("ligne-historique", null, "Ligne historique", 1, 1_000, { foCostText: null })] }, "ligne-historique").saisie)
       .toMatchObject({ k_fo: 1.2 });
     expect(() => estimateLineDetail(reading, "s-cvc")).toThrow("Ligne introuvable");
   });

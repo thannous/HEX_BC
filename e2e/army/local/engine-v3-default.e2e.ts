@@ -1,6 +1,6 @@
 import { expect } from "e2e";
 
-import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
+import { apiRequest, armyTest, ownEstimate, recordEvidence } from "../critical/fixtures";
 import { querySql } from "./calculation-gate-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import {
@@ -9,26 +9,9 @@ import {
 import { assertOwnedLocalBackend, inputValue, openSettings, type Envelope, type Ui } from "./engine-v3-editor-support";
 import { setTenantCalcPolicy, type V3Owner } from "./engine-v3-persistence-support";
 
-// Lot 2, sous-lot 2.10b — bascule du moteur des nouvelles versions (M8,
-// docs/testing/estimate-engine-v3-2.10.md §3). Défaillances observables, écrites avant M8 :
-//  F210-01 Sans ligne de politique, une création qui annonce le moteur 3 est refusée (absente = 2), ou crée une v3
-//          sans les coefficients documentés 1,30 / 1,20 (P-02), ou écrit une ligne de politique.
-//  F210-02 Sans ligne de politique, un ancien bundle (création sans attente de moteur) crée une v2 ou une v3 au
-//          lieu d'échouer fermé avec CONTEXT_CHANGED, sans rien écrire (D3).
-//  F210-07 Une v2 dupliquée alors que son entreprise crée des v3 devient une v3, change un montant, ou sa source
-//          change (D17, P-15).
-//  F210-11 Sans ligne de politique, le défaut TS (ABSENT_TENANT_CALC_POLICY, lu par l'assistant, l'import, le modèle)
-//          diverge des replis SQL de M8 : l'assistant propose ou enregistre une v3 à d'autres coefficients que 1,30 / 1,20.
-// V3S01 est le rouge de M8 (absente → 2 avant la bascule). V3S02 est une garde : verte avant M8, elle doit le
-// rester après. V3S01b (revue, ajouté après M8) couvre F210-11 par l'assistant. Chaque parcours tourne sur son
-// propre propriétaire (dedicated-owner.ts) : V3S01 et V3S01b sans ligne de politique (le défaut d'une entreprise
-// neuve), V3S02 en politique 2 explicite puis 3 par l'unique écrivain.
-//
-// Lot 3.2, entrée 5 (P-13) : l'administrateur d'une entreprise règle lui-même les coefficients de vente par défaut et
-// les taux de TVA autorisés ; le moteur des nouvelles versions reste le levier de l'équipe (service_role). Écrit rouge :
-//  F32-05a L'administration n'offre aucun écran pour ces défauts : seul service_role les écrit.
-//  F32-05b Un enregistrement change le moteur, écrit sans motif ni journal, accepte un coefficient hors ]0 ; 10], ou
-//          n'atteint pas le prochain devis v3 (assistant et création).
+// The wizard and estimate API create with engine 3, using the company's
+// coefficients or the documented defaults. A stale client or settings write
+// cannot re-enable the retired engine. Each journey owns its company and data.
 const options = { session: "army", tags: ["critical", "local", "engine-v3"], timeout: 240_000 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NEUTRAL_VERSION = {
@@ -65,31 +48,12 @@ FROM public.estimate_versions v WHERE v.project_id = '${uuid(projectId)}' AND cu
   return JSON.parse(row ?? "[]") as Array<{ id: string; number: number; engine: number; coefficients: [string | null, string | null]; totals: number[] }>;
 }
 
-/**
- * The acceptance fingerprint of a version (brief §7): status, revisions, amounts and engine of the version, and the
- * amount columns of its lines, as one md5 — plus the readable values the journey asserts.
- */
-async function versionFingerprint(versionId: string) {
-  const [row] = await querySql(`SELECT jsonb_build_object(
-  'engine', v.calc_engine_version, 'status', v.status, 'contentRevision', v.content_revision,
-  'totals', jsonb_build_array(v.total_ht_cents, v.total_tax_cents, v.total_ttc_cents),
-  'lines', (SELECT count(*) FROM public.estimate_items i WHERE i.version_id = v.id AND i.item_type = 'line'),
-  'md5', md5(concat_ws('|', v.id, v.status, v.content_revision, v.calc_engine_version, v.total_ht_cents, v.total_tax_cents,
-    v.total_ttc_cents, v.gross_ht_cents, v.discount_applied_cents, v.commercial_rounding_cents, v.calc_snapshot_content_revision,
-    (SELECT string_agg(concat_ws('|', i.id, i.pu_ht_cents, i.line_total_ht_cents, i.line_tax_cents, i.line_total_ttc_cents,
-       i.snapshot_gross_ht_cents, i.snapshot_gross_fo_ht_cents), ',' ORDER BY i.id)
-     FROM public.estimate_items i WHERE i.version_id = v.id))))
-FROM public.estimate_versions v WHERE v.id = '${uuid(versionId)}' AND current_user = 'postgres';
-`);
-  return JSON.parse(row ?? "null") as { engine: number; status: string; contentRevision: number; totals: number[]; lines: number; md5: string };
-}
-
 armyTest("V3S01 without a policy row a new estimate is a v3 at the documented 1,30 / 1,20 and an old bundle fails closed", options,
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
     // The default of a new tenant: no policy row at all (since M8: engine 3).
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     await app.open("/dashboard/affaires");
     const policyBefore = await policyState(owner);
@@ -119,7 +83,7 @@ armyTest("V3S01 without a policy row a new estimate is a v3 at the documented 1,
     await recordEvidence(army, "v3s01-settings", { versionId, expected: { fo: "1,30", mo: "1,20" }, actual: shown });
     expect(shown).toEqual({ fo: "1,30", mo: "1,20" });
 
-    // F210-02: an old bundle states no engine (read as 2): refused by name, nothing written.
+    // F210-02: an old bundle states no engine: refused by name, nothing written.
     const legacy = await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
       project_id: projectId, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} V3S01 sans attente` },
     });
@@ -139,7 +103,7 @@ armyTest("V3S01b without a policy row the wizard offers, sends and stores the TS
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01B", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S01B" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     await app.open("/dashboard/affaires");
     const policyBefore = await policyState(owner);
@@ -179,57 +143,30 @@ armyTest("V3S01b without a policy row the wizard offers, sends and stores the TS
     expect(await policyState(owner)).toEqual(policyBefore);
   });
 
-armyTest("V3S02 guard: a v2 duplicated while its tenant creates engine 3 stays a v2 and its source is untouched", options,
-  async ({ app, screen, browser, army }) => {
+armyTest("V3S02 rejects a retired calculation policy and refuses to create its estimate", options,
+  async ({ app, browser, army }) => {
     assertOwnedLocalBackend();
-    // A v1/v2 owner: its tenant starts at the explicit policy 2 (D-i).
     const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S02" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
     await app.open("/dashboard/affaires");
-    expect(await policyState(owner)).toEqual({ rows: 1, engine: 2, events: 1 });
+    const before = await policyState(owner);
 
-    // The source: a v2 with one priced line, 2 × 10,00 € at margin × 1 and 20 % VAT.
-    const created = await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
-      project: { name: `ARMY-L2-V3S02-${army.runPrefix}` }, version: { ...NEUTRAL_VERSION, title: `${army.runPrefix} V3S02 source v2` },
+    const policyRefusal = await setTenantCalcPolicy(owner, {
+      engine: 2, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} tentative moteur retire`,
+    }).then(() => null, (error: unknown) => error instanceof Error ? error.message : String(error));
+    expect(policyRefusal).toContain("SQLSTATE=22023");
+
+    const projectName = `ARMY-L2-V3S02-${army.runPrefix}`;
+    const refused = await apiRequest<Envelope<Created>>(browser, "POST", "/api/estimates", {
+      project: { name: projectName }, version: { ...NEUTRAL_VERSION, expected_calc_engine_version: 2 },
     });
-    expect([created.status, created.body.ok, created.body.data?.version?.calc_engine_version]).toEqual([201, true, 2]);
-    const projectId = created.body.data.project.id;
-    const sourceId = created.body.data.version.id;
-    ownEstimate(army, { projectId, versionId: sourceId });
-    await createLineViaApi(browser, sourceId, `${army.runPrefix} V3S02 ligne`, { quantity: 2 });
-    await apiRequest(browser, "DELETE", `/api/estimates/${sourceId}/lock`);
-    await expect.poll(async () => (await readEstimate(browser, sourceId)).version.total_ht_cents, { timeout: 30_000 }).toBe(2000);
-    const sourceBefore = await versionFingerprint(sourceId);
-    expect([sourceBefore.engine, sourceBefore.status, sourceBefore.totals, sourceBefore.lines]).toEqual([2, "draft", [2000, 400, 2400], 1]);
+    const projects = await ownedProjectIdsNamed(owner, projectName);
+    const after = await policyState(owner);
+    await recordEvidence(army, "v3s02-retired-engine", { status: refused.status, code: refused.body.error?.code, projects, before, after });
 
-    // The team's lever moves the tenant to engine 3 (the state every tenant without a row reaches with M8).
-    const policy3 = await setTenantCalcPolicy(owner, { engine: 3, fo: "1.30", mo: "1.20", reason: `${army.runPrefix} recette 2.10b V3S02` });
-    expect(policy3).toMatchObject({ engine: 3, fo: 1.3, mo: 1.2, events: 2 });
-
-    // « Dupliquer » from the source's detail page.
-    await app.open(`/dashboard/estimates/${sourceId}`);
-    await screen.getByTestId("estimate-detail-more-actions").tap();
-    const actions = browser.locator("[aria-label=\"Autres actions sur la version\"]");
-    await expect(actions).toBeVisible({ timeout: 30_000 });
-    await actions.getByRole("button", "Dupliquer", { exact: true }).click();
-    await expect.poll(async () => {
-      const match = /\/dashboard\/estimates\/([0-9a-f-]{36})\/edit/i.exec(await browser.url());
-      return match && match[1] !== sourceId ? match[1] : null;
-    }, { timeout: 60_000, intervals: [500] }).not.toBeNull();
-    const duplicateId = /\/dashboard\/estimates\/([0-9a-f-]{36})\/edit/i.exec(await browser.url())![1];
-    ownEstimate(army, { projectId, versionId: duplicateId });
-
-    const duplicate = await versionFingerprint(duplicateId);
-    const versions = await storedVersions(projectId);
-    const sourceAfter = await versionFingerprint(sourceId);
-    const policyAfter = await policyState(owner);
-    await recordEvidence(army, "v3s02-duplicated", { projectId, sourceId, duplicateId, sourceBefore, sourceAfter, duplicate, versions, policyAfter });
-    expect([duplicate.engine, duplicate.status, duplicate.totals, duplicate.lines], "the duplicate of a v2 is a v2 with the same amounts")
-      .toEqual([2, "draft", [2000, 400, 2400], 1]);
-    expect(versions.find((version) => version.id === duplicateId)?.coefficients).toEqual([null, null]);
-    expect(sourceAfter, "the source keeps its status, revision and amounts").toEqual(sourceBefore);
-    // Duplication reads no policy and writes none.
-    expect(policyAfter).toEqual({ rows: 1, engine: 3, events: 2 });
+    expect([refused.status, refused.body.ok, refused.body.error?.code]).toEqual([409, false, "CONTEXT_CHANGED"]);
+    expect(projects).toEqual([]);
+    expect(after).toEqual(before);
   });
 
 /** Policy row of the owner's tenant with its journal, read as the native owner (V3S03). */
@@ -248,12 +185,12 @@ FROM public.tenant_calc_policies p WHERE p.tenant_id = '${uuid(owner.tenantId)}'
   } | null;
 }
 
-armyTest("V3S03 an admin sets the default sale coefficients and VAT rates of new v3 estimates; the engine stays the team's", options,
+armyTest("V3S03 an admin sets the default sale coefficients and VAT rates of new v3 estimates; using the current engine", options,
   async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };
     assertOwnedLocalBackend();
     // A new tenant (no policy row, engine 3 since M8) whose owner is its admin.
-    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S03", calcPolicy: "absent" });
+    const dedicated = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "V3S03" });
     const owner: V3Owner = { tenantId: dedicated.tenantId, userId: dedicated.userId };
 
     // F32-05a: the administration hub leads to the tenant's calculation defaults.

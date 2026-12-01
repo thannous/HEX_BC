@@ -16,7 +16,7 @@ import { plural } from "@/lib/text/plural";
  * a page left unsearched stops the plan's analysis with an explicit error, never a silent « not found ».
  */
 export const POSTE_EXCHANGE_SCHEMA_VERSION = "v3";
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v2";
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v3";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than

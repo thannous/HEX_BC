@@ -14,9 +14,9 @@ type UiMode = "Expert" | "Simplifié";
 
 // Failure plan (S1, S2, P1; P2 is not reachable): docs/testing/bulk-edit-sync-baseline.md.
 const options = { session: "army", tags: ["critical", "bulk-edit-sync"], timeout: 300_000 };
-// Wizard V2 draft, fixed 0 % margin, 20 % VAT: 1 u at 10,00 € with K FO 1, then 1,3 once the suggestion
-// is applied (docs/testing/version-totals-after-bulk-actions.md, BT4 and BT5).
-const AT_K_FO_1: StoredTotals = [1000, 200, 1200];
+// The supply line starts at the default K FO of 1.02. The rule sets it to 1.30
+// and undo restores the totals of the automatic coefficient.
+const AUTOMATIC_K_FO_TOTALS: StoredTotals = [1020, 204, 1224];
 const AT_K_FO_1_3: StoredTotals = [1300, 260, 1560];
 
 async function createdData<T>(response: { status: number; body: Envelope<T> }) {
@@ -208,12 +208,13 @@ async function suggestionJourney(
   const ids = await createEstimateViaWizard(ui, { projectName: army.projectName, title }, army);
   await expectOwnedBy(owner, ids);
   // Still on the editor page: the API calls below share its draft-lock session.
-  const line = await createLineViaApi(browser, ids.versionId, title);
-  expect([line.k_fo, line.k_mo, line.description ?? null, line.category_id ?? null]).toEqual([1, 1, null, null]);
+  const line = await createLineViaApi(browser, ids.versionId, title, { k_fo_manual: false, unit_code: null });
+  expect([line.k_fo, line.k_fo_manual, line.k_mo, line.description ?? null, line.category_id ?? null])
+    .toEqual([1.02, false, 1, null, null]);
   // A tenant-wide rule, in the owner's own tenant; the exact title as keyword targets this line.
   const created = await createdData(await apiRequest<Envelope<Record<string, { id: string }>>>(
     browser, "POST", `/api/estimates/${ids.versionId}/suggestion-rules`,
-    { name: `${army.runPrefix} ${label} K FO`, match_value: title, k_fo: 1.3, is_active: true },
+    { name: `${army.runPrefix} ${label} K FO`, match_value: title, k_fo: 1.3, apply_kfo_manually: true, is_active: true },
   ));
   const rule = created.suggestion_rule ?? created.suggestionRule ?? created.rule ?? (created as unknown as { id: string });
   expect(rule.id).toMatch(/^[0-9a-f-]{36}$/i);
@@ -223,7 +224,7 @@ async function suggestionJourney(
   await openEditor(ui, ids.versionId);
   await showColumn(ui, "K FO");
   const cell = screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
-  await expect(cell).toHaveValue("1");
+  await expect(cell).toHaveValue("1,02");
   const persistedKFo = async () =>
     (await readEstimate(browser, ids.versionId)).items.find((item) => item.id === line.id)?.k_fo;
 
@@ -250,12 +251,12 @@ armyTest(
       const { ids, line, cell, persistedKFo } = await suggestionJourney(ui, army, owner, "S1");
       // BT4: applying the suggestions stores the version totals of their lines, not a later save.
       await expectStoredTotals(browser, army, { estimate: ids, step: "bulk-sync-s1-apply", expected: AT_K_FO_1_3 });
-      await cell.fill("1");
+      await cell.fill("1,02");
       await cell.press("Tab");
-      await saveAndRecord(ui, army, ids, line, "s1-edit-back", cell, "1", { k_fo: 1 });
+      await saveAndRecord(ui, army, ids, line, "s1-edit-back", cell, "1,02", { k_fo: 1.02 });
       await openEditor(ui, ids.versionId);
-      await expect(cell).toHaveValue("1");
-      expect(await persistedKFo()).toBe(1);
+      await expect(cell).toHaveValue("1,02");
+      expect(await persistedKFo()).toBe(1.02);
       await resetColumns(ui);
     });
   },
@@ -310,7 +311,7 @@ armyTest(
       await reconcileStoredTotals({ browser, screen }, army, { estimate: ids, step: "bulk-sync-s2-apply", expected: AT_K_FO_1_3 });
       await undo.click();
       try {
-        await expect.poll(persistedKFo, { timeout: 30_000, intervals: [500] }).toBe(1);
+        await expect.poll(persistedKFo, { timeout: 30_000, intervals: [500] }).toBe(1.02);
       } finally {
         await recordEvidence(army, "bulk-sync-s2-undo-press", {
           versionId: ids.versionId, itemId: line.id, before, after, enabledDuringGating,
@@ -320,8 +321,8 @@ armyTest(
       expect(enabledDuringGating, "undo enabled while the gating of the apply's token was loading").toBe(false);
       expect(after).toEqual(before);
       expect(await sendBlockedUnmounted(), "send-blocked alert unmounted across the gating reload").toBe(false);
-      await expectStoredTotals(browser, army, { estimate: ids, step: "bulk-sync-s2-undo", expected: AT_K_FO_1 });
-      await expect(cell).toHaveValue("1");
+      await expectStoredTotals(browser, army, { estimate: ids, step: "bulk-sync-s2-undo", expected: AUTOMATIC_K_FO_TOTALS });
+      await expect(cell).toHaveValue("1,02");
       await cell.fill("1,3");
       await cell.press("Tab");
       await saveAndRecord(ui, army, ids, line, "s2-edit-to-suggested-after-undo", cell, "1,3", { k_fo: 1.3 });
@@ -382,7 +383,7 @@ armyTest(
       await expect.poll(persistedLine, { timeout: 30_000, intervals: [500] })
         .toEqual({ unit_price_ht_cents: 1234, selected_supplier_price_id: offer.id });
       await expect(price).toHaveValue("12.34");
-      // V2 draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.
+      // Draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.
       // The version stores those totals with the preselection itself, not at a later save
       // (docs/testing/version-totals-after-preselection.md). API read only: reopening the editor
       // would rebuild its sync baseline from the server and hide a missing markItemsSynced().

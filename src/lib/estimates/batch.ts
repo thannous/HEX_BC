@@ -9,10 +9,11 @@ import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, type Supaba
 import { batchOperationSchema, type BatchOperationInput } from "@/lib/estimates/schemas";
 import {
   assertDraftLockOwnedByCurrentUser, assertDraftStatus, getAuthenticatedContext,
-  getVersionAccessOrThrow, type AuthenticatedContext,
+  getVersionAccessOrThrow, type AuthenticatedContext, type EmbeddedProjectAccess,
 } from "@/lib/estimates/server-context";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
-import type { Json } from "@/types/database";
+import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
+import type { Database, Json } from "@/types/database";
 
 import {
   ESTIMATE_BATCH_MAX_OPERATIONS, ESTIMATE_BATCH_MAX_BODY_BYTES, ESTIMATE_BATCH_MAX_RECEIPT_BYTES,
@@ -166,6 +167,25 @@ export async function executeEstimateBatch(
   versionId = uuid.parse(versionId).toLowerCase();
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
+  const versionAccessPromise = startConcurrentRead(
+    getVersionAccessOrThrow<
+      Database["public"]["Tables"]["estimate_versions"]["Row"] & {
+        estimate_projects: EmbeddedProjectAccess | EmbeddedProjectAccess[] | null;
+      },
+      EmbeddedProjectAccess
+    >(context.supabase, versionId, context, {
+      mode: "owner_or_admin",
+      versionColumns: "*",
+    })
+  );
+  const lockPromise = startConcurrentRead(
+    assertDraftLockOwnedByCurrentUser({
+      supabase: context.supabase,
+      tenantId: context.tenantId,
+      versionId,
+      userId: context.userId,
+    })
+  );
   if (!options.dryRun && operationKey) {
     const saved = await lookupReceipt(context, versionId, operationKey);
     if (saved) {
@@ -194,20 +214,20 @@ export async function executeEstimateBatch(
       return confirmed;
     }
   }
-  const { version, project } = await getVersionAccessOrThrow(context.supabase, versionId, context);
+  const { version, project } = await versionAccessPromise;
   assertDraftStatus(version.status);
   if (project.is_archived) throw conflict("Cette affaire est archivée.");
   if (!sameEstimateBatchTimestamp(version.updated_at, concurrencyToken)) {
     throw conflict("Le devis a changé. Rechargez avant de réessayer.", undefined, "VERSION_CONFLICT");
   }
-  const lock = await assertDraftLockOwnedByCurrentUser({ supabase: context.supabase,
-    tenantId: context.tenantId, versionId, userId: context.userId });
+  const lock = await lockPromise;
   if (!lock.session_id) throw conflict("Un verrou actif de cette page est requis.", undefined, "LOCK_REQUIRED");
   const initialVersion = { id: versionId, updated_at: version.updated_at };
   let prepared;
   try {
     prepared = await prepareEstimateBatch({ context, versionId, projectUserId: project.user_id,
-      expectedUpdatedAt: version.updated_at, operations, createdIds: options.createdIds, targetItems: options.targetItems });
+      expectedUpdatedAt: version.updated_at, operations, createdIds: options.createdIds,
+      targetItems: options.targetItems, version });
   } catch (error) {
     if (!(error instanceof EstimateBatchPreparationError)) throw error;
     return { committed: false, version: initialVersion, results: [

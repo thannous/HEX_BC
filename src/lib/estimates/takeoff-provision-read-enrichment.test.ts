@@ -8,7 +8,7 @@ import { takeoffProvisionMetadata } from "@/lib/estimates/v3-export-document.fix
 // TI-682 lot C, PR 1 (review finding): the editor reads its lines through GET /api/estimates/{id}, whose provenance
 // enrichment rewrites source_metadata for a line created by an AI structure or a generated ouvrage. A takeoff apply can
 // later link a forced or hypothesis source onto such a line (private.takeoff_mark_provisions, p_item_links): the row
-// carries the marker, and the v1/v2 editor CSV and the line truth must still read it after the enrichment.
+// carries the marker, and the v1 editor CSV and the line truth must still read it after the enrichment.
 
 const TENANT_ID = "22222222-2222-4222-8222-222222222222";
 const VERSION_ID = "44444444-4444-4444-8444-444444444444";

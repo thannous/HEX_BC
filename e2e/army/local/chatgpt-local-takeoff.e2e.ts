@@ -727,7 +727,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
 
 // The creator/copy journey moved from the production fixture: new AI jobs are local-only.
 // Keep its business assertions and timeout, using the same disposable realm as other ChatGPT journeys.
-test("V3C08 a takeoff targeting a v3 is offered and launched like a v2 one, and a v3 source is copied as a v3", {
+test("V3C08 a takeoff targeting a v3 is offered and launched, and a v3 source is copied as a v3", {
   tags: ["critical", "local", "chatgpt", "engine-v3", "creators"], session: "army", timeout: 600_000,
 }, async ({ app, screen, browser }) => {
   await preparePlanFixture();

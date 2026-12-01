@@ -39,9 +39,8 @@ import {
   resolveCalcEngineVersion,
   resolveEstimateEngineVersion,
 } from "@/lib/estimates/calc-engine-version";
-import { isUnifiedEngine, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 
-import { persistTieredDraftLineUpdate } from "@/lib/estimates/item-draft-projection";
 
 import { type UpdateEstimateItemInput } from "@/lib/estimates/schemas";
 import { ESTIMATE_V3_ITEM_CONVERSION_REASON } from "@/lib/estimates/v3-editor";
@@ -184,6 +183,7 @@ export async function updateEstimateItem(
     };
   }
 
+  resolveCalcEngineVersion(version);
   const preparedLine = prepareEstimateLineUpdate({
     input, currentItem, versionTaxRateBp: version.tax_rate_bp, aidRegex,
   });
@@ -256,20 +256,7 @@ export async function updateEstimateItem(
     laborRateLegacyCents, laborRateAtelierCents, laborRateChantierCents,
   });
 
-  if (
-    isUnifiedEngine(resolveCalcEngineVersion(version)) &&
-    version.margin_mode === "tiered" &&
-    !isConvertingSectionToLine
-  ) {
-    return persistTieredDraftLineUpdate({
-      context,
-      versionId,
-      expectedUpdatedAt: version.updated_at,
-      projectUserId: project.user_id,
-      itemId: currentItem.id,
-      payload,
-    });
-  }
+
   const { data, error } = await supabase
     .from("estimate_items")
     .update(payload)
