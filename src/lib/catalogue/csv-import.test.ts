@@ -339,4 +339,22 @@ describe("price book csv import validation with lookups", () => {
     expect(result.acceptedRows).toBe(2);
     expect(result.autofilledSupplierCount).toBe(1);
   });
+
+  it("surfaces exact Zod validation error when lookup contains a non-UUID identifier", async () => {
+    const invalidUuidLookups: PriceBookLookups = {
+      suppliers: [{ id: "not-a-uuid", name: "CEDEO" }],
+      products: TEST_LOOKUPS.products,
+    };
+
+    const result = await validatePriceBookRows(
+      [{ fournisseur: "CEDEO", ref: "TUBE-INOX-28", prix: "10,00" }],
+      { fournisseur: "supplier_name", ref: "product_reference", prix: "unit_price" },
+      { lookups: invalidUuidLookups }
+    );
+
+    expect(result.acceptedRows).toBe(0);
+    expect(result.rejectedRowsCount).toBe(1);
+    expect(result.rejectedRows[0]?.errorCode).toBe("ZOD_VALIDATION_ERROR");
+    expect(result.rejectedRows[0]?.reason).toContain("UUID existant");
+  });
 });

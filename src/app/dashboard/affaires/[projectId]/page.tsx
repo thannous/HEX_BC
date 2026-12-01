@@ -173,9 +173,12 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     const { summary } = await initialDataPromise;
     return fetchAffaireHubCurrentVersionAfterApproval(projectId, summary.currentVersion?.id ?? null);
   });
-  const finishLineDataPromise = currentVersionAfterApprovalPromise.then((currentVersion) =>
-    currentVersion ? fetchAffaireHubFinishLineSummary(currentVersion.id) : null
-  );
+  // Finish-line readiness only needs approvalDataPromise to have settled its projection; run
+  // it concurrently with currentVersionAfterApprovalPromise instead of chaining after it.
+  const finishLineDataPromise = approvalDataPromise.then(async () => {
+    const { summary } = await initialDataPromise;
+    return summary.currentVersion ? fetchAffaireHubFinishLineSummary(summary.currentVersion.id) : null;
+  });
 
   const [initialDataResult, takeoffEnabledResult, intakeWorkspaceResult,
     cockpitPreferencesResult, supportingDataResult, approvalDataResult,
@@ -257,7 +260,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       ? cockpitPreferencesResult.value
       : [];
   const finishLineSummary =
-    finishLineSummaryResult.status === "fulfilled"
+    currentVersionId && finishLineSummaryResult.status === "fulfilled"
       ? finishLineSummaryResult.value
       : null;
   const registerSummary = registerPage?.summary ?? null;

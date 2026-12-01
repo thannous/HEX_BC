@@ -24,6 +24,15 @@ describe("levenshteinDistance", () => {
     expect(levenshteinDistance(left, right)).toBe(expected);
     expect(levenshteinDistance(right, left)).toBe(expected);
   });
+
+  it("matches exact distance when within maxDistance and signals overflow when exceeded", () => {
+    expect(levenshteinDistance("reparation des fenetre", "reparation des feneetre", 2)).toBe(1);
+    expect(levenshteinDistance("kitten", "sitting", 3)).toBe(3);
+    expect(levenshteinDistance("kitten", "sitting", 2)).toBe(3);
+    expect(levenshteinDistance("abcdef", "xyzuvw", 2)).toBe(3);
+    expect(levenshteinDistance("abc", "abc", 0)).toBe(0);
+    expect(levenshteinDistance("abc", "abd", 0)).toBe(1);
+  });
 });
 
 describe("dedupeLabels", () => {

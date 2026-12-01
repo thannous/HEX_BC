@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,8 @@ beforeEach(() => {
     sent.push(url);
     if (flags.failing) return new Response(JSON.stringify({ ok: false, error: { message: "Indisponible." } }), { status: 503 });
     return new Response(JSON.stringify({ ok: true, data: { tenant_id: TENANT, flags: [
-      { flag_key: "TAKEOFF_MODULE_ENABLED", enabled: flags.enabled }, { flag_key: "LABOR_SPLIT_ENABLED", enabled: true },
+      { flag_key: "TAKEOFF_MODULE_ENABLED", enabled: flags.enabled, value: flags.enabled ? "on" : null },
+      { flag_key: "LABOR_SPLIT_ENABLED", enabled: true },
     ] } }));
   }));
 });
@@ -84,6 +85,22 @@ describe("useFeatureFlag", () => {
     await advance(100);
     expect(sent).toHaveLength(2);
     expect(screen.getByText("TAKEOFF_MODULE_ENABLED:off")).toBeTruthy();
+  });
+
+  // From #815: the read is never served from the browser's HTTP cache, and a flag's value is given as the tenant set it.
+  it("sends the read uncached and gives the flag's value, none once the tenant cleared it", async () => {
+    const profile = { id: "00000000-0000-4000-8000-000000000002", full_name: "Membre fictif", phone: null, job_title: null,
+      work_email: null, role: "admin", ui_mode: "expert", tenant_id: TENANT, tenant_role: "admin" } as unknown as UserProfile;
+    const { result } = renderHook(() => useFeatureFlag("TAKEOFF_MODULE_ENABLED"), { wrapper: ({ children }) =>
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>{children}</UserProvider>
+      </SWRConfig> });
+    await advance(100);
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(`/api/feature-flags?tenant_id=${TENANT}`, { cache: "no-store" });
+    expect([result.current.enabled, result.current.value]).toEqual([true, "on"]);
+    flags.enabled = false;
+    await act(async () => { await result.current.refresh(); });
+    expect([result.current.enabled, result.current.value]).toEqual([false, null]);
   });
 
   it("reads them at once on an explicit refresh, and tries a failed read again only after minutes", async () => {

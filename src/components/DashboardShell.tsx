@@ -17,9 +17,7 @@ import { TimaxMark, TimaxWordmark } from "@/components/brand/timax-logo";
 import { useUserContext } from "@/lib/auth/user-context";
 import { DashboardNavigationProvider } from "@/components/dashboard/DashboardNavigationContext";
 import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
-import { KeyboardShortcutsModal } from "@/components/navigation/KeyboardShortcutsModal";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { isTextEditingTarget } from "@/hooks/useCommandPalette";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
@@ -27,6 +25,40 @@ import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
 import { isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { KeyboardIcon, XIcon } from "lucide-react";
+
+const KeyboardShortcutsModal = dynamic(
+  () => import("@/components/navigation/KeyboardShortcutsModal").then((module) => module.KeyboardShortcutsModal),
+  { ssr: false },
+);
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+function isTextEditingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+    return true;
+  }
+  if (target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(
+    target.closest(
+      "[contenteditable=''],[contenteditable='true'],[contenteditable='plaintext-only']",
+    ),
+  );
+}
 
 const AnalysisProgressIndicator = dynamic(
   () => import("@/components/dashboard/AnalysisProgressIndicator").then((module) => module.AnalysisProgressIndicator),
@@ -456,11 +488,13 @@ export function DashboardShell({
         ) : null}
       </main>
 
-      <KeyboardShortcutsModal
-        open={shortcutsOpen}
-        onOpenChange={setShortcutsOpen}
-        activeContext={shortcutContext}
-      />
+      {shortcutsOpen ? (
+        <KeyboardShortcutsModal
+          open={shortcutsOpen}
+          onOpenChange={setShortcutsOpen}
+          activeContext={shortcutContext}
+        />
+      ) : null}
     </div>
   );
 }

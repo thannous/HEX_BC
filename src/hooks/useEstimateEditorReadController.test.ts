@@ -132,4 +132,61 @@ describe("the editor read lifecycle", () => {
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(view.result.current.state.status).toBe("ready");
   });
+
+  it("re-applies labor split locally without refetching when isLaborSplitEnabled flips after mount", async () => {
+    const { data, handlers, props } = setup();
+    mocks.read.mockResolvedValue(data);
+    const view = renderHook((input) => useRead(input), { initialProps: props });
+    await waitFor(() => expect(handlers.apply).toHaveBeenCalledTimes(1));
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.learnings).toHaveBeenCalledTimes(1);
+
+    view.rerender({ ...props, isLaborSplitEnabled: true });
+
+    await waitFor(() => expect(handlers.apply).toHaveBeenCalledTimes(2));
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.learnings).toHaveBeenCalledTimes(1);
+    expect(handlers.apply.mock.calls[1][2]).toBe(true);
+  });
+
+  it("does not abort or double-fetch when isLaborSplitEnabled flips while the initial read is in flight", async () => {
+    const { data, handlers, props } = setup();
+    const pending = deferred<typeof data>();
+    mocks.read.mockReturnValueOnce(pending.promise);
+
+    const view = renderHook((input) => useRead(input), { initialProps: props });
+    view.rerender({ ...props, isLaborSplitEnabled: true });
+
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.learnings).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve(data);
+    });
+
+    expect(handlers.apply).toHaveBeenCalledTimes(1);
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(view.result.current.state.status).toBe("ready");
+  });
+
+  it("does not re-apply stale initial read data when isLaborSplitEnabled flips after a newer save", async () => {
+    const { data, handlers, props } = setup();
+    let currentVersion = data.version;
+    handlers.getCurrentVersion.mockImplementation(() => currentVersion);
+    mocks.read.mockResolvedValue(data);
+
+    const view = renderHook((input) => useRead(input), { initialProps: props });
+    await waitFor(() => expect(handlers.apply).toHaveBeenCalledTimes(1));
+
+    // Simulate a newer save advancing version.updated_at past the initial read.
+    currentVersion = {
+      ...data.version,
+      updated_at: "2099-01-01T00:00:00.000000Z",
+    };
+
+    view.rerender({ ...props, isLaborSplitEnabled: true });
+
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(handlers.apply).toHaveBeenCalledTimes(1);
+  });
 });

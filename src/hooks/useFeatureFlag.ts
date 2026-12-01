@@ -64,7 +64,8 @@ export const FEATURE_FLAGS_REFRESH_MS = 300_000;
  * The flags are read at most once every 5 minutes per tab: by the first screen that needs them, then by a screen that
  * mounts once they are 5 minutes old; never on focus, never on a timer, and a failed read is tried again after about
  * 5 minutes. A change made in this tab (the flag settings screens, `refresh`) is read at once. The browser's copy only
- * shapes the screens: every server decision reads the tenant's flag itself.
+ * shapes the screens: every server decision reads the tenant's flag itself. (#815 set the same 5-minute window and no
+ * focus revalidation; this adds no reconnection read, the slow error retry and the shared key.)
  */
 const FEATURE_FLAGS_SWR_OPTIONS = {
   dedupingInterval: FEATURE_FLAGS_REFRESH_MS,

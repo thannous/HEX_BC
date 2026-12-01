@@ -15,9 +15,21 @@ function flatten(children: ReactNode, prefix = ""): ReactNode[] {
   );
 }
 
+function isDefaultColumnOrder(order: readonly EstimateColumnId[]) {
+  if (order === DEFAULT_ESTIMATE_COLUMN_ORDER) return true;
+  if (order.length !== DEFAULT_ESTIMATE_COLUMN_ORDER.length) return false;
+  for (let index = 0; index < order.length; index += 1) {
+    if (order[index] !== DEFAULT_ESTIMATE_COLUMN_ORDER[index]) return false;
+  }
+  return true;
+}
+
 /** Reorder DOM cells, not just their visual CSS position, for screen readers. */
 export function EstimateOrderedCells({ children }: { children: ReactNode }) {
   const order = useContext(EstimateColumnOrderContext);
+  if (isDefaultColumnOrder(order)) {
+    return children;
+  }
   const result: ReactNode[] = [];
   let run: { child: ReactNode; index: number }[] = [];
   const flush = () => {

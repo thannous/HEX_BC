@@ -72,6 +72,7 @@ const FROZEN_CORPUS_GENERATOR = "scripts/engine-v3/frozen-corpus.ts";
 /** Sources dont dépendent les montants : la génération exige qu'elles soient identiques à HEAD. */
 const ENGINE_SOURCE_FILES = [
   "src/lib/estimate-calculations.ts",
+  "src/lib/estimate-decimal-cents.ts",
   "src/lib/estimate-v2-snapshot.ts",
   "src/lib/estimate-allocation.ts",
   "src/lib/money.ts",
