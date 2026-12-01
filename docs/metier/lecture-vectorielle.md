@@ -75,11 +75,16 @@ est une constante nommée et versionnée dans le code.
      - L'intervalle est incohérent au-delà de 2 % : les graduations d'une barre
        sont exactes, sans unité d'arrondi.
      - Une graduation sans unité prend l'unité que la barre imprime (« 0 1 2 5 m »).
+     - Un second zéro (texte extrait deux fois, « 0,00 » de part et d'autre de la
+       ligne) ne contrôle rien : il n'est pas un intervalle.
      - Une barre dont les intervalles se contredisent, entre eux ou avec le
-       cartouche, a une cote incohérente.
+       cartouche, a une cote incohérente, tant que l'écart reste dans le rapport
+       admis pour une cote (4 fois).
      - Une barre dont tous les intervalles sont invraisemblables (plus de 4 fois,
-       ou moins du quart de leur valeur) n'est pas lue, comme une barre sans unité
-       lue en millimètres : ses nombres redeviennent des cotes possibles.
+       ou moins du quart de leur valeur) n'est pas lue, comme un nombre près d'une
+       hachure n'est pas une cote : la barre d'un détail au 1/1000 sous un cartouche
+       au 1/100, une barre sans unité lue en millimètres. Ses nombres redeviennent
+       des cotes possibles.
      - Une barre ne cache donc jamais une cote. Un nombre seul sur un trait, des
        cotes posées sur les traits d'une ligne sans « 0 » et les nombres d'une
        chaîne de cotes, centrés entre les traits, restent des cotes ordinaires.

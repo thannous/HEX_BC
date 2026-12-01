@@ -33,11 +33,14 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   are its graduations, never cotes of the whole line. Each graduation is a
 //   cote of its interval from the zero (« 0 m – 4 m »), consistent within 2 %
 //   (the graduations are exact: no rounding unit); a graduation without unit
-//   takes the bar's one printed unit (« 0 1 2 5 m »). A bar whose intervals
-//   contradict each other or the cartouche has an inconsistent cote. A bar
-//   whose every interval lies beyond the plausible ratio is not read, and its
-//   numbers stay cote candidates, as do a single number on a tick and numbers
-//   on ticks without a zero: a bar never hides a cote.
+//   takes the bar's one printed unit (« 0 1 2 5 m »); a second zero checks
+//   nothing. A bar whose intervals contradict each other or the cartouche
+//   within the plausible ratio of a cote has an inconsistent cote. A bar whose
+//   every interval lies beyond that ratio (a detail's bar at 1/1000 under a
+//   1/100 cartouche, a bar without unit read in millimetres) is not read, as a
+//   number by a hatch is no cote: its numbers stay cote candidates, as do a
+//   single number on a tick and numbers on ticks without a zero. A bar never
+//   hides a cote.
 // - Status: « calibrated » with a page calibration (conventions.calibration
 //   lifts the block); otherwise « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -253,7 +256,8 @@ function barCotes(line: Segment, graduations: readonly Graduation[], denominator
   const marks = graduations.map((graduation) => ({ ...graduation,
     value_m: graduation.number.value * metresPerUnit(graduation.number, units.length === 1 ? units[0] : null) }))
     .sort((left, right) => left.value_m - right.value_m);
-  const [zero, ...rest] = marks;
+  // A second zero (a text extracted twice, a « 0,00 » on each side of the line) checks nothing.
+  const [zero, ...rest] = marks.filter((mark, rank) => rank === 0 || mark.value_m > marks[0].value_m);
   const sheetMm = segmentLength(line) * MM_PER_POINT;
   const cotes = rest.map((mark) => {
     const value = mark.value_m - zero.value_m;

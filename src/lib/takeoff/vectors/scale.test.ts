@@ -576,17 +576,31 @@ describe("graduated scale bar (TI-750)", () => {
       cotes: [{ text: "5,00", value_m: 5, measured_m: 6, consistent: false }] });
   });
 
-  it("reads the numbers of a dimension chain on one ticked line, centred between its ticks, as cotes, never as graduations", () => {
-    // Ticks at 0, 2 and 5 m (1/100); « 2,00 » centred over 0–2 m, « 3,00 » over 2–5 m.
+  it("reads the numbers of a dimension chain whose origin is marked « 0 », centred between its ticks, as cotes, never as graduations", () => {
+    // Ticks at 0, 2 and 5 m drawn at 1/200: « 0 » on the first tick, « 2,00 » centred over 0–2 m (14 pt from its
+    // ticks, under 2 text heights), « 3,00 » over 2–5 m. Only a number within half a text height of a tick is a graduation.
     const page = sheet();
     cartouche(page, { scale: "1/100", format: "A0" });
-    const x = (metres: number) => 400 + sheetPoints(metres, 100);
+    const x = (metres: number) => 400 + sheetPoints(metres, 200);
     page.segments.push({ x0: x(0), y0: 600, x1: x(5), y1: 600 }, ...[0, 2, 5].map((metres) => tick({ x: x(metres), y: 600 })));
-    for (const [str, centre] of [["2,00", 1], ["3,00", 3.5]] as const) {
+    for (const [str, centre] of [["0", 0], ["2,00", 1], ["3,00", 3.5]] as const) {
       const entry = text(page, str, 0, 598);
       entry.x = x(centre) - entry.width / 2;
     }
     expect(read(page).cotes.map((cote) => cote.text)).toEqual(["2,00", "3,00"]);
+  });
+
+  it("never verifies a page by a second zero: a « 0,00 » extracted twice on a tick checks nothing", () => {
+    // A 1/100 cartouche whose format (A1) is not the sheet's (A0): without a cote, no length. A 200 pt line, a
+    // mark across its middle, and the same « 0,00 » twice on the mark.
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A1" });
+    page.segments.push({ x0: 400, y0: 600, x1: 600, y1: 600 }, { x0: 500, y0: 594, x1: 500, y1: 606 });
+    for (let copy = 0; copy < 2; copy += 1) {
+      const entry = text(page, "0,00", 0, 598);
+      entry.x = 500 - entry.width / 2;
+    }
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "no_dimension_format_differs", denominator: null, cotes: [] });
   });
 
   it("reads cotes printed on the ticks of one line, without a « 0 », as cotes, never as a bar", () => {
