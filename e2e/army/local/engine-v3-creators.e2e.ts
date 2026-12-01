@@ -57,7 +57,7 @@ const options = { session: "army", tags: ["critical", "local", "engine-v3", "cre
 // du mot de passe retient toute capture ; le propriétaire dédié remplace de toute façon ses cookies. Ils ne lancent
 // donc pas la connexion : une sélection faite d'eux seuls est refusée par le runner, y joindre V3C01 par exemple.
 const capturing = { tags: options.tags, timeout: options.timeout } as const;
-const V2_ONLY_KEYS = ["margin_mode", "margin_bp", "margin_multiplier", "global_coefficient", "discount_steps"] as const;
+const HISTORICAL_PRICING_KEYS = ["margin_mode", "margin_bp", "margin_multiplier", "global_coefficient", "discount_steps"] as const;
 const V3_BLANK = { engine: 3, coefficients: [1.3, 1.2], neutral: ["fixed", 1, 1, "simple", []], rounding: ["none"] };
 const field = (item: object, key: string) => (item as Record<string, unknown>)[key];
 
@@ -129,7 +129,7 @@ armyTest("V3C02 the wizard pricing step offers the v3 sale coefficients only and
     const observed = {
       status: outcome.status, expectation: sentExpectation(outcome),
       sent: [sent.sale_coefficient_fo ?? null, sent.sale_coefficient_mo ?? null, sent.rounding_mode ?? null, sent.rounding_step_cents ?? null],
-      sentV2Keys: V2_ONLY_KEYS.filter((key) => key in sent),
+      sentV2Keys: HISTORICAL_PRICING_KEYS.filter((key) => key in sent),
       versions: versions.map(v3Settings), policyUnchanged: samePolicy(await policySnapshot(owner), policy),
     };
     await recordEvidence(army, "v3c02", { owner, projectName, versions, observed });

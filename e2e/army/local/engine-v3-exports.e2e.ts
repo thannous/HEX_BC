@@ -126,7 +126,7 @@ const ROUND_TRIP = [
   { ref: "N3", status: "for_memory", unit: "u", quantity: 1, prFo: 9900, hPerUnit: 1, pu: null, gross: 0 },
 ] as const;
 const ROUND_TRIP_TOTALS = [18137, 3627, 21764];
-// Réimport dans la v2 neutre (marge 1, K 1, rôle choisi 40 €/h) : PR FO × Q + h/u × Q × 40 € par ligne chiffrée,
+// Réimport dans un devis aux coefficients neutres (vente 1, K 1, rôle choisi 40 €/h) : PR FO × Q + h/u × Q × 40 € par ligne chiffrée,
 // soit 20,00 + 15,00 + (30,00 + 2 h × 40,00) = 145,00 € ; TVA 20 % 29,00 ; TTC 174,00.
 const IMPORTED_TOTALS = [14500, 2900, 17400];
 // Taux du rôle « Tuyauteur » de prepareV3Draft (engine-v3-editor-support.ts).
@@ -441,7 +441,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 //  V3X-09 Le CSV d'une v3 est construit dans le navigateur (editor-export.ts) : totaux du client nuls sur une v3,
 //         unité lue dans description, PU et total recalculés ou absents ; attendu : le serveur l'écrit depuis le
 //         document v3 (GET …/export?format=csv), mêmes lignes, PU, bruts et pied que le classeur standard.
-//  V3X-10 Une v3 est lue par le moteur v1 du BDC (computeEstimateLineValues) ou par le garde du gel v2 : montants
+//  V3X-10 Une v3 est lue par le moteur v1 du BDC (computeEstimateLineValues) ou par une ancienne garde de gel : montants
 //         recalculés en TS, différents du document (D12).
 //  V3X-11 Unité tirée de description au lieu de unit_code ; h/u perdues (V1.1 n'a que « h MO » de ligne).
 //  V3X-12 Une ligne non chiffrée (incluse, hors lot, pour mémoire) exportée chiffrée : PR FO, heures ou PU de vente
@@ -450,7 +450,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 //         v3 ajoutées à la fin.
 //  V3X-14 Remise comptée deux fois ou oubliée ; brouillon modifié depuis son gel présenté comme figé.
 //  V3X-15 Prix fournisseur d'une offre convertie (2.9, barre de 3 ml) non ramené à l'unité de la ligne.
-//  V3X-16 Régression v1 : le CSV de l'éditeur ou le BDC d'une v2 change de colonnes ou de valeurs (garde V3X06,
+//  V3X-16 Régression v1 : le CSV de l'éditeur ou le BDC d'un devis historique change de colonnes ou de valeurs (garde V3X06,
 //         verte avant).
 // Ajouté à la revue de 37440c82 (V3X07) :
 //  V3X-17 Ventilation atelier/chantier d'une v3 : le CSV n'a pas les colonnes atelier/chantier et garde h/u, rôle et
@@ -793,7 +793,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       };
       await record("legacy-exports", { versionId, csv: { filename: csvFile.suggestedFilename, path: csvPath, bytes: csvBytes.length, sha256: digest(csvBytes), rows: csvRows },
         bdc: { url: bdc.url, filename: bdc.filename, path: bdc.path, bytes: bdc.bytes.length, sha256: bdc.sha256 }, expected, actual });
-      expect(actual, "the v2 editor CSV and BDC V1.1 are unchanged (V3X-16)").toEqual(expected);
+      expect(actual, "the historical editor CSV and BDC V1.1 are unchanged (V3X-16)").toEqual(expected);
     });
 
   armyTest("V3X07 with the atelier/chantier labour split on, the v3 CSV adds the split columns and the v3 BDC reads a split line as the engine priced it: atelier and chantier roles, summed hours per unit, K MO weighted by hours; a line with only an atelier role is split too",

@@ -72,12 +72,10 @@ async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstim
   const beforeAck = await readEstimate(ui.browser, ids.versionId);
   let afterAck: ArmyEstimate | null = null;
   const startedAt = Date.now();
-  // A v2 structural response without totals deliberately leaves the footer
-  // pending (useEstimateEditorSyncController: structural mutation observer).
-  // Its automatic save has the 60_000 ms debounce that LEP03 waits for and proves; here the pending state is
-  // saved with Ctrl+S, then a consistent API snapshot and no remaining native leave warning are required.
+  // A structural write can already be acknowledged by the batch. Flush only a pending edit.
   try {
-    await expectEditorSavedByShortcut(ui);
+    if ((await status.textContent())?.trim() === "En attente") await expectEditorSavedByShortcut(ui);
+    await expect(status).toHaveText(/^(À jour|Sauvegardé)$/);
     afterAck = await readEstimate(ui.browser, ids.versionId);
   } finally {
     await recordEvidence(army, `${label}-reload-ack`, {

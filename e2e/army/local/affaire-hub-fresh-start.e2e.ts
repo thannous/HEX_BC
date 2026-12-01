@@ -25,7 +25,7 @@ import { switchToExpertMode } from "./engine-v3-editor-support";
 const capturing = { tags: ["critical", "local", "affaire-hub", "fresh-start"], timeout: 600_000 } as const;
 const HUB_CARDS = ["Résumé financier", "Analyse de marge", "Versions", "Points à traiter", "Approbation"] as const;
 /** The full hub of a v1 current version without a line: its margin analysis is empty, hence no card (H3). */
-const V3_NOTICE_V2 = "Marge indisponible pour V2 : aucun déboursé calculable.";
+const SECOND_VERSION_MARGIN_NOTICE = "Marge indisponible pour V2 : aucun déboursé calculable.";
 
 /** One supply line at 2 × 100,00 € in a section of the V1, by the items API (historical engine). */
 const pricedLine = (army: ArmyState) => ({
@@ -132,7 +132,7 @@ armyTest("HFS02 a priced historical V1 then a blank v3 V2 from « Créer directe
     await captureScreen(ui, army, "hfs02-blank-v3-notice");
     const linked = await linkDpgfThroughHub(ui, army, anchor.projectId);
     const withDpgf = await readHub(ui, anchor.projectId);
-    const notice = { notice: V3_NOTICE_V2, kpis: false, chart: false };
+    const notice = { notice: SECOND_VERSION_MARGIN_NOTICE, kpis: false, chart: false };
     const observed = {
       created: [created.status, created.code, sentExpectation(created)], versions: versionFacts(versions),
       blankV3: withEntry(blankV3, versions), withDpgf: pricing(withDpgf),
