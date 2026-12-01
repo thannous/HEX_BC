@@ -205,13 +205,22 @@ function isSurface(key: KeyScore) {
   return key.key.kind === "surface";
 }
 
+/**
+ * A key the comparison holds: scored, and resting on no provisional convention (TI-748). A provisional key is out of
+ * score in a pass or a run whose answer the convention admits and scored in another, so it is left out of every pass
+ * of both sides: they compare the same keys. Each run's own score still counts the answers the convention does not admit.
+ */
+function compared(key: KeyScore) {
+  return key.status !== "out_of_score" && key.provisional === undefined;
+}
+
 function keyError(key: KeyScore) {
   if (key.status === "missed" || key.relative_deviation === null) return 1;
   return Math.abs(key.relative_deviation);
 }
 
 function kindOfPass(keys: readonly KeyScore[]) {
-  const scored = keys.filter((key) => key.status !== "out_of_score");
+  const scored = keys.filter(compared);
   if (scored.length === 0) return null;
   return { keys: scored.length, within: scored.filter((key) => key.status === "ok").length, error: median(scored.map(keyError)) as number };
 }
@@ -266,7 +275,7 @@ export function scopeSlices(passes: readonly VectorBenchPass[], scopes: Readonly
 const EMPTY_SLICE_KIND: SliceKind = { keys: 0, read: null, coverage: null, within: null, median_error_read: null, by_plan: null };
 
 function sliceKindOfPass(keys: readonly KeyScore[]) {
-  const scored = keys.filter((key) => key.status !== "out_of_score");
+  const scored = keys.filter(compared);
   if (scored.length === 0) return null;
   const read = scored.filter((key) => key.status !== "missed");
   return { keys: scored.length, read: read.length, within: scored.filter((key) => key.status === "ok").length, error: median(read.map(keyError)) };
@@ -308,7 +317,7 @@ function sliceSide(passes: ScopeScore[][], plans: readonly string[], abstained: 
 const NO_COUNTS: CountMetrics = { keys: 0, found: null, exact: null, within_one: null, missed: null, extra: null };
 
 function countsOfPass(scopes: readonly ScopeScore[]) {
-  const scored = scopes.flatMap((scope) => scope.keys).filter((key) => key.key.kind === "count" && key.status !== "out_of_score");
+  const scored = scopes.flatMap((scope) => scope.keys).filter((key) => key.key.kind === "count" && compared(key));
   // Read: an item attached. The score's status would count a key expected at 0 that no item reads (« ok », actual 0).
   const found = scored.filter((key) => key.items > 0);
   return {
@@ -330,7 +339,7 @@ function countMetrics(passes: ReadonlyArray<readonly ScopeScore[]>): CountMetric
 }
 
 function isScoredLength(key: KeyScore) {
-  return isLength(key) && key.status !== "out_of_score";
+  return isLength(key) && compared(key);
 }
 
 /** The scored length keys of a scope that have a measurement, judged on it: same reading, the measurement as the expected length. */
@@ -474,7 +483,7 @@ function verdict(value: boolean | null, yes: string, no: string) {
 export function table(headers: readonly string[], rows: ReadonlyArray<ReadonlyArray<string | number | null>>) {
   if (rows.length === 0) return ["_(aucune ligne)_"];
   return [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`,
-    ...rows.map((row) => `| ${row.map((cell) => (cell === null ? "–" : String(cell))).join(" | ")} |`)];
+    ...rows.map((row) => `| ${row.map((cell) => (cell === null ? "–" : String(cell).replace(/\|/g, "\\|"))).join(" | ")} |`)];
 }
 
 function seconds(ms: number | null) {

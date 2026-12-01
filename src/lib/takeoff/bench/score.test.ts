@@ -645,17 +645,22 @@ describe("takeoff bench provisional conventions (score v6, TI-748)", () => {
 
   function headline(scope: ScopeScore) {
     const { keys_scored, keys_ok, keys_out_of_tolerance, keys_missed, not_reviewed, false_positive_groups, false_positive_items, causes } = scope.counts;
-    return { keys_scored, keys_ok, keys_out_of_tolerance, keys_missed, not_reviewed, false_positive_groups, false_positive_items, causes };
+    const { expected_keys, matched_keys, ok_keys, candidates } = scope.indicative;
+    return { keys_scored, keys_ok, keys_out_of_tolerance, keys_missed, not_reviewed, false_positive_groups, false_positive_items, causes,
+      indicative: { expected_keys, matched_keys, ok_keys, candidates } };
   }
 
   it("leaves the headline count unchanged by a reading contrary to the provisional quantity, counted apart", async () => {
     const without = await scoreFixture(readings, null);
     const otherReading = await scoreFixture([...readings, item("ECS cuivre DN 22", 4)], provisional);
     const abstention = await scoreFixture(readings, provisional);
+    const conforming = await scoreFixture([...readings, item("ECS cuivre DN 22", 9)], provisional);
     expect(headline(otherReading)).toEqual(headline(without));
     expect(headline(abstention)).toEqual(headline(without));
+    expect(headline(conforming)).toEqual(headline(without));
     expect(otherReading.counts.provisional).toEqual({ keys: 1, provisional: 0, abstention: 0, other_reading: 1, not_admitted: 0 });
     expect(abstention.counts.provisional).toEqual({ keys: 1, provisional: 0, abstention: 1, other_reading: 0, not_admitted: 0 });
+    expect(conforming.counts.provisional).toEqual({ keys: 1, provisional: 1, abstention: 0, other_reading: 0, not_admitted: 0 });
     expect(otherReading.keys.find((key) => key.key.network === "ECS")).toMatchObject({
       status: "out_of_score", reason: "provisional", expected: 9, actual: 4, items: 1, cause: null,
       provisional: { awaits: ["Fictional sheet, point 5"], answer: "other_reading" },
@@ -674,5 +679,9 @@ describe("takeoff bench provisional conventions (score v6, TI-748)", () => {
     expect(wrongNetwork.counts).toMatchObject({ keys_scored: 3, keys_missed: 1, false_positive_groups: 1, provisional: { keys: 1, not_admitted: 1 } });
     expect(wrongQuantity.keys.find((key) => key.key.network === "ECS")).toMatchObject({ status: "out_of_tolerance", provisional: { answer: null } });
     expect(wrongQuantity.counts).toMatchObject({ keys_scored: 3, keys_out_of_tolerance: 1, provisional: { keys: 1, not_admitted: 1 } });
+    // A line read without its network may be the key under the other reading (4 m): no abstention, one deviation.
+    const unreadable = await scoreFixture([...readings, item("cuivre DN 22", 4)], provisional);
+    expect(unreadable.keys.find((key) => key.key.network === "ECS")).toMatchObject({ status: "missed", cause: { label: "indetermine:illisible" } });
+    expect(unreadable.counts).toMatchObject({ keys_missed: 1, provisional: { keys: 1, abstention: 0, not_admitted: 1 } });
   });
 });

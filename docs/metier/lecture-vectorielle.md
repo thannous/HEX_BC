@@ -781,8 +781,10 @@ seulement une telle attente n'est pas une faute de lecture.
     la quantité de la ligne sous cette lecture.
 
   `takeoff:bench:check` refuse un statut incomplet, une liste qui oublie l'attente ou
-  l'abstention, une seconde autre lecture et une classe inconnue. Il compte les
-  statuts. Un fichier sans statut reste valide et se note comme avant.
+  l'abstention, une seconde autre lecture et une classe inconnue. Il refuse aussi une
+  autre lecture que le score ne distingue pas de l'attente : une classe de la même
+  famille de réseau, ou une quantité dans la tolérance de celle de la ligne. Il compte
+  les statuts. Un fichier sans statut reste valide et se note comme avant.
 - **Les groupes.** Une réponse admise sort de tous les chiffres du score par groupe :
   réseaux, trouvés, à revoir, tranches de confiance et barrière. Elle se compte à part,
   par document et par point en attente, en trois cases :
@@ -800,19 +802,27 @@ seulement une telle attente n'est pas une faute de lecture.
   - la quantité provisoire, dans la tolérance ;
   - l'autre lecture : la somme de la clé avec la quantité de chaque ligne sous cette
     lecture, lue par au moins un item ;
-  - l'abstention : rien n'est lu, et rien ne peut être la clé (aucun groupe ni item
-    illisible apparié).
+  - l'abstention : rien n'est lu, et rien ne peut être la clé. Aucun groupe n'est
+    apparié à la clé, et aucun item illisible ne peut l'être, même sous l'autre
+    lecture.
 
   Une clé lue hors tolérance sous toutes les lectures reste hors tolérance. Une clé
-  manquée appariée à un groupe d'un autre réseau, d'un autre DN, d'une autre unité, ou
-  à un item illisible, reste manquée. Les compteurs `provisional` du rapport donnent
-  les clés concernées, chaque réponse admise et les non admises, notées comme les
-  autres.
+  manquée reste manquée quand un groupe d'un autre réseau, d'un autre DN ou d'une
+  autre unité lui est apparié, ou quand un item illisible peut l'être. Les compteurs
+  `provisional` du rapport donnent les clés concernées, chaque réponse admise et les
+  non admises, notées comme les autres.
+- **Les comparaisons.** La comparaison avec la référence niveau C, les tranches, les
+  comptages et le jugement à la mesure laissent de côté toute clé en convention
+  provisoire, des deux côtés et à chaque passe. Une telle clé sort du score là où sa
+  réponse est admise et reste notée ailleurs : sans cela, deux côtés ou deux passes ne
+  compteraient pas les mêmes clés. Le score de chaque run garde ses réponses non
+  admises.
 - **Portée.** La règle vaut pour les campagnes déclarées après sa fusion. P1 et Q2
   gardent leur déclaration et leurs rapports publiés ne sont pas recalculés. L'attente
   redevient une ligne ordinaire quand le client valide la convention. Elle est
-  corrigée s'il la refuse. `report.md` imprime des nombres et le point en attente,
-  jamais la convention ni une classe.
+  corrigée s'il la refuse. Dans `report.md`, le score par groupe imprime des nombres
+  et le point en attente, jamais la convention ni une classe. Le tableau des clés
+  garde le libellé habituel de chaque clé, suivi de sa réponse.
 
 ## Règles fixes (L5)
 

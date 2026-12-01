@@ -459,14 +459,19 @@ const UNREAD: Record<FalsePositiveReason, Ignored> = {
   zone_unresolved: { zone: true, level: true }, key_ambiguous: {},
 };
 
-/** An unreadable item may be a key it reads like but for what it could not read, with the key's quantity or one of its lines'. */
+/**
+ * An unreadable item may be a key it reads like but for what it could not read, with the key's quantity or one of its
+ * lines', or under the other reading of a provisional convention.
+ */
 function mayBe(entry: UnreadableItem, key: TruthKey) {
   const unit = key.unit;
   if (entry.key === null || unit === null || !sameKey(entry.key, key, UNREAD[entry.reason])) return false;
   const named = entry.reason === "room_ambiguous" ? key.label.room : key.label.network;
   if (entry.among.length > 0 && (named === null || !entry.among.includes(named))) return false;
-  const observable = key.lines.filter(({ line }) => line.observable_on_plan).map(({ line }) => line.quantity ?? 0);
-  return [sum(observable), ...observable].some((quantity) => withinTolerance(unit, quantity, entry.item.quantity));
+  const lines = key.lines.filter(({ line }) => line.observable_on_plan).map(({ line }) => line);
+  const observable = lines.map((line) => line.quantity ?? 0);
+  const others = [key.provisional?.other ?? null, ...lines.map(otherReading)].filter((value): value is number => value !== null);
+  return [sum(observable), ...observable, ...others].some((quantity) => withinTolerance(unit, quantity, entry.item.quantity));
 }
 
 function pageOf({ document, item }: ScopedItem) {
@@ -777,12 +782,13 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     miss.paired = entry !== undefined;
     miss.score.cause = entry ? { label: "indetermine:illisible", origin: "indetermine", reason: entry.reason } : nous("manque");
   }
-  // A provisional key nothing reads and nothing may be abstains, which its convention admits; a paired one was read
-  // under an answer it does not admit (another network, DN or unit, or an unreadable line): a miss as any.
+  // A provisional key nothing reads and nothing may be abstains, which its convention admits. One paired, or that an
+  // unreadable line may be (paired with another key, or the key reviewed), was read under an answer the convention
+  // does not admit (another network, DN or unit, or a line it cannot read): a miss as any.
   for (const miss of missed) {
     const { provisional } = miss.key;
     if (provisional === null) continue;
-    if (miss.paired) countMissed(miss.key, miss.reviewed);
+    if (miss.paired || unreadable.some((entry) => mayBe(entry, miss.key))) countMissed(miss.key, miss.reviewed);
     else Object.assign(miss.score, admit(provisional, "abstention"));
   }
 

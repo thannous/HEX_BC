@@ -1074,6 +1074,19 @@ describe("takeoff bench dataset check", () => {
     expectIssue(await checkTakeoffBenchDataset(dataset.root), "truth/groups/a-plan-01.json", "groups[0].validation.admits[2]", /unknown class chauffage/);
   });
 
+  it("refuses an other reading the score cannot tell apart from the expectation", async () => {
+    await dataset.mutateJson("truth/a-plan-01.json", (truth) => {
+      (truth.lines as Array<Record<string, unknown>>)[0].validation = { ...PROVISIONAL, admits: [12.5, "à revoir", 12] };
+    });
+    await dataset.writeJson("truth/groups/a-plan-01.json", groupTruth({ groups: [
+      { page: 1, group: RED, class: "HW-S", validation: { ...PROVISIONAL, admits: ["HW-S", "à revoir", "HW-R"] } },
+    ] }));
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expectIssue(result, "truth/a-plan-01.json", "lines[0].validation.admits[2]", /within the ml tolerance/);
+    expectIssue(result, "truth/groups/a-plan-01.json", "groups[0].validation.admits[2]", /family of the group's class HW-S/);
+    expect(result.errors).toHaveLength(2);
+  });
+
   it("refuses a groups file not named after its document", async () => {
     await dataset.writeJson("truth/groups/a-plan-02.json", groupTruth());
     const result = await checkTakeoffBenchDataset(dataset.root);

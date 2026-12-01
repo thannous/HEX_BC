@@ -24,7 +24,10 @@ import {
   type TruthSource,
   type TruthValidationStatus,
 } from "@/lib/takeoff/bench/schemas";
-import { buildScoreScopes, scopeLengthKeys, type ScoreTruthFile } from "@/lib/takeoff/bench/score";
+import { scoredUnit } from "@/lib/takeoff/bench/item-keys";
+import { buildScoreScopes, scopeLengthKeys, withinTolerance, type ScoreTruthFile } from "@/lib/takeoff/bench/score";
+import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { pdfStructureError, xlsxStructureError } from "@/lib/takeoff/bench/structure";
 import { TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES } from "@/lib/takeoff/page-triage";
 import { isVectorClass } from "@/lib/takeoff/vectors/classify";
@@ -465,6 +468,16 @@ function checkTruthLines(check: DatasetCheck, file: string, truth: TruthFile, co
     && document.scale === null && document.scales === undefined);
   for (const [index, line] of truth.lines.entries()) {
     check.countStatus("lines", line.validation?.status);
+    const unit = scoredUnit(line.unit);
+    if (line.validation?.status === "convention provisoire" && line.quantity !== null && unit !== null) {
+      const quantity = line.quantity;
+      for (const [answer, value] of line.validation.admits.entries()) {
+        if (typeof value === "number" && value !== quantity && withinTolerance(unit, quantity, value)) {
+          check.error(file, ["lines", index, "validation", "admits", answer], `${value} is within the ${line.unit} tolerance of the line's `
+            + `quantity ${quantity}: the score cannot tell this other reading apart`);
+        }
+      }
+    }
     if (line.zone !== null && complete && !zones.has(line.zone)) {
       check.error(file, ["lines", index, "zone"], `zone ${line.zone} is not a zone of ${names}`);
     }
@@ -709,8 +722,12 @@ function checkGroupEntries(check: DatasetCheck, file: string, groups: GroupTruth
     check.countStatus("groups", entry.validation?.status);
     if (entry.validation?.status === "convention provisoire") {
       for (const [answer, value] of entry.validation.admits.entries()) {
-        if (value !== ABSTENTION && value !== entry.class && !isVectorClass(value)) {
+        if (value === ABSTENTION || value === entry.class) continue;
+        if (!isVectorClass(value)) {
           check.error(file, ["groups", index, "validation", "admits", answer], `unknown class ${value}: ${known}, or « ${ABSTENTION} »`);
+        } else if (sameFamily(value, entry.class)) {
+          check.error(file, ["groups", index, "validation", "admits", answer],
+            `${value} is in the family of the group's class ${entry.class}: the score cannot tell this other reading apart`);
         }
       }
     }
@@ -726,6 +743,12 @@ function checkGroupEntries(check: DatasetCheck, file: string, groups: GroupTruth
       check.error(file, ["calibrations", index, "page"], `page ${calibration.page} is beyond the ${pageCount} pages of ${groups.document}`);
     }
   }
+}
+
+/** Two network classes of one family (HW-S and HW-R are HW), as the group score compares them. */
+function sameFamily(left: string, right: string) {
+  const isNetwork = (value: string): value is NetworkCode => (NETWORK_CODES as readonly string[]).includes(value);
+  return isNetwork(left) && isNetwork(right) && (PARENT_NETWORK[left] ?? left) === (PARENT_NETWORK[right] ?? right);
 }
 
 const hasPdfPages = (document: ManifestDocument) => document.raw_status === "binary" && document.file_type === "pdf" && document.pages !== null;

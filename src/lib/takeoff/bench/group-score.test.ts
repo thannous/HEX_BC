@@ -194,6 +194,10 @@ describe("provisional classes in the per-group score (TI-748)", () => {
     const answered = total(read(g(NET.N1, "ECS", "decisions", 0.9), g(NET.N2, "autre", "decisions", 0.95)), true);
     expect(answered).toMatchObject({ networks: 0, precision: { classified: 0 }, false_network_classes: 0,
       provisional: { groups: 2, provisional: 1, abstention: 0, other_reading: 1, not_admitted: 0 } });
+    // A wrong family proposed under the threshold is never measured: an abstention, as « à revoir ».
+    const proposed = total(read(g(NET.N1, "EU", "decisions", 0.4), g(NET.N2)), true);
+    expect(proposed).toMatchObject({ networks: 0, networks_proposed: { exact: 0, parent: 0 }, false_network_classes: 0,
+      provisional: { groups: 2, abstention: 2, not_admitted: 0 } });
   });
 
   it("keeps a family wrong under every reading in the barrier", () => {

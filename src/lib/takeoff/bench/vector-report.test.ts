@@ -156,6 +156,20 @@ describe("takeoff bench vector comparison", () => {
     expect(comparison.scopes[0].baseline.lengths).toEqual(metrics(3, 1.5, 0.5, 0.12));
   });
 
+  // TI-748, written before the fix: a key resting on a provisional convention is out of score where its answer is
+  // admitted and scored elsewhere, so the two sides and the passes would weigh different keys.
+  it("leaves a key resting on a provisional convention out of both sides and every pass", () => {
+    const ordinary = key("length", "ok", 0.02, 0);
+    const pending = (status: Status, answer: "abstention" | null): KeyScore => ({ ...key("length", status, 0.5, 1),
+      ...(status === "out_of_score" ? { reason: "provisional" as const } : {}), provisional: { awaits: ["Fictional sheet, point 5"], answer } });
+    const vector = report([[scope("a-plan-01", [ordinary, pending("out_of_score", "abstention")])],
+      [scope("a-plan-01", [ordinary, pending("out_of_tolerance", null)])]], "vector");
+    const baseline = report([[scope("a-plan-01", [ordinary, pending("out_of_tolerance", null)])]]);
+    const comparison = compareVectorWithBaseline(vector, baseline);
+    expect(comparison.totals.all.vector.lengths).toEqual(metrics(1, 1, 1, 0.02));
+    expect(comparison.totals.all.baseline.lengths).toEqual(metrics(1, 1, 1, 0.02));
+  });
+
   it("calls lengths a gain only with a strictly higher share and a strictly lower error", () => {
     const vector = report([[
       scope("a-plan-01", keys("length", [["ok", 0.01], ["ok", 0.02]])),
