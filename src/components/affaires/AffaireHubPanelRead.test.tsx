@@ -107,23 +107,22 @@ describe("a panel read when its section opens", () => {
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
   });
 
-  it("clears what it showed when a read is refused, and keeps it when the network fails", async () => {
+  // A network failure or a 5xx keeps what it showed (« reads again after a new render… »).
+  it.each([
+    [401, "Session expirée."],
+    [403, "Accès refusé à cette affaire."],
+    [404, "Affaire introuvable."],
+  ])("clears what it showed when a read again is refused (%i)", async (status, message) => {
     answers.push(json(200, { ok: true, data: TIMELINE }));
-    answers.push(() => Promise.reject(new TypeError("Failed to fetch")));
-    answers.push(json(404, { ok: false, error: { message: "Affaire introuvable." } }));
+    answers.push(json(status, { ok: false, error: { message } }));
     const { rerender } = render(<Section deferred open render={{}} />);
     expect(await screen.findByText("Versions lues : 1")).toBeInTheDocument();
 
-    // The network says nothing of the member's access: the versions stay, under the retry.
+    // The session expired, or the member lost the affaire (access removed, affaire archived): nothing of it stays.
     rerender(<Section deferred open render={{}} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
-    expect(screen.getByText("Versions lues : 1")).toBeInTheDocument();
-
-    // The route refuses the member this affaire (access removed, affaire archived): nothing of it stays on screen.
-    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Affaire introuvable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.queryByText("Versions lues : 1")).not.toBeInTheDocument();
-    expect(reads).toHaveLength(3);
+    expect(reads).toHaveLength(2);
   });
 
   it("never shows one affaire's panel under another while the other's read is pending", async () => {
