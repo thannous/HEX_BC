@@ -1,6 +1,6 @@
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
-import { isGrey, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { isGrey, isPaleColor, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
   SegmentIndex,
   boxContains,
@@ -532,7 +532,30 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
 
 type LeaderHit = LeaderTrace & { id: number; distance: number };
 
-/** The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. */
+/** Strokes this much farther from a leader's tip than the nearest one are reached alike (plot precision). */
+export const TIP_PRECISION_PT = 0.1;
+
+/**
+ * The stroke a label's leaders land on: the nearest pipe ink at the tips of all its traces. A dark stroke reached as
+ * near as a lighter one (within TIP_PRECISION_PT) yields to it: the edges of a dark symbol printed beside a label are
+ * traced as leaders too, and end on the symbol's other edges at 0 pt, as near as the label's own leader on its pipe
+ * (TI-760, a chilled water label beside a smoke vent). A dark stroke nearer than any lighter one stays the target: a
+ * leader ending on a dark pipe never gives its label to the lighter pipe beside it.
+ */
+function landingHit(model: PageModel, hits: readonly LeaderHit[]): LeaderHit | null {
+  if (hits.length === 0) return null;
+  const nearest = Math.min(...hits.map((hit) => hit.distance));
+  const reached = hits.filter((hit) => hit.distance <= nearest + TIP_PRECISION_PT);
+  const light = reached.filter((hit) => !isDark(model.extraction.groups[model.segmentStyle[hit.id]].color));
+  return (light.length > 0 ? light : reached).reduce((best, hit) => (hit.distance < best.distance ? hit : best));
+}
+
+/**
+ * The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. For the
+ * label vote, `reached` holds the groups of that tint family (same layer, at an elbow in either direction) the tip
+ * reaches as near as the landing stroke (TIP_PRECISION_PT), and `foreign` those of any other: a band's fill and outlines
+ * are drawn over one another, and which of them a tip lands on is only the order of the drawing.
+ */
 function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHit) {
   const first = model.segmentGroup[hit.id];
   const target = model.groups[first];
@@ -540,6 +563,8 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
   const angle = orientation(model.segments[hit.id]);
   const members = new Set([first]);
   const competing = new Set<number>();
+  const reached = new Set([first]);
+  const foreign = new Set<number>();
   for (const id of candidates.near(hit.tip, BAND_GAP_PT)) {
     const group = model.segmentGroup[id];
     if (group === first || hit.segments.includes(model.segments[id])) continue;
@@ -547,11 +572,14 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
     if (distance > BAND_GAP_PT) continue;
     const otherColor = model.extraction.groups[model.segmentStyle[id]].color;
     const parallel = orientationGap(angle, orientation(model.segments[id])) <= 3 * Math.PI / 180;
-    if (model.groups[group].layer === target.layer && parallel
-      && (otherColor === color || isTintOrShade(otherColor, color) || isTintOrShade(color, otherColor))) members.add(group);
-    else if (distance <= hit.distance + 0.1) competing.add(group); // indistinguishable tips at plot precision
+    const family = model.groups[group].layer === target.layer
+      && (otherColor === color || isTintOrShade(otherColor, color) || isTintOrShade(color, otherColor));
+    const alike = distance <= hit.distance + TIP_PRECISION_PT; // indistinguishable tips at plot precision
+    if (family && parallel) members.add(group);
+    else if (alike) competing.add(group);
+    if (alike) (family ? reached : foreign).add(group);
   }
-  return { members, competing };
+  return { members, competing, reached, foreign };
 }
 
 /**
@@ -593,7 +621,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
-    let best: LeaderHit | null = null;
+    const hits: LeaderHit[] = [];
     const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
     for (const trace of neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group")) {
       for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
@@ -601,9 +629,10 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
         // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
         if (trace.segments.includes(segment)) continue;
         const distance = distanceToSegment(trace.tip, segment);
-        if (distance <= LEADER_REACH_PT && (!best || distance < best.distance)) best = { ...trace, id, distance };
+        if (distance <= LEADER_REACH_PT) hits.push({ ...trace, id, distance });
       }
     }
+    const best = landingHit(model, hits);
     if (!best) return;
     const group = model.segmentGroup[best.id];
     const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;
@@ -629,12 +658,21 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
         printedNetworks.set(member, [...(printedNetworks.get(member) ?? []), network]);
       }
     }
-    // A dark coloured stroke can be a physical target, but does not gain a traditional colour vote.
-    if (model.groups[group].layer !== null || classes[group].class !== null || classes[group].candidates.length > 0
-      || isDark(model.extraction.groups[model.segmentStyle[best.id]].color)) return;
-    const tally = votes.get(group) ?? new Map<NetworkCode, number>();
-    tally.set(network, (tally.get(network) ?? 0) + 1);
-    votes.set(group, tally);
+    // The landing stroke's group takes the label's vote, and so does each other group of its tint family the tip reaches
+    // alike, when no other family's stroke is reached as near (TI-760: which of a band's strokes drawn over one another
+    // a tip lands on is only the order of the drawing); never a pale one (no tint inherits a network, D34). A group a
+    // legend or layer names, one with legend candidates and a dark one take none: a dark coloured stroke can be a
+    // physical target, but does not gain a traditional colour vote.
+    const voters = band && band.foreign.size === 0
+      ? [group, ...[...band.reached].filter((member) => member !== group && !isPaleColor(model.groups[member].key.color))]
+      : [group];
+    for (const member of voters) {
+      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0
+        || isDark(model.groups[member].key.color)) continue;
+      const tally = votes.get(member) ?? new Map<NetworkCode, number>();
+      tally.set(network, (tally.get(network) ?? 0) + 1);
+      votes.set(member, tally);
+    }
   });
   const voted = new Map<number, NetworkCode>();
   for (const [group, tally] of votes) {

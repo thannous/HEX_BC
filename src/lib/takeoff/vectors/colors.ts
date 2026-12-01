@@ -8,9 +8,14 @@
 // - Grey (saturation < 0.1): the background also uses mid greys; a grey group
 //   is never classified as a network by keyword (no legend draws a network in
 //   grey on the bench plans), it stays for Decisions or the user.
+// - Pale (lightness > 0.85, or > 0.75 with saturation < 0.45, TI-704): never a
+//   network by a rule or a model on a colour page, nor by a label's vote given
+//   to the whole band it lands on: whether a light tint is the same network,
+//   the existing one or another level waits for the client (D34).
 
 export const NEAR_WHITE = { lightness: 0.75, saturation: 0.25, whiteLightness: 0.93 } as const;
 export const GREY_SATURATION = 0.1;
+export const PALE = { lightness: 0.85, lightnessLow: 0.75, saturation: 0.45 } as const;
 
 export type Rgb = { r: number; g: number; b: number };
 
@@ -41,4 +46,12 @@ export function isNearWhite(color: string) {
 export function isGrey(color: string) {
   const rgb = parseHexColor(color);
   return rgb !== null && lightnessSaturation(rgb).saturation < GREY_SATURATION;
+}
+
+/** Pale (TI-704 guard): a very light colour of a colour page is never a network. */
+export function isPaleColor(color: string) {
+  const rgb = parseHexColor(color);
+  if (!rgb) return false;
+  const { lightness, saturation } = lightnessSaturation(rgb);
+  return lightness > PALE.lightness || (lightness > PALE.lightnessLow && saturation < PALE.saturation);
 }
