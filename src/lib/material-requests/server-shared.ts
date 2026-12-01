@@ -55,7 +55,7 @@ export type MaterialRequestAccess = {
   canWrite: boolean;
 };
 
-export function canWriteTechnicians(context: MaterialRequestContext): boolean {
+export function canWriteTechnicians(context: Pick<MaterialRequestContext, "tenantRole">): boolean {
   return context.tenantRole === "admin" || context.tenantRole === "engineer";
 }
 

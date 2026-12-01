@@ -11,6 +11,7 @@ import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
 import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
+import { buildAssistantPageTools, resolveAssistantPageScope, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
 import type { AssistantSourceLink } from "@/lib/assistant/session-context";
@@ -18,6 +19,7 @@ import {
   appendAssistantMessage, readAssistantThread, type AssistantActivity, type AssistantMessage,
 } from "@/lib/assistant/threads-server";
 import { buildAssistantTools } from "@/lib/assistant/tools";
+import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
 import { conflict } from "@/lib/http/api-response";
 
 export const assistantTurnSettingsSchema = z.object({
@@ -33,12 +35,15 @@ export const assistantQuestionSchema = z.object({
   /** Answer this saved question again instead of asking a new one. It must still be the conversation's last question. */
   retryOf: z.string().uuid().optional(),
   aiSettings: assistantTurnSettingsSchema.optional(),
+  ...assistantPageRequestSchema.shape,
 }).strict();
 
 /** What the browser receives while an answer is written, then once it is saved. */
 export type AssistantStreamEvent =
   | { type: "started"; question: AssistantMessage }
   | AssistantEvent
+  /** A preview the answer opened on the screen (CCTP review, material draft). Neither saved nor sent back to the model. */
+  | AssistantWorkflowEvent
   | { type: "done"; message: AssistantMessage | null; error: { code: string; message: string } | null;
       sources?: AssistantSourceLink[]; projectId?: string; workbookExclusion?: string };
 
@@ -72,7 +77,10 @@ export async function prepareAssistantReply(threadId: string, payload: unknown, 
   const question = input.retryOf ? messages[index]! : await appendAssistantMessage(context, {
     threadId: thread.id, role: "user", content: input.content, screen: input.screen ?? null,
   });
-  return { context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access };
+  return {
+    context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access,
+    page: { page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage },
+  };
 }
 
 export async function resolveAssistantAccess(
@@ -202,13 +210,23 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
     model: prepared.access.preferences.model, reasoningEffort: prepared.access.preferences.reasoningEffort,
   } : {};
   try {
-    const tools = buildAssistantTools({ context, projectId: project.id, documents });
+    const reads = buildAssistantTools({ context, projectId: project.id, documents });
+    // The page tools follow the screen the question was asked from, inside the conversation's affaire.
+    const pageScope = prepared.screen
+      ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
+      : null;
+    const pageTools = buildAssistantPageTools({
+      member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
+      readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: prepared.question.content, output: "text",
+      publish: emit,
+    });
+    const tools = [...reads, ...pageTools.tools];
     model = createAssistantModel({
       owner: { userId: context.userId, tenantId: context.tenantId }, access: prepared.access, tools,
-      instructions: buildAssistantInstructions({
+      instructions: [buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
         screen: prepared.screen, today: new Date().toISOString().slice(0, 10),
-      }),
+      }), pageTools.instructions].filter(Boolean).join("\n"),
     });
     const result = await runAssistantLoop({
       input: [...historyInput(prepared.history), { role: "user", content: prepared.question.content }],

@@ -1,0 +1,141 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { z } from "zod";
+
+import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { forbidden } from "@/lib/http/api-response";
+import { canWriteTechnicians } from "@/lib/material-requests/server-shared";
+import { parisToday } from "@/lib/purchase-orders/lifecycle";
+import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
+import type { Database } from "@/types/database";
+
+import { AssistantToolError, withUserFacingRefusals, type AssistantTool } from "./loop";
+import { assistantPageForContext, type AssistantPage } from "./page-context";
+import type { AssistantSessionContext } from "./session-context";
+import type { voiceWorkflowEventSchema } from "./voice-contract";
+import {
+  assistantCctpReviewTool, assistantMaterialDraftTool, assistantWorkflowScope, prepareAssistantMaterialFields,
+  selectedEstimateLineTool, type assistantPageRequestSchema,
+} from "./workflow-contract";
+import { readAssistantCctpReview, requireAssistantMaterialAccess } from "./workflow-server";
+
+type Owner = Pick<AuthenticatedTenantContext, "userId" | "tenantId">;
+export type AssistantPageMember = Owner & Pick<AuthenticatedTenantContext, "tenantRole"> & { supabase: SupabaseClient<Database> };
+export type AssistantWorkflowEvent = z.infer<typeof voiceWorkflowEventSchema>;
+/** The open estimate and the line the page had selected when the question left (`null`: none, or several). */
+export type AssistantPageSelection = { versionId: string; lineId: string | null };
+
+/**
+ * Runs a page tool for the member who asked, after checking that this member is still the active one, with the
+ * member's own authenticated client. A refusal worded for the member reaches the model as is.
+ */
+export function runForMember<T>(member: AssistantPageMember, read: (current: AuthenticatedTenantContext) => Promise<T>) {
+  return withSupabaseReadClient(member.supabase, () => withUserFacingRefusals(async () => {
+    const current = await getAuthenticatedContext();
+    if (current.userId !== member.userId || current.tenantId !== member.tenantId) throw forbidden("La session active a changé.");
+    return read(current);
+  }));
+}
+
+/**
+ * What the page tools may work on for one question, from the context the server checked and what the page said:
+ * the page's selected line (only in the conversation's open estimate) and whether its material draft may open
+ * (only on a page that drafts one, and only for a member who may write requests).
+ */
+export function resolveAssistantPageScope(
+  context: AssistantSessionContext, request: z.infer<typeof assistantPageRequestSchema>, member: Pick<AuthenticatedTenantContext, "tenantRole">,
+): { page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string } {
+  const page = request.page ?? assistantPageForContext(context);
+  const { versionId, materialProjectId } = assistantWorkflowScope(context, page);
+  const legacyLineId = context.kind === "project" ? context.screen.lineId : undefined;
+  return {
+    page,
+    selection: versionId
+      ? { versionId, lineId: request.selectedLineId === undefined ? legacyLineId ?? null : request.selectedLineId }
+      : undefined,
+    materialProjectId: request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined,
+  };
+}
+
+/**
+ * The page tools of one answer, by voice or in writing, and the rules that go with them. Each tool exists only
+ * under its condition, re-checks the active member before it runs, and reads with the member's own rights:
+ * - lire_ligne_selectionnee reads the one selected line through `readLine`, the conversation's own line read, which
+ *   refuses an estimate of another affaire;
+ * - revoir_exigences_cctp reads the open estimate's unlinked CCTP requirements once the estimate is found in the
+ *   conversation's affaire, and publishes the review to the screen;
+ * - preparer_demande_materiel checks the right to write the affaire's requests and publishes one draft per answer,
+ *   whose source text is the member's question. Nothing is saved: the member checks the draft and saves it on screen.
+ */
+export function buildAssistantPageTools(options: {
+  member: AssistantPageMember;
+  /** The conversation's affaire, once checked. */
+  projectId?: string;
+  selection?: AssistantPageSelection;
+  /** The conversation's line read (`lire_ligne_devis`), bound to its affaire. */
+  readLine?: AssistantTool;
+  materialProjectId?: string;
+  /** The member's question, as typed or as transcribed: the draft's source text. */
+  question: string;
+  output: "voice" | "text";
+  /** Bounds what a read returns, for the voice. */
+  bound?(value: unknown): unknown;
+  publish(event: AssistantWorkflowEvent): void;
+}): { tools: AssistantTool[]; instructions: string } {
+  const { member, projectId, selection, readLine, materialProjectId, question, publish } = options;
+  const bound = options.bound ?? ((value: unknown) => value);
+  const voice = options.output === "voice";
+  const tools: AssistantTool[] = [];
+  const rules: string[] = [];
+  if (selection && readLine) {
+    tools.push({
+      ...selectedEstimateLineTool,
+      activity: readLine.activity,
+      run: async (_args, signal) => {
+        if (!selection.lineId) throw new AssistantToolError("Sélectionnez une seule ligne dans le devis.");
+        const lineId = selection.lineId;
+        return runForMember(member, () => readLine.run({ versionId: selection.versionId, lineId }, signal));
+      },
+    });
+    rules.push("Pour « cette ligne » ou « celle-ci », appelle lire_ligne_selectionnee à chaque question. Ne déduis pas la ligne de l’historique. Les données lues sont celles enregistrées dans le devis.");
+  }
+  if (selection && projectId) {
+    tools.push({
+      ...assistantCctpReviewTool,
+      activity: "Lecture des exigences du CCTP",
+      run: (args, signal) => runForMember(member, async (current) => {
+        const input = assistantCctpReviewTool.input.parse(args);
+        const report = await readAssistantCctpReview(current, selection.versionId, input, projectId, signal);
+        signal.throwIfAborted();
+        publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
+          kind: "cctp", versionId: selection.versionId, report, openFirst: input.ouvrirPremiere === true,
+        } });
+        return bound(report);
+      }),
+    });
+    rules.push("Pour les exigences du CCTP sans lien au devis, appelle revoir_exigences_cctp. Résume les exigences par leurs libellés, indique s’il existe une page de résultats suivante et réserve ouvrirPremiere à une demande explicite. L’écran confirme l’état d’ouverture du PDF.");
+  }
+  if (materialProjectId) {
+    let draftPrepared = false;
+    tools.push({
+      ...assistantMaterialDraftTool,
+      activity: "Préparation de la demande de matériel",
+      run: (args, signal) => runForMember(member, async (current) => {
+        const proposal = prepareAssistantMaterialFields(assistantMaterialDraftTool.input.parse(args), question);
+        if (!proposal.fields) return { message: proposal.message };
+        if (draftPrepared) return { message: "Vérifiez le brouillon de cette demande à l’écran." };
+        await requireAssistantMaterialAccess(materialProjectId, current);
+        signal.throwIfAborted();
+        draftPrepared = true;
+        publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
+          kind: "material", projectId: materialProjectId, fields: proposal.fields,
+        } });
+        return { message: "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran." };
+      }),
+    });
+    rules.push(`Pour une demande de matériel ${voice ? "dictée" : "écrite"}, appelle preparer_demande_materiel. Si c’est une correction, si plusieurs articles sont ${voice ? "dictés" : "demandés"}, ou si le sens est ambigu, demande une précision. Mets seulement les champs explicitement demandés ou ceux déjà précisés dans cet échange. La date à Paris est ${parisToday()} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, sans annoncer d’enregistrement.`
+      + (voice ? "" : " Cet outil n’enregistre rien : il ouvre un aperçu que l’utilisateur vérifie, puis enregistre lui-même à l’écran."));
+  }
+  return { tools, instructions: rules.join("\n") };
+}

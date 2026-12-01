@@ -11,27 +11,23 @@ import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { conflict, forbidden, notFound } from "@/lib/http/api-response";
 import { isJsonContentType } from "@/lib/http/request";
-import { canWriteTechnicians } from "@/lib/material-requests/server-shared";
 import { parisToday } from "@/lib/purchase-orders/lifecycle";
-import { withSupabaseReadClient } from "@/lib/supabase/read-scope";
 
 import { assistantTurnSettingsSchema, resolveAssistantAccess } from "./conversation";
 import { AssistantDocumentLedger } from "./document-citations";
-import { ASSISTANT_MAX_TOOL_CALLS, AssistantToolError, AssistantToolResult, runAssistantLoop, withUserFacingRefusals, type AssistantTool } from "./loop";
+import { ASSISTANT_MAX_TOOL_CALLS, AssistantToolError, AssistantToolResult, runAssistantLoop, type AssistantTool } from "./loop";
 import { assertAssistantRequest, createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "./model";
-import { assistantPageForContext, assistantPageInfo, assistantPageSchema, assistantPageTool, type AssistantPage } from "./page-context";
+import { assistantPageInfo, assistantPageTool, type AssistantPage } from "./page-context";
+import { buildAssistantPageTools, resolveAssistantPageScope, runForMember, type AssistantPageSelection } from "./page-tools";
 import { ASSISTANT_CEILING_MESSAGE } from "./request-settings";
 import { assistantScreenSchema, buildAssistantInstructions } from "./prompt";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "./session-context";
 import { prepareSessionTools } from "./session-tools";
 import { readAssistantThread, requireAssistantProject, type AssistantMessage } from "./threads-server";
 import { buildAssistantTools } from "./tools";
+import { assistantPageRequestSchema } from "./workflow-contract";
 import {
-  assistantCctpReviewTool, assistantMaterialDraftTool, prepareAssistantMaterialFields, selectedEstimateLineTool,
-} from "./workflow-contract";
-import { readAssistantCctpReview, requireAssistantMaterialAccess } from "./workflow-server";
-import {
-  VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed, voiceEstimateVersion,
+  VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed,
   type voiceSelectionUpdateSchema,
   type VoiceHistory, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
 } from "./voice-contract";
@@ -41,9 +37,7 @@ import { createVoiceRuntime, voiceDeadline } from "./voice-runtime";
 export const voiceStartSchema = z.object({
   userId: z.uuid(),
   tenantId: z.uuid(),
-  page: assistantPageSchema.optional(),
-  selectedLineId: z.uuid().nullable().optional(),
-  materialDraftOnPage: z.boolean().optional(),
+  ...assistantPageRequestSchema.shape,
   scope: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("affaire"), projectId: z.uuid(), threadId: z.uuid().nullable(), screen: assistantScreenSchema }).strict(),
     z.object({ kind: z.literal("page"), context: assistantSessionContextSchema }).strict(),
@@ -98,15 +92,8 @@ async function prepareVoiceScope(scope: Scope, member: Member, readThread: boole
 }
 
 type Owner = Pick<Member, "userId" | "tenantId">;
-function voiceMaterialProject(scope: Scope, page: AssistantPage | undefined) {
-  if (scope.kind === "page" && scope.context.kind === "materials") {
-    return page === "materials" && !scope.context.requestId ? scope.context.projectId : undefined;
-  }
-  const project = scope.kind === "affaire" ? scope : scope.context.kind === "project" ? scope.context : null;
-  return page === "project" && project?.screen.screen === "affaire" ? project.projectId : undefined;
-}
 
-type VoiceSelection = { versionId: string; lineId: string | null; revision: number };
+type VoiceSelection = AssistantPageSelection & { revision: number };
 type VoiceSession = { id: string; runtime: ReturnType<typeof createVoiceRuntime>; selection?: VoiceSelection };
 const state = globalThis as typeof globalThis & { mergeOneVoiceSessions?: Map<string, VoiceSession> };
 // Local Next can load route handlers in separate bundles of the same process.
@@ -138,16 +125,10 @@ function prepareVoiceAnswer(options: {
   return async (question, spokenHistory, sessionSignal, publish, lineId) => {
     if (reads >= VOICE_MAX_CALLS) return "La limite de lectures de cette session est atteinte.";
     const documents = new AssistantDocumentLedger();
-    const runForMember = <T>(read: (current: Member) => Promise<T>) =>
-      withSupabaseReadClient(member.supabase, () => withUserFacingRefusals(async () => {
-        // Re-check the active member for each tool, using the session's authenticated client.
-        const current = await getAuthenticatedContext();
-        if (!sameOwner(current, member)) throw forbidden("La session active a changé.");
-        return read(current);
-      }));
     const tools = prepared.tools.map((definition): AssistantTool => ({
       ...definition,
-      run: (args, signal) => runForMember(async (current) => {
+      // Re-check the active member for each tool, using the session's authenticated client.
+      run: (args, signal) => runForMember(member, async (current) => {
         const currentScope = await prepareVoiceScope(scope, current, false, documents);
         if (currentScope.projectId !== prepared.projectId) throw forbidden("L’affaire de cette conversation a changé.");
         const tool = currentScope.tools.find(({ name }) => name === definition.name);
@@ -156,45 +137,13 @@ function prepareVoiceAnswer(options: {
         return boundVoiceOutput(await tool.run(args, signal));
       }),
     }));
-    const lineTool = tools.find(({ name }) => name === "lire_ligne_devis");
-    if (selection && lineTool) tools.push({
-      ...selectedEstimateLineTool,
-      activity: lineTool.activity,
-      run: async (_args, signal) => {
-        if (!lineId) throw new AssistantToolError("Sélectionnez une seule ligne dans le devis.");
-        return lineTool.run({ versionId: selection.versionId, lineId }, signal);
-      },
+    // The selection is read when the question is asked: the line the member had selected while speaking.
+    const pageTools = buildAssistantPageTools({
+      member, projectId: prepared.projectId, selection: selection && { versionId: selection.versionId, lineId: lineId ?? null },
+      readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, question, output: "voice",
+      bound: boundVoiceOutput, publish,
     });
-    if (selection && prepared.projectId) tools.push({
-      ...assistantCctpReviewTool,
-      activity: "Lecture des exigences du CCTP",
-      run: (args, signal) => runForMember(async (current) => {
-        const input = assistantCctpReviewTool.input.parse(args);
-        const report = await readAssistantCctpReview(current, selection.versionId, input, prepared.projectId, signal);
-        signal.throwIfAborted();
-        publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
-          kind: "cctp", versionId: selection.versionId, report, openFirst: input.ouvrirPremiere === true,
-        } });
-        return boundVoiceOutput(report);
-      }),
-    });
-    let draftPrepared = false;
-    if (materialProjectId) tools.push({
-      ...assistantMaterialDraftTool,
-      activity: "Préparation de la demande de matériel",
-      run: (args, signal) => runForMember(async (current) => {
-        const proposal = prepareAssistantMaterialFields(assistantMaterialDraftTool.input.parse(args), question);
-        if (!proposal.fields) return { message: proposal.message };
-        if (draftPrepared) return { message: "Vérifiez le brouillon de cette demande à l’écran." };
-        await requireAssistantMaterialAccess(materialProjectId, current);
-        signal.throwIfAborted();
-        draftPrepared = true;
-        publish({ type: "workflow", id: crypto.randomUUID(), workflow: {
-          kind: "material", projectId: materialProjectId, fields: proposal.fields,
-        } });
-        return { message: "La demande a été préparée. Invitez l’utilisateur à vérifier et confirmer l’aperçu à l’écran." };
-      }),
-    });
+    tools.push(...pageTools.tools);
     if (page) tools.push({
       ...assistantPageTool,
       activity: "Lecture de la page ouverte",
@@ -206,18 +155,9 @@ function prepareVoiceAnswer(options: {
     // Client delegation starts no managed Responses call. The existing written assistant
     // adapter counts the exact request and reserves output before the first call and every
     // continuation. One adapter per answer shares the written per-message dollar ceiling.
-    const selectedLineRule = selection
-      ? "Pour « cette ligne » ou « celle-ci », appelle lire_ligne_selectionnee à chaque question. Ne déduis pas la ligne de l’historique. Les données lues sont celles enregistrées dans le devis."
-      : "";
-    const cctpRule = selection
-      ? "Pour les exigences du CCTP sans lien au devis, appelle revoir_exigences_cctp. Résume les exigences par leurs libellés, indique s’il existe une page de résultats suivante et réserve ouvrirPremiere à une demande explicite. L’écran confirme l’état d’ouverture du PDF."
-      : "";
-    const materialRule = materialProjectId
-      ? `Pour une demande de matériel dictée, appelle preparer_demande_materiel. Si c’est une correction, si plusieurs articles sont dictés, ou si le sens est ambigu, demande une précision. Mets seulement les champs explicitement demandés ou ceux déjà précisés dans cet échange. La date à Paris est ${parisToday()} (AAAA-MM-JJ). Résous une date relative seulement si elle est certaine. Dis que le brouillon est à vérifier à l’écran, sans annoncer d’enregistrement.`
-      : "";
     const model = createAssistantModel({
       owner, access, tools,
-      instructions: [prepared.instructions, BACKEND_INSTRUCTIONS, pageSummary, selectedLineRule, cctpRule, materialRule].filter(Boolean).join("\n"),
+      instructions: [prepared.instructions, BACKEND_INSTRUCTIONS, pageSummary, pageTools.instructions].filter(Boolean).join("\n"),
     });
     try {
       const result = await runAssistantLoop({
@@ -249,16 +189,11 @@ export async function startAssistantVoice(
   const prepared = await prepareVoiceScope(input.scope, member, true);
   // Page identity only affects speech, never the tools or access rights.
   const scope = input.scope;
-  const versionId = voiceEstimateVersion(scope);
-  const legacyLineId = scope.kind === "affaire" ? scope.screen.lineId
-    : scope.context.kind === "project" ? scope.context.screen.lineId : undefined;
-  const selection: VoiceSelection | undefined = versionId
-    ? { versionId, lineId: input.selectedLineId === undefined ? legacyLineId ?? null : input.selectedLineId, revision: 0 }
-    : undefined;
-  const page = input.page ?? assistantPageForContext(scope.kind === "page" ? scope.context : {
+  const pageScope = resolveAssistantPageScope(scope.kind === "page" ? scope.context : {
     kind: "project", projectId: scope.projectId, screen: scope.screen,
-  });
-  const materialProjectId = input.materialDraftOnPage && canWriteTechnicians(member) ? voiceMaterialProject(scope, page) : undefined;
+  }, input, member);
+  const { page, materialProjectId } = pageScope;
+  const selection: VoiceSelection | undefined = pageScope.selection && { ...pageScope.selection, revision: 0 };
   const pageInfo = page ? assistantPageInfo(page) : null;
   const pageSummary = pageInfo
     ? `Page actuelle dans MergeOne : « ${pageInfo.page} ». ${pageInfo.description ?? ""}`.trimEnd()
