@@ -28,7 +28,8 @@ taux retiré bloque le gel des lignes qui l'utilisent
 Sources : [politique](../../src/lib/estimates/calc-policy-server.ts),
 [réglages administrateur](../../supabase/migrations/20261025115010_tenant_calc_defaults_admin.sql),
 [création canonique](../../src/lib/estimates/canonical-creation.ts),
-[retrait de l’ancien moteur](../../supabase/migrations/20261201100824_retire_estimate_engine_2.sql).
+[retrait de l’ancien moteur](../../supabase/migrations/20261201100824_retire_estimate_engine_2.sql),
+[fonctions SQL de calcul et de revue](../../supabase/migrations/20261201104801_remove_retired_estimate_branches.sql).
 
 Utiliser [computeVersionBreakdown](../../src/lib/estimates/engine/compute.ts)
 pour l'aiguillage et

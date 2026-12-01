@@ -356,7 +356,7 @@ as $$
 $$;
 
 -- Colonnes figées v3 (§6.2, D7) : sans ventilation, toute la MO est « chantier » (convention v2,
--- imposée par estimate_items_v2_snapshot_complete_check).
+-- imposée par estimate_items_snapshot_complete_check).
 create function pg_temp.v3_oracle_snapshots(p_version uuid, p_scenario text)
 returns jsonb
 language sql

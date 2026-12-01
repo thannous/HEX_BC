@@ -114,7 +114,7 @@ function normalizeSubmissionMessage(message: string | null | undefined) {
 function mapReviewSubmissionError(error: SupabaseErrorLike) {
   const message = error.message.trim();
 
-  if (message.includes("ESTIMATE_V2_SNAPSHOT_STALE")) {
+  if (error.code === "40001" && message.startsWith("ESTIMATE_") && message.endsWith("SNAPSHOT_STALE")) {
     return conflict(
       "Le calcul du devis a change. Figez-le de nouveau avant de le soumettre.",
       { code: error.code },

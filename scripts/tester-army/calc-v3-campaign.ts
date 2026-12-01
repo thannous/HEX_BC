@@ -256,7 +256,7 @@ async function runPhase(input: CalcV3CampaignInput, phase: CalcV3Phase, runStamp
       ...fixtures.env, ...fixtures.secretEnv,
       // These owned journeys seed a historical draft, a portal clock or a takeoff hypothesis marker.
       // The app's explicit inheritEnv list never forwards this transport.
-      ...(["batch-client", "journeys", "navigation-lease", "numeric", "resend-portal", "emission-v3"].includes(phase)
+      ...(["batch-client", "components", "journeys", "navigation-lease", "numeric", "resend-portal", "emission-v3"].includes(phase)
         ? { E2E_ARMY_LOCAL_DB_URL: input.databaseUrl, E2E_ARMY_LOCAL_PSQL: input.psql } : {}),
       ...(fixtures.login ? { E2E_LOGIN_EMAIL: fixtures.login.email, E2E_LOGIN_PASSWORD: fixtures.login.password } : {}),
     };

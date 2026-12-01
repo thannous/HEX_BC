@@ -79,7 +79,7 @@ values
   ('public.materialize_estimate_assembly_tree', 'branche v3 : h/u = h / quantité par défaut exact à 4 décimales, refus nommés (M6)'),
   ('public.insert_estimate_assembly_into_version', 'branche v3 sous contrat d''écrivain, montants par le pont d''entrée (M6)'),
   ('public.estimate_v3_complete_entry_for_writer', 'pont d''entrée (M6) : refuse tout moteur autre que 3'),
-  ('public.recalculate_takeoff_estimate_version', 'métré v1/v2 inchangé ; le contrat d''écrivain refuse la v3 (P-19), que l''application du métré n''y envoie plus (M2 v0.1)'),
+  ('public.recalculate_takeoff_estimate_version', 'métré historique inchangé ; le contrat d''écrivain refuse la v3 (P-19), que l''application du métré n''y envoie plus (M2 v0.1)'),
   ('private.takeoff_apply_atomic_writer', 'métré M2 v0.1 : v1/v2 inchangés ; une v3 (brouillon seulement) passe par private.takeoff_apply_v3_lines sous contrat d''écrivain, montants par le pont d''entrée (corps de public.apply_takeoff_job_atomic jusqu''au lot 2 M2, qui le garde derrière le refus des lignes ordinaires)'),
   ('private.takeoff_apply_v3_lines', 'métré M2 v0.1 : refuse tout moteur autre que 3 et toute version autre que celle du contrat d''écrivain'),
   ('public.read_takeoff_contribution_revision', 'affiche le brouillon et ouvre la correction uniquement pour le moteur 3'),
@@ -480,7 +480,7 @@ where version.id = 'a3210000-0000-4000-8000-000000000109';
 -- Gels synthétiques des v3 103 et 105 (contexte contenant un multiplicateur v2 que la file
 -- d'approbation ne doit jamais exploiter pour une v3).
 set local role service_role;
-select set_config('miaouffrage.estimate_v2_snapshot_freeze', 'on', true);
+select set_config('miaouffrage.estimate_snapshot_freeze', 'on', true);
 select set_config('miaouffrage.estimate_v3_writer', 'a3210000-0000-4000-8000-000000000103', true);
 update public.estimate_versions
 set calc_snapshot_context = '{"engine":3,"effective_margin_multiplier":1.25}'::jsonb
@@ -496,7 +496,7 @@ update public.estimate_versions
 set calc_snapshot_content_revision = content_revision
 where id = 'a3210000-0000-4000-8000-000000000105';
 select set_config('miaouffrage.estimate_v3_writer', '', true);
-select set_config('miaouffrage.estimate_v2_snapshot_freeze', 'off', true);
+select set_config('miaouffrage.estimate_snapshot_freeze', 'off', true);
 reset role;
 
 select is(
@@ -722,7 +722,7 @@ select is(
          '{}'::jsonb
        )$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F-SQL-07 a review cannot open on a v3 draft without a fresh snapshot'
 );
 
@@ -732,7 +732,7 @@ select is(
        select tenant_id, id, 1, 'a3210000-0000-4000-8000-000000000001'
        from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000104'$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F-SQL-07 a review cycle row cannot capture a v3 draft without a fresh snapshot'
 );
 
@@ -788,7 +788,7 @@ select is(
     'set local role service_role',
     $s$update public.estimate_versions set status = 'sending' where id = 'a3210000-0000-4000-8000-000000000106'$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F-SQL-08 a never-frozen v3 draft cannot move to sending (inherited freshness, M5)'
 );
 
@@ -797,7 +797,7 @@ select is(
     'set local role service_role',
     $s$update public.estimate_versions set status = 'sent' where id = 'a3210000-0000-4000-8000-000000000106'$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F-SQL-08 a never-frozen v3 draft cannot move to sent (inherited freshness, M5)'
 );
 
@@ -806,7 +806,7 @@ select is(
     'set local role service_role',
     $s$update public.estimate_versions set status = 'sending' where id = 'a3210000-0000-4000-8000-000000000103'$s$
   ]),
-  '23514 ESTIMATE_V2_SNAPSHOT_INVALID',
+  '23514 ESTIMATE_SNAPSHOT_INVALID',
   'F-SQL-08 a v3 whose snapshot is fresh but whose frozen lines are incomplete cannot move to sending (M5)'
 );
 
@@ -949,7 +949,7 @@ select is(
 select is(
   pg_temp.v3_probe(array[
     'set local role service_role',
-    $s$select set_config('miaouffrage.estimate_v2_snapshot_freeze', 'on', true)$s$,
+    $s$select set_config('miaouffrage.estimate_snapshot_freeze', 'on', true)$s$,
     $s$update public.estimate_versions set calc_snapshot_context = '{"engine":3}'::jsonb where id = 'a3210000-0000-4000-8000-000000000101'$s$
   ]),
   '0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED',

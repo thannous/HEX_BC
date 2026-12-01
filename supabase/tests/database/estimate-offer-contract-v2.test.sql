@@ -1176,7 +1176,7 @@ select is(
     'set local role service_role',
     $s$update public.estimate_versions set status = 'sending' where id = 'a3270000-0000-4000-8000-000000000160'$s$
   ]),
-  '40001 ESTIMATE_V2_SNAPSHOT_STALE',
+  '40001 ESTIMATE_SNAPSHOT_STALE',
   'F27-14 a never-frozen v3 cannot move to sending: the inherited freshness refusal replaces ESTIMATE_V3_EMISSION_NOT_READY'
 );
 

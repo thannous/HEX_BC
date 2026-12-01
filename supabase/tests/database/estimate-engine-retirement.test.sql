@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(6);
+select plan(7);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -45,6 +45,11 @@ begin
   insert into public.estimate_items (id, tenant_id, version_id, item_type, title, position, fo_provision) values
     ('912e0000-0000-4000-8000-000000000031', current_setting('test.retirement_tenant_id')::uuid,
       '912e0000-0000-4000-8000-000000000021', 'section', 'Lot conservé', 1, 1);
+  insert into public.estimate_review_cycles (tenant_id, version_id, cycle_number, requested_by) values
+    (current_setting('test.retirement_tenant_id')::uuid, '912e0000-0000-4000-8000-000000000021',
+      1, '912e0000-0000-4000-8000-000000000001'),
+    (current_setting('test.retirement_tenant_id')::uuid, '912e0000-0000-4000-8000-000000000022',
+      1, '912e0000-0000-4000-8000-000000000001');
   set local session_replication_role = origin;
   if guard is not null then
     execute format('alter table public.estimate_versions add constraint estimate_version_supported_engine %s', guard);
@@ -63,6 +68,11 @@ select is(
   (select count(*) from public.read_estimate_version_items(current_setting('test.retirement_tenant_id')::uuid,
      '912e0000-0000-4000-8000-000000000021')),
   0::bigint, 'the owner cannot read retired lines through the item RPC'
+);
+select is(
+  (select array_agg(version_number order by version_number) from public.list_approval_queue('priority')
+   where project_id = '912e0000-0000-4000-8000-000000000011'),
+  array[2], 'the company approver sees the supported pending review only'
 );
 reset role;
 

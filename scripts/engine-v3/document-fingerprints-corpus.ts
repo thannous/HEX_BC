@@ -536,15 +536,15 @@ $preflight$;`,
     }),
     ...plan.versions.map((version) => insertRow("estimate_versions", version)),
     ...plan.items.filter((item) => !hasStoredSplit(item)).map((item) => insertRow("estimate_items", item)),
-    // The stored FO/MO split columns are managed: guard_estimate_v2_snapshot_columns
+    // The stored FO/MO split columns are managed: guard_estimate_snapshot_columns
     // accepts them only from service_role inside a snapshot freeze, as the
     // pgTAP governance suite writes them. Only the v1 lines that carry a stored
     // split take this path; the marker and role end with the statement block.
     ...(plan.items.some(hasStoredSplit) ? [
       "set local role service_role;",
-      "select pg_catalog.set_config('miaouffrage.estimate_v2_snapshot_freeze', 'on', true);",
+      "select pg_catalog.set_config('miaouffrage.estimate_snapshot_freeze', 'on', true);",
       ...plan.items.filter(hasStoredSplit).map((item) => insertRow("estimate_items", item)),
-      "select pg_catalog.set_config('miaouffrage.estimate_v2_snapshot_freeze', 'off', true);",
+      "select pg_catalog.set_config('miaouffrage.estimate_snapshot_freeze', 'off', true);",
       "reset role;",
     ] : []),
     `insert into public.draft_locks (version_id, user_id, session_id, expires_at)

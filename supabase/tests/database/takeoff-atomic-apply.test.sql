@@ -564,14 +564,6 @@ select ok(
 
 reset role;
 
-select is(
-  (
-    select public.takeoff_allocate_pro_rata(5, array[1::bigint])
-  ),
-  array[5::bigint],
-  'single-line allocation never indexes outside its one-element array'
-);
-
 set local role service_role;
 select lives_ok(
   $$

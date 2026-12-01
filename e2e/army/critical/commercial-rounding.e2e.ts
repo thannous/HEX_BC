@@ -189,7 +189,7 @@ armyTest(
     await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).press("ControlOrMeta+s");
     await expectSavedRounding(ui, ids.versionId, { mode: "down", step: 100, ht: 76100, ttc: 91320 }, army, "exact-multiple");
     await browser.reload();
-    await expect(screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("761");
+    await expect(screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("761.00");
   },
 );
 

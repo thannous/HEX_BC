@@ -433,6 +433,7 @@
     "20261201002125_clear_material_request_duplicate_acknowledgement.sql": "fb8c31dad28fbfacf5b883688dd7a0ca1efc46b868c37df3c75dacf9affed7b3",
     "20261201083015_postgrest_schema_cache_load_timeout.sql": "2a6dca01033e432b08d2e1051f48bc1bfc161df0f2fcdc8536d0e0e956971022",
     "20261201093704_stored_object_sizes.sql": "f2aac4fa123f9b12164f79480491a655fffb62fcb07d214b021f1e3366458feb",
-    "20261201100824_retire_estimate_engine_2.sql": "d5cc7ce86aede9d9d3d90434265fc96e47d82083431efc21d8ae0e1ff558ffd4"
+    "20261201100824_retire_estimate_engine_2.sql": "d5cc7ce86aede9d9d3d90434265fc96e47d82083431efc21d8ae0e1ff558ffd4",
+    "20261201104801_remove_retired_estimate_branches.sql": "1ca85b0723df8dfa0a17eeaf8e7a1bc2f6c66b436b30ab939381b666627cd393"
   }
 }
