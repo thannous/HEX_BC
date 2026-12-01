@@ -7843,6 +7843,9 @@ isOneToOne: false
 "read_affaire_intake_launch_selection":
 { Args: { "p_upload_id": string }; Returns: Json
                            },
+"read_assistant_cctp_requirements_to_arbitrate":
+{ Args: { "p_after_id"?: string,"p_limit"?: number,"p_version_id": string }; Returns: Json
+                           },
 "read_assistant_unlinked_cctp_requirements":
 { Args: { "p_after_id"?: string,"p_limit"?: number,"p_version_id": string }; Returns: Json
                            },
