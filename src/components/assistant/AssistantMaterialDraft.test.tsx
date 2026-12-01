@@ -193,6 +193,27 @@ it("keeps what the member corrected when the chatbox draws the card in another c
   expect(saveButton()).toBeEnabled();
 });
 
+it("reads the technicians again for each card, so a technician prefilled since the last card shows", async () => {
+  // One cache for the whole tab, as in the application.
+  const cache = new Map();
+  const draw = (proposal: MaterialDraft) => render(<SWRConfig value={{ provider: () => cache }}>
+    <AssistantMaterialDraft owner={owner} workflow={proposal} onClose={vi.fn()} />
+  </SWRConfig>);
+  mocks.load.mockResolvedValueOnce({ ok: true, data: { projectName: "Affaire fictive", technicians: [] } });
+  const first = draw({ ...workflow, draft: { ...workflow.draft, technicianId: null } });
+  expect(await screen.findByRole("option", { name: "Aucun technicien" })).toBeInTheDocument();
+  first.unmount();
+
+  mocks.load.mockResolvedValueOnce({ ok: true, data: { projectName: "Affaire fictive", technicians: [martin] } });
+  draw(workflow);
+  // Never the previous card's list, where the prefilled technician is missing and « Aucun technicien » shows.
+  expect(screen.getByRole("combobox", { name: "Technicien" })).toBeDisabled();
+  expect(screen.queryByRole("option", { name: "Aucun technicien" })).not.toBeInTheDocument();
+  await screen.findByRole("option", { name: "L. Martin" });
+  expect(screen.getByRole("combobox", { name: "Technicien" })).toHaveValue(martin.id);
+  expect(mocks.load).toHaveBeenCalledTimes(2);
+});
+
 it("does not submit a draft without a kept confirmation ID", async () => {
   const user = userEvent.setup();
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Unavailable", "QuotaExceededError"); });

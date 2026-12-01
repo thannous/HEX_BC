@@ -115,8 +115,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
   const [saving, setSaving] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [error, setError] = useState<string>();
+  // Each card reads the technicians when it opens: never the list of an earlier card, which may miss the one prefilled.
+  const [reading] = useState(() => crypto.randomUUID());
   const { data: options, error: optionsError, mutate } = useSWR(
-    ["assistant-material-technicians", owner.userId, owner.tenantId, projectId],
+    ["assistant-material-technicians", owner.userId, owner.tenantId, projectId, reading],
     async () => {
       const result = await loadAssistantMaterialTechnicians(owner, projectId);
       if (!result.ok) throw new Error(result.message);
