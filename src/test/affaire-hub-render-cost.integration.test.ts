@@ -11,13 +11,13 @@ import type { Database } from "@/types/database";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 import { runInRequestScope } from "./react-request-cache";
 
-// One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends and the
-// longest chain of requests that wait on one another, then what its closed panels answer when they are opened. Run by
-// `npm run db:ci:local` after the RLS matrix; a quicker local run:
-// `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
+// One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends (the
+// bounds), then what its closed panels answer when they are opened. Run by `npm run db:ci:local` after the RLS matrix; a
+// quicker local run: `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
 //
-// Every PostgREST request is held back 100 ms before it leaves: a request that starts after another one ended then waits
-// on it, whatever the speed of the machine, so the chain is the page's own order of reads.
+// Every PostgREST request is held back 100 ms before it leaves, and the log gives the longest chain of requests where each
+// one started after the previous one ended. That chain is an estimate, not a bound: two requests that run together may
+// end in either order, and a later request then counts after either of them.
 
 const recorder = vi.hoisted(() => {
   type Call = { target: string; search: string; start: number; end: number };
@@ -54,34 +54,32 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
 /**
- * What a member pays for the typical affaire, case by case: measured by this test at the bounds' commit (`bound`), and
- * on main's page at 317a377fe (#815), which reads every panel in its first response, with the same fixtures (`main`).
- * Every case after the first visit renders after the approval projection's write, as a later visit does.
+ * What a member pays for the typical affaire, case by case, as measured by this test at the bounds' commit. Every case
+ * after the first visit renders after the approval projection's write, as a later visit does. Each note gives the page's
+ * cost before #812, at 317a377fe, when its first response read every panel: measured the same way, with the same
+ * fixtures, and kept as a record only. A first or later visit with « Chiffrage » opened is that visit plus the timeline
+ * (logged, not bounded: it follows from the two bounds).
  */
 const COSTS = {
-  /** The first response on a first visit, « Dossier » (the approval projection writes). */
-  firstVisit: { bound: 60, main: 72 },
-  /** The same response on a later visit. */
-  laterVisit: { bound: 58, main: 70 },
-  /** A first visit, then « Chiffrage » opened: everything the page shows. */
-  everySectionFirstVisit: { bound: 67, main: 72 },
-  /** A later visit, then « Chiffrage » opened. */
-  everySection: { bound: 65, main: 70 },
-  /** An expert's later visit (the margin card in the first response), then « Chiffrage » opened. */
-  expert: { bound: 67, main: 70 },
-  /** The same, on an affaire whose accepted version is not the current one. */
-  expertAcceptedVersion: { bound: 68, main: 70 },
-  /** An expert director on the engineer's affaire, then « Chiffrage » opened. */
-  expertDirector: { bound: 60, main: 62 },
+  /** The first response on a first visit, « Dossier » (the approval projection writes). Before #812, at 317a377fe: 72. */
+  firstVisit: 60,
+  /** The same response on a later visit. Before #812, at 317a377fe: 70. */
+  laterVisit: 58,
+  /** An expert's later visit (the margin card in the first response), then « Chiffrage » opened. Before #812: 70. */
+  expert: 67,
+  /** The same, on an affaire whose accepted version is not the current one. Before #812, at 317a377fe: 70. */
+  expertAcceptedVersion: 68,
+  /** An expert director on the engineer's affaire, then « Chiffrage » opened. Before #812, at 317a377fe: 62. */
+  expertDirector: 60,
 } as const;
-/** The first visit's longest chain of requests (main: 14). */
-const ROUNDS_BOUND = 10;
 /** The typical affaire's cold first response as the first test measured it (before its approval projection). */
 let typicalFirstPaint = Number.NaN;
 const id = () => randomUUID();
 const ids = {
   tenant: id(), otherTenant: id(), typical: id(), empty: id(), emptyWithoutTakeoff: id(), upload: id(), brief: id(), job: id(),
   versions: [id(), id(), id()],
+  // The engineer's archived affaire, with one version: its owner is refused like any other member.
+  archived: id(), archivedVersion: id(),
 };
 type Viewer = { email: string; password: string; userId: string; client?: SupabaseClient<Database> };
 const viewers: Record<"engineer" | "colleague" | "stranger" | "director", Viewer> = {
@@ -122,11 +120,13 @@ update public.feature_flags set enabled = true where tenant_id = '${ids.tenant}'
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('${ids.typical}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive typique'),
   ('${ids.empty}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive vide'),
-  ('${ids.emptyWithoutTakeoff}', '${ids.otherTenant}', '${stranger.userId}', 'Affaire fictive vide sans métré');
+  ('${ids.emptyWithoutTakeoff}', '${ids.otherTenant}', '${stranger.userId}', 'Affaire fictive vide sans métré'),
+  ('${ids.archived}', '${ids.tenant}', '${engineer.userId}', 'Affaire fictive archivée');
 create temporary table fictional_lots on commit drop as select gen_random_uuid() as id, n from generate_series(1, 5) n;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version) values
   ('${v1}', '${ids.tenant}', '${ids.typical}', 1, 'draft', 1), ('${v2}', '${ids.tenant}', '${ids.typical}', 2, 'draft', 1),
-  ('${v3}', '${ids.tenant}', '${ids.typical}', 3, 'draft', 1);
+  ('${v3}', '${ids.tenant}', '${ids.typical}', 3, 'draft', 1),
+  ('${ids.archivedVersion}', '${ids.tenant}', '${ids.archived}', 1, 'draft', 1);
 insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title)
   select lot.id, '${ids.tenant}', '${v3}', 'section', lot.n, 'Lot fictif ' || lot.n from fictional_lots lot;
 insert into public.estimate_items (tenant_id, version_id, parent_id, item_type, line_nature, position, title, description, quantity,
@@ -135,6 +135,7 @@ insert into public.estimate_items (tenant_id, version_id, parent_id, item_type, 
     600, 3600
   from generate_series(1, 100) line(n) join fictional_lots lot on lot.n = 1 + (line.n - 1) / 20;
 set local session_replication_role = replica;
+update public.estimate_projects set is_archived = true where id = '${ids.archived}';
 update public.estimate_versions set status = 'archived', updated_at = now() - interval '3 days' where id = '${v1}';
 update public.estimate_versions set status = 'sent', updated_at = now() - interval '2 days' where id = '${v2}';
 insert into public.affaire_intake_uploads (id, tenant_id, project_id, created_by, status) values
@@ -241,9 +242,10 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
 
   // Main, whose first response reads every panel (317a377fe): 72 requests in 14 rounds, 35 in 6, 22 in 6.
   typicalFirstPaint = typical.calls;
-  expect(typical.calls).toBeLessThanOrEqual(COSTS.firstVisit.bound);
-  // Requests that start together end in either order, so the rounds vary by one on the same tree: the highest seen.
-  expect(typical.rounds).toBeLessThanOrEqual(ROUNDS_BOUND);
+  expect(typical.calls).toBeLessThanOrEqual(COSTS.firstVisit);
+  // The rounds are logged, not bounded: which of two requests that run together ends first is timing, so the same tree
+  // measured 10 and 11 (CI, run 46649681476) with the same 60 requests. Before #812, at 317a377fe: 14. The request
+  // counts are the bounds; the order assertions below compare a read with the end of a read the code waits on.
   expect(empty.calls).toBeLessThanOrEqual(25);
   expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(15);
   // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
@@ -291,12 +293,21 @@ it.runIf(enabled)("reads a closed panel when it opens with what a link to its se
 }, 120_000);
 
 it.runIf(enabled)("refuses every panel, with the page's 404, to a member the page refuses", async () => {
-  for (const viewer of [viewers.colleague, viewers.stranger]) {
-    const page = await asViewer(viewer, () => renderPage(ids.typical).then(() => null, (error: { digest?: string }) => error.digest));
+  // Another engineer of the tenant, a member of another tenant, and the owner of an archived affaire.
+  const refusals = [
+    { viewer: viewers.colleague, projectId: ids.typical },
+    { viewer: viewers.stranger, projectId: ids.typical },
+    { viewer: viewers.engineer, projectId: ids.archived },
+  ];
+  for (const { viewer, projectId } of refusals) {
+    const page = await asViewer(viewer, () => renderPage(projectId).then(() => null, (error: { digest?: string }) => error.digest));
     expect(page.result).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
     for (const panel of AFFAIRE_HUB_PANELS) {
-      const { result } = await asViewer(viewer, () => readPanel(ids.typical, panel));
-      expect({ panel, status: result.status, data: result.body.data }).toEqual({ panel, status: 404, data: undefined });
+      const { result } = await asViewer(viewer, () => readPanel(projectId, panel));
+      expect({ panel, projectId, status: result.status, data: result.body.data }).toEqual({ panel, projectId, status: 404, data: undefined });
+      // Nothing of the affaire leaves the server: not its versions, not its row.
+      expect(JSON.stringify(result.body)).not.toContain(ids.archivedVersion);
+      expect(JSON.stringify(result.body)).not.toContain(ids.versions[2]);
     }
   }
 }, 120_000);
@@ -338,8 +349,6 @@ it.runIf(enabled)("opens « Chiffrage » for a bounded cost, and costs no member
   const measured: Record<keyof typeof COSTS, number> = {
     firstVisit: typicalFirstPaint,
     laterVisit,
-    everySectionFirstVisit: typicalFirstPaint + timeline,
-    everySection: laterVisit + timeline,
     expert: await asExpert(viewers.engineer, async () => await visit(viewers.engineer) + await openEstimate(viewers.engineer)),
     expertAcceptedVersion: 0,
     expertDirector: await asExpert(viewers.director, async () => await visit(viewers.director) + await openEstimate(viewers.director)),
@@ -354,10 +363,10 @@ it.runIf(enabled)("opens « Chiffrage » for a bounded cost, and costs no member
       update public.estimate_versions set status = 'sent' where id = '${ids.versions[1]}'; commit;`);
   }
 
-  console.info(Object.entries(measured).map(([key, value]) => `${key}: ${value} requests (main: ${COSTS[key as keyof typeof COSTS].main})`)
-    .join("\n"));
-  for (const [key, cost] of Object.entries(COSTS)) {
-    expect(measured[key as keyof typeof COSTS], key).toBeLessThanOrEqual(cost.bound);
-    expect(cost.bound, key).toBeLessThanOrEqual(cost.main);
-  }
+  console.info([
+    ...Object.entries(measured).map(([key, value]) => `${key}: ${value} requests`),
+    `first visit, then « Chiffrage »: ${typicalFirstPaint + timeline} requests (derived)`,
+    `later visit, then « Chiffrage »: ${laterVisit + timeline} requests (derived)`,
+  ].join("\n"));
+  for (const [key, bound] of Object.entries(COSTS)) expect(measured[key as keyof typeof COSTS], key).toBeLessThanOrEqual(bound);
 }, 120_000);
