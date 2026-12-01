@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TAKEOFF_ACTIVITY_MARKER_PATH, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
-import { fixtureActivityResponse, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
+import {
+  fixtureActivityJob, fixtureActivityResponse, fixtureRequest, fixtureThreePlans, fixtureUnit,
+} from "@/lib/takeoff/request-activity.test-fixtures";
 import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 // The real SWR hook: only the transports and the page's neighbours are replaced.
@@ -19,10 +21,11 @@ vi.mock("@/lib/takeoff/client", () => ({
 }));
 vi.mock("@/lib/takeoff/request-activity-client", () => ({ fetchTakeoffRequestActivity }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: vi.fn() }));
+const page = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/affaires/project-1/takeoff",
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(page.search),
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({ LaunchMetreDialog: () => null }));
 vi.mock("./TakeoffExceptionsTab", () => ({ default: () => null }));
@@ -85,7 +88,9 @@ function row(jobId: string, technicalStatusRaw: string): TakeoffActivityCenterJo
     carriedOverFrom: null, neverApplied: false, retryCount: 0,
   };
 }
-const listOf = (jobs: TakeoffActivityCenterJobRow[]): TakeoffActivityCenterResponse => ({ ...EMPTY_LIST, jobs,
+/** A page read under the marker the server holds now. */
+const emptyList = (): TakeoffActivityCenterResponse => ({ ...EMPTY_LIST, activityMarker: marker.value });
+const listOf = (jobs: TakeoffActivityCenterJobRow[]): TakeoffActivityCenterResponse => ({ ...emptyList(), jobs,
   counters: { technicalJobs: jobs.length, usableJobs: 0, blockingExceptionsJobs: 0 }, pagination: { limit: 20, offset: 0, total: jobs.length } });
 const JOB = "70000000-0000-4000-8000-000000000001";
 
@@ -107,7 +112,7 @@ describe("TakeoffActivityCenter polling", () => {
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
     let answer = light(true, "waiting");
     fetchTakeoffRequestActivity.mockImplementation(async () => answer);
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
 
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -154,7 +159,7 @@ describe("TakeoffActivityCenter polling", () => {
       if (fail) throw new Error("network");
       return { ...light(true, `running-${marker.value}`), standalone: { running: 1, waiting: 0 } };
     });
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
@@ -195,7 +200,7 @@ describe("TakeoffActivityCenter polling", () => {
     marker.pace = "reading";
     fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureThreePlans()),
       observedAt: new Date().toISOString(), activityMarker: marker.value }));
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
@@ -207,6 +212,104 @@ describe("TakeoffActivityCenter polling", () => {
     expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(`état de ${clock.format(new Date(markerChecks.at(-1)!))}`);
   });
 
+  // Codex review: an analysis without a request reported to the estimate moves the marker but not the light read's
+  // signature (which follows the analyses in flight). The summary and the list follow the marker themselves.
+  it("reads the summary and the list again when the marker moves and the light read's signature does not", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
+    let applied = false;
+    fetchTakeoffActivityCenter.mockImplementation(async () => listOf([{ ...row(JOB, "completed"), statusLabel: applied ? "Reportée" : "Terminée",
+      appliedCount: applied ? 1 : 0 }]));
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const listReads = fetchTakeoffActivityCenter.mock.calls.length;
+    applied = true;
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
+    // The unfiltered list is the summary's own read: one read for both.
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(listReads + 1);
+    const settled = fetchTakeoffActivityCenter.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(settled);
+  });
+
+  it("reads a filtered list again when the marker moves, apart from the summary", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    page.search = "status=completed";
+    try {
+      fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
+      fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+        </SWRConfig>,
+      );
+      const filtered = () => fetchTakeoffActivityCenter.mock.calls.filter(([, query]) => query?.status === "completed").length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(filtered()).toBe(1);
+      marker.value = "m2";
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_500); });
+      expect(filtered()).toBe(2);
+    } finally {
+      page.search = "";
+    }
+  });
+
+  // A failed plan may be submitted again once its delay is over: the clock alone, no write. The light read is read again
+  // then, as the server announced it, without a check that moved.
+  it("reads the light read again when a retry's delay ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    const due = new Date(Date.now() + 20_000).toISOString();
+    fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { resume: { action: "wait_retry", reason: "retry_delay", availableAt: due } })],
+    )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_500); });
+    expect(currentReads()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(currentReads()).toBe(2);
+    expect(markerChecks).toHaveLength(1);
+  });
+
+  it("reads the light read when a tab hidden as a retry's delay ended is shown again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    const due = new Date(Date.now() + 20_000).toISOString();
+    fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed", reasonCode: "TAKEOFF_PDF_CORRUPTED" })],
+      [fixtureActivityJob("a", { resume: { action: "wait_retry", reason: "retry_delay", availableAt: due } })],
+    )), observedAt: new Date().toISOString(), activityMarker: marker.value }));
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(currentReads()).toBe(1);
+    visibility.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(currentReads()).toBe(2);
+  });
+
   // What the marker does not cover (the dossier, the flags, the rights on each plan) is read again when the member comes
   // back to the tab after 5 minutes: the light read and the lists, once; a quicker return reads nothing.
   it("reads the page again on a return to the tab after 5 minutes only", async () => {
@@ -214,7 +317,7 @@ describe("TakeoffActivityCenter polling", () => {
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
     marker.pace = null;
     fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "settled"));
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
@@ -237,7 +340,7 @@ describe("TakeoffActivityCenter polling", () => {
 
   it("keys the reads by member, so that another member's answer is never served", async () => {
     fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "s"));
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     const cache = new Map();
     const page = (viewerKey: string) => (
       <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
@@ -283,7 +386,7 @@ describe("TakeoffActivityCenter polling", () => {
       if (refused) throw refusal();
       return { ...fixtureActivityResponse(fixtureThreePlans()), observedAt: new Date().toISOString() };
     });
-    fetchTakeoffActivityCenter.mockImplementation(async () => { if (refused) throw refusal(); return EMPTY_LIST; });
+    fetchTakeoffActivityCenter.mockImplementation(async () => { if (refused) throw refusal(); return emptyList(); });
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
@@ -362,7 +465,7 @@ describe("TakeoffActivityCenter polling", () => {
   it("tries a failed read again in a tab hidden meanwhile only once it is shown", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
-    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
     fetchTakeoffRequestActivity.mockImplementation(async () => { throw new TakeoffApiError("Indisponible.", 503, null, "INTERNAL_ERROR"); });
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>

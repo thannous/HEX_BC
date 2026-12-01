@@ -145,7 +145,7 @@ describe("AffaireTakeoffZone", () => {
 // The zone is read again when the affaire's takeoff marker moved, never on a timer of its own: one check per browser
 // every 8 s while a plan is read, none while nothing runs, none in a hidden tab (takeoff-activity-feed.ts).
 describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
-  const marker = { value: "m1", pace: "reading" as "reading" | "waiting" | null };
+  const marker = { value: "m1" as string | null, pace: "reading" as "reading" | "waiting" | null, status: 200 };
   const checks: number[] = [];
   const running = () => ({ ...blocked({ state: "admitted", reason: null, action: "none", canStart: false, admittedAt: "2026-11-21T08:01:00.000Z",
     units: { expected: 2, succeeded: 0, failed: 0, canceled: 0 } }), activityMarker: marker.value });
@@ -163,11 +163,12 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T08:10:00.000Z"));
-    Object.assign(marker, { value: "m1", pace: "reading" });
+    Object.assign(marker, { value: "m1", pace: "reading", status: 200 });
     checks.length = 0;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       expect(url).toBe(`/api/takeoff/activity-center/marker?project_id=${projectId}`);
       checks.push(Date.now());
+      if (marker.status !== 200) return new Response(JSON.stringify({ ok: false }), { status: marker.status });
       return new Response(JSON.stringify({ ok: true, data: { marker: marker.value, pace: marker.pace, viewer: OPERATOR } }));
     }));
   });
@@ -261,11 +262,43 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await advance(16_000);
     expect(read).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Métré de l’affaire")).toBeTruthy();
-    read.mockImplementation(async () => ({ ok: true, data: ended() }));
-    // The read failed at 8 s: it is tried again at 38 s.
+    // The read failed at 8 s: it is tried again at 38 s, then 60 s and 110 s after each new failure.
     await advance(12_000);
     expect(read).toHaveBeenCalledTimes(1);
     await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    await advance(58_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    await advance(108_000);
+    expect(read).toHaveBeenCalledTimes(3);
+    await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  // A check that failed, could not vouch for the affaire or was refused says nothing changed no more than it says
+  // something did: the zone reads itself, which reports its own failure or refusal.
+  it.each([
+    ["failed", () => { marker.status = 503; }],
+    ["was refused", () => { marker.status = 401; }],
+  ])("reads the zone after a check that %s", async (_label, change) => {
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    expect(read).not.toHaveBeenCalled();
+    change();
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change.
+  it("reads the zone at each check that could not vouch for the affaire", async () => {
+    marker.value = null;
+    showAs(OPERATOR, running(), new Map());
+    await advance(1_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(8_000);
     expect(read).toHaveBeenCalledTimes(2);
   });
 

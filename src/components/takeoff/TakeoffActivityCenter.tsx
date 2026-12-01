@@ -39,7 +39,7 @@ import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
-import { useRefreshOnReturn } from "./useTakeoffActivityFeed";
+import { useFollowTakeoffActivity, useRefreshOnReturn, useTakeoffActivityFeed, viewerOfKey } from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
 import {
@@ -236,9 +236,10 @@ function TakeoffActivityCenterView({
     [searchParams, router, pathname]
   );
 
-  // The page's one poll: the affaire's latest launch request and its plans (or the request a link names), read again only
-  // while something can change by itself. The analyses below are read again when it reports a transition, on focus and
-  // after an action, never on their own interval.
+  // The page's reads follow the affaire's takeoff marker (one check per browser, while something can change by itself):
+  // the light read of the latest launch request and its plans (or the request a link names), the summary and the list of
+  // analyses are each read again when the marker moved past the one they were read under, after an action, and on a
+  // return to the tab after 5 minutes, never on their own interval.
   const { mutate: mutateAll } = useSWRConfig();
   const requestActivity = useTakeoffRequestActivity({
     viewerKey, projectId, view: linked?.view ?? "current", target: linked?.target ?? null, poll: true,
@@ -246,14 +247,8 @@ function TakeoffActivityCenterView({
   const refreshEverything = useCallback(() => {
     void mutateAll((key: unknown) => (Array.isArray(key) && key[0] === "activity-center") || isTakeoffRequestActivityKey(key));
   }, [mutateAll]);
+  // The table of items follows the light read's transitions.
   const activitySignature = requestActivity.data?.signature;
-  const seenSignature = useRef(activitySignature);
-  useEffect(() => {
-    if (activitySignature === undefined || seenSignature.current === activitySignature) return;
-    const first = seenSignature.current === undefined;
-    seenSignature.current = activitySignature;
-    if (!first) void mutateAll((key: unknown) => Array.isArray(key) && key[0] === "activity-center");
-  }, [activitySignature, mutateAll]);
 
   // The next step and the « Repères » read the affaire's newest analyses on every view,
   // whatever the filters; the unfiltered first page of the list is this same request.
@@ -262,31 +257,32 @@ function TakeoffActivityCenterView({
     data: summaryAnswer,
     error: summaryError,
     isLoading: isSummaryLoading,
+    isValidating: isSummaryReading,
     mutate: mutateSummary,
   } = useSWR(summaryKey, fetchActivityPage, {
-    // Read again when the light read reports a transition, after an action, and on a return to the tab after 5 minutes.
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
     shouldRetryOnError: false,
   });
-  const { data: listAnswer, error: listError, mutate: mutateList } = useSWR(
-    activeTab === "jobs"
-      ? ([
-          "activity-center",
-          viewerKey,
-          projectId,
-          selectedVersion,
-          selectedLot,
-          selectedPlanSet,
-          selectedStatus,
-          selectedLevel,
-          selectedPeriod,
-          selectedJob ?? "all",
-          selectedJob ? 0 : pageOffset,
-          selectedJob ? 0 : endsOffset,
-          pageSize,
-        ] satisfies ActivityKey)
-      : null,
+  const listKey: ActivityKey | null = activeTab === "jobs"
+    ? [
+        "activity-center",
+        viewerKey,
+        projectId,
+        selectedVersion,
+        selectedLot,
+        selectedPlanSet,
+        selectedStatus,
+        selectedLevel,
+        selectedPeriod,
+        selectedJob ?? "all",
+        selectedJob ? 0 : pageOffset,
+        selectedJob ? 0 : endsOffset,
+        pageSize,
+      ]
+    : null;
+  const { data: listAnswer, error: listError, isValidating: isListReading, mutate: mutateList } = useSWR(
+    listKey,
     fetchActivityPage,
     {
       revalidateOnFocus: false,
@@ -298,6 +294,16 @@ function TakeoffActivityCenterView({
   useRefreshOnReturn(useCallback(() => {
     void mutateAll((key: unknown) => Array.isArray(key) && key[0] === "activity-center");
   }, [mutateAll]));
+  // A change the light read's signature does not carry (an analysis without a request reported to the estimate, an end
+  // between two final states) still moves the marker the summary and the list were read under.
+  const activity = useTakeoffActivityFeed({ ...viewerOfKey(viewerKey), projectId });
+  const rereadSummary = useCallback(() => { void mutateSummary(); }, [mutateSummary]);
+  const rereadList = useCallback(() => { void mutateList(); }, [mutateList]);
+  useFollowTakeoffActivity({ state: activity, marker: summaryAnswer ? summaryAnswer.activityMarker ?? null : undefined,
+    refresh: rereadSummary, busy: isSummaryReading });
+  // The unfiltered first page of the list is the summary's own read: it is followed once.
+  useFollowTakeoffActivity({ state: activity, marker: listAnswer ? listAnswer.activityMarker ?? null : undefined,
+    refresh: rereadList, busy: isListReading, enabled: listKey !== null && listKey.some((part, index) => part !== summaryKey[index]) });
   // A refusal of any of the centre's reads (no right on the affaire any more) withdraws the three views together and shows
   // the refusal, never an earlier state.
   const refusal = [requestActivity.error, summaryError, listError].find(isTakeoffReadRefusal);
