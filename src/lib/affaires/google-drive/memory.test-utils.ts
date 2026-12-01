@@ -359,6 +359,7 @@ export function fakeDrive() {
     ],
   ]);
   const responses = new Map<string, number>();
+  let scope = "https://www.googleapis.com/auth/drive.readonly";
   const sharedWithMe = new Set<string>();
   const tokens: Array<Record<string, string>> = [];
   const revoked: string[] = [];
@@ -387,7 +388,7 @@ export function fakeDrive() {
         return Response.json({
           access_token: `access-${tokens.length}`,
           expires_in: 3600,
-          scope: "https://www.googleapis.com/auth/drive.readonly",
+          scope,
           ...(body.grant_type === "authorization_code"
             ? { refresh_token: "fictitious-refresh-token" }
             : {}),
@@ -436,6 +437,7 @@ export function fakeDrive() {
     sharedWithMe,
     tokens,
     revoked,
+    replyWithScope: (value: string) => { scope = value; },
     // What Google answers to the next revocations.
     answerRevocation: (answer: typeof revocation) => {
       revocation = answer;

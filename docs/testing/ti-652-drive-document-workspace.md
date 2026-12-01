@@ -101,6 +101,37 @@ activation sur un environnement réel reste soumise à validation.
 La migration `20261029024800_google_drive_links` est à appliquer sur le backend
 partagé avant le déploiement de ce code.
 
+### Pilote par sélection explicite
+
+Pour une pile possédée et des fichiers fictifs, activer
+`MERGEONE_GOOGLE_DRIVE_PICKER_READ=true` avec un client OAuth Web propre à la
+recette. Cette configuration exige la clé Google Picker et le numéro du même
+projet Google Cloud, via `MERGEONE_GOOGLE_PICKER_API_KEY` et
+`MERGEONE_GOOGLE_CLOUD_PROJECT_NUMBER`. Le consentement demande uniquement
+`https://www.googleapis.com/auth/drive.file` et l’utilisateur doit choisir les
+fichiers dans Picker avant de confirmer leur lien à l’affaire. La sélection du
+contenu de dossiers entiers est indisponible pendant le pilote. Les fichiers
+des Drives partagés peuvent être choisis dans la vue correspondante de Picker.
+
+Le jeton de rafraîchissement reste scellé côté serveur. Un jeton d’accès Google
+est remis à Picker en mémoire lorsque le membre ouvre le sélecteur. L’application
+utilise la portée pour lire et classer les fichiers choisis. Le pilote
+désactive le commentaire et le renommage dans MergeOne.
+
+Dans Google Cloud, activer Drive API et Google Picker API pour le projet de
+recette et déclarer la portée `drive.file` pour les comptes de test. Par
+exemple, avec un serveur à `http://localhost:3139`, déclarer exactement
+cette origine et `http://localhost:3139/api/google-drive/oauth/callback` dans le
+client Web. Si la clé Picker est restreinte par site, prévoir l’origine de test
+et `https://docs.google.com/*`, comme l’exige l’iframe Google Picker. Utiliser
+une clé restreinte à Google Picker API. [Configuration du sélecteur Google](https://developers.google.com/workspace/drive/picker/guides/web-picker) · [Règles des URI OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+Pour la recette réelle, refuser le premier consentement et vérifier l’absence
+de compte, puis accepter avec le compte de test et confirmer la portée exacte
+renvoyée par Google. Lier trois fichiers fictifs dont un plan PDF et un DPGF,
+vérifier le classement après rechargement, retirer le compte, puis vérifier que
+Google refuse le jeton. Garder les valeurs des jetons hors du reçu.
+
 ### Vérifications
 
 - Unitaires (Google simulé) : persistance d’un compte sans exposer son jeton,

@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
+import { openGooglePicker } from "./google-picker";
+
+vi.mock("./google-picker", () => ({ openGooglePicker: vi.fn() }));
 import type {
   DriveFile,
   DriveListing,
@@ -174,6 +177,25 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it("lets a member review and remove files explicitly chosen in the read-only Picker", async () => {
+    state = { ...state, pickerRead: true, folder: null };
+    answer = (request) => request.action === "picker_read"
+      ? response({ accessToken: "fixture-picker-token", apiKey: "fixture-picker-key", projectNumber: "123456" })
+      : undefined;
+    vi.mocked(openGooglePicker).mockResolvedValue([{ id: plan.id, name: plan.name }, { id: cctp.id, name: cctp.name }]);
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openPanel();
+    const choose = await screen.findByRole("button", { name: "Choisir les fichiers dans Google Drive" });
+    await userEvent.click(choose);
+    await userEvent.click(await screen.findByRole("button", { name: "Retirer cctp.pdf" }));
+    expect(posted("link_files")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    await screen.findByText("Vos fichiers sont liés à l’affaire");
+    expect(posted("list")).toEqual([]);
+    expect(posted("picker_read")).toEqual([{ action: "picker_read", connectionId: ACCOUNT }]);
+    expect(posted("link_files")).toEqual([{ action: "link_files", connectionId: ACCOUNT, files: [{ id: plan.id }] }]);
   });
 
   it("announces folder loading, keeps the selection and returns to the parent folder", async () => {

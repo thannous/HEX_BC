@@ -1297,6 +1297,23 @@
         "The two function bodies, parameter types and empty search_path match the file. The CCTP reader is stable and SECURITY DEFINER with the existing CCTP access check. The draft writer is volatile and SECURITY INVOKER. Among the API roles, authenticated has EXECUTE. PUBLIC, anon and service_role are denied.",
         "The nine relation ACL and row-policy fingerprints match before and after application. Security advisors retained all 171 earlier findings and added one authenticated SECURITY DEFINER notice for read_assistant_unlinked_cctp_requirements. The project is ACTIVE_HEALTHY after application. The shared checks used metadata and the transactional journeys used an owned local stack."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Stored object sizes (#806) · 1 December 2026",
+      "receipt": [
+        "shared-supabase-stored-object-sizes-2026-12-01.json",
+        "shared-supabase-stored-object-sizes-2026-12-01.md"
+      ],
+      "migrations": [
+        "20261201093704_stored_object_sizes"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/806 merged as 4c51e283880bf3a691b9eb853330fa6dcdc68048. The target history name and function were absent. Both Storage versioning columns and the current-version index were present. The 15-minute log window had zero PGRST002/PGRST003 messages, and no other statement was active at the pressure check.",
+        "One apply_migration call used the exact file and filename stem. The shared database recorded 20261201100519 at 2026-12-01T10:05:19Z. Its single 1,521-byte SQL entry matches the file and manifest SHA-256 f2aac4fa123f9b12164f79480491a655fffb62fcb07d214b021f1e3366458feb. The 485 earlier history pairs remain unchanged.",
+        "The new function is SECURITY INVOKER and STABLE with an empty search_path. EXECUTE is held by the owner, authenticated and service_role. PUBLIC and anon are denied. A read-only SQL smoke call returned no rows and no error. Security advisors reported zero findings for the function.",
+        "PostgREST completed 1 cache load. The schema query took 1588.7 ms and the cache load took 10.3 ms. The five minutes after the load showed 0 PGRST002 messages, 0 PGRST003 messages and 0 Data API 5xx answers. The separate schema cache timeout migration remains absent."
+      ]
     }
   ]
 }

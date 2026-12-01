@@ -21,7 +21,7 @@ export async function GET(_request: Request, context: Context) {
 }
 export async function POST(request: Request, context: Context) {
   try {
-    // Same-origin only. Google tokens stay on the server; requests carry a connection id.
+    // Same-origin only. The optional Picker receives an access token after checking the member and connection.
     if (!isSameOriginRequest(request)) throw badRequest("Origine de requête refusée.");
     if (!request.headers.get("content-type")?.startsWith("application/json")) throw badRequest("Payload JSON requis.");
     const reader = request.body?.getReader();

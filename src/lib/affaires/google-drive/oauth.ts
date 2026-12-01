@@ -62,6 +62,7 @@ export function beginDriveAuthorization(input: {
   userId: string;
   tenantId: string;
   purpose?: "read" | "write";
+  readScope?: typeof DRIVE_WRITE_SCOPE;
   generation: string;
   now?: number;
 }) {
@@ -72,7 +73,7 @@ export function beginDriveAuthorization(input: {
     client_id: input.clientId,
     redirect_uri: input.redirectUri,
     response_type: "code",
-    scope: input.purpose === "write" ? DRIVE_WRITE_SCOPE : DRIVE_READ_SCOPE,
+    scope: driveScope(input),
     access_type: "offline",
     prompt: "consent select_account",
     include_granted_scopes: "false",
@@ -174,8 +175,11 @@ async function tokenRequest(
   };
 }
 
-function requireScope(scope: string | undefined, purpose: "read" | "write") {
-  const expected = purpose === "write" ? DRIVE_WRITE_SCOPE : DRIVE_READ_SCOPE;
+function driveScope(input: { purpose?: "read" | "write"; readScope?: typeof DRIVE_WRITE_SCOPE }) {
+  return input.purpose === "write" ? DRIVE_WRITE_SCOPE : input.readScope ?? DRIVE_READ_SCOPE;
+}
+
+function requireScope(scope: string | undefined, expected: string) {
   const scopes = new Set(scope?.split(/\s+/).filter(Boolean));
   if (scopes.size !== 1 || !scopes.has(expected))
     throw new DriveError(
@@ -191,6 +195,7 @@ export async function exchangeDriveCode(input: {
   verifier: string;
   redirectUri: string;
   purpose?: "read" | "write";
+  readScope?: typeof DRIVE_WRITE_SCOPE;
 }) {
   const token = await tokenRequest({
     grant_type: "authorization_code",
@@ -200,7 +205,7 @@ export async function exchangeDriveCode(input: {
     redirect_uri: input.redirectUri,
     code_verifier: input.verifier,
   });
-  requireScope(token.scope, input.purpose ?? "read");
+  requireScope(token.scope, driveScope(input));
   if (!token.refresh_token) {
     throw new DriveError(
       422,
@@ -220,11 +225,11 @@ export async function refreshDriveAccess(
     clientSecret: string;
     refreshToken: string;
     purpose?: "read" | "write";
+    readScope?: typeof DRIVE_WRITE_SCOPE;
   },
   signal?: AbortSignal,
 ) {
-  const scope =
-    input.purpose === "write" ? DRIVE_WRITE_SCOPE : DRIVE_READ_SCOPE;
+  const scope = driveScope(input);
   const token = await tokenRequest(
     {
       grant_type: "refresh_token",
@@ -235,7 +240,7 @@ export async function refreshDriveAccess(
     },
     signal,
   );
-  requireScope(token.scope ?? scope, input.purpose ?? "read");
+  requireScope(token.scope ?? scope, scope);
   return { accessToken: token.access_token, expiresAt: token.expiresAt };
 }
 /**
