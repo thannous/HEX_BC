@@ -167,13 +167,13 @@
       "uuid": "11.1.1"
     },
     "readdir-glob": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "eslint": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-import": {
       "minimatch": "file:../../../../tools/minimatch-v3-api"

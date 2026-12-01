@@ -7,7 +7,7 @@
 //
 // Ways this can fail, each covered below:
 // 1. A consumer still resolves minimatch 3.x or glob 7 (override path, hoisting), or a package
-//    resolves its own copy instead of delegating to minimatch 11.0.3 / glob 14.0.7.
+//    resolves its own copy instead of delegating to minimatch 11.0.10 / glob 14.0.7.
 // 2. A missing export or call shape: callable require() result, Babel `_interopRequireDefault`
 //    `.default`, `new Minimatch(pattern).match(path)`, `makeRe(pattern).test(string)` and
 //    `makeRe` returning false for comments and empty patterns; an ESM default import.
@@ -16,7 +16,7 @@
 //    user patternOptions), regular-expression tests of normalized steps (no-internal-modules).
 // 4. Pattern normalization: trimming, comments, empty patterns, negation, flipNegate, nonegate,
 //    dot, nocase, matchBase, noglobstar, nobrace, noext.
-// 5. A construct whose meaning differs between 3.1.5 and 11.0.3 (bracket expressions, extglob
+// 5. A construct whose meaning differs between 3.1.5 and 11.0.10 (bracket expressions, extglob
 //    adjacency and negation, escaped @, stray | and ), adjacent or many **, `.`/`..` and
 //    dot-led portions, regular-expression semantics of ** and classes; a *, ?, +, @ or !
 //    that 3.1.5 moves after a following ], or after a ) or | outside extglobs, as in the
@@ -92,7 +92,7 @@ const OPTIONS: Record<string, Options> = {
 };
 
 // "1" match, "0" no match, "x" TypeError: a construct the package rejects because 3.1.5 and
-// 11.0.3 can disagree on it.
+// 11.0.10 can disagree on it.
 function mismatches(rows: Row[], subjects: string[], run: (pattern: string, options: Options, subject: string) => boolean) {
   const found: string[] = [];
   for (const [pattern, ...cells] of rows) {
@@ -219,7 +219,7 @@ const MAKE_RE: Row[] = [
   ["lodash/!(fp)", ":xxxxxxxxxxxxxxx", "I:xxxxxxxxxxxxxxx"],
 ];
 
-// [pattern, subject, options, minimatch 3.1.5 answer]: minimatch 11.0.3 gives the other answer.
+// [pattern, subject, options, minimatch 3.1.5 answer]: minimatch 11.0.10 gives the other answer.
 const DIFFERENT: Array<[string, string, Options, boolean]> = [
   ["/repo/src/app/**/\\[*]/**", "/repo/src/app/portal/[token]/page.tsx", {}, false],
   ["src/app/(*)/page.tsx", "src/app/(auth)/page.tsx", {}, false],
@@ -333,12 +333,12 @@ const RIMRAF_REMOVED: Array<[string, string[]]> = [
 ];
 
 describe("minimatch 3 call surface for the ESLint plugins", () => {
-  it("is what every plugin resolves, and delegates to minimatch 11.0.3", () => {
+  it("is what every plugin resolves, and delegates to minimatch 11.0.10", () => {
     for (const entry of pluginEntries) {
       const resolved = packageOf(createRequire(entry).resolve("minimatch"));
       expect(resolved.name).toBe("@mergeone/minimatch-v3-api");
       const delegate = packageOf(createRequire(path.join(resolved.directory, "index.cjs")).resolve("minimatch-11"));
-      expect([delegate.name, delegate.version]).toEqual(["minimatch", "11.0.3"]);
+      expect([delegate.name, delegate.version]).toEqual(["minimatch", "11.0.10"]);
     }
   });
 
@@ -380,7 +380,7 @@ describe("minimatch 3 call surface for the ESLint plugins", () => {
     expect(found).toEqual([]);
   });
 
-  it("rejects the constructs on which minimatch 11.0.3 answers otherwise than 3.1.5", () => {
+  it("rejects the constructs on which minimatch 11.0.10 answers otherwise than 3.1.5", () => {
     const minimatch = loadMinimatch();
     const patched = createRequire(minimatchEntry())("minimatch-11") as {
       minimatch(path: string, pattern: string, options: object): boolean;
