@@ -23,19 +23,20 @@ import { assistantCctpReportSchema } from "./workflow-contract";
  */
 
 /*
- * Decisions spending, provisional values (owner's decision before any activation). Each call reserves room in two
- * ceilings over a fixed two-hour window (it starts at its first call; a member may spend a ceiling at the end of one
- * window and another at the start of the next): its review's (member, company, estimate) and its member's in that
- * company, all estimates together. A call starts only if both have room for the tokens already spent, the calls in
- * flight and this one, each counted at the largest of the call seen, the initial reserve and the estimates of the
- * calls in flight and of this one. A call that fails or times out is counted at its whole reserve or its estimate,
- * the larger: OpenAI may have billed it.
+ * Decisions spending, the product owner's values. Each call is admitted against two ceilings over a fixed two-hour
+ * window (it starts at its first call; a member may spend a ceiling at the end of one window and another at the start
+ * of the next): its review's (member, company, estimate) and its member's in that company, all estimates together.
+ * The ceilings are estimates: a call starts only if both have room for the tokens already counted, the calls in flight
+ * and this one, each counted at the largest of the call seen, the initial reserve and the estimates of the calls in
+ * flight and of this one. An answered call is then counted at its real usage, which may exceed its estimate, so the
+ * ceilings bound admissions, not strictly the billed spend. A call that fails or times out is counted at its whole
+ * reserve or its estimate, the larger: OpenAI may have billed it.
  *
  * Both ceilings live in the memory of the server that answers. That is enough while the assistant answers only
  * locally, on one instance; on a hosting with several instances they bound nothing, and a durable ceiling (in the
  * database) is a prerequisite to switching Decisions on anywhere but a local workstation.
  */
-export const CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW = 120_000;
+export const CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW = 500_000;
 export const CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER = 600_000;
 /** The reserve of a call before any answer was seen. */
 export const CCTP_SUGGESTION_CALL_RESERVE_TOKENS = 6_000;

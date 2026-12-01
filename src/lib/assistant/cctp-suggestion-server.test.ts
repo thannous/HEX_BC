@@ -252,12 +252,13 @@ describe("suggested treatment of a CCTP requirement", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("stops asking once the review's token ceiling is spent", async () => {
-    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }, {}, CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW - 2_000));
-    await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
-    expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
-      status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
-    expect(fetchMock).toHaveBeenCalledOnce();
+  it("stops a review at 500 000 tokens, before the member's ceiling", async () => {
+    fetchMock.mockImplementation(async () => decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 2_000));
+    let answer;
+    while ((answer = await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).status === "suggested") { /* next requirement */ }
+    expect(answer).toEqual({ status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
+    // Typical calls of 2 000 tokens, each admitted while the tokens spent and its 6 000-token reserve fit in 500 000.
+    expect(fetchMock).toHaveBeenCalledTimes((500_000 - 6_000) / 2_000 + 1);
   });
 
   it("lets a review of 30 requirements on a typical estimate run to its end", async () => {
@@ -271,14 +272,14 @@ describe("suggested treatment of a CCTP requirement", () => {
   it("counts a failed or timed-out call at its whole reserve", async () => {
     fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
     const answers = [];
-    for (let index = 0; index < 25; index += 1) answers.push(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT));
-    const calls = CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS;
+    const calls = Math.floor(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS);
+    for (let index = 0; index <= calls; index += 1) answers.push(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT));
     expect(fetchMock).toHaveBeenCalledTimes(calls);
     expect(answers.at(calls)).toEqual({ status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
   });
 
   it("keeps no reservation for a request interrupted before its call", async () => {
-    const calls = CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS;
+    const calls = Math.floor(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS);
     for (let index = 0; index < calls; index += 1) {
       await expect(suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT, AbortSignal.abort())).rejects.toThrow();
     }
@@ -341,9 +342,10 @@ describe("suggested treatment of a CCTP requirement", () => {
   it("counts a failed call on a large estimate at its estimated size", async () => {
     fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
     const failed = [];
-    for (let index = 0; index < 20; index += 1) {
+    do {
       failed.push(await suggestAssistantCctpTreatment(member({ lines: CCTP_SUGGESTION_MAX_LINES, titleLength: 200 }).context, VERSION, REQUIREMENT));
-    }
+      // A failed call answers « retry »; the ceiling's refusal does not.
+    } while ("retry" in failed.at(-1)! && failed.length < 200);
     // A failed call may have been billed at its real size: the calls sent stay within the review's ceiling at that size.
     const size = Math.ceil(Buffer.byteLength(String(fetchMock.mock.calls[0][1]?.body)) / 3.5);
     expect(fetchMock.mock.calls.length * size).toBeLessThanOrEqual(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW);
