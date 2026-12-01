@@ -167,6 +167,7 @@ export type EstimateEditorStateModel = {
     openSettingsDrawer: (section?: SettingsSection) => void;
     closeSettingsDrawer: () => void;
     flushDraftSave: () => void;
+    scrollToItem: (itemId: string) => void;
   };
   meta:
     | {
@@ -770,15 +771,6 @@ export function useEstimateEditorState({
     qualityCounts,
     checklist,
   } = qualityController.meta;
-
-  // Existing deep links can point to a section as well as a line. Line links use the grid's showLine handler.
-  const isSectionFocusTarget = focusItemId !== null &&
-    items.some((item) => item.id === focusItemId && item.item_type === "section");
-  useEffect(() => {
-    if (focusItemId && isSectionFocusTarget) {
-      return deferEffectStateUpdate(() => handleChecklistFocusItem(focusItemId));
-    }
-  }, [focusItemId, handleChecklistFocusItem, isSectionFocusTarget]);
 
   const {
     computeLineValuesWithLaborContext,
@@ -2304,6 +2296,7 @@ export function useEstimateEditorState({
     openSettingsDrawer: handleOpenSettingsDrawer,
     closeSettingsDrawer,
     flushDraftSave,
+    scrollToItem: handleChecklistFocusItem,
   };
 
   if (!versionId) {

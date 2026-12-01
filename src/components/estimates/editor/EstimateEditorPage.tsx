@@ -189,15 +189,21 @@ export function EstimateEditorPage({
     return lineFocus.current?.(itemId) ?? false;
   }, [editorItems, isEditorReadOnly, versionId]);
   const handledLink = useRef<{ versionId: string; itemId: string } | null>(null);
-  const isEditorReady = editorTableProps !== null;
+  const { scrollToItem } = model.actions;
   useEffect(() => {
     if (!focusItemId) {
       handledLink.current = null;
       return;
     }
-    if (!isEditorReady || (handledLink.current?.versionId === versionId && handledLink.current.itemId === focusItemId)) return;
-    if (showLine(focusItemId)) handledLink.current = { versionId, itemId: focusItemId };
-  }, [focusItemId, isEditorReady, showLine, versionId]);
+    if (handledLink.current?.versionId === versionId && handledLink.current.itemId === focusItemId) return;
+    const target = editorItems?.find((item) => item.id === focusItemId);
+    if (!target) return;
+
+    if (target.item_type === "section") scrollToItem(target.id);
+    else if (!showLine(target.id)) return;
+
+    handledLink.current = { versionId, itemId: target.id };
+  }, [editorItems, focusItemId, scrollToItem, showLine, versionId]);
 
   const afterDialog = useRef<{ versionId: string; itemId: string } | null>(null);
   const isSendDialogOpen = readyMeta?.sendGatingDialogProps.isOpen ?? false;
