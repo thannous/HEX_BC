@@ -83,3 +83,20 @@ it("reads a key once when a retry's delay ends, whatever the number of its scree
   await advance(2_000);
   expect(fetchTakeoffRequestActivity).toHaveBeenCalledTimes(2);
 });
+
+// While the key's read fails, its two screens still read it once for a move of the marker, not once each.
+it("reads a failing key once for a move of the marker, whatever the number of its screens", async () => {
+  render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}><ReviewPage /></SWRConfig>);
+  await advance(100);
+  fetchTakeoffRequestActivity.mockImplementation(async () => { throw new Error("statement timeout"); });
+  marker.value = "m2";
+  await advance(8_500);
+  expect(fetchTakeoffRequestActivity).toHaveBeenCalledTimes(2);
+  // The next checks answer the same marker: nothing more until the key's retry, 30 s after the failure.
+  await advance(16_000);
+  expect(fetchTakeoffRequestActivity).toHaveBeenCalledTimes(2);
+  // Another move, before the retry: one read again at the next check.
+  marker.value = "m3";
+  await advance(8_000);
+  expect(fetchTakeoffRequestActivity).toHaveBeenCalledTimes(3);
+});

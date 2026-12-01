@@ -17,8 +17,11 @@ import { TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activi
 type Entry = { feed: ReturnType<typeof startTakeoffActivityFeed>; state: TakeoffActivityState | null; listeners: Set<() => void> };
 // One feed per member and affaire in this tab, whatever the number of screens that follow it.
 const feeds = new Map<string, Entry>();
-/** What the screens of one SWR key share: the check last read for it, when it was last read, how many follow it. */
-type KeyFollow = { readAt: number; check: string | null; followers: number };
+/**
+ * What the screens of one SWR key share: the check last read for it, when it was last read, how many follow it, and while
+ * its read fails, the marker it last read for (undefined: its answer's own).
+ */
+type KeyFollow = { readAt: number; check: string | null; followers: number; tried?: string | null };
 const keyFollows = new Map<string, KeyFollow>();
 
 function subscribe(key: string, scope: { tenantId: string; userId: string; projectId: string }, listener: () => void) {
@@ -95,8 +98,6 @@ export function useFollowTakeoffActivity(input: {
   const { state, marker, refresh, busy, readKey } = input;
   const enabled = input.enabled !== false;
   const handled = useRef<string | null>(null);
-  // While the screen's read fails: the marker it last read for (undefined: its answer's own).
-  const tried = useRef<string | null | undefined>(undefined);
   const own = useRef<KeyFollow>({ readAt: 0, check: null, followers: 1 });
   const shared = useRef<KeyFollow | null>(null);
   const latestRefresh = useRef(refresh);
@@ -117,7 +118,7 @@ export function useFollowTakeoffActivity(input: {
     };
   }, [readKey]);
   useEffect(() => {
-    tried.current = undefined;
+    (shared.current ?? own.current).tried = undefined;
   }, [marker]);
   useEffect(() => {
     if (!enabled || input.hold || busy || !state?.check || handled.current === state.check) return;
@@ -129,15 +130,15 @@ export function useFollowTakeoffActivity(input: {
     if (input.failed) {
       // The screen's read fails and its retry chain runs: only a real move of the marker since it last read is read at
       // once (a failure joins the chain); a failed, unvouched or refused check, or the same marker, waits for the chain.
-      const last = tried.current === undefined ? marker : tried.current;
+      const last = follow.tried === undefined ? marker : follow.tried;
       if (last === undefined) {
         // Its first read failed: no marker to compare with yet; this check's is the one a later move is compared with.
-        tried.current = state.marker;
+        follow.tried = state.marker;
         return;
       }
       if (state.failed || state.refused || state.marker === null || state.marker === last) return;
     } else if (!state.failed && !state.refused && state.marker !== null && state.marker === marker) return;
-    tried.current = state.marker;
+    follow.tried = state.marker;
     follow.check = state.check;
     follow.readAt = Date.now();
     latestRefresh.current();
