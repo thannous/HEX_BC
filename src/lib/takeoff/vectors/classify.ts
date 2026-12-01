@@ -47,7 +47,10 @@ export type GroupClass = {
   candidates: NetworkCode[];
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
-  /** Printed networks reliably linked to this unclassified band, even below the keyword voting threshold. */
+  /**
+   * Printed networks reliably linked to this unclassified band, even below the keyword voting threshold: one entry per
+   * label anchored on it (a network named by 34 labels counts 34 times).
+   */
   labelNetworks?: NetworkCode[];
   /** Incompatible printed fluids share this style; a correspondence can only resolve a labelled component. */
   sharedLabelStyle?: boolean;
@@ -58,12 +61,24 @@ export function acceptedConfidence(source: ClassSource | null): number | null {
   return source === "decisions" ? DECISIONS_ACCEPTED_MARGIN : source === "chatgpt" ? LOCAL_MODEL_ACCEPTED_PROBABILITY : null;
 }
 
-/** A geometric rule can give a parent family, never a network incompatible with an anchored label. */
+/**
+ * Share of the labels anchored on a band that a network must agree with, as a label vote needs (LABEL_VOTES.agreement,
+ * measure.ts): a leader of the pipe beside may end on the band (TI-704, P1 replay of 1/12/2026: one HW-S label among 34
+ * CHW-S ones), it never vetoes the band's own labels.
+ */
+export const LABEL_AGREEMENT = 0.8;
+
+/**
+ * A geometric rule or a model can give a network (or its parent family) only when LABEL_AGREEMENT of the labels anchored
+ * on the group name a compatible one: a single contrary label, or labels split between two networks, withhold it.
+ */
 export function agreesWithLabels(network: NetworkCode, labels: readonly NetworkCode[] | undefined) {
-  return !labels || labels.every((label) => {
+  if (!labels || labels.length === 0) return true;
+  const agreeing = labels.filter((label) => {
     const common = commonNetwork([network, label]);
     return common === network || common === label;
-  });
+  }).length;
+  return agreeing / labels.length >= LABEL_AGREEMENT;
 }
 
 /** An explicitly labelled fluid outside the vocabulary stays for a document/user correspondence. */

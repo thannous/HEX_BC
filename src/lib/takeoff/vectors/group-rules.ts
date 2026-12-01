@@ -1,8 +1,8 @@
 import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { agreesWithLabels, isNetworkClass } from "@/lib/takeoff/vectors/classify";
+import { agreesWithLabels, isNetworkClass, LABEL_AGREEMENT } from "@/lib/takeoff/vectors/classify";
 import { GROUP_EVIDENCE, labelHeadCode, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
-import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { parsePipeLabel, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The classification of a page's candidates around the model (TI-704, option
 // A of 12/11/2026), pure:
@@ -11,8 +11,12 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 //   direction); else a band along a network (GROUP_EVIDENCE.band: at least
 //   half of its length parallel within 3° at ≤ 4 pt, 80 % agreeing) gives its
 //   family (the band never shows the direction: along a supply alone, it may
-//   be the return beside it). Never on a grey group nor on a group whose
-//   every colour is pale;
+//   be the return beside it). Never on a grey group, on a group whose every
+//   colour is pale, nor on a group whose own labels name a fluid outside the
+//   nomenclature (« E-M. », eau mitigée: unlistedFluidOf): held, it stays
+//   « à revoir » with its proposal, no model asked or heard (TI-704, P1 of
+//   1/12/2026: a band along EU/EV gave its family to both strokes of the
+//   « E-M. » pipe in the three Decisions runs);
 // - a model's answer is read as a distribution over classes: the answers that
 //   give one class add up (« gaine » and « symbole » are « autre »), « inconnu »
 //   gives none, « hors_liste » stays apart. The decided class is the most
@@ -28,7 +32,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // - propagation, until nothing changes: a candidate still open whose every
 //   key colour (group-evidence.ts keyColors: never black, grey or near-white)
 //   is a colour of accepted candidates takes their network, when they all give
-//   the same one, never on a grey or pale group.
+//   the same one, never on a grey or pale group nor on one whose labels name
+//   a fluid outside the nomenclature.
 
 export type RuleSource = "same_colour" | "band" | "propagated";
 export type RuleClass = { class: NetworkCode; rule: RuleSource };
@@ -37,13 +42,50 @@ export type ReadAnswer = { class: VectorClass | null; confidence: number | null;
 
 const single = (value: CandidateEvidence["rules"]["same_colour"]) => (typeof value === "string" ? value : null);
 
-/** Whether the rules and the propagation may give this candidate a network: never a grey group nor a pale one. */
-export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale">) {
-  return !candidate.stats.grey && !candidate.pale;
+/**
+ * The fluid outside the nomenclature that a candidate's own labels name (pointed_labels: their leaders end on it), with
+ * its size as a pipe label prints it (as the keyword reading holds one, measure.ts): the code they print in capitals
+ * (« E-M. »), else the fluid parsePipeLabel reads (« eau mitigée »), the most frequent; null when none names one, or
+ * when the labels naming a network reach LABEL_AGREEMENT of those naming a fluid (a neighbour's stray leader).
+ */
+export function unlistedFluidOf(candidate: Pick<CandidateEvidence, "pointed_labels">): string | null {
+  const fluids = new Map<string, number>();
+  let named = 0;
+  let unlisted = 0;
+  for (const entry of candidate.pointed_labels) {
+    const label = parsePipeLabel(entry.text);
+    if (label.unlistedFluid && label.dn !== null) {
+      const code = codeOf(entry.text);
+      const printed = code && /^[A-Z0-9][A-Z0-9./-]*$/.test(code) ? code : label.unlistedFluid;
+      fluids.set(printed, (fluids.get(printed) ?? 0) + entry.count);
+      unlisted += entry.count;
+    } else if (label.network) {
+      named += entry.count;
+    }
+  }
+  if (unlisted === 0 || named / (named + unlisted) >= LABEL_AGREEMENT) return null;
+  return [...fluids.entries()].sort((left, right) => right[1] - left[1])[0][0];
+}
+
+/**
+ * What a candidate held « à revoir » proposes in words, or null: its labels name a fluid outside the nomenclature. No rule
+ * gives it a network, Decisions is not asked, and the local plan's answer is set aside.
+ */
+export function heldProposal(candidate: Pick<CandidateEvidence, "pointed_labels">) {
+  const fluid = unlistedFluidOf(candidate);
+  return fluid === null ? null : `canalisation hors nomenclature : ${fluid}`;
+}
+
+/**
+ * Whether the rules and the propagation may give this candidate a network: never a grey group nor a pale one, nor one
+ * whose own labels name a fluid outside the nomenclature.
+ */
+export function mayTakeRule(candidate: Pick<CandidateEvidence, "stats" | "pale" | "pointed_labels">) {
+  return !candidate.stats.grey && !candidate.pale && unlistedFluidOf(candidate) === null;
 }
 
 /** The class the rules give a candidate before any model, or null: same colour, then band. */
-export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules" | "labelNetworks">): RuleClass | null {
+export function ruleClassOf(candidate: Pick<CandidateEvidence, "stats" | "pale" | "rules" | "labelNetworks" | "pointed_labels">): RuleClass | null {
   if (!mayTakeRule(candidate)) return null;
   const same = single(candidate.rules.same_colour);
   if (same) return agreesWithLabels(same, candidate.labelNetworks) ? { class: same, rule: "same_colour" } : null;
@@ -139,8 +181,8 @@ export type ChainEntry = {
  * Propagation (module comment) over a page's candidates: `entries` by group id, each accepted when `accepted` says so;
  * returns the groups it gave a network, with that network. `colours` are the candidates' own colours.
  */
-export function propagateSameColour(candidates: ReadonlyArray<Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors" | "labelNetworks">>, entries: Map<string, ChainEntry>,
-  accepted: (entry: ChainEntry) => boolean) {
+export function propagateSameColour(candidates: ReadonlyArray<Pick<CandidateEvidence, "id" | "stats" | "pale" | "keyColors" | "labelNetworks" | "pointed_labels">>,
+  entries: Map<string, ChainEntry>, accepted: (entry: ChainEntry) => boolean) {
   const given = new Map<string, NetworkCode>();
   for (let round = 0; round < candidates.length + 1; round += 1) {
     const byColour = new Map<string, Set<NetworkCode>>();

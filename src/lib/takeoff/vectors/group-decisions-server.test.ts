@@ -18,6 +18,7 @@ import {
 } from "@/lib/takeoff/vectors/group-decisions-server";
 import type { EvidenceImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 import type { GroupEvidenceImages, GroupEvidenceSession, GroupImage } from "@/lib/takeoff/vectors/group-evidence-render-server";
+import { classifyVectorGroupsLocal, type LocalGroupsCall } from "@/lib/takeoff/vectors/group-local-model-server";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // Ways the classification of a page's vector groups (TI-662 L3c, TI-704 v2,
@@ -416,6 +417,60 @@ describe("classification of a page (group-decisions-server.ts classifyVectorGrou
     const { decide } = fakeDecide((alias) => ({ value: alias === "groupe_01" ? "EUV" : "inconnu", margin: 0.98 }));
     const outcome = await run(extraction, { decide }).outcome;
     expect([...outcome.answers.values()].map((answer) => [answer.class, answer.via])).toEqual([[null, "batch"], [null, "batch"]]);
+  });
+
+  // TI-704, P1 of 1/12/2026: on the reserve, a band along EU/EV gave its family to both strokes of the « E-M. » pipe in
+  // the three Decisions runs. Here the label's arrow stops 4 pt short of the pipe (past the band's reach of the keyword
+  // reading, which then leaves the pipe open), and the black leader is drawn first: its strokes and its arrow lie nearer
+  // the tip than the pipe and used to take the label.
+  it("gives no network to a group whose own label names a fluid outside the nomenclature, by rule or model, in either mode, and keeps its proposal", async () => {
+    const mixed = "#ef701f";
+    const extraction = page(0, 0, {
+      strokes: [{ key: { layer: null, color: "#000000", width: 0.5, dash: null }, points: [224, 265, 270, 296] },
+        { key: { layer: null, color: "#000000", width: 0.5, dash: null }, points: [270, 296, 268, 294] },
+        { key: { layer: null, color: "#000000", width: 0.5, dash: null }, points: [270, 296, 272, 294.5] },
+        { key: { layer: null, color: "#a4a400", width: 0.5, dash: null }, points: [68, 57, 102, 57] },
+        { key: { layer: null, color: "#a4a400", width: 0.5, dash: null }, points: [70, 81, 104, 81] },
+        { key: { layer: null, color: "#a4a400", width: 0.5, dash: null }, points: [120, 303, 620, 303] },
+        { key: { layer: null, color: mixed, width: 0.5, dash: null }, points: [120, 300, 620, 300] }],
+      texts: [{ str: "EU", x: 40, y: 60, width: 6, height: 6, angle: 0 }, { str: "EU/EV", x: 40, y: 84, width: 15, height: 6, angle: 0 },
+        { str: "E-M. - multicouche DN 16", x: 190, y: 262, width: 54, height: 6, angle: 0 }],
+    });
+    const id = `c:${mixed}|w:0.5|d:`;
+    // Rules alone (a page after a stop), then models that answer EU with confidence: neither may give it a network.
+    const rulesOnly = await run(extraction, { decide: fakeDecide(weak).decide, limits: { maxBatchCalls: 0 } }).outcome;
+    const decisions = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
+    const asked = await run(extraction, { decide: decisions.decide }).outcome;
+    expect(decisions.seen).toEqual([]);
+    const reading = readVectorPage(extraction, { clock: () => 0 });
+    const answerEu: LocalGroupsCall = async ({ prompt }) => ({ totalTokens: 100,
+      data: { groupes: [...prompt.matchAll(/"groupe":"(groupe_\d+)"/g)].map((match) => ({ groupe: match[1], classe: "EU", probabilite: 0.95 })) } });
+    const localRules = await classifyVectorGroupsLocal({ bytes: new Uint8Array([37, 80, 68, 70]), extraction, reading, call: null });
+    const localAsked = await classifyVectorGroupsLocal({ bytes: new Uint8Array([37, 80, 68, 70]), extraction, reading, call: answerEu, render: fakeRender().render });
+    expect(localAsked.calls).toHaveLength(1);
+    for (const outcome of [rulesOnly, asked, localRules, localAsked]) {
+      expect(outcome.answers.get(id)).toMatchObject({ class: null, via: "rule", proposal: "canalisation hors nomenclature : E-M." });
+      expect(outcome.ruled).toEqual({ same_colour: 0, band: 0, propagated: 0 });
+      expect(readVectorPage(extraction, { decisions: decisionsOfOutcome(outcome) }).groups.find((group) => group.id === id))
+        .toMatchObject({ class: null, proposal: "canalisation hors nomenclature : E-M." });
+    }
+  });
+
+  // P1 replay on PR 842: one stray leader of a neighbouring pipe among 34 of the band's own network vetoed the band, and
+  // with it the propagation (b-plan-11, b-plan-12: 6 real networks lost). Four labels name EF, one EU (a neighbour's leader).
+  it("gives a band its family when the labels anchored on it agree at 80 %, not only when every one does", async () => {
+    const leader = (x: number) => ({ key: { layer: null, color: "#000000", width: 0.5, dash: null }, points: [x + 30, 265, x + 50, 300] });
+    const extraction = page(0, 0, {
+      strokes: [{ key: { layer: null, color: "#ef701f", width: 0.5, dash: null }, points: [120, 298, 620, 298] },
+        { key: { layer: null, color: "#ef701f", width: 0.5, dash: null }, points: [120, 302, 620, 302] },
+        { key: { layer: null, color: "#f8b890", width: 0.5, dash: null }, points: [120, 300, 620, 300] },
+        ...[150, 230, 310, 390, 470].map(leader)],
+      texts: ["EF - cuivre DN 20", "EF - cuivre DN 20", "EF - cuivre DN 20", "EF - cuivre DN 20", "EU - PVC DN 40"]
+        .map((str, index) => ({ str, x: 150 + 80 * index, y: 262, width: 51, height: 6, angle: 0 })),
+    });
+    const { reading, outcome } = run(extraction, { decide: fakeDecide(weak).decide, limits: { maxBatchCalls: 0 } });
+    expect(reading.groups.find((group) => group.id === "c:#f8b890|w:0.5|d:")).toMatchObject({ class: "EF", source: "label" });
+    expect((await outcome).answers.get("c:#ef701f|w:0.5|d:")).toMatchObject({ class: "EF", via: "rule", rule: "band" });
   });
 
   it("retains an explicit out-of-list answer when another stroke of the same colour was accepted", async () => {

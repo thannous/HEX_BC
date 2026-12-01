@@ -35,7 +35,8 @@ import { layerSegments, networkOfSegments } from "@/lib/takeoff/vectors/vocabula
 // - Focus: the 100 pt cell holding most of its length outside the legends; a
 //   160 pt window there (the pipe's scale) and an 800 pt one (surroundings).
 // Labels attach to the nearest unclassed visible group (the candidates and
-// the groups the filter keeps out, as measured), never to a classed one.
+// the groups the filter keeps out, as measured), never to a classed one; for
+// the rules (pointed_labels), never to the strokes of their own leader.
 // Plan content (texts, layer names) is data: the questions say so.
 
 export const GROUP_EVIDENCE = {
@@ -73,6 +74,12 @@ export type CandidateEvidence = {
   };
   texts: Array<{ text: string; distance: number }>;
   leader_labels: Array<{ text: string; count: number }>;
+  /**
+   * The labels whose leader points at the group, all of them: as leader_labels, but never taken by the leader's own
+   * strokes (they end at its tip) nor by a grey group. Internal to the rules (group-rules.ts unlistedFluidOf), never
+   * sent: the models keep the evidence they were measured with (TI-704).
+   */
+  pointed_labels: Array<{ text: string; count: number }>;
   rules: { same_colour: NetworkHint; tint_family: NetworkHint; band: BandHint };
   legend_matches: Array<{ block: number; row: number; texts: string[]; exact: boolean }>;
   /** Every visible colour pale (GROUP_EVIDENCE.pale): never a network on a colour page. */
@@ -305,6 +312,10 @@ function colourWords(hex: string) {
 
 const NONE: Segment = { x0: Number.NaN, y0: Number.NaN, x1: Number.NaN, y1: Number.NaN };
 
+/** Whether a segment starts or ends at a point (within the 0.5 pt leaderTips joins strokes at). */
+const endsAt = (segment: Segment, point: { x: number; y: number }) =>
+  Math.hypot(segment.x0 - point.x, segment.y0 - point.y) <= 0.5 || Math.hypot(segment.x1 - point.x, segment.y1 - point.y) <= 0.5;
+
 /**
  * What the images of a page's candidates need, computed before the rest of their evidence (TI-704 latency: the
  * drawing then starts while the evidence is computed): the page's text lines and legend blocks, and each candidate's
@@ -393,21 +404,34 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   const leaderIndex = new SegmentIndex(model.segments.map((segment, id) => (dark[model.segmentGroup[id]] ? segment : NONE)), width);
   const unclassedIndex = new SegmentIndex(model.segments.map((segment, id) => (unclassed.has(model.segmentGroup[id]) && !model.segmentNearWhite[id] ? segment : NONE)), width);
   const attached = new Map<number, Map<string, number>>();
+  const pointing = new Map<number, Map<string, number>>();
   for (const block of labelBlocks) {
     if (inLegend(block.centre.x, block.centre.y)) continue;
     let best: { group: number; distance: number } | null = null;
+    let pointed: { group: number; distance: number } | null = null;
     for (const tip of leaderTips(block, leaderIndex)) {
+      // The leader's own strokes end at its tip (0 pt): the group the leader points at is the nearest other stroke (its
+      // group's other strokes count: a pipe may draw its leader in its own style). The models' evidence keeps the
+      // nearest stroke of all, as measured (TI-704, reserve P1: three « E-M. » labels went to the black leaders).
+      const own = new Set(leaderIndex.near(tip, 0.6).filter((id) => endsAt(model.segments[id], tip)));
       for (const id of unclassedIndex.near(tip, LEADER_REACH_PT)) {
         const distance = distanceToSegment(tip, model.segments[id]);
-        if (distance <= LEADER_REACH_PT && (!best || distance < best.distance)) best = { group: model.segmentGroup[id], distance };
+        if (distance > LEADER_REACH_PT) continue;
+        if (!best || distance < best.distance) best = { group: model.segmentGroup[id], distance };
+        // Neither a grey group (black leaders, their arrows and dots: never a network) nor the leader's own strokes.
+        if (!own.has(id) && !model.groups[model.segmentGroup[id]].grey && (!pointed || distance < pointed.distance)) pointed = { group: model.segmentGroup[id], distance };
       }
     }
-    if (!best) continue;
-    const tally = attached.get(best.group) ?? new Map<string, number>();
     const text = block.text.slice(0, GROUP_EVIDENCE.labelChars);
-    tally.set(text, (tally.get(text) ?? 0) + 1);
-    attached.set(best.group, tally);
+    for (const [target, tallies] of [[best, attached], [pointed, pointing]] as const) {
+      if (!target) continue;
+      const tally = tallies.get(target.group) ?? new Map<string, number>();
+      tally.set(text, (tally.get(text) ?? 0) + 1);
+      tallies.set(target.group, tally);
+    }
   }
+  const labelsOf = (tallies: ReadonlyMap<number, ReadonlyMap<string, number>>, group: number, limit: number) => [...(tallies.get(group) ?? new Map<string, number>()).entries()]
+    .sort((left, right) => right[1] - left[1]).slice(0, limit).map(([text, count]) => ({ text, count }));
   const networkIds = model.segments.flatMap((_, id) => (networkOf[model.segmentGroup[id]] !== null && !model.segmentNearWhite[id] ? [id] : []));
   // Cells of twice the band's reach: a query meets few network segments (the default 24 pt cells hold hundreds on a dense plan).
   const networkIndex = new SegmentIndex(networkIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
@@ -496,8 +520,8 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
         colour_words: visible.slice(0, 3).map(colourWords),
       },
       texts: unique,
-      leader_labels: [...(attached.get(candidate.group) ?? new Map<string, number>()).entries()].sort((left, right) => right[1] - left[1])
-        .slice(0, GROUP_EVIDENCE.leaderLabels).map(([text, count]) => ({ text, count })),
+      leader_labels: labelsOf(attached, candidate.group, GROUP_EVIDENCE.leaderLabels),
+      pointed_labels: labelsOf(pointing, candidate.group, Infinity),
       rules: { same_colour: hintOf(same), tint_family: hintOf(tint), band: bandOf(candidate.group) },
       legend_matches: legendMatches,
       pale: visible.length > 0 && visible.every(isPaleColor),
