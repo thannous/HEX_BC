@@ -24,37 +24,51 @@ const otherVersionLine = "33333333-3333-4333-8333-333333333339";
 type Row = Record<string, unknown>;
 type Filter = [op: "eq" | "in", column: string, value: unknown];
 
-/** A database that answers only the rows its table holds and the filters it receives say. */
+/**
+ * A database that answers only the rows its table holds and the filters it receives say. The version's items come by
+ * `read_estimate_version_items` alone, for the tenant and the version its parameters name; the table read is refused.
+ */
 function fakeDatabase(tables: Record<string, Row[]>) {
   const reads: { table: string; columns: string; filters: Filter[] }[] = [];
+  const calls: { fn: string; params: Record<string, unknown> }[] = [];
+  const builderFor = (source: () => Row[], read: { columns: string; filters: Filter[] }) => {
+    let page: [number, number] | null = null;
+    const matching = () => source().filter((row) => read.filters.every(([op, column, value]) =>
+      op === "eq" ? row[column] === value : (value as unknown[]).includes(row[column])));
+    const rows = () => page ? matching().slice(page[0], page[1] + 1) : matching();
+    const project = (row: Row) => read.columns === "*" ? row
+      : Object.fromEntries(read.columns.split(",").map((column) => [column.trim(), row[column.trim()]]));
+    const builder = {
+      select(columns: string) { read.columns = columns; return builder; },
+      eq(column: string, value: unknown) { read.filters.push(["eq", column, value]); return builder; },
+      in(column: string, value: unknown[]) { read.filters.push(["in", column, value]); return builder; },
+      order() { return builder; },
+      range(from: number, to: number) { page = [from, to]; return builder; },
+      async single() {
+        const [row] = rows();
+        return row ? { data: row, error: null } : { data: null, error: { message: "No rows" } };
+      },
+      then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
+        return Promise.resolve({ data: rows().map(project), error: null, count: matching().length }).then(resolve, reject);
+      },
+    };
+    return builder;
+  };
   const supabase = {
     from(table: string) {
+      if (table === "estimate_items") throw new Error("estimate_items is read by read_estimate_version_items only");
       const read = { table, columns: "", filters: [] as Filter[] };
       reads.push(read);
-      let page: [number, number] | null = null;
-      const matching = () => (tables[table] ?? []).filter((row) => read.filters.every(([op, column, value]) =>
-        op === "eq" ? row[column] === value : (value as unknown[]).includes(row[column])));
-      const rows = () => page ? matching().slice(page[0], page[1] + 1) : matching();
-      const builder = {
-        select(columns: string) { read.columns = columns; return builder; },
-        eq(column: string, value: unknown) { read.filters.push(["eq", column, value]); return builder; },
-        in(column: string, value: unknown[]) { read.filters.push(["in", column, value]); return builder; },
-        order() { return builder; },
-        range(from: number, to: number) { page = [from, to]; return builder; },
-        async single() {
-          const [row] = rows();
-          return row ? { data: row, error: null } : { data: null, error: { message: "No rows" } };
-        },
-        then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
-          return Promise.resolve({ data: rows().map((row) => Object.fromEntries(read.columns.split(",").map((column) => [column.trim(), row[column.trim()]]))),
-            error: null, count: matching().length })
-            .then(resolve, reject);
-        },
-      };
-      return builder;
+      return builderFor(() => tables[table] ?? [], read);
+    },
+    rpc(fn: string, params: Record<string, unknown>) {
+      calls.push({ fn, params });
+      if (fn !== "read_estimate_version_items") throw new Error(`unexpected rpc ${fn}`);
+      return builderFor(() => (tables.estimate_items ?? []).filter((row) =>
+        row.tenant_id === params.p_tenant_id && row.version_id === params.p_version_id), { columns: "*", filters: [] });
     },
   };
-  return { supabase, reads };
+  return { supabase, reads, calls };
 }
 
 function version(status = "draft", project = projectId): Row {
@@ -112,10 +126,8 @@ describe("lire_blocages_envoi", () => {
     expect(evaluateEstimateSendGating).toHaveBeenCalledWith(expect.objectContaining({
       supabase: database.supabase, tenantId, version: expect.objectContaining({ id: versionId }), project: expect.objectContaining({ id: projectId }),
     }));
-    const itemReads = database.reads.filter(({ table }) => table === "estimate_items");
-    expect(itemReads.map(({ columns, filters }) => ({ columns, filters }))).toEqual([{
-      columns: "id, parent_id, position, item_type, title", filters: [["eq", "tenant_id", tenantId], ["eq", "version_id", versionId]],
-    }]);
+    // The tree of the version comes by the control's own path, once, for this tenant and this version.
+    expect(database.calls).toEqual([{ fn: "read_estimate_version_items", params: { p_tenant_id: tenantId, p_version_id: versionId } }]);
   });
 
   it("refuses a director who does not own the affaire, in one sentence, before any check", async () => {

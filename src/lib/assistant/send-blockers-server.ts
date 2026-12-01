@@ -4,11 +4,10 @@ import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import {
-  estimateLinesInOrder, presentSendBlockers, SEND_GATING_DRAFT_ONLY_MESSAGE, sendBlockersNameLines, type EstimateTreeRow,
-  type SendBlockersReading,
+  estimateLinesInOrder, presentSendBlockers, SEND_GATING_DRAFT_ONLY_MESSAGE, sendBlockersNameLines, type SendBlockersReading,
 } from "@/lib/estimates/send-blockers";
+import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
-import { readAllRows } from "@/lib/supabase/read-all";
 
 export const SEND_BLOCKERS_REFUSED = "Ce devis est introuvable, ou son contrôle d’envoi est réservé au propriétaire de l’affaire et aux administrateurs.";
 
@@ -33,14 +32,13 @@ export async function readEstimateSendBlockers({ versionId, projectId }: { versi
   const gating = await evaluateEstimateSendGating({ supabase, tenantId, version, project });
   let lines: ReturnType<typeof estimateLinesInOrder> = [];
   if (sendBlockersNameLines(gating, version.id)) {
-    // The order of the estimate needs the sections too: a position counts among siblings only. One read of the
-    // version's tree (one page up to 1 000 rows), in place of the titles of the first identifiers.
-    const { data, error } = await readAllRows(() => supabase.from("estimate_items")
-      .select("id, parent_id, position, item_type, title", { count: "exact" })
-      .eq("tenant_id", tenantId).eq("version_id", version.id), { pageSize: 1000, concurrency: 4 })
-      .catch(() => ({ data: null, error: true }));
-    if (error || !data) throw new AssistantToolError("Les lignes du contrôle d’envoi n’ont pas pu être lues.");
-    lines = estimateLinesInOrder(data as EstimateTreeRow[]);
+    // The order of the estimate needs the sections too: a position counts among siblings only. The version's tree comes
+    // by the path the control has just read it (`read_estimate_version_items`: its select policy is checked once per
+    // statement, not per item), with the same client, tenant and version. React's request cache does not share the
+    // control's read in a Server Action or a Route Handler: this is a second read of the same rows.
+    const items = await readAllEstimateItems({ supabase, tenantId, versionId: version.id }).catch(() => null);
+    if (!items) throw new AssistantToolError("Les lignes du contrôle d’envoi n’ont pas pu être lues.");
+    lines = estimateLinesInOrder(items);
   }
   return presentSendBlockers({ gating, versionId: version.id, projectId: project.id, lines });
 }
