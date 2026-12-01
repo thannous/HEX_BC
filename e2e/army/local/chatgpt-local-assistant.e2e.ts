@@ -882,9 +882,9 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
   const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
-  // With the card open, the chatbox keeps its header and its composer on screen and clickable: what sits at their
-  // centre is them, not the application bar above nor the edge of the screen.
-  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant"].every((label) => {
+  // With the card open, the chatbox keeps its header and its whole composer on screen and clickable, the send button of
+  // its row included: what sits at their centre is them, not the application bar above nor the edge of the screen.
+  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant", "Envoyer"].every((label) => {
     const target = window.document.querySelector(`#mergeone-assistant [aria-label="${label}"]`);
     if (!target) return false;
     const box = target.getBoundingClientRect();
