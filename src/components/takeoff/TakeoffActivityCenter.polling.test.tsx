@@ -188,6 +188,53 @@ describe("TakeoffActivityCenter polling", () => {
     expect(currentReads()).toBe(5);
   });
 
+  // The state shown is as recent as the last check that found it current, not as its read.
+  it("dates the state shown by the last check that found it current", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = "reading";
+    fetchTakeoffRequestActivity.mockImplementation(async () => ({ ...fixtureActivityResponse(fixtureThreePlans()),
+      observedAt: new Date().toISOString(), activityMarker: marker.value }));
+    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_500); });
+    expect(currentReads()).toBe(1);
+    const clock = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
+    expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(`état de ${clock.format(new Date(markerChecks.at(-1)!))}`);
+  });
+
+  // What the marker does not cover (the dossier, the flags, the rights on each plan) is read again when the member comes
+  // back to the tab after 5 minutes: the light read and the lists, once; a quicker return reads nothing.
+  it("reads the page again on a return to the tab after 5 minutes only", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "settled"));
+    fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    const comeBack = async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    };
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    const listReads = fetchTakeoffActivityCenter.mock.calls.length;
+    await comeBack();
+    expect([currentReads(), fetchTakeoffActivityCenter.mock.calls.length]).toEqual([1, listReads]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
+    await comeBack();
+    expect(currentReads()).toBe(2);
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBeGreaterThan(listReads);
+  });
+
   it("keys the reads by member, so that another member's answer is never served", async () => {
     fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "s"));
     fetchTakeoffActivityCenter.mockImplementation(async () => EMPTY_LIST);

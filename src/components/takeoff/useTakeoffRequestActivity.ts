@@ -101,8 +101,8 @@ export function useTakeoffRequestActivity(input: {
     busy: result.isValidating, enabled: follows, hold: result.error !== undefined });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
   const refreshMs = follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
-  // The last instant the marker vouched for this answer: the state shown is that recent.
-  const checkedAt = follows && activity?.checkedAt && !activity.failed && activity.marker !== null
+  // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.
+  const checkedAt = follows && activity?.checkedAt && activity.marker !== null
     && activity.marker === data?.activityMarker ? new Date(activity.checkedAt).toISOString() : null;
   return { ...result, data, refused, refreshMs, checkedAt };
 }

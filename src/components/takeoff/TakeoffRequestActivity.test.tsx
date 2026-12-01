@@ -30,13 +30,15 @@ vi.mock("@/components/takeoff/TakeoffPlanLocationDialog", () => ({
 
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
 
-function renderActivity(data: TakeoffRequestActivityResponse | undefined, extra: { linked?: string | null; error?: unknown } = {}) {
+function renderActivity(data: TakeoffRequestActivityResponse | undefined,
+  extra: { linked?: string | null; error?: unknown; checkedAt?: string | null } = {}) {
   const onChanged = vi.fn();
   const onShowLatest = vi.fn();
   const view = (next: TakeoffRequestActivityResponse | undefined) => (
     <TakeoffRequestActivity projectId={FIXTURE_PROJECT} viewerKey="tenant:member"
       linked={extra.linked ? { view: "request", target: extra.linked } : null}
-      live={{ data: next, error: extra.error, isLoading: false, refused: false, refreshMs: next?.live ? 5_000 : 0, refresh: vi.fn() }}
+      live={{ data: next, error: extra.error, isLoading: false, refused: false, refreshMs: next?.live ? 5_000 : 0,
+        checkedAt: extra.checkedAt, refresh: vi.fn() }}
       onShowLatest={onShowLatest} onChanged={onChanged} />
   );
   const result = render(view(data));
@@ -196,6 +198,17 @@ describe("TakeoffRequestActivity", () => {
     expect(screen.getByText("Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Voir la dernière analyse de l’affaire" }));
     expect(onShowLatest).toHaveBeenCalled();
+  });
+
+  // The marker found this answer current later than it was read: the state shown is that recent.
+  it("dates the state shown by the last check that found it current", () => {
+    const read = { ...fixtureActivityResponse(fixtureThreePlans()), observedAt: "2026-11-21T09:00:00.000Z" };
+    renderActivity(read, { checkedAt: "2026-11-21T09:07:00.000Z" });
+    const at = (iso: string) => new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" }).format(new Date(iso));
+    expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(at("2026-11-21T09:07:00.000Z"));
+    cleanup();
+    renderActivity(read, { checkedAt: null });
+    expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(at("2026-11-21T09:00:00.000Z"));
   });
 
   it("tells the last known state after a failed read", () => {
