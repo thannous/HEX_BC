@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+const mocks = vi.hoisted(() => ({
+  authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), materialAccess: vi.fn(),
+}));
+vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
+vi.mock("@/lib/assistant/conversation", async (original) => ({ ...await original<object>(), resolveAssistantAccess: mocks.access }));
+vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), createAssistantModel: mocks.model }));
+vi.mock("@/lib/assistant/session-tools", () => ({ prepareSessionTools: mocks.session }));
+vi.mock("@/lib/assistant/workflow-server", () => ({
+  readAssistantCctpReview: mocks.readCctp, requireAssistantMaterialAccess: mocks.materialAccess,
+}));
+
+import type { AssistantModelRequest } from "@/lib/assistant/loop";
+import { POST } from "./route";
+
+const owner = { userId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0001", tenantId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0002" };
+const member = { ...owner, tenantRole: "engineer", supabase: {} };
+const projectId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0003";
+const versionId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0004";
+const lineId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0005";
+const report = { items: [{ id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0006", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+const usage = { inputTokens: 1, outputTokens: 1, reasoningTokens: 0, totalTokens: 2 };
+const host = "127.0.0.1:3000";
+
+type Script = { call: [string, unknown]; answer(output: Record<string, unknown>): string };
+let script: Script;
+let offered: string[] = [];
+let instructions = "";
+
+function ask(body: Record<string, unknown>) {
+  return POST(new Request(`http://${host}/api/assistant/session/messages`, {
+    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" },
+    body: JSON.stringify({ ...owner, history: [], aiSettings: { source: "chatgpt_plan", model: "fixture-model", effort: null }, ...body }),
+  }));
+}
+async function events(response: Response) {
+  expect(response.status).toBe(200);
+  return (await response.text()).split("\n\n").filter(Boolean).map((block) => JSON.parse(block.slice("data: ".length)));
+}
+
+beforeEach(() => {
+  vi.stubEnv("MERGEONE_ASSISTANT", "1");
+  vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
+  vi.stubEnv("CI", "");
+  vi.stubEnv("VERCEL", "");
+  mocks.authenticate.mockResolvedValue(member);
+  mocks.access.mockResolvedValue({ source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: null } });
+  mocks.readCctp.mockResolvedValue(report);
+  mocks.materialAccess.mockResolvedValue({});
+  mocks.session.mockImplementation(async (context: { kind: string }) => context.kind === "materials"
+    ? { tools: [], instructions: "Règles de la page." }
+    : { projectId, instructions: "Règles de l’affaire.", tools: [{
+      name: "lire_ligne_devis", activity: "Lecture du calcul d’une ligne", description: "Lit une ligne.",
+      input: z.object({ versionId: z.uuid(), lineId: z.uuid() }).strict(), run: mocks.readLine,
+    }] });
+  mocks.readLine.mockResolvedValue({ designation: "Radiateur fictif", total_ht: "950,00 € HT" });
+  // The model calls the scripted tool once, then answers from what it returned.
+  mocks.model.mockImplementation((options: { tools: Array<{ name: string }>; instructions: string }) => {
+    offered = options.tools.map(({ name }) => name);
+    instructions = options.instructions;
+    return { dispatched: () => true, callModel: async (request: AssistantModelRequest) => {
+      const output = request.input.find((item): item is { type: string; output: string } =>
+        (item as { type?: string }).type === "function_call_output");
+      if (!output) return { text: "", usage, replayItems: [],
+        toolCalls: [{ callId: "call-1", name: script.call[0], arguments: JSON.stringify(script.call[1]) }] };
+      const text = script.answer(JSON.parse(output.output));
+      return { text, usage, replayItems: [], toolCalls: [] };
+    } };
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+it("opens the CCTP review read for the open estimate of the conversation's affaire, apart from the written answer", async () => {
+  script = { call: ["revoir_exigences_cctp", {}], answer: ({ items }) => `${(items as unknown[]).length} exigence sans lien.` };
+  const sent = await events(await ask({ content: "Que reste-t-il à couvrir du CCTP ?", context: { kind: "estimate", versionId },
+    page: "estimate", selectedLineId: null }));
+  expect(offered).toEqual(["lire_ligne_devis", "lire_ligne_selectionnee", "revoir_exigences_cctp"]);
+  expect(instructions).toContain("appelle revoir_exigences_cctp");
+  expect(mocks.readCctp).toHaveBeenCalledExactlyOnceWith(member, versionId, {}, projectId, expect.any(AbortSignal));
+  expect(sent.filter(({ type }) => type === "workflow")).toEqual([{
+    type: "workflow", id: expect.any(String), workflow: { kind: "cctp", versionId, report, openFirst: false },
+  }]);
+  expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: { content: "1 exigence sans lien.", status: "complete" } });
+});
+
+it("stages one material draft whose source is the member's question, not the model's text", async () => {
+  const content = "Prépare une demande de 12 coudes DN 50.";
+  script = { call: ["preparer_demande_materiel", {
+    intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte choisi par le modèle",
+  }], answer: ({ message }) => String(message) };
+  const sent = await events(await ask({ content, context: { kind: "materials", projectId }, page: "materials", materialDraftOnPage: true }));
+  expect(offered).toEqual(["preparer_demande_materiel"]);
+  expect(mocks.materialAccess).toHaveBeenCalledExactlyOnceWith(projectId, member);
+  expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{
+    kind: "material", projectId,
+    fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: content },
+  }]);
+});
+
+it("reads the line the composer's chip names, and asks for one when the page has none selected", async () => {
+  script = { call: ["lire_ligne_selectionnee", {}], answer: (output) => String(output.total_ht ?? output.erreur) };
+  const context = { kind: "project", projectId, screen: { screen: "estimate_editor", versionId } };
+  const selected = await events(await ask({ content: "Pourquoi ce prix pour cette ligne ?", context, page: "estimate", selectedLineId: lineId }));
+  expect(selected.at(-1)).toMatchObject({ type: "done", message: { content: "950,00 € HT" } });
+  expect(mocks.readLine).toHaveBeenCalledExactlyOnceWith({ versionId, lineId }, expect.any(AbortSignal));
+
+  mocks.readLine.mockClear();
+  const none = await events(await ask({ content: "Pourquoi ce prix pour cette ligne ?", context, page: "estimate", selectedLineId: null }));
+  expect(none.at(-1)).toMatchObject({ type: "done", message: { content: "Sélectionnez une seule ligne dans le devis." } });
+  expect(mocks.readLine).not.toHaveBeenCalled();
+});
+
+it("keeps the home Web MCP question a question alone, without the page's selection or draft", async () => {
+  const response = await ask({ content: "Où suis-je ?", context: { kind: "home" }, webMcp: true, materialDraftOnPage: true });
+  expect(response.status).toBe(400);
+  expect(mocks.model).not.toHaveBeenCalled();
+});
