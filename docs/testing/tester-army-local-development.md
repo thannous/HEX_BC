@@ -2,8 +2,10 @@
 
 Les commandes autonomes utilisent une pile native Supabase temporaire et
 possédée par leur invocation. Elles refusent les `.env` du checkout et les
-variables DB/Supabase héritées. Utiliser le runtime de `.nvmrc`, `npm ci` et
-installer Chromium avec `npx @e2e-dev/web install chromium --with-deps`.
+variables DB/Supabase héritées. Utiliser le runtime de `.nvmrc`. Sur un nouveau
+worktree, essayer `clone_deps.sh` du Storage Guard, puis utiliser `npm ci` si
+aucune installation ne correspond. Installer Chromium avec
+`npx @e2e-dev/web install chromium --with-deps`.
 macOS et Linux sont utilisables ; sous Windows, préférer un checkout WSL avec
 ses propres dépendances. Docker et un login Supabase distant sont inutiles.
 

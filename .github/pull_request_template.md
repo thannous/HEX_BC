@@ -10,13 +10,12 @@ Describe the observable result and link the issue or lot when one exists.
 ## Validation
 
 - Tested source revision, local changes and build/environment:
-- Local PR quality: `npm run verify:pr` result (or precise failure/blocker):
-- Optional focused diagnostics actually run and results:
+- Local checks run and outcomes:
 - Affected TesterArmy journey, exact expected/actual result and existing evidence path (or why no runtime journey is affected):
 - Remaining failures, skipped/blocked cases and platform/backend limits:
 
-`verify:pr` runs the `check:quality` gate on the current checkout;
-keep the affected TesterArmy/SQL/RLS evidence separate. For a UI change, name
+GitHub `quality-gate` provides the full PR code check. Record the affected
+TesterArmy, SQL and RLS outcomes when applicable. For a UI change, name
 the screen and viewport checked, in words: a pull request carries no
 screenshots. Anonymous or simulated evidence does not qualify authenticated
 business or real backend behavior.

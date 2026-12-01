@@ -10,26 +10,28 @@ Les commandes et versions de référence sont dans [package.json](../package.jso
 | Modification | Commande / preuve attendue |
 | --- | --- |
 | Documentation seule | Cohérence du contenu, liens et `git diff --check` |
-| Code applicatif | `npm run verify:pr` sur le code final ; parcours affectés ci-dessous |
+| Code applicatif | Contrôles locaux ciblés, puis `quality-gate` sur la PR |
 | Parcours utilisateur | `npm run e2e:army:local -- --grep '<motif>'` |
 | SQL, RLS ou migration | `npm run db:ci:local`, puis parcours affectés ; voir [Supabase](../supabase/README.md) |
 | Publication préparée | `npm run check:release` ; cela ne déploie rien |
 | Régression de performance | [Mesures navigateur](../docs/testing/tester-army-performance.md) et [budgets SQL](../docs/testing/large-estimate-statement-budget.md) |
 
-`verify:pr` exécute les audits de dépendances/signatures, l'hygiène du dépôt,
-les types de base, l'architecture, OpenAPI, le typage, le lint, les gardes Army,
-Vitest node/jsdom et la couverture critique. Les protections GitHub et leur
-sélection sont décrites dans le [guide CI](../docs/testing/tester-army-ci.md).
+Pour diagnostiquer un échec de CI ou obtenir un verdict local complet,
+`npm run verify:pr` exécute les audits de dépendances et de signatures,
+l'hygiène du dépôt, les types de base, l'architecture, OpenAPI, le typage, le lint,
+les gardes Army, Vitest node/jsdom et la couverture critique. Les protections
+GitHub et leur sélection sont décrites dans le [guide CI](../docs/testing/tester-army-ci.md).
 
 ## Démarrer un parcours local
 
 Utiliser le Node de `.nvmrc`, un checkout sans `.env` ni variables Supabase/DB
-héritées, avec ses dépendances installées dans sa racine. Si le checkout de
-travail utilise un backend partagé, préparer un worktree de vérification isolé
-sous `~/Projects/.workspaces/mergeone/` ; ne pas déplacer ses secrets.
+héritées, avec ses dépendances installées dans sa racine. Sur un nouveau worktree,
+essayer `clone_deps.sh` du Storage Guard, puis utiliser `npm ci` si aucune
+installation ne correspond. Si le checkout de travail utilise un backend partagé,
+préparer un worktree de vérification isolé sous `~/Projects/.workspaces/mergeone/`
+et laisser les secrets dans le checkout d'origine.
 
 ```sh
-npm ci
 npx @e2e-dev/web install chromium --with-deps
 npm run e2e:army:local -- --grep 'creation persists final French' --app-port 3118
 ```
