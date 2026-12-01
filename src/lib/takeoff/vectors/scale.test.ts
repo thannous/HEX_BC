@@ -1,7 +1,9 @@
+import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import { extractVectorPage, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { findCotes, parseCote, readPageScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 
 // Ways the page scale could mislead every length of a plan, written before the
@@ -474,5 +476,49 @@ describe("readPageScale, turned page (third review of PR #145)", () => {
     for (const target of [page, turned(page, 90), turned(page, 180), turned(page, 270)]) {
       expect(read(target)).toMatchObject({ status: "unverified", reason: "no_dimension_format_unknown", denominator: null, format: { cartouche: null } });
     }
+  });
+});
+
+describe("graduated scale bar (TI-750)", () => {
+  /**
+   * A fictional A3 plumbing sheet at 1/100 (PDF space, y up): « ECHELLE : 1/100 » without format, a legend of
+   * codes (EF blue, EU orange) with their samples, an EF pipe of 12.5 m then 4 m, an EU pipe of 8 m, and a scale
+   * bar of 60 mm (6 m) ticked every 20 mm, each tick labelled under it (« 0 m », « 2 m », « 4 m », « 6 m »).
+   */
+  async function barSheetPdf() {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const sheetPage = doc.addPage([1190.55, 841.89]);
+    sheetPage.node.set(PDFName.of("Resources"), doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }));
+    const mm = (value: number) => (value * PT_PER_MM).toFixed(3);
+    const bar = { x: 700, y: 150 };
+    const content = [
+      "0.5 w",
+      "BT /F1 8 Tf 40 780 Td (EF) Tj ET", "0 0 1 RG 60 783 m 100 783 l S",
+      "BT /F1 8 Tf 40 760 Td (EU) Tj ET", "1 0.5 0 RG 60 763 m 100 763 l S",
+      "BT /F1 8 Tf 900 60 Td (ECHELLE : 1/100) Tj ET",
+      `0 0 1 RG 150 600 m ${150 + Number(mm(125))} 600 l ${150 + Number(mm(125))} ${600 - Number(mm(40))} l S`,
+      `1 0.5 0 RG 150 400 m ${150 + Number(mm(80))} 400 l S`,
+      `0 0 0 RG 0.4 w ${bar.x} ${bar.y} m ${bar.x + Number(mm(60))} ${bar.y} l S`,
+    ];
+    for (const metres of [0, 2, 4, 6]) {
+      const x = bar.x + Number(mm(metres * 10)), label = `${metres} m`;
+      content.push(`${x} ${bar.y - 3.1} m ${x} ${bar.y + 3.1} l S`,
+        `BT /F1 8 Tf ${(x - font.widthOfTextAtSize(label, 8) / 2).toFixed(3)} ${bar.y - 11.9} Td (${label}) Tj ET`);
+    }
+    sheetPage.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
+    return doc.save();
+  }
+
+  it("verifies a 1/100 page by its graduated bar, each graduation against its interval, and gives its lengths", { timeout: 60_000 }, async () => {
+    const reading = readVectorPage(await extractVectorPage(await barSheetPdf(), 1), { clock: () => 0 });
+    expect(reading.scale).toMatchObject({ status: "verified", reason: null, denominator: 100, cartouche: { denominator: 100 } });
+    expect(reading.scale.cotes.map((cote) => [cote.text, cote.value_m, cote.consistent])).toEqual([
+      ["0 m – 2 m", 2, true], ["0 m – 4 m", 4, true], ["0 m – 6 m", 6, true],
+    ]);
+    const metres = (network: string) => (reading.networks?.totals ?? []).filter((total) => total.network === network)
+      .reduce((sum, total) => sum + (total.length_m ?? Number.NaN), 0);
+    expect(metres("EF")).toBeCloseTo(16.5, 1);
+    expect(metres("EU")).toBeCloseTo(8, 1);
   });
 });
