@@ -22,6 +22,11 @@ est une constante nommée et versionnée dans le code.
        leur calque ;
      - les textes, avec leur position.
    - Les surfaces seulement remplies et les tracés de détourage ne sont pas mesurés.
+     Un trait fermé tracé sur son propre remplissage est marqué comme tel (TI-751) :
+     la même peinture le remplit et le trace, ou un remplissage seul imprimé avant lui
+     (ni masqué, ni à opacité nulle ; un motif compte) a la même emprise, à 0,05 pt
+     près. Les 20 000 derniers remplissages seuls sont retenus. Un trait coupé en
+     morceaux ouverts par un détourage n'est ni fermé ni marqué.
    - Seule la page visible (sa CropBox) est lue. Ce que le dessin porte au-delà n'est pas
      imprimé : un trait qui passe le bord est coupé au bord, un trait ou un texte tout
      entier au-delà (un cartouche rogné) n'est pas lu.
@@ -326,18 +331,34 @@ est une constante nommée et versionnée dans le code.
        plus : un trait parallèle ailleurs sur la feuille ne coupe jamais une bande ;
      - intervalles fusionnés au-delà des trous de 1 pt au plus ;
      - un tuyau exporté en polygone rempli puis tracé sur son bord (TI-751) : le
-       remplissage n'est pas un trait, rien ne relie donc ses deux rives. Les bords
-       d'un contour fermé qui se font face à travers son intérieur, parallèles, à
+       remplissage n'est pas un trait, rien ne relie donc ses deux rives. Seul un
+       contour fermé tracé sur son propre remplissage est lu ainsi : la même
+       peinture le remplit et le trace, ou un remplissage seul imprimé avant lui a
+       la même emprise, à 0,05 pt près. Une boucle étroite de tuyau tracée d'un seul
+       trait fermé, sans remplissage, a la même forme et garde ses traits. Les bords
+       d'un contour rempli qui se font face à travers son intérieur, parallèles, à
        7 pt au plus l'un de l'autre et côte à côte sur deux fois cette distance au
        moins, sont les deux rives d'une seule bande, même à plus de 2,5 pt. La bande
        finit à mi-chemin de ses deux rives là où elles s'arrêtent ensemble (bout
        carré, coude à onglet jusqu'à l'angle droit) : là où son axe finit ou tourne.
-       Les bords qui ferment le contour sont des embouts. Restent deux tuyaux : deux
-       bords qui se font face par l'extérieur du contour ou de part et d'autre d'un
-       autre de ses bords (l'aller et le retour d'une bande repliée), et deux
-       tuyaux tracés chacun d'un trait à plus de 2,5 pt l'un de l'autre. Un contour
-       plus large qu'une bande (une boucle tracée d'un seul trait fermé) ou plus
-       court que deux fois sa largeur (un carré) garde ses traits.
+       Les bords qui ferment le contour tombent alors en travers du bout de la
+       bande, où la mesure écarte un tronçon de 14 pt au plus comme un embout. Un
+       trait du même réseau couché entre les deux rives et le long d'elles (l'axe
+       ou l'âme du tuyau) appartient à la bande, à toute distance des rives. Si les
+       traits entre les rives forment deux groupes ou plus, à plus de 2,5 pt l'un
+       de l'autre, le contour est un fourreau qui contient des tuyaux : ses bords
+       redeviennent des traits ordinaires. Deux contours restent deux tuyaux, même
+       quand leurs largeurs se recouvrent, et une bande ne prend jamais un trait
+       hors de ses rives. Restent aussi deux tuyaux : deux bords qui se font face
+       par l'extérieur du contour ou de part et d'autre d'un autre de ses bords
+       (l'aller et le retour d'une bande repliée), et deux traits simples à plus de
+       2,5 pt l'un de l'autre sans trait entre eux. Un contour plus large qu'une
+       bande, plus court que deux fois sa largeur (un carré) ou de plus de 400
+       arêtes garde ses traits. Limites : les bords du demi-tour d'une bande
+       repliée comptent comme du tuyau (une épingle aux branches à 6 pt d'axe en
+       axe lit 617 pt pour un axe de 611) ; un coude plus aigu que l'angle droit
+       n'est pas coupé (un virage de 135° d'une bande de 3 pt lit 407 pt pour 400) ;
+       les bords qui ferment un fourreau restent de courts tronçons, comme avant.
        Voir [les bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur

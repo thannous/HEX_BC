@@ -31,9 +31,12 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 //   across that overlap along, a cluster at most BAND_MAX_PT wide), then in runs (intervals along the
 //   direction merged across gaps up to RUN_GAP_PT): a run's length is the
 //   union of its intervals, so overlapping or duplicated strokes count once;
-// - the edges of a closed outline that face each other across its inside are the sides of one band, however
-//   far apart within BAND_MAX_PT, cut where its axis ends or turns (TI-751, pipe-outlines.ts); the edges
-//   closing it are caps, dropped as below. Two single strokes further apart than BAND_GAP_PT stay two pipes;
+// - the edges of a closed outline drawn over its own fill that face each other across its inside are the sides
+//   of one band, however far apart within BAND_MAX_PT, cut where its axis ends or turns (TI-751,
+//   pipe-outlines.ts); the edges closing it then lie across its end, dropped as caps below. The strokes of its
+//   network between its sides and along them are the band's; in two groups further apart than BAND_GAP_PT,
+//   they are pipes in a sleeve and its edges are ordinary strokes. Two outlines are two bands, and a band takes
+//   no stroke outside its sides. Without a fill, a closed stroke keeps its strokes (a loop of single-line pipe);
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
@@ -92,7 +95,7 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // network, material, size and notation.
 
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
-// 12: a closed outline is one band between the edges facing each other across its inside (TI-751).
+// 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
 export const MEASURE_RULE_VERSION = 12;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
@@ -145,7 +148,7 @@ export type NetworkMeasure = {
 };
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
-  /** The band of a closed outline this stroke is a side of (pipe-outlines.ts): its sides are one band whatever lies between them. */
+  /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
   band?: number };
 
 function isDark(color: string) {

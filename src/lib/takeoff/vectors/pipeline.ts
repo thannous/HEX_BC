@@ -23,7 +23,7 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 11 (TI-683): runs and totals keep the notation their labels print a size in.
 // 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
 // 13 (TI-750): a graduated scale bar checks the page scale (scale rule 3) instead of failing it.
-// 14 (TI-751): a pipe drawn as a closed outline is measured once, on its axis (measure rule 12).
+// 14 (TI-751): a pipe drawn as a closed outline over its fill is measured once, on its axis (measure rule 12).
 export const VECTOR_READING_VERSION = 14;
 export const RASTER_COVERAGE = 0.9;
 
