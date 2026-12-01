@@ -279,7 +279,11 @@ describe("draft lock route", () => {
         if (isVersionRead(request)) {
           return {
             data: draftVersion({
-              draft_locks: lockRow({ user_id: OTHER_USER_ID, session_id: OTHER_SESSION_ID }),
+              draft_locks: lockRow({
+                user_id: OTHER_USER_ID,
+                session_id: OTHER_SESSION_ID,
+                expires_at: new Date(NOW + 31 * 1000).toISOString(),
+              }),
             }),
             error: null,
           };
@@ -348,6 +352,96 @@ describe("draft lock route", () => {
         session_id: SESSION_ID,
         tenant_id: TENANT_ID,
         expires_at: new Date(NOW + LEASE_MS).toISOString(),
+      });
+    });
+
+    const otherHolderProfile = {
+      data: { id: OTHER_USER_ID, full_name: "Bob Dupont", work_email: "bob@example.test" },
+      error: null,
+    };
+    const duplicateKey = {
+      data: null,
+      error: { code: "23505", message: "duplicate key value violates unique constraint" },
+    };
+
+    it("leaves a lease within 30 s of its expiry to the cleanup and the insert", async () => {
+      const nearlyExpired = lockRow({
+        user_id: OTHER_USER_ID,
+        session_id: OTHER_SESSION_ID,
+        expires_at: new Date(NOW + 29 * 1000).toISOString(),
+      });
+      const { requests, rpc } = createRecordingSupabase((request) => {
+        if (isMembershipRead(request)) return membership();
+        if (isVersionRead(request)) return { data: draftVersion({ draft_locks: nearlyExpired }), error: null };
+        if (request.table === "draft_locks" && request.operation === "insert") return duplicateKey;
+        if (isLockRead(request)) return { data: nearlyExpired, error: null };
+        if (isProfileRead(OTHER_USER_ID)(request)) return otherHolderProfile;
+        return undefined;
+      });
+
+      const response = await lockRequest("POST");
+
+      expect(response.status).toBe(409);
+      expect(rpc).toHaveBeenCalledWith("cleanup_expired_draft_locks", { target_tenant_id: TENANT_ID });
+      expect(requests.some((request) => request.operation === "insert")).toBe(true);
+    });
+
+    it("answers the page that loses an insert race with the winner's lease", async () => {
+      const { requests } = createRecordingSupabase((request) => {
+        if (isMembershipRead(request)) return membership();
+        if (isVersionRead(request)) return { data: draftVersion({ draft_locks: null }), error: null };
+        if (request.table === "draft_locks" && request.operation === "insert") return duplicateKey;
+        if (isLockRead(request)) {
+          return { data: lockRow({ user_id: OTHER_USER_ID, session_id: OTHER_SESSION_ID }), error: null };
+        }
+        if (isProfileRead(OTHER_USER_ID)(request)) return otherHolderProfile;
+        return undefined;
+      });
+
+      const response = await lockRequest("POST");
+
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: {
+          code: "CONFLICT",
+          message: "Cette version est déjà verrouillée par un autre utilisateur.",
+          details: {
+            lock: {
+              session_id: OTHER_SESSION_ID,
+              is_current_session: false,
+              owner: { full_name: "Bob Dupont" },
+            },
+          },
+        },
+      });
+      expect(requests.some(isOwnLeaseRenewal)).toBe(false);
+    });
+
+    it("renews its own lease when its insert meets this page's row", async () => {
+      const { requests } = createRecordingSupabase((request) => {
+        if (isMembershipRead(request)) return membership();
+        if (isVersionRead(request)) return { data: draftVersion({ draft_locks: null }), error: null };
+        if (request.table === "draft_locks" && request.operation === "insert") return duplicateKey;
+        if (isLockRead(request)) return { data: lockRow(), error: null };
+        if (isProfileRead(USER_ID)(request)) {
+          return { data: { id: USER_ID, full_name: "Alice Martin", work_email: null }, error: null };
+        }
+        if (isOwnLeaseRenewal(request)) {
+          return { data: { ...lockRow(request.values), estimate_versions: draftVersion() }, error: null };
+        }
+        return undefined;
+      });
+
+      const response = await lockRequest("POST");
+
+      expect(response.status).toBe(201);
+      expect(requests.find(isOwnLeaseRenewal)?.values).toEqual({
+        expires_at: new Date(NOW + LEASE_MS).toISOString(),
+      });
+      expect(await response.json()).toMatchObject({
+        ok: true,
+        data: { lock: { session_id: SESSION_ID, is_current_session: true } },
       });
     });
   });

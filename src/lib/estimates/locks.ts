@@ -56,6 +56,13 @@ type AuthenticatedContext = {
 };
 
 const DRAFT_LOCK_TTL_SECONDS = 120;
+/**
+ * The acquire pre-check reads expires_at with this server's clock, the cleanup with the database's
+ * now() (a PostgREST filter cannot name it). A lease closer to its expiry than this margin is left to
+ * the cleanup and the insert, so clock skew up to the margin never reports an expired lease as held.
+ * A live owner renews 80 s or more before expiry, so this only adds requests in a failing lease's end.
+ */
+const PLAINLY_HELD_MARGIN_MS = 30 * 1000;
 const DRAFT_LOCK_COLUMNS =
   "id, version_id, user_id, session_id, tenant_id, locked_at, expires_at, created_at";
 
@@ -100,6 +107,11 @@ function isExpiredLock(expiresAt: string) {
   const expiresTimestamp = Date.parse(expiresAt);
   if (!Number.isFinite(expiresTimestamp)) return false;
   return expiresTimestamp <= Date.now();
+}
+
+function isPlainlyHeld(expiresAt: string) {
+  const expiresTimestamp = Date.parse(expiresAt);
+  return Number.isFinite(expiresTimestamp) && expiresTimestamp > Date.now() + PLAINLY_HELD_MARGIN_MS;
 }
 
 function isUniqueLockError(error: PostgrestError) {
@@ -304,6 +316,8 @@ async function renewLockInternal(
   // The heartbeat: one request renews this page's own lease and reads its version for the access
   // and draft checks. A refused renewal has still pushed back this page's own expiry (only its own
   // row matches); the page stops renewing on that refusal, so the lease lapses one TTL later.
+  // PostgREST cannot filter an UPDATE on an embedded table: writing nothing on a refusal would
+  // need an SQL function whose UPDATE ... FROM estimate_versions requires status = 'draft'.
   const { data, error } = await context.supabase
     .from("draft_locks")
     .update({
@@ -444,7 +458,7 @@ export async function acquireLock(
   const currentLockRow = resolveEmbeddedOne(version.draft_locks);
   if (
     currentLockRow &&
-    !isExpiredLock(currentLockRow.expires_at) &&
+    isPlainlyHeld(currentLockRow.expires_at) &&
     !(currentLockRow.user_id === context.userId && currentLockRow.session_id === sessionId)
   ) {
     throw lockHeldElsewhere(
