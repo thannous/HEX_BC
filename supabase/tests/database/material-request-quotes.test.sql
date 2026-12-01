@@ -893,8 +893,9 @@ select is(pg_temp.pls_run('a9300000-0000-4000-8000-000000000001',
 select is((select material from public.material_request_lines where id = 'a9300000-0000-4000-8000-000000000711'), null,
   '15 the line priced without a material does not take the material confirmed after its retaining');
 select is(pg_temp.pls_run('a9300000-0000-4000-8000-000000000001',
-  $$update public.material_request_lines set status = 'validated' where id = 'a9300000-0000-4000-8000-000000000714'$$),
-  'ok 1', '15 and validates line 4 in it');
+  $$update public.material_request_lines set status = 'validated', duplicate_acknowledged = true
+    where id = 'a9300000-0000-4000-8000-000000000714'$$),
+  'ok 1', '15 and validates line 4 in it, after reviewing the possible duplicate');
 -- requested_at is now() and material_confirmed_at clock_timestamp(): in this one test transaction every confirmation
 -- would follow every consultation. The confirmation is dated back so that it precedes the consultation below, as it
 -- does across two real requests.
@@ -920,6 +921,8 @@ select is((select jsonb_agg(jsonb_build_array(position, material, status, unit_p
     jsonb_build_array(1, null, 'validated', 2150),
     jsonb_build_array(4, 'Inox 304L', 'validated', 980)),
   '15 the retaining writes the presumed material confirmed before the consultation on the project line priced without one, which stays validated');
+select ok((select duplicate_acknowledged from public.material_request_lines where id = 'a9300000-0000-4000-8000-000000000714'),
+  '15 recording the material already used to recognize duplicates keeps the acknowledgement');
 select is(pg_temp.pls_run('a9300000-0000-4000-8000-000000000001',
   $$update public.material_requests set presumed_material = 'Cuivre' where id = 'a9300000-0000-4000-8000-000000000604'$$),
   'ok 1', '15 the owner changes the header material to Cuivre');
