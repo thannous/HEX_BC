@@ -2,29 +2,33 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
+import type { AffaireHub } from "@/components/affaires/AffaireHub";
+import { AFFAIRE_HUB_PANELS, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 import { runInRequestScope } from "./react-request-cache";
 
-// What one cold render of an affaire's page asks PostgREST, on a real PostgREST and PostgreSQL under RLS: the number of
-// requests and the longest chain of requests that wait on one another. Every request is held back the same time, so a
-// request that starts after another one ended waits on it. Run by `npm run db:ci:local` after the RLS matrix; a quicker
-// local run: `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
+// One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends and the
+// longest chain of requests that wait on one another, then what its closed panels answer when they are opened. Run by
+// `npm run db:ci:local` after the RLS matrix; a quicker local run:
+// `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
+//
+// Every PostgREST request is held back 100 ms before it leaves: a request that starts after another one ended then waits
+// on it, whatever the speed of the machine, so the chain is the page's own order of reads.
 
 const recorder = vi.hoisted(() => {
-  type Call = { method: string; target: string; start: number; end: number };
-  const state = { calls: null as Call[] | null, delayMs: 40 };
+  type Call = { target: string; start: number; end: number };
+  const state = { calls: null as Call[] | null };
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const calls = state.calls;
     if (!calls || !url.pathname.startsWith("/rest/v1/")) return original(input, init);
-    const label = (globalThis as unknown as { __costLabel?: { getStore(): string | undefined } }).__costLabel?.getStore() ?? "?";
-    const call: Call = { method: init?.method ?? "GET", target: `${label} :: ${url.pathname.slice("/rest/v1/".length)}`, start: performance.now(), end: Infinity };
+    const call: Call = { target: `${init?.method ?? "GET"} ${url.pathname.slice("/rest/v1/".length)}`, start: performance.now(), end: Infinity };
     calls.push(call);
-    await new Promise((resolve) => setTimeout(resolve, state.delayMs));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     try {
       return await original(input, init);
     } finally {
@@ -34,30 +38,6 @@ const recorder = vi.hoisted(() => {
   return state;
 });
 
-// TEMP-TRACE
-const traceModules = vi.hoisted(() => {
-  const { AsyncLocalStorage } = process.getBuiltinModule("node:async_hooks") as typeof import("node:async_hooks");
-  const als = new AsyncLocalStorage<string>();
-  (globalThis as unknown as { __costLabel: unknown }).__costLabel = als;
-  return (actual: Record<string, unknown>, prefix: string) => Object.fromEntries(Object.entries(actual).map(([key, value]) =>
-    [key, typeof value === "function" && !/^[A-Z]/.test(key) ? (...args: unknown[]) => als.run(`${prefix}.${key}`, () => (value as (...a: unknown[]) => unknown)(...args)) : value]));
-});
-vi.mock("@/lib/affaires/server", async (o) => traceModules(await o(), "server"));
-vi.mock("@/lib/affaires/intake-workspace-server", async (o) => traceModules(await o(), "intake"));
-vi.mock("@/lib/direction/server", async (o) => traceModules(await o(), "direction"));
-vi.mock("@/lib/affaires/register-read-server", async (o) => traceModules(await o(), "register"));
-vi.mock("@/lib/affaires/register-scope-server", async (o) => traceModules(await o(), "scope"));
-vi.mock("@/lib/estimates/approval-summary-page", async (o) => traceModules(await o(), "approval"));
-vi.mock("@/lib/estimates/approval-decision-journal-server", async (o) => traceModules(await o(), "journal"));
-vi.mock("@/lib/estimates/version-zero-drafts", async (o) => traceModules(await o(), "v0"));
-vi.mock("@/lib/cockpit/preferences", async (o) => traceModules(await o(), "cockpit"));
-vi.mock("@/lib/takeoff/feature-flags", async (o) => traceModules(await o(), "flags"));
-vi.mock("@/lib/takeoff/affaire-takeoff-zone-server", async (o) => traceModules(await o(), "zone"));
-vi.mock("@/lib/auth/server", async (o) => traceModules(await o(), "auth"));
-vi.mock("@/lib/affaires/finish-line-server", async (o) => traceModules(await o(), "finish"));
-vi.mock("@/lib/estimates/version-list-server", async (o) => traceModules(await o(), "timeline"));
-vi.mock("@/lib/affaires/register-gate-server", async (o) => traceModules(await o(), "gate"));
-// END TEMP-TRACE
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   ...(await import("@/test/react-request-cache")).reactRequestCacheMock,
@@ -78,8 +58,11 @@ const ids = {
 };
 type Viewer = { email: string; password: string; userId: string; client?: SupabaseClient<Database> };
 const viewers: Record<"engineer" | "colleague" | "stranger", Viewer> = {
+  // Owns the typical and the empty affaire.
   engineer: {} as Viewer,
+  // An engineer of the same tenant: the page answers 404 on an affaire of another member.
   colleague: {} as Viewer,
+  // A member of another tenant, whose tenant has no takeoff module; owns the empty affaire without takeoff.
   stranger: {} as Viewer,
 };
 
@@ -93,12 +76,9 @@ function psql(sql: string) {
 function fixtureSql() {
   const { engineer, colleague, stranger } = viewers;
   const [v1, v2, v3] = ids.versions;
-  const documents = Array.from({ length: 8 }, (_, index) => {
-    const category = ["plans", "plans", "plans", "cctp", "dpgf", "cctp", "plans", "autre"][index];
-    return `('${id()}', '${ids.tenant}', '${ids.typical}', '${ids.upload}', '${engineer.userId}', 'piece-fictive-${index + 1}.pdf',
-      'application/pdf', 14, '${ids.typical}/piece-${index + 1}.pdf', 'uploaded', 'classified', now() - interval '1 hour',
-      '{"detectedCategory": "${category}"}'::jsonb)`;
-  }).join(",\n");
+  const documents = Array.from({ length: 8 }, (_, index) => `('${id()}', '${ids.tenant}', '${ids.typical}', '${ids.upload}',
+    '${engineer.userId}', 'piece-fictive-${index + 1}.pdf', 'application/pdf', 14, '${ids.typical}/piece-${index + 1}.pdf', 'uploaded',
+    'classified', now() - interval '1 hour')`).join(",\n");
   return `\\set ON_ERROR_STOP on
 begin;
 insert into public.tenants (id, name, slug) values
@@ -129,7 +109,7 @@ update public.estimate_versions set status = 'sent', updated_at = now() - interv
 insert into public.affaire_intake_uploads (id, tenant_id, project_id, created_by, status) values
   ('${ids.upload}', '${ids.tenant}', '${ids.typical}', '${engineer.userId}', 'ready');
 insert into public.affaire_intake_documents (id, tenant_id, project_id, upload_id, created_by, file_name, mime_type, size_bytes, storage_path,
-    upload_status, classification_status, classified_at, extracted_metadata) values
+    upload_status, classification_status, classified_at) values
 ${documents};
 insert into public.affaire_briefs (id, tenant_id, project_id, upload_id, project_object, summary, status) values
   ('${ids.brief}', '${ids.tenant}', '${ids.typical}', '${ids.upload}', 'Réhabilitation fictive', 'Résumé fictif du dossier.', 'a_confirmer');
@@ -172,8 +152,6 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-type Measure = { calls: number; rounds: number; targets: string[] };
-
 /** The longest chain of requests where each one started after the previous one ended. */
 function longestChain(calls: Array<{ start: number; end: number }>) {
   const sorted = [...calls].sort((left, right) => left.start - right.start);
@@ -184,37 +162,104 @@ function longestChain(calls: Array<{ start: number; end: number }>) {
   return Math.max(0, ...depth);
 }
 
-async function measure<T>(viewer: Viewer, run: () => Promise<T>): Promise<{ result: T; cost: Measure }> {
+/** One server request of the viewer, with the PostgREST requests it sent. */
+async function asViewer<T>(viewer: Viewer, run: () => Promise<T>) {
   viewerClient = viewer.client!;
   recorder.calls = [];
   try {
     const result = await runInRequestScope(run);
     const calls = recorder.calls;
-    // TEMP-TRACE depth per call
-    const sorted = [...calls].sort((l, r) => l.start - r.start); const d: number[] = [];
-    sorted.forEach((c, i) => { d[i] = 1 + Math.max(0, ...sorted.slice(0, i).map((o, j) => o.end <= c.start ? d[j] : 0)); });
-    console.info(`DEPTHS\n${sorted.map((c, i) => `${d[i]}\t${c.method} ${c.target}`).join("\n")}`);
-    return { result, cost: { calls: calls.length, rounds: longestChain(calls), targets: calls.map((call) => `${call.method} ${call.target}`) } };
+    return { result, calls: calls.length, rounds: longestChain(calls), targets: calls.map((call) => call.target) };
   } finally {
     recorder.calls = null;
     viewerClient = null;
   }
 }
 
+type HubProps = ComponentProps<typeof AffaireHub>;
+
 async function renderPage(projectId: string, search: Record<string, string> = {}) {
   const { default: AffaireHubPage } = await import("@/app/dashboard/affaires/[projectId]/page");
-  return AffaireHubPage({ params: Promise.resolve({ projectId }), searchParams: Promise.resolve(search) }) as Promise<ReactElement>;
+  const element = await AffaireHubPage({ params: Promise.resolve({ projectId }), searchParams: Promise.resolve(search) }) as ReactElement<HubProps>;
+  return element.props;
+}
+
+async function readPanel(projectId: string, panel: AffaireHubPanel, search: Record<string, string> = {}) {
+  const { GET } = await import("@/app/api/affaires/[projectId]/hub/[panel]/route");
+  const query = new URLSearchParams(search);
+  const response = await GET(new Request(`http://localhost/api/affaires/${projectId}/hub/${panel}?${query}`),
+    { params: Promise.resolve({ projectId, panel }) });
+  return { status: response.status, body: await response.json() as { ok: boolean; data?: unknown } };
+}
+
+/** The finish line's checks are dated when they run: two reads of the same version differ by that instant only. */
+function undated(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value, (key, item) => (key === "checkedAt" ? null : item)));
 }
 
 it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST budgets", async () => {
-  const typical = await measure(viewers.engineer, () => renderPage(ids.typical));
-  const empty = await measure(viewers.engineer, () => renderPage(ids.empty));
-  const emptyWithoutTakeoff = await measure(viewers.stranger, () => renderPage(ids.emptyWithoutTakeoff));
-  console.info(`empty affaire without takeoff: ${emptyWithoutTakeoff.cost.calls} requests, ${emptyWithoutTakeoff.cost.rounds} rounds\n${emptyWithoutTakeoff.cost.targets.join("\n")}`);
-  console.info(`typical affaire: ${typical.cost.calls} requests, ${typical.cost.rounds} rounds\n${typical.cost.targets.join("\n")}`);
-  // TEMP-TRACE
-  const byLabel = (targets: string[]) => Object.entries(targets.reduce<Record<string, number>>((acc, t) => { const l = t.split(" :: ")[0].replace(/^\S+ /, ""); acc[l] = (acc[l] ?? 0) + 1; return acc; }, {})).sort().map(([l, n]) => `${n}\t${l}`).join("\n");
-  console.info(`TYPICAL BY LOADER\n${byLabel(typical.cost.targets)}\nEMPTY BY LOADER\n${byLabel(empty.cost.targets)}`);
-  console.info(`empty affaire: ${empty.cost.calls} requests, ${empty.cost.rounds} rounds\n${empty.cost.targets.join("\n")}`);
-  expect(typical.cost.calls).toBeGreaterThan(0);
+  const typical = await asViewer(viewers.engineer, () => renderPage(ids.typical));
+  const empty = await asViewer(viewers.engineer, () => renderPage(ids.empty));
+  const emptyWithoutTakeoff = await asViewer(viewers.stranger, () => renderPage(ids.emptyWithoutTakeoff));
+  for (const [label, cost] of Object.entries({ typical, empty, emptyWithoutTakeoff })) {
+    console.info(`${label}: ${cost.calls} PostgREST requests, ${cost.rounds} rounds\n  ${cost.targets.join("\n  ")}`);
+  }
+
+  // Before the closed panels waited for their section (f0c2e0aae): 73 requests in 16 rounds, 35 in 6, 22 in 6.
+  expect(typical.calls).toBeLessThanOrEqual(50);
+  expect(typical.rounds).toBeLessThanOrEqual(10);
+  expect(empty.calls).toBeLessThanOrEqual(24);
+  expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(14);
+  // The dossier opens first: every closed panel waits for its section, and none of them reached the hub.
+  expect(typical.result.deferredPanels).toEqual(AFFAIRE_HUB_PANELS);
+  expect(typical.result).toMatchObject({ timeline: null, approvalJournal: null, finishLineSummary: null, registerTimeline: [] });
+  expect(typical.result.marginAnalysis ?? null).toBeNull();
+}, 120_000);
+
+it.runIf(enabled)("reads a closed panel when it opens with what a link to its section renders, behind the page's check", async () => {
+  const versionId = ids.versions[2];
+  const expectPanel = async (panel: AffaireHubPanel, search: Record<string, string>, shown: unknown) => {
+    const { result } = await asViewer(viewers.engineer, () => readPanel(ids.typical, panel, { ...search, versionId }));
+    expect(result.status, panel).toBe(200);
+    expect(undated(result.body.data), panel).toEqual(undated(shown));
+  };
+
+  const estimate = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
+  expect(estimate.deferredPanels).not.toContain("timeline");
+  expect(estimate.timeline?.items.map((item) => item.version_number)).toEqual([3, 2, 1]);
+  await expectPanel("timeline", { view: "estimate" }, estimate.timeline);
+
+  const register = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "register" }))).result;
+  expect(register.deferredPanels).not.toContain("register");
+  expect(register.registerScopeOptions?.lots.length).toBe(5);
+  await expectPanel("register", { view: "register" }, { page: register.registerPage, scopeOptions: register.registerScopeOptions });
+
+  const submission = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "submission" }))).result;
+  expect(submission.deferredPanels).toEqual(["timeline", "margin", "register"]);
+  expect(submission.approvalJournal).not.toBeNull();
+  expect(submission.finishLineSummary?.versionId).toBe(versionId);
+  await expectPanel("journal", { view: "submission" }, submission.approvalJournal);
+  await expectPanel("finish-line", { view: "submission" }, submission.finishLineSummary);
+
+  // The margin card shows to an expert only: an expert's link to « Chiffrage » reads it in the first response.
+  psql(`update public.profiles set ui_mode = 'expert' where id = '${viewers.engineer.userId}'`);
+  try {
+    const expert = (await asViewer(viewers.engineer, () => renderPage(ids.typical, { view: "estimate" }))).result;
+    expect(expert.deferredPanels).not.toContain("margin");
+    expect(expert.marginAnalysis).not.toBeNull();
+    await expectPanel("margin", { view: "estimate" }, expert.marginAnalysis);
+  } finally {
+    psql(`update public.profiles set ui_mode = 'simplified' where id = '${viewers.engineer.userId}'`);
+  }
+}, 120_000);
+
+it.runIf(enabled)("refuses every panel, with the page's 404, to a member the page refuses", async () => {
+  for (const viewer of [viewers.colleague, viewers.stranger]) {
+    const page = await asViewer(viewer, () => renderPage(ids.typical).then(() => null, (error: { digest?: string }) => error.digest));
+    expect(page.result).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    for (const panel of AFFAIRE_HUB_PANELS) {
+      const { result } = await asViewer(viewer, () => readPanel(ids.typical, panel, { versionId: ids.versions[2] }));
+      expect({ panel, status: result.status, data: result.body.data }).toEqual({ panel, status: 404, data: undefined });
+    }
+  }
 }, 120_000);
