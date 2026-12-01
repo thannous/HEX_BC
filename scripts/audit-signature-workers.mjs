@@ -75,9 +75,36 @@ function startWorker(source, maxSockets) {
 
 function parallelize(source, workerCount) {
   const VerifySignatures = loadNpmVerifier(source);
+  const stockGetEdges = VerifySignatures.prototype.getEdgesOut;
   const stockVerify = VerifySignatures.prototype.verifySignatures;
   const transferableOptions = new WeakMap();
-  let workers;
+  let pool;
+
+  function workersFor(maxSockets) {
+    if (!Number.isSafeInteger(maxSockets) || maxSockets < 3) return [];
+    if (pool) return pool.maxSockets === maxSockets ? pool.workers : [];
+    pool = { maxSockets, workers: [] };
+    // Each thread has its own HTTP agent. Leave one connection for npm.
+    const slots = maxSockets - 1;
+    const count = Math.min(workerCount, slots);
+    try {
+      for (let index = 0; index < count; index += 1) {
+        pool.workers.push(startWorker(source, Math.floor(slots / count) + Number(index < slots % count)));
+      }
+    } catch {
+      for (const worker of pool.workers) void worker.stop();
+      pool.workers = [];
+    }
+    return pool.workers;
+  }
+
+  // Load the verifier modules while npm refreshes the registry keys.
+  // Workers receive verification requests only after that refresh completes.
+  VerifySignatures.prototype.getEdgesOut = function (nodes, filterSet) {
+    const dependencies = stockGetEdges.call(this, nodes, filterSet);
+    if (dependencies.registries.size) workersFor(this.npm.flatOptions.maxSockets);
+    return dependencies;
+  };
   // npm still selects the installed packages, refreshes the trust metadata,
   // holds its existing concurrency limit and decides which findings fail.
   VerifySignatures.prototype.verifySignatures = async function (name, version, registry) {
@@ -97,24 +124,8 @@ function parallelize(source, workerCount) {
       transferableOptions.set(flatOptions, snapshot);
     }
     const options = transferableOptions.get(flatOptions);
-    if (!options || !Number.isSafeInteger(options.maxSockets) || options.maxSockets < 3) {
-      return stockVerify.call(this, name, version, registry);
-    }
-    if (!workers) {
-      workers = [];
-      // Each thread has its own HTTP agent. Reserve a connection for the
-      // npm parent, which can run its update check outside CI.
-      const slots = options.maxSockets - 1;
-      const count = Math.min(workerCount, slots);
-      try {
-        for (let index = 0; index < count; index += 1) {
-          workers.push(startWorker(source, Math.floor(slots / count) + Number(index < slots % count)));
-        }
-      } catch {
-        for (const worker of workers) void worker.stop();
-        workers = [];
-      }
-    }
+    if (!options) return stockVerify.call(this, name, version, registry);
+    const workers = workersFor(options.maxSockets);
     const worker = workers.reduce((best, candidate) => !best || candidate.load < best.load ? candidate : best, null);
     if (!worker || worker.load === Infinity) return stockVerify.call(this, name, version, registry);
     const registryConfig = this.buildRegistryConfig(registry);
