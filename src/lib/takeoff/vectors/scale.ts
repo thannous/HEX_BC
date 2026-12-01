@@ -27,6 +27,20 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   of an A0 sheet stays within, and is then reported as inconsistent.
 // - Consistent within max(2 %, half the rounding unit of the cote) (starting
 //   value, Max may change it). Rounding unit: 10^-decimals of the printed unit.
+// - Scale bar (TI-750, rule 3): two or more numbers beside one line as a
+//   cote's text is, each centred within half a text height on a tick crossing
+//   that line (anywhere along it), one of them « 0 » (a cote never prints 0),
+//   are its graduations, never cotes of the whole line. Each graduation is a
+//   cote of its interval from the zero (« 0 m – 4 m »), consistent within 2 %
+//   (the graduations are exact: no rounding unit); a graduation without unit
+//   takes the bar's one printed unit (« 0 1 2 5 m »); a second zero checks
+//   nothing. A bar whose intervals contradict each other or the cartouche
+//   within the plausible ratio of a cote has an inconsistent cote. A bar whose
+//   every interval lies beyond that ratio (a detail's bar at 1/1000 under a
+//   1/100 cartouche, a bar without unit read in millimetres) is not read, as a
+//   number by a hatch is no cote: its numbers stay cote candidates, as do a
+//   single number on a tick and numbers on ticks without a zero. A bar never
+//   hides a cote.
 // - Status: « calibrated » with a page calibration (conventions.calibration
 //   lifts the block); otherwise « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -35,7 +49,8 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   is then mandatory). Lengths and areas are given only when measurable;
 //   counts always.
 
-export const SCALE_RULE_VERSION = 2;
+// 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
+export const SCALE_RULE_VERSION = 3;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -131,26 +146,37 @@ function formatMatches(cartouche: [number, number], page: [number, number]) {
   return (close(page[0], w) && close(page[1], h)) || (close(page[0], h) && close(page[1], w));
 }
 
-/** Value in metres and rounding unit of a cote text, or null. */
-export function parseCote(text: string): { value_m: number; unit_m: number } | null {
+type Unit = "m" | "cm" | "mm";
+const METRES_PER_UNIT: Record<Unit, number> = { m: 1, cm: 0.01, mm: 0.001 };
+type PrintedNumber = { value: number; decimals: number; unit: Unit | null };
+
+function readNumber(text: string): PrintedNumber | null {
   const match = /^\s*(\d{1,6})(?:[.,](\d{1,3}))?\s*(mm|cm|m)?\s*$/i.exec(text);
   if (!match) return null;
   const decimals = match[2]?.length ?? 0;
-  const value = Number(`${match[1]}${decimals ? `.${match[2]}` : ""}`);
-  const unit = match[3]?.toLowerCase() ?? (decimals > 0 ? "m" : "mm");
-  const metres = unit === "m" ? 1 : unit === "cm" ? 0.01 : 0.001;
-  if (value <= 0) return null;
-  return { value_m: value * metres, unit_m: metres * 10 ** -decimals };
+  return { value: Number(`${match[1]}${decimals ? `.${match[2]}` : ""}`), decimals, unit: (match[3]?.toLowerCase() as Unit | undefined) ?? null };
+}
+
+/** Metres per unit of a printed number: its own unit, else `fallback` (a scale bar's), else metres with decimals and millimetres without. */
+function metresPerUnit(number: PrintedNumber, fallback: Unit | null = null) {
+  return METRES_PER_UNIT[number.unit ?? fallback ?? (number.decimals > 0 ? "m" : "mm")];
+}
+
+/** Value in metres and rounding unit of a cote text, or null. */
+export function parseCote(text: string): { value_m: number; unit_m: number } | null {
+  const number = readNumber(text);
+  if (!number || number.value <= 0) return null;
+  const metres = metresPerUnit(number);
+  return { value_m: number.value * metres, unit_m: metres * 10 ** -number.decimals };
 }
 
 /**
- * Where a tick crosses the dimension line near one of its ends: the parameter
- * along the line (0 at its start, 1 at its end), or null. The tick is at 30° or
- * more, the crossing lies within its middle 70 % (a crossing, not a frame
- * corner), and within the first or last 15 % of the line, or up to 2 % past
- * it: CAD lines often run a little past their ticks.
+ * Where another stroke crosses a line: the parameter along the line (0 at its
+ * start, 1 at its end), or null. The stroke is at 30° or more, the crossing
+ * lies within its middle 70 % (a crossing, not a frame corner), on the line or
+ * up to 2 % past it: CAD lines often run a little past their ticks.
  */
-function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
+function crossingAt(line: Segment, other: Segment): number | null {
   if (orientationGap(orientation(line), orientation(other)) < Math.PI / 6) return null;
   const rx = line.x1 - line.x0, ry = line.y1 - line.y0, sx = other.x1 - other.x0, sy = other.y1 - other.y0;
   const denominator = rx * sy - ry * sx;
@@ -158,30 +184,109 @@ function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
   const qx = other.x0 - line.x0, qy = other.y0 - line.y0;
   const t = (qx * sy - qy * sx) / denominator;
   const u = (qx * ry - qy * rx) / denominator;
-  if (u < 0.15 || u > 0.85) return null;
-  if (end === 0 ? t < -0.02 || t > 0.15 : t < 0.85 || t > 1.02) return null;
+  if (u < 0.15 || u > 0.85 || t < -0.02 || t > 1.02) return null;
   return t;
 }
 
-/** Readable cotes of the page with the length the drawing gives them at 1/denominator. */
+/** Where a tick crosses the dimension line within the first or last 15 % of it (or up to 2 % past it), or null. */
+function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
+  const t = crossingAt(line, other);
+  return t === null || (end === 0 ? t > 0.15 : t < 0.85) ? null : t;
+}
+
+/**
+ * Where a text stands beside a line as a cote's text does, or null: parallel within 2°, its centre 0.1 to 1.5
+ * text heights from the line and facing it between parameters `from` and `to`, the line at least 4 text heights
+ * and 1.5 text widths long.
+ */
+function besideLine(text: VectorText, line: Segment, from: number, to: number) {
+  const c = textCentre(text), h = text.height;
+  const length = segmentLength(line);
+  if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
+  const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
+  if (t < from || t > to) return null;
+  const distance = distanceToSegment(c, line);
+  return distance < 0.1 * h || distance > 1.5 * h ? null : { t, distance };
+}
+
+type Graduation = { text: VectorText; number: PrintedNumber; t: number };
+
+/**
+ * The graduations of the page's scale bars, by bar line: a number (zero
+ * included) placed beside a line as a cote's text is, whose centre faces,
+ * within half a text height, a stroke crossing that line (a tick, as a cote's,
+ * anywhere along the line). A line is a bar with two graduations or more, one
+ * of them 0: two cotes printed on ticks of one line are no bar.
+ */
+function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segment, Graduation[]> {
+  const bars = new Map<Segment, Graduation[]>();
+  const segments = index.segments;
+  for (const text of texts) {
+    const number = readNumber(text.str);
+    if (!number || text.height <= 0) continue;
+    const h = text.height;
+    let best: { line: Segment; t: number; distance: number } | null = null;
+    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
+      const line = segments[id];
+      const beside = besideLine(text, line, -0.02, 1.02);
+      if (!beside || (best && beside.distance >= best.distance)) continue;
+      const length = segmentLength(line);
+      const facing = { x: line.x0 + beside.t * (line.x1 - line.x0), y: line.y0 + beside.t * (line.y1 - line.y0) };
+      const ticks = index.near(facing, 3 * h).flatMap((other) => {
+        if (segments[other] === line || segmentLength(segments[other]) > 6 * h) return [];
+        const t = crossingAt(line, segments[other]);
+        return t === null || Math.abs(t - beside.t) * length > h / 2 ? [] : [t];
+      }).sort((left, right) => Math.abs(left - beside.t) - Math.abs(right - beside.t));
+      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance };
+    }
+    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t }]);
+  }
+  return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
+}
+
+/**
+ * A scale bar as cotes: each graduation against its interval from the bar's
+ * zero (its smallest graduation), within COTE_RELATIVE_TOLERANCE (a bar's
+ * graduations are exact: no rounding unit). A graduation without unit takes
+ * the one unit the bar prints (« 0 1 2 5 m »). A bar whose every interval is
+ * implausible as a cote is not read: no cote.
+ */
+function barCotes(line: Segment, graduations: readonly Graduation[], denominator: number): Cote[] {
+  const units = [...new Set(graduations.flatMap((graduation) => (graduation.number.unit ? [graduation.number.unit] : [])))];
+  const marks = graduations.map((graduation) => ({ ...graduation,
+    value_m: graduation.number.value * metresPerUnit(graduation.number, units.length === 1 ? units[0] : null) }))
+    .sort((left, right) => left.value_m - right.value_m);
+  // A second zero (a text extracted twice, a « 0,00 » on each side of the line) checks nothing.
+  const [zero, ...rest] = marks.filter((mark, rank) => rank === 0 || mark.value_m > marks[0].value_m);
+  const sheetMm = segmentLength(line) * MM_PER_POINT;
+  const cotes = rest.map((mark) => {
+    const value = mark.value_m - zero.value_m;
+    const measured = (Math.abs(mark.t - zero.t) * sheetMm * denominator) / 1000;
+    const tolerance = COTE_RELATIVE_TOLERANCE * value, deviation = Math.abs(measured - value);
+    return { plausible: measured <= COTE_PLAUSIBLE_RATIO * value && measured * COTE_PLAUSIBLE_RATIO >= value,
+      cote: { text: `${zero.text.str.trim()} – ${mark.text.str.trim()}`, value_m: Math.round(value * 1e6) / 1e6, measured_m: Math.round(measured * 1e4) / 1e4,
+        deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4, consistent: deviation <= tolerance + 1e-9 } };
+  });
+  return cotes.some((entry) => entry.plausible) ? cotes.map((entry) => entry.cote) : [];
+}
+
+/** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
 export function findCotes(texts: readonly VectorText[], index: SegmentIndex, denominator: number): Cote[] {
   const cotes: Cote[] = [];
   const segments = index.segments;
+  // A bar that is not read gives its numbers back to the cotes.
+  const bars = [...scaleBars(texts, index)].map(([line, graduations]) => ({ graduations, cotes: barCotes(line, graduations, denominator) }))
+    .filter((bar) => bar.cotes.length > 0);
+  const graduated = new Set(bars.flatMap((bar) => bar.graduations.map((graduation) => graduation.text)));
   for (const text of texts) {
+    if (graduated.has(text)) continue;
     const parsed = parseCote(text.str);
     if (!parsed || text.height <= 0) continue;
-    const c = textCentre(text);
     const h = text.height;
     let best: { segment: Segment; distance: number } | null = null;
-    for (const id of index.near(c, Math.max(1.5 * h, text.width))) {
-      const segment = segments[id];
-      const length = segmentLength(segment);
-      if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(segment), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) continue;
-      const t = ((c.x - segment.x0) * (segment.x1 - segment.x0) + (c.y - segment.y0) * (segment.y1 - segment.y0)) / (length * length);
-      if (t < 0.1 || t > 0.9) continue;
-      const distance = distanceToSegment(c, segment);
-      if (distance < 0.1 * h || distance > 1.5 * h) continue;
-      if (!best || distance < best.distance) best = { segment, distance };
+    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
+      const beside = besideLine(text, segments[id], 0.1, 0.9);
+      if (beside && (!best || beside.distance < best.distance)) best = { segment: segments[id], distance: beside.distance };
     }
     if (!best) continue;
     const line = best.segment;
@@ -202,6 +307,7 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
     cotes.push({ text: text.str.trim(), value_m: parsed.value_m, measured_m: Math.round(measured * 1e4) / 1e4,
       deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4, consistent: deviation <= tolerance + 1e-9 });
   }
+  for (const bar of bars) cotes.push(...bar.cotes);
   return cotes;
 }
 

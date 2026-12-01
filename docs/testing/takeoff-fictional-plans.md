@@ -82,7 +82,7 @@ jugement à ±10 % de la longueur du générateur) :
 | Planche | Ce qu'elle change | Lecture | Ticket |
 | --- | --- | --- | --- |
 | `d-plan-71` témoin | Rien : trois réseaux d'un trait, légende de codes, échelle de cartouche, cote de contrôle | 3 longueurs sur 3, au centimètre | |
-| `d-plan-72` barre graduée | Une barre d'échelle 0, 2, 4, 6 m | 0 sur 3 : échelle rejetée | TI-750 |
+| `d-plan-72` barre graduée | Une barre d'échelle 0, 2, 4, 6 m | 3 sur 3, au centimètre | |
 | `d-plan-73` contour et remplissage | EF d'un trait recouvert d'un trait clair, ECS de deux bords autour d'une âme teintée, EU d'un contour fermé sur un polygone rempli | EF et ECS lues ; EU à +31 % | TI-751 |
 | `d-plan-74` pointillés | EF au motif de tirets du PDF, ECS en tirets dessinés un par un | EF lue ; ECS à −98 %, le reste sans DN | TI-752 |
 | `d-plan-75` deux échelles | Un détail encadré au 1/50 d'une zone laissée vide sur le plan | 0 sur 6 : échelle ambiguë | TI-753 |

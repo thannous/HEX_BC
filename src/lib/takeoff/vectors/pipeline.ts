@@ -20,8 +20,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // read (texts, scale) but no network is measured from them; the level C
 // reading stays the source (TI-658 pipeline step 5).
 
+// 11 (TI-683): runs and totals keep the notation their labels print a size in.
 // 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
-export const VECTOR_READING_VERSION = 12;
+// 13 (TI-750): a graduated scale bar checks the page scale (scale rule 3) instead of failing it.
+export const VECTOR_READING_VERSION = 13;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

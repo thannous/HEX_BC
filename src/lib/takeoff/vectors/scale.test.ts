@@ -1,7 +1,9 @@
+import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import { extractVectorPage, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { findCotes, parseCote, readPageScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 
 // Ways the page scale could mislead every length of a plan, written before the
@@ -474,5 +476,164 @@ describe("readPageScale, turned page (third review of PR #145)", () => {
     for (const target of [page, turned(page, 90), turned(page, 180), turned(page, 270)]) {
       expect(read(target)).toMatchObject({ status: "unverified", reason: "no_dimension_format_unknown", denominator: null, format: { cartouche: null } });
     }
+  });
+});
+
+describe("graduated scale bar (TI-750)", () => {
+  /**
+   * A fictional A3 plumbing sheet at 1/100 (PDF space, y up): « ECHELLE : 1/100 » without format, a legend of
+   * codes (EF blue, EU orange) with their samples, an EF pipe of 12.5 m then 4 m, an EU pipe of 8 m, and a scale
+   * bar of 60 mm (6 m) ticked every 20 mm, each tick labelled under it (« 0 m », « 2 m », « 4 m », « 6 m »).
+   */
+  async function barSheetPdf() {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const sheetPage = doc.addPage([1190.55, 841.89]);
+    sheetPage.node.set(PDFName.of("Resources"), doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }));
+    const mm = (value: number) => (value * PT_PER_MM).toFixed(3);
+    const bar = { x: 700, y: 150 };
+    const content = [
+      "0.5 w",
+      "BT /F1 8 Tf 40 780 Td (EF) Tj ET", "0 0 1 RG 60 783 m 100 783 l S",
+      "BT /F1 8 Tf 40 760 Td (EU) Tj ET", "1 0.5 0 RG 60 763 m 100 763 l S",
+      "BT /F1 8 Tf 900 60 Td (ECHELLE : 1/100) Tj ET",
+      `0 0 1 RG 150 600 m ${150 + Number(mm(125))} 600 l ${150 + Number(mm(125))} ${600 - Number(mm(40))} l S`,
+      `1 0.5 0 RG 150 400 m ${150 + Number(mm(80))} 400 l S`,
+      `0 0 0 RG 0.4 w ${bar.x} ${bar.y} m ${bar.x + Number(mm(60))} ${bar.y} l S`,
+    ];
+    for (const metres of [0, 2, 4, 6]) {
+      const x = bar.x + Number(mm(metres * 10)), label = `${metres} m`;
+      content.push(`${x} ${bar.y - 3.1} m ${x} ${bar.y + 3.1} l S`,
+        `BT /F1 8 Tf ${(x - font.widthOfTextAtSize(label, 8) / 2).toFixed(3)} ${bar.y - 11.9} Td (${label}) Tj ET`);
+    }
+    sheetPage.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
+    return doc.save();
+  }
+
+  it("verifies a 1/100 page by its graduated bar, each graduation against its interval, and gives its lengths", { timeout: 60_000 }, async () => {
+    const reading = readVectorPage(await extractVectorPage(await barSheetPdf(), 1), { clock: () => 0 });
+    expect(reading.scale).toMatchObject({ status: "verified", reason: null, denominator: 100, cartouche: { denominator: 100 } });
+    expect(reading.scale.cotes.map((cote) => [cote.text, cote.value_m, cote.consistent])).toEqual([
+      ["0 m – 2 m", 2, true], ["0 m – 4 m", 4, true], ["0 m – 6 m", 6, true],
+    ]);
+    const metres = (network: string) => (reading.networks?.totals ?? []).filter((total) => total.network === network)
+      .reduce((sum, total) => sum + (total.length_m ?? Number.NaN), 0);
+    expect(metres("EF")).toBeCloseTo(16.5, 1);
+    expect(metres("EU")).toBeCloseTo(8, 1);
+  });
+
+  /**
+   * A scale bar from origin: a line from its first to its last graduation (each at its distance in metres, drawn
+   * at 1/denominator), a vertical tick on each, each label centred on its tick 2 pt above the line.
+   */
+  function scaleBar(target: Sheet, graduations: ReadonlyArray<readonly [string, number]>, origin: Point,
+    options: { denominator?: number; reversed?: boolean } = {}) {
+    const at = (metres: number) => origin.x + sheetPoints(metres, options.denominator ?? 100);
+    const xs = graduations.map(([, metres]) => at(metres));
+    const left = Math.min(...xs), right = Math.max(...xs);
+    target.segments.push(options.reversed ? { x0: right, y0: origin.y, x1: left, y1: origin.y } : { x0: left, y0: origin.y, x1: right, y1: origin.y });
+    for (const [str, metres] of graduations) {
+      target.segments.push({ x0: at(metres), y0: origin.y - 3, x1: at(metres), y1: origin.y + 3 });
+      const entry = text(target, str, 0, origin.y - 2);
+      entry.x = at(metres) - entry.width / 2;
+    }
+  }
+
+  const BAR = [["0 m", 0], ["2 m", 2], ["4 m", 4], ["6 m", 6]] as const;
+
+  function barPage(graduations: ReadonlyArray<readonly [string, number]> = BAR, options: { denominator?: number; reversed?: boolean } = {}) {
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    scaleBar(page, graduations, { x: 400, y: 600 }, options);
+    return page;
+  }
+
+  it.each([
+    ["a graduation off its tick (4 m drawn at 4.5 m)", barPage([["0 m", 0], ["2 m", 2], ["4 m", 4.5], ["6 m", 6]]), [[2, 2, true], [4, 4.5, false], [6, 6, true]]],
+    ["a bar drawn at 1/50 under a 1/100 cartouche", barPage(BAR, { denominator: 50 }), [[2, 4, false], [4, 8, false], [6, 12, false]]],
+  ])("leaves the page unverified for %s", (_name, page, graduations) => {
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "unverified", reason: "dimension_mismatch", denominator: null });
+    expect(scale.cotes.map((cote) => [cote.value_m, cote.measured_m, cote.consistent])).toEqual(graduations);
+  });
+
+  it("still rejects the scale for an inconsistent cote beside a consistent bar", () => {
+    const page = barPage();
+    horizontalCote(page, "5,00", 5.5, { x: 400, y: 900 }, { denominator: 100 });
+    const scale = read(page);
+    expect(scale).toMatchObject({ status: "unverified", reason: "dimension_mismatch", denominator: null });
+    expect(scale.cotes.map((cote) => [cote.text, cote.consistent])).toEqual([["5,00", false], ["0 m – 2 m", true], ["0 m – 4 m", true], ["0 m – 6 m", true]]);
+  });
+
+  it("reads a single number on a tick as a cote between the ends of its line, never as a one-graduation bar", () => {
+    // A 6 m dimension line printed « 5,00 », a tick crossing its middle under the text.
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    horizontalCote(page, "5,00", 6, { x: 400, y: 600 }, { denominator: 100 });
+    const middle = 400 + sheetPoints(3, 100);
+    page.segments.push({ x0: middle, y0: 597, x1: middle, y1: 603 });
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "dimension_mismatch",
+      cotes: [{ text: "5,00", value_m: 5, measured_m: 6, consistent: false }] });
+  });
+
+  it("reads the numbers of a dimension chain whose origin is marked « 0 », centred between its ticks, as cotes, never as graduations", () => {
+    // Ticks at 0, 2 and 5 m drawn at 1/200: « 0 » on the first tick, « 2,00 » centred over 0–2 m (14 pt from its
+    // ticks, under 2 text heights), « 3,00 » over 2–5 m. Only a number within half a text height of a tick is a graduation.
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A0" });
+    const x = (metres: number) => 400 + sheetPoints(metres, 200);
+    page.segments.push({ x0: x(0), y0: 600, x1: x(5), y1: 600 }, ...[0, 2, 5].map((metres) => tick({ x: x(metres), y: 600 })));
+    for (const [str, centre] of [["0", 0], ["2,00", 1], ["3,00", 3.5]] as const) {
+      const entry = text(page, str, 0, 598);
+      entry.x = x(centre) - entry.width / 2;
+    }
+    expect(read(page).cotes.map((cote) => cote.text)).toEqual(["2,00", "3,00"]);
+  });
+
+  it("never verifies a page by a second zero: a « 0,00 » extracted twice on a tick checks nothing", () => {
+    // A 1/100 cartouche whose format (A1) is not the sheet's (A0): without a cote, no length. A 200 pt line, a
+    // mark across its middle, and the same « 0,00 » twice on the mark.
+    const page = sheet();
+    cartouche(page, { scale: "1/100", format: "A1" });
+    page.segments.push({ x0: 400, y0: 600, x1: 600, y1: 600 }, { x0: 500, y0: 594, x1: 500, y1: 606 });
+    for (let copy = 0; copy < 2; copy += 1) {
+      const entry = text(page, "0,00", 0, 598);
+      entry.x = 500 - entry.width / 2;
+    }
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "no_dimension_format_differs", denominator: null, cotes: [] });
+  });
+
+  it("reads cotes printed on the ticks of one line, without a « 0 », as cotes, never as a bar", () => {
+    // A 6 m line ticked every 2 m (1/100), « 2,00 » and « 4,00 » centred on the 2 m and 4 m ticks: as a bar from
+    // « 2,00 », 2 m between them would verify the page; as cotes, each against the whole line, both are inconsistent.
+    const page = barPage([["2,00", 2], ["4,00", 4]]);
+    const x = (metres: number) => 400 + sheetPoints(metres, 100);
+    page.segments[0] = { x0: x(0), y0: 600, x1: x(6), y1: 600 };
+    page.segments.push(tick({ x: x(0), y: 600 }), tick({ x: x(6), y: 600 }));
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "dimension_mismatch", cotes: [
+      { text: "2,00", measured_m: 6, consistent: false }, { text: "4,00", measured_m: 6, consistent: false },
+    ] });
+  });
+
+  it("gives the numbers of a bar it cannot read back to the cotes, so that an implausible bar hides no inconsistent cote", () => {
+    // An 8 m line ticked at its ends (1/100), « 0 » and « 6,00 » centred on ticks at 3 m and 3.5 m: as a bar, 6 m
+    // drawn 0.5 m is implausible; « 6,00 » is then a cote of the whole line, inconsistent.
+    const page = barPage([["0", 3], ["6,00", 3.5]]);
+    const x = (metres: number) => 400 + sheetPoints(metres, 100);
+    page.segments[0] = { x0: x(0), y0: 600, x1: x(8), y1: 600 };
+    page.segments.push(tick({ x: x(0), y: 600 }), tick({ x: x(8), y: 600 }));
+    expect(read(page)).toMatchObject({ status: "unverified", reason: "dimension_mismatch", cotes: [{ text: "6,00", value_m: 6, measured_m: 8, consistent: false }] });
+  });
+
+  it("reads a bar drawn right to left, with a subdivided head and graduations that take the bar's unit (« 5 0 5 10 m »)", () => {
+    const page = barPage([["5", -5], ["0", 0], ["5", 5], ["10 m", 10]], { reversed: true });
+    expect(read(page)).toMatchObject({ status: "verified", reason: null, denominator: 100, cotes: [
+      { text: "0 – 5", value_m: 5, measured_m: 5, consistent: true }, { text: "0 – 5", value_m: 5, measured_m: 5, consistent: true },
+      { text: "0 – 10 m", value_m: 10, measured_m: 10, consistent: true },
+    ] });
+  });
+
+  it("reads no bar whose graduations print no unit (millimetres, implausible), nor any of them as a cote", () => {
+    expect(read(barPage([["0", 0], ["2", 2], ["4", 4], ["6", 6]]))).toMatchObject({ status: "format", denominator: 100, cotes: [] });
   });
 });
