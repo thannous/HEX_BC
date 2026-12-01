@@ -110,6 +110,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run lint
 
+      # The recipe checks create their own fixtures and can overlap Vitest.
+      - name: Army recipe safety checks
+        if: ${{ !cancelled() }}
+        run: npm run check:army-recipes
+
   tests:
     name: Tests
     runs-on: ubuntu-24.04
@@ -135,10 +140,6 @@ jobs:
       - name: Critical boundary coverage
         if: ${{ !cancelled() }}
         run: npm run test:critical-coverage
-
-      - name: Army recipe safety checks
-        if: ${{ !cancelled() }}
-        run: npm run check:army-recipes
 
   node-tests:
     name: Tests Node (${{ matrix.shard }}/2)
@@ -166,6 +167,7 @@ jobs:
       - name: Unit tests (Node)
         env:
           SHARD: ${{ matrix.shard }}
+          NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-node-compile
         run: npm run test:ci:node -- --shard="$SHARD/2"
 
   build:

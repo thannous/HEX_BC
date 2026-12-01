@@ -4,7 +4,7 @@
 //
 // The checks run in parallel lanes, in order inside a lane. Every check
 // always runs, whatever the others return: one pass shows every problem. The
-// gate exits with the code of the first red check, in lane order.
+// gate returns the first failing lane's code, with lint ahead of Army recipes.
 //
 // A green check prints one line; a red one prints its whole output. Pass
 // --verbose to print every output.
@@ -17,6 +17,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
+import { resolve as resolvePath } from "node:path";
 
 const gib = 1024 ** 3;
 const cores = availableParallelism();
@@ -35,9 +36,10 @@ const LANES = [
     commands: [
       "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types",
       "check:architecture", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
+      "check:army-recipes",
     ],
   },
-  { name: "lint", commands: ["lint", "check:army-recipes", ...(workstation ? [] : jsdomChecks)] },
+  { name: "lint", commands: ["lint", ...(workstation ? [] : jsdomChecks)] },
   ...(workstation ? [{ name: "types", commands: ["typecheck"] }, { name: "jsdom", commands: jsdomChecks }] : []),
   { name: "node", commands: ["test:ci:node"] },
 ];
@@ -63,9 +65,15 @@ function run(command) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const chunks = [];
-    const env = workstation && command === "test:ci:node" && !process.env.VITEST_MAX_WORKERS
-      ? { ...process.env, VITEST_MAX_WORKERS: String(nodeWorkers) }
-      : process.env;
+    const env = { ...process.env };
+    if (command === "test:ci:node") {
+      if (process.env.NODE_COMPILE_CACHE === undefined) {
+        env.NODE_COMPILE_CACHE = resolvePath(".next/cache/verify-pr-node-compile");
+      }
+      if (workstation && !env.VITEST_MAX_WORKERS) {
+        env.VITEST_MAX_WORKERS = String(nodeWorkers);
+      }
+    }
     // A populated content cache makes warmed lint runs quicker on one worker.
     const flags = coldLint && command === "lint" ? ["--", "--concurrency", "4"] : [];
     const child = spawn("npm", ["run", command, ...flags], { env, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
@@ -105,5 +113,9 @@ if (red.length === 0) {
 } else {
   for (const result of red) console.log(`check:quality : échec : ${result.command} (code ${result.code})`);
   console.log(`check:quality : ${red.length} échec(s) sur ${total} contrôles, ${seconds} s.`);
-  process.exitCode = red[0].code;
+  let failure = red[0];
+  if (failure.command === "check:army-recipes") {
+    failure = red.find((result) => result.command === "lint") ?? failure;
+  }
+  process.exitCode = failure.code;
 }
