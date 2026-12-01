@@ -16,7 +16,7 @@ function withTypecheckFixtures(run: (root: string, dependency: string) => void) 
     writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
     writeFileSync(join(root, "package-lock.json"), "{}");
     writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
-      compilerOptions: { module: "NodeNext", strict: true }, files: ["index.ts"],
+      compilerOptions: { module: "NodeNext", strict: true, types: [], lib: ["ES2022"] }, files: ["index.ts"],
     }));
     writeFileSync(join(root, "index.ts"), 'import { answer } from "./dependency.js";\nexport const actual: string = answer;\n');
     const dependency = join(root, "dependency.ts");
