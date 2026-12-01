@@ -128,6 +128,15 @@ it("closes the local peer and microphone at ten minutes while speech still reset
   }));
 });
 
+it("dates the start of the duration limit for the voice bar, before the provider session exists", async () => {
+  const requested = Date.now();
+  const voice = await connection();
+  const [first] = voice.fetch.mock.calls[0]!;
+  expect(first).toBe("/api/assistant/voice/session");
+  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "listening", startedAt: requested }));
+  voice.stop();
+});
+
 it("closes after 60 seconds of silence and restarts that timer on input and output transcripts", async () => {
   const voice = await connection();
   await vi.advanceTimersByTimeAsync(50_000);

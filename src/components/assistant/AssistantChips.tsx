@@ -1,0 +1,53 @@
+"use client";
+
+import { Sparkles } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { AssistantActionChip } from "@/lib/assistant/dock-presentation";
+import { cn } from "@/lib/utils";
+
+/** A pill of the row above the composer: a page action or a suggested question. */
+export function AssistantChip({ className, children, ...props }: ComponentProps<typeof Button>) {
+  return (
+    <Button type="button" variant="ghost" size="sm" {...props}
+      className={cn("h-auto min-h-6 max-w-full gap-1.5 whitespace-normal rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-control) px-2.5 py-1 text-start text-[12.5px] font-normal leading-[1.45] text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)", className)}>
+      {children}
+    </Button>
+  );
+}
+
+export function AssistantChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="group" aria-label={label} className="flex flex-wrap gap-1.5 px-[14px] pt-2">{children}</div>;
+}
+
+/** The page's actions, each with its counter in the accent colour. */
+export function AssistantActionChips({ chips, onAction }: {
+  chips: readonly AssistantActionChip[];
+  onAction(kind: AssistantActionChip["kind"]): void;
+}) {
+  if (!chips.length) return null;
+  return (
+    <AssistantChipRow label="Actions de la page">
+      {chips.map((chip) => (
+        <AssistantChip key={chip.kind} onClick={() => onAction(chip.kind)}>
+          {chip.kind === "explain"
+            ? <Sparkles aria-hidden="true" className="size-[13px] text-(--workbook-composer-send)" />
+            : <><b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b>{" "}</>}
+          {chip.label}
+        </AssistantChip>
+      ))}
+    </AssistantChipRow>
+  );
+}
+
+/** What the next message is about, at the top of the composer. */
+export function AssistantContextChip({ label }: { label: string }) {
+  return (
+    <span title={label} data-testid="assistant-context-chip"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-[8px] bg-(--workbook-composer-control) px-2 py-0.5 text-[12px] text-(--workbook-composer-text)">
+      <i aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-(--workbook-composer-send)" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}

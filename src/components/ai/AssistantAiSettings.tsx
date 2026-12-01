@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, ChevronDown, Settings, Settings2 } from "lucide-react";
+import { Settings, Settings2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import {
   AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue, type AiRequestSourceOptions,
 } from "@/lib/ai/request-settings";
 import { ASSISTANT_KEY_CEILING, type AssistantAiOptions } from "@/lib/assistant/request-settings";
+import { cn } from "@/lib/utils";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
 type Settings = {
@@ -97,16 +98,16 @@ export function effectiveAiChoice(
   return usableAiChoice(common, sources) ? common : NO_CHOICE;
 }
 
-export type AssistantContextOption = { id: string; label: string; active: boolean; select(): void };
-
 type RequestFields = Parameters<typeof AiRequestSettings>[0];
 
-export function AssistantAiSettingsMenu({ scopeChoices, contextOptions, children, locked, onRefresh, keyCeiling = ASSISTANT_KEY_CEILING }: {
+export function AssistantAiSettingsMenu({ scopeChoices, docked = false, className, children, locked, onRefresh, keyCeiling = ASSISTANT_KEY_CEILING }: {
   scopeChoices?: Pick<RequestFields, "modelLabel" | "effortFallback"> & {
     sources: AiRequestSourceOptions; defaultSource: AssistantAiOptions["defaultSource"];
     choice?: AiRequestSettingsValue; onChange(value: AiRequestSettingsValue): void; allowRulesOnly?: boolean;
   };
-  contextOptions?: readonly AssistantContextOption[];
+  /** The chatbox's round control: source, model and effort in one menu. */
+  docked?: boolean;
+  className?: string;
   children?: ReactNode;
   locked?: boolean;
   onRefresh?: () => void;
@@ -125,40 +126,26 @@ export function AssistantAiSettingsMenu({ scopeChoices, contextOptions, children
   const effort = value?.preferences?.reasoningEffort;
   const invalid = Boolean(common?.source && sources && !usableAiChoice(common, sources) && !scopeChoices);
   if (!shared) return null;
-  const settingsMenu = (
+  return (
     <Popover open={open} onOpenChange={(next) => {
       setOpen(next);
       if (next && !options && !scopeChoices) shared.refresh();
     }}>
-      {contextOptions ? (
+      {docked ? (
         <PopoverTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Réglages IA"
-          className="rounded-full text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control)" />}>
+          className={cn("size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text)", className)} />}>
           <Settings className="size-4" aria-hidden="true" />
         </PopoverTrigger>
       ) : (
         <PopoverTrigger render={<Button type="button" variant="outline" size="sm" aria-label="Réglages IA" disabled={locked}
-          className="max-w-full rounded-full text-foreground" leftIcon={<Settings2 className="size-4" aria-hidden="true" />} />}>
+          className={cn("max-w-full rounded-full text-foreground", className)} leftIcon={<Settings2 className="size-4" aria-hidden="true" />} />}>
           <span className="truncate">{children ?? (model ? model.name + (effort ? " · " + CHATGPT_REASONING_EFFORT_LABELS[effort] : "") : "Réglages IA")}</span>
         </PopoverTrigger>
       )}
       <PopoverContent side="top" align="end" sideOffset={8} className="z-[100] max-h-[var(--available-height)] w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
         <PopoverTitle>Réglages IA</PopoverTitle>
-        {contextOptions ? (
-          <fieldset className="space-y-1 border-b border-border pb-2">
-            <legend className="mb-1 text-xs font-medium text-muted-foreground">Contexte de l’assistant</legend>
-            {contextOptions.map((option) => (
-              <Button key={option.id} type="button" variant="ghost" size="sm" aria-pressed={option.active}
-                className="w-full justify-between text-left aria-pressed:bg-accent"
-                rightIcon={option.active ? <Check className="size-4" aria-hidden="true" /> : undefined}
-                onClick={() => { setOpen(false); option.select(); }}>
-                {option.label}
-              </Button>
-            ))}
-          </fieldset>
-        ) : null}
         {sources && defaultSource !== undefined && onChange ? (
-          <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!contextOptions || !source?.available) ? NO_CHOICE : value}
-            fields={contextOptions ? "source" : "all"}
+          <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}
             onChange={onChange} sourcePicker={{ label: "Source d’IA", ...(scopeChoices?.allowRulesOnly ? { rulesOnlyLabel: "Règles seules" } : {}) }}
             modelLabel={scopeChoices?.modelLabel} effortFallback={scopeChoices?.effortFallback}
             locked={locked} keyCeiling={{ nanoUsd: keyCeiling }} />
@@ -175,31 +162,6 @@ export function AssistantAiSettingsMenu({ scopeChoices, contextOptions, children
         </div>
       </PopoverContent>
     </Popover>
-  );
-
-  if (!contextOptions) return settingsMenu;
-  return (
-    <>
-      {settingsMenu}
-      <Popover>
-        <PopoverTrigger render={<Button type="button" variant="outline" size="sm" aria-label="Modèle et effort"
-          disabled={locked || !source?.available || !source.models?.length || !value?.preferences}
-          className="min-w-0 max-w-full rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
-          rightIcon={<ChevronDown className="size-4" aria-hidden="true" />} />}>
-          <span className="truncate">
-            {model ? model.name + " · " + (effort ? CHATGPT_REASONING_EFFORT_LABELS[effort] : "Automatique") : "Choisir un modèle"}
-          </span>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="end" sideOffset={8} className="max-w-[calc(100vw-1rem)] border border-border p-4">
-          <PopoverTitle>Modèle et effort</PopoverTitle>
-          {sources && defaultSource !== undefined && onChange ? (
-            <AiRequestSettings sources={sources} defaultSource={defaultSource} value={value}
-              fields="model" onChange={onChange} locked={locked}
-              modelLabel={scopeChoices?.modelLabel} effortFallback={scopeChoices?.effortFallback} />
-          ) : null}
-        </PopoverContent>
-      </Popover>
-    </>
   );
 }
 

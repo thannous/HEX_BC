@@ -3,24 +3,30 @@
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Minus, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import {
-  AssistantAiSettingsMenu, AssistantAiSettingsProvider, useAssistantAiSettings,
-} from "@/components/ai/AssistantAiSettings";
+import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { Button } from "@/components/ui/button";
-import { assistantPageForPath, assistantPageInfo } from "@/lib/assistant/page-context";
+import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
+import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
+import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { assistantContextForPath, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
-import { materialDraftProjectForPath, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
+import { materialDraftProjectForPath, type AssistantCctpReview as CctpWorkflow, type AssistantWorkflow } from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
+import { AssistantContextTabs, type AssistantContextTab } from "./AssistantContextTabs";
 import { AssistantInteractionContext } from "./interaction-context";
-import { AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type WorkbookStatus } from "./dock-context";
+import {
+  AssistantDockContext, type AssistantScope, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools, type WorkbookStatus,
+} from "./dock-context";
 
-type ConversationMode = "page" | "help" | "project" | "workbook";
+type ConversationMode = AssistantConversationMode;
+const noSubscription = () => () => undefined;
+const isMacPlatform = () => /mac|iphone|ipad|ipod/i.test(navigator.userAgent);
 
 const WORKBOOK_PATH = "/dashboard/products/import-workbook";
 const AssistantPanel = dynamic(() => import("./AssistantPanel"), { ssr: false });
@@ -49,9 +55,18 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [estimateSelection, setSelection] = useState<RegisteredEstimateSelection | null>(null);
   const setEstimateSelection = useCallback((value: RegisteredEstimateSelection) => {
     setSelection((current) => current?.pathname === value.pathname && current.versionId === value.versionId &&
-      current.lineId === value.lineId ? current : value);
+      current.lineId === value.lineId && current.label === value.label ? current : value);
   }, []);
   const selection = estimateSelection?.pathname === pathname ? estimateSelection : null;
+  const [estimateTools, setEstimateTools] = useState<RegisteredEstimateTools | null>(null);
+  const registerEstimateTools = useCallback((value: RegisteredEstimateTools) => {
+    setEstimateTools(value);
+    return () => setEstimateTools((current) => current === value ? null : current);
+  }, []);
+  const tools = estimateTools?.pathname === pathname ? estimateTools : null;
+  const [pageVoice, setPageVoice] = useState(false);
+  const [projectVoice, setProjectVoice] = useState(false);
+  const isMac = useSyncExternalStore(noSubscription, isMacPlatform, () => false);
   const [projectPanel, setProjectPanel] = useState<AssistantScope | null>(null);
   const [activeThreads, setActiveThreads] = useState<Record<string, string | null>>({});
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
@@ -103,9 +118,29 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     presented.current = null;
     setPresentation(null);
   }
+  // The unlinked CCTP requirements of the open estimate: the review's first page, read when the chatbox opens
+  // on it and again once the review closes. A refused read shows no chip.
+  const reviewOpen = activeWorkflow?.workflow.kind === "cctp";
+  const cctpKey = open && canShow && versionId ? [userId, tenantId, pathname, versionId].join("|") : null;
+  const [cctpRead, setCctpRead] = useState<{ key: string; report: CctpWorkflow["report"] | null } | null>(null);
+  useEffect(() => {
+    if (!cctpKey || !versionId || reviewOpen) return;
+    let cancelled = false;
+    void readAssistantCctpFromPage({ userId, tenantId }, versionId, {}).then(
+      (result) => { if (!cancelled) setCctpRead({ key: cctpKey, report: result.ok ? result.data : null }); },
+      () => { if (!cancelled) setCctpRead({ key: cctpKey, report: null }); },
+    );
+    return () => { cancelled = true; };
+  }, [cctpKey, versionId, reviewOpen, userId, tenantId]);
+  const cctpReport = cctpRead?.key === cctpKey ? cctpRead.report : null;
+  const cctp = useMemo(() => cctpReport && versionId ? {
+    count: cctpReport.items.length, more: cctpReport.nextAfterId !== null,
+    open: () => { showWorkflow({ kind: "cctp", versionId, report: cctpReport, openFirst: false }); },
+  } : null, [cctpReport, versionId, showWorkflow]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
-  }), [selection, materialProjectId, showWorkflow]);
+    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp]);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
     canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,
@@ -151,6 +186,42 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
+  /** Puts the cursor in the visible composer once its conversation has rendered. */
+  function focusComposer(frames = 120) {
+    requestAnimationFrame(() => {
+      const field = Array.from(panel.current?.querySelectorAll<HTMLTextAreaElement>("textarea") ?? [])
+        .find((element) => !element.disabled && !element.closest("[hidden]"));
+      field?.focus({ preventScroll: true });
+      if ((!field || document.activeElement !== field) && frames > 0) focusComposer(frames - 1);
+    });
+  }
+
+  /** The button, Ctrl+J and the quick search all open the chatbox through this function. */
+  function openAssistant() {
+    openPanel();
+    focusComposer();
+  }
+  const opener = useRef(openAssistant);
+  const toggle = useRef(() => undefined as void);
+  useEffect(() => {
+    opener.current = openAssistant;
+    toggle.current = () => { if (open) collapse(); else openAssistant(); };
+  });
+  useEffect(() => {
+    if (!canShow) return;
+    const unregister = registerAssistantOpener(() => opener.current());
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isAssistantShortcut(event) || event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
+      event.preventDefault();
+      toggle.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      unregister();
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [canShow]);
+
   function goToWorkbook() {
     openPanel("workbook");
     if (!onWorkbook) router.push(lastWorkbookUrl.current);
@@ -174,22 +245,22 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     setMode(next);
   }, [currentProject]);
 
-  const contextOptions = useMemo(() => {
-    const availableModes: { id: ConversationMode; label: string }[] = [
-      { id: "page", label: routePage ? "Cette page · " + assistantPageInfo(routePage).page : "Cette page" },
-      { id: "help", label: "Aide générale" },
-    ];
-    if (currentProject) availableModes.push({ id: "project", label: "Fils de l’affaire" });
-    if (workbookAvailable) availableModes.push({ id: "workbook", label: "Analyse du classeur" });
-    return availableModes.map(({ id, label }) => ({ id, label, active: id === visibleMode, select: () => chooseMode(id) }));
-  }, [routePage, currentProject, workbookAvailable, visibleMode, chooseMode]);
+  const tabs = useMemo(() => {
+    const available: AssistantContextTab[] = [{ id: "page", label: assistantModeLabel("page", routePage) }];
+    if (currentProject) available.push({ id: "project", label: assistantModeLabel("project") });
+    available.push({ id: "help", label: assistantModeLabel("help") });
+    if (workbookAvailable) available.push({ id: "workbook", label: assistantModeLabel("workbook") });
+    return available;
+  }, [routePage, currentProject, workbookAvailable]);
   const workbookActive = open && showWorkbook;
   // The page asks for the analysis from its own button: the latest panel state opens it.
   const openWorkbookPanel = useRef(() => undefined as void);
   openWorkbookPanel.current = () => openPanel("workbook");
   const openWorkbook = useCallback(() => openWorkbookPanel.current(), []);
-  const dock = useMemo(() => ({ register, setEstimateSelection, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, contextOptions, openWorkbook }),
-    [register, setEstimateSelection, workbookControls, workbookActive, contextOptions, openWorkbook]);
+  const dock = useMemo(() => ({
+    register, setEstimateSelection, registerEstimateTools, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, openWorkbook,
+  }), [register, setEstimateSelection, registerEstimateTools, workbookControls, workbookActive, openWorkbook]);
+  const voiceActive = (pageVoice && !showProject && !showWorkbook) || (projectVoice && showProject);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
 
   return (
@@ -210,16 +281,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
           aria-expanded={open}
           aria-controls="mergeone-assistant"
           aria-label="Assistant MergeOne"
+          aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}
           aria-describedby={workbookUpdate ? "mergeone-assistant-workbook-status" : undefined}
           title={workbookUpdate ? `Assistant MergeOne · ${workbookUpdate}` : "Assistant MergeOne"}
           data-testid="assistant-toggle"
           onClick={() => {
-            if (open) {
-              collapse();
-              return;
-            }
-            openPanel();
-            requestAnimationFrame(() => panel.current?.focus({ preventScroll: true }));
+            if (open) collapse();
+            else openAssistant();
           }}
           className="relative size-9 rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) focus-visible:ring-white xl:w-auto xl:px-3"
         >
@@ -239,12 +307,19 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
-            className="overflow-hidden rounded-2xl border border-(--workbook-composer-border) bg-(--workbook-composer-surface) shadow-xl sm:rounded-3xl"
+            className="overflow-hidden rounded-[20px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-xl"
             onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
-            <header className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-3 py-2 text-(--workbook-composer-text)">
-              <p className="mr-auto flex items-center gap-2 text-sm font-semibold">
-                <Sparkles aria-hidden="true" className="size-4 text-(--workbook-composer-send)" /> Assistant MergeOne
+            <header hidden={voiceActive} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-3 py-2 text-(--workbook-composer-text)">
+              <p className="me-auto flex items-center gap-1.5 font-[650]">
+                <Sparkles aria-hidden="true" className="size-[15px] text-(--workbook-composer-send)" />
+                {/* On a phone the icon alone leaves the tabs and the fold button on one row. */}
+                <span className="max-sm:sr-only">Assistant MergeOne</span>
               </p>
+              <AssistantContextTabs tabs={tabs} active={visibleMode} onSelect={chooseMode} />
+              <kbd title="Raccourci clavier pour ouvrir ou réduire l’assistant" aria-hidden="true"
+                className="hidden rounded-[5px] border border-(--workbook-composer-border) px-[5px] py-px font-mono text-[11px] text-(--workbook-composer-muted) sm:inline">
+                {isMac ? "⌘ J" : "Ctrl J"}
+              </kbd>
               {showWorkbook ? (
                 <Button type="button" variant="ghost" size="xs" onClick={() => chooseMode("page")}
                   className="text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
@@ -266,16 +341,16 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
                 onWorkbookExclusion={prepareWorkbookExclusion}
                 onWorkbookReliabilityZero={previewWorkbookReliabilityZero}
-                visible={open && !showProject && !showWorkbook && canShow} contextOptions={contextOptions} /> : null}
+                visible={open && !showProject && !showWorkbook && canShow} onVoiceActiveChange={setPageVoice} /> : null}
               {projectPanel ? (
                 <div hidden={!showProject}>
-                  <div className="flex justify-end px-3 py-1"><AssistantAiSettingsMenu contextOptions={contextOptions} /></div>
                   <AssistantPanel key={projectPanel.projectId}
                     scope={showProject && currentProject ? currentProject : projectPanel}
                     owner={{ userId, tenantId }}
                     activeThreadId={activeThreads[projectPanel.projectId] ?? null}
                     onActiveThreadChange={(threadId) => setActiveThreads((current) => ({ ...current, [projectPanel.projectId]: threadId }))}
                     voiceContext={open && showProject && canShow ? pathname : null}
+                    onVoiceActiveChange={setProjectVoice}
                     onClose={collapse} embedded />
                 </div>
               ) : null}

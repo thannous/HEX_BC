@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
@@ -24,37 +24,58 @@ const withKey: AssistantAiOptions = { ...planOnly, keyConnectionId: "9fa6211a-c3
     models: [{ id: "key-model", name: "API", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
 
 beforeEach(() => { vi.mocked(connectAssistantVoice).mockReset(); });
+afterEach(() => { vi.restoreAllMocks(); });
 
-it("shows the payer and captions, then closes from the stop control and on unmount", async () => {
+function voice(options: AssistantAiOptions, onAnswer = vi.fn(), onStateChange = vi.fn()) {
+  return render(<AssistantVoice input={input} options={options} blocked={false} onAnswer={onAnswer} onStateChange={onStateChange}>
+    {({ active, mic, bar, notice }) => <div>{active ? bar : mic}{notice}</div>}
+  </AssistantVoice>);
+}
+
+it("describes the price on the microphone, folds into the voice bar, adds each written answer once and stops", async () => {
   const user = userEvent.setup();
   const stop = vi.fn();
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
   let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
     return { stop, selectLine: vi.fn() };
   });
-  const { unmount } = render(<AssistantVoice input={input} options={withKey} blocked={false} />);
-  expect(screen.getByText(/0,05 \$ US\/min active.*10 min max/)).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  const onAnswer = vi.fn();
+  const onStateChange = vi.fn();
+  const { unmount } = voice(withKey, onAnswer, onStateChange);
+  const mic = screen.getByRole("button", { name: "Démarrer la voix" });
+  expect(mic).toHaveAccessibleDescription(/0,05 \$ US\/min active.*10 min max/);
+  await user.click(mic);
   expect(connectAssistantVoice).toHaveBeenCalledWith({ ...input, aiSettings: {
     source: "personal_api_key", model: "key-model", effort: null, connectionId: withKey.keyConnectionId,
   } }, expect.any(HTMLAudioElement), expect.any(Function), undefined);
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
-  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+  expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
+  act(() => update({ ...IDLE_VOICE, status: "listening", startedAt: now - 134_400 }));
   expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
-  act(() => update({
-    ...IDLE_VOICE, status: "speaking", transcript: "L’écart est d’environ 2 140 euros HT.",
+  expect(screen.getByText("02:14 / 10:00")).toBeVisible();
+  expect(screen.getByText("≈ 0,11 $")).toBeVisible();
+  const speaking = {
+    ...IDLE_VOICE, status: "speaking" as const, startedAt: now - 134_400, transcript: "Bonjour.\n\nL’écart est d’environ 2 140 euros HT.",
     answers: [{ id: "rep-1", text: "L’écart est de 2 140,50 € HT." }], activities: ["Comparaison de deux devis"],
-  }));
+  };
+  act(() => update(speaking));
+  act(() => update({ ...speaking, transcript: speaking.transcript + " Autre chose ?" }));
+  expect(onAnswer).toHaveBeenCalledTimes(1);
+  expect(onAnswer).toHaveBeenCalledWith({ id: "rep-1", text: "L’écart est de 2 140,50 € HT." });
+  expect(onStateChange).toHaveBeenLastCalledWith({ active: true, activities: ["Comparaison de deux devis"] });
   expect(screen.getByRole("status")).toHaveTextContent("L’assistant parle");
-  expect(screen.getByRole("region", { name: "Réponses de l’assistant vocal" })).toHaveTextContent("L’écart est de 2 140,50 € HT.");
-  expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("environ 2 140 euros HT");
-  expect(screen.getByRole("list", { name: "Lectures de l’assistant vocal" })).toHaveTextContent("Comparaison de deux devis");
+  expect(screen.getByText("« L’écart est d’environ 2 140 euros HT. Autre chose ? »")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("Bonjour. L’écart est d’environ");
   await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
   expect(stop).toHaveBeenCalledTimes(1);
   act(() => update({ ...IDLE_VOICE, status: "ended" }));
+  expect(onStateChange).toHaveBeenLastCalledWith({ active: false, activities: [] });
   expect(screen.getByRole("status")).toHaveTextContent("Session vocale terminée");
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
   unmount();
   expect(stop).toHaveBeenCalledTimes(2);
@@ -62,7 +83,7 @@ it("shows the payer and captions, then closes from the stop control and on unmou
 
 it("keeps voice disabled without a key and explains it on hover", async () => {
   const user = userEvent.setup();
-  render(<AssistantVoice input={input} options={planOnly} blocked={false} />);
+  voice(planOnly);
   expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
   await user.hover(screen.getByTestId("assistant-voice-unavailable"));
   expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");

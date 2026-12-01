@@ -341,7 +341,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
             </p>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {dock ? (
-                <AssistantAiSettingsMenu contextOptions={dock.contextOptions} locked={settingsLocked} onRefresh={() => {
+                <AssistantAiSettingsMenu docked locked={settingsLocked} onRefresh={() => {
                   loadProviders(true);
                   sharedAi?.refresh();
                 }} scopeChoices={sourceOptions ? {

@@ -1,0 +1,208 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useEffect, useRef, type ComponentProps, type ContextType } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
+import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
+import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
+import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
+
+import AssistantSessionPanel from "./AssistantSessionPanel";
+import { AssistantInteractionContext } from "./interaction-context";
+
+vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn() }));
+vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
+vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
+  ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
+}));
+
+const userId = "2d394786-f391-4cc7-9052-c48f8f104201";
+const tenantId = "2d394786-f391-4cc7-9052-c48f8f104202";
+const versionId = "2d394786-f391-4cc7-9052-c48f8f104203";
+const lineId = "2d394786-f391-4cc7-9052-c48f8f104204";
+const pathname = `/dashboard/estimates/${versionId}/edit`;
+const storageKey = `mergeone:assistant:v1:${userId}:${tenantId}`;
+const keyConnectionId = "2d394786-f391-4cc7-9052-c48f8f104205";
+const preferences = { model: "fixture-model", reasoningEffort: null };
+const options: AssistantAiOptions = { defaultSource: "personal_api_key", keyConnectionId, sources: { personal_api_key: {
+  available: true, message: "", preferences, models: [{ id: preferences.model, name: "Fixture", reasoningEfforts: [], defaultReasoningEffort: null }],
+} } };
+
+const reading: EstimateReading = {
+  view: "editor",
+  version: { id: versionId, label: "V1", title: null, status: "draft", engine: 3, currency: "EUR", amountsBasis: "stored" },
+  params: {}, warnings: [],
+  totals: { grossHtCents: null, discountCents: null, roundingCents: null, totalHtCents: null, totalTaxCents: null, totalTtcCents: null, costHtCents: null },
+  nodes: [{ id: lineId, parentId: null, type: "line", title: "Tube cuivre 42×1,5", position: 1, line: {
+    quantity: 120, unit: "m", pricingStatus: null, description: null, source: null,
+    inputs: { unitPriceHtCents: 1250, kFo: 1.3, hMoPerUnit: 0.2, hMo: 24, kMo: 1.1, taxRateBp: 2000 },
+    amounts: { puHtCents: 2665, totalHtCents: 319_800, netHtCents: 319_800, costHtCents: 252_000, foHtCents: 195_000, moHtCents: 124_800, hours: "24" },
+    foCostText: null,
+  } }],
+};
+
+type Interaction = NonNullable<ContextType<typeof AssistantInteractionContext>>;
+
+/** The dock asks for the AI options when it opens; once is enough here. */
+function LoadSettings() {
+  const settings = useAssistantAiSettings();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !settings) return;
+    asked.current = true;
+    settings.refresh();
+  }, [settings]);
+  return null;
+}
+
+function Panel({ interaction, ...props }: { interaction: Interaction } & Partial<ComponentProps<typeof AssistantSessionPanel>>) {
+  return (
+    <AssistantAiSettingsProvider userId={userId} tenantId={tenantId}>
+      <LoadSettings />
+      <AssistantInteractionContext.Provider value={interaction}>
+        <AssistantSessionPanel context={{ kind: "estimate", versionId }} userId={userId} tenantId={tenantId} pathname={pathname}
+          visible onHome={false} openHome={vi.fn()} onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} {...props} />
+      </AssistantInteractionContext.Provider>
+    </AssistantAiSettingsProvider>
+  );
+}
+
+const tools = () => ({
+  versionId, missingPrices: 12, showMissingPrices: vi.fn(), canCompareSuppliers: vi.fn((id: string) => id === lineId), compareSuppliers: vi.fn(),
+});
+const base = (overrides: Partial<Interaction> = {}): Interaction => ({
+  selection: { versionId, lineId, label: "Tube cuivre 42×1,5" }, materialDraftOnPage: false, showWorkflow: () => true,
+  estimateTools: tools(), cctp: { count: 3, more: false, open: vi.fn() }, ...overrides,
+});
+const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
+
+beforeEach(() => {
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  ask.mockResolvedValue(new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
+  vi.stubGlobal("fetch", ask);
+});
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("shows each page action from what the page declared, and the selected line as context", async () => {
+  const user = userEvent.setup();
+  const interaction = base();
+  const { rerender } = render(<Panel interaction={interaction} />);
+
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  expect(within(actions).getAllByRole("button").map((button) => button.textContent))
+    .toEqual(["Expliquer ce calcul", "12 lignes sans prix", "3 exigences CCTP sans lien"]);
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
+  expect(screen.getByTestId("assistant-context-chip")).toHaveAttribute("title", "Ligne · Tube cuivre 42×1,5");
+  await user.click(within(actions).getByRole("button", { name: "12 lignes sans prix" }));
+  expect(interaction.estimateTools!.showMissingPrices).toHaveBeenCalledTimes(1);
+  await user.click(within(actions).getByRole("button", { name: "3 exigences CCTP sans lien" }));
+  expect(interaction.cctp!.open).toHaveBeenCalledTimes(1);
+
+  rerender(<Panel interaction={base({ selection: { versionId, lineId: null }, estimateTools: { ...tools(), missingPrices: 0 }, cctp: null })} />);
+  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Devis");
+
+  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
+  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Aide générale");
+});
+
+it("draws the saved calculation of the selected line in the conversation without saving it or sending it to the model", async () => {
+  const user = userEvent.setup();
+  const detail = estimateLineDetail(reading, lineId);
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: detail });
+  const interaction = base();
+  render(<Panel interaction={interaction} />);
+  const draft = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  await user.type(draft, "Brouillon gardé");
+
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  const card = await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+  expect(readSelectedEstimateLineFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId, lineId);
+  expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Explique le calcul de cette ligne");
+  expect(card).toHaveTextContent(detail.calcul!.pu_ht!);
+  expect(card).toHaveTextContent(detail.calcul!.total_ht!);
+  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/Explique le calcul|3 198,00/);
+
+  await user.click(within(card).getByRole("button", { name: "Comparer les fournisseurs" }));
+  expect(interaction.estimateTools!.compareSuppliers).toHaveBeenCalledWith(lineId);
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeEnabled());
+  await user.click(within(card).getByRole("button", { name: "Que dit le CCTP ?" }));
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  const body = JSON.parse(String(ask.mock.calls[0]![1].body));
+  expect(body).toMatchObject({ content: "Que dit le CCTP sur « Tube cuivre 42×1,5 » ?", context: { kind: "estimate", versionId }, history: [],
+    aiSettings: { source: "personal_api_key", model: "fixture-model", connectionId: keyConnectionId } });
+  expect(JSON.stringify(body)).not.toContain("3 198,00");
+  expect(await screen.findByText("Le CCTP demande un calorifuge.")).toBeVisible();
+  expect(draft).toHaveValue("Brouillon gardé");
+});
+
+it("drops the cards of a member when another member or company opens the chatbox", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+  const { rerender } = render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  expect(await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+
+  rerender(<Panel interaction={base()} tenantId="2d394786-f391-4cc7-9052-c48f8f104299" />);
+  await waitFor(() => expect(screen.queryByRole("article")).not.toBeInTheDocument());
+  expect(screen.getByRole("log", { name: "Conversation" })).not.toHaveTextContent("Explique le calcul de cette ligne");
+});
+
+it("writes a refused reading in the conversation, without a card", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: false, message: "Ligne introuvable dans ce devis." });
+  render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ligne introuvable dans ce devis.");
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+});
+
+it("adds a written answer of the voice to the conversation once, keeps only it while speaking, and never sends it back as history", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  sessionStorage.setItem(storageKey, JSON.stringify([
+    { id: "q1", role: "user", text: "Question écrite", contextKey: JSON.stringify({ kind: "estimate", versionId }) },
+    { id: "a1", role: "assistant", text: "Réponse écrite", contextKey: JSON.stringify({ kind: "estimate", versionId }) },
+  ]));
+  const onVoiceActiveChange = vi.fn();
+  render(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
+  await user.click(await screen.findByRole("button", { name: "Démarrer la voix" }));
+  await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(true));
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, answers: [{ id: "voice-1", text: "Offre à 84 euros préparée." }] };
+  act(() => update(spoken));
+  act(() => update({ ...spoken, transcript: "Offre à 84 euros." }));
+
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
+  expect(log).not.toHaveTextContent("Question écrite");
+  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Votre message à l’assistant" })).not.toBeInTheDocument();
+
+  act(() => update({ ...spoken, status: "ended" }));
+  await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false));
+  expect(log).toHaveTextContent("Question écrite");
+  expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
+  expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toContainEqual(expect.objectContaining({ text: "Offre à 84 euros préparée.", voice: true }));
+
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([
+    { role: "user", content: "Question écrite" }, { role: "assistant", content: "Réponse écrite" },
+  ]);
+});

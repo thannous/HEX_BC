@@ -35,9 +35,7 @@ export async function openProjectAssistant(screen: Screen) {
   const options = { timeout: 60_000 };
   await screen.getByTestId("assistant-toggle").click(options);
   await screen.getByRole("region", "Assistant MergeOne", { exact: true })
-    .getByRole("button", "Réglages IA", { exact: true }).click(options);
-  await screen.getByRole("dialog", "Réglages IA", { exact: true })
-    .getByRole("button", "Fils de l’affaire", { exact: true }).click(options);
+    .getByRole("tab", "Affaire", { exact: true }).click(options);
   const panel = screen.getByTestId("assistant-panel");
   await expect(panel).toBeVisible(options);
   return panel;

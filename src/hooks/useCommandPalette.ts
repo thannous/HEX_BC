@@ -9,6 +9,7 @@ import {
   getServerSnapshot as getCockpitServerSnapshot,
 } from "@/lib/stores/cockpit-suggestions-store";
 
+import { getAssistantOpener, subscribeAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { useUserContext } from "@/lib/auth/user-context";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
@@ -198,7 +199,18 @@ export function useCommandPalette() {
     getCockpitServerSnapshot
   );
 
+  // Present while the assistant's chatbox can open on this page: the same function as its button and Ctrl+J.
+  const openAssistant = useSyncExternalStore(subscribeAssistantOpener, getAssistantOpener, () => null);
+
   const allItems = useMemo(() => {
+    const assistantActions: CommandItem[] = openAssistant ? [{
+      id: "action-open-assistant",
+      group: "actions",
+      label: "Ouvrir l’assistant",
+      description: "Ctrl J · ⌘ J sur Mac",
+      keywords: ["assistant", "ia", "question", "chat", "aide"],
+      action: openAssistant,
+    }] : [];
     const contextualActions: CommandItem[] = cockpitSuggestions.suggestions.map((s) => ({
       id: `cockpit-${s.actionId}`,
       group: "actions" as const,
@@ -221,8 +233,8 @@ export function useCommandPalette() {
               }),
           }),
     }));
-    return [...ACTION_ITEMS, ...contextualActions, ...navigationItems];
-  }, [navigationItems, cockpitSuggestions]);
+    return [...ACTION_ITEMS, ...assistantActions, ...contextualActions, ...navigationItems];
+  }, [navigationItems, cockpitSuggestions, openAssistant]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

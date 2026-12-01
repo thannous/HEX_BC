@@ -3,13 +3,24 @@
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect } from "react";
 
-import type { AssistantContextOption } from "@/components/ai/AssistantAiSettings";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 
 export type AssistantScope = { projectId: string; screen: AssistantScreen };
-export type EstimateSelection = { versionId: string; lineId: string | null };
+/** The selected line of the estimate editor, with its designation for the composer's context chip. */
+export type EstimateSelection = { versionId: string; lineId: string | null; label?: string | null };
 export type RegisteredEstimateSelection = EstimateSelection & { pathname: string };
+/** What the estimate editor lets the assistant do on the page, from what it already holds. */
+export type EstimateTools = {
+  versionId: string;
+  /** Lines that carry the « Prix manquant » quality flag. */
+  missingPrices: number;
+  /** Applies the editor's « Prix manquant » filter and focuses the first of those lines. */
+  showMissingPrices(): void;
+  canCompareSuppliers(lineId: string): boolean;
+  compareSuppliers(lineId: string): void;
+};
+export type RegisteredEstimateTools = EstimateTools & { pathname: string };
 export type Registration = { pathname: string; scope: AssistantScope };
 export type WorkbookStatus = {
   running: boolean;
@@ -23,9 +34,10 @@ export type WorkbookStatus = {
 type DockContext = {
   register(value: Registration): () => void;
   setEstimateSelection?(value: RegisteredEstimateSelection): void;
+  /** Declares the editor's tools for its page; the returned function withdraws them. */
+  registerEstimateTools?(value: RegisteredEstimateTools): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
-  contextOptions: readonly AssistantContextOption[];
   setHeaderTarget(value: HTMLDivElement | null): void;
   setWorkbookStatus(value: WorkbookStatus | null): void;
   /** Opens the assistant on the analysis of the workbook the import page holds. */

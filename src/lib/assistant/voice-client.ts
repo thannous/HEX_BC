@@ -13,6 +13,8 @@ export type VoiceView = {
   message?: string;
   closing?: boolean;
   selectingLine?: boolean;
+  /** When the session's duration limit started (epoch ms): the voice bar counts from it. */
+  startedAt?: number;
 };
 
 export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
@@ -90,6 +92,7 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
       }
     },
     selectingLine(selectingLine: boolean) { update({ selectingLine }); },
+    limitStarted(startedAt: number) { if (!finished) update({ startedAt }); },
     closing() {
       clearTimeout(speaking);
       update({ closing: true });
@@ -241,8 +244,10 @@ export function connectAssistantVoice(
       const sdp = await waitForVoiceIce(peer, abort.signal);
       if (stopping) return;
       // Start the hard limit when creating the provider session can first begin.
-      durationEndsAt = Date.now() + VOICE_MAX_SECONDS * 1_000;
+      const limitStartedAt = Date.now();
+      durationEndsAt = limitStartedAt + VOICE_MAX_SECONDS * 1_000;
       duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
+      display.limitStarted(limitStartedAt);
       syncedLine = desiredLine;
       const response = await fetch(SESSION_URL, {
         method: "POST", headers, body: JSON.stringify({ ...input, selectedLineId: syncedLine, sdp }),

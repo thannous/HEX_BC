@@ -54,6 +54,7 @@ function buildShortcutGroups(isMac: boolean): ShortcutGroup[] {
       icon: <SearchIcon aria-hidden="true" className="size-3.5" />,
       shortcuts: [
         { keys: [mod, "K"], label: "Recherche rapide" },
+        { keys: [mod, "J"], label: "Ouvrir ou réduire l’assistant" },
         { keys: ["Échap"], label: "Fermer le panneau ou la fenêtre" },
         { keys: ["?"], label: "Raccourcis clavier" },
       ],
