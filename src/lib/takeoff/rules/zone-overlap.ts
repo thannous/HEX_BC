@@ -438,12 +438,12 @@ export function perimeterOf(segments: Iterable<Centreline>): Perimeter | null {
  * draws that side, as near as two copies lie. The perimeter is widened for such a run only, across it: any run that
  * leaves the perimeter is inside up to its side, to the millimetre, whatever its angle.
  */
-function within([x0, y0, x1, y1]: Centreline, [left, top, right, bottom]: Perimeter): [number, number] | null {
+function within([x0, y0, x1, y1]: Centreline, [left, top, right, bottom]: Perimeter, parallelMargin: number): [number, number] | null {
   const length = Math.hypot(x1 - x0, y1 - y0);
   if (!(length > 0)) return null;
   const ux = (x1 - x0) / length, uy = (y1 - y0) / length;
   const parallel = Math.sin((ZONE_OVERLAP.angle_deg * Math.PI) / 180);
-  const [wx, wy] = [(Math.abs(ux) <= parallel ? ZONE_OVERLAP.distance_m : 0) + EPSILON_M, (Math.abs(uy) <= parallel ? ZONE_OVERLAP.distance_m : 0) + EPSILON_M];
+  const [wx, wy] = [(Math.abs(ux) <= parallel ? parallelMargin : 0) + EPSILON_M, (Math.abs(uy) <= parallel ? parallelMargin : 0) + EPSILON_M];
   let lo = 0, hi = length;
   for (const [origin, direction, least, most] of [[x0, ux, left - wx, right + wx], [y0, uy, top - wy, bottom + wy]]) {
     if (direction === 0) {
@@ -458,11 +458,11 @@ function within([x0, y0, x1, y1]: Centreline, [left, top, right, bottom]: Perime
 }
 
 /** The stretches of a line inside any of the perimeters (given in the line's page metres), centreline by centreline. */
-function insideStretches(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[]) {
+function insideStretches(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[], parallelMargin: number = ZONE_OVERLAP.distance_m) {
   const inside = new Map<number, Array<[number, number]>>();
   for (const [index, segment] of line.segments.entries()) {
     const intervals = union(perimeters.flatMap((perimeter) => {
-      const interval = within(segment, perimeter);
+      const interval = within(segment, perimeter, parallelMargin);
       return interval ? [interval] : [];
     }));
     if (intervals.length > 0) inside.set(index, intervals);
@@ -470,10 +470,10 @@ function insideStretches(line: Pick<OverlapLine, "segments">, perimeters: readon
   return inside;
 }
 
-/** Length of a line inside any of the perimeters (given in the line's page metres), two perimeters over one place counted once. */
-export function lengthWithin(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[]) {
+/** Length in the union of perimeters. Same-sheet evidence takes zero registration margin. */
+export function lengthWithin(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[], parallelMargin: number = ZONE_OVERLAP.distance_m) {
   let total = 0;
-  for (const intervals of insideStretches(line, perimeters).values()) for (const [lo, hi] of intervals) total += hi - lo;
+  for (const intervals of insideStretches(line, perimeters, parallelMargin).values()) for (const [lo, hi] of intervals) total += hi - lo;
   return millimetres(total);
 }
 

@@ -940,7 +940,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         && other.inputs.network === line.inputs.network).flatMap((other) => other.geometry.segments_m);
       const bounds = footprint ? null : perimeterOf(segments);
       const perimeter = footprint
-        ? (lengthWithin({ segments }, footprint) >= minCommonLength([plan.denominator]) ? footprint : [])
+        ? (lengthWithin({ segments }, footprint, 0) >= minCommonLength([plan.denominator]) ? footprint : [])
         : bounds ? [bounds] : [];
       perimeters.set(key, perimeter);
       return perimeter;

@@ -84,6 +84,16 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     expect(coverage?.reason).toContain("Z2");
   });
 
+  it("keeps a sample three centimetres outside the detail from activating coverage for the whole network", () => {
+    const sample = lines.find((line) => line.designation !== designation)!;
+    const walls = pages.find((page) => page.job_id === "detail")!.anchors!.lines;
+    const x = Math.min(...walls.flatMap(([x0, , x1]) => [x0, x1])) + 0.4;
+    const y = Math.min(...walls.flatMap(([, y0, , y1]) => [y0, y1])) - 0.03;
+    const outside: RuleLine = { ...sample, geometry: { ...sample.geometry!, segments_m: [[x, y, x + 3, y]] } };
+    const results = evaluateOverview(overview.quantity, overview.geometry, [overview, outside]);
+    expect(results.find((rule) => rule.rule === "zone_coverage")).toBeUndefined();
+  });
+
   it("attributes coverage to each measured centreline separately", () => {
     const geometry = overview.geometry!;
     const [left, bottom] = sheets.overview.offset;

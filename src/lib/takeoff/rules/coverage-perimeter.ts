@@ -50,7 +50,7 @@ export function buildingPerimeter(lines: readonly Centreline[]): Perimeter[] | n
     if (hasCrossing(ring)) continue;
     const strips = horizontalStrips(ring);
     if (strips.length === 0 || lines.some((axis) =>
-      lengthWithin({ segments: [axis] }, strips) + 0.001 < Math.hypot(axis[2] - axis[0], axis[3] - axis[1]))) continue;
+      lengthWithin({ segments: [axis] }, strips, 0) + 0.001 < Math.hypot(axis[2] - axis[0], axis[3] - axis[1]))) continue;
     if (footprint) return null;
     footprint = strips;
   }
