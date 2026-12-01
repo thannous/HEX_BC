@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { findAssistantVoice, missingVoiceStatus, startAssistantVoice, stopAssistantVoice, voiceMember, voiceStartSchema } from "@/lib/assistant/voice-server";
-import type { VoiceDisplayEvent } from "@/lib/assistant/voice-contract";
+import { findAssistantVoice, missingVoiceStatus, startAssistantVoice, stopAssistantVoice, updateAssistantVoiceSelection, voiceMember, voiceStartSchema } from "@/lib/assistant/voice-server";
+import { voiceSelectionUpdateSchema, type VoiceDisplayEvent } from "@/lib/assistant/voice-contract";
 import { ok, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
 
@@ -12,6 +12,17 @@ export async function POST(request: Request) {
     const member = await voiceMember(request);
     const input = voiceStartSchema.parse(await readJsonBody(request, { maxBytes: 128 * 1024 }));
     return ok(await startAssistantVoice(input, member, request.signal), 201);
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const member = await voiceMember(request);
+    const input = voiceSelectionUpdateSchema.parse(await readJsonBody(request, { maxBytes: 512 }));
+    updateAssistantVoiceSelection(input, member);
+    return ok(null);
   } catch (error) {
     return toErrorResponse(error);
   }

@@ -17,8 +17,8 @@ import { VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed } from "@/lib/assistant/v
 import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
-  authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(),
-  directory: "",
+  authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
+  readCctp: vi.fn(), materialAccess: vi.fn(), directory: "",
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
@@ -34,6 +34,10 @@ vi.mock("@/lib/ai/access/openai-api", async (original) => ({
 vi.mock("@/lib/ai/chatgpt-local-store", async (original) => ({
   ...await original<object>(), localChatGptDirectory: async () => mocks.directory,
 }));
+vi.mock("@/lib/assistant/workflow-server", () => ({
+  readAssistantCctpReview: mocks.readCctp,
+  requireAssistantMaterialAccess: mocks.materialAccess,
+}));
 vi.mock("@/lib/assistant/tools", () => ({
   buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
     name: "comparer_devis", activity: "Comparaison de deux devis", description: "Compare deux devis.",
@@ -43,10 +47,14 @@ vi.mock("@/lib/assistant/tools", () => ({
     name: "lire_piece", activity: "Lecture de document", description: "Lit une plage de pages.",
     input: z.object({ from: z.number().int() }).strict(),
     run: ({ from }: { from: number }) => mocks.readDocument(scope.documents, from),
+  }, {
+    name: "lire_ligne_devis", activity: "Lecture du calcul d’une ligne", description: "Lit une ligne enregistrée.",
+    input: z.object({ versionId: z.uuid(), lineId: z.uuid() }).strict(),
+    run: (args: unknown) => mocks.readLine(scope.projectId, args),
   }],
 }));
 
-import { DELETE, GET, POST } from "./route";
+import { DELETE, GET, PATCH, POST } from "./route";
 
 const owner = { userId: "662548ea-a072-4423-87a2-132bfea2ff42", tenantId: "1da9d63b-ce30-4328-a863-f1926990ee50" };
 const projectId = "6d55a2a1-bdb0-4a9b-804d-7cbf5948e236";
@@ -57,7 +65,7 @@ const model = "gpt-6.2-astra";
 const providerId = "live_fixture";
 const bearer = "fixture-private-bearer";
 const settings = { source: "chatgpt_plan", model, effort: "high" };
-const member = { ...owner, supabase: {} };
+const member = { ...owner, tenantRole: "engineer", supabase: {} };
 const access = { context: member, project: { id: projectId, name: "Affaire fictive", reference: null, client_name: null } };
 const start = {
   ...owner, scope: { kind: "affaire", projectId, threadId, screen: { screen: "affaire" } },
@@ -166,12 +174,19 @@ async function open(payload: unknown = start) {
   return { response, body };
 }
 
-function question(text = "De combien la V4 dépasse-t-elle la V3 ?") {
+async function question(text = "De combien la V4 dépasse-t-elle la V3 ?", turn = 1, whileTranscribing?: () => Promise<void>) {
   const socket = sockets[0]!;
-  socket.receive({ type: "session.input_transcript.delta", delta: text, end_ms: 1_000 });
-  socket.receive({ type: "session.delegation.created", delegation: { target: "client", id: "delegation_a" }, offset_ms: 1_010 });
+  const id = turn === 1 ? "delegation_a" : "delegation_" + turn;
+  const offset = turn * 2_000;
+  const transcript = () => socket.receive({ type: "session.input_transcript.delta", delta: text, end_ms: offset });
+  if (!whileTranscribing) transcript();
+  socket.receive({ type: "session.delegation.created", delegation: { target: "client", id }, offset_ms: offset + 10 });
+  if (whileTranscribing) {
+    await whileTranscribing();
+    transcript();
+  }
   return vi.waitFor(() => {
-    const result = socket.sent.find(({ type }) => type === "session.commentary.append");
+    const result = socket.sent.find(({ type, delegation_id }) => type === "session.commentary.append" && delegation_id === id);
     expect(result).toBeDefined();
     return result;
   }, { timeout: 2_000 });
@@ -291,6 +306,89 @@ it.each([
       { role: "user", content: prompt },
     ]),
   });
+});
+
+it("reads the current estimate line on each delegated question and rejects a different version", async () => {
+  const first = "6a292084-7f38-47c3-9bc5-ecf3b2fb3776";
+  const second = "6a292084-7f38-47c3-9bc5-ecf3b2fb3777";
+  const result = await open({ ...start, selectedLineId: first, scope: {
+    ...start.scope, screen: { screen: "estimate_editor", versionId },
+  } });
+  expect(result.response.status).toBe(201);
+  const updated = (lineId: string | null, revision: number, version = versionId) => PATCH(request({
+    id: active, versionId: version, lineId, revision,
+  }, undefined, "PATCH"));
+  mocks.readLine.mockImplementation((_project, { lineId }) => ({
+    total: lineId === first ? "40 € HT" : "70 € HT",
+  }));
+  respond = (body) => {
+    const outputs = (body.input as Array<{ type?: string; output?: string }>).filter(({ type }) => type === "function_call_output");
+    if (!outputs.length) {
+      return stream(tool("lire_ligne_selectionnee", {}));
+    }
+    const result = JSON.parse(outputs.at(-1)?.output ?? "{}");
+    return stream(say(result.total ?? result.erreur));
+  };
+  expect(await question("Et cette ligne ?", 1, async () => {
+    expect((await updated(second, 2)).status).toBe(200);
+  })).toMatchObject({ content: "40 € HT" });
+  expect((await updated(first, 1)).status).toBe(200);
+  expect((await updated(first, 3, connectionId)).status).toBe(409);
+  expect(await question("Et celle-ci ?", 2)).toMatchObject({ content: "70 € HT" });
+  expect((await updated(null, 3)).status).toBe(200);
+  expect(await question("Et maintenant ?", 3)).toMatchObject({ content: "Sélectionnez une seule ligne dans le devis." });
+  expect(mocks.readLine.mock.calls).toEqual([
+    [projectId, { versionId, lineId: first }], [projectId, { versionId, lineId: second }],
+  ]);
+  expect(sent.filter(({ path }) => path.endsWith("/live/sessions"))).toHaveLength(1);
+});
+
+async function displayedWorkflows() {
+  const events = await GET(request(null, undefined, "GET", undefined, "?id=" + active));
+  await DELETE(request({ id: active }, undefined, "DELETE"));
+  return (await events.text()).split("\n").filter((line) => line.startsWith("data: "))
+    .map((line) => JSON.parse(line.slice(6))).filter((event) => event.type === "workflow")
+    .map((event) => event.workflow);
+}
+
+it("reads the CCTP for the pinned estimate and passes the physical citation to the browser", async () => {
+  expect((await open({ ...start, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } })).response.status).toBe(201);
+  const report = { items: [{
+    id: crypto.randomUUID(), prescription: "Calfeutrement",
+    citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations." },
+  }], nextAfterId: null };
+  mocks.readCctp.mockResolvedValue(report);
+  const toolArgs = { ouvrirPremiere: true };
+  respond = (body) => {
+    const output = (body.input as Array<{ type?: string; output?: string }>).find(({ type }) => type === "function_call_output");
+    if (!output) return stream(tool("revoir_exigences_cctp", toolArgs));
+    const { items } = JSON.parse(output.output ?? "{}");
+    return stream(say(items.map(({ prescription, citation }: typeof report.items[number]) =>
+      `${prescription}, page ${citation.page}.`).join(" ")));
+  };
+  expect(await question("Relis le CCTP et ouvre sa première citation.")).toMatchObject({ content: "Calfeutrement, page 3." });
+  expect(mocks.readCctp).toHaveBeenCalledExactlyOnceWith(member, versionId, toolArgs, projectId, expect.any(AbortSignal));
+  expect(await displayedWorkflows()).toEqual([{ kind: "cctp", versionId, report, openFirst: true }]);
+});
+
+it("asks about an ambiguous correction and stages only a new material draft with the spoken source", async () => {
+  expect((await open({ ...start, materialDraftOnPage: true })).response.status).toBe(201);
+  const fields = { productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03" };
+  let args = { intention: "correction", ...fields };
+  respond = (body) => {
+    const output = (body.input as Array<{ type?: string; output?: string }>).find(({ type }) => type === "function_call_output");
+    if (!output) return stream(tool("preparer_demande_materiel", args));
+    return stream(say(JSON.parse(output.output ?? "{}").message));
+  };
+  expect(await question("Finalement douze, je crois.")).toMatchObject({
+    content: expect.stringContaining("nouvelle demande ou d’une correction"),
+  });
+  expect(mocks.materialAccess).not.toHaveBeenCalled();
+  args = { intention: "nouvelle_demande", ...fields };
+  const sourceText = "Nouvelle demande, douze coudes DN 50 pour jeudi.";
+  expect(await question(sourceText, 2)).toMatchObject({ content: expect.stringContaining("vérifier et confirmer l’aperçu") });
+  expect(mocks.materialAccess).toHaveBeenCalledExactlyOnceWith(projectId, member);
+  expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, fields: { ...fields, sourceText } }]);
 });
 
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {

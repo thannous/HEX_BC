@@ -127,8 +127,8 @@ export const openApiRouteExclusions = [
   },
   {
     path: "/api/assistant/voice/session",
-    methods: ["GET", "POST", "DELETE"],
-    reason: "Échange WebRTC, affichage et fermeture de la voix de l’assistant dans MergeOne local.",
+    methods: ["GET", "POST", "PATCH", "DELETE"],
+    reason: "Échange WebRTC, sélection active, affichage et fermeture de la voix de l’assistant dans MergeOne local.",
   },
   {
     path: "/api/ai-access/api-key",

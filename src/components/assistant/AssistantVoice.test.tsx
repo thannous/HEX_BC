@@ -32,14 +32,14 @@ it("shows the payer and captions, then closes from the stop control and on unmou
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return stop;
+    return { stop, selectLine: vi.fn() };
   });
   const { unmount } = render(<AssistantVoice input={input} options={withKey} blocked={false} />);
   expect(screen.getByText(/0,05 \$ US\/min active.*10 min max/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
   expect(connectAssistantVoice).toHaveBeenCalledWith({ ...input, aiSettings: {
     source: "personal_api_key", model: "key-model", effort: null, connectionId: withKey.keyConnectionId,
-  } }, expect.any(HTMLAudioElement), expect.any(Function));
+  } }, expect.any(HTMLAudioElement), expect.any(Function), undefined);
   expect(screen.getByRole("status")).toHaveTextContent("Connexion du micro");
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
   expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");

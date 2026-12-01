@@ -7,6 +7,7 @@ import { useEstimateAutomaticKfo } from "@/components/estimates/hooks/useEstimat
 import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/EstimateAutomaticKfoNotice";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import dynamic from "next/dynamic";
 import {
   Fragment,
@@ -1979,6 +1980,27 @@ export function EstimateEditorTable({
     syncInsertionAnchor();
     return spreadsheetNavigation.subscribe(syncInsertionAnchor);
   }, [itemByClientKey, spreadsheetNavigation]);
+
+  const reportAssistantSelection = useDashboardAssistant()?.setEstimateSelection;
+  useEffect(() => {
+    if (!reportAssistantSelection || !versionId) return;
+    const selectionPath = window.location.pathname;
+    const sync = () => {
+      const rowKey = spreadsheetNavigation.getActiveRowId();
+      const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
+        : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
+      const lineId = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateItem(item)
+        ? item.id : null;
+      reportAssistantSelection({ pathname: selectionPath, versionId, lineId });
+    };
+    sync();
+    return spreadsheetNavigation.subscribe(sync);
+  }, [reportAssistantSelection, versionId, spreadsheetNavigation, selectedLineIdList, itemById, itemByClientKey, visibleLineIds]);
+  useEffect(() => {
+    if (!reportAssistantSelection || !versionId) return;
+    const pathname = window.location.pathname;
+    return () => reportAssistantSelection({ pathname, versionId, lineId: null });
+  }, [reportAssistantSelection, versionId]);
 
   const openSectionContextMenuForRow = useCallback(
     (sectionId: string, position: { x: number; y: number }) => {

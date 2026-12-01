@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   sourceReferenceErrorResponseSchema,
+  sourceReferenceReviewSchema,
   type sourceReferenceVerifiedCopySchema,
 } from "@/lib/estimates/source-reference-contracts";
 
@@ -54,4 +55,18 @@ export async function readSourceReferencePdf(
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   if (sha256 !== copy.sha256) throw new Error("Source indisponible. L’empreinte du document reçu ne correspond pas à la copie conservée.");
   return new Blob([bytes], { type: "application/pdf" });
+}
+
+
+export async function readSourceCoverageCitationPdf(
+  versionId: string, citation: { copyId: string; page: number }, signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ copyId: citation.copyId, limit: "1" });
+  const review = await sourceReferenceJson(`/api/estimates/${versionId}/source-review?${query}`, sourceReferenceReviewSchema, signal);
+  const copy = review.selectedCopy;
+  if (review.versionId !== versionId || copy?.state !== "verified" || copy.copyId !== citation.copyId ||
+    citation.page < 1 || citation.page > copy.pageCount) {
+    throw new Error("Cette citation ne correspond pas à une page consultable de la copie conservée.");
+  }
+  return { copy, blob: await readSourceReferencePdf(versionId, copy, signal) };
 }

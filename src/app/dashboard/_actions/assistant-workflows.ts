@@ -1,0 +1,74 @@
+"use server";
+
+import { headers } from "next/headers";
+import { z } from "zod";
+
+import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { estimateLineDetail } from "@/lib/assistant/estimate-reading";
+import { loadEstimateReading, resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
+import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
+import { assertAssistantRequest } from "@/lib/assistant/model";
+import {
+  assistantCctpReviewTool, assistantMaterialDraftTool, assistantMaterialSubmitSchema, prepareAssistantMaterialFields,
+} from "@/lib/assistant/workflow-contract";
+import {
+  AssistantMaterialSaveUnconfirmed, assertWorkflowOwner, persistAssistantMaterialDraft, readAssistantCctpReview, requireAssistantMaterialAccess,
+  type AssistantWorkflowOwner,
+} from "@/lib/assistant/workflow-server";
+import { listTenantTechnicians } from "@/lib/material-requests/server-shared";
+
+async function workflowAction<T>(owner: AssistantWorkflowOwner, run: (member: AuthenticatedTenantContext) => Promise<T>) {
+  try {
+    assertAssistantRequest((await headers()).get("host"));
+    const member = await getAuthenticatedContext();
+    assertWorkflowOwner(member, owner);
+    return { ok: true as const, data: await run(member) };
+  } catch (error) {
+    if (error instanceof AssistantMaterialSaveUnconfirmed) {
+      return { ok: false as const, unconfirmed: true as const, message: error.message };
+    }
+    return {
+      ok: false as const,
+      message: isUserFacingRefusal(error) || error instanceof AssistantToolError ? error.message
+        : error instanceof z.ZodError ? "Les informations transmises sont incomplètes ou invalides."
+          : "Cette action de l’assistant est momentanément indisponible.",
+    };
+  }
+}
+
+export async function readSelectedEstimateLineFromPage(owner: AssistantWorkflowOwner, versionId: string, lineId: string) {
+  return workflowAction(owner, async (member) => {
+    const version = z.uuid().parse(versionId);
+    const line = z.uuid().parse(lineId);
+    const projectId = await resolveAssistantEstimateProjectId(member, version);
+    return estimateLineDetail(await loadEstimateReading({ versionId: version, projectId }), line);
+  });
+}
+
+export async function readAssistantCctpFromPage(owner: AssistantWorkflowOwner, versionId: string, input: unknown) {
+  return workflowAction(owner, (member) =>
+    readAssistantCctpReview(member, z.uuid().parse(versionId), assistantCctpReviewTool.input.parse(input)));
+}
+
+export async function prepareAssistantMaterialFromPage(owner: AssistantWorkflowOwner, projectId: string, input: unknown) {
+  return workflowAction(owner, async (member) => {
+    const proposal = prepareAssistantMaterialFields(assistantMaterialDraftTool.input.parse(input));
+    if (proposal.fields) await requireAssistantMaterialAccess(z.uuid().parse(projectId), member);
+    return proposal;
+  });
+}
+
+export async function loadAssistantMaterialTechnicians(owner: AssistantWorkflowOwner, projectId: string) {
+  return workflowAction(owner, async (member) => {
+    const { context, project } = await requireAssistantMaterialAccess(z.uuid().parse(projectId), member);
+    const technicians = await listTenantTechnicians(context);
+    return {
+      projectName: project.name,
+      technicians: technicians.filter(({ is_active }) => is_active).map(({ id, name }) => ({ id, name })),
+    };
+  });
+}
+
+export async function saveAssistantMaterialFromPage(owner: AssistantWorkflowOwner, input: unknown) {
+  return workflowAction(owner, (member) => persistAssistantMaterialDraft(member, assistantMaterialSubmitSchema.parse(input)));
+}

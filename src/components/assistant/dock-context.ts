@@ -8,6 +8,8 @@ import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 
 export type AssistantScope = { projectId: string; screen: AssistantScreen };
+export type EstimateSelection = { versionId: string; lineId: string | null };
+export type RegisteredEstimateSelection = EstimateSelection & { pathname: string };
 export type Registration = { pathname: string; scope: AssistantScope };
 export type WorkbookStatus = {
   running: boolean;
@@ -20,6 +22,7 @@ export type WorkbookStatus = {
 
 type DockContext = {
   register(value: Registration): () => void;
+  setEstimateSelection?(value: RegisteredEstimateSelection): void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
   contextOptions: readonly AssistantContextOption[];

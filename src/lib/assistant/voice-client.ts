@@ -1,7 +1,8 @@
 import {
-  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS,
-  type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
+  VOICE_CLOSE_UNCONFIRMED, VOICE_MAX_SECONDS, VOICE_SILENCE_MS, voiceEstimateVersion,
+  voiceWorkflowEventSchema, type VoiceDisplayEvent, type VoiceSessionAnswer, type VoiceStart, type VoiceTermination,
 } from "./voice-contract";
+import type { AssistantWorkflow } from "./workflow-contract";
 
 export type VoiceStatus = "idle" | "connecting" | "listening" | "speaking" | "ended" | "error";
 export type VoiceView = {
@@ -11,6 +12,7 @@ export type VoiceView = {
   activities: string[];
   message?: string;
   closing?: boolean;
+  selectingLine?: boolean;
 };
 
 export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
@@ -87,6 +89,7 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
         update({ answers: [...view.answers, { id: event.id, text: event.text }] });
       }
     },
+    selectingLine(selectingLine: boolean) { update({ selectingLine }); },
     closing() {
       clearTimeout(speaking);
       update({ closing: true });
@@ -100,7 +103,13 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
   };
 }
 
-export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement, change: (view: VoiceView) => void) {
+export function connectAssistantVoice(
+  input: VoiceStart,
+  audio: HTMLAudioElement,
+  change: (view: VoiceView) => void,
+  showWorkflow?: (workflow: AssistantWorkflow) => boolean,
+) {
+  const seenWorkflows = new Set<string>();
   const headers = { "content-type": "application/json" };
   const abort = new AbortController();
   let media: MediaStream | undefined;
@@ -108,6 +117,11 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
   let displayEvents: EventSource | undefined;
   let session: VoiceSessionAnswer | undefined;
   let stopping = false;
+  const estimateVersionId = voiceEstimateVersion(input.scope);
+  let desiredLine = input.selectedLineId;
+  let syncedLine = desiredLine;
+  let selectionRevision = 0;
+  let syncingLine = false;
   let duration: ReturnType<typeof setTimeout> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let durationEndsAt = Infinity;
@@ -162,6 +176,35 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
     const note = [message, reply?.message].filter(Boolean).join(" ");
     display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined);
   }
+  async function syncLine() {
+    if (!session || !estimateVersionId || syncingLine || stopping || desiredLine === syncedLine) return;
+    syncingLine = true;
+    const tracks = media?.getAudioTracks() ?? [];
+    for (const track of tracks) track.enabled = false;
+    display.selectingLine(true);
+    try {
+      // Only the latest selection is sent after a request in flight has finished.
+      while (!stopping && desiredLine !== syncedLine) {
+        const requested = desiredLine;
+        const response = await fetch(SESSION_URL, {
+          method: "PATCH", headers,
+          body: JSON.stringify({ id: session.id, versionId: estimateVersionId, lineId: requested ?? null, revision: ++selectionRevision }),
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]),
+        });
+        if (!response.ok) throw new Error("Selection refused");
+        syncedLine = requested;
+      }
+    } catch {
+      if (!stopping) void stop("La ligne sélectionnée n’a pas pu être synchronisée. Redémarrez la voix.");
+    } finally {
+      syncingLine = false;
+      if (!stopping) {
+        for (const track of tracks) track.enabled = true;
+        display.selectingLine(false);
+      }
+    }
+  }
+
   function pageHide() { void stop(); }
   window.addEventListener("pagehide", pageHide);
   document.addEventListener("visibilitychange", checkLimits);
@@ -200,8 +243,9 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
       // Start the hard limit when creating the provider session can first begin.
       durationEndsAt = Date.now() + VOICE_MAX_SECONDS * 1_000;
       duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
+      syncedLine = desiredLine;
       const response = await fetch(SESSION_URL, {
-        method: "POST", headers, body: JSON.stringify({ ...input, sdp }),
+        method: "POST", headers, body: JSON.stringify({ ...input, selectedLineId: syncedLine, sdp }),
       });
       const payload = await response.json() as { ok: boolean; data?: VoiceSessionAnswer; error?: { message?: string } };
       if (!response.ok || !payload.ok || !payload.data) throw new VoiceStartError(payload.error?.message ?? CONNECTION_ERROR);
@@ -212,18 +256,34 @@ export function connectAssistantVoice(input: VoiceStart, audio: HTMLAudioElement
         if (stopping) return;
         let event: VoiceDisplayEvent;
         try { event = JSON.parse(data); } catch { return; }
+        if (!event || typeof event !== "object") return;
         if (event.type === "ended") {
           stopping = true;
           dispose();
           display.finish("ended", event.status === "unconfirmed" ? `La voix est arrêtée. ${event.message ?? VOICE_CLOSE_UNCONFIRMED}` : event.message);
+        } else if (event.type === "workflow") {
+          const result = voiceWorkflowEventSchema.safeParse(event);
+          if (!result.success || seenWorkflows.has(result.data.id)) return;
+          seenWorkflows.add(result.data.id);
+          if (showWorkflow?.(result.data.workflow) === false) {
+            display.show({ type: "notice", message: "Terminez l’aperçu en cours avant d’en ouvrir un autre." });
+          }
         } else display.show(event);
       });
-      await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
+      await syncLine();
+      if (!stopping) await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
     } catch (error) {
       if (!stopping) void stop(error instanceof VoiceStartError ? error.message : CONNECTION_ERROR);
     }
   };
 
   void open();
-  return () => { void stop(); };
+  return {
+    stop: () => { void stop(); },
+    selectLine(lineId: string | null) {
+      if (!estimateVersionId || stopping) return;
+      desiredLine = lineId;
+      void syncLine();
+    },
+  };
 }

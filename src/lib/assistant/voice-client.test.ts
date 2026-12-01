@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { AssistantWorkflow } from "./workflow-contract";
 import type { VoiceStart } from "./voice-contract";
 import { connectAssistantVoice, createVoiceDisplay, waitForVoiceIce, type VoiceView } from "./voice-client";
 
@@ -67,14 +68,19 @@ const input: VoiceStart = {
   aiSettings: { source: "chatgpt_plan", model: "fixture", effort: null },
 };
 
-async function connection(stopResponse = () => Response.json({ ok: true, data: { status: "closed" } })) {
+async function connection(
+  stopResponse = () => Response.json({ ok: true, data: { status: "closed" } }),
+  options?: { input?: VoiceStart; patch?: () => Promise<Response>; showWorkflow?(workflow: AssistantWorkflow): boolean },
+) {
   const channel = new EventTarget();
   const events = new EventTarget();
   const streamClosed = vi.fn();
   const trackStopped = vi.fn();
+  const track = { enabled: true, stop: trackStopped };
   const peerClosed = vi.fn();
   class Peer extends FakePeer {
     createDataChannel() { return channel; }
+    addTrack() {}
     createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 fixture" }); }
     setLocalDescription() { this.gathered(); return Promise.resolve(); }
     setRemoteDescription() {
@@ -88,17 +94,19 @@ async function connection(stopResponse = () => Response.json({ ok: true, data: {
   vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal("document", new EventTarget());
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({
-    getTracks: () => [{ stop: trackStopped }], getAudioTracks: () => [],
+    getTracks: () => [track], getAudioTracks: () => [track],
   }) } });
-  const fetch = vi.fn(async (_url: string, request: RequestInit) => request.method === "DELETE"
-    ? stopResponse()
-    : Response.json({ ok: true, data: { id: "fixture-session", source: "chatgpt_plan", sdp: "v=0 answer" } }));
+  const fetch = vi.fn(async (_url: string, request: RequestInit) => {
+    if (request.method === "DELETE") return stopResponse();
+    if (request.method === "PATCH") return options?.patch?.() ?? Response.json({ ok: true });
+    return Response.json({ ok: true, data: { id: "fixture-session", source: "chatgpt_plan", sdp: "v=0 answer" } });
+  });
   vi.stubGlobal("fetch", fetch);
   const change = vi.fn<(view: VoiceView) => void>();
-  const stop = connectAssistantVoice(input, { srcObject: null } as HTMLAudioElement, change);
+  const voice = connectAssistantVoice(options?.input ?? input, { srcObject: null } as HTMLAudioElement, change, options?.showWorkflow);
   await vi.advanceTimersByTimeAsync(0);
   expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "listening" }));
-  return { stop, change, fetch, peerClosed, trackStopped, streamClosed,
+  return { ...voice, change, fetch, peerClosed, track, trackStopped, streamClosed,
     speak: (type: string) => channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type, delta: "Parole" }) })),
     server: (data: object) => events.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) })),
   };
@@ -159,4 +167,44 @@ it("closes the local media as soon as the server reports an unrecoverable sideba
   expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({
     status: "ended", message: expect.stringContaining("Le canal de contrôle vocal a été interrompu"),
   }));
+});
+
+
+it("updates the selected row on the existing connection before resuming the microphone", async () => {
+  const versionId = crypto.randomUUID();
+  const first = crypto.randomUUID(), second = crypto.randomUUID(), third = crypto.randomUUID();
+  let resolvePatch: (response: Response) => void = () => {};
+  const fixture = await connection(undefined, {
+    input: { ...input, scope: { kind: "page", context: { kind: "estimate", versionId } }, selectedLineId: first },
+    patch: vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { resolvePatch = resolve; }))
+      .mockResolvedValue(Response.json({ ok: true })),
+  });
+  fixture.selectLine(second);
+  fixture.selectLine(third);
+  expect(fixture.track.enabled).toBe(false);
+  expect(fixture.fetch.mock.calls.map(([, request]) => request.method)).toEqual(["POST", "PATCH"]);
+  resolvePatch(Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.track.enabled).toBe(true);
+  expect(fixture.fetch.mock.calls.map(([, request]) => [request.method, JSON.parse(String(request.body))])).toMatchObject([
+    ["POST", { selectedLineId: first }],
+    ["PATCH", { id: "fixture-session", versionId, lineId: second, revision: 1 }],
+    ["PATCH", { id: "fixture-session", versionId, lineId: third, revision: 2 }],
+  ]);
+  fixture.stop();
+});
+
+it("accepts a trusted workflow once even when the display stream repeats it", async () => {
+  const showWorkflow = vi.fn(() => false);
+  const fixture = await connection(undefined, { showWorkflow });
+  const workflow = {
+    kind: "cctp", versionId: crypto.randomUUID(), openFirst: true, report: { items: [], nextAfterId: null },
+  };
+  const event = { type: "workflow", id: crypto.randomUUID(), workflow };
+  fixture.server({ ...event, workflow: { ...workflow, versionId: "invalid" } });
+  fixture.server(event);
+  fixture.server(event);
+  expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow);
+  expect(fixture.change).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringContaining("aperçu en cours") }));
+  fixture.stop();
 });
