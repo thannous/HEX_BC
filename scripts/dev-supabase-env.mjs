@@ -128,6 +128,7 @@ export function supabaseDevEnvironment(mode, hostnames, environment) {
   }
   return {
     MERGEONE_DEV_SUPABASE_TARGET: mode,
+    MERGEONE_DEV_QUICK_LOGIN: !hosted && environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
     NEXT_PUBLIC_SUPABASE_URL: backend.origin,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
     // An empty value prevents Next from filling in a service key from the other target.

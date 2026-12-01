@@ -10,11 +10,15 @@ Le code utilise Next.js App Router, React, TypeScript, Supabase et Tailwind ;
 1. Utiliser le Node indiqué dans [`.nvmrc`](.nvmrc) : `26.12.1`.
 2. Installer les dépendances avec `npm ci`.
 3. Lancer `npm run supabase:local -- start`. La commande démarre ou reprend la
-   pile native, applique les migrations et écrit `.env.supabase.local`. Le chemin
-   du fichier privé contenant les identifiants du compte de développement est
-   affiché au démarrage et par `npm run supabase:local -- status`.
-4. Lancer `npm run start`, ouvrir `http://localhost:3000/login` et se connecter
-   avec ce compte. Une configuration Supabase locale existante
+   pile native, applique les migrations et écrit `.env.supabase.local`. Elle
+   prépare quatre comptes de test dans la même entreprise locale (administrateur,
+   ingénieur, directeur et lecteur). Le chemin du fichier privé `login.json`
+   est affiché au démarrage et par `npm run supabase:local -- status`.
+   Le compte administrateur figure à la racine du fichier et les trois autres
+   dans `profiles`. Un redémarrage conserve les identifiants et les données.
+4. Lancer `npm run start`, ouvrir `http://localhost:3000/login` et choisir
+   un rôle dans « Comptes de test locaux » pour se connecter directement.
+   Une configuration Supabase locale existante
    peut aussi venir des variables du shell ou d’un fichier Next habituel.
    Le lanceur refuse une URL distante dans ce mode.
 

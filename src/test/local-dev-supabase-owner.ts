@@ -6,6 +6,11 @@ export const registryIdPattern = /^[a-f0-9]{64}$/;
 export const sha256 = (content: string) => createHash("sha256").update(content).digest("hex");
 export const entry = (file: string) => fs.lstatSync(file, { throwIfNoEntry: false });
 
+export interface Login { email: string; password: string; }
+export const devRoles = ["engineer", "director", "viewer"] as const;
+export type DevRole = (typeof devRoles)[number];
+export type AdminLogin = Login & { profiles?: Record<DevRole, Login> };
+
 export interface OwnerRecord {
   projectId: string;
   ports: Record<number, number>;
@@ -36,6 +41,18 @@ export function readPrivateJson<T>(file: string): T {
   } catch {
     throw new Error(`Expected valid JSON in an owned mode-0600 file at ${file}.`);
   }
+}
+
+function isLogin(value: Login | undefined): value is Login {
+  return Boolean(value && typeof value.email === "string" && value.email && typeof value.password === "string" && value.password);
+}
+
+export function readDevLogins(file: string): AdminLogin {
+  const login = readPrivateJson<AdminLogin>(file);
+  if (!isLogin(login) || (login.profiles !== undefined && !devRoles.every((role) => isLogin(login.profiles?.[role])))) {
+    throw new Error("Invalid private login file.");
+  }
+  return login;
 }
 
 export function readOwner(file: string): OwnerRecord {

@@ -60,7 +60,7 @@ describe("persistent local development Supabase", () => {
         ports: { 54321: apiPort },
       }),
       acquireStart: async () => () => {},
-      ensureAccount: account,
+      ensureAccounts: account,
       cli: (command, workdir) => {
         commands.push(command);
         if (command[0] === "start") {

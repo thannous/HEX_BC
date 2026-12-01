@@ -10,8 +10,8 @@ import { createClient } from "@supabase/supabase-js";
 import { reserveAppPort, type AppPortLease } from "../../scripts/tester-army/app-port";
 import type { Database } from "@/types/database";
 import {
-  entry, localDevStackDirectory, localDevStackRegistryId, privateDirectory, readFile, readOwner, readPrivateJson,
-  registryIdPattern, sha256, type OwnerRecord,
+  devRoles, entry, localDevStackDirectory, localDevStackRegistryId, privateDirectory, readDevLogins, readFile, readOwner,
+  registryIdPattern, sha256, type DevRole, type Login, type OwnerRecord,
 } from "./local-dev-supabase-owner";
 import {
   assertNativeRuntimeHost, currentNativeRuntimeHost, describeSafeFailure, parseLocalSupabaseStatus, prepareNativeStackConfig,
@@ -26,7 +26,10 @@ const usage = "Usage: npm run supabase:local -- start [--checkout PATH] | status
 const rebuild = "Back up any data you need before rebuilding with `npm run supabase:local -- destroy --yes` and then `npm run supabase:local -- start`.";
 const migrationNamePattern = /^(?:\d{3}|\d{8}|\d{14})_[a-z0-9_]+\.sql$/;
 
-interface Login { email: string; password: string; }
+const newLogin = (prefix: string): Login => ({
+  email: `mergeone-dev-${prefix}${randomUUID()}@example.test`,
+  password: `Dev-${randomUUID()}-A1!`,
+});
 
 interface Dependencies {
   checkout: string;
@@ -36,7 +39,7 @@ interface Dependencies {
   assertIgnored: (directory: string) => void;
   prepareConfig: (checkout: string, projectId: string) => ReturnType<typeof prepareNativeStackConfig>;
   acquireStart: (ports: number[]) => Promise<() => void>;
-  ensureAccount: (status: LocalSupabaseStatus, login: Login) => Promise<void>;
+  ensureAccounts: (status: LocalSupabaseStatus, admin: Login, profiles: Record<DevRole, Login>) => Promise<void>;
   cli: (command: string[], workdir: string) => string | null;
 }
 
@@ -117,10 +120,7 @@ async function prepareProject(base: string, active: string, dependencies: Depend
     fs.mkdirSync(path.join(supabase, "migrations"), { recursive: true, mode: 0o700 });
     writePrivateFile(path.join(supabase, "config.toml"), config);
     writeJson(path.join(staged, "owner.json"), { projectId, ports, configHash: sha256(config) });
-    writeJson(path.join(staged, "login.json"), {
-      email: `mergeone-dev-${randomUUID()}@example.test`,
-      password: `Dev-${randomUUID()}-A1!`,
-    } satisfies Login);
+    writeJson(path.join(staged, "login.json"), newLogin(""));
     fs.renameSync(staged, active);
   } finally {
     fs.rmSync(staged, { recursive: true, force: true });
@@ -206,37 +206,61 @@ function applyMigrations(
   writeJson(ownerFile, owner);
 }
 
-async function ensureAccount(status: LocalSupabaseStatus, login: Login) {
+async function ensureAccounts(status: LocalSupabaseStatus, login: Login, profiles: Record<DevRole, Login>) {
   type OperationFailure = { error: unknown; status?: number };
   const fail = (operation: string, failure: OperationFailure) => {
-    throw new Error(`Could not ${operation} for the local account (${describeSafeFailure(failure.error, failure.status)}).`);
+    throw new Error(`Could not ${operation} (${describeSafeFailure(failure.error, failure.status)}).`);
   };
   const options = {
     auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
     global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, redirect: "error" }) },
   };
   const admin = createClient<Database>(status.url, status.serviceRoleKey, options);
-  const created = await admin.auth.admin.createUser({ ...login, email_confirm: true });
-  let user = created.data.user;
-  if (created.error?.code === "email_exists") {
-    // Recover when Auth committed the account but the command did not record completion.
-    const client = createClient(status.url, status.anonKey, options);
-    const signedIn = await client.auth.signInWithPassword(login);
-    if (signedIn.error) fail("recover the existing account", signedIn);
-    user = signedIn.data.user;
-    await client.auth.signOut({ scope: "local" });
-  }
-  if (!user) return fail("create the account", created);
+  const accounts = [["admin", login], ...devRoles.map((role) => [role, profiles[role]] as const)] as const;
+  let sharedTenantId: string | undefined;
+  for (const [role, { email, password }] of accounts) {
+    const credentials = { email, password };
+    const created = await admin.auth.admin.createUser({ ...credentials, email_confirm: true });
+    let user = created.data.user;
+    if (created.error?.code === "email_exists") {
+      // The private credentials are persisted before provisioning so retries can recover the same user.
+      const client = createClient(status.url, status.anonKey, options);
+      const signedIn = await client.auth.signInWithPassword(credentials);
+      if (signedIn.error) fail(`recover the local ${role} account`, signedIn);
+      user = signedIn.data.user;
+      await client.auth.signOut({ scope: "local" });
+    }
+    if (!user) return fail(`create the local ${role} account`, created);
 
-  // Like TesterArmy, rely on the Auth trigger and verify its default admin tenant.
-  const membership = await admin.from("tenant_memberships").select("tenant_id, role, is_default").eq("user_id", user.id);
-  const rows = membership.data;
-  if (!rows || rows.length !== 1 || rows[0].role !== "admin" || !rows[0].is_default) {
-    return fail("verify the default admin membership", membership);
+    if (role === "admin") {
+      const tenant = await admin.from("tenants").select("id")
+        .eq("created_by", user.id).eq("slug", `signup-${user.id}`).eq("is_active", true).single();
+      if (!tenant.data) return fail("find the local admin's signup company", tenant);
+      const membership = await admin.from("tenant_memberships").select("id")
+        .eq("user_id", user.id).eq("tenant_id", tenant.data.id).eq("role", "admin").single();
+      if (!membership.data) return fail("verify the local admin's signup membership", membership);
+      sharedTenantId = tenant.data.id;
+      continue;
+    }
+
+    const membership = await admin.from("tenant_memberships").select("id, tenant_id, role")
+      .eq("user_id", user.id).eq("is_default", true).single();
+    const current = membership.data;
+    if (!current) return fail(`read the default membership for the local ${role} account`, membership);
+    if (current.tenant_id === sharedTenantId && current.role === role) continue;
+
+    // Only the account's own signup membership can be moved to the local admin's company.
+    const tenant = await admin.from("tenants").select("id").eq("id", current.tenant_id)
+      .eq("created_by", user.id).eq("slug", `signup-${user.id}`).eq("is_active", true).single();
+    if (!tenant.data || current.role !== "admin") return fail(`verify the signup company for the local ${role} account`, tenant);
+    if (!sharedTenantId) throw new Error("Missing the local admin company.");
+    const moved = await admin.from("tenant_memberships").update({ tenant_id: sharedTenantId, role })
+      .eq("id", current.id).eq("user_id", user.id).eq("tenant_id", current.tenant_id).eq("role", "admin").eq("is_default", true)
+      .select("tenant_id, role, is_default").single();
+    if (moved.data?.tenant_id !== sharedTenantId || moved.data.role !== role || !moved.data.is_default) {
+      return fail(`set the default membership for the local ${role} account`, moved);
+    }
   }
-  const tenant = await admin.from("tenants").select("id")
-    .eq("id", rows[0].tenant_id).eq("created_by", user.id).eq("is_active", true).single();
-  if (!tenant.data) return fail("verify the active personal company", tenant);
 }
 
 function defaultDependencies(): Dependencies {
@@ -265,7 +289,7 @@ function defaultDependencies(): Dependencies {
         throw error;
       }
     },
-    ensureAccount,
+    ensureAccounts,
     cli: (command, workdir) => {
       // The closed set of calls below contains only native/local commands.
       // Do not use the checkout as cwd: the CLI loads dotenv files.
@@ -370,8 +394,7 @@ export async function runLocalDevSupabase(args: string[], dependencies = default
     }));
     if (!migrations.size) throw new Error("No Supabase migrations found in the checkout.");
 
-    const login = readPrivateJson<Login>(loginFile);
-    if (!login || typeof login.email !== "string" || typeof login.password !== "string") throw new Error("Invalid private login file.");
+    const login = readDevLogins(loginFile);
     if (!output) {
       const release = await dependencies.acquireStart(Object.values(owner.ports));
       try {
@@ -400,11 +423,18 @@ export async function runLocalDevSupabase(args: string[], dependencies = default
     delete owner.pendingRegistryId;
     writeJson(ownerFile, owner);
     const status = checkedStatus(output, owner);
-    const needsAccount = !entry(path.join(active, "account-ready"));
+    const profilesReady = path.join(active, "profiles-ready");
     applyMigrations(project, migrations, ownerFile, owner, cli);
-    if (needsAccount) {
-      await dependencies.ensureAccount(status, login);
-      writePrivateFile(path.join(active, "account-ready"), "ready\n");
+    if (!entry(profilesReady)) {
+      const profiles = login.profiles ?? {
+        engineer: newLogin("engineer-"),
+        director: newLogin("director-"),
+        viewer: newLogin("viewer-"),
+      };
+      if (!login.profiles) writeJson(loginFile, { ...login, profiles });
+      await dependencies.ensureAccounts(status, login, profiles);
+      if (!entry(path.join(active, "account-ready"))) writePrivateFile(path.join(active, "account-ready"), "ready\n");
+      writePrivateFile(profilesReady, "ready\n");
     }
 
     const dotenv = `NEXT_PUBLIC_SUPABASE_URL=${status.url}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${status.anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${status.serviceRoleKey}\n`;
