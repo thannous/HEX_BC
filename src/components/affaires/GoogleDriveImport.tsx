@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { openGooglePicker } from "./google-picker";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, FileTextIcon, FolderIcon, FolderOpenIcon, HardDriveIcon, Link2Icon, RefreshCwIcon, SearchIcon, ShieldCheckIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
@@ -13,7 +14,7 @@ import { DRIVE_FOLDER_MIME, DRIVE_MAX_FILES, DRIVE_OAUTH_OUTCOMES, DRIVE_OAUTH_S
 import { downloadBlob } from "@/lib/browser-download";
 import { fetchGoogleDriveFile, GoogleDriveFilePreview } from "./GoogleDriveFilePreview";
 
-type Choice = { file: DriveFile; folder?: { id: string; name: string } };
+type Choice = { file: Pick<DriveFile, "id" | "name">; folder?: { id: string; name: string } };
 async function responseData<T>(response: Response): Promise<T> {
   const payload = await response.json();
   if (!response.ok || !payload.ok) throw new Error(payload.error?.message ?? "Google Drive est indisponible.");
@@ -52,6 +53,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
 }) {
   const endpoint = `/api/affaires/${projectId}/intake/google-drive`;
   const [open, setOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [preview, setPreview] = useState<{ file: DriveFile; endpoint: string }>();
   const opener = useRef<HTMLElement | null>(null);
   function openDialog() { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setOpen(true); }
@@ -137,6 +139,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
       const account = [back?.connectionId, linkedAccount, rememberedConnection(), ids[0]].find((id): id is string => Boolean(id && ids.includes(id)));
       if (!data.enabled || !account) return;
       setConnectionId(account); rememberConnection(account);
+      if (data.pickerRead) return;
       // Straight back to the affaire's Drive folder; My Drive when it is not reachable from this account.
       const start: DriveLocation = data.folder && !back?.connectionId ? { kind: "folder", folderId: data.folder.folderId } : ROOT;
       setLoadingFolder(true);
@@ -203,7 +206,28 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     const data = await loadState(controller.current?.signal);
     setState(data);
     const next = data.connections[0]?.id;
-    if (next) { setConnectionId(next); rememberConnection(next); await loadLocation(ROOT, false, next); }
+    if (next) {
+      setConnectionId(next);
+      rememberConnection(next);
+      if (!data.pickerRead) await loadLocation(ROOT, false, next);
+    }
+  }
+  async function pickFiles() {
+    if (!connectionId) return;
+    const signal = controller.current?.signal;
+    const setup = await post<{ accessToken: string; apiKey: string; projectNumber: string }>({ action: "picker_read", connectionId });
+    // Google inserts its own dialog outside the React portal and needs to receive focus.
+    setPickerOpen(true);
+    const files = await openGooglePicker({ ...setup, signal }).finally(() => {
+      if (mounted.current) setPickerOpen(false);
+    });
+    if (!mounted.current || signal?.aborted || files.length === 0) return;
+    const choices = files.filter(({ id }) => !linkedIds.has(id));
+    if (choices.length === 0) {
+      setNotice("Les fichiers choisis sont déjà liés à cette affaire.");
+      return;
+    }
+    setSelected(choices.map((file) => ({ file })));
   }
   async function linkFolder() {
     if (!connectionId || listing?.location.kind !== "folder" || !listing.folder) return;
@@ -307,20 +331,47 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   const navigation = (label: string, location: DriveLocation, icon: React.ReactNode, active: boolean) => <button type="button" className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs ${active ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted"}`} disabled={busy} onClick={() => void run(() => loadLocation(location))}>{icon}<span className="truncate">{label}</span></button>;
   return <>
     {showTrigger && <Button type="button" size="lg" className="mt-3 gap-2" onClick={openDialog}><HardDriveIcon size={16} aria-hidden="true" />Ajouter depuis Google Drive</Button>}
-    <Dialog open={open} onOpenChange={(value) => { if (!value) close(); }}>
+    <Dialog open={open} modal={!pickerOpen} onOpenChange={(value) => { if (!value) close(); }}>
       <DialogContent size="xl" showCloseButton={!busy} className="gap-0 overflow-hidden p-0 sm:p-0" finalFocus={() => opener.current?.isConnected ? opener.current : fallbackFocus?.current ?? true}>
         <DialogHeader className="p-5 sm:p-6"><DialogTitle className="flex items-center gap-3"><HardDriveIcon className="text-primary" aria-hidden="true" />Ajouter depuis Google Drive</DialogTitle><DialogDescription>Consultez vos fichiers ou liez-les à l’affaire.</DialogDescription></DialogHeader>
         <div className="min-h-0 overflow-y-auto">
           {state && <p className="border-b border-border bg-surface-subtle px-5 py-3 text-xs text-muted-foreground">Destination : <strong className="text-foreground">{state.projectName}</strong></p>}
           {!state && !message && <p className="p-6">Chargement…</p>}
           {state && !state.enabled && <p role="status" className="p-6">Connexion réelle en attente de validation OAuth pour ce POC. Aucun accès Google activé.</p>}
-          {state?.enabled && state.connections.length === 0 && <div className="space-y-4 p-6"><p className="text-sm text-muted-foreground">Ajoutez un compte Google pour parcourir son Drive. Il reste enregistré pour vos prochaines visites ; Google demandera la lecture seule de Drive.</p><a className={buttonVariants({ variant: "primary", size: "lg" })} href={connectUrl()}>Ajouter un compte Google</a></div>}
+          {state?.enabled && state.connections.length === 0 && (
+            <div className="space-y-4 p-6">
+              <p className="text-sm text-muted-foreground">
+                {state.pickerRead
+                  ? "Connectez un compte Google pour choisir les fichiers à lier à cette affaire. Google limitera son autorisation aux fichiers ouverts avec MergeOne."
+                  : "Ajoutez un compte Google pour parcourir son Drive. Il reste enregistré pour vos prochaines visites ; Google demandera la lecture seule de Drive."}
+              </p>
+              <a className={buttonVariants({ variant: "primary", size: "lg" })} href={connectUrl()}>
+                Ajouter un compte Google
+              </a>
+            </div>
+          )}
           {state?.enabled && state.connections.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2 text-xs text-muted-foreground">
             <span className="break-all">Compte Google : {account?.email}</span>
             <span className="flex flex-wrap gap-3"><Link className="text-primary underline" href="/dashboard/profile">Gérer mon compte Google</Link>{account && <button type="button" className="text-primary underline" disabled={busy} onClick={() => void run(disconnect)}>Retirer ce compte</button>}</span>
           </div>}
           {account?.status === "reconnect_required" && <p role="alert" className="mx-5 mt-3 rounded-lg border border-warning/30 bg-warning-subtle p-3 text-sm text-warning">L’accès Google de {account.email} a expiré ou a été révoqué. <a className="underline" href={connectUrl()}>Reconnecter ce compte</a></p>}
           {state?.folder && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2 text-xs"><span className="flex items-center gap-2 text-muted-foreground"><Link2Icon size={14} aria-hidden="true" />Dossier Drive de l’affaire : <a href={state.folder.url} target="_blank" rel="noreferrer" className="font-medium text-primary underline">{state.folder.folderName}<ExternalLinkIcon className="ml-1 inline" size={12} aria-hidden="true" /></a></span>{state.enabled && <button type="button" className="text-primary underline" disabled={busy} onClick={() => void run(unlinkFolder)}>Délier le dossier</button>}</div>}
+          {state?.pickerRead && account?.status === "active" && results.length === 0 && (
+            <section aria-label="Sélection dans Google Drive" className="space-y-3 px-5 py-3">
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void run(pickFiles)}>
+                <FolderOpenIcon size={16} aria-hidden="true" /> Choisir les fichiers dans Google Drive
+              </Button>
+              {selected.length > 0 && <ul aria-label="Fichiers à lier" className="divide-y divide-border">
+                {selected.map(({ file }) => (
+                  <li key={file.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0 break-all">{file.name}</span>
+                    <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Retirer ${file.name}`}
+                      onClick={() => setSelected((choices) => choices.filter((choice) => choice.file.id !== file.id))}>Retirer</Button>
+                  </li>
+                ))}
+              </ul>}
+            </section>
+          )}
           {listing && results.length === 0 && <>
             <div className="grid sm:grid-cols-[200px_minmax(0,1fr)]">
               <aside className="border-b border-border bg-surface-subtle p-3 sm:border-r sm:border-b-0"><p className="mb-3 px-2 text-micro font-semibold uppercase tracking-wide text-muted-foreground">Google Drive</p>
@@ -380,7 +431,27 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
           {busy && !loadingFolder && <p role="status" className="px-5 py-3 text-sm text-primary">Opération en cours…</p>}
           {open && state && state.links.length > 0 && <details className="mx-5 mb-4 rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-medium">Fichiers Drive liés à l’affaire</summary><ul className="mt-3 space-y-3">{state.links.map(({ documentId, source }) => <li key={documentId}><a href={source.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{source.sourceName}</a>{source.revision && <> · révision {source.revision}</>}<p className="mt-1 text-muted-foreground">Lié le {new Date(source.linkedAt).toLocaleString("fr-FR")}{source.folderName && <> · dossier {source.folderName}</>}</p></li>)}</ul></details>}
         </div>
-        <div className="border-t border-border px-5 py-3"><p className="mb-3 flex gap-2 text-micro text-muted-foreground"><ShieldCheckIcon size={14} className="shrink-0" aria-hidden="true" />PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd · 50 Mo / fichier · {DRIVE_MAX_FILES} fichiers par lien. Le fichier reste dans Drive ; une copie de travail peut être conservée pour le métré ou l’import DPGF. Google Docs, Sheets et Slides consultables en PDF.</p>{selected.length > DRIVE_MAX_FILES && <p role="alert" className="mb-2 text-xs text-warning">Réduisez la sélection à {DRIVE_MAX_FILES} fichiers avant de la lier.</p>}<div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" size="lg" disabled={busy} onClick={close}>{results.length ? "Voir les documents de l’affaire" : "Fermer"}</Button>{listing && results.length === 0 && <Button type="button" variant="primary" size="lg" disabled={busy || !selectionValid} onClick={() => void run(() => linkSelection())}>Lier à l’affaire<ArrowRightIcon size={14} aria-hidden="true" /></Button>}</div></div>
+        <div className="border-t border-border px-5 py-3">
+          <p className="mb-3 flex gap-2 text-micro text-muted-foreground">
+            <ShieldCheckIcon size={14} className="shrink-0" aria-hidden="true" />
+            PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd · 50 Mo / fichier · {DRIVE_MAX_FILES} fichiers par lien.
+            Le fichier reste dans Drive ; une copie de travail peut être conservée pour le métré ou l’import DPGF.
+            {!state?.pickerRead && " Google Docs, Sheets et Slides consultables en PDF."}
+          </p>
+          {selected.length > DRIVE_MAX_FILES && (
+            <p role="alert" className="mb-2 text-xs text-warning">Réduisez la sélection à {DRIVE_MAX_FILES} fichiers avant de la lier.</p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="lg" disabled={busy} onClick={close}>
+              {results.length ? "Voir les documents de l’affaire" : "Fermer"}
+            </Button>
+            {(listing || (state?.pickerRead && account?.status === "active")) && results.length === 0 && (
+              <Button type="button" variant="primary" size="lg" disabled={busy || !selectionValid} onClick={() => void run(() => linkSelection())}>
+                Lier à l’affaire<ArrowRightIcon size={14} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        </div>
         {preview && <GoogleDriveFilePreview file={preview.file} endpoint={preview.endpoint} close={() => setPreview(undefined)} />}
       </DialogContent>
     </Dialog>

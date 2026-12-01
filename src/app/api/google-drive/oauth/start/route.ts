@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(
       driveOAuthReturn(request.nextUrl.origin, returnTo, "scope"),
     );
-  if (purpose.data === "write" && !configuration.picker)
+  if (purpose.data === "write" && (!configuration.picker || configuration.readScope))
     return NextResponse.redirect(
       driveOAuthReturn(request.nextUrl.origin, returnTo, "picker_unavailable"),
     );
@@ -71,6 +71,7 @@ export async function GET(request: NextRequest) {
     userId: member.userId,
     tenantId: member.tenantId,
     purpose: purpose.data,
+    readScope: configuration.readScope,
     generation,
   });
   const response = NextResponse.redirect(url);
