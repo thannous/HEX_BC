@@ -138,7 +138,8 @@ begin
           and private.purchase_unit_token(b.unit) = private.purchase_unit_token(case when f.factor is null then sp.unit else sp.estimate_unit_code end)
           and q.units >= sp.min_quantity
           and (b.fo_price_origin ->> 'transport_mode' is null or sp.transport_mode = b.fo_price_origin ->> 'transport_mode')
-        order by ci.id, sp.unit, sp.transport_mode, sp.valid_from desc, sp.updated_at desc, sp.min_quantity desc, sp.id desc
+        -- First pick the highest eligible purchase tier, then its current revision.
+        order by ci.id, sp.unit, sp.transport_mode, sp.min_quantity desc, sp.valid_from desc, sp.updated_at desc, sp.id desc
       ) latest
       limit 1
     ) offer on b.qty > 0

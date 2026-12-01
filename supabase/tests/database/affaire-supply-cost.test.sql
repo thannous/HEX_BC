@@ -465,6 +465,14 @@ select is(current_setting('test.director_forecast')::jsonb #>> '{forecast,rows,0
 select is(pg_temp.cost('a9340000-0000-4000-8000-000000000004',p_forecast => true) ->> 'message',
   'AFFAIRE_SUPPLY_COST_NOT_FOUND','another company cannot read the article forecast');
 
+-- The highest qualifying volume tier outranks a newer revision of the base tier.
+insert into public.supplier_pricebook (tenant_id, supplier_id, product_id, supplier_catalog_item_id,
+  supplier_sku, unit, min_quantity, unit_price_cents, valid_from, valid_to)
+select tenant_id, supplier_id, product_id, supplier_catalog_item_id, supplier_sku, unit, 100, 875, current_date-1, current_date+10
+from public.supplier_pricebook where supplier_sku = 'FORECAST-303' and unit_price_cents = 900;
+select is(pg_temp.cost('a9340000-0000-4000-8000-000000000001',p_forecast => true) #> '{forecast,rows,0,overrun_cents}',
+  '22500'::jsonb, '300 m at the eligible 100-m tier of 8.75 gives 225 EUR despite a newer base tier at 9.00');
+
 -- ---------------------------------------------------------------------------
 -- 8. An older estimate order has a version reference but no direct affaire or line classification.
 -- The HT is the order's 3 × 5,00 €, despite the source estimate's 113,00 € and the accepted budget of 1,50 €.
