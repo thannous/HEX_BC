@@ -536,4 +536,92 @@ describe("estimate diff", () => {
       "title"
     );
   });
+
+  it("anchors unchanged siblings in large sections with edits at both ends and mid-section insert/delete", () => {
+    const prevSection = createSection({
+      id: "prev-big-sec",
+      version_id: "version-prev",
+      position: 1,
+      title: "Gros lot",
+    });
+    const curSection = createSection({
+      id: "cur-big-sec",
+      version_id: "version-current",
+      position: 1,
+      title: "Gros lot",
+    });
+
+    const prevLines = Array.from({ length: 150 }, (_, index) =>
+      createLine({
+        id: `prev-l-${index}`,
+        version_id: "version-prev",
+        parent_id: prevSection.id,
+        position: index + 1,
+        title: `Poste ${index}`,
+        quantity: index + 1,
+        unit_price_ht_cents: 1000 + index,
+      })
+    );
+
+    const curLines = prevLines
+      .filter((_, index) => index !== 75)
+      .map((line, idx) => {
+        const originalIndex = idx >= 75 ? idx + 1 : idx;
+        return createLine({
+          id: `cur-l-${originalIndex}`,
+          version_id: "version-current",
+          parent_id: curSection.id,
+          position: idx + 1,
+          title: originalIndex === 5 ? "Poste 5 renomme" : line.title,
+          quantity: originalIndex === 142 ? 999 : line.quantity,
+          unit_price_ht_cents: line.unit_price_ht_cents,
+        });
+      });
+
+    curLines.splice(
+      40,
+      0,
+      createLine({
+        id: "cur-l-added",
+        version_id: "version-current",
+        parent_id: curSection.id,
+        position: 41,
+        title: "Nouveau poste insere",
+        quantity: 7,
+        unit_price_ht_cents: 55_555,
+        pu_ht_cents: 55_555,
+        line_total_ht_cents: 388_885,
+        line_tax_cents: 77_777,
+        line_total_ttc_cents: 466_662,
+      })
+    );
+    curLines.forEach((line, idx) => {
+      line.position = idx + 1;
+    });
+
+    const diff = buildEstimateDiff({
+      previous: createDetails({
+        version: createVersion({ id: "version-prev", version_number: 1 }),
+        items: [prevSection, ...prevLines],
+      }),
+      current: createDetails({
+        version: createVersion({ id: "version-current", version_number: 2 }),
+        items: [curSection, ...curLines],
+      }),
+    });
+
+    expect(diff.summary.addedCount).toBe(1);
+    expect(diff.summary.removedCount).toBe(1);
+    expect(diff.summary.modifiedCount).toBe(2);
+    expect(diff.entries.find((e) => e.changeType === "added")?.afterItem?.id).toBe(
+      "cur-l-added"
+    );
+    expect(diff.entries.find((e) => e.changeType === "removed")?.beforeItem?.id).toBe(
+      "prev-l-75"
+    );
+    const modifiedIds = diff.entries
+      .filter((e) => e.changeType === "modified")
+      .map((e) => e.beforeItem?.id);
+    expect(modifiedIds).toEqual(["prev-l-5", "prev-l-142"]);
+  });
 });

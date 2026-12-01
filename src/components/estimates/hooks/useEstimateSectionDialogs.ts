@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 
@@ -70,6 +70,11 @@ export function useEstimateSectionDialogs({
   const [saveAsAssemblyName, setSaveAsAssemblyName] = useState("");
   const [isSaveAsAssemblyPending, setIsSaveAsAssemblyPending] = useState(false);
   const saveAsAssemblyNameInputRef = useRef<HTMLInputElement | null>(null);
+  const itemByIdRef = useRef(itemById);
+  itemByIdRef.current = itemById;
+  useLayoutEffect(() => {
+    itemByIdRef.current = itemById;
+  }, [itemById]);
 
   const closeSectionContextMenu = useCallback(() => {
     setSectionContextMenu(null);
@@ -79,7 +84,7 @@ export function useEstimateSectionDialogs({
     (sectionId: string, position: { x: number; y: number }) => {
       if (isReadOnly) return;
 
-      const item = itemById.get(sectionId);
+      const item = itemByIdRef.current.get(sectionId);
       if (!item || item.item_type !== "section") return;
 
       const vw = document.documentElement.clientWidth;
@@ -95,7 +100,7 @@ export function useEstimateSectionDialogs({
         y,
       });
     },
-    [isReadOnly, itemById]
+    [isReadOnly]
   );
 
   const handleDuplicateSectionInPlace = useCallback(async () => {

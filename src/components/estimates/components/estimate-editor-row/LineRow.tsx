@@ -4,8 +4,6 @@ import { renderLineDetailsTrigger } from "@/components/estimates/components/esti
 
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 
-import dynamic from "next/dynamic";
-
 import { EstimateOrderedCells } from "@/components/estimates/context/EstimateColumnOrderContext";
 import type { SupplierComparisonResult } from "@/components/estimates/hooks/useEstimateSupplierComparison";
 
@@ -53,9 +51,16 @@ import { CatalogueSuggestionsPopover } from "@/components/estimates/components/e
 import { LaborSplitCells } from "@/components/estimates/components/estimate-editor-row/LaborSplitCells";
 import { StandardMoCells } from "@/components/estimates/components/estimate-editor-row/StandardMoCells";
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
-import { siteCostLabelOf, V3SiteCostControl, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
+import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
-import { readEstimateV3GridLineMargin, useEstimateV3Grid, V3LineStateControls, V3UnitCell } from "@/components/estimates/v3/V3LineCells";
+import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
+import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
+import {
+  useEstimateV3IsActive,
+  V3LineStateControls,
+  V3UnitCell,
+} from "@/components/estimates/v3/V3LineCells";
+import { LineMoreMenuBody } from "@/components/estimates/components/estimate-editor-row/LineMoreMenuBody";
 import {
   type CataloguePriceSuggestion,
   type ColumnVisibilitySet,
@@ -80,18 +85,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const TakeoffSourceBadge = dynamic(
-  () => import("@/components/takeoff/TakeoffSourceBadge").then((module) => module.TakeoffSourceBadge),
-  {
-    ssr: false,
-    loading: () => <span role="status">Chargement de la provenance…</span>,
-  }
-);
-
 type LineRowProps = {
   projectId?: string;
   versionId: string;
   item: EstimateItem;
+  v3Line: EstimateV3LineResult | null;
+  titleValue: string;
+  onTitleDraftChange: (value: string) => void;
   depth: number;
   estimateCurrency: SupportedEstimateCurrency;
   navigation: SpreadsheetNavigationResult;
@@ -108,43 +108,43 @@ type LineRowProps = {
   unitEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
   unitPriceCell: SpreadsheetCell;
   supplyTypeCell: SpreadsheetCell;
-  supplyTypeCellProps: SpreadsheetCellProps;
-  supplyTypeEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  supplyTypeCellProps?: SpreadsheetCellProps;
+  supplyTypeEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   supplierCell: SpreadsheetCell;
-  supplierCellProps: SpreadsheetCellProps;
+  supplierCellProps?: SpreadsheetCellProps;
   kFoCell: SpreadsheetCell;
-  kFoCellProps: SpreadsheetCellProps;
-  kFoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  kFoCellProps?: SpreadsheetCellProps;
+  kFoEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   hMoCell: SpreadsheetCell;
-  hMoCellProps: SpreadsheetCellProps;
-  hMoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  hMoCellProps?: SpreadsheetCellProps;
+  hMoEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   hMoMajorationCell: SpreadsheetCell;
-  hMoMajorationCellProps: SpreadsheetCellProps;
-  hMoMajorationEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  hMoMajorationCellProps?: SpreadsheetCellProps;
+  hMoMajorationEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleCell: SpreadsheetCell;
-  laborRoleCellProps: SpreadsheetCellProps;
-  laborRoleEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  laborRoleCellProps?: SpreadsheetCellProps;
+  laborRoleEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   kMoCell: SpreadsheetCell;
-  kMoCellProps: SpreadsheetCellProps;
-  kMoEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  kMoCellProps?: SpreadsheetCellProps;
+  kMoEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   hMoAtelierCell: SpreadsheetCell;
-  hMoAtelierCellProps: SpreadsheetCellProps;
-  hMoAtelierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  hMoAtelierCellProps?: SpreadsheetCellProps;
+  hMoAtelierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleAtelierCell: SpreadsheetCell;
-  laborRoleAtelierCellProps: SpreadsheetCellProps;
-  laborRoleAtelierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  laborRoleAtelierCellProps?: SpreadsheetCellProps;
+  laborRoleAtelierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   kMoAtelierCell: SpreadsheetCell;
-  kMoAtelierCellProps: SpreadsheetCellProps;
-  kMoAtelierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  kMoAtelierCellProps?: SpreadsheetCellProps;
+  kMoAtelierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   hMoChantierCell: SpreadsheetCell;
-  hMoChantierCellProps: SpreadsheetCellProps;
-  hMoChantierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  hMoChantierCellProps?: SpreadsheetCellProps;
+  hMoChantierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   laborRoleChantierCell: SpreadsheetCell;
-  laborRoleChantierCellProps: SpreadsheetCellProps;
-  laborRoleChantierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  laborRoleChantierCellProps?: SpreadsheetCellProps;
+  laborRoleChantierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   kMoChantierCell: SpreadsheetCell;
-  kMoChantierCellProps: SpreadsheetCellProps;
-  kMoChantierEditorProps: SpreadsheetEditorProps<HTMLInputElement>;
+  kMoChantierCellProps?: SpreadsheetCellProps;
+  kMoChantierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   puCell: SpreadsheetCell;
   puCellProps: SpreadsheetCellProps;
   totalCell: SpreadsheetCell;
@@ -223,6 +223,9 @@ export function LineRow({
   projectId,
   versionId,
   item,
+  v3Line,
+  titleValue,
+  onTitleDraftChange,
   depth,
   estimateCurrency,
   navigation,
@@ -333,7 +336,7 @@ export function LineRow({
   const [catalogueSuggestionsAnchor, setCatalogueSuggestionsAnchor] =
     useState<HTMLDivElement | null>(null);
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
-  const v3Grid = useEstimateV3Grid(); // Lot 2, sous-lot 2.6 : cellules v3 déléguées (V3LineCells).
+  const isV3 = useEstimateV3IsActive(); // Lot 2, sous-lot 2.6 : cellules v3 déléguées (V3LineCells).
 
   const treeConnectorSegments = buildTreeConnectorSegments(treeConnectorMeta);
   const hasTreeConnectors =
@@ -356,7 +359,7 @@ export function LineRow({
   const selectedSupplierText = isSupplierColumnVisible && selectedSupplierName
     ? `${selectedSupplierName}${selectedSupplierReference ? ` · ${selectedSupplierReference}` : ""}`
     : selectedSupplierLabel;
-  const siteCostLabel = v3Grid ? siteCostLabelOf(item) : null; // TI-541 : un coût chantier tient la place de l'offre du catalogue, avec sa source.
+  const siteCostLabel = isV3 ? siteCostLabelOf(item) : null; // TI-541 : un coût chantier tient la place de l'offre du catalogue, avec sa source.
   const supplierOfferContent = (
     <div className="flex min-w-0 items-center gap-2 text-xs" data-testid={item.selected_supplier_price_id ? "estimate-line-selected-supplier" : "estimate-line-supplier-empty"}>
       <span className="min-w-0 flex-1 truncate text-[var(--slate-600)]" aria-label={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"} title={item.selected_supplier_price_id ? selectedSupplierLabel : siteCostLabel ?? "Aucune offre retenue"}>
@@ -393,14 +396,14 @@ export function LineRow({
       isPriceBreakdownVisible("ds") ||
       isPriceBreakdownVisible("marge") ||
       isPriceBreakdownVisible("marque")
-        ? v3Grid ? readEstimateV3GridLineMargin(v3Grid, item.id) : computeEstimateLineMargin({
+        ? isV3 ? readEstimateV3LineMargin(v3Line) : computeEstimateLineMargin({
             item,
             laborRoles,
             isLaborSplitEnabled,
           })
         : { costCents: 0, saleCents: 0, marginCents: 0, markupRatio: null },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [item, laborRoles, isLaborSplitEnabled, visibleColumns, v3Grid]
+    [item, laborRoles, isLaborSplitEnabled, visibleColumns, isV3, v3Line]
   );
   const dismissedOutlierSet = new Set(dismissedOutlierFlags);
   const quantityOutlierActive =
@@ -523,7 +526,7 @@ export function LineRow({
     <>
       <EstimateLineTruthBadges item={item} />
       {siteCostLabel ? <span className="text-xs text-[var(--slate-600)]" data-testid="estimate-line-site-cost-badge" title={siteCostLabel}>Coût chantier</span> : null}
-      {v3Grid && item.pricing_status === "priced" && !item.supply_type_id && Number(item.unit_price_ht_cents) > 0 ? <span role="status" className="text-xs text-amber-700">Famille FO à préciser</span> : null}
+      {isV3 && item.pricing_status === "priced" && !item.supply_type_id && Number(item.unit_price_ht_cents) > 0 ? <span role="status" className="text-xs text-amber-700">Famille FO à préciser</span> : null}
       {qualityFlags.length > 0 || dismissedOutlierBadges.length > 0 ? (
         <div className="estimate-quality-dots">
           {qualityFlags.slice(0, 3).map((flag) => {
@@ -601,55 +604,6 @@ export function LineRow({
     hasTakeoffSourceBadge(item.source_provider) ||
     hasSupplierComparisonMismatch ||
     actionableOutlierFlags.length > 0;
-  const lineDetailNodes = (
-    <>
-      {hasTakeoffSourceBadge(item.source_provider) ? <TakeoffSourceBadge
-        projectId={projectId}
-        versionId={versionId}
-        estimateItemId={item.id}
-        lineLabel={item.title}
-        sourceProvider={item.source_provider}
-        sourceJobId={item.source_job_id}
-        sourceFileName={item.source_file_name}
-        sourcePage={item.source_page}
-        sourceLevel={sourceLevel}
-        extractedAt={sourceExtractedAt}
-        sourceVersionNumber={item.source_version_number}
-        sourceMetadata={sourceMetadata}
-        cacheToken={item.updated_at}
-      /> : null}
-      {hasSupplierComparisonMismatch ? (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="estimate-supplier-comparison-row-badge">
-            Meilleur prix fournisseur disponible
-          </span>
-        </div>
-      ) : null}
-      {actionableOutlierFlags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1">
-          {actionableOutlierFlags.map((flag) => {
-            const isDismissed = dismissedOutlierSet.has(flag);
-            return (
-              <button
-                key={`toggle:${flag}`}
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() =>
-                  onToggleOutlierDismiss(item.id, flag, !isDismissed)
-                }
-                disabled={isReadOnly || isOutlierActionPending}
-                title={ESTIMATE_QUALITY_FLAG_META[flag].description}
-              >
-                {isDismissed
-                  ? `Réactiver ${ESTIMATE_QUALITY_FLAG_META[flag].label}`
-                  : `Accepter ${ESTIMATE_QUALITY_FLAG_META[flag].label}`}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-    </>
-  );
 
   return (
     <div
@@ -676,7 +630,7 @@ export function LineRow({
           navigation,
           titleCell,
           `estimate-cell estimate-cell--designation${
-            !item.title.trim() && !showCatalogueSuggestions
+            !titleValue.trim() && !showCatalogueSuggestions
               ? " estimate-cell--required-empty"
               : ""
           }`,
@@ -728,30 +682,24 @@ export function LineRow({
                 className="estimate-input estimate-input--title"
                 ref={titleEditorProps.ref}
                 tabIndex={titleEditorProps.tabIndex}
-                value={item.title}
-                title={item.title}
+                value={titleValue}
+                title={titleValue}
                 disabled={isReadOnly}
                 data-testid="estimate-line-title-input"
                 placeholder="Obligatoire"
                 onFocus={(event) => {
                   handleLineTitleFocus(event);
-                  if (item.title === "Nouvelle ligne") {
+                  if (titleValue === "Nouvelle ligne") {
                     event.currentTarget.select();
                   }
                 }}
                 onClick={(event) => {
-                  if (item.title === "Nouvelle ligne") {
+                  if (titleValue === "Nouvelle ligne") {
                     event.currentTarget.select();
                   }
                 }}
                 onKeyDown={handleLineTitleKeyDown}
-                onChange={(event) =>
-                  onPatchItem(
-                    item.id,
-                    { title: event.target.value },
-                    { persist: false },
-                  )
-                }
+                onChange={(event) => onTitleDraftChange(event.target.value)}
                 onBlur={handleLineTitleBlur}
                 role="combobox"
                 aria-autocomplete="list"
@@ -766,14 +714,14 @@ export function LineRow({
                     : undefined
                 }
               />
-              {v3Grid ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
+              {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
               {showCatalogueSuggestions && catalogueSuggestionsAnchor ? (
                 <CatalogueSuggestionsPopover
                   anchor={catalogueSuggestionsAnchor}
                   itemId={item.id}
-                  query={item.title}
-                  lineUnit={v3Grid ? item.unit_code : item.description}
+                  query={titleValue}
+                  lineUnit={isV3 ? item.unit_code : item.description}
                   estimateCurrency={estimateCurrency}
                   catalogueListboxId={catalogueListboxId}
                   isCatalogueLoading={isCatalogueLoading}
@@ -823,16 +771,35 @@ export function LineRow({
               contentClassName="estimate-line-more__menu"
               trigger={renderLineDetailsTrigger(item.title)}
             >
-              <div className="estimate-line-more__items">
-                {onInsertOuvrage ? <button type="button" className="btn btn-secondary btn-sm" disabled={isReadOnly}
-                  onClick={() => onInsertOuvrage(item.id)}>Insérer un ouvrage après cette ligne</button> : null}
-                <div className="estimate-line-more__state">{lineStateNodes}</div>
-                {v3Grid ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
-                {v3Grid && item.pricing_status === "priced" ? <V3SiteCostControl item={item} saleCoefficientFo={v3Grid.saleCoefficientFo} isReadOnly={isReadOnly} onEditSiteCost={() => setSiteCostOpen(true)} /> : null}
-                {lineDetailNodes}
-              </div>
+              <LineMoreMenuBody
+                projectId={projectId}
+                versionId={versionId}
+                item={item}
+                isV3={isV3}
+                isReadOnly={isReadOnly}
+                isOutlierActionPending={isOutlierActionPending}
+                hasSupplierComparisonMismatch={hasSupplierComparisonMismatch}
+                actionableOutlierFlags={actionableOutlierFlags}
+                dismissedOutlierSet={dismissedOutlierSet}
+                sourceLevel={sourceLevel}
+                sourceExtractedAt={sourceExtractedAt}
+                sourceMetadata={sourceMetadata}
+                lineStateNodes={lineStateNodes}
+                onInsertOuvrage={onInsertOuvrage}
+                onEditSiteCost={() => setSiteCostOpen(true)}
+                onPatchItem={onPatchItem}
+                onToggleOutlierDismiss={onToggleOutlierDismiss}
+              />
             </Popover>
-            {v3Grid ? <V3SiteCostDialog item={item} open={siteCostOpen} isReadOnly={isReadOnly} onClose={() => setSiteCostOpen(false)} onPatchItem={onPatchItem} /> : null}
+            {isV3 && siteCostOpen ? (
+              <V3SiteCostDialog
+                item={item}
+                open
+                isReadOnly={isReadOnly}
+                onClose={() => setSiteCostOpen(false)}
+                onPatchItem={onPatchItem}
+              />
+            ) : null}
           </div>
         </div>
       </div>
@@ -872,7 +839,7 @@ export function LineRow({
           onPatchItem(item.id, { quantity }, { persist: true });
         }}
       />
-      {v3Grid ? <V3UnitCell cell={unitCell} cellProps={unitCellProps} editorProps={unitEditorProps} navigation={navigation}
+      {isV3 ? <V3UnitCell cell={unitCell} cellProps={unitCellProps} editorProps={unitEditorProps} navigation={navigation}
         item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : <div
         {...unitCellProps}
         data-estimate-column="unit"
@@ -947,7 +914,7 @@ export function LineRow({
           );
         }}
       />
-      {isFoColumnVisible("supply_type") ? (
+      {isFoColumnVisible("supply_type") && supplyTypeCellProps && supplyTypeEditorProps ? (
         <div
           {...supplyTypeCellProps}
         data-estimate-column="supply_type"
@@ -970,7 +937,7 @@ export function LineRow({
           />
         </div>
       ) : null}
-      {isFoColumnVisible("k_fo") ? (
+      {isFoColumnVisible("k_fo") && kFoCellProps && kFoEditorProps ? (
         <div
           {...kFoCellProps}
         data-estimate-column="k_fo"
@@ -987,20 +954,19 @@ export function LineRow({
             ref={kFoEditorProps.ref}
             tabIndex={kFoEditorProps.tabIndex}
             value={kFoValue}
-            isV3={Boolean(v3Grid)}
+            isV3={isV3}
             foProvision={item.fo_provision}
             aria-label={`Coefficient fourniture K FO pour ${item.title || "sans titre"}`}
             onFocus={kFoEditorProps.onFocus}
             onKeyDown={kFoEditorProps.onKeyDown}
-            onValueChange={(value) => onPatchItem(item.id, { k_fo: value, ...(v3Grid ? { k_fo_manual: true } : {}) }, { persist: false })}
             onBlur={kFoEditorProps.onBlur}
-            onValueCommit={(value) => onPatchItem(item.id, { k_fo: value, ...(v3Grid ? { k_fo_manual: true } : {}) }, { persist: true })}
+            onValueCommit={(value) => onPatchItem(item.id, { k_fo: value, ...(isV3 ? { k_fo_manual: true } : {}) }, { persist: true })}
             placeholder="1.00"
             disabled={isReadOnly}
           />
         </div>
       ) : null}
-      {isSupplierColumnVisible ? (
+      {isSupplierColumnVisible && supplierCellProps ? (
         <div
           {...supplierCellProps}
           data-estimate-column="supplier"
@@ -1026,38 +992,53 @@ export function LineRow({
         </div>
       ) : null}
       {isLaborSplitEnabled ? (
-        <LaborSplitCells
-          navigation={navigation}
-          item={item}
-          splitFields={splitFields}
-          qualityFlags={qualityFlags}
-          laborRoles={laborRoles}
-          isReadOnly={isReadOnly}
-          hMoMajorationPercent={hMoMajorationPercent}
-          hMoMajorationCell={hMoMajorationCell}
-          hMoMajorationCellProps={hMoMajorationCellProps}
-          hMoMajorationEditorProps={hMoMajorationEditorProps}
-          hMoAtelierCell={hMoAtelierCell}
-          hMoAtelierCellProps={hMoAtelierCellProps}
-          hMoAtelierEditorProps={hMoAtelierEditorProps}
-          laborRoleAtelierCell={laborRoleAtelierCell}
-          laborRoleAtelierCellProps={laborRoleAtelierCellProps}
-          laborRoleAtelierEditorProps={laborRoleAtelierEditorProps}
-          kMoAtelierCell={kMoAtelierCell}
-          kMoAtelierCellProps={kMoAtelierCellProps}
-          kMoAtelierEditorProps={kMoAtelierEditorProps}
-          hMoChantierCell={hMoChantierCell}
-          hMoChantierCellProps={hMoChantierCellProps}
-          hMoChantierEditorProps={hMoChantierEditorProps}
-          laborRoleChantierCell={laborRoleChantierCell}
-          laborRoleChantierCellProps={laborRoleChantierCellProps}
-          laborRoleChantierEditorProps={laborRoleChantierEditorProps}
-          kMoChantierCell={kMoChantierCell}
-          kMoChantierCellProps={kMoChantierCellProps}
-          kMoChantierEditorProps={kMoChantierEditorProps}
-          onPatchItem={onPatchItem}
-        />
-      ) : (
+        hMoMajorationCellProps &&
+        hMoMajorationEditorProps &&
+        hMoAtelierCellProps &&
+        hMoAtelierEditorProps &&
+        laborRoleAtelierCellProps &&
+        laborRoleAtelierEditorProps &&
+        kMoAtelierCellProps &&
+        kMoAtelierEditorProps &&
+        hMoChantierCellProps &&
+        hMoChantierEditorProps &&
+        laborRoleChantierCellProps &&
+        laborRoleChantierEditorProps &&
+        kMoChantierCellProps &&
+        kMoChantierEditorProps ? (
+          <LaborSplitCells
+            navigation={navigation}
+            item={item}
+            splitFields={splitFields}
+            qualityFlags={qualityFlags}
+            laborRoles={laborRoles}
+            isReadOnly={isReadOnly}
+            hMoMajorationPercent={hMoMajorationPercent}
+            hMoMajorationCell={hMoMajorationCell}
+            hMoMajorationCellProps={hMoMajorationCellProps}
+            hMoMajorationEditorProps={hMoMajorationEditorProps}
+            hMoAtelierCell={hMoAtelierCell}
+            hMoAtelierCellProps={hMoAtelierCellProps}
+            hMoAtelierEditorProps={hMoAtelierEditorProps}
+            laborRoleAtelierCell={laborRoleAtelierCell}
+            laborRoleAtelierCellProps={laborRoleAtelierCellProps}
+            laborRoleAtelierEditorProps={laborRoleAtelierEditorProps}
+            kMoAtelierCell={kMoAtelierCell}
+            kMoAtelierCellProps={kMoAtelierCellProps}
+            kMoAtelierEditorProps={kMoAtelierEditorProps}
+            hMoChantierCell={hMoChantierCell}
+            hMoChantierCellProps={hMoChantierCellProps}
+            hMoChantierEditorProps={hMoChantierEditorProps}
+            laborRoleChantierCell={laborRoleChantierCell}
+            laborRoleChantierCellProps={laborRoleChantierCellProps}
+            laborRoleChantierEditorProps={laborRoleChantierEditorProps}
+            kMoChantierCell={kMoChantierCell}
+            kMoChantierCellProps={kMoChantierCellProps}
+            kMoChantierEditorProps={kMoChantierEditorProps}
+            onPatchItem={onPatchItem}
+          />
+        ) : null
+      ) : hMoCellProps && hMoEditorProps ? (
         <StandardMoCells
           navigation={navigation}
           item={item}
@@ -1082,7 +1063,7 @@ export function LineRow({
           kMoEditorProps={kMoEditorProps}
           onPatchItem={onPatchItem}
         />
-      )}
+      ) : null}
       {/*
         EST-E15 increment 1 — le sous-detail de prix, en lecture seule.
         Le deboursé sec etait deja calcule par le moteur a chaque mutation puis
@@ -1142,7 +1123,7 @@ export function LineRow({
         <input
           className="estimate-input"
           type="text"
-          value={v3Grid && item.pu_ht_cents === null ? "" : formatNumberDisplay((item.pu_ht_cents ?? 0) / 100, {
+          value={isV3 && item.pu_ht_cents === null ? "" : formatNumberDisplay((item.pu_ht_cents ?? 0) / 100, {
             minDecimals: 2,
             maxDecimals: 2,
           })}

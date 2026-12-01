@@ -739,4 +739,24 @@ describe("fetchDirectionDashboardPageData", () => {
 
     expect(result.cards[0]?.marginBp).toBeNull();
   });
+
+  it("does not issue dead owner-options queries during fetchDirectionProjectSignals", async () => {
+    const supabase = createSupabaseMock({
+      versions: [createVersionRow("project-1", "version-1", 1)],
+      jobs: [],
+      alerts: [],
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      tenantId: "tenant-1",
+      tenantRole: "director",
+      userId: "user-1",
+      supabase,
+    } as never);
+
+    await fetchDirectionProjectSignals("project-1", "version-1");
+
+    const queriedTables = supabase.from.mock.calls.map(([table]) => table);
+    expect(queriedTables).not.toContain("tenant_memberships");
+    expect(queriedTables).not.toContain("profiles");
+  });
 });

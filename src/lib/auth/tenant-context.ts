@@ -33,6 +33,7 @@ export type AuthenticatedTenantContext = {
   supabase: ServerSupabaseClient;
   userId: string;
   tenantId: string;
+  tenantName?: string | null;
   tenantRole: TenantRole;
   isTenantAdmin: boolean;
   membership: ActiveTenantMembership;
@@ -125,7 +126,7 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
     throw unauthorized();
   }
 
-  const { membership, error: membershipError } =
+  const { membership, tenantName, error: membershipError } =
     await (scopedSupabaseReadClient() ? loadActiveTenantMembership : readActiveTenantMembership)(supabase, user.id);
 
   if (membershipError) {
@@ -143,6 +144,7 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
     supabase,
     userId: user.id,
     tenantId: membership.tenant_id,
+    tenantName,
     tenantRole: membership.role,
     isTenantAdmin: membership.role === "admin",
     membership,

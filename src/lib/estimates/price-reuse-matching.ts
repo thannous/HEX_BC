@@ -69,7 +69,17 @@ export const DIMENSION_PATTERNS: ReadonlyArray<{ kind: DimensionKind; pattern: R
 // classe A, courbe C, 304L) do; elided articles (d', l') are removed before tokenizing.
 const STOPWORDS = new Set(["au", "aux", "de", "des", "du", "en", "et", "la", "le", "les", "par", "pour", "un", "une"]);
 
-type Signature = { dimensions: Map<PriceCharacteristic, string[]>; words: string[]; multiEndTitle: string | null; combinedGenders: boolean; empty: boolean };
+type Signature = {
+  dimensions: Map<PriceCharacteristic, string[]>;
+  dimensionKeys: PriceCharacteristic[];
+  dimensionJoined: Map<PriceCharacteristic, string>;
+  dnKey: string | undefined;
+  words: string[];
+  multiEndTitle: string | null;
+  combinedGenders: boolean;
+  onlyDimensions: boolean;
+  empty: boolean;
+};
 
 function number(value: string) {
   return String(Number(value));
@@ -101,6 +111,18 @@ function wordsOf(text: string) {
 // A fraction may start with whole inches (1 1/2 or 1"1/2). A standalone inch mark also identifies an integer size.
 const INCHES = String.raw`(?:(?:\d+(?:\s*["″”]\s*|\s+))?\d+\s*\/\s*\d+(?:\s*["″”])?|\d+(?:[.,]\d+)?\s*["″”])`;
 const GENDER = "(?:M|F|[Mm][Aa][Ll][Ee]|[Ff][Ee][Mm][Ee][Ll][Ll][Ee])";
+const INCHES_THEN_GENDER_PATTERN = new RegExp(
+  String.raw`\b(${INCHES})\s*(${GENDER})\b(?!\s*\/\s*[MF]\b)`,
+  "g"
+);
+const GENDER_THEN_INCHES_PATTERN = new RegExp(
+  String.raw`\b(${GENDER})\s*(${INCHES})`,
+  "g"
+);
+const INCHES_PATTERN = new RegExp(String.raw`\b(${INCHES})`, "g");
+const VULGAR_FRACTIONS: Record<string, string> = { "¼": " 1/4", "½": " 1/2", "¾": " 3/4" };
+// Leftover units, separators and numbers cannot give dimensions a service name ("DN20/32", "Ø32 mm").
+const DIMENSION_WORDS = new Set(["x", "a", "mm", "cm", "m", "ml", "pouce", "dn", "pn"]);
 
 function threadSize(raw: string) {
   const fraction = /^(?:(\d+)(?:\s*["″”]\s*|\s+))?(\d+)\s*\/\s*(\d+)/.exec(raw);
@@ -118,7 +140,7 @@ function signatureOf(title: string): Signature {
   }
   // Preserve M/m here: "1/2 m" can mean half a metre, while "1/2 M" labels a male end.
   let raw = title.normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/[¼½¾]/g, (glyph) => ({ "¼": " 1/4", "½": " 1/2", "¾": " 3/4" })[glyph]!);
+    .replace(/[¼½¾]/g, (glyph) => VULGAR_FRACTIONS[glyph]!);
   const describesVessel = /\b(?:ballons?|cuves?|reservoirs?|citernes?|chauffe[- ]eau)\b/i.test(raw);
   raw = raw.replace(/\b(inox(?:ydable)?|aisi)(?=\d)/gi, "$1 ");
   raw = raw.replace(/\b(304|316)(\s*l)?\b/gi, (match, grade: string, suffix: string | undefined, index: number) => {
@@ -162,11 +184,11 @@ function signatureOf(title: string): Signature {
     return " ";
   });
   raw = raw
-    .replace(new RegExp(String.raw`\b(${INCHES})\s*(${GENDER})\b(?!\s*\/\s*[MF]\b)`, "g"),
+    .replace(INCHES_THEN_GENDER_PATTERN,
       (_match, size: string, gender: string) => bindThread(size, gender))
-    .replace(new RegExp(String.raw`\b(${GENDER})\s*(${INCHES})`, "g"),
+    .replace(GENDER_THEN_INCHES_PATTERN,
       (_match, gender: string, size: string) => bindThread(size, gender))
-    .replace(new RegExp(String.raw`\b(${INCHES})`, "g"), (_match, size: string) => bindThread(size));
+    .replace(INCHES_PATTERN, (_match, size: string) => bindThread(size));
   let text = normalize(raw);
   for (const { kind, pattern, value } of DIMENSION_PATTERNS) {
     text = text.replace(pattern, (...match: string[]) => {
@@ -175,24 +197,59 @@ function signatureOf(title: string): Signature {
     });
   }
   const endCount = (dimensions.get("male_thread")?.length ?? 0) + (dimensions.get("female_thread")?.length ?? 0);
+  const dimensionJoined = new Map<PriceCharacteristic, string>();
   for (const [kind, values] of dimensions) {
     const countMatters = kind === "male_thread" || kind === "female_thread";
-    dimensions.set(kind, (countMatters ? values : [...new Set(values)]).sort());
+    const sorted = (countMatters ? values : [...new Set(values)]).sort();
+    dimensions.set(kind, sorted);
+    dimensionJoined.set(kind, sorted.join("|"));
   }
+  const dimensionKeys = [...dimensions.keys()].sort();
   const words = wordsOf(text);
-  return { dimensions, words, combinedGenders, multiEndTitle: endCount > 2 ? normalize(title) : null, empty: words.length === 0 && dimensions.size === 0 };
+  const hasOnlyDimensions =
+    dimensions.size > 0 && words.every((word) => !/[a-z]/.test(word) || DIMENSION_WORDS.has(word));
+  return {
+    dimensions,
+    dimensionKeys,
+    dimensionJoined,
+    dnKey: dimensionJoined.get("dn"),
+    words,
+    combinedGenders,
+    multiEndTitle: endCount > 2 ? normalize(title) : null,
+    onlyDimensions: hasOnlyDimensions,
+    empty: words.length === 0 && dimensions.size === 0,
+  };
+}
+
+function countSharedSorted(left: readonly string[], right: readonly string[]): number {
+  let i = 0;
+  let j = 0;
+  let shared = 0;
+  while (i < left.length && j < right.length) {
+    const leftWord = left[i]!;
+    const rightWord = right[j]!;
+    if (leftWord === rightWord) {
+      shared += 1;
+      i += 1;
+      j += 1;
+    } else if (leftWord < rightWord) {
+      i += 1;
+    } else {
+      j += 1;
+    }
+  }
+  return shared;
 }
 
 function dice(left: readonly string[], right: readonly string[]) {
-  if (left.length === 0 && right.length === 0) return 1;
-  const rightSet = new Set(right);
-  const shared = left.filter((word) => rightSet.has(word)).length;
-  return (2 * shared) / (left.length + right.length);
+  const total = left.length + right.length;
+  if (total === 0) return 1;
+  return (2 * countSharedSorted(left, right)) / total;
 }
 
 function signatureKey(signature: Signature) {
-  return [...signature.dimensions.entries()].sort(([left], [right]) => (left < right ? -1 : 1))
-    .map(([kind, values]) => `${kind}:${values.join(",")}`).join(";") + `|${signature.words.join(" ")}`;
+  return signature.dimensionKeys
+    .map((kind) => `${kind}:${signature.dimensions.get(kind)!.join(",")}`).join(";") + `|${signature.words.join(" ")}`;
 }
 
 function unitOf(code: string | null) {
@@ -205,50 +262,156 @@ function displayDimension(value: string) {
     .replace(/^o/, "Ø").replace(/mm$/, " mm").replace(/\./g, ",");
 }
 
-type Comparison = { conflict: boolean; exact: boolean; score: number; differences: string[] };
+type Comparison = { exact: boolean; score: number; differences: string[] };
 
-// Leftover units, separators and numbers cannot give dimensions a service name ("DN20/32", "Ø32 mm").
-const DIMENSION_WORDS = new Set(["x", "a", "mm", "cm", "m", "ml", "pouce", "dn", "pn"]);
-function onlyDimensions(signature: Signature) {
-  return signature.dimensions.size > 0 && signature.words.every((word) => !/[a-z]/.test(word) || DIMENSION_WORDS.has(word));
-}
-
-function compare(target: Signature, reference: Signature): Comparison {
-  const differences: string[] = [];
-  let conflict = false;
+function compareIfCandidate(
+  target: Signature,
+  reference: Signature,
+  precomputedSharedWords?: number
+): Comparison | null {
+  // Check dimension conflicts and count missing dimensions without allocating strings or Sets.
+  const targetKeys = target.dimensionKeys;
+  const referenceKeys = reference.dimensionKeys;
   let missing = 0;
-  const kinds = new Set([...target.dimensions.keys(), ...reference.dimensions.keys()]);
-  for (const kind of [...kinds].sort()) {
-    const mine = target.dimensions.get(kind);
-    const theirs = reference.dimensions.get(kind);
-    if (mine && theirs) {
-      if (mine.join("|") !== theirs.join("|")) conflict = true;
-    } else if (theirs) {
+  let ti = 0;
+  let ri = 0;
+  while (ti < targetKeys.length && ri < referenceKeys.length) {
+    const tk = targetKeys[ti]!;
+    const rk = referenceKeys[ri]!;
+    if (tk === rk) {
+      if (target.dimensionJoined.get(tk) !== reference.dimensionJoined.get(rk)) {
+        return null;
+      }
+      ti += 1;
+      ri += 1;
+    } else if (tk < rk) {
       missing += 1;
-      differences.push(`Sans ${DIMENSION_LABELS[kind]} sur la ligne (référence : ${theirs.map(displayDimension).join(", ")})`);
-    } else if (mine) {
+      ti += 1;
+    } else {
       missing += 1;
-      differences.push(`Sans ${DIMENSION_LABELS[kind]} dans la référence (ligne : ${mine.map(displayDimension).join(", ")})`);
+      ri += 1;
     }
   }
-  const referenceWords = new Set(reference.words);
-  const targetWords = new Set(target.words);
-  const onlyTarget = target.words.filter((word) => !referenceWords.has(word));
-  const onlyReference = reference.words.filter((word) => !targetWords.has(word));
-  if (onlyReference.length > 0) differences.push(`Mots en plus dans la référence : ${onlyReference.join(", ")}`);
-  if (onlyTarget.length > 0) differences.push(`Mots absents de la référence : ${onlyTarget.join(", ")}`);
-  if (target.combinedGenders || reference.combinedGenders) {
+  missing += (targetKeys.length - ti) + (referenceKeys.length - ri);
+
+  const targetLen = target.words.length;
+  const referenceLen = reference.words.length;
+  const totalWords = targetLen + referenceLen;
+
+  let shared: number;
+  let similarity: number;
+  if (totalWords === 0) {
+    shared = 0;
+    similarity = 1;
+  } else {
+    if (precomputedSharedWords !== undefined) {
+      shared = precomputedSharedWords;
+    } else {
+      const minLen = targetLen < referenceLen ? targetLen : referenceLen;
+      const maxPossible = (2 * minLen) / totalWords;
+      if (maxPossible - 0.05 * missing < SIMILARITY_THRESHOLD) {
+        return null;
+      }
+      shared = countSharedSorted(target.words, reference.words);
+    }
+    similarity = (2 * shared) / totalWords;
+  }
+
+  const sameWords = shared === targetLen && shared === referenceLen;
+  const hasCombinedGenders = target.combinedGenders || reference.combinedGenders;
+  const bothOnlyDimensions = target.onlyDimensions && reference.onlyDimensions;
+  const multiEndMismatch = Boolean(
+    target.multiEndTitle && reference.multiEndTitle && target.multiEndTitle !== reference.multiEndTitle
+  );
+  const exact =
+    missing === 0 &&
+    sameWords &&
+    !hasCombinedGenders &&
+    !bothOnlyDimensions &&
+    !multiEndMismatch;
+
+  const score = exact ? 1 : Math.max(0, similarity - 0.05 * missing);
+  if (!exact && score < SIMILARITY_THRESHOLD) {
+    return null;
+  }
+
+  // Only build human-readable differences for surviving candidates.
+  const differences: string[] = [];
+  if (missing > 0) {
+    let di = 0;
+    let dj = 0;
+    while (di < targetKeys.length && dj < referenceKeys.length) {
+      const tk = targetKeys[di]!;
+      const rk = referenceKeys[dj]!;
+      if (tk === rk) {
+        di += 1;
+        dj += 1;
+      } else if (tk < rk) {
+        const mine = target.dimensions.get(tk)!;
+        differences.push(`Sans ${DIMENSION_LABELS[tk]} dans la référence (ligne : ${mine.map(displayDimension).join(", ")})`);
+        di += 1;
+      } else {
+        const theirs = reference.dimensions.get(rk)!;
+        differences.push(`Sans ${DIMENSION_LABELS[rk]} sur la ligne (référence : ${theirs.map(displayDimension).join(", ")})`);
+        dj += 1;
+      }
+    }
+    while (di < targetKeys.length) {
+      const tk = targetKeys[di]!;
+      const mine = target.dimensions.get(tk)!;
+      differences.push(`Sans ${DIMENSION_LABELS[tk]} dans la référence (ligne : ${mine.map(displayDimension).join(", ")})`);
+      di += 1;
+    }
+    while (dj < referenceKeys.length) {
+      const rk = referenceKeys[dj]!;
+      const theirs = reference.dimensions.get(rk)!;
+      differences.push(`Sans ${DIMENSION_LABELS[rk]} sur la ligne (référence : ${theirs.map(displayDimension).join(", ")})`);
+      dj += 1;
+    }
+  }
+
+  if (!sameWords) {
+    const onlyTarget: string[] = [];
+    const onlyReference: string[] = [];
+    let wi = 0;
+    let wj = 0;
+    while (wi < targetLen && wj < referenceLen) {
+      const tw = target.words[wi]!;
+      const rw = reference.words[wj]!;
+      if (tw === rw) {
+        wi += 1;
+        wj += 1;
+      } else if (tw < rw) {
+        onlyTarget.push(tw);
+        wi += 1;
+      } else {
+        onlyReference.push(rw);
+        wj += 1;
+      }
+    }
+    while (wi < targetLen) {
+      onlyTarget.push(target.words[wi]!);
+      wi += 1;
+    }
+    while (wj < referenceLen) {
+      onlyReference.push(reference.words[wj]!);
+      wj += 1;
+    }
+    if (onlyReference.length > 0) differences.push(`Mots en plus dans la référence : ${onlyReference.join(", ")}`);
+    if (onlyTarget.length > 0) differences.push(`Mots absents de la référence : ${onlyTarget.join(", ")}`);
+  }
+
+  if (hasCombinedGenders) {
     differences.push("Confirmez à quelle extrémité correspond chaque filetage mâle ou femelle.");
   }
-  if (onlyDimensions(target) && onlyDimensions(reference)) {
+  if (bothOnlyDimensions) {
     differences.push("Les cotes seules ne désignent pas une prestation.");
   }
-  if (target.multiEndTitle && reference.multiEndTitle && target.multiEndTitle !== reference.multiEndTitle) {
+  if (multiEndMismatch) {
     differences.push("Vérifiez la position des sorties de ce raccord.");
   }
-  const similarity = dice(target.words, reference.words);
-  const exact = !conflict && differences.length === 0;
-  return { conflict, exact, score: exact ? 1 : Math.max(0, similarity - 0.05 * missing), differences };
+
+  return { exact, score, differences };
 }
 
 type Ranked = PriceReuseCandidate & { index: number; section: number; priceKey: string };
@@ -266,9 +429,11 @@ export function matchPriceReuseLines(input: {
   const references = input.references.map((line, index) => ({
     line, index, signature: signatureOf(line.title), unit: unitOf(line.unitCode), section: wordsOf(normalize(line.sectionPath.join(" "))),
   })).filter((entry) => entry.line.priced && !entry.signature.empty);
-  // Pre-filter by unit and DN: another unit or another DN can never be a candidate (an absent DN can).
+
+  // Pre-filter by unit, DN, and inverted word postings to avoid O(T * R) scans inside large unit buckets.
   const byUnitAndDn = new Map<string, number[]>();
-  const byUnit = new Map<string, number[]>();
+  const byUnitWord = new Map<string, Map<string, number[]>>();
+  const byUnitEmptyWords = new Map<string, number[]>();
   const unitsBySignature = new Map<string, Set<string>>();
   const push = (map: Map<string, number[]>, key: string, position: number) => {
     const list = map.get(key);
@@ -279,29 +444,124 @@ export function matchPriceReuseLines(input: {
     const signature = signatureKey(entry.signature);
     if (entry.unit) (unitsBySignature.get(signature) ?? unitsBySignature.set(signature, new Set()).get(signature)!).add(entry.unit);
     if (!entry.unit) return;
-    push(byUnit, entry.unit, position);
-    push(byUnitAndDn, `${entry.unit}\u0000${entry.signature.dimensions.get("dn")?.join("|") ?? ""}`, position);
+    push(byUnitAndDn, `${entry.unit}\u0000${entry.signature.dnKey ?? ""}`, position);
+    const words = entry.signature.words;
+    if (words.length === 0) {
+      push(byUnitEmptyWords, entry.unit, position);
+    } else {
+      let wordIndex: Map<string, number[]> | undefined = byUnitWord.get(entry.unit);
+      if (!wordIndex) {
+        wordIndex = new Map<string, number[]>();
+        byUnitWord.set(entry.unit, wordIndex);
+      }
+      for (let wi = 0; wi < words.length; wi += 1) {
+        push(wordIndex, words[wi]!, position);
+      }
+    }
   });
 
-  return input.targets.map((target) => {
+  const stamp = new Uint32Array(references.length);
+  const sharedCounts = new Uint16Array(references.length);
+  let currentStamp = 0;
+
+  return input.targets.map((target): PriceReuseMatch => {
     const signature = signatureOf(target.title);
     const unit = unitOf(target.unitCode);
     if (signature.empty) return { lineId: target.id, status: "new", proposedReferenceId: null, candidates: [], notes: [] };
     const section = wordsOf(normalize(target.sectionPath.join(" ")));
-    const dn = signature.dimensions.get("dn")?.join("|");
-    const positions = unit === null ? [] : dn
-      ? [...(byUnitAndDn.get(`${unit}\u0000${dn}`) ?? []), ...(byUnitAndDn.get(`${unit}\u0000`) ?? [])]
-      : byUnit.get(unit) ?? [];
+    const dn = signature.dnKey;
     const ranked: Ranked[] = [];
-    const otherUnits = [...(unitsBySignature.get(signatureKey(signature)) ?? [])].filter((other) => other !== unit);
-    for (const position of positions) {
-      const reference = references[position];
-      const comparison = compare(signature, reference.signature);
-      if (comparison.conflict) continue;
-      if (!comparison.exact && comparison.score < SIMILARITY_THRESHOLD) continue;
-      ranked.push({ referenceId: reference.line.id, exact: comparison.exact, score: comparison.score,
-        differences: comparison.differences, index: reference.index, section: dice(section, reference.section),
-        priceKey: reference.line.priceKey });
+
+    if (unit !== null) {
+      const targetWords: readonly string[] = signature.words;
+      if (targetWords.length === 0) {
+        const emptyBucket: number[] | undefined = byUnitEmptyWords.get(unit);
+        if (emptyBucket) {
+          for (let i = 0; i < emptyBucket.length; i += 1) {
+            const reference = references[emptyBucket[i]!]!;
+            if (dn && reference.signature.dnKey && reference.signature.dnKey !== dn) continue;
+            const comparison = compareIfCandidate(signature, reference.signature, 0);
+            if (!comparison) continue;
+            ranked.push({
+              referenceId: reference.line.id,
+              exact: comparison.exact,
+              score: comparison.score,
+              differences: comparison.differences,
+              index: reference.index,
+              section: dice(section, reference.section),
+              priceKey: reference.line.priceKey,
+            });
+          }
+        }
+      } else {
+        const dnMatching: number[] | undefined = dn ? byUnitAndDn.get(`${unit}\u0000${dn}`) : undefined;
+        const dnAbsent: number[] | undefined = dn ? byUnitAndDn.get(`${unit}\u0000`) : undefined;
+        const dnBucketCost = dn
+          ? (dnMatching?.length ?? 0) + (dnAbsent?.length ?? 0)
+          : Number.POSITIVE_INFINITY;
+        const unitWords: Map<string, number[]> | undefined = byUnitWord.get(unit);
+        let postingCost = 0;
+        if (unitWords) {
+          for (let wi = 0; wi < targetWords.length; wi += 1) {
+            postingCost += unitWords.get(targetWords[wi]!)?.length ?? 0;
+          }
+        }
+
+        if (dn && dnBucketCost <= postingCost) {
+          const scanList = (list: number[] | undefined) => {
+            if (!list) return;
+            for (let i = 0; i < list.length; i += 1) {
+              const reference = references[list[i]!]!;
+              const comparison = compareIfCandidate(signature, reference.signature);
+              if (!comparison) continue;
+              ranked.push({
+                referenceId: reference.line.id,
+                exact: comparison.exact,
+                score: comparison.score,
+                differences: comparison.differences,
+                index: reference.index,
+                section: dice(section, reference.section),
+                priceKey: reference.line.priceKey,
+              });
+            }
+          };
+          scanList(dnMatching);
+          scanList(dnAbsent);
+        } else if (unitWords && postingCost > 0) {
+          currentStamp += 1;
+          const candidatePositions: number[] = [];
+          for (let wi = 0; wi < targetWords.length; wi += 1) {
+            const posting: number[] | undefined = unitWords.get(targetWords[wi]!);
+            if (!posting) continue;
+            for (let pi = 0; pi < posting.length; pi += 1) {
+              const pos = posting[pi]!;
+              if (stamp[pos] !== currentStamp) {
+                stamp[pos] = currentStamp;
+                sharedCounts[pos] = 1;
+                candidatePositions.push(pos);
+              } else {
+                sharedCounts[pos] = sharedCounts[pos]! + 1;
+              }
+            }
+          }
+          for (let ci = 0; ci < candidatePositions.length; ci += 1) {
+            const pos = candidatePositions[ci]!;
+            const reference = references[pos]!;
+            if (dn && reference.signature.dnKey && reference.signature.dnKey !== dn) continue;
+            const comparison = compareIfCandidate(signature, reference.signature, sharedCounts[pos]!);
+            if (!comparison) continue;
+            ranked.push({
+              referenceId: reference.line.id,
+              exact: comparison.exact,
+              score: comparison.score,
+              differences: comparison.differences,
+              index: reference.index,
+              section: dice(section, reference.section),
+              priceKey: reference.line.priceKey,
+            });
+          }
+        }
+      }
     }
     ranked.sort(byRank);
     // The same price repeated (same designation in several sections) is one article: keep its best-placed line.
@@ -318,6 +578,7 @@ export function matchPriceReuseLines(input: {
     const notes: string[] = [];
     if (candidates.length === 0) {
       if (unit === null) notes.push("Ligne sans unité : le prix ne peut pas être repris.");
+      const otherUnits = [...(unitsBySignature.get(signatureKey(signature)) ?? [])].filter((other) => other !== unit);
       for (const other of otherUnits.sort()) notes.push(`Même désignation en ${other} dans la référence : unité à vérifier.`);
       return { lineId: target.id, status: "new", proposedReferenceId: null, candidates, notes };
     }

@@ -343,4 +343,72 @@ describe("useEstimateDndVirtualization", () => {
     // Every row of the list, mounted or not, so that the order of a drop is known.
     expect(result.current.virtualizedSortableIds).toEqual(["section-a", ...lines.map((line) => line.id)]);
   });
+
+  it("keeps virtualizedSortableIds reference stable when row values change without changing row order", () => {
+    const section = createItem({ id: "section-a", item_type: "section", position: 1 });
+    const line1 = createItem({ id: "line-1", parent_id: "section-a", item_type: "line", title: "Tube", position: 1 });
+    const line2 = createItem({ id: "line-2", parent_id: "section-a", item_type: "line", title: "Coude", position: 2 });
+    const tableCardRef = createRef<HTMLDivElement>();
+    tableCardRef.current = document.createElement("div");
+
+    mockUseVirtualList.mockReturnValue({
+      scrollRef: createRef<HTMLDivElement>(),
+      virtualItems: [
+        { index: 0, start: 0, size: 35 },
+        { index: 1, start: 35, size: 35 },
+        { index: 2, start: 70, size: 35 },
+      ],
+      totalSize: 105,
+      measureElement: vi.fn(),
+      scrollToIndex: vi.fn(),
+      isVirtualized: true,
+    });
+
+    const buildInput = (currentLines: EstimateItem[]) => {
+      const itemsByParent = new Map<string, EstimateItem[]>([
+        ["root", [section]],
+        ["section-a", currentLines],
+      ]);
+      return {
+        canReorder: true,
+        maxSectionDepth: 2,
+        itemsByParent,
+        onReorder: vi.fn(),
+        onMoveItem: vi.fn(),
+        hasVisibleRows: true,
+        getVisibleItems: (parentId: string | null) => itemsByParent.get(parentId ?? "root") ?? [],
+        depthMap: new Map<string, number>([
+          ["section-a", 0],
+          ["line-1", 1],
+          ["line-2", 1],
+        ]),
+        mergedUnitDrafts: {},
+        mergedSupplyTypeDrafts: {},
+        qualityFlagsByItemId: {},
+        suggestionsByItemId: new Map(),
+        virtualization: { enabled: true },
+        tableCardRef,
+      };
+    };
+
+    const { result, rerender } = renderHook(
+      ({ currentLines }: { currentLines: EstimateItem[] }) =>
+        useEstimateDndVirtualization(buildInput(currentLines)),
+      { initialProps: { currentLines: [line1, line2] } }
+    );
+
+    const initialIds = result.current.virtualizedSortableIds;
+    expect(initialIds).toEqual(["section-a", "line-1", "line-2"]);
+
+    rerender({
+      currentLines: [{ ...line1, title: "Tube acier modifié", unit_price_ht_cents: 4500 }, line2],
+    });
+    expect(result.current.virtualizedSortableIds).toBe(initialIds);
+
+    rerender({
+      currentLines: [line2, line1],
+    });
+    expect(result.current.virtualizedSortableIds).not.toBe(initialIds);
+    expect(result.current.virtualizedSortableIds).toEqual(["section-a", "line-2", "line-1"]);
+  });
 });

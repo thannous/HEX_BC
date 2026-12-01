@@ -14,7 +14,14 @@ import { isOlderEstimateVersionToken } from "@/lib/estimates/version-token";
 
 type ReadScope = { versionId: string; actorId: string | null; tenantId: string | null };
 type ReadVersion = { id: string; tenant_id: string; updated_at: string };
+type ReadData = Awaited<ReturnType<typeof fetchEstimateEditorData>>;
 type PreparedRead = ReturnType<typeof prepareEstimateEditorRead>;
+type LastLoadedRead = {
+  scope: ReadScope;
+  data: ReadData;
+  learning: SuggestionLearningState | null;
+  isLaborSplitEnabled: boolean;
+};
 type ReadState =
   | { status: "loading" | "refreshing" | "ready"; error: null }
   | { status: "failed"; error: string };
@@ -52,21 +59,28 @@ export function useEstimateEditorReadController(input: ReadScope & {
   const tenantId = normalizeEstimateEditorIdentity(input.tenantId);
   const { setState } = input.readState;
   const loadedScope = useRef<ReadScope | null>(null);
+  const lastLoadedRead = useRef<LastLoadedRead | null>(null);
   const currentScope = useRef<ReadScope>({ versionId, actorId, tenantId });
+  const isLaborSplitEnabledRef = useRef(isLaborSplitEnabled);
   const handlers = useRef(input.handlers);
 
   useLayoutEffect(() => {
     currentScope.current = { versionId, actorId, tenantId };
+    isLaborSplitEnabledRef.current = isLaborSplitEnabled;
     handlers.current = input.handlers;
-  }, [versionId, actorId, tenantId, input.handlers]);
+  }, [versionId, actorId, tenantId, isLaborSplitEnabled, input.handlers]);
 
   useEffect(() => {
     if (!versionId) {
+      lastLoadedRead.current = null;
       let active = true;
       queueMicrotask(() => { if (active) handlers.current.clearSuggestions(); });
       return () => { active = false; };
     }
     const scope = { versionId, actorId, tenantId };
+    if (lastLoadedRead.current && !sameScope(lastLoadedRead.current.scope, scope)) {
+      lastLoadedRead.current = null;
+    }
     const current = handlers.current.getCurrentVersion();
     const hasLoadedVersion = sameScope(loadedScope.current, scope) && current?.id === versionId;
     // A failed mutation read is recovered explicitly by its existing recovery owner.
@@ -101,7 +115,14 @@ export function useEstimateEditorReadController(input: ReadScope & {
           setState({ status: "ready", error: null });
           return;
         }
-        const prepared = prepareEstimateEditorRead(data, isLaborSplitEnabled);
+        const appliedLaborSplit = isLaborSplitEnabledRef.current;
+        const prepared = prepareEstimateEditorRead(data, appliedLaborSplit);
+        lastLoadedRead.current = {
+          scope,
+          data,
+          learning,
+          isLaborSplitEnabled: appliedLaborSplit,
+        };
         handlers.current.apply(prepared, learning, hasLoadedVersion);
         loadedScope.current = actorId && tenantId ? scope : null;
         handlers.current.finish(true);
@@ -130,7 +151,28 @@ export function useEstimateEditorReadController(input: ReadScope & {
       active = false;
       learningController.abort();
     };
-  }, [actorId, tenantId, versionId, reloadToken, isLaborSplitEnabled, autoOpenVersionZero, setState]);
+  }, [actorId, tenantId, versionId, reloadToken, autoOpenVersionZero, setState]);
+
+  useEffect(() => {
+    const last = lastLoadedRead.current;
+    if (!last || last.isLaborSplitEnabled === isLaborSplitEnabled) {
+      return;
+    }
+    if (!sameScope(currentScope.current, last.scope)) {
+      return;
+    }
+    const current = handlers.current.getCurrentVersion();
+    if (!current || current.id !== last.scope.versionId || handlers.current.isRecoveryRequired) {
+      return;
+    }
+    if (isOlderEstimateVersionToken(last.data.version.updated_at, current.updated_at)) {
+      lastLoadedRead.current = null;
+      return;
+    }
+    const prepared = prepareEstimateEditorRead(last.data, isLaborSplitEnabled);
+    last.isLaborSplitEnabled = isLaborSplitEnabled;
+    handlers.current.apply(prepared, last.learning, true);
+  }, [isLaborSplitEnabled]);
 
   return input.readState;
 }

@@ -3,6 +3,7 @@
 import {
   useCallback,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -11,7 +12,7 @@ import {
 import { type SuggestionPreview } from "@/components/estimates/components/EstimateSuggestionRow";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { type SuggestionLearningState } from "@/lib/estimates/editor-table-types";
-import { useEstimateV3Grid } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { sendEstimateSuggestionRuleFeedback } from "@/lib/estimates/reference-data-client";
 import { createSuggestionRanker } from "@/lib/estimates/suggestion-scoring";
 import type { Database } from "@/types/database";
@@ -122,7 +123,7 @@ export function useEstimateEditorSuggestions({
     Record<string, string>
   >({});
 
-  const isV3Grid = useEstimateV3Grid() !== null;
+  const isV3Grid = useEstimateV3IsActive();
   const isSuggestionLearningEnabled = learningState?.enabled === true;
   const learningByRuleId = useMemo(
     () => (isSuggestionLearningEnabled ? learningState.by_rule_id : {}),
@@ -211,19 +212,81 @@ export function useEstimateEditorSuggestions({
   );
 
   const rankSuggestions = useMemo(() => createSuggestionRanker(scoringRules), [scoringRules]);
+  const suggestionCacheRef = useRef<{
+    rankSuggestions: typeof rankSuggestions;
+    buildSuggestionParts: typeof buildSuggestionParts;
+    isV3Grid: boolean;
+    scoringRulesLength: number;
+    byItemId: Map<
+      string,
+      {
+        title: string;
+        hasChosenV3Unit: boolean;
+        isAutomaticKfo: boolean;
+        dismissed: Record<string, boolean> | undefined;
+        suggestions: SuggestionPreview[] | null;
+      }
+    >;
+  } | null>(null);
+  const previousSuggestionsMapRef = useRef<Map<string, SuggestionPreview[]>>(new Map());
+
   const suggestionsByItemId = useMemo(() => {
+    if (isReadOnly) {
+      suggestionCacheRef.current = null;
+      if (previousSuggestionsMapRef.current.size === 0) {
+        return previousSuggestionsMapRef.current;
+      }
+      const empty = new Map<string, SuggestionPreview[]>();
+      previousSuggestionsMapRef.current = empty;
+      return empty;
+    }
+
+    const previousCache =
+      suggestionCacheRef.current &&
+      suggestionCacheRef.current.rankSuggestions === rankSuggestions &&
+      suggestionCacheRef.current.buildSuggestionParts === buildSuggestionParts &&
+      suggestionCacheRef.current.isV3Grid === isV3Grid &&
+      suggestionCacheRef.current.scoringRulesLength === scoringRules.length
+        ? suggestionCacheRef.current.byItemId
+        : null;
+    const nextCacheByItemId = new Map<
+      string,
+      {
+        title: string;
+        hasChosenV3Unit: boolean;
+        isAutomaticKfo: boolean;
+        dismissed: Record<string, boolean> | undefined;
+        suggestions: SuggestionPreview[] | null;
+      }
+    >();
     const map = new Map<string, SuggestionPreview[]>();
-    if (isReadOnly) return map;
 
     items.forEach((item) => {
       if (item.item_type !== "line") return;
       if (!visibleLineIds.has(item.id)) return;
 
-      const dismissedRuleIds = dismissedSuggestionsByItemId[item.id] ?? {};
+      const hasChosenV3Unit = Boolean(isV3Grid && item.unit_code);
+      const isAutomaticKfo = item.k_fo_manual === false;
+      const dismissedRuleIds = dismissedSuggestionsByItemId[item.id];
+      const cached = previousCache?.get(item.id);
+      if (
+        cached &&
+        cached.title === item.title &&
+        cached.hasChosenV3Unit === hasChosenV3Unit &&
+        cached.isAutomaticKfo === isAutomaticKfo &&
+        cached.dismissed === dismissedRuleIds
+      ) {
+        nextCacheByItemId.set(item.id, cached);
+        if (cached.suggestions) {
+          map.set(item.id, cached.suggestions);
+        }
+        return;
+      }
+
       const rankedSuggestions = rankSuggestions(item.title, scoringRules.length);
 
       const visibleSuggestions = rankedSuggestions
-        .filter((suggestion) => !dismissedRuleIds[suggestion.rule.id])
+        .filter((suggestion) => !dismissedRuleIds?.[suggestion.rule.id])
         .map((suggestion) => {
           const rule = suggestion.rule as SuggestionRule & Record<string, unknown>;
           const learningBoost = toSuggestionLearningBoost(rule);
@@ -242,16 +305,48 @@ export function useEstimateEditorSuggestions({
         .filter((suggestion) => suggestion.parts.length > 0)
         .slice(0, SUGGESTION_SCORE_MAX);
 
-      if (visibleSuggestions.length > 0) {
-        map.set(item.id, visibleSuggestions);
+      const entry = visibleSuggestions.length > 0 ? visibleSuggestions : null;
+      nextCacheByItemId.set(item.id, {
+        title: item.title,
+        hasChosenV3Unit,
+        isAutomaticKfo,
+        dismissed: dismissedRuleIds,
+        suggestions: entry,
+      });
+      if (entry) {
+        map.set(item.id, entry);
       }
     });
 
+    suggestionCacheRef.current = {
+      rankSuggestions,
+      buildSuggestionParts,
+      isV3Grid,
+      scoringRulesLength: scoringRules.length,
+      byItemId: nextCacheByItemId,
+    };
+
+    const previousMap = previousSuggestionsMapRef.current;
+    if (previousMap.size === map.size) {
+      let unchanged = true;
+      for (const [key, value] of map) {
+        if (previousMap.get(key) !== value) {
+          unchanged = false;
+          break;
+        }
+      }
+      if (unchanged) {
+        return previousMap;
+      }
+    }
+
+    previousSuggestionsMapRef.current = map;
     return map;
   }, [
     buildSuggestionParts,
     dismissedSuggestionsByItemId,
     isReadOnly,
+    isV3Grid,
     items,
     rankSuggestions,
     scoringRules.length,
