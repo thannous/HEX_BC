@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cctpArbitrationHref } from "@/lib/assistant/cctp-suggestion";
 import {
-  CCTP_SUGGESTION_MAX_LINES, resetCctpSuggestionBudgets, suggestAssistantCctpTreatment, uuidBefore,
+  CCTP_SUGGESTION_CALL_RESERVE_TOKENS, CCTP_SUGGESTION_MAX_LINES, CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER,
+  CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW, resetCctpSuggestionBudgets, suggestAssistantCctpTreatment, uuidBefore,
 } from "@/lib/assistant/cctp-suggestion-server";
 
 const TENANT = "5a7c0000-0000-4000-8000-000000000001";
@@ -29,7 +30,7 @@ type Call = { name: string; args: Record<string, unknown> };
  * The member's client: each RPC answers from its name and arguments, and every call is recorded. An unexpected read
  * fails the test.
  */
-function member(options: { lines?: number; requirementRead?: () => { data: unknown; error: unknown } } = {}) {
+function member(options: { lines?: number; version?: string; requirementRead?: () => { data: unknown; error: unknown } } = {}) {
   const calls: Call[] = [];
   const lines = Array.from({ length: options.lines ?? 2 }, (_, index) => index === 0 ? target(1, "Calorifuge ECS DN 50")
     : target(index + 1, `Tube cuivre ${index + 1}`));
@@ -55,7 +56,7 @@ function member(options: { lines?: number; requirementRead?: () => { data: unkno
       eq: (column: string, value: unknown) => { filters[column] = value; return query; },
       maybeSingle: async () => {
         calls.push({ name: "estimate_versions", args: filters });
-        return filters.id === VERSION && filters.tenant_id === TENANT ? { data: { project_id: PROJECT }, error: null } : { data: null, error: null };
+        return filters.id === (options.version ?? VERSION) && filters.tenant_id === TENANT ? { data: { project_id: PROJECT }, error: null } : { data: null, error: null };
       },
     };
     return query;
@@ -227,10 +228,49 @@ describe("suggested treatment of a CCTP requirement", () => {
   });
 
   it("stops asking once the review's token ceiling is spent", async () => {
-    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 58_000));
+    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }, {}, CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW - 2_000));
     await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
     expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toEqual({
       status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("lets a review of 30 requirements on a typical estimate run to its end", async () => {
+    fetchMock.mockImplementation(async () => decisions({ excluded: 0.9, other_lot: 0.1 }, {}, 2_000));
+    for (let index = 0; index < 30; index += 1) {
+      expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toMatchObject({ status: "suggested" });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(30);
+  });
+
+  it("counts a failed or timed-out call at its whole reserve", async () => {
+    fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    const answers = [];
+    for (let index = 0; index < 25; index += 1) answers.push(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT));
+    const calls = CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS;
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(answers.at(calls)).toEqual({ status: "none", reason: "Le plafond de suggestions de cette revue est atteint." });
+  });
+
+  it("keeps no reservation for a request interrupted before its call", async () => {
+    const calls = CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW / CCTP_SUGGESTION_CALL_RESERVE_TOKENS;
+    for (let index = 0; index < calls; index += 1) {
+      await expect(suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT, AbortSignal.abort())).rejects.toThrow();
+    }
+    fetchMock.mockResolvedValueOnce(decisions({ excluded: 0.9, other_lot: 0.1 }));
+    expect(await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT)).toMatchObject({ status: "suggested" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("caps one member in one company across all their estimates", async () => {
+    const usage = 100_000;
+    fetchMock.mockImplementation(async () => decisions({ excluded: 0.9, other_lot: 0.1 }, {}, usage));
+    const version = (n: number) => `5a7c0000-0000-4000-8000-${String(2_000 + n).padStart(12, "0")}`;
+    const answers = [];
+    for (let n = 0; n < 8; n += 1) answers.push(await suggestAssistantCctpTreatment(member({ version: version(n) }).context, version(n), REQUIREMENT));
+    // Each estimate's review stays under its own ceiling; the member's ceiling stops them.
+    const allowed = (CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER - usage) / usage + 1;
+    expect(fetchMock).toHaveBeenCalledTimes(allowed);
+    expect(answers.at(allowed)).toEqual({ status: "none", reason: "Votre plafond de suggestions dans cette entreprise est atteint." });
   });
 });

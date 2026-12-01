@@ -337,10 +337,33 @@ Deux réglages serveur, absents par défaut, sont nécessaires :
 propre à cet usage. Sans l'un d'eux, rien n'est lu ni envoyé et la carte dit
 « Suggestion désactivée. » (ou « non configurée » sans clé). Un échec, un
 refus ou une réponse incomplète de Decisions donne une carte sans suggestion,
-avec la raison en une phrase ; le parcours reste entier. Chaque revue (membre,
-entreprise, devis) a un plafond de 60 000 jetons sur deux heures, tenu dans la
-mémoire du serveur qui répond : au-delà, la carte dit que le plafond est
-atteint. Rien de la suggestion n'est enregistré.
+avec la raison en une phrase ; le parcours reste entier. Rien de la suggestion
+n'est enregistré.
+
+**Plafonds de dépense** (valeurs provisoires, à confirmer avant toute
+activation). Deux plafonds sur deux heures : 120 000 jetons par revue (membre,
+entreprise, devis) et 600 000 jetons par membre dans une entreprise, tous devis
+confondus. Un appel ne part que s'il reste, dans les deux, la place des jetons
+déjà dépensés, des appels en cours et du sien, chacun compté au plus gros appel
+déjà vu, ou à 6 000 jetons avant la première réponse. Un appel qui échoue ou
+expire compte pour cette réserve entière : OpenAI peut l'avoir facturé. Au-delà,
+la carte dit quel plafond est atteint. Au pire, appels suivis :
+
+- devis type (environ 2 000 jetons par appel) : 58 suggestions par revue,
+  298 par membre ;
+- devis de 254 lignes (environ 25 000 jetons par appel) : 4 par revue
+  (100 000 jetons), 24 par membre (600 000 jetons) ;
+- appels en échec : 20 par revue, 100 par membre.
+
+Des demandes envoyées en parallèle avant toute réponse sont chacune comptées à
+6 000 jetons : sur un gros devis, elles peuvent dépasser le plafond de l'écart
+entre cette réserve et leur taille réelle.
+
+**Ces plafonds vivent dans la mémoire du serveur qui répond.** C'est suffisant
+aujourd'hui : l'assistant ne répond qu'en local, sur une seule instance. Sur un
+hébergement à plusieurs instances, ils ne bornent rien : chaque instance a les
+siens, remis à zéro à chaque démarrage. Un plafond durable, en base, est un
+préalable à toute activation hors du poste local.
 
 ## Pièces du dossier
 

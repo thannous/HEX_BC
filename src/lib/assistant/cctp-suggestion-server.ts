@@ -22,9 +22,21 @@ import { assistantCctpReportSchema } from "./workflow-contract";
  * returned to the screen only: nothing is written, linked or decided here.
  */
 
-/** One review (member, company, estimate) may spend at most this many Decisions tokens in a window. */
-export const CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW = 60_000;
-const CALL_ESTIMATE_TOKENS = 6_000;
+/*
+ * Decisions spending, provisional values (owner's decision before any activation). Each call reserves room in two
+ * ceilings over a two-hour window: its review's (member, company, estimate) and its member's in that company, all
+ * estimates together. A call starts only if both have room for the tokens already spent, the calls in flight and this
+ * one, each counted at the largest call seen or the initial reserve. A call that fails or times out is counted at its
+ * whole reserve: OpenAI may have billed it.
+ *
+ * Both ceilings live in the memory of the server that answers. That is enough while the assistant answers only
+ * locally, on one instance; on a hosting with several instances they bound nothing, and a durable ceiling (in the
+ * database) is a prerequisite to switching Decisions on anywhere but a local workstation.
+ */
+export const CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW = 120_000;
+export const CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER = 600_000;
+/** The reserve of a call before any answer was seen. */
+export const CCTP_SUGGESTION_CALL_RESERVE_TOKENS = 6_000;
 const BUDGET_WINDOW_MS = 2 * 60 * 60 * 1000;
 const MAX_TRACKED_REVIEWS = 500;
 /** A choice question holds 255 choices at most: the lines and « aucune ». */
@@ -48,23 +60,53 @@ const TREATMENT_QUESTION = "Quel traitement convient à cette exigence, d’apr�
 const LINE_QUESTION = "Quelle ligne du devis (liste « lignes », par son code « choix ») chiffre ou comprend cette "
   + "exigence ? Choisis « aucune » si aucune ligne ne la couvre.";
 
-const budgets = new Map<string, { budget: DecisionsTokenBudget; startedAt: number }>();
+type WindowBudget = { budget: DecisionsTokenBudget; startedAt: number };
+const reviewBudgets = new Map<string, WindowBudget>();
+const memberBudgets = new Map<string, WindowBudget>();
 
-/** The review's budget, kept in this server's memory for a window; the oldest reviews leave first. */
-function reviewBudget(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, now = Date.now()) {
-  const key = `${member.tenantId}:${member.userId}:${versionId}`;
+/**
+ * The budget under `key` for the current window. Reviews beyond MAX_TRACKED_REVIEWS leave oldest first, which the
+ * member's ceiling still bounds; a member's budget leaves only once its window is over.
+ */
+function windowBudget(budgets: Map<string, WindowBudget>, key: string, maxTokens: number, now: number, cap?: number) {
   const current = budgets.get(key);
   if (current && now - current.startedAt < BUDGET_WINDOW_MS) return current.budget;
   budgets.delete(key);
-  while (budgets.size >= MAX_TRACKED_REVIEWS) budgets.delete(budgets.keys().next().value!);
-  const budget = createDecisionsTokenBudget(CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW, CALL_ESTIMATE_TOKENS);
+  for (const [other, entry] of budgets) if (now - entry.startedAt >= BUDGET_WINDOW_MS) budgets.delete(other);
+  while (cap !== undefined && budgets.size >= cap) budgets.delete(budgets.keys().next().value!);
+  const budget = createDecisionsTokenBudget(maxTokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS);
   budgets.set(key, { budget, startedAt: now });
   return budget;
 }
 
-/** Forgets every review budget (tests). */
+/**
+ * Reserves one call in the review's and the member's ceilings, or in neither. The returned `finish` releases both
+ * once, counting the call's usage, or its whole reserve without one.
+ */
+function reserveCall(member: Pick<AuthenticatedTenantContext, "tenantId" | "userId">, versionId: string, now = Date.now()) {
+  const review = windowBudget(reviewBudgets, `${member.tenantId}:${member.userId}:${versionId}`,
+    CCTP_SUGGESTION_MAX_TOKENS_PER_REVIEW, now, MAX_TRACKED_REVIEWS);
+  const own = windowBudget(memberBudgets, `${member.tenantId}:${member.userId}`, CCTP_SUGGESTION_MAX_TOKENS_PER_MEMBER, now);
+  if (!review.fits()) return { refused: "Le plafond de suggestions de cette revue est atteint." } as const;
+  if (!own.fits()) return { refused: "Votre plafond de suggestions dans cette entreprise est atteint." } as const;
+  const reserved = [review, own].map((budget) => {
+    budget.tryStart();
+    return { budget, reserve: Math.max(budget.snapshot().largest_call_tokens, CCTP_SUGGESTION_CALL_RESERVE_TOKENS) };
+  });
+  let finished = false;
+  return {
+    finish(usage: { total_tokens: number } | null) {
+      if (finished) return;
+      finished = true;
+      for (const { budget, reserve } of reserved) budget.finish(usage ?? { total_tokens: reserve });
+    },
+  };
+}
+
+/** Forgets every review and member budget (tests). */
 export function resetCctpSuggestionBudgets() {
-  budgets.clear();
+  reviewBudgets.clear();
+  memberBudgets.clear();
 }
 
 /** Whether this use may call Decisions, and if not, why, in one sentence for the card. */
@@ -151,9 +193,10 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
       choices: [...candidates.map(({ choice }) => ({ value: choice })), { value: NONE, description: "Aucune ligne ne couvre l’exigence." }] }] : []),
   ];
 
-  const budget = reviewBudget(member, versionId);
-  if (!budget.tryStart()) return { status: "none", reason: "Le plafond de suggestions de cette revue est atteint." };
+  // Nothing may interrupt between the reservation and the block that releases it.
   signal?.throwIfAborted();
+  const call = reserveCall(member, versionId);
+  if ("refused" in call) return { status: "none", reason: call.refused };
   let result;
   try {
     result = await callOpenAiDecisions({
@@ -163,7 +206,8 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
       evidence, questions, developer: DEVELOPER,
     });
   } finally {
-    budget.finish(result?.provenance.usage ?? null);
+    // Answered: its usage. Failed, timed out or thrown: its whole reserve.
+    call.finish(result?.provenance.usage ?? null);
   }
   if (result.status === "unavailable" || result.status === "failed") return { status: "none", reason: result.message };
 
