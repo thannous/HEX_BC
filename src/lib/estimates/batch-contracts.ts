@@ -70,9 +70,9 @@ export const estimateBatchRefusedResultSchema = z.strictObject({
 });
 
 const previewLineAmountsSchema = z.strictObject({
-  pu_ht_cents: cents.nullable(),
-  line_total_ht_cents: cents.nullable(),
-  cost_ht_cents: cents.optional(),
+  pu_ht_cents: cents.nullable().describe("Prix de vente unitaire en centimes HT. Au moteur 3, prix unitaire brut."),
+  line_total_ht_cents: cents.nullable().describe("Total de la ligne en centimes HT. Au moteur 3, net de la remise et de l’arrondi commercial alloués. La grille du moteur 3 affiche le brut."),
+  cost_ht_cents: cents.optional().describe("Déboursé sec de la ligne en centimes HT, lorsqu’il est disponible. Absent de before avec before_basis=stored."),
 });
 
 export const estimateBatchPreviewSchema = z.strictObject({
@@ -80,9 +80,9 @@ export const estimateBatchPreviewSchema = z.strictObject({
   lines: z.array(z.union([
     z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
     z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema.nullable() }),
-  ])),
-  total_ht_cents: z.strictObject({ before: cents, after: cents }),
-});
+  ])).describe("Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."),
+  total_ht_cents: z.strictObject({ before: cents, after: cents }).describe("Total de la version en centimes HT. Son écart peut inclure une réallocation de remise ou d’arrondi à des lignes hors de l’aperçu."),
+}).describe("Aperçu de l’état enregistré et du résultat du lot. Les références, dont les prix fournisseurs et les taux horaires, peuvent évoluer indépendamment du jeton et faire varier l’écriture réelle.");
 
 export const estimateBatchPreviewResultSchema = z.strictObject({
   committed: z.literal(false),
@@ -96,7 +96,7 @@ export const estimateBatchPreviewResultSchema = z.strictObject({
   preview: estimateBatchPreviewSchema,
 });
 
-export const estimateBatchResultSchema = z.union([
+export const estimateBatchResultSchema = z.xor([
   estimateBatchCommittedResultSchema,
   estimateBatchPreviewResultSchema,
   estimateBatchRefusedResultSchema,
