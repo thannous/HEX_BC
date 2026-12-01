@@ -128,7 +128,7 @@ async function hasDrivePlanWorkingCopy(supabase: SupabaseClient<Database>, proje
     .eq("plan_sets.project_id", projectId)
     .contains("metadata", { source: "affaire-intake" } as never)
     .in("metadata->>intake_document_id" as never, ids as never) as never);
-  if (error) throw mapSupabaseError(error, "Impossible de vérifier la copie de travail du plan Drive.");
+  if (error) throw mapSupabaseError(error as never, "Impossible de vérifier la copie de travail du plan Drive.");
   // The working copy of the document's current generation, as `contains` matched it per document before.
   const copies = ((data ?? []) as unknown as DriveWorkingCopy[]).filter((row) => row.metadata?.intake_cleanup_pending !== true
     && row.file_size_bytes > 0 && linked.some((document) => row.metadata?.source === "affaire-intake"
