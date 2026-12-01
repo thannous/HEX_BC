@@ -1602,6 +1602,7 @@ describe("fast-path decimal rounding and fused breakdown parity", () => {
         h_mo: 0,
         h_mo_majoration: 1,
         k_mo: 1,
+        pu_ht_cents: null,
         labor_role_hourly_rate_cents: 0,
       },
       { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: false }
@@ -1620,6 +1621,7 @@ describe("fast-path decimal rounding and fused breakdown parity", () => {
         h_mo: 0,
         h_mo_majoration: 1,
         k_mo: 1,
+        pu_ht_cents: null,
         labor_role_hourly_rate_cents: 0,
       },
       { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: false }
@@ -1646,6 +1648,7 @@ describe("fast-path decimal rounding and fused breakdown parity", () => {
         k_mo_chantier: 1,
         labor_role_chantier_id: "role-c",
         labor_role_chantier_hourly_rate_cents: 1,
+        pu_ht_cents: null,
         labor_role_hourly_rate_cents: 0,
       },
       { marginMultiplier: 1, taxRateBp: 0, isLaborSplitEnabled: true }

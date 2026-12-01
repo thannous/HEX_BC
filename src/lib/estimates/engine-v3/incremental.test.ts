@@ -165,4 +165,25 @@ describe("createEstimateV3IncrementalBreakdownRunner", () => {
     expect(actualError?.code).toBe(ESTIMATE_V3_INPUT_INVALID);
     expect(actualError?.field).toBe("items[1].id");
   });
+
+  it("preserves ESTIMATE_V3_INPUT_INVALID precedence over earlier ESTIMATE_AMOUNT_OVERFLOW in fused computeEstimateV3Breakdown", () => {
+    const overflowLine = makeLine(UUID_1, {
+      quantity: 100_000,
+      unit_price_ht_cents: 100_000_000,
+    });
+    const invalidLaterLine = makeLine(UUID_2, {
+      quantity: -5,
+    });
+    let caught: EstimateV3Error | null = null;
+    try {
+      computeEstimateV3Breakdown({
+        params: baseParams(),
+        items: [overflowLine, invalidLaterLine],
+      });
+    } catch (error) {
+      caught = error instanceof EstimateV3Error ? error : null;
+    }
+    expect(caught?.code).toBe(ESTIMATE_V3_INPUT_INVALID);
+    expect(caught?.field).toBe("items[1].quantity");
+  });
 });

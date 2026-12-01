@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   allocateExact,
+  allocateExactInt32,
   allocateExactPair,
   type AllocationEntry,
 } from "@/lib/estimates/engine-v3/allocate";
@@ -140,5 +141,49 @@ describe("allocateExactPair (2-way exact split parity)", () => {
     expect(() => allocateExactPair(BigInt(-1), ONE, ONE)).toThrow();
     expect(() => allocateExactPair(ONE, BigInt(-1), ONE)).toThrow();
     expect(() => allocateExactPair(ONE, ONE, BigInt(-1))).toThrow();
+  });
+});
+
+describe("allocateExactInt32 (Quickselect Int32Array parity)", () => {
+  it("matches allocateExact bit-for-bit across 2 000 draws including ties, zero weights and BigInt fallback", () => {
+    const random = mulberry32(20261201);
+    const smallPool = [0, 1, 2, 7, 100];
+
+    for (let draw = 0; draw < 2_000; draw += 1) {
+      const size = draw % 29 === 0 ? 1 : draw % 23 === 0 ? 2 : 3 + Math.floor(random() * 40);
+      const weights = new Int32Array(size);
+      const keys = new Array<string>(size);
+      let total = 0;
+      let maxWeight = 0;
+      const forceZeroWeights = draw % 31 === 0;
+      const forceLargeProduct = draw % 19 === 0;
+      for (let i = 0; i < size; i += 1) {
+        keys[i] = randomUuid(random);
+        let w = 0;
+        if (!forceZeroWeights) {
+          w = forceLargeProduct
+            ? Math.floor(random() * 20_000_000)
+            : random() < 0.4
+              ? smallPool[Math.floor(random() * smallPool.length)]
+              : Math.floor(random() * 500_000);
+        }
+        if (total + w > 2_000_000_000) w = 0;
+        weights[i] = w;
+        total += w;
+        if (w > maxWeight) maxWeight = w;
+      }
+      const amount = forceLargeProduct
+        ? 1_000_000_000 + Math.floor(random() * 500_000_000)
+        : Math.floor(random() * 500_000);
+
+      const actual = allocateExactInt32(amount, keys, weights, size, total, maxWeight);
+      const expected = allocateExact(
+        BigInt(amount),
+        keys.map((key, idx) => ({ key, weight: BigInt(weights[idx]) }))
+      );
+      for (let i = 0; i < size; i += 1) {
+        expect(actual[i]).toBe(Number(expected[i]));
+      }
+    }
   });
 });

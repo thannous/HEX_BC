@@ -22,13 +22,13 @@ import {
 import { invalidInput } from "@/lib/estimates/engine-v3/errors";
 import type { EstimateV3PricingStatus, EstimateV3RoundingMode } from "@/lib/estimates/engine-v3/types";
 
-const QUANTITY_BOUNDS = columnBounds(12, 3);
-const COST_COEFFICIENT_BOUNDS = columnBounds(12, 3);
+export const QUANTITY_BOUNDS = columnBounds(12, 3);
+export const COST_COEFFICIENT_BOUNDS = columnBounds(12, 3);
 /** TI-534 : provision FO, `numeric(4,3)` comme `estimate_items.fo_provision`. */
-const FO_PROVISION_BOUNDS = columnBounds(4, 3);
-const K_FO_BOUNDS = columnBounds(15, 6);
-const MAJORATION_BOUNDS = columnBounds(12, 4);
-const HOURS_PER_UNIT_BOUNDS = columnBounds(12, 4);
+export const FO_PROVISION_BOUNDS = columnBounds(4, 3);
+export const K_FO_BOUNDS = columnBounds(15, 6);
+export const MAJORATION_BOUNDS = columnBounds(12, 4);
+export const HOURS_PER_UNIT_BOUNDS = columnBounds(12, 4);
 const TEN_BI = BigInt(10);
 const BASIS_POINTS_MAX_BI = BigInt(10000);
 const SALE_COEFFICIENT_BOUNDS: DecimalBounds = {
@@ -37,19 +37,21 @@ const SALE_COEFFICIENT_BOUNDS: DecimalBounds = {
   positive: true,
   maxInteger: 10,
   maxIntegerBi: TEN_BI,
+  maxUnitsNum: 100_000,
 };
-const BASIS_POINTS_BOUNDS: DecimalBounds = {
+export const BASIS_POINTS_BOUNDS: DecimalBounds = {
   scale: 0,
   max: decimalFromInteger(BASIS_POINTS_MAX_BI),
   maxInteger: 10000,
   maxIntegerBi: BASIS_POINTS_MAX_BI,
+  maxUnitsNum: 10000,
 };
 const ROUNDING_STEP_BOUNDS: DecimalBounds = {
   ...INTEGER_BOUNDS,
   positive: true,
 };
 
-const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingStatus>([
+export const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingStatus>([
   "priced",
   "included",
   "for_memory",
@@ -58,7 +60,33 @@ const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingStatus>([
   "not_applicable",
 ]);
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * Valide un UUID 36 caractères et le normalise en minuscules sans RegExp ni allocation
+ * lorsque l'entrée est déjà en minuscules (99,9 % des cas).
+ */
+export function normalizeLowerUuid(raw: string): string | null {
+  if (raw.length !== 36) return null;
+  if (
+    raw.charCodeAt(8) !== 45 ||
+    raw.charCodeAt(13) !== 45 ||
+    raw.charCodeAt(18) !== 45 ||
+    raw.charCodeAt(23) !== 45
+  ) {
+    return null;
+  }
+  let hasUpper = false;
+  for (let i = 0; i < 36; i += 1) {
+    if (i === 8 || i === 13 || i === 18 || i === 23) continue;
+    const c = raw.charCodeAt(i);
+    if ((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) continue;
+    if (c >= 65 && c <= 70) {
+      hasUpper = true;
+      continue;
+    }
+    return null;
+  }
+  return hasUpper ? raw.toLowerCase() : raw;
+}
 
 export type V3DiscountIntent =
   | { kind: "none" }
@@ -104,9 +132,9 @@ export type NormalizedV3Line = {
 
 export type NormalizedV3Input = { params: NormalizedV3Params; lines: NormalizedV3Line[] };
 
-type Bag = Record<string, unknown>;
+export type Bag = Record<string, unknown>;
 
-function isBag(value: unknown): value is Bag {
+export function isBag(value: unknown): value is Bag {
   return (
     typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof JsonNumberLiteral)
   );
@@ -221,20 +249,20 @@ export function normalizeV3Params(raw: unknown, mode: DecimalReadMode): Normaliz
 }
 
 /** Identifiant d'élément (section ou ligne) : uuid, mis en minuscules ; parent nul ou uuid (I-02). */
-function normalizeItemIdentity(
+export function normalizeItemIdentity(
   raw: Bag,
   itemIndex: number,
   lastValidParent: { raw: string | null }
 ): string {
-  const id = typeof raw.id === "string" ? raw.id.toLowerCase() : "";
-  if (!UUID_PATTERN.test(id)) throw invalidInput(`items[${itemIndex}].id`, "uuid attendu");
+  const id = typeof raw.id === "string" ? normalizeLowerUuid(raw.id) : null;
+  if (id === null) throw invalidInput(`items[${itemIndex}].id`, "uuid attendu");
   const parent = raw.parent_id;
   if (parent !== null && parent !== undefined) {
     if (typeof parent !== "string") {
       throw invalidInput(`items[${itemIndex}].parent_id`, "uuid ou null attendu");
     }
     if (parent !== lastValidParent.raw) {
-      if (!UUID_PATTERN.test(parent.toLowerCase())) {
+      if (normalizeLowerUuid(parent) === null) {
         throw invalidInput(`items[${itemIndex}].parent_id`, "uuid ou null attendu");
       }
       lastValidParent.raw = parent;
