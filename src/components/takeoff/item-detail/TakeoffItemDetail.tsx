@@ -330,9 +330,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const reviewId = answer?.outcome === "measured" && !gone && onGesture ? answer.answerId : null;
   // Returning from the targeted review starts a new reader. Wait for its review before offering a decision:
   // a freshly justified row can still have exactly the same quantity, decision revision and plan.
+  // Another session can change the measured row while the detail stays open: the review is read again when the window
+  // regains focus (the application turns that off by default, APP_SWR_CONFIG).
   const measure = useSWR(reviewId && choice.kind === "reading"
     ? ["poste-measure", viewerKey, projectId, reviewId, readerIdentity(reader), choice.reading, line?.targets, version] : null,
-    () => fetchMeasureReview(projectId, reviewId!), { shouldRetryOnError: false });
+    () => fetchMeasureReview(projectId, reviewId!), { shouldRetryOnError: false, revalidateOnFocus: true });
   useEffect(() => { if (isRightRefusal(measure.error)) onRefused(measure.error); }, [measure.error, onRefused]);
   const review = !measure.isValidating && !measure.error && measure.data && measure.data.answer_id === reviewId && measure.data.item_id === itemId
     && choice.kind === "reading" && measure.data.plan_id === choice.planKey ? measure.data : null;
