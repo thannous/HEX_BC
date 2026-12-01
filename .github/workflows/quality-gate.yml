@@ -103,8 +103,17 @@ jobs:
         run: npm run validate-openapi
 
       - name: Typecheck
+        id: typecheck
         if: ${{ !cancelled() }}
+        env:
+          MERGEONE_TYPECHECK_CI: "1"
+          MERGEONE_TYPECHECK_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: npm run typecheck
+
+      # Only a green Typecheck from a push to main can supply a reusable result.
+      - name: Typecheck verified inputs ${{ steps.typecheck.outputs.verified_inputs }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.typecheck.conclusion == 'success' && steps.typecheck.outputs.verified_inputs != '' }}
+        run: "true"
 
       - name: Lint
         if: ${{ !cancelled() }}

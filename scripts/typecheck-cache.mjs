@@ -5,6 +5,8 @@ import { release, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { ciTypecheckContext, publishTypecheckProof, QUALITY_WORKFLOW_PATH, readMainTypecheckProof } from "./typecheck-ci.mjs";
+
 const SCHEMA = 1;
 const NATIVE_VERSION = "7.0.2";
 const CONFIG_ARGS = ["-p", "tsconfig.json", "--noEmit"];
@@ -17,7 +19,7 @@ function programFile(path, actual = realpathSync.native(path)) {
   return JSON.stringify([lexical, actual]);
 }
 
-function identifyProgram(path, compiler, config, toolchain) {
+function identifyProgram(path, compiler, config, toolchain, runnerImage) {
   const info = JSON.parse(readFileSync(path, "utf8"));
   if (info.version !== NATIVE_VERSION || !Array.isArray(info.fileNames) || info.fileNames.length === 0 ||
       !Array.isArray(info.fileInfos) || info.fileInfos.length !== info.fileNames.length) {
@@ -37,7 +39,7 @@ function identifyProgram(path, compiler, config, toolchain) {
   const content = createHash("sha256").update(JSON.stringify({
     schema: SCHEMA, cwd: process.cwd(), config, fileNames, fileVersions, manifests, missing,
     root: info.root, references: info.referencedMap, fileIdsList: info.fileIdsList,
-    platform: process.platform, arch: process.arch, osRelease: release(), node: process.version,
+    platform: process.platform, arch: process.arch, osRelease: release(), node: process.version, runnerImage,
   }));
   const revision = createHash("sha256");
   const observedPaths = new Map();
@@ -111,6 +113,9 @@ function saveReceipt(path, digest) {
 
 /** Reuse a successful whole-program typecheck only for identical compiler inputs. */
 export async function typecheckWithCache({ tsc, manifest, env }) {
+  const inCI = env.MERGEONE_TYPECHECK_CI === "1";
+  const ci = inCI ? ciTypecheckContext(env) : null;
+  if (inCI && !ci) return null;
   const packageInfo = readReceipt(manifest);
   const tsconfig = readReceipt("tsconfig.json");
   if (packageInfo?.version !== NATIVE_VERSION || !tsconfig ||
@@ -118,6 +123,9 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
       tsconfig.compilerOptions?.noCheck) {
     return null;
   }
+  // Resolve the remote result first so the final input scan stays synchronous.
+  const proof = ci?.base ? await readMainTypecheckProof(ci.base) : null;
+  if (ci?.base && !proof) return null;
   const resolver = join(dirname(tsc), "getExePath.js");
   let directory;
   try {
@@ -126,7 +134,9 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
     directory = mkdtempSync(join(tmpdir(), "mergeone-typecheck-"));
     const pending = join(directory, "inputs.tsbuildinfo");
     const toolchain = [tsc, manifest, resolver, compiler, process.execPath, fileURLToPath(import.meta.url),
-      resolve("scripts/typecheck.mjs"), resolve("tsconfig.json"), resolve("package.json"), resolve("package-lock.json")];
+      fileURLToPath(new URL("./typecheck-ci.mjs", import.meta.url)), resolve("scripts/typecheck.mjs"),
+      resolve("tsconfig.json"), resolve("package.json"), resolve("package-lock.json")];
+    if (ci) toolchain.push(resolve(QUALITY_WORKFLOW_PATH));
     function readInputs() {
       const current = readReceipt("tsconfig.json");
       if (!current || Object.hasOwn(current, "extends") || Object.hasOwn(current, "references") ||
@@ -143,13 +153,20 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
         tsc, ...CONFIG_ARGS, "--incremental", "--noCheck", "--tsBuildInfoFile", pending,
       ], { env });
       if (described.status !== 0) throw new Error("Unavailable compiler inputs");
-      return identifyProgram(pending, compiler, parsed.stdout, toolchain);
+      return identifyProgram(pending, compiler, parsed.stdout, toolchain, ci?.runnerImage);
     }
     const inputs = readInputs();
-    const receipt = readReceipt(RECEIPT);
-    if (receipt?.schema === SCHEMA && receipt.digest === inputs.digest && typeof receipt.verifiedAt === "string") {
-      console.log(`Typecheck reused for identical compiler inputs (verified ${receipt.verifiedAt}).`);
+    if (proof) {
+      if (proof.digest !== inputs.digest) return null;
+      console.log(`Typecheck reused for identical compiler inputs (main workflow run ${proof.run}).`);
       return 0;
+    }
+    if (!ci) {
+      const receipt = readReceipt(RECEIPT);
+      if (receipt?.schema === SCHEMA && receipt.digest === inputs.digest && typeof receipt.verifiedAt === "string") {
+        console.log(`Typecheck reused for identical compiler inputs (verified ${receipt.verifiedAt}).`);
+        return 0;
+      }
     }
     const result = spawnSync(process.execPath, [tsc, ...CONFIG_ARGS, "--incremental", "false", "--listFiles"], {
       encoding: "utf8", stdio: ["inherit", "pipe", "inherit"], env, maxBuffer: 8 * 1024 * 1024,
@@ -170,7 +187,8 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
         const verified = readInputs();
         const actualPathsMatch = JSON.stringify(listed.map((file) => programFile(file)).sort()) === JSON.stringify(verified.sourcePaths);
         if (actualPathsMatch && verified.digest === inputs.digest && verified.revision === inputs.revision) {
-          saveReceipt(RECEIPT, verified.digest);
+          if (ci) publishTypecheckProof(ci, verified.digest);
+          else saveReceipt(RECEIPT, verified.digest);
         }
       } catch {
         // A missing receipt leaves the next check fresh.

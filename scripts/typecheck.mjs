@@ -11,7 +11,8 @@ const tsc = path.join(path.dirname(manifest), "lib", "tsc.js");
 // global declaration change (microsoft/TypeScript#64809).
 const extraArgs = process.argv.slice(2);
 const env = { GOMAXPROCS: String(Math.min(availableParallelism(), 4)), ...process.env };
-if (extraArgs.length === 0 && !process.env.CI && !process.env.NODE_OPTIONS && !process.env.NODE_PATH) {
+const allowProof = !env.CI || env.MERGEONE_TYPECHECK_CI === "1";
+if (extraArgs.length === 0 && allowProof && !env.NODE_OPTIONS && !env.NODE_PATH) {
   const { typecheckWithCache } = await import("./typecheck-cache.mjs");
   const cached = await typecheckWithCache({ tsc, manifest, env });
   if (cached !== null) process.exit(cached);
