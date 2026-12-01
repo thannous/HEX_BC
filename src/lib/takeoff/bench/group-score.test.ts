@@ -168,6 +168,55 @@ describe("per-group score of the bench (TI-704, group-score.ts scoreGroupTruth)"
   });
 });
 
+// Provisional conventions (group score v2, TI-748), written before the code: the outline and the inner line of one
+// pipe the truth files under ECS by a convention nobody has decided, with « autre » as the other reading in debate.
+// - leaving both « à revoir » (or « hors liste ») counts as two networks not found, so a defensible answer decides;
+// - an admitted answer (its class, the other reading, an abstention) counts nowhere, not even apart;
+// - a family wrong under every reading (EU) leaves the networks or the barrier « aucune classe réseau fausse ».
+describe("provisional classes in the per-group score (TI-748)", () => {
+  const PROVISIONAL = { status: "convention provisoire", labeled_by: "Fictional labeller", convention: "Fictional: the tempered water is filed under ECS.",
+    admits: ["ECS", "à revoir", "autre"], awaits: "Fictional sheet, point 5" };
+  function truthSet(provisional: boolean) {
+    const validation = provisional ? { validation: PROVISIONAL } : {};
+    return { sha256: "b".repeat(64), files: 1, groups: 3, documents: new Map([["a-plan-05", GroupTruthFileSchema.parse({ schema_version: 1, document: "a-plan-05", groups: [
+      { page: 1, group: NET.N1, class: "ECS", ...validation }, { page: 1, group: NET.N2, class: "ECS", ...validation }, { page: 1, group: OTHER.O1, class: "fond" },
+    ] })]]) };
+  }
+  const read = (outline: Group, inner: Group): GroupScorePassInput =>
+    ({ pass: 1, documents: [{ id: "a-plan-05", pages: [{ page: 1, status: "ok", reading: { groups: [outline, inner, g(OTHER.O1, "fond", "rules", null)] } }] }] });
+  const total = (pass: GroupScorePassInput, provisional: boolean) => scoreGroupTruth({ passes: [pass], truth: truthSet(provisional) }).passes[0].total;
+  const outOfList = read(g(NET.N1), g(NET.N2));
+
+  it("takes an admitted answer out of every count and counts it apart", () => {
+    expect(total(outOfList, false)).toMatchObject({ networks: 2, networks_found: { parent: 0 }, to_review: { networks: 2 }, false_network_classes: 0 });
+    expect(total(outOfList, true)).toMatchObject({ groups: 1, networks: 0, non_networks: 1, to_review: { networks: 0 }, false_network_classes: 0,
+      provisional: { groups: 2, provisional: 0, abstention: 2, other_reading: 0, not_admitted: 0 } });
+    const answered = total(read(g(NET.N1, "ECS", "decisions", 0.9), g(NET.N2, "autre", "decisions", 0.95)), true);
+    expect(answered).toMatchObject({ networks: 0, precision: { classified: 0 }, false_network_classes: 0,
+      provisional: { groups: 2, provisional: 1, abstention: 0, other_reading: 1, not_admitted: 0 } });
+    // A wrong family proposed under the threshold is never measured: an abstention, as « à revoir ».
+    const proposed = total(read(g(NET.N1, "EU", "decisions", 0.4), g(NET.N2)), true);
+    expect(proposed).toMatchObject({ networks: 0, networks_proposed: { exact: 0, parent: 0 }, false_network_classes: 0,
+      provisional: { groups: 2, abstention: 2, not_admitted: 0 } });
+  });
+
+  it("keeps a family wrong under every reading in the barrier", () => {
+    const wrong = total(read(g(NET.N1, "EU", "decisions", 0.94), g(NET.N2, "EU", "decisions", 0.92)), true);
+    expect(wrong).toMatchObject({ groups: 3, networks: 2, networks_found: { parent: 0 }, precision: { classified: 2, parent: 0 }, false_network_classes: 2,
+      provisional: { groups: 2, not_admitted: 2 } });
+  });
+
+  it("reports the provisional groups by the point awaiting its decision, without their class", () => {
+    const score = scoreGroupTruth({ passes: [outOfList], truth: truthSet(true) });
+    expect(score.truth.statuses).toEqual({ "convention provisoire": 2 });
+    expect(score.passes[0].provisional_by_point).toEqual([
+      { awaits: "Fictional sheet, point 5", groups: 2, provisional: 0, abstention: 2, other_reading: 0, not_admitted: 0 }]);
+    const text = renderGroupScoreSection(score).join("\n");
+    expect(text).toContain("| Fictional sheet, point 5 | 2 | 0 | 2 | 0 | 0 |");
+    expect(text).not.toMatch(/ECS|tempered/);
+  });
+});
+
 describe("truth directory of the per-group score (group-score.ts loadGroupTruthDirectory)", () => {
   const roots: string[] = [];
   afterEach(async () => {

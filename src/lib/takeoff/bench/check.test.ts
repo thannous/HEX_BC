@@ -1027,6 +1027,66 @@ describe("takeoff bench dataset check", () => {
     expectIssue(invalid, "truth/groups/a-plan-01.json", "calibrations[1].source", /./);
   });
 
+  // Validation statuses (TI-748), written before the check: a status without who validated, when, its convention, where it
+  // awaits a decision or the answers it admits is accepted; a convention admits a class nobody knows, or forgets the
+  // expectation itself or the abstention, so that the score could set aside any answer.
+  const PROVISIONAL = { status: "convention provisoire", labeled_by: "Fictional labeller", convention: "Fictional: the tempered water is filed under ECS.",
+    awaits: "Fictional sheet, point 5" };
+
+  it("accepts and counts the validation statuses of truth lines and groups", async () => {
+    await dataset.mutateJson("truth/a-plan-01.json", (truth) => {
+      const [copper, valve] = truth.lines as Array<Record<string, unknown>>;
+      copper.validation = { status: "validé", labeled_by: "Fictional labeller", validated_by: "Fictional estimator", validated_on: "2026-12-01" };
+      valve.validation = { ...PROVISIONAL, admits: [3, "à revoir", 2] };
+    });
+    await dataset.writeJson("truth/groups/a-plan-01.json", groupTruth({ groups: [
+      { page: 1, group: RED, class: "EF", validation: { status: "à valider", labeled_by: "Fictional labeller" } },
+      { page: 2, group: RED, class: "ECS", validation: { ...PROVISIONAL, admits: ["ECS", "à revoir", "autre"] } },
+    ] }));
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expect(result.errors).toEqual([]);
+    expect(result.summary.statuses).toEqual({ lines: { validé: 1, "convention provisoire": 1 }, groups: { "à valider": 1, "convention provisoire": 1 } });
+  });
+
+  it("refuses an incomplete validation status, and admitted answers a convention cannot name", async () => {
+    await dataset.mutateJson("truth/a-plan-01.json", (truth) => {
+      const [copper, valve, riser] = truth.lines as Array<Record<string, unknown>>;
+      copper.validation = { status: "validé", labeled_by: "Fictional labeller" };
+      valve.validation = { ...PROVISIONAL, admits: [2, 1] };
+      riser.validation = { status: "provisoire", labeled_by: "Fictional labeller" };
+    });
+    await dataset.writeJson("truth/groups/a-plan-01.json", groupTruth({ groups: [
+      { page: 1, group: RED, class: "EF", validation: { status: "convention provisoire", labeled_by: "Fictional labeller", admits: ["EF", "à revoir"] } },
+    ] }));
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expectIssue(result, "truth/a-plan-01.json", "lines[0].validation.validated_by", /./);
+    expectIssue(result, "truth/a-plan-01.json", "lines[0].validation.validated_on", /./);
+    expectIssue(result, "truth/a-plan-01.json", "lines[1].validation.admits", /abstention/);
+    expectIssue(result, "truth/a-plan-01.json", "lines[1].validation.admits", /line's quantity itself/);
+    expectIssue(result, "truth/a-plan-01.json", "lines[1].validation.admits", /at most one other reading/);
+    expectIssue(result, "truth/a-plan-01.json", "lines[2].validation.status", /unknown status/);
+    expectIssue(result, "truth/groups/a-plan-01.json", "groups[0].validation.convention", /./);
+    expectIssue(result, "truth/groups/a-plan-01.json", "groups[0].validation.awaits", /./);
+
+    await dataset.writeJson("truth/groups/a-plan-01.json", groupTruth({ groups: [
+      { page: 1, group: RED, class: "EF", validation: { ...PROVISIONAL, admits: ["EF", "à revoir", "chauffage"] } },
+    ] }));
+    expectIssue(await checkTakeoffBenchDataset(dataset.root), "truth/groups/a-plan-01.json", "groups[0].validation.admits[2]", /unknown class chauffage/);
+  });
+
+  it("refuses an other reading the score cannot tell apart from the expectation", async () => {
+    await dataset.mutateJson("truth/a-plan-01.json", (truth) => {
+      (truth.lines as Array<Record<string, unknown>>)[0].validation = { ...PROVISIONAL, admits: [12.5, "à revoir", 12] };
+    });
+    await dataset.writeJson("truth/groups/a-plan-01.json", groupTruth({ groups: [
+      { page: 1, group: RED, class: "HW-S", validation: { ...PROVISIONAL, admits: ["HW-S", "à revoir", "HW-R"] } },
+    ] }));
+    const result = await checkTakeoffBenchDataset(dataset.root);
+    expectIssue(result, "truth/a-plan-01.json", "lines[0].validation.admits[2]", /within the ml tolerance/);
+    expectIssue(result, "truth/groups/a-plan-01.json", "groups[0].validation.admits[2]", /family of the group's class HW-S/);
+    expect(result.errors).toHaveLength(2);
+  });
+
   it("refuses a groups file not named after its document", async () => {
     await dataset.writeJson("truth/groups/a-plan-02.json", groupTruth());
     const result = await checkTakeoffBenchDataset(dataset.root);

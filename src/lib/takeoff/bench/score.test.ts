@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { createFixtureDataset } from "@/lib/takeoff/bench/bench-dataset.test-utils";
+import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { BENCH_TOLERANCES, buildScoreScopes, scoreScopes, withinTolerance, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { ManifestDocumentSchema, TruthFileSchema, type ManifestDocument } from "@/lib/takeoff/bench/schemas";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -610,5 +612,76 @@ describe("takeoff bench confounded networks (score v3)", () => {
     ])], { "a-plan-01": [item("CHW-S / HW-S acier noir DN 50", 20)] }, [Z1]));
     // It may be the CHW key (CHW-S is CHW here), never the EF key it names nowhere.
     expect(causeLabels(scope).keys).toEqual(["CHW DN 50: indetermine:illisible", "EF DN 50: nous:manque"]);
+  });
+});
+
+// Provisional conventions (score v6, TI-748), written before the code. On the fictional dataset, a pipe the devis
+// files under ECS by a convention nobody has decided (9 m, of which 5 m would not be ECS under the other reading):
+// - a reading the convention admits (the other reading, an abstention, its own quantity) moves the headline count;
+// - an admitted reading is counted nowhere, so a convention can hide what the reading did;
+// - a reading wrong under every reading (another network, a quantity no reading gives) leaves the headline.
+describe("takeoff bench provisional conventions (score v6, TI-748)", () => {
+  const provisional = { status: "convention provisoire", labeled_by: "Fictional labeller", convention: "Fictional: the tempered water is filed under ECS.",
+    admits: [9, "à revoir", 4], awaits: "Fictional sheet, point 5" };
+  const readings = [item("EF cuivre DN 22", 12.5), item("Vanne EF DN 20", 3, "u")];
+
+  /** The a-plan-01 scope of the fictional dataset, with the ECS line (provisional or not), scored on `items`. */
+  async function scoreFixture(items: TakeoffItem[], validation: Json | null) {
+    const dataset = await createFixtureDataset();
+    try {
+      if (validation) {
+        await dataset.mutateJson("truth/a-plan-01.json", (truthFile) => {
+          (truthFile.lines as Json[]).push(line({ network: "ECS", quantity: 9, validation,
+            source: { document: "a-devis-01", sheet: "Lot", row: 9, row_basis: "workbook", text: "Fictional tempered water filed under ECS" } }));
+        });
+      }
+      const loaded = await loadBenchDataset(dataset.root, ["a-plan-01"]);
+      const scopes = buildScoreScopes(loaded.truthFiles, loaded.manifest.documents).filter((entry) => entry.id === "truth/a-plan-01.json");
+      return only(scoreScopes(scopes, new Map([["a-plan-01", items]])));
+    } finally {
+      await dataset.cleanup();
+    }
+  }
+
+  function headline(scope: ScopeScore) {
+    const { keys_scored, keys_ok, keys_out_of_tolerance, keys_missed, not_reviewed, false_positive_groups, false_positive_items, causes } = scope.counts;
+    const { expected_keys, matched_keys, ok_keys, candidates } = scope.indicative;
+    return { keys_scored, keys_ok, keys_out_of_tolerance, keys_missed, not_reviewed, false_positive_groups, false_positive_items, causes,
+      indicative: { expected_keys, matched_keys, ok_keys, candidates } };
+  }
+
+  it("leaves the headline count unchanged by a reading contrary to the provisional quantity, counted apart", async () => {
+    const without = await scoreFixture(readings, null);
+    const otherReading = await scoreFixture([...readings, item("ECS cuivre DN 22", 4)], provisional);
+    const abstention = await scoreFixture(readings, provisional);
+    const conforming = await scoreFixture([...readings, item("ECS cuivre DN 22", 9)], provisional);
+    expect(headline(otherReading)).toEqual(headline(without));
+    expect(headline(abstention)).toEqual(headline(without));
+    expect(headline(conforming)).toEqual(headline(without));
+    expect(otherReading.counts.provisional).toEqual({ keys: 1, provisional: 0, abstention: 0, other_reading: 1, not_admitted: 0 });
+    expect(abstention.counts.provisional).toEqual({ keys: 1, provisional: 0, abstention: 1, other_reading: 0, not_admitted: 0 });
+    expect(conforming.counts.provisional).toEqual({ keys: 1, provisional: 1, abstention: 0, other_reading: 0, not_admitted: 0 });
+    expect(otherReading.keys.find((key) => key.key.network === "ECS")).toMatchObject({
+      status: "out_of_score", reason: "provisional", expected: 9, actual: 4, items: 1, cause: null,
+      provisional: { awaits: ["Fictional sheet, point 5"], answer: "other_reading" },
+    });
+    // Its item is neither matched nor a false positive.
+    expect(otherReading.out_of_score_items).toEqual([{ document: "a-plan-01", page: 1, unit: "ml", reason: "key_out_of_score" }]);
+  });
+
+  it("keeps in the headline a reading the convention does not admit", async () => {
+    const wrongNetwork = await scoreFixture([...readings, item("EU cuivre DN 22", 9)], provisional);
+    const wrongQuantity = await scoreFixture([...readings, item("ECS cuivre DN 22", 20)], provisional);
+    // The pipe read as EU is a wrong network under every reading: one deviation, on the missed key.
+    expect(wrongNetwork.keys.find((key) => key.key.network === "ECS")).toMatchObject({
+      status: "missed", cause: { label: "nous:mauvais_reseau" }, provisional: { answer: null },
+    });
+    expect(wrongNetwork.counts).toMatchObject({ keys_scored: 3, keys_missed: 1, false_positive_groups: 1, provisional: { keys: 1, not_admitted: 1 } });
+    expect(wrongQuantity.keys.find((key) => key.key.network === "ECS")).toMatchObject({ status: "out_of_tolerance", provisional: { answer: null } });
+    expect(wrongQuantity.counts).toMatchObject({ keys_scored: 3, keys_out_of_tolerance: 1, provisional: { keys: 1, not_admitted: 1 } });
+    // A line read without its network may be the key under the other reading (4 m): no abstention, one deviation.
+    const unreadable = await scoreFixture([...readings, item("cuivre DN 22", 4)], provisional);
+    expect(unreadable.keys.find((key) => key.key.network === "ECS")).toMatchObject({ status: "missed", cause: { label: "indetermine:illisible" } });
+    expect(unreadable.counts).toMatchObject({ keys_missed: 1, provisional: { keys: 1, abstention: 0, not_admitted: 1 } });
   });
 });

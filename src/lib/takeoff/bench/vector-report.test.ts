@@ -5,7 +5,7 @@ import { createFixtureDataset } from "@/lib/takeoff/bench/bench-dataset.test-uti
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { measuredLengthsByScope, type MeasuredLengths } from "@/lib/takeoff/bench/measured";
 import { GroupTruthFileSchema, ManifestDocumentSchema, TruthFileSchema, type MeasuredTruthFile } from "@/lib/takeoff/bench/schemas";
-import { buildScoreScopes, scoreScopes, type FalsePositiveGroup, type KeyLabel, type KeyScore, type ScopeScore } from "@/lib/takeoff/bench/score";
+import { buildScoreScopes, emptyProvisionalCounts, scoreScopes, type FalsePositiveGroup, type KeyLabel, type KeyScore, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { compareVectorWithBaseline, renderVectorSections, scopeSlices, vectorDecisionsSummary, vectorDecisionsTotal, type KindMetrics } from "@/lib/takeoff/bench/vector-report";
 import { runVectorBench, type VectorBenchPass, type VectorPageDecisions } from "@/lib/takeoff/bench/vector-run";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -80,6 +80,7 @@ function scope(id: string, scopeKeys: KeyScore[], overrides: Partial<ScopeScore>
     counts: {
       items: 0, attached: 0, unreadable: 0, out_of_score_items: 0, attachment_rate: null, keys_scored: 0, keys_ok: 0, keys_out_of_tolerance: 0,
       keys_missed: 0, keys_out_of_score: 0, false_positive_groups: 0, false_positive_items: 0, not_reviewed: 0, causes: {},
+      provisional: emptyProvisionalCounts(),
     },
     indicative: { expected_keys: 0, matched_keys: 0, ok_keys: 0, candidates: 0, items: 0, localized_items: 0, high_confidence_items: 0, high_confidence_errors: 0 },
     ...overrides,
@@ -153,6 +154,20 @@ describe("takeoff bench vector comparison", () => {
     expect(comparison.scopes[0].vector.lengths).toEqual(metrics(3, 1, 0.3333, 0.3));
     // Two passes: the mean of the two middle values.
     expect(comparison.scopes[0].baseline.lengths).toEqual(metrics(3, 1.5, 0.5, 0.12));
+  });
+
+  // TI-748, written before the fix: a key resting on a provisional convention is out of score where its answer is
+  // admitted and scored elsewhere, so the two sides and the passes would weigh different keys.
+  it("leaves a key resting on a provisional convention out of both sides and every pass", () => {
+    const ordinary = key("length", "ok", 0.02, 0);
+    const pending = (status: Status, answer: "abstention" | null): KeyScore => ({ ...key("length", status, 0.5, 1),
+      ...(status === "out_of_score" ? { reason: "provisional" as const } : {}), provisional: { awaits: ["Fictional sheet, point 5"], answer } });
+    const vector = report([[scope("a-plan-01", [ordinary, pending("out_of_score", "abstention")])],
+      [scope("a-plan-01", [ordinary, pending("out_of_tolerance", null)])]], "vector");
+    const baseline = report([[scope("a-plan-01", [ordinary, pending("out_of_tolerance", null)])]]);
+    const comparison = compareVectorWithBaseline(vector, baseline);
+    expect(comparison.totals.all.vector.lengths).toEqual(metrics(1, 1, 1, 0.02));
+    expect(comparison.totals.all.baseline.lengths).toEqual(metrics(1, 1, 1, 0.02));
   });
 
   it("calls lengths a gain only with a strictly higher share and a strictly lower error", () => {

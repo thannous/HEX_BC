@@ -59,8 +59,18 @@ import { byText } from "@/lib/text/compare";
 //   the key, which is « indéterminé:illisible ».
 // - Causes count once per key and per unpaired false-positive group, unpaired
 //   unreadable items making one group per reason.
+// - Provisional conventions (v6, TI-748). A key with a line whose expectation
+//   rests on a provisional convention (schemas.ts, validation) never decides a
+//   verdict by an answer the convention admits: the provisional quantity (within
+//   tolerance of the key, as `ok`), the other reading (the key's sum with each
+//   line's other-reading quantity, read by at least one item), or an abstention
+//   (nothing read and nothing may be the key: no group nor unreadable item paired
+//   with it). Such a key is out of score (reason `provisional`), its items
+//   neither matched nor false positives, and its answer is counted apart. Any
+//   other answer (out of tolerance under every reading, a miss paired with a
+//   wrong network, DN, unit or an unreadable item) scores the key as any other.
 
-export const SCORE_VERSION = 5;
+export const SCORE_VERSION = 6;
 
 /**
  * Networks a confounded truth key collects (score v3, TI-662): a devis that
@@ -163,10 +173,15 @@ export type BenchCause = {
   reason?: string;
 };
 
+/** The answers a provisional convention admits (TI-748): its own quantity, an abstention, the other reading in debate. */
+export const PROVISIONAL_ANSWERS = ["provisional", "abstention", "other_reading"] as const;
+export type ProvisionalAnswer = (typeof PROVISIONAL_ANSWERS)[number];
+
 export type KeyScore = {
   key: KeyLabel;
   status: "ok" | "out_of_tolerance" | "missed" | "out_of_score";
-  reason: "not_observable" | "partly_observable" | "ambiguous" | "unit" | "symbol_unread" | null;
+  /** `provisional`: an answer a provisional convention admits (TI-748), out of the headline count. */
+  reason: "not_observable" | "partly_observable" | "ambiguous" | "unit" | "symbol_unread" | "provisional" | null;
   expected: number | null;
   actual: number | null;
   tolerance: number | null;
@@ -176,6 +191,11 @@ export type KeyScore = {
   sources: string[];
   plan_causes: PlanCause[];
   cause: BenchCause | null;
+  /**
+   * On a key that rests on a provisional convention and is not out of score for another reason (TI-748): where its
+   * conventions await their decision, and the answer read; null when it is none the conventions admit (scored as any).
+   */
+  provisional?: { awaits: string[]; answer: ProvisionalAnswer | null };
 };
 
 export type FalsePositiveReason = UnreadableReason | "zone_unresolved" | "key_ambiguous";
@@ -207,7 +227,18 @@ export type ScopeCounts = {
   false_positive_items: number;
   not_reviewed: number;
   causes: Record<string, number>;
+  /**
+   * Keys resting on a provisional convention (TI-748) and out of score for no other reason, by answer. The admitted
+   * answers are out of score (keys_out_of_score); `not_admitted` keys are scored as any, in the counts above.
+   */
+  provisional: ProvisionalCounts;
 };
+
+export type ProvisionalCounts = Record<ProvisionalAnswer, number> & { keys: number; not_admitted: number };
+
+export function emptyProvisionalCounts(): ProvisionalCounts {
+  return { keys: 0, provisional: 0, abstention: 0, other_reading: 0, not_admitted: 0 };
+}
 
 /** Raw counts for the indicative checks of evaluateTakeoffBenchmark's thresholds (fictional fixture). */
 export type IndicativeCounts = {
@@ -273,6 +304,11 @@ type TruthKey = {
   lines: ScopeLine[];
   /** Why the key is out of score; null when it is scored. */
   outOfScore: KeyScore["reason"];
+  /**
+   * When a line rests on a provisional convention (TI-748): where the conventions await their decision, and the key's
+   * expectation under the other reading (null without one).
+   */
+  provisional: { awaits: string[]; other: number | null } | null;
 };
 
 function roomLabel(room: string) {
@@ -290,6 +326,23 @@ function labelId(label: KeyLabel) {
   return JSON.stringify([label.kind, label.zone, label.level, label.network, label.material, label.organ, label.dn, label.room, label.unit]);
 }
 
+/** The quantity a line admits under the other reading of its provisional convention, or null. */
+function otherReading(line: TruthLine) {
+  if (line.validation?.status !== "convention provisoire" || line.quantity === null) return null;
+  const quantity = line.quantity;
+  return line.validation.admits.find((answer): answer is number => typeof answer === "number"
+    && Math.abs(answer - quantity) > Math.max(0.01, Math.abs(quantity) * 1e-6)) ?? null;
+}
+
+function provisionalOf(lines: readonly TruthLine[]): TruthKey["provisional"] {
+  const awaits = [...new Set(lines.flatMap((line) => (line.validation?.status === "convention provisoire" ? [line.validation.awaits] : [])))];
+  if (awaits.length === 0) return null;
+  const observable = lines.filter((line) => line.observable_on_plan);
+  const others = observable.map(otherReading);
+  return { awaits: awaits.sort(byText), other: others.some((value) => value !== null)
+    ? sum(observable.map((line, index) => others[index] ?? line.quantity ?? 0)) : null };
+}
+
 function outOfScoreReason(unit: ScoredUnit | null, lines: readonly TruthLine[]): KeyScore["reason"] {
   if (unit === null) return "unit";
   if (lines.some((line) => line.ambiguous === true || line.quantity === null)) return "ambiguous";
@@ -298,7 +351,7 @@ function outOfScoreReason(unit: ScoredUnit | null, lines: readonly TruthLine[]):
 }
 
 function truthKeysOf(lines: readonly ScopeLine[]): TruthKey[] {
-  const keys = new Map<string, Omit<TruthKey, "outOfScore">>();
+  const keys = new Map<string, Omit<TruthKey, "outOfScore" | "provisional">>();
   for (const scopeLine of lines) {
     const label = truthLabel(scopeLine);
     const id = labelId(label);
@@ -313,8 +366,10 @@ function truthKeysOf(lines: readonly ScopeLine[]): TruthKey[] {
       entries: label.dn === null ? null : findDiameterEntries(label.dn, material), bySize: !hasDiameterSeries(material),
     });
   }
-  return [...keys.values()].map((key) => ({ ...key, outOfScore: outOfScoreReason(key.unit, key.lines.map(({ line }) => line)) }))
-    .sort((left, right) => byText(left.id, right.id));
+  return [...keys.values()].map((key) => {
+    const lines = key.lines.map(({ line }) => line);
+    return { ...key, outOfScore: outOfScoreReason(key.unit, lines), provisional: provisionalOf(lines) };
+  }).sort((left, right) => byText(left.id, right.id));
 }
 
 /** The length keys of a scope (network lines in ml), pooled as the scorer pools them, each with the reason it is out of score (null: scored). */
@@ -404,14 +459,19 @@ const UNREAD: Record<FalsePositiveReason, Ignored> = {
   zone_unresolved: { zone: true, level: true }, key_ambiguous: {},
 };
 
-/** An unreadable item may be a key it reads like but for what it could not read, with the key's quantity or one of its lines'. */
+/**
+ * An unreadable item may be a key it reads like but for what it could not read, with the key's quantity or one of its
+ * lines', or under the other reading of a provisional convention.
+ */
 function mayBe(entry: UnreadableItem, key: TruthKey) {
   const unit = key.unit;
   if (entry.key === null || unit === null || !sameKey(entry.key, key, UNREAD[entry.reason])) return false;
   const named = entry.reason === "room_ambiguous" ? key.label.room : key.label.network;
   if (entry.among.length > 0 && (named === null || !entry.among.includes(named))) return false;
-  const observable = key.lines.filter(({ line }) => line.observable_on_plan).map(({ line }) => line.quantity ?? 0);
-  return [sum(observable), ...observable].some((quantity) => withinTolerance(unit, quantity, entry.item.quantity));
+  const lines = key.lines.filter(({ line }) => line.observable_on_plan).map(({ line }) => line);
+  const observable = lines.map((line) => line.quantity ?? 0);
+  const others = [key.provisional?.other ?? null, ...lines.map(otherReading)].filter((value): value is number => value !== null);
+  return [sum(observable), ...observable, ...others].some((quantity) => withinTolerance(unit, quantity, entry.item.quantity));
 }
 
 function pageOf({ document, item }: ScopedItem) {
@@ -448,7 +508,7 @@ function emptyCounts(): ScopeCounts {
   return {
     items: 0, attached: 0, unreadable: 0, out_of_score_items: 0, attachment_rate: null, keys_scored: 0, keys_ok: 0,
     keys_out_of_tolerance: 0, keys_missed: 0, keys_out_of_score: 0, false_positive_groups: 0, false_positive_items: 0,
-    not_reviewed: 0, causes: {},
+    not_reviewed: 0, causes: {}, provisional: emptyProvisionalCounts(),
   };
 }
 
@@ -621,6 +681,25 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
   }
   const fpGroups = [...groups.entries()].sort(([left], [right]) => byText(left, right)).map(([, entries]) => entries);
   const missed: MissedKey[] = [];
+  const countScored = (key: TruthKey) => {
+    counts.keys_scored += 1;
+    indicative.expected_keys += 1;
+    if (key.provisional) {
+      counts.provisional.keys += 1;
+      counts.provisional.not_admitted += 1;
+    }
+  };
+  const countMissed = (key: TruthKey, reviewed: PlanCause | undefined) => {
+    countScored(key);
+    counts.keys_missed += 1;
+    if (reviewed === undefined) counts.not_reviewed += 1;
+  };
+  const admit = (provisional: NonNullable<TruthKey["provisional"]>, answer: ProvisionalAnswer) => {
+    counts.keys_out_of_score += 1;
+    counts.provisional.keys += 1;
+    counts.provisional[answer] += 1;
+    return { status: "out_of_score" as const, reason: "provisional" as const, cause: null, provisional: { awaits: provisional.awaits, answer } };
+  };
 
   for (const key of keys) {
     const attached = attachedByKey.get(key.id) ?? [];
@@ -639,28 +718,38 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
       result.keys.push({ ...base, reason: key.outOfScore });
       continue;
     }
-    counts.keys_scored += 1;
-    indicative.expected_keys += 1;
     const expected = sum(observable.map((line) => line.quantity ?? 0));
     const total = actual ?? 0;
     const scored: KeyScore = {
       ...base, expected, actual: total, tolerance: round(toleranceOf(key.unit, expected)),
       relative_deviation: expected === 0 ? null : round((total - expected) / expected),
     };
+    const within = withinTolerance(key.unit, expected, total);
+    const { provisional } = key;
+    // An answer a provisional convention admits leaves the headline count; an abstention once the pairs are known (below).
+    const admitted: ProvisionalAnswer | null = provisional === null ? null : within ? "provisional"
+      : provisional.other !== null && attached.length > 0 && withinTolerance(key.unit, provisional.other, total) ? "other_reading" : null;
+    if (provisional !== null && admitted !== null) {
+      attached.forEach(outOfScore);
+      result.keys.push({ ...scored, ...admit(provisional, admitted) });
+      continue;
+    }
+    const marked: KeyScore = provisional === null ? scored : { ...scored, provisional: { awaits: provisional.awaits, answer: null } };
+    if (!within && attached.length === 0) {
+      const score: KeyScore = { ...marked, actual: null, status: "missed", cause: reviewedCause ? planCause(reviewedCause) : null };
+      missed.push({ key, score, reviewed: reviewedCause, paired: false });
+      result.keys.push(score);
+      // A provisional key nothing reads is counted once its pairs are known: an abstention, or a miss.
+      if (provisional === null) countMissed(key, reviewedCause);
+      continue;
+    }
+    countScored(key);
     if (confidence && allHigh(attached)) confidence.keys_high_confidence += 1;
-    if (withinTolerance(key.unit, expected, total)) {
+    if (within) {
       counts.keys_ok += 1;
       indicative.matched_keys += 1;
       indicative.ok_keys += 1;
-      result.keys.push({ ...scored, status: "ok" });
-      continue;
-    }
-    if (attached.length === 0) {
-      if (reviewedCause === undefined) counts.not_reviewed += 1;
-      counts.keys_missed += 1;
-      const score: KeyScore = { ...scored, actual: null, status: "missed", cause: reviewedCause ? planCause(reviewedCause) : null };
-      missed.push({ key, score, reviewed: reviewedCause, paired: false });
-      result.keys.push(score);
+      result.keys.push({ ...marked, status: "ok" });
       continue;
     }
     counts.keys_out_of_tolerance += 1;
@@ -670,7 +759,7 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     const cause = reviewedCause ? planCause(reviewedCause)
       : above && hasIdenticalPair(attached) ? nous("compte_deux_fois")
         : { label: "indetermine", origin: "indetermine" as const, sign: above ? "+" as const : "-" as const, relative_deviation: scored.relative_deviation };
-    result.keys.push({ ...scored, status: "out_of_tolerance", cause });
+    result.keys.push({ ...marked, status: "out_of_tolerance", cause });
     highError(key.label, "out_of_tolerance", attached, cause);
   }
 
@@ -692,6 +781,15 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     if (entry) itemPairs.set(entry, miss);
     miss.paired = entry !== undefined;
     miss.score.cause = entry ? { label: "indetermine:illisible", origin: "indetermine", reason: entry.reason } : nous("manque");
+  }
+  // A provisional key nothing reads and nothing may be abstains, which its convention admits. One paired, or that an
+  // unreadable line may be (paired with another key, or the key reviewed), was read under an answer the convention
+  // does not admit (another network, DN or unit, or a line it cannot read): a miss as any.
+  for (const miss of missed) {
+    const { provisional } = miss.key;
+    if (provisional === null) continue;
+    if (miss.paired || unreadable.some((entry) => mayBe(entry, miss.key))) countMissed(miss.key, miss.reviewed);
+    else Object.assign(miss.score, admit(provisional, "abstention"));
   }
 
   for (const entries of fpGroups) {

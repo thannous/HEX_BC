@@ -366,7 +366,11 @@ export type LabBenchReportSummary = {
   commit: string | null;
   dataset_sha256: string | null;
   status: string | null;
-  couples: Array<{ model: string; reasoning_effort: string | null; passes: number; keys_ok: number[]; keys_scored: number | null }>;
+  /**
+   * Per pass, in order: keys within tolerance over keys scored. A pass has its own denominator: a key resting on a
+   * provisional convention (TI-748) is out of score in a pass whose answer it admits and scored in another.
+   */
+  couples: Array<{ model: string; reasoning_effort: string | null; passes: number; keys_ok: number[]; keys_scored: Array<number | null> }>;
 };
 
 export function effortLabel(effort: ChatGptReasoningEffort | null) {

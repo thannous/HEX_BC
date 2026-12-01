@@ -98,6 +98,15 @@ describe("LabStatsScreen", () => {
     expect(screen.getByText("7 essais · 9 verdicts")).toBeTruthy();
   });
 
+  // Codex review of TI-748: each pass has its own keys scored, a provisional key being scored in one pass only.
+  it("shows each pass's keys within tolerance over its own keys scored", async () => {
+    statsMock.mockResolvedValue(stats(0, 0));
+    benchReportsMock.mockResolvedValue([{ name: "takeoff-bench-a", started_at: null, commit: null, dataset_sha256: null, status: "complete",
+      couples: [{ model: "fixture-model", reasoning_effort: null, passes: 2, keys_ok: [3, 4], keys_scored: [5, 4] }] }]);
+    render(<LabStatsScreen />);
+    expect(await screen.findByText(/fixture-model · auto \(3 \/ 5 · 4 \/ 4 clés dans la tolérance\)/)).toBeTruthy();
+  });
+
   it("shows the selected bench report when a report opened before it resolves last", async () => {
     statsMock.mockResolvedValue(stats(0, 0));
     const report = (name: string) => ({ name, started_at: null, commit: null, dataset_sha256: null, status: "complete", couples: [] });

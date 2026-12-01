@@ -164,7 +164,8 @@ function BenchReports() {
           <li key={report.name} className="flex items-center gap-3 px-3 py-1.5">
             <span className="font-mono text-foreground">{report.name}</span>
             <span className="text-muted-foreground">{report.commit ? report.commit.slice(0, 8) : "—"} · {report.couples.map((couple) =>
-              `${couple.model} · ${couple.reasoning_effort ?? "auto"} (${couple.keys_ok.join(" / ")} clés sur ${couple.keys_scored ?? "—"})`).join(", ")}</span>
+              `${couple.model} · ${couple.reasoning_effort ?? "auto"} (${couple.keys_ok.map((ok, pass) => `${ok} / ${couple.keys_scored[pass] ?? "—"}`)
+                .join(" · ")} clés dans la tolérance)`).join(", ")}</span>
             <Button size="xs" variant="ghost" className="ml-auto" leftIcon={<FileText />} onClick={() => setOpen(report.name)}>Lire</Button>
           </li>
         ))}
