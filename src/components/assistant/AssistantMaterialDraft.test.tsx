@@ -137,6 +137,15 @@ it("tells the member the name said matched nobody, and saves without a technicia
   expect(mocks.save.mock.calls[0][1]).toMatchObject({ technicianId: null, lines: [{ productType: "Coude cuivre", quantity: 12 }] });
 });
 
+it("does not save when Enter is pressed in a field of the request", async () => {
+  const user = userEvent.setup();
+  openDraft({ ...workflow, draft: { ...workflow.draft, lines: [workflow.draft.lines[0]] } });
+  await screen.findByRole("option", { name: "L. Martin" });
+  expect(saveButton()).toBeEnabled();
+  await user.type(screen.getByLabelText("Nécessaire le"), "{Enter}");
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
 it("does not submit a draft without a kept confirmation ID", async () => {
   const user = userEvent.setup();
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Unavailable", "QuotaExceededError"); });

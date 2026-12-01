@@ -271,7 +271,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 
   return (
     <div ref={card} className={COMPOSER_CONTROLS}>
-      <form onSubmit={submit} aria-label="Brouillon de demande de matériel">
+      {/* Only « Enregistrer le brouillon » saves: Enter in a field submits nothing, as in the fields of the lines. */}
+      <form onSubmit={submit} aria-label="Brouillon de demande de matériel" onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
+      }}>
         <AssistantCard label="Demande de matériel · brouillon" title="Demande de matériel · brouillon"
           details={plural(form.rows.length, "ligne", "lignes")} meta={meta}
           footer={<>
