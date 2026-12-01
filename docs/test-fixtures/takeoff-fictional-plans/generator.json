@@ -1,0 +1,588 @@
+{
+  "generator": "fictional-plans",
+  "version": 1,
+  "seed": 747,
+  "reference": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "cases": [
+    {
+      "document": "d-plan-71",
+      "case": "temoin",
+      "title": "Planche témoin",
+      "isolates": "Rien : trois réseaux d’un seul trait, une légende de codes, une échelle de cartouche et une cote de contrôle.",
+      "level": "RDC",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 44.9,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 36.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 40.314,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-72",
+      "case": "barre-graduee",
+      "title": "Barre d’échelle graduée",
+      "isolates": "Une barre d’échelle graduée (0, 2, 4 et 6 m) s’ajoute à l’échelle du cartouche et à la cote de contrôle.",
+      "level": "R+1",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 43.3,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 36,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 41.314,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-73",
+      "case": "contour-et-remplissage",
+      "title": "Conduites en contour et remplissage",
+      "isolates": "Chaque conduite est dessinée par deux tracés : EF d’un trait recouvert d’un trait plus clair, ECS de deux bords autour d’une âme teintée, EU d’un contour fermé sur un polygone rempli, large de 100 mm à l’échelle.",
+      "level": "R+2",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 45.2,
+          "style": "cased",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 36.4,
+          "style": "edges_and_core",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 42.114,
+          "style": "outline_and_fill",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-74",
+      "case": "pointilles",
+      "title": "Traits pointillés",
+      "isolates": "EF est tracée avec le motif de tirets du PDF, ECS en tirets dessinés un par un (3,2 mm tracés, 1,6 mm blancs) ; EU reste d’un seul trait.",
+      "level": "R+3",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 44.1,
+          "style": "pdf_dash",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 35.4,
+          "style": "drawn_dash",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 40.714,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-75",
+      "case": "deux-echelles",
+      "title": "Deux échelles sur une planche",
+      "isolates": "Le plan est au 1/100 et un détail encadré au 1/50 dessine une zone laissée vide sur le plan ; chaque zone porte son échelle et sa cote.",
+      "level": "R+4",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        },
+        {
+          "name": "détail A",
+          "scale": "1/50",
+          "frame_mm": [
+            314,
+            50,
+            406,
+            204
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 45.3,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 36.2,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 49.514,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        },
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 7.75,
+          "style": "solid",
+          "view": "détail A",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 12",
+          "length_m": 6.4,
+          "style": "solid",
+          "view": "détail A",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 40",
+          "length_m": 9.9,
+          "style": "solid",
+          "view": "détail A",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-76",
+      "case": "hors-liste",
+      "title": "Réseau hors liste",
+      "isolates": "Un quatrième réseau, « eau mitigée » (EM), figure en légende et sur le plan : il n’est aucun réseau de la liste du métré.",
+      "level": "R+5",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 42.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 34.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 39.714,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [
+        {
+          "label": "EM - PER DN 16",
+          "length_m": 10.8,
+          "color": "#8e44ad",
+          "expected": "à revoir : « eau mitigée » n’est aucun réseau de la liste, aucune longueur ne doit lui être donnée"
+        }
+      ],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-77",
+      "case": "leurres",
+      "title": "Leurres à ne pas mesurer",
+      "isolates": "Autour des trois réseaux : axes de trame, traits de fond, gaine d’air le long de l’eau chaude, eau froide existante d’une teinte plus claire, exemplaires de légende.",
+      "level": "R+6",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 45.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 35.7,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 39.814,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [
+        {
+          "label": "EF existant conservé",
+          "length_m": 20,
+          "color": "#90bbe9",
+          "expected": "non mesuré : réseau existant, d’une teinte plus claire que l’eau froide du projet"
+        }
+      ],
+      "decoys": [
+        {
+          "name": "axes de trame",
+          "colors": [
+            "#ff00ff"
+          ]
+        },
+        {
+          "name": "traits de fond (hachures, bord de dalle)",
+          "colors": [
+            "#a6a6a6",
+            "#4a4a4a"
+          ]
+        },
+        {
+          "name": "gaine d’air",
+          "colors": [
+            "#2e9d5b"
+          ]
+        }
+      ]
+    },
+    {
+      "document": "d-plan-78",
+      "case": "legende-echantillon-avant",
+      "title": "Légende à échantillon avant le libellé",
+      "isolates": "La légende dessine l’échantillon avant son libellé écrit en toutes lettres, le code entre parenthèses (« Eau froide (EF) »), au lieu d’un code seul suivi de son échantillon.",
+      "level": "R+7",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 44.4,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 34.2,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 39.314,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-79",
+      "case": "bouclage-meme-teinte",
+      "title": "Bouclage en tirets de la même teinte",
+      "isolates": "Le bouclage (RECS) est tracé dans la teinte de l’eau chaude, en tirets du PDF : seuls le tiret, la légende et les libellés distinguent les deux réseaux, raccordés au bout de la conduite.",
+      "level": "R+8",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 43.2,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 34.5,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "RECS",
+          "material": "cuivre",
+          "dn": "DN 12",
+          "length_m": 26.15,
+          "style": "pdf_dash",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 39.214,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    },
+    {
+      "document": "d-plan-80",
+      "case": "calques",
+      "title": "Plan à calques",
+      "isolates": "Le même dessin est porté par des calques nommés (PLB-EF, PLB-ECS, PLB-EU, ARCHI-MURS, COTATION, PLB-TEXTE, CARTOUCHE), les échantillons de légende sur le calque de leur réseau.",
+      "level": "R+9",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 44.8,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 37,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 41.114,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": []
+    }
+  ]
+}

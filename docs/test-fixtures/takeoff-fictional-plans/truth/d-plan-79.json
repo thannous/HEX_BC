@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "lot": "d",
+  "scope": "document",
+  "documents": [
+    "d-plan-79"
+  ],
+  "source_document": "d-plan-79",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "notes": "Plan fictif « Bouclage en tirets de la même teinte ». Le bouclage (RECS) est tracé dans la teinte de l’eau chaude, en tirets du PDF : seuls le tiret, la légende et les libellés distinguent les deux réseaux, raccordés au bout de la conduite.",
+  "lines": [
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+8",
+      "network": "EF",
+      "material": "cuivre",
+      "dn": "DN 22",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 43.2,
+      "source": {
+        "document": "d-plan-79",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EF cuivre DN 22, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+8",
+      "network": "ECS",
+      "material": "cuivre",
+      "dn": "DN 16",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 34.5,
+      "source": {
+        "document": "d-plan-79",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné ECS cuivre DN 16, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+8",
+      "network": "RECS",
+      "material": "cuivre",
+      "dn": "DN 12",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 26.15,
+      "source": {
+        "document": "d-plan-79",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné RECS cuivre DN 12, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "R+8",
+      "network": "EU",
+      "material": "pvc",
+      "dn": "DN 100",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 39.214,
+      "source": {
+        "document": "d-plan-79",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EU pvc DN 100, vue « plan »"
+      },
+      "observable_on_plan": true
+    }
+  ]
+}

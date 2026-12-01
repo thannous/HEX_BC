@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "lot": "d",
+  "scope": "document",
+  "documents": [
+    "d-plan-71"
+  ],
+  "source_document": "d-plan-71",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "notes": "Plan fictif « Planche témoin ». Rien : trois réseaux d’un seul trait, une légende de codes, une échelle de cartouche et une cote de contrôle.",
+  "lines": [
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "RDC",
+      "network": "EF",
+      "material": "cuivre",
+      "dn": "DN 22",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 44.9,
+      "source": {
+        "document": "d-plan-71",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EF cuivre DN 22, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "RDC",
+      "network": "ECS",
+      "material": "cuivre",
+      "dn": "DN 16",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 36.1,
+      "source": {
+        "document": "d-plan-71",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné ECS cuivre DN 16, vue « plan »"
+      },
+      "observable_on_plan": true
+    },
+    {
+      "kind": "network",
+      "zone": null,
+      "level": "RDC",
+      "network": "EU",
+      "material": "pvc",
+      "dn": "DN 100",
+      "organ": null,
+      "room": null,
+      "unit": "ml",
+      "quantity": 40.314,
+      "source": {
+        "document": "d-plan-71",
+        "sheet": null,
+        "row": null,
+        "page": 1,
+        "text": "Axe dessiné EU pvc DN 100, vue « plan »"
+      },
+      "observable_on_plan": true
+    }
+  ]
+}

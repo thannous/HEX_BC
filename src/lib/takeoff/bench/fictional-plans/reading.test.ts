@@ -1,0 +1,125 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
+import { FICTIONAL_PLANS_CONTROL_FILE, FICTIONAL_PLANS_DIRECTORY, type FictionalControl, type FictionalControlCase } from "@/lib/takeoff/bench/fictional-plans/dataset";
+import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/bench/score";
+import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
+import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
+
+// What the vector reading does today with the sheets of the fictional plumbing set (TI-747), by keywords alone and
+// through the bench itself: the set is loaded as a dataset (takeoff:bench:check included), every page goes through
+// the real extraction (a pdfjs child process), reading and items, and the bench's own score judges each key at
+// ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
+// turns red when it stops doing so.
+// The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
+// its fix. On 1 Dec 2026: the graduated scale bar (TI-750), the band drawn as a closed outline over a fill, the
+// dashes drawn one by one, the two scales on one sheet, the existing pipe in a lighter tint, the legend whose sample
+// comes before its label, and the return loop in the tint of its hot water.
+
+/** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
+const EXACT_M = 0.02;
+
+type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary };
+const sheets = new Map<string, Sheet>();
+
+beforeAll(async () => {
+  const root = path.resolve(FICTIONAL_PLANS_DIRECTORY);
+  const control = JSON.parse(await readFile(path.join(root, FICTIONAL_PLANS_CONTROL_FILE), "utf8")) as FictionalControl;
+  const dataset = await loadBenchDataset(root, "all");
+  const result = await runVectorBench({
+    documents: dataset.selected.map(({ document, bytes }) => ({ id: document.id, lot: document.lot, role: "truth", bytes, sha256: document.sha256 as string,
+      pages: document.pages as number, level: document.level, zone: document.zone })),
+    groups: dataset.groups, repeat: 1,
+  });
+  const [pass] = result.run.couples[0].passes;
+  const scores = scoreScopes(buildScoreScopes(dataset.truthFiles, dataset.manifest.documents), new Map(pass.documents.map((document) => [document.id, document.items])));
+  for (const entry of control.cases) {
+    const score = scores.find((scope) => scope.documents.includes(entry.document));
+    const reading = result.vector.passes[0].documents.find((document) => document.id === entry.document)?.pages[0].reading;
+    if (!score || !reading) throw new Error(`${entry.document} was not read.`);
+    sheets.set(entry.case, { entry, score, reading });
+  }
+}, 120_000);
+
+function sheet(name: string) {
+  const found = sheets.get(name);
+  if (!found) throw new Error(`The set has no sheet « ${name} ».`);
+  return found;
+}
+
+/** The bench's verdict on the keys named « EF DN 22 », with the length the generator gives each and the length read. */
+function verdicts(name: string, keys: readonly string[]) {
+  const { entry, score } = sheet(name);
+  return keys.map((key) => {
+    const length = entry.lengths.find((candidate) => `${candidate.network} ${candidate.dn}` === key);
+    const scored = score.keys.find((candidate) => `${candidate.key.network} ${candidate.key.dn}` === key);
+    if (!length || !scored) throw new Error(`${name} has no key ${key}.`);
+    return { key, status: scored.status, expected: scored.expected, generated: length.length_m, read: scored.actual ?? Number.NaN };
+  });
+}
+
+/** Every key named is within the tolerance of the generator's length; with `exact`, to the centimetre. */
+function expectRead(name: string, keys: readonly string[], options: { exact?: boolean } = {}) {
+  for (const verdict of verdicts(name, keys)) {
+    expect(verdict, `${name} ${verdict.key}`).toMatchObject({ status: "ok", expected: verdict.generated });
+    if (options.exact !== false) expect(Math.abs(verdict.read - verdict.generated), `${name} ${verdict.key}: ${verdict.read} m read`).toBeLessThanOrEqual(EXACT_M);
+  }
+}
+
+/** The classes the reading gave the groups holding one of these stroke colours. */
+function classesOf(name: string, colors: readonly string[]) {
+  return sheet(name).reading.groups.filter((group) => group.colors.some((color) => colors.includes(color))).map((group) => group.class);
+}
+
+describe("the vector reading of the fictional plumbing set", () => {
+  it("reads the three networks of the witness sheet at the title-block scale its control dimension verifies", () => {
+    const { reading, score } = sheet("temoin");
+    expect(reading.scale).toMatchObject({ status: "verified", denominator: 100 });
+    expectRead("temoin", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+    // Nothing else: the legend samples and the leaders are no pipe.
+    expect(score.false_positives).toEqual([]);
+  });
+
+  it("counts once a pipe drawn as a stroke under a lighter stroke", () => {
+    expectRead("contour-et-remplissage", ["EF DN 22"]);
+  });
+
+  it("counts once a pipe drawn as two edges around a tinted core", () => {
+    // The mitred corners of the edges add a few centimetres: within the tolerance, not to the centimetre.
+    expectRead("contour-et-remplissage", ["ECS DN 16"], { exact: false });
+  });
+
+  it("reads the whole length of a pipe drawn with the dash pattern of the PDF", () => {
+    expectRead("pointilles", ["EF DN 22", "EU DN 100"]);
+  });
+
+  it("leaves a network outside the list « à revoir » and gives its length to no network of the list", () => {
+    const { entry, score } = sheet("hors-liste");
+    expect(entry.outside_truth.map((pipe) => pipe.label)).toEqual(["EM - PER DN 16"]);
+    expect(classesOf("hors-liste", entry.outside_truth.map((pipe) => pipe.color))).toEqual([null]);
+    expectRead("hors-liste", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+    expect(score.false_positives).toEqual([]);
+  });
+
+  it("measures neither the grid axes, the background lines nor the air duct drawn around the pipes", () => {
+    const { entry } = sheet("leurres");
+    expect(entry.decoys.map((decoy) => decoy.name)).toEqual(["axes de trame", "traits de fond (hachures, bord de dalle)", "gaine d’air"]);
+    for (const decoy of entry.decoys) {
+      const classes = classesOf("leurres", decoy.colors);
+      expect(classes.length, decoy.name).toBeGreaterThan(0);
+      expect(classes.filter((value) => isNetworkClass(value)), decoy.name).toEqual([]);
+    }
+    // The pipes they run along keep their length: neither a decoy nor a legend sample is added to it.
+    expectRead("leurres", ["ECS DN 16", "EU DN 100"]);
+  });
+
+  it("reads the networks of a sheet drawn on named layers, legend samples on the pipes' layers left out", () => {
+    const { reading, score } = sheet("calques");
+    expect(reading.mode).toBe("layers");
+    expectRead("calques", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+    expect(score.false_positives).toEqual([]);
+  });
+});
