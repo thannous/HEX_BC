@@ -56,8 +56,8 @@ test("Document upload keeps a nonblocking loader through response, integration a
   await addDialog.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
   const drawer = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
   const pendingRow = drawer.getByRole("row", { name: `Ajout de ${fileName}`, exact: true });
-  await expect(addDialog).not.toBeVisible();
   await expect(pendingRow.getByText("Chargement en cours…", { exact: true })).toBeVisible();
+  await expect(addDialog).not.toBeVisible();
   await drawer.getByLabel("Rechercher un document", { exact: true }).fill("aucun résultat");
   await expect(pendingRow).toBeVisible();
   await drawer.getByLabel("Rechercher un document", { exact: true }).fill("");

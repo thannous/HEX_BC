@@ -63,7 +63,7 @@ async function openSeededEditor(ui: Ui, ids: OwnedEstimate) {
   await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
   await expect(grid(ui)).toBeVisible();
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status"))
-    .not.toHaveText("Connexion…", { timeout: 30_000 });
+    .toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 30_000 });
 }
 
 async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstimate, label: string,

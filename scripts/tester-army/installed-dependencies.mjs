@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const rootFromModule = fileURLToPath(new URL("../../", import.meta.url));
 const sections = ["dependencies", "devDependencies", "optionalDependencies"];
@@ -156,10 +156,18 @@ export function assertInstalledDependencies(root = rootFromModule) {
   }
 
   const webPackage = path.join(project, "node_modules/@e2e-dev/web/package.json");
+  const runnerPackage = path.join(project, "node_modules/e2e/package.json");
+  const corePackage = path.join(project, "node_modules/@e2e-dev/core/package.json");
+  for (const consumer of [runnerPackage, webPackage]) {
+    if (findPackageJSON("@e2e-dev/core", pathToFileURL(consumer)) !== corePackage) {
+      throw new Error(`${relative(project, consumer)} must resolve the root @e2e-dev/core package.`);
+    }
+  }
   const webRequire = createRequire(webPackage);
   const browserDriver = webRequire.resolve("playwright-core/package.json");
   const packages = {
-    "e2e": record(path.join(project, "node_modules/e2e/package.json")),
+    "e2e": record(runnerPackage),
+    "@e2e-dev/core": record(corePackage),
     "@e2e-dev/web": record(webPackage),
     "playwright": record(path.join(project, "node_modules/playwright/package.json")),
     "playwright-core": record(browserDriver),

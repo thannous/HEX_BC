@@ -140,9 +140,9 @@ async function fixture(name) {
   // A valid synthetic installation lets this archive harness exercise the
   // same dependency preflight as a real invocation.
   const dependencies = { "@next/env": "1.0.0" };
-  const devDependencies = { "e2e": "0.22.0", "@e2e-dev/web": "0.15.4", "playwright": "1.64.1" };
+  const devDependencies = { "e2e": "0.26.0", "@e2e-dev/core": "0.26.0", "@e2e-dev/web": "0.17.1", "playwright": "1.65.1" };
   const manifest = { name: "archive-fixture", version: "1.0.0", engines: { node: `^${process.versions.node}` }, dependencies, devDependencies };
-  const packageVersions = { ...dependencies, ...devDependencies, "playwright-core": "1.64.1" };
+  const packageVersions = { ...dependencies, ...devDependencies, "playwright-core": "1.65.1" };
   const packages = Object.fromEntries(Object.entries(packageVersions).map(([name, version]) => [`node_modules/${name}`, { version }]));
   await writeFile(path.join(cwd, "package.json"), JSON.stringify(manifest));
   await writeFile(path.join(cwd, "package-lock.json"), JSON.stringify({ name: manifest.name, version: manifest.version, lockfileVersion: 3, packages: { "": manifest, ...packages } }));

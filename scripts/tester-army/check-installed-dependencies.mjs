@@ -14,6 +14,7 @@ const temporary = mkdtempSync(path.join(os.tmpdir(), "mergeone-dependency-prefli
 const nodeRange = `^${process.versions.node}`;
 const packages = {
   "e2e": "0.22.0",
+  "@e2e-dev/core": "0.26.0",
   "@e2e-dev/web": "0.15.4",
   "playwright": "1.64.1",
   "next": "16.4.3",
@@ -58,6 +59,7 @@ try {
   const receipt = JSON.parse(readFileSync(passing.marker, "utf8"));
   assert.equal(receipt.node, process.version);
   assert.equal(receipt.packages["e2e"].version, "0.22.0");
+  assert.equal(receipt.packages["@e2e-dev/core"].version, "0.26.0");
   assert.equal(receipt.packages["@e2e-dev/web"].version, "0.15.4");
   assert.equal(receipt.packages["playwright-core"].version, "1.64.1");
   assert.match(receipt.packages["playwright-core"].path, /@e2e-dev\/web\/node_modules\/playwright-core/);
@@ -71,6 +73,15 @@ try {
   const cases = [
     ["direct-mismatch", (dir) => writeJson(path.join(dir, "node_modules/next/package.json"), { name: "next", version: "16.4.2" }), /next/],
     ["nested-driver-mismatch", (dir) => writeJson(path.join(dir, "node_modules/@e2e-dev/web/node_modules/playwright-core/package.json"), { name: "playwright-core", version: "1.63.0" }), /playwright-core/],
+    ["locked-nested-core", (dir) => {
+      const location = "node_modules/@e2e-dev/web/node_modules/@e2e-dev/core";
+      const lockPath = path.join(dir, "package-lock.json");
+      const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+      const version = packages["@e2e-dev/core"];
+      lock.packages[location] = { version };
+      writeJson(lockPath, lock);
+      writeJson(path.join(dir, location, "package.json"), { name: "@e2e-dev/core", version });
+    }, /must resolve the root @e2e-dev\/core/],
     ["unlocked-nested-shadow", (dir) => {
       const shadow = path.join(dir, "node_modules/e2e/node_modules/zod/package.json");
       writeJson(shadow, { name: "zod", version: "9.0.0" });
