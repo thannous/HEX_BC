@@ -173,10 +173,10 @@ function worksheet(workbook: ExcelJS.Workbook, name: string) {
   return sheet;
 }
 
-function matchingRows(sheet: ExcelJS.Worksheet, titleColumn: number, title: string) {
+function matchingRows(sheet: ExcelJS.Worksheet, titleColumn: number, title: string, normalize = (value: string) => value.trim()) {
   const rows: ExcelJS.Row[] = [];
   sheet.eachRow((row, index) => {
-    if (index > 1 && row.getCell(titleColumn).text.trim() === title) rows.push(row);
+    if (index > 1 && normalize(row.getCell(titleColumn).text) === title) rows.push(row);
   });
   expect(rows, `Downloaded ${sheet.name} must contain ${title} exactly once`).toHaveLength(1);
   return rows[0];
@@ -364,7 +364,7 @@ armyTest(
     const summary = worksheet(standard.workbook, "Resume");
     const taxLabel = "TVA 20 % sur 200,04 €";
     const standardFooter = Object.fromEntries(["Version ID", "Projet", "Total HT net", taxLabel, "Total TTC"].map((label) =>
-      [label, matchingRows(summary, 1, label).getCell(2).value]
+      [label, matchingRows(summary, 1, label, (value) => value.replace(/\s+/gu, " ").trim()).getCell(2).value]
     ));
     await recordEvidence(army, "standard-xlsx", { artifact: standard.artifact, rows: standardRows, summary: standardFooter });
     expect(standardRows).toEqual(expected.map((line) => ({

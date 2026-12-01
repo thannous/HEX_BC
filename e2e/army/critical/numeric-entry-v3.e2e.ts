@@ -192,37 +192,48 @@ armyTest(
     // This reload intentionally discards the rejected draft. Handle only the
     // browser's leave warning; unrelated dialogs must still fail the journey.
     const reloadDialogs: string[] = [];
-    const stopReloadDialogs = await browser.onDialog(async (dialog) => {
-      reloadDialogs.push(dialog.type);
-      if (dialog.type !== "beforeunload") {
-        await dialog.dismiss();
-        throw new Error(`Unexpected dialog during rejected quantity reload: ${dialog.type}`);
+    const reloadAfterRejectedEdit = async () => {
+      const stopReloadDialogs = await browser.onDialog(async (dialog) => {
+        reloadDialogs.push(dialog.type);
+        if (dialog.type !== "beforeunload") {
+          await dialog.dismiss();
+          throw new Error(`Unexpected dialog while discarding a rejected edit: ${dialog.type}`);
+        }
+        await dialog.accept();
+      });
+      try {
+        await browser.reload();
+      } finally {
+        await stopReloadDialogs();
       }
-      await dialog.accept();
-    });
-    try {
-      await browser.reload();
-    } finally {
-      await stopReloadDialogs();
-    }
+    };
+    await reloadAfterRejectedEdit();
     await expect(grid).toBeVisible();
     expect((await lineOf())?.quantity).toBe(1);
 
-    // 9. Settings « TVA unique » (2.3 review): the rate reads as at the import, « 5,5 % » → 550 pb;
+    // 9. The default tax rate reads as at the import, « 5,5 % » → 550 bp;
     // « 12,555 » is refused instead of being stored as 1 256 pb.
     await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
     await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
     await expect(screen.getByRole("dialog", "Paramétrage du devis", { exact: true })).toBeVisible();
-    const tax = screen.getByLabel("TVA unique", { exact: true });
+    const tax = screen.getByLabel("TVA par défaut des nouvelles lignes", { exact: true });
     await tax.fill("5,5 %");
     await tax.press("Tab");
     await expect(tax).not.toHaveAttribute("aria-invalid", "true");
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
+    const propagation = screen.getByTestId("estimate-v3-tax-propagation-dialog");
+    await expect(propagation).toBeVisible();
+    await propagation.getByRole("button", "Non", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.tax_rate_bp).toBe(550);
+    expect((await lineOf())?.tax_rate_bp).toBe(2000);
+    if (!await tax.isVisible()) {
+      await screen.getByTestId("estimate-editor-display-button", { visible: true }).click();
+      await screen.getByTestId("estimate-editor-settings-button", { visible: true }).click();
+    }
     await tax.fill("12,555");
     await tax.press("Tab");
     await expect(tax).toHaveAttribute("aria-invalid", "true");
-    await browser.reload();
+    await reloadAfterRejectedEdit();
     await expect(grid).toBeVisible();
     const reviewed = await readEstimate(browser, ids.versionId);
     expect(reviewed.version.tax_rate_bp).toBe(550);

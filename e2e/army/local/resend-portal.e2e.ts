@@ -308,7 +308,8 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     expect(second.receipt.pdf).toMatchObject({ sha256: first.receipt.pdf.sha256, bytes: first.receipt.pdf.bytes });
     const baseline = await readEstimate(ui.browser, prepared.ids.versionId);
     expect(baseline.version.status).toBe("sent");
-    expect(baseline.version.seal_payload_version).toBe(6);
+    // The outer offer seal stays at 5. The calculation sealed inside it uses engine 3.
+    expect([baseline.version.calc_engine_version, baseline.version.seal_payload_version]).toEqual([3, 5]);
     const sealHash = baseline.version.seal_hash;
     if (typeof sealHash !== "string" || !/^[a-f0-9]{64}$/i.test(sealHash)) throw new Error("Original emitted seal5 missing prerequisite.");
     expect(totals(baseline.version)).toEqual([2000, 400, 2400]);
@@ -384,7 +385,7 @@ for (const [caseId, decision, portalLabel, expectedParent] of [
     const persisted = await readEstimate(ui.browser, prepared.ids.versionId);
     expect(persisted.version.status).toBe(expectedParent);
     expect(persisted.version.seal_hash).toBe(sealHash);
-    expect(persisted.version.seal_payload_version).toBe(6);
+    expect(persisted.version.seal_payload_version).toBe(baseline.version.seal_payload_version);
     expect(persisted.version.content_revision).toBe(baseline.version.content_revision);
     expect(persisted.version.calc_snapshot_content_revision).toBe(baseline.version.calc_snapshot_content_revision);
     expect(totals(persisted.version)).toEqual([2000, 400, 2400]);

@@ -385,7 +385,7 @@ INSERT INTO public.estimate_versions (tenant_id, project_id, version_number, sta
   margin_mode, margin_multiplier, margin_bp, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents,
   discount_bp, discount_mode, discount_steps, contractor_role, max_section_depth,
   total_ht_cents, total_tax_cents, total_ttc_cents, created_at, updated_at)
-SELECT p.tenant_id, p.id, 1 + g, 'draft', 2, '${label} ' || g, 'EUR', 'fixed', 1, 0, 1, 2000, 'none', 1, 0, 'simple', '{}', 'principal', 3,
+SELECT p.tenant_id, p.id, 1 + g, 'draft', 1, '${label} ' || g, 'EUR', 'fixed', 1, 0, 1, 2000, 'none', 1, 0, 'simple', '{}', 'principal', 3,
   0, 0, 0, timestamptz '2001-01-01 00:00:00+00' + g * interval '1 minute', timestamptz '2001-01-01 00:00:00+00' + g * interval '1 minute'
 FROM public.estimate_projects p CROSS JOIN generate_series(1, ${LARGE}) AS g
 WHERE p.id = '${projectId}'::uuid AND p.tenant_id = '${owner.tenantId}'::uuid AND p.user_id = '${owner.userId}'::uuid;
