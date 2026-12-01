@@ -1348,6 +1348,24 @@
         "The project was ACTIVE_HEALTHY after application. Security advisors returned the same three check groups and 173 findings before and after. No production upload or download was used for these catalog checks.",
         "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent. Supabase rejected its earlier application with SQLSTATE 42501 because the affected roles are reserved. The bucket migration is independent of that migration."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Takeoff force apply and pilot metrics (TI-688, #824) · 1 December 2026",
+      "migrations": [
+        "20261201154053_takeoff_force_set_validation",
+        "20261201154054_takeoff_pilot_metrics_aggregates",
+        "20261201154055_takeoff_apply_bounded_work"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/824 passed all six required checks and merged into main as da3a34f5e8ebeb73c37ca3681c3084f31880a185. The three SQL files matched the merged manifest before application. The requesting owner approved the three migrations and the authorization trigger replacement.",
+        "The shared preflight found 490 history entries, zero TI-688 entries and zero long-running or idle-in-transaction client sessions. All five existing function bodies matched main. The inventory grew to 493 entries and all 490 earlier version and name pairs were present afterward.",
+        "The trigger validation migration is recorded as 20261201171846. Its one 11,181-byte SQL entry matches the manifest SHA-256 8415723e89e2db18a2ae18475cbdc52014320119fbf7fb0448cd67aa3d7b2759.",
+        "The pilot metrics migration is recorded as 20261201171909. Its one 16,041-byte SQL entry matches the manifest SHA-256 ee38ca21aad13571b59a0c0928fe1390e3c5fd16e686278eb6f871d3aee7caaf.",
+        "The bounded apply migration is recorded as 20261201171928. Its one 24,154-byte SQL entry matches the manifest SHA-256 96da835ebd8af9f4fea99e6e257bd0ad07fa5c818cca405319b2dc47e3a1c32b.",
+        "The replacement trigger is enabled on public.takeoff_jobs. Row-level security is enabled on all five checked tables. Nine function body hashes matched the merged SQL, and PostgreSQL has parsed definitions for the three inline SQL functions. The five existing functions retained their security modes and API role grants. The two public RPCs are SECURITY INVOKER and permit EXECUTE only to authenticated among the three API roles checked.",
+        "Security advisors reported one new warning, function_search_path_mutable, for private.takeoff_pilot_text_fits. The helper is SECURITY INVOKER and denies direct execution to anon, authenticated and service_role."
+      ]
     }
   ]
 }
