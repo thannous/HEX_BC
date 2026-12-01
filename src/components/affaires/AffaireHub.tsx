@@ -1268,13 +1268,13 @@ export function AffaireHub({
           ) : journeyRequested && finishLinePanel.state.status === "loading" ? (
             <div className="mt-4">
               <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
-                loading="Chargement de la remise…" failure="Impossible de vérifier la remise" />
+                loading="Chargement du pilotage de l’affaire…" failure="Impossible de vérifier la remise et les commandes" />
             </div>
           ) : journeyRequested ? (
             <div className="mt-4 space-y-4">
               {/* A failed read leaves the pilotage as the page shows it when the finish line cannot be read. */}
               <AffaireHubPanelPending state={finishLinePanel.state} onRetry={finishLinePanel.retry}
-                loading="Chargement de la remise…" failure="Impossible de vérifier la remise" />
+                loading="Chargement du pilotage de l’affaire…" failure="Impossible de vérifier la remise et les commandes" />
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1433,7 +1433,8 @@ export function AffaireHub({
                     timelineEvents={registerPanel.state.data.page.timeline}
                     isReadOnly={isReadOnlyReview}
                   />
-                ) : registerPanel.state.status === "server" ? (
+                ) : registerPanel.state.status === "server" || registerPanel.state.status === "idle" ? (
+                  // Until « Points à traiter » opens, its card keeps the first response's entries (without their history).
                   <AffaireRegisterCard
                     projectId={summary.project.id}
                     versionId={summary.currentVersion?.id ?? null}

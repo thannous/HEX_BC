@@ -68,6 +68,10 @@ async function readHub(ui: Ui, projectId: string) {
     .getByRole("button", "Chiffrage", { exact: true });
   await pricingTab.click();
   await expect(pricingTab).toHaveAttribute("aria-current", "page");
+  // « Chiffrage » reads its versions and its margin card when it opens: the cards are decided once both are read.
+  for (const loading of ["Chargement de l’historique des versions…", "Chargement de l’analyse de marge…"]) {
+    await expect(ui.screen.getByText(loading, { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  }
   const cards = await ui.browser.evaluate((cards) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const headingOf = (title: string) => Array.from(document.querySelectorAll("h2")).find((node) => text(node) === title) ?? null;
