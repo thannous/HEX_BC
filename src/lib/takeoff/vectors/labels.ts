@@ -21,7 +21,11 @@ export type LabelBlock = {
   box: Box;
   /** Glyph boxes of the lines (axis-aligned), for leader search and superposition. */
   lines: Box[];
+  /** Printed lines, in their true orientation, through which a leader may start. */
+  glyphs: readonly VectorText[];
   superposed: boolean;
+  /** Physical end of an unlisted fluid's leader and the page groups it actually touches. */
+  unlistedTarget?: { tip: Point; groups: number[] };
 };
 
 function glyphBox(text: VectorText): Box {
@@ -174,7 +178,8 @@ export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
         if (down < 0.9 * h || down > 1.7 * h) continue;
         if (along > first.width || along + second.width < 0) continue;
         // A line that names its own network starts another label (two pipes labelled side by side).
-        if (parsePipeLabel(second.str).network !== null) continue;
+        const nextLabel = parsePipeLabel(second.str);
+        if (nextLabel.network !== null || nextLabel.unlistedFluid) continue;
         parent[find(pool[b])] = find(pool[a]);
       }
     }
@@ -189,7 +194,7 @@ export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
     });
     const text = sorted.map((line) => line.str.trim()).join(" ").replace(/\s+/g, " ");
     const label = parsePipeLabel(text);
-    if (label.network === null && label.dn === null) continue;
+    if (label.network === null && !label.unlistedFluid && label.dn === null) continue;
     const boxes = sorted.map(glyphBox);
     const box = emptyBox();
     for (const entry of boxes) {
@@ -197,7 +202,7 @@ export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
       extendBox(box, entry.x1, entry.y1);
     }
     blocks.push({ text, label, angle: sorted[0].angle, height: sorted[0].height,
-      centre: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, box, lines: boxes, superposed: false });
+      centre: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, box, lines: boxes, glyphs: sorted, superposed: false });
   }
   for (let a = 0; a < blocks.length; a += 1) {
     for (let b = a + 1; b < blocks.length; b += 1) {

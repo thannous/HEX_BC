@@ -9,6 +9,7 @@ import { distanceToSegment, pointsToMetres, type Point } from "@/lib/takeoff/vec
 import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { matchLegendColor, readLegend } from "@/lib/takeoff/vectors/legend";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { classOfLayerName, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -310,7 +311,158 @@ function classOf(reading: VectorPageReading, color: string) {
   return group ? { class: group.class, source: group.source, candidates: group.candidates } : null;
 }
 
+describe("a mapped pipe with outlines shared by another network", () => {
+  const TINT = "#ffc080";
+  const mappedLabel = "E-M. – multicouche DN 16 + calo";
+  const drainLabel = "EU - PVC DN 40";
+
+  function readMapped({ outlineStart = 120, tintEnd = 620, tintY = 300, separateLayer = false, tintLabel }: {
+    outlineStart?: number; tintEnd?: number; tintY?: number; separateLayer?: boolean; tintLabel?: string;
+  } = {}) {
+    const extraction = page([
+      { strokes: [
+        line(ORANGE, outlineStart, 299, 620, 299), line(ORANGE, outlineStart, 301, 620, 301),
+        line(TINT, 120, tintY, tintEnd, tintY, { width: 1.5 }), line(ORANGE, 120, 480, 420, 480),
+      ] },
+      leaderLabel(mappedLabel, 190, 260, { x: 280, y: 299 }),
+      leaderLabel(drainLabel, 190, 440, { x: 280, y: 480 }),
+      ...(separateLayer ? [{ strokes: [line(TINT, 120, 300.75, 620, 300.75, { width: 1.5, layer: "other" })] }] : []),
+      ...(tintLabel ? [{ texts: [text(tintLabel, 420, 305)] }] : []),
+    ], separateLayer ? [{ id: "other", name: "FICTIF_ECS" }] : []);
+    const ids = buildPageModel(extraction).groups.filter((group) => group.colors.includes(ORANGE) || group.colors.includes(TINT));
+    return read(extraction, new Map(ids.map(({ id }) => [id, "ECS"])));
+  }
+
+  it("measures the mapped 500 pt band once and retains the EU pipe in the same outline ink", () => {
+    const reading = readMapped();
+    expect(classOf(reading, ORANGE)).toMatchObject({ class: null, candidates: expect.arrayContaining(["EU", "ECS"]) });
+    expect(reading.groups.find((group) => group.colors.includes(TINT))).toMatchObject({ class: "ECS", source: "document" });
+    const { runs, totals } = reading.networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({
+      length_pt: 500, length_m: 8.819, runs: 1, dn: 16, notation: "DN", material: "multicouche", insulated_pt: 500,
+    });
+    expect(totals.find((total) => total.network === "EU")).toMatchObject({ length_pt: 300, length_m: 5.292, runs: 1, dn: 40, material: "pvc" });
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([{
+      segment: { x0: 120, y0: 300, x1: 620, y1: 300 }, dn: 16, label: mappedLabel, attached: "label", insulated: true,
+    }]);
+    expect(runs.filter((run) => run.network === "EU")).toMatchObject([{
+      segment: { x0: 120, y0: 480, x1: 420, y1: 480 }, dn: 40, label: drainLabel, attached: "label", insulated: false,
+    }]);
+
+    const records = vectorItemRecords(reading, { level: null, zone: null, source: null });
+    expect(records.map(({ item, geometry }) => [item.designation, item.quantity, geometry.length_m, geometry.segments_m])).toEqual([
+      ["ECS multicouche DN 16", 8.82, 8.819, [[2.1167, 5.2917, 10.9361, 5.2917]]],
+      ["ECS calorifuge DN 16", 8.82, 8.819, [[2.1167, 5.2917, 10.9361, 5.2917]]],
+      ["EU PVC DN 40", 5.29, 5.292, [[2.1167, 8.4667, 7.4083, 8.4667]]],
+    ]);
+  });
+
+  it("keeps the outline and tint extensions on either side of the common interval", () => {
+    const reading = readMapped({ outlineStart: 80, tintEnd: 650, tintY: 300.5 });
+    const { runs, totals } = reading.networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({ length_pt: 570, length_m: 10.054, dn: 16, insulated_pt: 570 });
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([
+      { segment: { x0: 80, y0: 300, x1: 620, y1: 300 }, dn: 16, insulated: true },
+      { segment: { x0: 620, y0: 300.5, x1: 650, y1: 300.5 }, dn: 16, insulated: true },
+    ]);
+    expect(totals.find((total) => total.network === "EU")).toMatchObject({ length_pt: 300, dn: 40 });
+  });
+
+  it("keeps an overlapping ECS pipe in a separate layer", () => {
+    const { runs, totals } = readMapped({ separateLayer: true }).networks!;
+    expect(totals.find((total) => total.network === "ECS")).toMatchObject({ length_pt: 1000, runs: 2 });
+    expect(runs.filter((run) => run.network === "ECS").map(({ segment }) => segment.y0)).toEqual([300, 300.75]);
+  });
+
+  it.each([
+    { attribute: "DN", label: "ECS - multicouche DN 22 + calo", dn: 22, notation: "DN", material: "multicouche", insulated: true },
+    { attribute: "notation", label: "ECS - multicouche Ø 16 + calo", dn: 16, notation: "Ø", material: "multicouche", insulated: true },
+    { attribute: "material", label: "ECS - cuivre DN 16 + calo", dn: 16, notation: "DN", material: "cuivre", insulated: true },
+    { attribute: "insulation", label: "ECS - multicouche DN 16", dn: 16, notation: "DN", material: "multicouche", insulated: false },
+  ])("retains the two ECS pipes when their printed $attribute differs", ({ label, dn, notation, material, insulated }) => {
+    const { runs } = readMapped({ tintY: 300.5, tintLabel: label }).networks!;
+    expect(runs.filter((run) => run.network === "ECS")).toMatchObject([
+      { segment: { y0: 300 }, length_pt: 500, dn: 16, notation: "DN", material: "multicouche", insulated: true, label: mappedLabel },
+      { segment: { y0: 300.5 }, length_pt: 500, dn, notation, material, insulated, label },
+    ]);
+  });
+});
+
 describe("network centrelines (measure.ts)", () => {
+  it("follows a rotated label's own leader when another starts in the empty corner of its bounds", () => {
+    const label = { ...text("EU - PVC DN 32", 120, 220), angle: Math.PI / 4 };
+    const plan = read(page([...LEGEND, { texts: [label], strokes: [
+      line(ORANGE, 135, 305, 255, 305), line(ORANGE, 310, 260, 440, 260),
+      line(BLACK, 151, 221, 175, 305), // outside the text, inside its rectangular bounds
+      line(BLACK, 121, 221, 330, 259), // starts at the text and ends beside its pipe
+    ] }]));
+    const lines = plan.networks!.runs.filter(run => run.network === "EU");
+    expect(lines.find(run => run.segment.y0 === 305)?.dn).toBeNull();
+    expect(lines.find(run => run.segment.y0 === 260)?.dn).toBe(32);
+  });
+
+  it("holds the diameter for review when competing leaders have several tips on an unchanged bore", () => {
+    const strokes = [
+      line(ORANGE, 120, 299, 220, 299), line(ORANGE, 120, 301, 220, 301),
+      line(ORANGE, 220, 298, 425, 298), line(ORANGE, 220, 302, 425, 302),
+      line(ORANGE, 120, 300, 425, 300),
+      line(BLACK, 289, 261, 275, 218), // a second plausible leg originating under a size label
+    ];
+    const reading = read(page([...LEGEND, { strokes },
+      leaderLabel("EU - PVC DN 32", 130, 260, { x: 160, y: 300 }),
+      leaderLabel("EU - PVC DN 50", 275, 260, { x: 255, y: 300 }),
+      leaderLabel("EU - PVC DN 80", 345, 340, { x: 375, y: 300 }),
+    ]));
+    expect(reading.networks!.runs.filter(run => run.network === "EU")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ dn: 32, length_pt: 100 }),
+      expect.objectContaining({ dn: null, attached: "conflict", length_pt: 205 }),
+    ]));
+  });
+
+  it("keeps an upstream size off the wider section after a coaxial reducer", () => {
+    const strokes = [
+      line(ORANGE, 120, 299, 220, 299), line(ORANGE, 120, 301, 220, 301),
+      line(ORANGE, 220, 298, 370, 298), line(ORANGE, 220, 302, 370, 302),
+      line(ORANGE, 120, 300, 370, 300),
+    ];
+    const label = leaderLabel("EU - PVC DN 32", 130, 260, { x: 160, y: 300 });
+    const reading = read(page([...LEGEND, { strokes }, label]));
+    const lengths = reading.networks!.totals.filter((total) => total.network === "EU");
+    expect(lengths.find((total) => total.dn === 32)?.length_pt).toBeCloseTo(100, 2);
+    expect(lengths.find((total) => total.dn === null)?.length_pt).toBeCloseTo(150, 2);
+  });
+
+  it.each([
+    { source: "upstream bore", tip: { x: 160, y: 300 }, upstreamDn: 32 },
+    { source: "incoming elbow", tip: { x: 120, y: 360 }, upstreamDn: 32 },
+    { source: "tee touching both bores", tip: { x: 245, y: 350 }, upstreamDn: null },
+  ])("does not carry a size from the $source around a reducer through a tee", ({ tip, upstreamDn }) => {
+    const strokes = [
+      line(ORANGE, 120, 299, 220, 299), line(ORANGE, 120, 301, 220, 301),
+      line(ORANGE, 220, 298, 370, 298), line(ORANGE, 220, 302, 370, 302),
+      line(ORANGE, 120, 300, 370, 300), line(ORANGE, 220, 300, 250, 360), line(ORANGE, 120, 300, 120, 400),
+    ];
+    const label = leaderLabel("EU - PVC DN 32", 130, 260, tip);
+    const reading = read(page([...LEGEND, { strokes }, label]));
+    const outlet = reading.networks!.runs.find((run) => Math.max(run.segment.x0, run.segment.x1) > 360);
+    expect(outlet).toMatchObject({ network: "EU", dn: null, length_pt: 150 });
+    const upstream = reading.networks!.runs.find(run => distanceToSegment({ x: 150, y: 300 }, run.segment) < 0.1);
+    expect(upstream?.dn).toBe(upstreamDn);
+  });
+
+  it("keeps the original size across a short collar that returns to the same bore", () => {
+    const strokes = [
+      line(ORANGE, 120, 299, 330, 299), line(ORANGE, 120, 301, 330, 301),
+      line(ORANGE, 180, 298, 184, 298), line(ORANGE, 180, 302, 184, 302),
+      line(ORANGE, 120, 300, 330, 300),
+    ];
+    const label = leaderLabel("EU - PVC DN 32", 130, 260, { x: 160, y: 300 });
+    const reading = read(page([...LEGEND, { strokes }, label]));
+    expect(reading.networks!.totals.filter((total) => total.network === "EU")).toMatchObject([
+      { dn: 32, length_pt: 210 },
+    ]);
+  });
+
   it("measures a pipe drawn as a band (outlines, tint, dashed centre line) once, on its centreline", () => {
     const reading = read(page([...LEGEND, { strokes: band(100, 100 + FIVE_M, 300, BLUE, BLUE_TINT) }]));
     const ink = reading.groups.filter((group) => group.class === "EF").reduce((sum, group) => sum + group.length_pt, 0);
@@ -1222,6 +1374,87 @@ describe("one pipe drawn in a parent's and a member's colours (TI-662 L3d)", () 
     line(BLUE, x0, y - 1, x1, y - 1, { layer: "2" }), line(BLUE, x0, y + 1, x1, y + 1, { layer: "2" }),
     line(BLUE_TINT, x0, y, tintEnd, y, { width: 1.5, layer: "1" }),
   ];
+
+  it("measures repeated matching dashes on opposite sides of a tinted pipe once, even when their ends are staggered", () => {
+    const strokes = [line(BLUE_TINT, 100, 300, 240, 300, { layer: "1" })];
+    for (const x of [115, 145, 175, 205]) {
+      strokes.push(line(BLUE, x, 298, x + 17, 298, { layer: "2" }));
+      strokes.push(line(BLUE, x + 1, 302, x + 18, 302, { layer: "2" }));
+    }
+    // Two independent pipes remain: a lone line beside the tinted pipe, and a pipe of another network.
+    strokes.push(line(BLUE, 100, 305, 240, 305, { layer: "2" }));
+    strokes.push(line(BLUE, 100, 296, 240, 296, { layer: "3" }));
+    const reading = read(page([{ strokes }], LAYERS));
+    const runs = reading.networks!.runs;
+    expect(runs.filter(r => r.network !== "HW-R").reduce((sum,r) => sum + r.length_pt, 0)).toBeCloseTo(280, 5);
+    expect(metres(reading, "HW-R")).toBeCloseTo(pointsToMetres(140, 50), 3);
+    expect(runs.some(r => r.network === "HW-S" && distanceToSegment({ x: 150, y: 300 }, r.segment) < 0.1)).toBe(true);
+    expect(runs.some(r => r.network === "HW-S" && distanceToSegment({ x: 150, y: 305 }, r.segment) < 0.1)).toBe(true);
+  });
+
+  it("keeps the protruding length when a short stroke in the pipe's ink overlaps its axis at a slight angle", () => {
+    const reading = read(page([{ strokes: [
+      line(BLUE, 100, 300, 220, 300, { layer: "2" }),
+      line(BLUE, 213, 299.97, 226, 300.24, { layer: "2" }),
+      line(BLUE, 154, 299.96, 158, 300.06, { layer: "2" }),
+    ] }], LAYERS));
+    const runs = reading.networks!.runs;
+    expect(runs.reduce((sum,r) => sum + r.length_pt, 0)).toBeCloseTo(126, 2);
+    expect(runs.some(r => distanceToSegment({ x: 225, y: 300.22 },r.segment) < 0.1)).toBe(true);
+  });
+
+  it.each([
+    { attribute: "size", y: 298, first: "HW-S - cuivre DN 20", second: "HW-S - cuivre DN 32", dn: 32, material: "cuivre", insulated: false },
+    { attribute: "material", y: 298, first: "HW-S - cuivre DN 20", second: "HW-S - acier DN 20", dn: 20, material: "acier", insulated: false },
+    { attribute: "insulation", y: 298, first: "HW-S - cuivre DN 20", second: "HW-S - cuivre DN 20 + calo", dn: 20, material: "cuivre", insulated: true },
+    { attribute: "parent-axis label", y: 300, first: "HW - acier DN 50", second: "HW-S - cuivre DN 20", dn: 20, material: "cuivre", insulated: false },
+  ])("keeps independently labelled pipes with a different $attribute on the same station", ({ y, first, second, dn, material, insulated }) => {
+    const strokes = [line(BLUE_TINT, 100, 300, 240, 300, { layer: "1" })];
+    for (const x of [115, 145, 175, 205]) {
+      strokes.push(line(BLUE, x, 298, x + 17, 298, { layer: "2" }));
+      strokes.push(line(BLUE, x, 302, x + 17, 302, { layer: "2" }));
+    }
+    const reading = read(page([{ strokes }, leaderLabel(first, 60, 220, { x: 152, y }),
+      leaderLabel(second, 60, 380, { x: 152, y: 302 })], LAYERS));
+    const atLeader = (y: number) => reading.networks!.runs.find(run => distanceToSegment({ x: 152, y }, run.segment) < 0.1);
+    expect(atLeader(y)?.attached).toBe("label");
+    expect(atLeader(302)).toMatchObject({ dn, material, insulated, attached: "label" });
+    expect(metres(reading, "HW-S")).toBeCloseTo(pointsToMetres(136, 50), 2);
+  });
+
+  it("keeps a nearby independent stroke when only the other side of a tinted axis has repeated marks", () => {
+    const reading = read(page([{ strokes: [
+      line(BLUE_TINT, 100, 300, 230, 300, { layer: "1" }),
+      line(BLUE, 126, 298, 179, 298, { layer: "2" }),
+      line(BLUE, 129, 302, 143, 302, { layer: "2" }),
+      line(BLUE, 155, 302, 169, 302, { layer: "2" }),
+    ] }], LAYERS));
+    expect(metres(reading, "HW")).toBeCloseTo(pointsToMetres(130, 50), 3);
+    expect(metres(reading, "HW-S")).toBeCloseTo(pointsToMetres(81, 50), 3);
+  });
+
+  it("removes the central ink of a composite mark inside both pipe borders and keeps the neighbouring fitting in place", () => {
+    const reading = read(page([{ strokes: [
+      line(BLUE, 100, 299, 220, 299, { layer: "2" }), line(BLUE, 100, 301, 220, 301, { layer: "2" }),
+      line(BLUE_TINT, 110, 300, 127, 300, { layer: "2" }),
+      line(BLUE_TINT, 175, 300, 190, 300, { layer: "2" }),
+      line(BLUE_TINT, 144, 299.91, 156, 300.18, { layer: "2" }),
+      line("#4d4dff", 142, 300.76, 144.4, 300.814, { layer: "2" }),
+    ] }], LAYERS));
+    const runs = reading.networks!.runs;
+    expect(runs.reduce((total,run) => total + run.length_pt, 0)).toBeCloseTo(122.4, 2);
+    expect(runs.some(r => r.length_pt < 3 && distanceToSegment({ x: 143, y: 300.782 },r.segment) < 0.02)).toBe(true);
+  });
+
+  it("keeps nearby axes of the same network on separate named drawing layers", () => {
+    const reading = read(page([{ strokes: [
+      line(BLUE, 100, 300, 240, 300, { layer: "1" }),
+      line(BLUE, 100, 301.25, 240, 301.25, { layer: "4" }),
+    ] }], [...LAYERS, { id: "4", name: "FICTIF_HW" }]));
+    expect(reading.networks!.runs.map(r => [r.network, r.segment.y0, r.length_pt]).sort()).toEqual([
+      ["HW", 300, 140], ["HW", 301.25, 140],
+    ]);
+  });
 
   it("measures once, as the member, a pipe whose outlines are a member's and whose tint is its parent's", () => {
     // 5 m of supply labelled DN 35; its tint goes on 3 m past the outlines' end, alone: that part stays the parent's.

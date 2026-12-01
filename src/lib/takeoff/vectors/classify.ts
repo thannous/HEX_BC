@@ -1,6 +1,6 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
-import { matchLegendColor, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, matchLegendColor, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -47,11 +47,28 @@ export type GroupClass = {
   candidates: NetworkCode[];
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
+  /** Printed networks reliably linked to this unclassified band, even below the keyword voting threshold. */
+  labelNetworks?: NetworkCode[];
+  /** Incompatible printed fluids share this style; a correspondence can only resolve a labelled component. */
+  sharedLabelStyle?: boolean;
 };
 
 /** The confidence a class of this source needs to count; null when every class of it counts. */
 export function acceptedConfidence(source: ClassSource | null): number | null {
   return source === "decisions" ? DECISIONS_ACCEPTED_MARGIN : source === "chatgpt" ? LOCAL_MODEL_ACCEPTED_PROBABILITY : null;
+}
+
+/** A geometric rule can give a parent family, never a network incompatible with an anchored label. */
+export function agreesWithLabels(network: NetworkCode, labels: readonly NetworkCode[] | undefined) {
+  return !labels || labels.every((label) => {
+    const common = commonNetwork([network, label]);
+    return common === network || common === label;
+  });
+}
+
+/** An explicitly labelled fluid outside the vocabulary stays for a document/user correspondence. */
+export function needsNetworkMapping(entry: GroupClass) {
+  return entry.class === null && entry.source === "label" && entry.proposal !== undefined;
 }
 
 /** A model's class (Decisions, or the local plan's model): a proposal under its accepted confidence, never a decision. */
@@ -117,6 +134,9 @@ export function applyCorrespondences(model: PageModel, classes: readonly GroupCl
     const chosen = correspondences.get(model.groups[index].id);
     if (chosen === undefined) return entry;
     if (isNetworkClass(chosen) && (model.groups[index].nearWhite || model.groups[index].hidden)) return entry;
+    if (isNetworkClass(chosen) && entry.sharedLabelStyle) {
+      return { ...entry, candidates: [...new Set([...entry.candidates, chosen])] };
+    }
     return { class: chosen, source, confidence: null, candidates: [] };
   });
 }
@@ -137,13 +157,13 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
   return classes.map((entry, index) => {
     const group = model.groups[index];
     const answer = decisions.get(group.id);
-    if (!answer || entry.class !== null || entry.candidates.length > 0) return entry;
+    if (!answer || entry.class !== null || entry.candidates.length > 0 || needsNetworkMapping(entry)) return entry;
     if (answer.class === null) return answer.proposal ? { ...entry, proposal: answer.proposal.slice(0, 120) } : entry;
     const source = answer.source ?? "decisions";
     if (!isVectorClass(answer.class)) return entry;
     if (source !== "rule" && (answer.confidence === null || !Number.isFinite(answer.confidence) || answer.confidence < 0 || answer.confidence > 1)) return entry;
     if (source === "rule" && answer.confidence !== null) return entry;
-    if (isNetworkClass(answer.class) && (group.nearWhite || group.grey || group.hidden)) return entry;
+    if (isNetworkClass(answer.class) && (group.nearWhite || group.grey || group.hidden || !agreesWithLabels(answer.class, entry.labelNetworks))) return entry;
     return { class: answer.class, source, confidence: source === "rule" ? null : answer.confidence, candidates: [] };
   });
 }
@@ -157,7 +177,7 @@ export function groupsToReview(model: PageModel, classes: readonly GroupClass[])
   if (model.visibleLength_pt <= 0) return 0;
   return model.groups.filter((group, index) => {
     const entry = classes[index];
-    if (group.hidden || group.nearWhite || entry.candidates.length > 0) return false;
+    if (group.hidden || group.nearWhite || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return false;
     if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return false;
     return entry.class === null || !accepted(entry);
   }).length;

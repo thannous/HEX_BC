@@ -1,14 +1,14 @@
 "use strict";
 // minimatch 3 call surface of eslint-plugin-import 2.32, eslint-plugin-jsx-a11y 6.10 and
 // eslint-plugin-react 7.37, which require("minimatch") as a function, through Babel interop
-// (.default), for makeRe or for the Minimatch class. Every match is made by minimatch 11.0.3,
+// (.default), for makeRe or for the Minimatch class. Every match is made by minimatch 11.0.10,
 // the release that fixes GHSA-g3hv-75wg-m249: this file holds no matcher of its own.
 //
 // Supported: minimatch(path, pattern, options), new Minimatch(pattern, options).match(path) and
 // makeRe(pattern, options).test(path), with the options nocomment, nonegate, noglobstar,
 // nobrace, noext, dot, nocase, matchBase and flipNegate. Any other option or argument throws a
-// TypeError, and so does a construct whose meaning differs between minimatch 3.1.5 and 11.0.3
-// (found by differential testing of the two releases) instead of returning the 11.0.3 answer.
+// TypeError, and so does a construct whose meaning differs between minimatch 3.1.5 and 11.0.10
+// (found by differential testing of the two releases) instead of returning the 11.0.10 answer.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS entry, required by the plugins
 const patched = require("minimatch-11");
 
@@ -16,7 +16,7 @@ const NAME = "@mergeone/minimatch-v3-api";
 const OPTIONS = new Set(["nocomment", "nonegate", "noglobstar", "nobrace", "noext", "dot", "nocase", "matchBase",
   "flipNegate"]);
 const MAX_PATTERN_LENGTH = 64 * 1024;
-// minimatch 11.0.3 parses nested extglobs recursively and overflows the stack near 2,000 levels.
+// minimatch 11.0.10 parses nested extglobs recursively and overflows the stack near 2,000 levels.
 const MAX_EXTGLOB_DEPTH = 64;
 // minimatch 11 decides the platform (it honours __MINIMATCH_TESTING_PLATFORM__); follow it.
 const windows = patched.sep === "\\";
@@ -25,17 +25,17 @@ const WILDCARD = /[*?[]|[+@!*?]\(/;
 const DRIVE = /^[A-Za-z]:/;
 // The characters minimatch 3 holds until the next one, to see whether they open an extglob.
 const STATE = "*?+@!";
-// minimatch 3 folds case with toLowerCase and the i flag, 11.0.3 with Unicode case folding;
-// minimatch 3 reads one UTF-16 unit for ? and a class, 11.0.3 one code point.
+// minimatch 3 folds case with toLowerCase and the i flag, 11.0.10 with Unicode case folding;
+// minimatch 3 reads one UTF-16 unit for ? and a class, 11.0.10 one code point.
 const NON_ASCII = /[^\0-\x7f]/;
 const SURROGATE = /[\ud800-\udfff]/;
-// minimatch 3 unescapes with /\\(.)/g, whose . skips line terminators; 11.0.3 drops the \.
+// minimatch 3 unescapes with /\\(.)/g, whose . skips line terminators; 11.0.10 drops the \.
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 
 const differs = (what, pattern) => new TypeError(
-  `${NAME}: ${what} in ${JSON.stringify(pattern)} does not match the same paths in minimatch 3.1.5 and 11.0.3`);
+  `${NAME}: ${what} in ${JSON.stringify(pattern)} does not match the same paths in minimatch 3.1.5 and 11.0.10`);
 const differsFor = (pattern, path) => new TypeError(
-  `${NAME}: ${JSON.stringify(pattern)} does not match ${JSON.stringify(path)} the same way in minimatch 3.1.5 and 11.0.3`);
+  `${NAME}: ${JSON.stringify(pattern)} does not match ${JSON.stringify(path)} the same way in minimatch 3.1.5 and 11.0.10`);
 
 function readOptions(options) {
   if (options === undefined || options === null) return {};
@@ -62,7 +62,7 @@ function readPattern(pattern) {
 // The patterns minimatch 3 matches after its comment, negation and brace handling.
 function variants(pattern, settings) {
   if (!settings.nocomment && pattern.startsWith("#")) return [];
-  // brace-expansion 1 (minimatch 3) leaves every brace after "${" unexpanded, 5 (11.0.3) does not.
+  // brace-expansion 1 (minimatch 3) leaves every brace after "${" unexpanded, 5 (11.0.10) does not.
   if (!settings.nobrace && pattern.includes("${")) throw differs("a ${", pattern);
   // They also expand a {} next to an empty alternative differently ({,{}}{},}).
   if (!settings.nobrace && pattern.includes("{}")) throw differs("a {}", pattern);
@@ -72,7 +72,7 @@ function variants(pattern, settings) {
 function rejectDifferentConstructs(variant, settings, pattern) {
   // Both releases split the pattern on "/" before parsing each portion, so an extglob, a
   // parenthesis or an escape never spans portions. depth counts every parenthesis; extglobs lists
-  // the open extglob types, which 3.1.5 and 11.0.3 both close at the next ")" whatever literal "("
+  // the open extglob types, which 3.1.5 and 11.0.10 both close at the next ")" whatever literal "("
   // it follows.
   for (const portion of variant.split("/")) {
     let depth = 0;
@@ -90,7 +90,7 @@ function rejectDifferentConstructs(variant, settings, pattern) {
       if (character === "[") {
         const end = portion.indexOf("]", index + (next === "!" || next === "^" ? 2 : 1));
         const body = end === -1 ? "" : portion.slice(index + 1, end);
-        // 11.0.3 reads [.] as a literal dot, which a leading wildcard guard no longer excludes.
+        // 11.0.10 reads [.] as a literal dot, which a leading wildcard guard no longer excludes.
         if (!SIMPLE_CLASS.test(body) || body === "." ||
           [...body.matchAll(/(\w)-(\w)/g)].some(([, low, high]) => low > high)) {
           throw differs("this bracket expression", pattern);
@@ -114,7 +114,7 @@ function rejectDifferentConstructs(variant, settings, pattern) {
           if (extglobs.length > MAX_EXTGLOB_DEPTH) {
             throw new TypeError(`${NAME}: more than ${MAX_EXTGLOB_DEPTH} nested extglobs in ${JSON.stringify(pattern)}`);
           }
-          // 3.1.5 compiles @() and the like to an expression that matches nothing, 11.0.3 to literals.
+          // 3.1.5 compiles @() and the like to an expression that matches nothing, 11.0.10 to literals.
           if (next === ")") throw differs("an empty extglob", pattern);
         }
       } else if (character === ")") {
@@ -198,7 +198,7 @@ function minimatch(path, pattern, options) {
   return new Minimatch(pattern, options).match(path);
 }
 
-// minimatch 3 builds a regular expression; 11.0.3 has none. The test is delegated to glob
+// minimatch 3 builds a regular expression; 11.0.10 has none. The test is delegated to glob
 // matching only where the two agree: no matchBase or flipNegate (which makeRe ignored), a
 // literal first portion, no bracket expression, !(...) or **, and paths without empty, "."
 // or ".." portions other than a leading "/" and without line terminators, which the .* of a
