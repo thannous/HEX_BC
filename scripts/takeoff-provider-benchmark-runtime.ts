@@ -261,9 +261,9 @@ async function preflight(owner: ChatGptOwner, plans: PlannedDocument[], requeste
   return { profile, couples, overrides };
 }
 
-function vectorRules() {
+function vectorRules(extractionTimeoutMs: number) {
   return {
-    extraction: { version: VECTOR_EXTRACTION_VERSION, timeout_ms_per_page: VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, heap_mb: VECTOR_EXTRACTION_HEAP_MB,
+    extraction: { version: VECTOR_EXTRACTION_VERSION, timeout_ms_per_page: extractionTimeoutMs, heap_mb: VECTOR_EXTRACTION_HEAP_MB,
       limits: VECTOR_EXTRACTION_LIMITS },
     reading: { version: VECTOR_READING_VERSION, raster_coverage: RASTER_COVERAGE },
     scale: { version: SCALE_RULE_VERSION, cote_relative_tolerance: COTE_RELATIVE_TOLERANCE, format_tolerance: FORMAT_TOLERANCE },
@@ -415,11 +415,13 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
         preparationFingerprint: createHash("sha256").update(`${document.sha256}:${GROUP_DECISIONS_PROMPT_VERSION}`).digest("hex") },
     }),
   } : undefined;
+  const extractionTimeoutMs = args.extractionTimeoutMs ?? VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE;
+  const rules = vectorRules(extractionTimeoutMs);
   // Unavailable Decisions: no page is read, the run stops before its first page.
   const result = visionStop ? stoppedVisionBench(documents, args.repeat, VISION_REVIEW_PROMPT_VERSION, visionStop)
     : capability && capability.status !== "available"
     ? stoppedVectorBench(documents, args.repeat, GROUP_DECISIONS_PROMPT_VERSION, { reason: "decisions_unavailable", message: capability.message })
-    : await runVectorBench({ documents, groups: dataset.groups, repeat: args.repeat, rasterFallback, decisions: hook, log, symbolExamples,
+    : await runVectorBench({ documents, groups: dataset.groups, repeat: args.repeat, rasterFallback, decisions: hook, log, symbolExamples, extractionTimeoutMs,
       vision: owner && profile ? visionReviewHook({ owner, selection: profile, log }) : undefined });
   const status = git(["status", "--porcelain"]);
   const metadata: BenchReportMetadata = {
@@ -439,7 +441,7 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
       : { model: null, reasoning_effort: null, unchanged: null },
     ...(owner ? { host: host(loadBefore) } : {}),
   };
-  const report = buildBenchReport({ metadata, run: result.run, scopes, noise: dataset.noise, pipeline: "vector", vectorRules: vectorRules() });
+  const report = buildBenchReport({ metadata, run: result.run, scopes, noise: dataset.noise, pipeline: "vector", vectorRules: rules });
   const baselineReport = baseline ? buildBenchReport({ metadata: baseline.metadata, run: baseline.run, scopes, noise: dataset.noise }) : null;
   const scored = report.couples.flatMap((couple) => couple.passes).flatMap((pass) => pass.scopes);
   const comparison = baselineReport ? compareVectorWithBaseline(report, baselineReport,
@@ -452,11 +454,11 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
   } : null;
   // The vision pass: its costs and times, and the rules after its corrections, scored apart from « after the rules ».
   const visionScored = result.vision && result.vision.passes.length > 0 ? buildBenchReport({ metadata, scopes, noise: dataset.noise,
-    pipeline: "vector", vectorRules: vectorRules(), run: { ...result.run, couples: [{ ...result.run.couples[0], passes: result.vision.passes }] } }) : null;
+    pipeline: "vector", vectorRules: rules, run: { ...result.run, couples: [{ ...result.run.couples[0], passes: result.vision.passes }] } }) : null;
   const vision = result.vision ? {
     version: VISION_REVIEW_VERSION, prompt_version: VISION_REVIEW_PROMPT_VERSION, limits: VISION_REVIEW_LIMITS,
     corrected_confidence: VISION_CORRECTED_CONFIDENCE,
-    summary: visionReport({ vector: result.vector.passes, passes: result.run.couples[0]?.passes ?? [], baseline: baseline?.run.couples[0]?.passes ?? [],
+    summary: visionReport({ vector: result.vector.passes, extractionTimeoutMs, passes: result.run.couples[0]?.passes ?? [], baseline: baseline?.run.couples[0]?.passes ?? [],
       scores: (visionScored?.couples[0]?.passes ?? []).map((pass) => ({ pass: pass.pass, after_vision: pass.rules ?? null,
         after_rules: report.couples[0]?.passes.find((entry) => entry.pass === pass.pass)?.rules ?? null })) }),
     rules_after_vision: visionScored?.couples[0]?.passes.map((pass) => ({ pass: pass.pass, rules: pass.rules ?? null })) ?? [],

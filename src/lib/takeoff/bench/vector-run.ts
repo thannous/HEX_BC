@@ -371,7 +371,8 @@ export async function runVectorBench(input: {
    */
   rasterFallback?: (document: string, pass: number, page: number) => TakeoffItem[] | "unread";
   symbolExamples?: ReadonlyMap<string, readonly LegendExamples[]>;
-  extract?: (bytes: Uint8Array, page: number, options?: { includeFilledSymbols?: boolean }) => Promise<VectorPageExtraction>;
+  extractionTimeoutMs?: number;
+  extract?: typeof extractVectorPage;
   /** Decisions classes of the groups the keywords leave (TI-662 L3c); absent: keywords only. */
   decisions?: VectorDecisionsHook;
   /** The vision pass on the lines the rules reject (TI-664 L5c); absent: none. */
@@ -426,13 +427,13 @@ export async function runVectorBench(input: {
         try {
           if (input.decisions?.startDrawing && input.decisions.drawWithExtraction) drawing = input.decisions.startDrawing(document, page);
           const examples = input.symbolExamples?.get(document.id)?.find((entry) => entry.page === page);
-          const extraction = await extract(document.bytes, page);
+          const extraction = await extract(document.bytes, page, { timeoutMs: input.extractionTimeoutMs });
           const raster = isRasterExtraction(extraction);
           let symbolPage: VectorPageExtraction | null = null;
           let symbolError: ReturnType<typeof describeError> | null = null;
           if (examples && !raster) {
             try {
-              symbolPage = await extract(document.bytes, page, { includeFilledSymbols: true });
+              symbolPage = await extract(document.bytes, page, { timeoutMs: input.extractionTimeoutMs, includeFilledSymbols: true });
             } catch (error) {
               if (!(error instanceof VectorExtractionError)) throw error;
               symbolError = describeError(error);

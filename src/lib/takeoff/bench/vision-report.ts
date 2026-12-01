@@ -2,7 +2,7 @@ import type { PassRules } from "@/lib/takeoff/bench/report";
 import type { BenchPass } from "@/lib/takeoff/bench/run";
 import type { VectorBenchPass } from "@/lib/takeoff/bench/vector-run";
 import { visionPageTimings } from "@/lib/takeoff/bench/vision-review";
-import { percentile } from "@/lib/takeoff/bench/report";
+import { percentile, VECTOR_TIMEOUT_FLOOR_MS } from "@/lib/takeoff/bench/report";
 
 const percentiles = (raw: number[]) => ({ p50: percentile(raw, 50), p95: percentile(raw, 95), raw });
 
@@ -13,6 +13,7 @@ export function visionReport(input: {
   passes: readonly Pick<BenchPass, "pass" | "documents">[];
   /** The level C baseline's passes (L1), or none. */
   baseline: readonly Pick<BenchPass, "pass" | "documents">[];
+  extractionTimeoutMs?: number;
   /** Per pass, the rules after the rules and after vision (report passes' `rules`). */
   scores?: ReadonlyArray<{ pass: number; after_rules: PassRules | null; after_vision: PassRules | null }>;
 }) {
@@ -39,7 +40,9 @@ export function visionReport(input: {
     .map(({ call }) => call.duration_per_page_ms));
   const stop = input.vector.map((pass) => pass.vision?.stop ?? null).find(Boolean) ?? null;
   const interrupted = stop !== null;
-  const regression = interrupted || baselineCompared.p50 === null || runCompared.p50 === null ? null
+  const extractionTimeoutMs = input.extractionTimeoutMs ?? VECTOR_TIMEOUT_FLOOR_MS;
+  const nonstandardDeadline = extractionTimeoutMs !== VECTOR_TIMEOUT_FLOOR_MS;
+  const regression = nonstandardDeadline || interrupted || baselineCompared.p50 === null || runCompared.p50 === null ? null
     : runCompared.p50 > baselineCompared.p50 || (runCompared.p95 ?? 0) > (baselineCompared.p95 ?? 0);
   // Lines per document rejected / uncertain / high, after the rules and after vision (the « before the rules » of the
   // vision state is not shown: its lines are already corrected).
@@ -69,7 +72,8 @@ export function visionReport(input: {
     page_ms: percentiles(timings.map((timing) => timing.total_ms)),
     reviewed_page_ms: percentiles(timings.filter((timing) => timing.vision_ms > 0).map((timing) => timing.total_ms)),
     l1: { pages: compared.size, raster_pages_left_out: raster.size, multi_page_calls_left_out: multiPage,
-      run_ms: runCompared, baseline_ms: baselineCompared, regression, interrupted },
+      run_ms: runCompared, baseline_ms: baselineCompared, regression, interrupted,
+      ...(nonstandardDeadline ? { nonstandard_extraction_timeout_ms: extractionTimeoutMs } : {}) },
     tiers,
     keys,
     high_confidence_errors_increased: keys.some((entry) => entry.after_vision.errors > entry.after_rules.errors),
@@ -91,6 +95,8 @@ export function renderVisionSection(report: VisionReport) {
     `- Durée par page (vecteurs + vision) p50 / p95 : ${seconds(report.page_ms.p50)} / ${seconds(report.page_ms.p95)} s ; pages revues seules : ${seconds(report.reviewed_page_ms.p50)} / ${seconds(report.reviewed_page_ms.p95)} s.`,
     report.l1.interrupted
       ? `- L1 : passe vision interrompue (${report.stop?.reason ?? "arrêt"}), aucun verdict face à L1 ; les coûts partiels ci-dessus restent valables.`
+      : report.l1.nonstandard_extraction_timeout_ms !== undefined
+      ? "- L1 : délai d’extraction personnalisé, durées descriptives uniquement."
       : report.l1.regression === null
       ? "- L1 : sans baseline L1 sur ces pages, aucune comparaison."
       : `- Mêmes pages que L1 (${report.l1.pages} ; laissées de côté : ${report.l1.raster_pages_left_out} raster, ${report.l1.multi_page_calls_left_out} appels L1 de plusieurs pages) : run ${seconds(report.l1.run_ms.p50)} / ${seconds(report.l1.run_ms.p95)} s, L1 ${seconds(report.l1.baseline_ms.p50)} / ${seconds(report.l1.baseline_ms.p95)} s (p50 / p95) : ${report.l1.regression ? "**régression**" : "sans régression"}.`,

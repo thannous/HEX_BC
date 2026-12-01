@@ -91,6 +91,15 @@ describe("takeoff bench arguments", () => {
       "--baseline=/fixture/baseline/report.json"])).toMatchObject({ pipeline: "vector", docs: "all", baseline: "/fixture/baseline/report.json" });
   });
 
+  it("accepts a bounded extraction deadline on the vector pipeline", () => {
+    expect(parseBenchArgs([...vector, "--vector-extraction-timeout-ms=90000"])).toMatchObject({ extractionTimeoutMs: 90_000 });
+    expect(parseBenchArgs([...vector, "--vector-extraction-timeout-ms", "120000"])).toMatchObject({ extractionTimeoutMs: 120_000 });
+    for (const value of ["0", "-1", "1.5", "120001", "Infinity"]) {
+      expect(() => parseBenchArgs([...vector, "--vector-extraction-timeout-ms", value])).toThrow(/1.*120000/);
+    }
+    expect(() => parseBenchArgs([...required, "--vector-extraction-timeout-ms", "90000"])).toThrow(/vector pipeline/);
+  });
+
   it("reads a vector run with its Decisions ceiling", () => {
     expect(parseBenchArgs([...vector, "--max-decisions-tokens", "500000"])).toMatchObject({ pipeline: "vector", maxDecisionsTokens: 500_000, baseline: null });
     expect(parseBenchArgs([...vector, "--max-decisions-tokens=10", "--repeat", "2"])).toMatchObject({ maxDecisionsTokens: 10, repeat: 2 });
