@@ -577,7 +577,10 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
         }
         return Promise.resolve();
       }
-      close() {}
+      close() {
+        const page = window as Window & { __voicePeersClosed?: number };
+        page.__voicePeersClosed = (page.__voicePeersClosed ?? 0) + 1;
+      }
     }
     Object.defineProperty(window, "RTCPeerConnection", { value: FakePeer });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
@@ -663,6 +666,22 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
     expect(sources).toEqual(["personal_api_key"]);
     expect(stops).toBe(1);
+
+    // Folded during a session, the chatbox stops it and comes back whole: no voice bar, the composer and the tabs.
+    const peersClosed = () => browser.evaluate(() => (window as Window & { __voicePeersClosed?: number }).__voicePeersClosed ?? 0);
+    const closedBefore = await peersClosed();
+    await start.click();
+    await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeFocused(DEV_SERVER_WORK);
+    await ui.browser.keyboard.press("Escape");
+    await expect(assistant).toBeHidden();
+    await expect.poll(() => stops, DEV_SERVER_WORK).toBe(2);
+    await expect.poll(peersClosed).toBeGreaterThan(closedBefore);
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toHaveCount(0);
+    await expect(start).toBeEnabled();
+    expect(sources).toEqual(["personal_api_key", "personal_api_key"]);
   } finally {
     await browser.unroute(events);
     await browser.unroute(endpoint);

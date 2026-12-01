@@ -51,8 +51,10 @@ tableur ou DWG, fonctionner sur le site hébergé.
     sélectionnée dans l'éditeur ;
   - « N lignes sans prix » : l'éditeur compte les lignes qui portent l'alerte
     « Prix manquant » ; la pastille applique ce filtre de la grille (le même que
-    « Contrôles » › « Lignes affichées »), ouvre les sections repliées qui
-    contiennent la première de ces lignes et place le focus sur elle ;
+    « Contrôles » › « Lignes affichées »), quel que soit le filtre en cours,
+    ouvre les sections repliées qui contiennent la première de ces lignes et
+    place le focus sur elle ; une recherche du membre qui la masque reste en
+    place ;
   - « N exigences CCTP sans lien » : la première page de la revue du CCTP
     (10 exigences, « + » s'il en reste), lue à l'ouverture de la chatbox sur un
     devis et relue après la revue, qu'elle ouvre. Absente si la lecture est
