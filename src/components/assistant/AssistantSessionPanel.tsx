@@ -141,8 +141,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     if (!restored) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES))); } catch { /* Keep the conversation in memory. */ }
   }, [messages, restored, storageKey]);
-  // A card belongs to its page: leaving the page drops it.
-  useEffect(() => { setEntries((current) => current.filter((entry) => entry.pathname === pathname)); }, [pathname]);
+  // A card belongs to its page: leaving the page drops it, and a reading whose card is gone no longer holds the chip.
+  useEffect(() => {
+    setEntries((current) => current.filter((entry) => entry.pathname === pathname));
+    if (explaining.current && explaining.current.pathname !== pathname) explaining.current = null;
+  }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [visible, messages, entries, pending, voice.active, voice.activities]);

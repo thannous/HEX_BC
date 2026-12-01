@@ -45,11 +45,8 @@ type Session = {
   id: number;
   started: boolean;
   connection: ReturnType<typeof connectAssistantVoice> | null;
-  delivered: Set<string>;
-  /** Readings already handed over with an answer. */
-  readings: number;
 };
-const newSession = (id: number): Session => ({ id, started: false, connection: null, delivered: new Set(), readings: 0 });
+const newSession = (id: number): Session => ({ id, started: false, connection: null });
 
 function voiceStatusLabel(view: VoiceView) {
   return view.closing ? "Micro coupé · confirmation en cours…"
@@ -151,6 +148,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     if (!enabled || current.id !== sessionId || !audio.current || current.started || !aiSettings || blocked) return;
     current.started = true;
     focusStop.current = true;
+    // What this connection handed over: its own answers and readings, counted from zero. The conversation already
+    // ignores an answer it holds.
+    const run = { delivered: new Set<string>(), readings: 0 };
     const attempt = connectAssistantVoice({
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}), aiSettings,
@@ -161,12 +161,12 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
         current.connection = null;
       }
       for (const written of next.answers) {
-        if (current.delivered.has(written.id)) continue;
-        current.delivered.add(written.id);
+        if (run.delivered.has(written.id)) continue;
+        run.delivered.add(written.id);
         // The client keeps the last readings only: count from its running total, not from the list's length.
         const total = next.activityCount ?? next.activities.length;
-        const fresh = Math.min(Math.max(total - current.readings, 0), next.activities.length);
-        current.readings = total;
+        const fresh = Math.min(Math.max(total - run.readings, 0), next.activities.length);
+        run.readings = total;
         answer.current({ id: written.id, text: written.text, activities: fresh ? next.activities.slice(-fresh) : [] });
       }
       setState({ id: current.id, view: next });

@@ -335,3 +335,31 @@ it("lets a reading start on another page while the previous page's reading is st
   expect(readSelectedEstimateLineFromPage).toHaveBeenCalledTimes(2);
 });
 
+it("lets a new reading start back on a page whose pending card was dropped, and drops that card's late result", async () => {
+  const user = userEvent.setup();
+  type Read = Awaited<ReturnType<typeof readSelectedEstimateLineFromPage>>;
+  const answers: Array<(value: Read) => void> = [];
+  vi.mocked(readSelectedEstimateLineFromPage).mockImplementation(() => new Promise<Read>((done) => { answers.push(done); }));
+  const otherVersion = "2d394786-f391-4cc7-9052-c48f8f104206";
+  const { rerender } = render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+
+  rerender(<Panel interaction={base({ selection: { versionId: otherVersion, lineId: null } })}
+    context={{ kind: "estimate", versionId: otherVersion }} pathname={`/dashboard/estimates/${otherVersion}/edit`} />);
+  rerender(<Panel interaction={base()} />);
+  const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
+  expect(explain).not.toHaveAttribute("aria-disabled", "true");
+  await user.click(explain);
+  expect(readSelectedEstimateLineFromPage).toHaveBeenCalledTimes(2);
+  expect(explain).toHaveAttribute("aria-busy", "true");
+
+  // The first reading answers late: its card was dropped with its page, so nothing is drawn from it.
+  const detail = estimateLineDetail(reading, lineId);
+  await act(async () => answers[0]!({ ok: true, data: { ...detail, designation: "Lecture périmée" } }));
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  expect(explain).toHaveAttribute("aria-busy", "true");
+  await act(async () => answers[1]!({ ok: true, data: detail }));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByRole("article")).toHaveAccessibleName("Calcul de la ligne Tube cuivre 42×1,5");
+});
+

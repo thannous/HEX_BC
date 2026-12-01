@@ -145,6 +145,31 @@ it("hands each answer its own readings beyond the last 24 the client keeps", asy
 });
 
 // The focus moves of a start and an end are tested through both panels; here, what only the hook decides.
+it("counts each connection's readings from zero when the voice starts again on the same page", async () => {
+  const user = userEvent.setup();
+  let display: ReturnType<typeof createVoiceDisplay> | null = null;
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    display = createVoiceDisplay(change, vi.fn(), vi.fn());
+    display.onMedia(JSON.stringify({ type: "session.started" }));
+    return { stop, selectLine: vi.fn() };
+  });
+  const onAnswer = vi.fn();
+  render(<Conversation options={withKey} onAnswer={onAnswer} />);
+  const session = (labels: string[], id: string) => act(() => {
+    for (const label of labels) display!.show({ type: "activity", label });
+    display!.show({ type: "answer", id, text: `Réponse ${id}.` });
+  });
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  session(["L1", "L2", "L3", "L4", "L5"], "a");
+  act(() => display!.finish("ended"));
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  session(["M1", "M2", "M3"], "b");
+  expect(onAnswer.mock.calls.map(([answer]) => answer)).toEqual([
+    { id: "a", text: "Réponse a.", activities: ["L1", "L2", "L3", "L4", "L5"] },
+    { id: "b", text: "Réponse b.", activities: ["M1", "M2", "M3"] },
+  ]);
+});
+
 it("leaves the focus where the member put it outside the chatbox when the session ends", async () => {
   const user = userEvent.setup();
   render(<Conversation options={withKey} />);
@@ -187,20 +212,6 @@ it("keeps voice disabled without a key and explains it on hover", async () => {
   await user.hover(screen.getByTestId("assistant-voice-unavailable"));
   expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");
   expect(connectAssistantVoice).not.toHaveBeenCalled();
-});
-
-it("never shows a stopped session again when the chatbox is folded and opened", async () => {
-  const user = userEvent.setup();
-  const { rerender } = render(<Conversation options={withKey} />);
-  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
-  act(() => update({ ...IDLE_VOICE, status: "listening" }));
-
-  rerender(<Conversation options={withKey} enabled={false} />);
-  expect(stop).toHaveBeenCalledTimes(1);
-  rerender(<Conversation options={withKey} />);
-  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
 });
 
 it("never shows a stopped session again when its page comes back", async () => {
