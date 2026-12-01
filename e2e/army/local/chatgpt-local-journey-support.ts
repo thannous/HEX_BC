@@ -169,7 +169,9 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
         TAKEOFF_LAB_DATASET_DIR: labDatasetDir, TAKEOFF_LAB_OUTPUT_DIR: labOutputDir,
         // The assistant (ASSIST01) exists only where it is switched on, beside the linked ChatGPT plan.
         MERGEONE_ASSISTANT: "1",
-        ...(!liveProbe ? { MERGEONE_OPENAI_DECISIONS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl } : {}) },
+        // The CCTP card's suggestion (ASSIST08) reaches the same fictional Decisions provider, never a real one.
+        ...(!liveProbe ? { MERGEONE_OPENAI_DECISIONS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_ASSISTANT_CCTP_DECISIONS: "1",
+          OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     if (child.pid) workspace.watch(child.pid);
