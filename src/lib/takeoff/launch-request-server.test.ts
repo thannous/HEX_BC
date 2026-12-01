@@ -17,8 +17,9 @@ import { AFFAIRE_INTAKE_PLAN_SET_METADATA } from "@/lib/takeoff/default-import-p
 import { assertLocalChatGptHost, isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { getConfirmedTakeoffExecutionOwner } from "@/lib/ai/chatgpt-takeoff";
 import { resolvePlanSetSourceFile } from "@/lib/takeoff/job-creation-repository";
+import { describeDossierChangeSinceAnalysis } from "@/lib/takeoff/dossier-change";
 import {
-  assumeTakeoffLaunchRequest, confirmAffaireBriefWithTakeoff, describeDossierChangeSinceAnalysis, dispatchLaunchRequestJobs, evaluateTakeoffLaunchRequests,
+  assumeTakeoffLaunchRequest, confirmAffaireBriefWithTakeoff, dispatchLaunchRequestJobs, evaluateTakeoffLaunchRequests,
   launchTakeoffRelaunch, readAutomaticTakeoffPayerNotice, readBriefConfirmationPayerNotice, readDossierChangeSinceAnalysis,
 } from "@/lib/takeoff/launch-request-server";
 import { launchTakeoffItemRemeasure, planTakeoffItemRemeasure } from "@/lib/takeoff/item-remeasure-server";
