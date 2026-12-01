@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
 import { chatgpt } from "e2e/oauth/chatgpt";
+import { ARMY_DEFAULT_AGENT_MODEL } from "./e2e/army/anonymous-navigation-support";
 import { assertInstalledDependencies } from "./scripts/tester-army/installed-dependencies.mjs";
 import { armyDecisionFilter, armyImpactFilter } from "./scripts/tester-army/impact-filter";
 import {
@@ -220,7 +221,7 @@ export default {
   agents: {
     default: {
       // The SDK also uses this model for judgments when no judge is configured.
-      model: chatgpt(process.env.E2E_ARMY_MODEL ?? "gpt-6.1-terra"),
+      model: chatgpt(process.env.E2E_ARMY_MODEL ?? ARMY_DEFAULT_AGENT_MODEL),
       maxSteps: 6,
       maxModelCalls: 6,
       system:

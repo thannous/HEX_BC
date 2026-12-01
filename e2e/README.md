@@ -132,6 +132,26 @@ fictive, ouvre un poste sur son plan et évalue la clarté de la preuve affiché
 Les assertions `expect` vérifient exactement l’identité du poste, la mesure
 et la page du plan sans appel au modèle.
 
+### Diagnostiquer la navigation avec e2e Core
+
+Sur le `localhost` d'une application de test déjà lancée, le diagnostic ouvre
+la connexion, suit le lien d'inscription, puis revient à la connexion. Il rend
+un verdict JSON et ferme son navigateur. Il utilise un navigateur Chromium
+local, sans compte MergeOne. Il bloque les service workers et refuse les
+requêtes HTTP interceptées qui écrivent ou visent une autre origine.
+
+```sh
+npm run --silent e2e:army:core -- --url http://localhost:3118
+npm run --silent e2e:army:core -- --url http://localhost:3118 --agent
+```
+
+Le premier appel utilise des locators. `--agent` réutilise le login ChatGPT
+d'e2e et enregistre ses actions confirmées dans `.e2e/cache/army-core`. Le JSON
+indique le mode de replay et le nombre d'appels modèle par navigation.
+`--no-cache` force un passage live. `--extract` lit les libellés publics du
+formulaire avec le modèle même si la navigation est rejouée. Les verdicts
+de qualification viennent des campagnes ci-dessus. [API Core](https://e2e.com/docs/core).
+
 ## Lire une preuve
 
 Conserver la commande, la révision et les empreintes des entrées, le build,

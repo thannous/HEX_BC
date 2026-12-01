@@ -1,24 +1,9 @@
 import { beforeEach, test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { restrictAnonymousNavigation } from "./anonymous-navigation-support";
 
 beforeEach(async ({ app, browser }) => {
-  const origin = new URL(app.baseUrl!).origin;
-  await browser.route("**/*", async (route) => {
-    const requestUrl = new URL(route.request.url);
-    if (requestUrl.hostname === "api.fontshare.com" && requestUrl.pathname === "/v2/css" &&
-      route.request.method === "GET") {
-      await route.fulfill({ headers: { "content-type": "text/css" }, body: "" });
-      return;
-    }
-    if (
-      requestUrl.origin !== origin ||
-      !["GET", "HEAD", "OPTIONS"].includes(route.request.method)
-    ) {
-      await route.abort();
-      throw new Error("Anonymous pilot blocked an external or non-read HTTP request.");
-    }
-    await route.continue();
-  });
+  await restrictAnonymousNavigation(browser, new URL(app.baseUrl!).origin);
 });
 
 test(

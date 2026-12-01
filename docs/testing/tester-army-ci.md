@@ -4,6 +4,26 @@ Les workflows et les fichiers de sélection sont la source des protections
 actuelles. Ce guide décrit leur rôle ; il n'atteste aucun résultat distant.
 Pour exécuter un parcours, commencer par [le guide des tests](../../e2e/README.md).
 
+## Mettre à jour e2e
+
+Épingler ensemble le runner `e2e`, le Core qu'il résout et le moteur Web selon
+leurs versions compatibles. Le contrôle des dépendances confirme que le runner
+et le moteur partagent le Core racine. Après `npm ci`, comparer les listes
+Critical et Full, lancer le smoke des deux viewports et qualifier les parcours
+touchés sur la pile locale. Le pilote Core se vérifie séparément.
+
+Depuis e2e 0.26, un matcher `.not` réussit dès que sa condition est satisfaite.
+Pour une transition asynchrone, attendre l'état positif qui prouve son
+achèvement avant de vérifier ce qui doit disparaître.
+[Notes de la version 0.26.0](https://github.com/e2e-inc/e2e/releases/tag/e2e@0.26.0).
+
+`e2e merge-reports` fusionne les sorties de partitions générées avec le
+`--shard` du CLI e2e. L'agrégateur MergeOne vérifie ses propres plans, manifestes,
+empreintes et intermittences. Réserver la fusion native aux essais anonymes
+avec toutes les sorties du même run, car elle peut reconstruire des traces
+même lorsque l'exécution source utilisait `trace: off`.
+[Référence de `merge-reports`](https://e2e.com/docs/reference/cli#e2e-merge-reports).
+
 ## Workflows
 
 | Workflow | Déclenchement et portée |

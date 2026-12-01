@@ -472,6 +472,7 @@ if (!existsSync(liveProbePath)) test("ASSIST02 takeoff review reads its job and 
     await panel.getByTestId("assistant-input").fill(`ASSIST02 ${jobId}`);
     await panel.getByTestId("assistant-send").click();
     await expect(answer).toContainText("Ce métré n’appartient pas à l’affaire de cette conversation.", DEV_SERVER_WORK);
+    await expect(answer).toHaveAttribute("data-status", "complete");
     await expect(answer).not.toContainText("Tuyauterie cuivre DN20");
     await recordEvidence(army, "assistant-takeoff-answer", { ids, other, jobId, quantity: 12.5, provider: "fixture", screenshot });
   } finally {
