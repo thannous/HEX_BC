@@ -108,10 +108,44 @@ est une constante nommée et versionnée dans le code.
      le départ ou le retour. TEXTE, COTE, MUR et CLOISON donnent les autres classes.
      MENUISERIE, PORTE ou FENÊTRE ne donnent pas de classe : ces calques ferment seulement
      les pièces remplies entre les murs (étape 6) ;
-   - **légende** : un code seul, éventuellement avec son sens (« CHW-S », « EG-R »), avec
-     les tracés dessinés sur sa ligne avant le texte suivant de cette ligne (échantillon
-     de 25 hauteurs de texte au plus), donne la couleur du réseau. Chaque partie du code
-     est un code réseau ou un sens : « EU - PVC » est un libellé, pas une légende.
+   - **légende** (règle version 4) : un code seul, éventuellement avec son sens
+     (« CHW-S », « EG-R »), avec les tracés dessinés sur sa ligne avant le texte suivant
+     de cette ligne (échantillon de 25 hauteurs de texte au plus), donne la couleur du
+     réseau. Chaque partie du code est un code réseau ou un sens : « EU - PVC » est un
+     libellé, pas une légende.
+     - Le texte d'une ligne peut aussi nommer le réseau en toutes lettres (« Eau
+       froide », « Retour eau glacée »), ou le décrire avant son code entre
+       parenthèses (« Eau froide (EF) »). Le nom est comparé au texte entier, sans
+       accents ni casse, sans apostrophes ni « d' », « de », « des », « l' », « les » ;
+       le nom le plus long l'emporte (« eaux usées grasses » n'est pas « eaux usées »).
+       Un mot de trop et le texte ne nomme rien (« Eau froide existante »). « Eau
+       chaude » seule ne nomme rien : sanitaire ou chauffage. Un réseau à départ et
+       retour prend « aller », « départ » ou « retour », avant ou après son nom.
+     - Le code entre parenthèses est un code de légende. Une description qui ne nomme
+       aucun réseau prend celui du code (« Alimentation (EF) »). Une description qui
+       en nomme un doit nommer celui du code ; EU avec EV donne EUV, et un sens
+       précise son réseau (« Eau glacée (EG-R) » donne CHW-R).
+     - Noms reconnus, au singulier comme au pluriel pour « eau usée », « eau vanne »,
+       « eau pluviale », « colonne sèche », « ventilation primaire », « robinet
+       d'incendie armé » et « sprinkler » : eau froide, eau froide sanitaire, eau froide
+       adoucie, eau adoucie, eau chaude sanitaire, bouclage (d')eau chaude (sanitaire),
+       bouclage ECS, retour (d')eau chaude sanitaire, retour ECS, eaux usées, eaux
+       vannes, eaux usées grasses, eaux grasses, eaux pluviales, colonne sèche,
+       condensats, ventilation primaire, gaz, gaz naturel, robinet d'incendie armé,
+       sprinkler, eau glacée, eau chaude de chauffage, chauffage, eau glycolée.
+     - Un texte qui nomme deux réseaux (« Eau froide et eau chaude sanitaire », « Eau
+       chaude sanitaire (EF) ») ne fait pas d'entrée : sa couleur reste « à revoir ».
+     - L'échantillon peut aussi précéder le texte : il finit avant le début du texte,
+       à 40 hauteurs au plus, après la fin du texte précédent de la ligne. Le cadre de
+       l'entrée couvre l'échantillon et le texte.
+     - Une légende est lue échantillons après les textes et échantillons avant, le
+       long des deux axes. La lecture qui donne le plus d'entrées est retenue ; à
+       égalité, celle des échantillons après, puis l'axe de la plupart des textes. Une
+       légende « code, échantillon, description » se lit donc par ses codes.
+     - Hors « code seul suivi de son échantillon », une ligne ne compte qu'à côté d'une
+       autre ligne de la même lecture qui commence dans la même colonne (à une hauteur
+       de texte près le long de la ligne, à 8 hauteurs au plus en travers). Un nom ou un
+       code écrit après un court tronçon de tuyau du plan n'est pas une légende.
      - La légende se lit dans le sens de la feuille. Elle est lue le long des deux axes
        de la page, et l'axe qui donne le plus d'entrées est retenu (à égalité, celui de
        la plupart des textes). Une page tournée (/Rotate 90, 180 ou 270), ou dessinée

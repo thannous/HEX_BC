@@ -25,7 +25,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 13 (TI-750): a graduated scale bar checks the page scale (scale rule 3) instead of failing it.
 // 14 (TI-760): a leader trace ending on its own ink loses a tie to one that does not; a label's vote also goes to every
 // non-pale group of the landing stroke's tint family its tip reaches alike, unless another family is reached as near.
-export const VECTOR_READING_VERSION = 14;
+// 15 (TI-755): a legend row may draw its sample before its text and name its network in full (legend rule 4).
+export const VECTOR_READING_VERSION = 15;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */

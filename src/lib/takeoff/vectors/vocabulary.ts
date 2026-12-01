@@ -136,6 +136,95 @@ export function networkOfLegendCode(text: string): NetworkCode | null {
   return networkOfSegments(segments);
 }
 
+// Networks a legend row names in full (TI-755), in words without accents, apostrophes and the link words « d' »,
+// « de », « des », « l' », « les ». Only names that mean one network on any French plumbing or HVAC plan: « eau
+// chaude » alone (domestic or heating), « eau de condensation » (condenser water or condensate drain) and « récupération
+// de chaleur » (water or air) are left out. EU with EV is EUV; a directed network takes its direction from « aller »,
+// « départ » or « retour », before or after its name.
+const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCode]> = ([
+  ["EAU FROIDE", "EF"], ["EAU FROIDE SANITAIRE", "EF"], ["EAU FROIDE ADOUCIE", "EFA"], ["EAU ADOUCIE", "EFA"],
+  ["EAU CHAUDE SANITAIRE", "ECS"],
+  ["BOUCLAGE EAU CHAUDE SANITAIRE", "RECS"], ["BOUCLAGE EAU CHAUDE", "RECS"], ["BOUCLAGE ECS", "RECS"],
+  ["RETOUR EAU CHAUDE SANITAIRE", "RECS"], ["RETOUR ECS", "RECS"],
+  ["EAUX USEES", "EU"], ["EAU USEE", "EU"], ["EAUX VANNES", "EV"], ["EAU VANNE", "EV"],
+  ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"],
+  ["COLONNE SECHE", "CS"], ["COLONNES SECHES", "CS"], ["CONDENSATS", "COND"],
+  ["VENTILATION PRIMAIRE", "VP"], ["VENTILATIONS PRIMAIRES", "VP"], ["GAZ", "GAZ"], ["GAZ NATUREL", "GAZ"],
+  ["ROBINET INCENDIE ARME", "RIA"], ["ROBINETS INCENDIE ARMES", "RIA"], ["SPRINKLER", "SPK"], ["SPRINKLERS", "SPK"],
+  ["EAU GLACEE", "CHW"], ["EAU CHAUDE CHAUFFAGE", "HW"], ["CHAUFFAGE", "HW"], ["EAU GLYCOLEE", "GLY"],
+] as const).map(([name, network]): [string[], NetworkCode] => [name.split(" "), network]).sort((left, right) => right[0].length - left[0].length);
+const NAME_LINK_WORDS = new Set(["D", "DE", "DES", "L", "LES"]);
+const NAME_SUPPLY = new Set(["ALLER", "DEPART"]);
+const NAME_RETURN = new Set(["RETOUR"]);
+
+/** EU with EV is EUV, as for segments; a directed network refines its family; any other pair of networks is two networks. */
+function combinedNetwork(networks: ReadonlySet<NetworkCode>): NetworkCode | "two" {
+  const unique = [...networks];
+  if (unique.length === 1) return unique[0];
+  if (unique.every((network) => network === "EU" || network === "EV" || network === "EUV")) return "EUV";
+  if (unique.length === 2) {
+    for (const [family, directed] of Object.entries(DIRECTED)) {
+      if (!directed || !networks.has(family as NetworkCode)) continue;
+      const other = unique.find((network) => network !== family);
+      if (other === directed.supply || other === directed.return) return other;
+    }
+  }
+  return "two";
+}
+
+/**
+ * The network a description names in full (« Eau froide », « Retour eau glacée », « Eaux usées et eaux vannes »):
+ * every word belongs to a name, a direction or « et », longest name first. Null when a word is left over (« Eau froide
+ * existante »), « two » when it names two networks (« Eau froide et eau chaude sanitaire »).
+ */
+function networkOfName(text: string): NetworkCode | "two" | null {
+  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const found = new Set<NetworkCode>();
+  let supply = false, back = false;
+  for (let index = 0; index < words.length;) {
+    const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
+    if (name) {
+      found.add(name[1]);
+      index += name[0].length;
+      continue;
+    }
+    if (NAME_SUPPLY.has(words[index])) supply = true;
+    else if (NAME_RETURN.has(words[index])) back = true;
+    else if (words[index] !== "ET") return null;
+    index += 1;
+  }
+  if (found.size === 0) return null;
+  const network = combinedNetwork(found);
+  if (network === "two" || (!supply && !back)) return network;
+  const directed = DIRECTED[network];
+  if (!directed) return null;
+  return supply === back ? network : supply ? directed.supply : directed.return;
+}
+
+/**
+ * The network the text of a legend row names (TI-755): a code alone (networkOfLegendCode), a network named in full
+ * (« Eau froide », « Retour eau glacée »), or a description followed by its code in brackets (« Eau froide (EF) »,
+ * « Alimentation (EF) »), whose words, when they name a network, must name the code's (or combine with it as segments
+ * do: « Eau glacée (EG-R) » is CHW-R). Null for anything else, and for a text naming two networks (« Eau froide et eau
+ * chaude sanitaire », « Eau chaude sanitaire (EF) »): its colour stays « à revoir ».
+ */
+export function networkOfLegendText(text: string): NetworkCode | null {
+  const code = networkOfLegendCode(text);
+  if (code) return code;
+  const bracketed = /^(.*?)\(([^()]*)\)\s*$/.exec(text.trim());
+  if (!bracketed) {
+    const named = networkOfName(text);
+    return named === "two" ? null : named;
+  }
+  const inBrackets = networkOfLegendCode(bracketed[2]);
+  if (!inBrackets) return null;
+  const named = bracketed[1].trim() === "" ? null : networkOfName(bracketed[1]);
+  if (named === null) return inBrackets;
+  if (named === "two") return null;
+  const combined = combinedNetwork(new Set([named, inBrackets]));
+  return combined === "two" ? null : combined;
+}
+
 const MATERIAL_PATTERNS: Array<{ code: MaterialCode; label: string; pattern: RegExp }> = [
   { code: "inox-316l", label: "Inox 316L", pattern: /\b(?:inox\s*)?316\s*L\b/i },
   { code: "inox-304l", label: "Inox 304L", pattern: /\b(?:inox\s*)?304\s*L\b/i },
