@@ -44,8 +44,8 @@ import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-util
 vi.mock("@/lib/takeoff/job-read-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/job-read-server")>(),
   getAuthenticatedTakeoffContext: vi.fn(),
-  readTakeoffApplyItems: ({ supabase }: Parameters<typeof import("@/lib/takeoff/job-read-server").readTakeoffApplyItems>[0]) =>
-    supabase.from("takeoff_items").select("*", { count: "exact" }),
+  readTakeoffApplyItems: ({ supabase, tenantId, jobId }: Parameters<typeof import("@/lib/takeoff/job-read-server").readTakeoffApplyItems>[0]) =>
+    supabase.from("takeoff_items").select("*", { count: "exact" }).eq("tenant_id", tenantId).eq("job_id", jobId),
 }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/estimates/calc-policy-server", async (importOriginal) => ({
@@ -180,8 +180,15 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
         plan_set_id: null, execution_provider: "chatgpt_local", preparation_revision: "1",
         launch_request_id: options.context?.display ? REQUEST : null, ...options.job },
         error: null }),
-      takeoff_items: () => ({ data: [{ id: ITEM, designation: "Lavabo", quantity: 3, unit: "u", is_excluded: false, source_file_name: "plan.pdf",
-        source_page: 1, quantity_entry_category: null, metadata: {}, confidence: 0.95, is_verified: false }], error: null, count: 1 }),
+      takeoff_items: (query) => {
+        expect(query.filters).toEqual([
+          { kind: "eq", column: "tenant_id", value: TENANT },
+          { kind: "eq", column: "job_id", value: JOB },
+        ]);
+        return servedRows([{ tenant_id: TENANT, job_id: JOB, id: ITEM, designation: "Lavabo", quantity: 3, unit: "u",
+          is_excluded: false, source_file_name: "plan.pdf", source_page: 1, quantity_entry_category: null, metadata: {},
+          confidence: 0.95, is_verified: false }], query);
+      },
       // The receipt of a committed request, as the session reads it before sending again.
       takeoff_send_receipts: (query) => {
         const request = query.filters.find((filter) => filter.column === "request_id")?.value as string | undefined;
