@@ -16,6 +16,7 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -40,6 +41,10 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 //   widths only partly overlap are two. Two pipes inside an outline (inner outlines, or strokes further apart
 //   than BAND_GAP_PT) make it a sleeve: its edges are ordinary strokes. Without a fill, a closed stroke keeps
 //   its strokes (a loop of single-line pipe);
+// - dashes drawn one by one (three runs or more of up to 20 pt, of one pen and network, on one line end to end,
+//   blanks of 1 to 10 pt and regular, dashes 1.5 times longer) are one run from the first dash to the last, blanks
+//   included (TI-752, pipe-dashes.ts), unless they run beside a pipe of their network (its insulation's edge, its
+//   centre line); a blank that breaks their pitch ends the pipe;
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
@@ -961,7 +966,9 @@ export function measureNetworks(input: {
       || l.insulated !== r.insulated));
   };
   const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
-  const distinct = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
+  const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
+  // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
+  const distinct = joinDashSeries(repeated, width, tolerance);
   const bundled = dropParentDoubles(distinct, width);
   const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels);

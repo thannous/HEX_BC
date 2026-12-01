@@ -1,0 +1,189 @@
+import { SegmentIndex, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import type { Run } from "@/lib/takeoff/vectors/measure";
+import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+
+// A pipe drawn as dashes one by one (TI-752): the drawing tool exports a hidden or dashed line as one stroke per dash,
+// not as one stroke with a dash pattern. Each dash is then a run of its own: its blanks, wider than the gap a run
+// bridges, are left out of the length, and, wider than the reach of a join, they stop the size of a label at the
+// dash it is printed on.
+// The dashes say what they are by their regularity. Short runs of one pen (colour, width and layer) and one network,
+// lying on one line end to end and repeating the same blank, are one pipe: it runs from the start of its first dash
+// to the end of its last one, blanks included, and the size of a label on any of its dashes is the size of all of it.
+// - A dash is a run of a single pen no longer than DASH_MAX_PT; a blank is wider than the gap a run bridges by itself
+//   (the joints of a curve's chords are no blanks) and no wider than BLANK_MAX_PT.
+// - Two dashes follow each other when each is the nearest dash beyond the other's end, and the ends of each lie
+//   within ALIGN_PT of the other's line.
+// - A series is MIN_DASHES dashes at least, its blanks within REGULAR of its first blank, its dashes INK times its
+//   blanks on average. A blank that breaks that pitch ends the series: what lies beyond it is another pipe. The
+//   dashes need not be equal: a drawing tool cuts the pattern at the ends of a line and fits it to each segment.
+//   Two lone strokes, however near, are no series.
+// - A series that runs, along half its length at least, within a band's width of a longer run of its network (or of
+//   its parent or member: the tint of HW inside the outlines of HW-S), or of another series of it, draws that pipe:
+//   the edge of its insulation, its centre line, one of the two dashed edges of a band. It stays as drawn, and is
+//   never one more pipe. A dashed pipe beside a pipe of another network (a return beside its supply) is one.
+// The runs read are those left by the first banding pass, after repeated strokes (pipe-strokes.ts): dashes on both
+// sides of a tinted axis are already that pipe's edges. A band cut into sections by its width is no dash.
+// Background strokes are not measured, so they are never in a series.
+
+/** Longest dash: 7 mm on paper. Hidden lines of drawing tools draw 3.2 to 6.4 mm dashes, ISO dashed lines 12 pen widths. */
+const DASH_MAX_PT = 20;
+/** Longest blank: 3.5 mm on paper, the widest blank of those lines (3.2 mm). */
+const BLANK_MAX_PT = 10;
+/** The dashes of one line lie on it to the plotting precision; the next pipe beside it is at least a stroke width away. */
+const ALIGN_PT = 0.5;
+/** Three dashes make two blanks: the least that shows a pitch. */
+const MIN_DASHES = 3;
+/**
+ * Dashes are 1.5 times their blanks at least, on average: dashed lines of drawing tools draw 2 to 4 times more ink
+ * than paper (hidden lines 2, ISO dashed lines 4, centre lines more). Dashes as long as their blanks edge a zone.
+ */
+const INK = 1.5;
+/** Two blanks of one series: equal within 20 %, or 0.5 pt for the shortest. */
+const REGULAR = { share: 0.2, points: 0.5 } as const;
+
+const regular = (value: number, reference: number) => Math.abs(value - reference) <= Math.max(REGULAR.points, REGULAR.share * reference);
+
+type Placed = { id: number; lo: number; hi: number };
+
+/** Where a segment lies along `run` (its two ends, in order), and how far across its line its farther end is. */
+function place(run: Run, segment: Segment) {
+  const t0 = segment.x0 * run.u.x + segment.y0 * run.u.y, t1 = segment.x1 * run.u.x + segment.y1 * run.u.y;
+  const n0 = segment.x0 * run.n.x + segment.y0 * run.n.y - run.offset, n1 = segment.x1 * run.n.x + segment.y1 * run.n.y - run.offset;
+  return { lo: Math.min(t0, t1), hi: Math.max(t0, t1), across: Math.max(Math.abs(n0), Math.abs(n1)) };
+}
+
+/** The series of a line of dashes, in order along it: MIN_DASHES dashes at least, each blank within REGULAR of the first, INK. */
+function regularSeries(line: readonly Placed[]): Placed[][] {
+  const series: Placed[][] = [];
+  const blank = (index: number) => line[index + 1].lo - line[index].hi;
+  let start = 0;
+  while (start + MIN_DASHES <= line.length) {
+    const pitch = blank(start);
+    let end = start + 1;
+    while (end < line.length - 1 && regular(blank(end), pitch)) end += 1;
+    // line[start..end]; the blank after it breaks the pitch, and is no part of the pipe.
+    const count = end - start + 1;
+    let drawn = 0, blanks = 0;
+    for (let index = start; index <= end; index += 1) {
+      drawn += line[index].hi - line[index].lo;
+      if (index < end) blanks += blank(index);
+    }
+    if (count >= MIN_DASHES && drawn / count >= INK * (blanks / (count - 1))) {
+      series.push(line.slice(start, end + 1));
+      start = end + 1;
+    } else start = end;
+  }
+  return series;
+}
+
+/** A pipe's own network, or for a shared colour its candidates. */
+const networkOf = (run: Run) => run.network ?? `?${[...run.candidates].sort().join("+")}`;
+
+/** Whether two runs are of one network, or of a parent and one of its members (the tint of HW in the outlines of HW-S). */
+function related(left: Run, right: Run) {
+  if (networkOf(left) === networkOf(right)) return true;
+  return left.network !== null && right.network !== null
+    && (PARENT_NETWORK[left.network] === right.network || PARENT_NETWORK[right.network] === left.network);
+}
+
+/**
+ * Whether a pipe, along half its length at least, runs beside other pipes of a related network (`pipes`, indexed by
+ * `index`): their two ends no further from its axis than `band` beyond their half width.
+ */
+function alongside(pipe: Run, pipes: readonly Run[], index: SegmentIndex, band: number) {
+  const covered: Array<[number, number]> = [];
+  const seen = new Set<number>();
+  for (let t = pipe.a; ; t = Math.min(pipe.b, t + index.cell)) {
+    for (const id of index.near({ x: t * pipe.u.x + pipe.offset * pipe.n.x, y: t * pipe.u.y + pipe.offset * pipe.n.y }, index.cell)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const other = pipes[id], segment = index.segments[id];
+      if (other === pipe || !related(pipe, other)) continue;
+      const placed = place(pipe, segment);
+      const lo = Math.max(pipe.a, placed.lo), hi = Math.min(pipe.b, placed.hi);
+      if (hi > lo && placed.across <= band + other.width / 2) covered.push([lo, hi]);
+    }
+    if (t >= pipe.b) break;
+  }
+  let length = 0, end = -Infinity;
+  for (const [lo, hi] of covered.sort((left, right) => left[0] - right[0])) {
+    length += Math.max(0, hi - Math.max(lo, end));
+    end = Math.max(end, hi);
+  }
+  return 2 * length >= pipe.b - pipe.a;
+}
+
+/** The runs of a page, each series of dashes made one run. `gap` is the widest gap a run bridges by itself, `band` the widest band. */
+export function joinDashSeries(runs: readonly Run[], width: number, { band, gap }: { band: number; gap: number }): Run[] {
+  const dashes = runs.flatMap((run, id) => (run.styles.length === 1 && run.profileWidth === undefined && run.b - run.a > 0
+    && run.b - run.a <= DASH_MAX_PT ? [id] : []));
+  if (dashes.length < MIN_DASHES) return [...runs];
+  const keys = new Map(dashes.map((id) => [id, JSON.stringify([runs[id].network, [...runs[id].candidates].sort(), runs[id].styles[0]])]));
+  const segments = runs.map(runSegment);
+  const index = new SegmentIndex(dashes.map((id) => segments[id]), width);
+  // The nearest aligned dash beyond each end of each dash, of its network and pen.
+  const beyond = new Map<number, Array<number | null>>();
+  for (const id of dashes) {
+    const run = runs[id];
+    const nearest: Array<{ id: number; blank: number } | null> = [null, null];
+    for (const [side, t] of [run.a, run.b].entries()) {
+      const end = { x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y };
+      for (const found of index.near(end, BLANK_MAX_PT)) {
+        const other = dashes[found];
+        if (other === id || keys.get(other) !== keys.get(id)) continue;
+        const placed = place(run, segments[other]);
+        if (placed.across > ALIGN_PT || place(runs[other], segments[id]).across > ALIGN_PT) continue;
+        const blank = side === 1 ? placed.lo - run.b : run.a - placed.hi;
+        if (blank > gap && blank <= BLANK_MAX_PT && blank < (nearest[side]?.blank ?? Infinity)) nearest[side] = { id: other, blank };
+      }
+    }
+    beyond.set(id, nearest.map((entry) => entry?.id ?? null));
+  }
+  // Each dash and the dashes it follows and is followed by: a line of dashes has two ends.
+  const links = new Map(dashes.map((id) => [id, (beyond.get(id) ?? []).filter((other): other is number =>
+    other !== null && (beyond.get(other) ?? []).includes(id))]));
+  const seen = new Set<number>();
+  const found: Array<{ ids: number[]; pipe: Run }> = [];
+  for (const head of dashes) {
+    if (seen.has(head) || (links.get(head)?.length ?? 0) !== 1) continue;
+    const chain: number[] = [];
+    for (let next: number | undefined = head; next !== undefined; next = links.get(next)?.find((other) => !seen.has(other))) {
+      chain.push(next);
+      seen.add(next);
+    }
+    const reference = runs[head];
+    const line = chain.map((id) => ({ id, ...place(reference, segments[id]) })).sort((left, right) => left.lo - right.lo);
+    for (const series of regularSeries(line)) {
+      const members = series.map(({ id }) => runs[id]);
+      let weight = 0, offset = 0;
+      for (const { id, lo, hi } of series) {
+        const { x0, y0, x1, y1 } = segments[id];
+        offset += (hi - lo) * (((x0 + x1) / 2) * reference.n.x + ((y0 + y1) / 2) * reference.n.y);
+        weight += hi - lo;
+      }
+      const a = series[0].lo, b = series[series.length - 1].hi;
+      const pipe: Run = {
+        a, b, offset: offset / weight, width: Math.max(...members.map((member) => member.width)), u: reference.u, n: reference.n,
+        network: reference.network, candidates: [...new Set(members.flatMap((member) => member.candidates))],
+        styles: [...new Set(members.flatMap((member) => member.styles))], printed: members.flatMap((member) => member.printed),
+        // A size may change at the end of any dash, as at the end of any stroke.
+        breaks: series.flatMap(({ lo, hi }) => [lo, hi]).filter((value) => value > a && value < b),
+      };
+      found.push({ ids: series.map(({ id }) => id), pipe });
+    }
+  }
+  // Dashes beside a pipe of their network draw that pipe (an insulation's edge, a centre line), and two lines of
+  // dashes side by side are the edges of one band: neither is one more pipe, and they stay as drawn.
+  const beside = [...runs.filter((run) => run.b - run.a > DASH_MAX_PT), ...found.map(({ pipe }) => pipe)];
+  const besideIndex = new SegmentIndex(beside.map(runSegment), width);
+  const joined = new Map<number, Run>();
+  const absorbed = new Set<number>();
+  for (const { ids, pipe } of found) {
+    if (alongside(pipe, beside, besideIndex, band)) continue;
+    joined.set(ids[0], pipe);
+    for (const id of ids.slice(1)) absorbed.add(id);
+  }
+  if (joined.size === 0) return [...runs];
+  return runs.flatMap((run, id) => (absorbed.has(id) ? [] : [joined.get(id) ?? run]));
+}

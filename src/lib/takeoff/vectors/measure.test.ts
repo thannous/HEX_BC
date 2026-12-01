@@ -712,6 +712,93 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
   });
 });
 
+describe("a pipe drawn as dashes one by one (TI-752)", () => {
+  type DashStyle = { drawn?: number; blank?: number } & Omit<Partial<Stroke>, "color" | "points" | "dash">;
+  /** `count` dashes along y from x, `drawn` pt long and `blank` pt apart: as a pipe, they end at x + count × (drawn + blank) − blank. */
+  const dashes = (color: string, x: number, y: number, count: number, { drawn = 9, blank = 4.5, ...style }: DashStyle = {}) =>
+    Array.from({ length: count }, (_, index) => line(color, x + index * (drawn + blank), y, x + index * (drawn + blank) + drawn, y, style));
+  /** The runs measured on the row y, left to right: network, start and length in points. */
+  const row = (reading: VectorPageReading, y: number) => (reading.networks?.runs ?? [])
+    .filter((run) => Math.abs(run.segment.y0 - y) < 1 && Math.abs(run.segment.y1 - y) < 1)
+    .map((run) => ({ network: run.network, x: Math.round(Math.min(run.segment.x0, run.segment.x1) * 100) / 100, length: Math.round(run.length_pt * 100) / 100 }))
+    .sort((left, right) => left.x - right.x);
+
+  it("measures dashes from the start of the first to the end of the last, and ends the pipe where a blank breaks their pitch", () => {
+    // 20 dashes every 13.5 pt (265.5 pt), 8 pt of paper, then 10 more (130.5 pt): two pipes end to end.
+    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 20), ...dashes(BLUE, 373.5, 300, 10)] }]));
+    expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 265.5 }, { network: "EF", x: 373.5, length: 130.5 }]);
+  });
+
+  it("makes no pipe of strokes that are no dashes: two alone, too long, too far apart, off one line, chords, two pens, or as long as their blanks", () => {
+    const reading = read(page([...LEGEND, { strokes: [
+      ...dashes(BLUE, 100, 300, 2),
+      ...dashes(BLUE, 100, 350, 3, { drawn: 40 }),
+      ...dashes(BLUE, 100, 400, 3, { blank: 12 }),
+      ...dashes(BLUE, 100, 420, 3, { drawn: 19, blank: 12 }),
+      // The middle dash lies on a line 3 pt off the others': a dash of a parallel pipe.
+      line(BLUE, 100, 450, 109, 450), line(BLUE, 113.5, 453, 122.5, 453), line(BLUE, 127, 450, 136, 450),
+      // Three chords of a curve, 2.5° apart, their joints 0.5 pt long: no blank.
+      line(BLUE, 100, 500, 105, 500), line(BLUE, 105.4995, 500.0218, 110.4947, 500.2399), line(BLUE, 110.9928, 500.2835, 115.9738, 500.7193),
+      // Each mark drawn in two pens: a pattern, not a dashed line.
+      ...dashes(BLUE, 100, 550, 3), ...dashes(BLUE, 100, 550, 3, { width: 1 }),
+      // Dashes as long as their blanks.
+      ...dashes(BLUE, 100, 600, 5, { blank: 9 }),
+    ] }]));
+    const lengths = (y: number) => row(reading, y).map((run) => run.length);
+    expect(lengths(300)).toEqual([9, 9]);
+    expect(lengths(350)).toEqual([40, 40, 40]);
+    expect(lengths(400)).toEqual([9, 9, 9]);
+    expect(lengths(420)).toEqual([19, 19, 19]);
+    expect([...lengths(450), ...lengths(453)]).toEqual([9, 9, 9]);
+    expect(lengths(500)).toEqual([5, 5, 5]);
+    expect(lengths(550)).toEqual([9, 9, 9]);
+    expect(lengths(600)).toEqual([9, 9, 9, 9, 9]);
+  });
+
+  it("joins no dash of another network or another layer to a pipe, however regular their pitch", () => {
+    const colours = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(ORANGE, 167.5, 300, 5)] }]));
+    expect(row(colours, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EU", x: 167.5, length: 63 }]);
+    const layers = read(page([{ strokes: [...dashes(BLUE, 100, 300, 5, { layer: "1" }), ...dashes(BLUE, 167.5, 300, 5, { layer: "2" })] }],
+      [{ id: "1", name: "FICTIF_EF" }, { id: "2", name: "FICTIF_EF_EXISTANT" }]));
+    expect(row(layers, 300)).toEqual([{ network: "EF", x: 100, length: 63 }, { network: "EF", x: 167.5, length: 63 }]);
+  });
+
+  it("neither joins nor measures the dashes of a background stroke that go on from a pipe's", () => {
+    const reading = read(page([...LEGEND, { strokes: [...dashes(BLUE, 100, 300, 5), ...dashes(GREY, 167.5, 300, 5), ...dashes(MAGENTA, 235, 300, 5)] }]));
+    expect(row(reading, 300)).toEqual([{ network: "EF", x: 100, length: 63 }]);
+  });
+
+  it("leaves as drawn dashes beside a pipe of their network or its parent, or beside other dashes of it; a dashed pipe beside another network's pipe is one", () => {
+    const reading = read(page([{ strokes: [
+      // The dashed edge of an insulation, 4 pt from its pipe.
+      line(BLUE, 100, 300, 400, 300, { layer: "2" }), ...dashes(BLUE, 100, 304, 20, { layer: "2" }),
+      // The parent's dashes 4 pt from a member's pipe.
+      line(BLUE, 100, 400, 400, 400, { layer: "2" }), ...dashes(BLUE, 100, 404, 20, { layer: "1" }),
+      // Two dashed edges of a band, 4 pt apart.
+      ...dashes(BLUE, 100, 500, 20, { layer: "2" }), ...dashes(BLUE, 100, 504, 20, { layer: "2" }),
+      // A dashed return 4 pt from its supply, and one that passes its own network's pipe along 60 pt only.
+      line(BLUE, 100, 600, 400, 600, { layer: "2" }), ...dashes(BLUE, 100, 604, 20, { layer: "3" }),
+      line(BLUE, 100, 700, 160, 700, { layer: "3" }), ...dashes(BLUE, 100, 704, 20, { layer: "3" }),
+    ] }], [{ id: "1", name: "FICTIF_HW" }, { id: "2", name: "FICTIF_HW-S" }, { id: "3", name: "FICTIF_HW-R" }]));
+    const lengths = (y: number) => row(reading, y).map((run) => run.length);
+    const dashed = Array.from({ length: 20 }, () => 9);
+    expect(lengths(304)).toEqual(dashed);
+    expect(lengths(404)).toEqual(dashed);
+    expect([...lengths(500), ...lengths(504)]).toEqual([...dashed, ...dashed]);
+    expect(lengths(604)).toEqual([265.5]);
+    expect(lengths(704)).toEqual([265.5]);
+  });
+
+  it("cuts a dashed pipe whose labels change size at the end of the dash nearest their middle", () => {
+    // 20 dashes from 100 to 365.5; the labels' middle (229.75) falls in the dash 221.5 to 230.5.
+    const reading = read(page([...LEGEND, { strokes: dashes(BLUE, 100, 300, 20),
+      texts: [text("EF cuivre DN 22", 110, 294), text("EF cuivre DN 28", 300, 294)] }]));
+    expect(totals(reading).map(({ dn, length_m }) => ({ dn, length_m })).sort((left, right) => (left.dn ?? 0) - (right.dn ?? 0))).toEqual([
+      { dn: 22, length_m: expect.closeTo(pointsToMetres(130.5, 50), 3) }, { dn: 28, length_m: expect.closeTo(pointsToMetres(135, 50), 3) },
+    ]);
+  });
+});
+
 describe("legend colours and keywords (legend.ts, classify.ts, colors.ts)", () => {
   it("gives a code alone (« EF », « EU/EV », « EG VC ») the colours of the samples on its row, never a pipe label's", () => {
     const model = buildPageModel(page([

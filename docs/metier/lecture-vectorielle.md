@@ -434,6 +434,25 @@ est une constante nommée et versionnée dans le code.
        propre axe. Les calques distincts et les flèches qui désignent deux
        conduites de caractéristiques différentes préservent leurs deux longueurs.
        Voir [le regroupement des traits](../../src/lib/takeoff/vectors/pipe-strokes.ts).
+     - un tuyau en trait interrompu exporté tiret par tiret (TI-752) : chaque tiret
+       est un tronçon, et ses blancs, plus longs que 1 pt, sortent de la longueur et
+       arrêtent le DN au tiret qui porte le libellé. Au moins trois tronçons de 20 pt
+       au plus, chacun d'une seule plume, de la même plume (couleur, épaisseur,
+       calque) et du même réseau, alignés bout à bout à 0,5 pt près, séparés par des
+       blancs de plus de 1 pt et de 10 pt au plus, égaux au premier à 20 % près (ou
+       0,5 pt), et dont les tirets font en moyenne au moins 1,5 fois les blancs, sont
+       un seul tuyau : il va du début du premier tiret à la fin du dernier, blancs
+       compris, et le DN d'un libellé posé sur un tiret vaut pour tous. Un blanc qui
+       rompt le pas finit le tuyau : ce qui suit en est un autre. Ne s'y joignent
+       pas : deux traits isolés, des traits plus longs qu'un tiret, les cordes d'une
+       courbe, des marques de deux plumes, des tirets aussi longs que leurs blancs
+       (le bord d'une zone), des tirets d'un autre réseau ou d'un autre calque ; un
+       trait de fond n'est jamais mesuré. Une suite de tirets qui longe, sur la moitié
+       de sa longueur au moins et à moins de 7 pt, un tuyau plus long de son réseau
+       (ou de son parent ou membre) ou une autre suite du même réseau dessine ce tuyau
+       (bord de calorifuge, axe teinté, rives en tirets d'une bande) : elle reste en
+       tirets. Un retour en tirets le long d'un départ d'un autre réseau est un tuyau.
+       Voir [les tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts).
      - si deux contours s’écartent durablement de chaque côté d’un raccord,
        la mesure s’arrête à la face du changement de diamètre. Un coude ou un
        té ne suffit pas à transmettre le diamètre à la sortie du raccord.
