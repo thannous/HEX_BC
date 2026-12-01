@@ -304,7 +304,11 @@ pour toute la liste, sans nouvel essai automatique. Le serveur relit l'exigence
 avec les droits du membre (il ne croit pas la page) et les lignes du devis par
 la recherche de cibles de la revue, puis pose deux questions dans un seul appel
 OpenAI Decisions (`gpt-6-luna`), facturé sur la clé serveur
-`OPENAI_DECISIONS_API_KEY` :
+`OPENAI_DECISIONS_API_KEY`. Un membre qui ne peut pas arbitrer (directeur,
+devis qui n'est plus un brouillon, revue en lecture seule) ne reçoit aucune
+suggestion : la carte ne la demande pas, et le serveur refuse dès la relecture
+de l'exigence, avant toute lecture des lignes et tout appel, quoi que la page
+envoie. Les deux questions :
 
 - **traitement** : « Chiffré », « Inclus ailleurs », « Exclu », « Autre lot »,
   « Provisoire » ou « À arbitrer » quand rien ne s'impose ;

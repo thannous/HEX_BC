@@ -87,11 +87,12 @@ it("announces the pending request, then says why there is no suggestion, without
   expect(within(card).getByRole("link", { name: "Arbitrer dans la revue" })).toHaveAttribute("href", requirementPage(`requirementId=${ids[0]}`));
 });
 
-it("offers no arbitration to a member who cannot write the review", async () => {
+it("offers no arbitration and asks no suggestion for a member who cannot write the review", () => {
   const card = renderCard(report({ canDecide: false }));
-  await within(card).findByText("Suggestion désactivée.");
   expect(within(card).queryByRole("link")).not.toBeInTheDocument();
   expect(within(card).getByText("Aucune autre exigence à arbitrer.")).toBeVisible();
+  expect(within(card).queryByRole("status")).not.toBeInTheDocument();
+  expect(suggestAssistantCctpFromPage).not.toHaveBeenCalled();
 });
 
 it("replaces the requirement with the next one, reads the next page once, and says when none is left", async () => {

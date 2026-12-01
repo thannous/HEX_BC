@@ -124,8 +124,11 @@ export async function suggestAssistantCctpTreatment(member: AuthenticatedTenantC
   });
   const { data, error } = await (signal ? read.abortSignal(signal) : read);
   if (error) throw mapSupabaseError(error, "L’exigence du CCTP n’a pas pu être lue.");
-  const requirement = assistantCctpReportSchema.parse(data).items.find(({ id }) => id === requirementId);
+  const report = assistantCctpReportSchema.parse(data);
+  const requirement = report.items.find(({ id }) => id === requirementId);
   if (!requirement) throw new AssistantToolError("Cette exigence n’est plus à arbitrer dans ce devis.");
+  // A member who cannot arbitrate (a director, an estimate no longer a draft) gets no paid suggestion, whatever the page sends.
+  if (!report.canDecide) return { status: "none", reason: "Vous ne pouvez pas arbitrer cette exigence : aucune suggestion n’est demandée." };
   const projectId = await resolveAssistantEstimateProjectId(member, versionId);
 
   const lines = await readTargets(member, versionId, "line", CCTP_SUGGESTION_MAX_LINES, signal);

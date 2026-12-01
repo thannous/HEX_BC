@@ -45,14 +45,15 @@ export function AssistantCctpCard({ owner, versionId, report, openReview }: {
   const canDecide = report.canDecide;
 
   useEffect(() => {
-    if (!item || requested.current.has(item.id)) return;
+    // A member who cannot arbitrate gets no suggestion: nothing is asked, nothing is spent.
+    if (!item || !canDecide || requested.current.has(item.id)) return;
     requested.current.add(item.id);
     setSuggestions((current) => ({ ...current, [item.id]: { state: "pending" } }));
     void suggestAssistantCctpFromPage(owner, versionId, item.id).then(
       (result) => result.ok ? { state: "done" as const, suggestion: result.data } : { state: "failed" as const, message: result.message },
       () => ({ state: "failed" as const, message: "La suggestion est indisponible." }),
     ).then((outcome) => setSuggestions((current) => ({ ...current, [item.id]: outcome })));
-  }, [item, owner, versionId]);
+  }, [item, canDecide, owner, versionId]);
 
   async function next() {
     if (loading || last) return;
@@ -107,7 +108,7 @@ export function AssistantCctpCard({ owner, versionId, report, openReview }: {
             onClick={() => void next()}>{loading ? "Lecture…" : "Exigence suivante →"}</AssistantCardButton>}
       </>}>
       <blockquote className="mb-2 border-s-2 border-(--workbook-composer-border) ps-2.5 break-words">« {item.prescription} »</blockquote>
-      {!shown || shown.state === "pending" ? <p role="status" className="text-[11.5px] text-(--workbook-composer-muted)">Recherche d’une suggestion…</p>
+      {!canDecide ? null : !shown || shown.state === "pending" ? <p role="status" className="text-[11.5px] text-(--workbook-composer-muted)">Recherche d’une suggestion…</p>
         : shown.state === "failed" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">Suggestion indisponible : {shown.message}</p>
           : shown.suggestion.status === "none" ? <p className="text-[11.5px] text-(--workbook-composer-muted)">{shown.suggestion.reason}</p>
             : <SuggestionMeter suggestion={shown.suggestion} />}

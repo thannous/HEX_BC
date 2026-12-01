@@ -211,6 +211,14 @@ describe("suggested treatment of a CCTP requirement", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("suggests nothing to a member who cannot arbitrate, before reading the lines or calling Decisions", async () => {
+    const { context, calls } = member({ requirementRead: () => ({ data: { items: [requirement], nextAfterId: null, canDecide: false }, error: null }) });
+    expect(await suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT)).toEqual({
+      status: "none", reason: "Vous ne pouvez pas arbitrer cette exigence : aucune suggestion n’est demandée." });
+    expect(calls.map(({ name }) => name)).toEqual(["read_assistant_cctp_requirements_to_arbitrate"]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("refuses a member without the right to read the review, before any call", async () => {
     const { context, calls } = member({ requirementRead: () => ({ data: null, error: { code: "42501", message: "SOURCE_COVERAGE_ACCESS_DENIED" } }) });
     await expect(suggestAssistantCctpTreatment(context, VERSION, REQUIREMENT)).rejects.toMatchObject({ status: 403 });
