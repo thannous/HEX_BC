@@ -6,18 +6,24 @@ import { canAccessAffaire } from "@/lib/affaires/access-server";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { TAKEOFF_LAUNCH_TRANSIENT_REASONS } from "@/lib/takeoff/launch-request";
 import type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { readTakeoffExecution } from "@/lib/takeoff/resume-viewer-server";
 
 export type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 
-const VERSION = "tam1";
+const VERSION = "tam2";
 /**
- * Beyond this many launch requests, or analyses that can still move, the marker cannot vouch for the affaire: each
- * collection asks for one row more, so one cut short is recognised and the marker is withheld (null).
+ * Beyond this many open launch requests, analyses that can still move, analyses of the open requests or plan sets, the
+ * marker cannot vouch for the affaire: each of these collections asks for one row more, so one cut short is recognised
+ * and the marker is withheld (null), keeping the affaire's own pace. None of them grows with the affaire's history.
  */
 const ROW_LIMIT = 50;
+/**
+ * The newest requests read whatever their state: a closed or set-aside request never changes again, so older ones are
+ * accounted for by the count of the affaire's requests alone.
+ */
+const RECENT_REQUESTS = 20;
+const OPEN_STATES = ["evaluating", "not_eligible", "blocked", "admitted"] as const;
 /** Every column of a request the takeoff screens show or decide from; never its manifest, never its updated_at. */
 const REQUEST_COLUMNS = "id, state, reason_code, reason_details, outcome, mandate_revision, payer_id, created_at, admitted_at, "
   + "closed_at, units_expected, units_succeeded, units_failed, units_canceled, units_not_started, completion_event_id";
@@ -26,17 +32,24 @@ const REQUEST_COLUMNS = "id, state, reason_code, reason_details, outcome, mandat
  * states are derived from. Never updated_at or a lease: an analysis renews them while it runs, and nothing shown moves.
  */
 const MOVING_JOB_COLUMNS = "id, status, launch_request_id, launch_unit_key, estimate_version_id, started_at, next_retry_at, "
-  + "retry_count, error_code, analysis_outcome, processing_strategy, provider_batch_state, execution_host_id";
+  + "analysis_queued_at, retry_count, error_code, analysis_outcome, processing_strategy, provider_batch_state, execution_host_id, "
+  + "dispatch_status";
 const MOVING_JOB_FILTER = "status.in.(pending,processing),and(status.eq.failed,next_retry_at.not.is.null)";
-const TRANSIENT_REASONS = new Set<string>(TAKEOFF_LAUNCH_TRANSIENT_REASONS);
+/** The final states an analysis moves between (a failure stopped, a result reported to the estimate): one count each. */
+const FINAL_JOB_STATES = ["completed", "applied", "failed", "canceled"] as const;
 const PROVIDER_WAITING = new Set(["submitted", "pending", "running"]);
+const PROJECT_JOBS = "takeoff_jobs!takeoff_jobs_project_tenant_fkey";
+const PROJECT_REQUESTS = "takeoff_launch_requests!takeoff_launch_requests_project_fkey";
 
-type RequestRow = { state: string; reason_code: string | null };
-type MovingJobRow = { status: string; next_retry_at: string | null; processing_strategy: string | null; provider_batch_state: string | null };
+type RequestRow = { id: string; state: string; reason_code: string | null };
+type MovingJobRow = {
+  status: string; next_retry_at: string | null; processing_strategy: string | null; provider_batch_state: string | null;
+  launch_request_id: string | null;
+};
 type MarkerRow = {
   id: string; user_id: string; is_archived: boolean;
-  requests?: RequestRow[]; moving?: MovingJobRow[]; jobs?: Array<{ count?: number }>; applied?: Array<{ count?: number }>;
-};
+  open?: RequestRow[]; recent?: RequestRow[]; moving?: MovingJobRow[]; sets?: unknown[];
+} & Record<string, unknown>;
 
 export type TakeoffActivityMarker = {
   /** Null when the marker cannot vouch for the affaire (too many rows): every check then counts as a change. */
@@ -45,58 +58,114 @@ export type TakeoffActivityMarker = {
 };
 
 /**
- * How the affaire's takeoff can move by itself: a plan read or queued (reading); a request evaluated, admitted and not
- * closed yet, held for a reason that resolves by itself, a provider's batch or a programmed retry (waiting); else
- * nothing, and nothing is read on a timer. The same rule as the zone's « live ».
+ * How the affaire's takeoff can move by itself: a plan read or queued (reading, every 8 s); any open request, whatever
+ * holds it (its Mac, its dossier, its brief, a member's gesture, its closure), a provider's batch or a programmed retry
+ * (waiting, every 30 s, as the activity followed every open request before); else nothing, and nothing is read on a
+ * timer.
  */
-export function takeoffActivityPace(requests: readonly RequestRow[], moving: readonly MovingJobRow[]): TakeoffActivityPace {
+export function takeoffActivityPace(open: readonly RequestRow[], moving: readonly MovingJobRow[]): TakeoffActivityPace {
   const providerBatch = (job: MovingJobRow) => job.processing_strategy === "batch" && PROVIDER_WAITING.has(job.provider_batch_state ?? "");
   if (moving.some((job) => (job.status === "pending" || job.status === "processing") && !providerBatch(job))) return "reading";
-  if (moving.length > 0) return "waiting";
-  return requests.some((request) => request.state === "evaluating" || request.state === "admitted"
-    || (request.state === "blocked" && TRANSIENT_REASONS.has(request.reason_code ?? ""))) ? "waiting" : null;
+  return moving.length > 0 || open.length > 0 ? "waiting" : null;
 }
 
 /**
- * One read of the affaire by the server, after the member's own context: its owner and archive state, every launch
- * request with the columns the screens read, the analyses that can still move by themselves with theirs, the count of
- * its analyses and of those reported to the estimate. The digest also binds the member (tenant, user, role) and their
- * Mac (its id and the state of their subscription, read without SQL). Read by the service role, so that an analysis
- * hidden from the member by its version's rule still moves the marker when its unit's state, shown to them, moves.
- *
- * Covered: a request created, evaluated, blocked, admitted, closed or set aside, its units' counts and its payer; an
- * analysis created, deleted, queued, started, ended, failed, scheduled for a retry or reported to the estimate. Not
- * covered (read again on the member's own gestures, and on focus every 5 minutes): the dossier's pieces, the brief, the
- * flags, the rights on each plan.
+ * The two activation switches of the takeoff (the automatic start and the dispatch of plans) turn on by the database's
+ * clock at their scheduled instant, and nothing turns them back on the clock: once this server saw one on, it is not read
+ * again.
+ */
+const activationSeen = { launch: false, dispatch: false };
+
+/**
+ * One read of the affaire by the server, after the member's own context: its owner and archive state, its open launch
+ * requests (with the retained lines of their analyses) and its newest ones with the columns the screens read, the count
+ * of its requests, the analyses that can still move by themselves with theirs, the count of its analyses and of those in
+ * each final state, the tenant's flags, and the dossier's position (its plan sets and their copies, its pieces: count
+ * and latest change). Read by the service role, so that an analysis hidden from the member by its version's rule still
+ * moves the marker when its unit's state, shown to them, moves.
  */
 async function readMarkerRow(tenantId: string, projectId: string) {
   const service = createServiceRoleClient();
   const query = service.from("estimate_projects").select([
     "id", "user_id", "is_archived",
-    `requests:takeoff_launch_requests!takeoff_launch_requests_project_fkey(${REQUEST_COLUMNS})`,
-    `moving:takeoff_jobs!takeoff_jobs_project_tenant_fkey(${MOVING_JOB_COLUMNS})`,
-    "jobs:takeoff_jobs!takeoff_jobs_project_tenant_fkey(count)",
-    "applied:takeoff_jobs!takeoff_jobs_project_tenant_fkey(count)",
+    `open:${PROJECT_REQUESTS}(${REQUEST_COLUMNS}, jobs:takeoff_jobs!takeoff_jobs_launch_request_fkey(id, items:takeoff_items!takeoff_items_job_id_fkey(count)))`,
+    `recent:${PROJECT_REQUESTS}(${REQUEST_COLUMNS})`,
+    `requests:${PROJECT_REQUESTS}(count)`,
+    `moving:${PROJECT_JOBS}(${MOVING_JOB_COLUMNS})`,
+    `jobs:${PROJECT_JOBS}(count)`,
+    ...FINAL_JOB_STATES.map((state) => `${state}:${PROJECT_JOBS}(count)`),
+    "tenant:tenants!estimate_projects_tenant_id_fkey(flags:feature_flags!feature_flags_tenant_id_fkey(flag_key, enabled, value))",
+    "sets:plan_sets!plan_sets_project_id_fkey(id, updated_at, files:plan_files!plan_files_plan_set_id_fkey(count), "
+      + "file_last:plan_files!plan_files_plan_set_id_fkey(updated_at))",
+    "documents:affaire_intake_documents!affaire_intake_documents_project_id_fkey(count)",
+    "document_last:affaire_intake_documents!affaire_intake_documents_project_id_fkey(updated_at)",
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
-    .order("created_at", { referencedTable: "requests", ascending: false }).order("id", { referencedTable: "requests" })
-    .limit(ROW_LIMIT + 1, { referencedTable: "requests" })
+    .in("open.state", [...OPEN_STATES])
+    .order("created_at", { referencedTable: "open", ascending: false }).order("id", { referencedTable: "open" })
+    .limit(ROW_LIMIT + 1, { referencedTable: "open" })
+    .order("id", { referencedTable: "open.jobs" }).limit(ROW_LIMIT + 1, { referencedTable: "open.jobs" })
+    .eq("open.jobs.items.is_excluded", false)
+    .order("created_at", { referencedTable: "recent", ascending: false }).order("id", { referencedTable: "recent" })
+    .limit(RECENT_REQUESTS, { referencedTable: "recent" })
     .or(MOVING_JOB_FILTER, { referencedTable: "moving" })
-    .order("id", { referencedTable: "moving" }).limit(ROW_LIMIT + 1, { referencedTable: "moving" })
-    .eq("applied.status", "applied");
+    .order("id", { referencedTable: "moving" }).limit(ROW_LIMIT + 1, { referencedTable: "moving" });
+  for (const state of FINAL_JOB_STATES) query.eq(`${state}.status`, state);
+  query.order("flag_key", { referencedTable: "tenant.flags" })
+    .order("id", { referencedTable: "sets" }).limit(ROW_LIMIT + 1, { referencedTable: "sets" })
+    .order("updated_at", { referencedTable: "sets.file_last", ascending: false }).limit(1, { referencedTable: "sets.file_last" })
+    .order("updated_at", { referencedTable: "document_last", ascending: false }).limit(1, { referencedTable: "document_last" });
   const { data, error } = await query.maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire le métré de l’affaire.");
   return data as unknown as MarkerRow | null;
 }
 
-function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" | "tenantRole">, row: MarkerRow,
-  execution: unknown): TakeoffActivityMarker {
-  const requests = row.requests ?? [];
+/**
+ * What the screens show that the database decides by its own clock, read from the database's own functions:
+ * - the gesture it offers this member on the request shown (« Prendre en charge », « Reprendre »: 15 minutes after its
+ *   last change while its Mac is awaited) and whether its automatic start can still begin;
+ * - whether an analysis outside any request still runs (a programmed retry past the wait ceiling no longer does);
+ * - the two activation switches, until this server saw them on.
+ * Read only when it can matter: the first for an open request not admitted yet, the second while such an analysis
+ * awaits its retry.
+ */
+async function readClockFacts(tenantId: string, projectId: string, userId: string, row: MarkerRow) {
+  const service = createServiceRoleClient();
+  // The request the screens show: the newest one not set aside, other than a dossier whose analysis was not asked for.
+  const shown = (row.recent ?? []).find((request) => request.state !== "superseded" && request.reason_code !== "ANALYSIS_NOT_REQUESTED");
+  const gesture = shown && ["evaluating", "not_eligible", "blocked"].includes(shown.state);
+  const retrying = (row.moving ?? []).some((job) => job.launch_request_id === null && job.status === "failed");
+  const rpc = async (name: string, args?: Record<string, unknown>) => {
+    const { data, error } = await service.rpc(name as never, args as never);
+    if (error) throw mapSupabaseError(error, "Impossible de lire le métré de l’affaire.");
+    return data as unknown;
+  };
+  const [action, canStart, unrequested, launch, dispatch] = await Promise.all([
+    gesture ? rpc("takeoff_launch_request_action", { p_request_id: shown.id, p_actor: userId }) : null,
+    gesture ? rpc("takeoff_launch_request_can_start", { p_request_id: shown.id, p_actor: userId }) : null,
+    retrying ? rpc("takeoff_running_analysis_outside_request", { p_tenant_id: tenantId, p_project_id: projectId }) : null,
+    activationSeen.launch ? true : rpc("takeoff_launch_is_active"),
+    activationSeen.dispatch ? true : rpc("takeoff_plan_dispatch_is_active"),
+  ]);
+  if (launch === true) activationSeen.launch = true;
+  if (dispatch === true) activationSeen.dispatch = true;
+  return { action, canStart, unrequested, launch: launch === true, dispatch: dispatch === true, shownState: shown?.state ?? null };
+}
+
+async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" | "tenantRole">, projectId: string,
+  row: MarkerRow, execution: unknown): Promise<TakeoffActivityMarker> {
+  const open = row.open ?? [];
   const moving = row.moving ?? [];
-  const pace = takeoffActivityPace(requests, moving);
-  if (requests.length > ROW_LIMIT || moving.length > ROW_LIMIT) return { marker: null, pace: pace ?? "waiting" };
+  const pace = takeoffActivityPace(open, moving);
+  const clock = await readClockFacts(context.tenantId, projectId, context.userId, row);
+  // The dossier's changes are shown (and computed) for an admitted request only.
+  const { sets, documents, document_last: documentLast, ...rest } = row;
+  const dossier = clock.shownState === "admitted" ? { sets, documents, documentLast } : null;
+  const cutShort = [open, moving, ...open.map((request) => (request as { jobs?: unknown[] }).jobs ?? []),
+    ...(dossier ? [sets ?? []] : [])].some((rows) => rows.length > ROW_LIMIT);
+  if (cutShort) return { marker: null, pace };
   const marker = createHash("sha256").update(JSON.stringify([
-    VERSION, context.tenantId, context.userId, context.tenantRole, execution, row,
+    VERSION, context.tenantId, context.userId, context.tenantRole, execution, rest, dossier, clock,
   ])).digest("base64url");
   return { marker, pace };
 }
@@ -108,18 +177,18 @@ function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" 
 export async function readTakeoffActivityMarker(context: AuthenticatedTenantContext, projectId: string): Promise<TakeoffActivityMarker> {
   const [row, execution] = await Promise.all([readMarkerRow(context.tenantId, projectId), readTakeoffExecution(context)]);
   if (!row) return { marker: null, pace: "waiting" };
-  return digest(context, row, execution);
+  return digest(context, projectId, row, execution);
 }
 
 /**
  * The marker for the signed-in member, with the affaire read rule of requireAffaireAccess applied to the row the
  * marker reads: an affaire outside their active tenant or archived is not found, one their role and ownership do not
- * let them read is refused. Two requests: the member's tenant, then the marker.
+ * let them read is refused. The member's tenant, the marker, and the database's clock facts when they can matter.
  */
 export async function readTakeoffActivityMarkerForMember(projectId: string) {
   const context = await getAuthenticatedContext();
   const [row, execution] = await Promise.all([readMarkerRow(context.tenantId, projectId), readTakeoffExecution(context)]);
   if (!row || row.is_archived) throw notFound("Affaire introuvable.");
   if (!canAccessAffaire(context, row.user_id, "read")) throw forbidden("Accès refusé à cette affaire.");
-  return { ...digest(context, row, execution), viewer: { tenantId: context.tenantId, userId: context.userId } };
+  return { ...await digest(context, projectId, row, execution), viewer: { tenantId: context.tenantId, userId: context.userId } };
 }
