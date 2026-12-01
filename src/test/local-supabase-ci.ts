@@ -652,10 +652,14 @@ export function runChildProcess(
   });
 }
 
-/** The analysis progress poll on a real PostgREST under RLS: its job lanes (PR #694) and its change marker. */
+/**
+ * On a real PostgREST under RLS: the analysis progress poll's job lanes (PR #694) and change marker, and the takeoff
+ * activity marker of an affaire.
+ */
 export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-jobs.integration.test.ts",
   "src/test/analysis-progress-marker.integration.test.ts",
+  "src/test/takeoff-activity-marker.integration.test.ts",
 ] as const;
 
 /**

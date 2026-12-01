@@ -917,6 +917,11 @@
         "src/lib/takeoff/launch-request-coverage.ts",
         "src/components/takeoff/TakeoffRequest*",
         "src/components/takeoff/useTakeoffRequestActivity.ts",
+        "src/components/takeoff/takeoff-activity-feed.ts",
+        "src/components/takeoff/useTakeoffActivityFeed.ts",
+        "src/lib/takeoff/activity-marker*",
+        "src/components/affaires/AffaireTakeoffZone.tsx",
+        "src/components/affaires/PlansMetresCard.tsx",
         "src/components/takeoff/TakeoffActivityCenter.tsx",
         "src/components/takeoff/TakeoffActivityNextStep.ts",
         "src/app/api/takeoff/activity-center/**",
@@ -927,7 +932,9 @@
       "journeys": [
         "e2e/army/takeoff/affaire-plan-analyses.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts",
-        "e2e/army/critical/hub-plans-card.e2e.ts"
+        "e2e/army/critical/hub-plans-card.e2e.ts",
+        "e2e/army/critical/hub-launch-metre.e2e.ts",
+        "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts"
       ]
     },
     {
