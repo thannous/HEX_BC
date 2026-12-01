@@ -81,15 +81,18 @@ insert into storage.objects (bucket_id, name, metadata, version, is_versioned, a
   ('stored-sizes-fixture', 'replaced.pdf', '{"size": 5}', 'v1', true, now(), false),
   ('stored-sizes-fixture', 'replaced.pdf', '{"size": 6}', 'v2', true, null, false),
   ('stored-sizes-fixture', 'text-size.pdf', '{"size": "7"}', null, false, null, false),
-  ('stored-sizes-fixture', 'no-size.pdf', '{}', null, false, null, false);
+  ('stored-sizes-fixture', 'no-size.pdf', '{}', null, false, null, false),
+  -- Storage never writes it, but one such object must read as absent, not fail the whole batch.
+  ('stored-sizes-fixture', 'bad-size.pdf', '{"size": "abc"}', null, false, null, false);
 set local role service_role;
 select is((select string_agg(name || '=' || size, ',' order by name) from public.stored_object_sizes('plan-files',
     array[current_setting('test.own'), current_setting('test.other')])),
   (select string_agg(name || '=1234', ',' order by name) from unnest(array[current_setting('test.own'), current_setting('test.other')]) name),
   'the service role reads every tenant''s size');
 select is((select string_agg(name || '=' || coalesce(size::text, 'null'), ',' order by name) from public.stored_object_sizes(
-    'stored-sizes-fixture', array['archived-only.pdf', 'deleted.pdf', 'replaced.pdf', 'text-size.pdf', 'no-size.pdf', 'absent.pdf'])),
-  'no-size.pdf=null,replaced.pdf=6,text-size.pdf=7',
+    'stored-sizes-fixture', array['archived-only.pdf', 'deleted.pdf', 'replaced.pdf', 'text-size.pdf', 'no-size.pdf', 'bad-size.pdf',
+      'absent.pdf'])),
+  'bad-size.pdf=null,no-size.pdf=null,replaced.pdf=6,text-size.pdf=7',
   'only current, non-deleted objects answer, with the size Storage info reports');
 reset role;
 
