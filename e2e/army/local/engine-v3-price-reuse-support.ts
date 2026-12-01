@@ -57,7 +57,7 @@ async function seedSection(ui: Ui, army: ArmyState, versionId: string, title: st
   });
 }
 
-/** Both affaires, the « Tuyauteur » role at 4 000 c/h, two v3 created under policy 3 (1,30 / 1,20), then policy 2 again. */
+/** Both affaires, the « Tuyauteur » role at 4 000 c/h, two v3 created under policy 3 (1,30 / 1,20). */
 export async function preparePriceReuseFixture(ui: Ui, army: ArmyState, owner: V3Owner, label: string): Promise<PriceReuseFixture> {
   const target = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-plomberie-${army.runPrefix}`);
   const reference = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-hydraulique-${army.runPrefix}`);

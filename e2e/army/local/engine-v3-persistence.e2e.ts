@@ -487,7 +487,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await recordEvidence(army, "v3p-approval-queue", { projectName, expected: ["62 526,19 € HT", "Marge 11.7 %"], actual: card });
   expect(card).toContain("Marge 11.7 %");
 
-  // V3P-10 : duplication sous politique 2 : la copie reste une v3, aux mêmes colonnes et montants.
+  // V3P-10 : la duplication conserve le moteur, les colonnes et les montants.
   const duplicated = await apiRequest<Envelope<{ version_id: string }>>(browser, "POST", `/api/estimates/${oracleId}/duplicate`);
   expect([duplicated.status, duplicated.body.ok]).toEqual([201, true]);
   const copyId = duplicated.body.data.version_id;

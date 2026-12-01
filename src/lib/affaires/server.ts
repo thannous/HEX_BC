@@ -1000,13 +1000,14 @@ async function fetchAffaireHubSummaryWithContext(
   // The accepted version's own columns: none to read when no version is accepted or when it is the current one.
   const accepted = latestAcceptedVersion(versions);
   const acceptedVersionPromise: Promise<AffaireHubVersionRow | null> = !accepted ? Promise.resolve(null)
-    : accepted.id === currentVersion?.id ? Promise.resolve(currentVersion)
+    : accepted.id === currentVersion?.id && currentVersion.status === "accepted" ? Promise.resolve(currentVersion)
       : Promise.resolve(context.supabase
         .from("estimate_versions")
         .select(AFFAIRE_HUB_VERSION_COLUMNS)
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .eq("id", accepted.id)
+        .eq("status", "accepted")
         .maybeSingle()).then(({ data, error }) => {
         if (error) throw mapSupabaseError(error, "Impossible de charger la dernière version acceptée.");
         return (data ?? null) as AffaireHubVersionRow | null;

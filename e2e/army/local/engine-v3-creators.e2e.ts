@@ -35,8 +35,6 @@ import { grid, releaseVersion, switchToExpertMode, waitForDraftLease } from "./e
 //  F12     Le métré d'une v3 est lancé, puis refusé à l'application seulement.
 //  F13     La structure IA d'une v3 s'ouvre, puis est refusée à la génération.
 //  F14     L'évolution de la marge retire les v3 sans le dire.
-//  F15     Gardes : sous une politique 2 explicite (retrait par entreprise depuis M8, 2.10b), chaque créateur
-//          rend la même v1 qu'avant la bascule.
 // Revue (§9) :
 //  R1      Le métré lancé depuis une source v3 copie d'abord cette source (P-15), puis la copie est refusée.
 // M2 v0.1 (métré sur le moteur 3, 25/10/2026) : F12 et R1 ne se corrigent plus par un refus. Une v3 reçoit le métré
@@ -51,7 +49,7 @@ import { grid, releaseVersion, switchToExpertMode, waitForDraftLease } from "./e
 // Lot 3.2, entrée 4 (D-d revue, décision du 24/10/2026) :
 //  L1      L'évolution de la marge ne trace aucune v3 (une affaire neuve n'a jamais de graphique), et le résumé
 //          financier dit « Indisponible » pour la marge d'un brouillon v3 sans gel, que la Direction calcule en direct.
-// Chaque parcours a son propriétaire dédié ; la politique 3 (1,30 / 1,20) est refermée à 2 en fin de parcours.
+// Chaque parcours a son propriétaire dédié pour vérifier la politique de calcul.
 const options = { session: "army", tags: ["critical", "local", "engine-v3", "creators"], timeout: 600_000 } as const;
 // Parcours qui capturent un état visible pour la pull request : sans la session de campagne restaurée, dont la saisie
 // du mot de passe retient toute capture ; le propriétaire dédié remplace de toute façon ses cookies. Ils ne lancent

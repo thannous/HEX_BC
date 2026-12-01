@@ -18,8 +18,8 @@ import { switchToExpertMode } from "./engine-v3-editor-support";
 //  H2  Même démarrage quand la V2 vierge est une v3 : l'avis de sa marge indisponible (« … : V2. ») n'apparaît pas.
 // Gardes : sans ligne dans aucune version, le démarrage reste, même avec deux versions (HFS03) ; hors démarrage,
 // l'analyse de marge ne lit toujours que la version courante (H3, option C écartée) et le badge « Étape 1 sur 6 · Dossier »
-// suit les seuls documents (H4, non tranché). Propriétaire dédié par parcours (politique 2 explicite), en mode
-// Expert, seul mode où le hub monte la carte de marge ; la politique 3 de HFS02 est refermée à 2 en fin de parcours.
+// suit les seuls documents (H4, non tranché). Chaque parcours utilise un propriétaire dédié en mode Expert,
+// qui affiche la carte de marge.
 // Parcours qui capturent : sans la session de campagne restaurée (engine-v3-creators.e2e.ts), une sélection faite
 // d'eux seuls est refusée par le runner ; y joindre V3C01 par exemple.
 const capturing = { tags: ["critical", "local", "affaire-hub", "fresh-start"], timeout: 600_000 } as const;
