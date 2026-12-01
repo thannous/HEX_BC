@@ -113,8 +113,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  /** The calculation being read, so a second click does not start another reading. */
-  const explaining = useRef<string | null>(null);
+  /** The calculation being read, with the page and conversation it was asked in: one reading at a time there. */
+  const explaining = useRef<{ id: string; pathname: string; contextKey: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
@@ -296,18 +296,19 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   /** The engine reading of the selected line, drawn as a card: no model call. */
   async function explainSelectedLine() {
     const line = interaction?.selection;
-    // One reading at a time: each one reads the whole draft through the engine.
-    if (!line?.lineId || explaining.current) return;
+    // One reading at a time per page and conversation: each one reads the whole draft through the engine.
+    const running = explaining.current;
+    if (!line?.lineId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
     const entry: LineEntry = {
       id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId, lineId: line.lineId,
       result: null,
     };
-    explaining.current = entry.id;
+    explaining.current = { id: entry.id, pathname, contextKey };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readSelectedEstimateLineFromPage({ userId, tenantId }, line.versionId, line.lineId)
       .catch(() => ({ ok: false as const, message: READ_FAILED }));
     const result: LineEntry["result"] = read.ok ? { ok: true, detail: read.data } : { ok: false, message: read.message || READ_FAILED };
-    if (explaining.current === entry.id) explaining.current = null;
+    if (explaining.current?.id === entry.id) explaining.current = null;
     setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, result } : item));
   }
 
@@ -345,7 +346,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     ) }];
   };
   const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
-  const reading = entries.some((entry) => entry.pathname === pathname && entry.result === null);
+  const reading = shownEntries.some((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
   const items: Item[] = shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems);
   for (const message of messages) {

@@ -25,14 +25,15 @@ export function AssistantChipRow({ label, children }: { label: string; children:
 export function AssistantActionChips({ chips, onAction, busy = null }: {
   chips: readonly AssistantActionChip[];
   onAction(kind: AssistantActionChip["kind"]): void;
-  /** The action already running: its chip waits for it. */
+  /** The action already running: its chip says so and keeps the focus; the action ignores a second request. */
   busy?: AssistantActionChip["kind"] | null;
 }) {
   if (!chips.length) return null;
   return (
     <AssistantChipRow label="Actions de la page">
       {chips.map((chip) => (
-        <AssistantChip key={chip.kind} disabled={busy === chip.kind} onClick={() => onAction(chip.kind)}>
+        <AssistantChip key={chip.kind} aria-disabled={busy === chip.kind || undefined} aria-busy={busy === chip.kind || undefined}
+          onClick={() => onAction(chip.kind)}>
           {chip.kind === "explain"
             ? <Sparkles aria-hidden="true" className="size-[13px] text-(--workbook-composer-send)" />
             : <><b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b>{" "}</>}

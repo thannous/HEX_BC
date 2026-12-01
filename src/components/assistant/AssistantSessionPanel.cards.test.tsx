@@ -260,15 +260,21 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
   render(<Panel interaction={base()} />);
   const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
-  await user.click(explain);
-  await user.click(explain);
+  // From the keyboard: the chip keeps the focus and says it is busy, without becoming disabled.
+  explain.focus();
+  await user.keyboard("{Enter}");
+  await user.keyboard("{Enter}");
   await user.click(explain);
   expect(readSelectedEstimateLineFromPage).toHaveBeenCalledTimes(1);
-  expect(explain).toBeDisabled();
+  expect(explain).toHaveFocus();
+  expect(explain).toBeEnabled();
+  expect(explain).toHaveAttribute("aria-disabled", "true");
+  expect(explain).toHaveAttribute("aria-busy", "true");
 
   await act(async () => resolve({ ok: true, data: estimateLineDetail(reading, lineId) }));
   expect(screen.getAllByRole("article")).toHaveLength(1);
-  expect(explain).toBeEnabled();
+  expect(explain).toHaveFocus();
+  expect(explain).not.toHaveAttribute("aria-disabled", "true");
 });
 
 it("keeps a calculation card in the conversation of its page, not in general help", async () => {
@@ -312,5 +318,20 @@ it("comes back whole after being folded during the voice, and can start and stop
   expect(connectAssistantVoice).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
   expect(stop).toHaveBeenCalledTimes(2);
+});
+
+it("lets a reading start on another page while the previous page's reading is still out", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise(() => {}));
+  const otherVersion = "2d394786-f391-4cc7-9052-c48f8f104206";
+  const otherLine = "2d394786-f391-4cc7-9052-c48f8f104207";
+  const { rerender } = render(<Panel interaction={base()} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+
+  rerender(<Panel interaction={base({ selection: { versionId: otherVersion, lineId: otherLine, label: "Vanne à sphère DN 50" } })}
+    context={{ kind: "estimate", versionId: otherVersion }} pathname={`/dashboard/estimates/${otherVersion}/edit`} />);
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  expect(readSelectedEstimateLineFromPage).toHaveBeenLastCalledWith({ userId, tenantId }, otherVersion, otherLine);
+  expect(readSelectedEstimateLineFromPage).toHaveBeenCalledTimes(2);
 });
 
