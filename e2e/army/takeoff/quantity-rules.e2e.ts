@@ -18,6 +18,7 @@ import {
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
+import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "./overview-detail-plans-fixture";
 
 // TI-664 (métré L5): the fixed rules decide, the user settles what fails. Two zone plans of one level, read by the
 // real worker (vector reading and rules on) as two level C jobs of one estimate version, draw the same EF run over
@@ -837,4 +838,125 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     await recordEvidence(army, "TKR08-print", { versionId: ids.versionId, printed });
     expect(printed).toContain(estimated);
     expect(printed).not.toMatch(/Provision interne|Hypothèse|provision à confirmer|forç|dérogation/);
+  });
+
+armyTest("TKR09 the overview review settles coverage against the enlarged plan and sends the shared length once", options,
+  async ({ app, screen, browser, army }) => {
+    const ui = { app, screen, browser, army };
+    const { designation, expected, sheets } = OVERVIEW_DETAIL_PLANS;
+    if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
+    const owner = await signUpWorkerOwner(ui, "D14");
+    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TKR09`, title: "Ensemble et détail fictifs" }, army);
+    const target = await createLineViaApi(browser, ids.versionId, `${army.runPrefix} lot plomberie`);
+    expect(target.parent_id).toMatch(/^[0-9a-f-]{36}$/i);
+    const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
+    expect(tenantId).toBe(owner.tenantId);
+
+    async function readPlan(sheet: keyof typeof sheets, length: number) {
+      const { fileName } = sheets[sheet];
+      const bytes = Buffer.from(await buildOverviewDetailPdf(sheet));
+      const job = randomUUID();
+      (army.ownedTakeoffUploads ??= []).push({ projectId: ids.projectId, tenantId, jobId: job });
+      const path = `${tenantId}/${job}/${fileName}`;
+      expect((await client.storage.from("takeoff-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
+      const inserted = await client.from("takeoff_jobs").insert({
+        id: job, tenant_id: tenantId, estimate_version_id: ids.versionId, created_by: owner.userId,
+        level: "C", status: "pending", source_file_name: fileName, source_file_path: path,
+        source_file_type: "application/pdf", source_file_size_bytes: bytes.length, ...await ownedWorkerJobOwner(),
+      } as never).select("id").single();
+      expect(inserted.error).toBeNull();
+      // The level C processor requires a nonempty answer before starting the vector reader. The worker's
+      // in-process stub supplies one fictional count, which is excluded from both the review and the estimate.
+      const stub = { designation: "ARMY fictitious document count", quantity: 1, unit: "u", source_page: 1,
+        confidence: 0.99, evidence: "Controlled answer from the owned worker" };
+      const worked = await startOwnedWorker(ui, ids, job, "success", { vectors: true, rules: true, owner, providerItems: [stub] }).done;
+      expect(worked.job).toMatchObject({ status: "completed", level: "C" });
+      const items = await readItems(ui, job);
+      const measured = items.find((item) => item.designation === designation);
+      const stubItem = items.find((item) => item.designation === stub.designation);
+      if (!measured || !stubItem) throw new Error(`Incomplete worker result for ${sheet}.`);
+      expect(measured).toMatchObject({ quantity: length, is_excluded: true });
+      if (sheet === "detail") {
+        expect(items.filter((item) => item.id !== measured.id && item.id !== stubItem.id)
+          .map((item) => [item.designation, item.quantity, item.is_excluded]))
+          .toEqual([["EF Inox 316L DN 28", OVERVIEW_DETAIL_PLANS.runs.legend.length_m, true]]);
+      }
+      await patchItems(ui, job, [
+        { item: measured, fields: { is_excluded: false } },
+        { item: stubItem, fields: { is_excluded: true, exclusion_reason: "Réponse fictive du worker de test." } },
+      ]);
+      return { job, itemId: measured.id };
+    }
+
+    const overview = await readPlan("overview", expected.overview_m);
+    const detail = await readPlan("detail", expected.detail_m);
+    const readMeasured = async ({ job, itemId }: typeof overview) => {
+      const item = (await readItems(ui, job)).find((candidate) => candidate.id === itemId);
+      if (!item) throw new Error("The measured line is missing.");
+      return item;
+    };
+    const original = await readMeasured(overview);
+    expect(original.rule_results?.find((rule) => rule.rule === "zone_overlap")).toMatchObject({
+      code: "ZONE_OVERLAP_DUPLICATE", details: { overlap_m: expected.shared_m },
+    });
+    const uncovered = original.rule_results?.find((rule) => rule.rule === "zone_coverage");
+    expect(uncovered).toMatchObject({ code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", acceptable: true,
+      details: { uncovered_m: expected.uncovered_m, owed_m: expected.shared_m } });
+    expect(uncovered?.reason).toContain("Z2");
+
+    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+    const targeted = ({ job, itemId }: typeof overview) =>
+      `/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${itemId}`;
+    await browser.setViewport({ width: 1440, height: 900 });
+    await app.open(targeted(overview));
+    const review = screen.getByRole("region", "Décision sur la ligne", { exact: true });
+    const coverage = review.getByRole("region", "Couverture des plans agrandis", { exact: true });
+    await expect(coverage).toContainText("3,00 m");
+    await expect(coverage.getByRole("button", /^Retirer/)).toHaveCount(0);
+    await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeEnabled();
+
+    async function reduce(button: ReturnType<typeof review.getByRole>, quantity: number) {
+      const saved = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/items`);
+      await button.click();
+      expect((await saved).status).toBe(200);
+      const item = await readMeasured(overview);
+      expect(item).toMatchObject({ quantity, rules_stale: false });
+      return item;
+    }
+    const withoutOverlap = await reduce(review.getByRole("button", /^Retirer 36,00 m/), expected.overview_m - expected.shared_m);
+    expect(zoneCode(withoutOverlap)).toBe("ZONE_OVERLAP_RESOLVED");
+    const reduced = await reduce(coverage.getByRole("button", /^Retirer 3,00 m/), expected.overview_after_removal_m);
+    expect(reduced.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_RESOLVED");
+    await recordEvidence(army, "TKR09-coverage-reduced", { ids, overview, detail, uncovered, reduced });
+
+    // Revisit the other review decision on the same PDF: the 3 m exist and were omitted from the enlarged sheet.
+    await patchItems(ui, overview.job, [{ item: reduced, fields: { quantity: withoutOverlap.quantity } }]);
+    await app.open(targeted(overview));
+    await expect(coverage).toContainText("3,00 m");
+    const accepted = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/items`);
+    await browser.keyboard.press("v");
+    expect((await accepted).status).toBe(200);
+    const verified = await readMeasured(overview);
+    expect(verified).toMatchObject({ is_verified: true, quantity: withoutOverlap.quantity });
+    expect(verified.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN");
+    await recordEvidence(army, "TKR09-coverage-accepted", { ids, overview, verified });
+
+    for (const plan of [overview, detail]) {
+      await app.open(targeted(plan));
+      const dialog = await openTakeoffSend(ui, String(target.parent_id), designation);
+      const applied = browser.waitForResponse(`**/api/takeoff/jobs/${plan.job}/apply`);
+      await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+      const response = await applied;
+      const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
+      expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);
+      await expectLandedOnTakeoffLine(ui, ids.versionId, body.data.summary);
+      // The next review must acquire its own lease after the editor opens.
+      expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+    }
+    const estimate = await readEstimate(browser, ids.versionId);
+    const appliedRuns = estimate.items.filter((item) => item.source_job_id === overview.job || item.source_job_id === detail.job);
+    expect(appliedRuns.map((item) => [item.source_job_id, item.title, Number(item.quantity)]).sort())
+      .toEqual([[overview.job, designation, expected.overview_m - expected.shared_m], [detail.job, designation, expected.detail_m]].sort());
+    expect(appliedRuns.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(expected.estimate_after_acceptance_m);
+    await recordEvidence(army, "TKR09-counted-once", { ids, overview, detail, appliedRuns });
   });

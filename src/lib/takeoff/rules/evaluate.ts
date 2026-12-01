@@ -5,6 +5,7 @@ import { MATERIALS, NETWORKS } from "@/lib/takeoff/trade-keys";
 import { isSamePage, type TakeoffPageIdentity } from "@/lib/takeoff/page-contributions";
 import { surfaceBasis, type SurfaceBasis } from "@/lib/takeoff/quantity-policy";
 import { areaQuantityContexts, expectedSurfaceBasis, type AreaQuantityContext } from "@/lib/takeoff/rules/area-context";
+import { buildingPerimeter } from "@/lib/takeoff/rules/coverage-perimeter";
 import { DIAMETER_FAMILIES, findDiameterEntries, hasDiameterSeries, sameSizeWithoutSeries } from "@/lib/takeoff/diameters";
 import { ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
 import {
@@ -888,9 +889,8 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
 
     // Coverage (TI-684, D14: « le détail agrandi fait foi dans son périmètre, et le plan d'ensemble contrôle la
     // couverture »). A line of an overview is read against the enlarged plans of its page that share its frame:
-    // - the perimeter of an enlarged plan, for a kind and a network, is the rectangle that holds what it draws of them
-    //   (every line, excluded or not). A plan that shows one network says nothing of the others, and a zone without
-    //   its own enlarged plan is the overview's to count;
+    // - a recognizable building outline bounds each network drawn within it, including excluded lines. If the
+    //   registration anchors cannot establish an outline, use the historical bounds of the network;
     // - what the enlarged plans draw of the line: its copies there, of its reading or read differently, excluded or
     //   not (an exclusion settles a quantity, the run is still drawn);
     // - what is left inside the perimeters is a run the enlarged plan does not draw: one its reading missed, or a copy
@@ -928,14 +928,22 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       if (peers.length === 1 && groupSize.get(find(line.id)) === 2) return shareOf(peers[0]);
       return { owed: coveredOf(line, peers.map(({ other }) => other)), shared: false };
     };
-    const perimeters = new Map<string, Perimeter | null>();
-    const perimeterOn = (page: string, line: ZoneLine) => {
-      const key = JSON.stringify([page, line.inputs.kind, line.inputs.network]);
-      if (!perimeters.has(key)) {
-        perimeters.set(key, perimeterOf((linesOf.get(page) ?? []).filter((other) => other.inputs.kind === line.inputs.kind
-          && other.inputs.network === line.inputs.network).flatMap((other) => other.geometry.segments_m)));
-      }
-      return perimeters.get(key) as Perimeter | null;
+    const footprints = new Map<string, Perimeter[] | null>();
+    const perimeters = new Map<string, readonly Perimeter[]>();
+    const perimeterOn = (plan: RulePage, line: ZoneLine): readonly Perimeter[] => {
+      const key = JSON.stringify([plan.key, line.inputs.kind, line.inputs.network]);
+      const cached = perimeters.get(key);
+      if (cached) return cached;
+      if (!footprints.has(plan.key)) footprints.set(plan.key, buildingPerimeter(plan.anchors?.lines ?? []));
+      const footprint = footprints.get(plan.key);
+      const segments = (linesOf.get(plan.key) ?? []).filter((other) => other.inputs.kind === line.inputs.kind
+        && other.inputs.network === line.inputs.network).flatMap((other) => other.geometry.segments_m);
+      const bounds = footprint ? null : perimeterOf(segments);
+      const perimeter = footprint
+        ? (lengthWithin({ segments }, footprint) >= minCommonLength([plan.denominator]) ? footprint : [])
+        : bounds ? [bounds] : [];
+      perimeters.set(key, perimeter);
+      return perimeter;
     };
     // Every line's uncovered length first: what a line removed of a pair is read past its own (`credit`).
     const open: Array<{ line: ZoneLine; length: number; concerned: RulePage[] }> = [];
@@ -946,16 +954,16 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       // Its own page read again by another takeoff at a finer scale is none (TI-682, lot D): its copies are no pair.
       const enlarged = levelPages.flatMap((plan) => {
         if (plan.key === own.key || readAgain(own, plan) || !isEnlargedPlan(plan.denominator, own.denominator) || !together(own.key, plan.key)) return [];
-        const perimeter = perimeterOn(plan.key, line);
-        if (!perimeter) return [];
+        const perimeters = perimeterOn(plan, line);
+        if (perimeters.length === 0) return [];
         const [frame, planFrame] = framesOf(own.key, plan.key);
         const [dx, dy] = [planFrame[4] - frame[4], planFrame[5] - frame[5]];
-        return [{ plan, perimeter: [perimeter[0] + dx, perimeter[1] + dy, perimeter[2] + dx, perimeter[3] + dy] as Perimeter }];
+        return [{ plan, perimeters: perimeters.map(([x0, y0, x1, y1]): Perimeter => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]) }];
       });
       if (enlarged.length === 0) continue;
       // The overview's is the coarser scale of each pair: one minimum for the line.
       const minimum = minCommonLength([own.denominator]);
-      const inside = enlarged.map((entry) => entry.perimeter);
+      const inside = enlarged.flatMap((entry) => entry.perimeters);
       // Nothing of the line reaches a perimeter by a run's length: the rule has nothing to read on it.
       if (lengthWithin(overlapLine(line), inside) < minimum) continue;
       const drawn = (pairsOf.get(line.id) ?? []).filter(({ other }) => enlarged.some((entry) => entry.plan.key === other.page_key))
@@ -972,7 +980,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         continue;
       }
       uncoveredOf.set(line.id, length);
-      open.push({ line, length, concerned: enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeter) > 0).map((entry) => entry.plan) });
+      open.push({ line, length, concerned: enlarged.filter((entry) => stretchesWithin(uncovered, entry.perimeters) > 0).map((entry) => entry.plan) });
     }
     for (const { line, length, concerned } of open) {
       const zones = [...new Set(concerned.map((plan) => plan.zone ?? "une autre page"))].sort(byText).join(", ");

@@ -40,10 +40,8 @@ import type { TakeoffFrameTransform } from "@/lib/takeoff/rules/types";
 //   page's in one pass.
 // - Coverage (TI-684, D14: « le plan d'ensemble contrôle la couverture »): what
 //   a line of an overview draws inside the perimeter of an enlarged plan, and
-//   that no line of an enlarged plan draws (uncoveredWithin). The perimeter of a
-//   plan for a network is the rectangle that holds what it draws of that network
-//   (perimeterOf): a plan says nothing of a network it does not show, nor of
-//   what lies beyond its own drawing.
+//   that no line of an enlarged plan draws (uncoveredWithin). A plan says
+//   nothing of a network it does not show, nor of what lies beyond its drawing.
 
 // 2 (TI-684): copies whose readings contradict each other are compared. The version is part of every failure key
 // (failure-keys.ts): the next recomputation of a version reopens the verified lines of its completed, non-applied jobs
@@ -94,7 +92,7 @@ export function isEnlargedPlan(detail: number | null | undefined, overview: numb
  * Coverage of an overview by its enlarged plans (TI-684, D14), a rule of its own (zone_coverage): its version moves
  * with the perimeter, the thresholds it shares with the duplicates (ZONE_OVERLAP) or the reading of a covered stretch.
  */
-export const ZONE_COVERAGE_VERSION = 1;
+export const ZONE_COVERAGE_VERSION = 2;
 
 export type Centreline = [number, number, number, number];
 
@@ -460,7 +458,7 @@ function within([x0, y0, x1, y1]: Centreline, [left, top, right, bottom]: Perime
 }
 
 /** The stretches of a line inside any of the perimeters (given in the line's page metres), centreline by centreline. */
-function insideStretches(line: OverlapLine, perimeters: readonly Perimeter[]) {
+function insideStretches(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[]) {
   const inside = new Map<number, Array<[number, number]>>();
   for (const [index, segment] of line.segments.entries()) {
     const intervals = union(perimeters.flatMap((perimeter) => {
@@ -473,7 +471,7 @@ function insideStretches(line: OverlapLine, perimeters: readonly Perimeter[]) {
 }
 
 /** Length of a line inside any of the perimeters (given in the line's page metres), two perimeters over one place counted once. */
-export function lengthWithin(line: OverlapLine, perimeters: readonly Perimeter[]) {
+export function lengthWithin(line: Pick<OverlapLine, "segments">, perimeters: readonly Perimeter[]) {
   let total = 0;
   for (const intervals of insideStretches(line, perimeters).values()) for (const [lo, hi] of intervals) total += hi - lo;
   return millimetres(total);
@@ -522,13 +520,8 @@ export function uncoveredWithin(line: OverlapLine, drawn: readonly Stretch[], pe
 }
 
 /** Length of `stretches` of a line (its page metres) inside a perimeter: whether an uncovered run lies in a plan's perimeter. */
-export function stretchesWithin(stretches: readonly Stretch[], perimeter: Perimeter) {
-  let total = 0;
-  for (const { at } of stretches) {
-    const interval = within(at, perimeter);
-    if (interval) total += interval[1] - interval[0];
-  }
-  return millimetres(total);
+export function stretchesWithin(stretches: readonly Stretch[], perimeters: readonly Perimeter[]) {
+  return lengthWithin({ segments: stretches.map(({ at }) => at) }, perimeters);
 }
 
 export type DuplicatePair = { left: string; right: string; overlap_m: number };
