@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "document": "d-plan-73",
+  "method": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
+  "measured_by": "Générateur de plans fictifs MergeOne",
+  "measured_on": "2026-12-01",
+  "lines": [
+    {
+      "zone": null,
+      "level": "R+2",
+      "network": "EF",
+      "material": "cuivre",
+      "dn": "DN 22",
+      "length_m": 43.1
+    },
+    {
+      "zone": null,
+      "level": "R+2",
+      "network": "ECS",
+      "material": "cuivre",
+      "dn": "DN 16",
+      "length_m": 34.9
+    },
+    {
+      "zone": null,
+      "level": "R+2",
+      "network": "EU",
+      "material": "pvc",
+      "dn": "DN 100",
+      "length_m": 35.514
+    }
+  ]
+}

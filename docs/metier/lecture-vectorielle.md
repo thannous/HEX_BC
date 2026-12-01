@@ -944,3 +944,22 @@ classement que le banc, refuse les copies et exige une longueur de référence
 exploitable sur chaque plan réservé. Les empreintes des fichiers et leurs métrés
 au trait sont fixés avant l'exécution. Les résultats d'un jeu synthétique
 caractérisent les cas qu'il contient.
+
+## Plans fictifs à vérité calculée
+
+Le dépôt porte un jeu de développement de dix planches de plomberie fictives
+([guide](../testing/takeoff-fictional-plans.md), TI-747). Chaque longueur
+attendue y sort du générateur : la somme des segments d'axe, prise avant le
+rendu du PDF. Chaque planche reprend les conduites d'une planche témoin que la
+lecture rend au centimètre et change une seule chose : barre d'échelle graduée,
+conduite en contour et remplissage, tirets, deux échelles, réseau hors liste,
+leurres, légende à échantillon avant le libellé, bouclage de la même teinte,
+calques. Une longueur fausse y nomme donc sa cause.
+
+- Le jeu se lit au banc comme tout autre :
+  `npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-fictional-plans --docs all --out <run>`.
+- Les cas que la lecture réussit sont gardés par
+  [`reading.test.ts`](../../src/lib/takeoff/bench/fictional-plans/reading.test.ts).
+  Les cas en échec ont chacun leur ticket, listé dans le guide.
+- Il sert au développement. Un rejugement à l'aveugle prend un tirage neuf du
+  même générateur, avec une graine gardée hors du dépôt.
