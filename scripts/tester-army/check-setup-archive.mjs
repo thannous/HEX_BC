@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { availableParallelism } from "node:os";
+import { promisify } from "node:util";
 import { cp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,10 +97,28 @@ const path = require("node:path");
 })().catch(error=>{console.error(error);process.exitCode=2;});
 `;
 
-function command(cwd, executable, args, env = environment) {
-  const result = spawnSync(executable, args, { cwd, env, encoding: "utf8", windowsHide: true, timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
-  if (result.error) throw result.error;
-  return { executable, args, cwd: relative(cwd), exitCode: result.status, stdout: result.stdout, stderr: result.stderr };
+const exec = promisify(execFile);
+async function command(cwd, executable, args, env = environment) {
+  const maxBuffer = 32 * 1024 * 1024;
+  const operation = exec(executable, args, { cwd, env, encoding: "buffer", windowsHide: true, timeout: 30000, maxBuffer });
+  operation.child.stdin?.end();
+  // Match spawnSync's single limit for both output streams.
+  let bytes = 0;
+  for (const stream of [operation.child.stdout, operation.child.stderr]) {
+    stream?.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes > maxBuffer && !operation.child.killed) operation.child.kill();
+    });
+  }
+  let exitCode = 0;
+  const output = await operation.catch((error) => {
+    if (bytes <= maxBuffer && typeof error.code !== "number" &&
+        (error.code !== null || !error.signal || error.killed)) throw error;
+    exitCode = error.code;
+    return error;
+  });
+  if (bytes > maxBuffer) throw Object.assign(new Error("Child process output exceeded maxBuffer"), { code: "ENOBUFS" });
+  return { executable, args, cwd: relative(cwd), exitCode, stdout: output.stdout.toString("utf8"), stderr: output.stderr.toString("utf8") };
 }
 async function fixture(name) {
   const cwd = path.join(directory, name);
@@ -145,7 +165,10 @@ async function fixture(name) {
   await mkdir(path.join(cwd, ".build/tester-army/next"), { recursive: true });
   await mkdir(output, { recursive: true });
   for (const file of ["BUILD_ID", "required-server-files.json", "build-manifest.json"]) await writeFile(path.join(cwd, ".build/tester-army/next", file), file === "BUILD_ID" ? "HARNESS\n" : "{}\n");
-  const gitCommands = [["init", "--quiet", "--initial-branch=main"], ["add", "."], ["-c", "user.name=Setup Archive Harness", "-c", "user.email=harness@example.invalid", "commit", "--quiet", "-m", "test fixture only"]].map(args => command(cwd, "git", args));
+  const gitCommands = [];
+  for (const args of [["init", "--quiet", "--initial-branch=main"], ["add", "."], ["-c", "user.name=Setup Archive Harness", "-c", "user.email=harness@example.invalid", "commit", "--quiet", "-m", "test fixture only"]]) {
+    gitCommands.push(await command(cwd, "git", args));
+  }
   assert.ok(gitCommands.every(item => item.exitCode === 0), "ephemeral Git fixture must be captured");
   await cp(path.join(root, "scripts/tester-army/business-corpus-selection.ts"),
     path.join(cwd, "scripts/tester-army/business-corpus-selection.ts"));
@@ -154,7 +177,7 @@ async function fixture(name) {
   return { cwd, output, outside, gitCommands };
 }
 async function execute(f, scenario, extras = {}, mode = "coverage") {
-  const result = command(f.cwd, process.execPath, ["scripts/run-tester-army.mjs", mode], { ...environment, E2E_LOGIN_EMAIL: "harness@example.invalid", E2E_LOGIN_PASSWORD: secret, NEXT_PUBLIC_SUPABASE_ANON_KEY: "synthetic-anon-key", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:45585", E2E_ALLOWED_SUPABASE_HOST: "127.0.0.1", HARNESS_SCENARIO: scenario, HARNESS_OUTSIDE: f.outside, ...extras });
+  const result = await command(f.cwd, process.execPath, ["scripts/run-tester-army.mjs", mode], { ...environment, E2E_LOGIN_EMAIL: "harness@example.invalid", E2E_LOGIN_PASSWORD: secret, NEXT_PUBLIC_SUPABASE_ANON_KEY: "synthetic-anon-key", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:45585", E2E_ALLOWED_SUPABASE_HOST: "127.0.0.1", HARNESS_SCENARIO: scenario, HARNESS_OUTSIDE: f.outside, ...extras });
   const invocation = `${scenario}-${randomUUID()}`;
   await writeFile(path.join(f.cwd, `${invocation}-stdout.log`), result.stdout);
   await writeFile(path.join(f.cwd, `${invocation}-stderr.log`), result.stderr);
@@ -175,13 +198,27 @@ async function failedManifest(f) {
   for (const entry of manifest.failureEvidence.files) assert.equal(entry.sha256, digest(await readFile(path.join(f.cwd, entry.path))), "retained byte hashes must match");
   return { archive, manifest };
 }
-async function test(name, body) {
+const cases = [];
+function test(name, body) {
+  cases.push({ name, body });
+}
+async function runCase({ name, body }) {
   const f = await fixture(name);
-  try { await body(f); results.push({ name, status: "passed", directory: relative(f.cwd) }); }
-  catch (error) { results.push({ name, status: "failed", directory: relative(f.cwd), error: error.message }); }
+  try { await body(f); return { name, status: "passed", directory: relative(f.cwd) }; }
+  catch (error) { return { name, status: "failed", directory: relative(f.cwd), error: error.message }; }
+}
+async function runCases() {
+  const width = Math.min(3, availableParallelism());
+  while (cases.length) {
+    const batch = await Promise.allSettled(cases.splice(0, width).map(runCase));
+    for (const result of batch) {
+      if (result.status === "rejected") throw result.reason;
+      results.push(result.value);
+    }
+  }
 }
 
-await test("stale-installation-stops-before-sdk", async f => {
+test("stale-installation-stops-before-sdk", async f => {
   await writeFile(path.join(f.cwd, "node_modules/e2e/package.json"), JSON.stringify({ name: "e2e", version: "0.21.3" }));
   const run = await execute(f, "missing");
   assert.notEqual(run.exitCode, 0);
@@ -191,7 +228,7 @@ await test("stale-installation-stops-before-sdk", async f => {
   assert.ok(!run.stdout.includes("setup stdout"), "the fixture SDK must not start");
 });
 
-await test("absent-and-second-invocation", async f => {
+test("absent-and-second-invocation", async f => {
   await mkdir(path.join(f.output, "logs")); await writeFile(path.join(f.output, "logs/app.log"), `PREVIOUS INVOCATION ${secret}\n`);
   const run = await execute(f, "missing"); assert.equal(run.exitCode, 1);
   const { archive, manifest } = await failedManifest(f); const before = await readFile(path.join(archive, "manifest.json"));
@@ -207,7 +244,10 @@ await test("absent-and-second-invocation", async f => {
   const stdout = await readFile(path.join(f.cwd, streams.find(entry => entry.kind === "runner-stdout").path), "utf8");
   assert.ok(stdout.includes("current-line")); assert.ok(stdout.endsWith("\n")); assert.ok(!stdout.includes(secret));
 });
-await test("stale-report-and-artifacts", async f => {
+// The recent stale report intentionally depends on the real one-second
+// tolerance. Keep its child process outside the concurrent batches.
+await runCases();
+test("stale-report-and-artifacts", async f => {
   await writeFile(path.join(f.output, "report.json"), JSON.stringify({ run: { startedAt: "2000-01-01T00:00:00Z", results: [{ status: "passed", file: "auth.setup.e2e.ts" }] } }));
   await mkdir(path.join(f.output, "artifacts")); await writeFile(path.join(f.output, "artifacts/old.json"), '{"marker":"STALE-ARTIFACT"}');
   const oldResult = path.join(f.output, "results/old-test-0000000000000000");
@@ -224,25 +264,26 @@ await test("stale-report-and-artifacts", async f => {
   assert.equal(recent.manifest.fixtures.authentication?.attempted, undefined, "old recent authentication must never be inferred");
   assert.equal((await failures(f)).length, 2);
 });
-await test("missing-optional-proofs", async f => {
+await runCases();
+test("missing-optional-proofs", async f => {
   await execute(f, "no-logs"); const { manifest } = await failedManifest(f); assert.ok(manifest.failureEvidence.unavailable.some(item => item.kind === "app-log")); assert.ok(manifest.failureEvidence.unavailable.some(item => item.kind === "network"));
 });
-await test("preflight-error-secret", async f => {
+test("preflight-error-secret", async f => {
   const run = await execute(f, "no-logs", { E2E_ARMY_BASE_URL: `invalid-${secret}` }); assert.notEqual(run.exitCode, 0); const { archive } = await failedManifest(f); assert.ok(!(await allText(archive)).includes(secret)); assert.ok(!JSON.stringify(run.manifest).includes(secret));
 });
-await test("exclusive-existing-archive", async f => {
+test("exclusive-existing-archive", async f => {
   const run = await execute(f, "collision"); const names = await failures(f); assert.equal(names.length, 1); assert.equal(await readFile(path.join(f.output, "runs", names[0], "manifest.json"), "utf8"), "existing-owner-bytes"); assert.equal(run.manifest.failureArchive.status, "unavailable"); assert.notEqual(run.exitCode, 0);
 });
-await test("destination-junction", async f => {
+test("destination-junction", async f => {
   const run = await execute(f, "destination-link"); assert.equal(run.manifest.failureArchive.status, "unavailable"); assert.deepEqual(await readdir(f.outside), ["app.log"]); assert.equal(await readFile(path.join(f.outside, "app.log"), "utf8"), "outside-owner-bytes\n");
 });
-await test("source-junction", async f => {
+test("source-junction", async f => {
   await execute(f, "source-link"); const { archive, manifest } = await failedManifest(f); assert.ok(!(await allText(archive)).includes("outside-owner-bytes")); assert.ok(manifest.failureEvidence.unavailable.some(item => item.reason === "unsafe-path")); assert.equal(await readFile(path.join(f.outside, "app.log"), "utf8"), "outside-owner-bytes\n");
 });
-await test("application-log-junction", async f => {
+test("application-log-junction", async f => {
   await symlink(f.outside, path.join(f.output, "logs"), "junction"); await execute(f, "log-link"); const { archive } = await failedManifest(f); assert.ok(!(await allText(archive)).includes("outside-owner-bytes")); assert.equal(await readFile(path.join(f.outside, "app.log"), "utf8"), "outside-owner-bytes\n");
 });
-await test("fresh-success-contract", async f => {
+test("fresh-success-contract", async f => {
   await mkdir(path.join(f.output, "artifacts/business"), { recursive: true }); await writeFile(path.join(f.output, "artifacts/business/ARMY-OLD-stale.json"), '{"marker":"STALE-BUSINESS"}\n');
   const run = await execute(f, "fresh"); assert.equal(run.exitCode, 0, run.stderr); assert.equal(run.manifest.result.status, "passed"); assert.equal((await failures(f)).length, 0);
   assert.equal(run.manifest.productionBuild.directory, ".build/tester-army/next");
@@ -259,7 +300,7 @@ await test("fresh-success-contract", async f => {
   for (const entry of archived.artifacts) assert.equal(entry.sha256, digest(await readFile(path.join(f.cwd, entry.path))), "archived evidence must match its fingerprint");
   assert.ok(!(await allText(archiveDirectory)).includes("STALE-BUSINESS"));
 });
-await test("critical-results-layout-and-scrub", async f => {
+test("critical-results-layout-and-scrub", async f => {
   const output = path.join(f.cwd, ".e2e/army/critical");
   await mkdir(path.join(output, "artifacts/chromium-desktop/old/trace"), { recursive: true }); await writeFile(path.join(output, "artifacts/chromium-desktop/old/trace/trace.zip"), "STALE-ZIP");
   const leaks = [...browserLeaks, "STALE-ZIP"];
@@ -289,7 +330,7 @@ await test("critical-results-layout-and-scrub", async f => {
   await assert.rejects(readFile(path.join(output, "artifacts/chromium-desktop/old/trace/trace.zip")), { code: "ENOENT" });
   const missing = await execute(f, "critical-no-trace", {}, "critical"); assert.equal(missing.exitCode, 3); assert.equal(missing.manifest.result.status, "evidence_unavailable"); assert.match(missing.manifest.result.error, /did not retain their traces/);
 });
-await test("coverage-browser-scrub", async f => {
+test("coverage-browser-scrub", async f => {
   const clean = (text, label) => { for (const leak of browserLeaks) assert.ok(!text.includes(leak), `${label} must not retain ${leak.slice(0, 12)}`); };
   const run = await execute(f, "coverage-leaks"); assert.equal(run.exitCode, 0, run.stderr); assert.equal(run.manifest.result.status, "passed");
   const reportBytes = await readFile(path.join(f.output, "report.json")); assert.equal(run.manifest.report.sha256, digest(reportBytes), "the hash covers the scrubbed report");
@@ -298,14 +339,14 @@ await test("coverage-browser-scrub", async f => {
   const archiveDirectory = path.join(f.cwd, run.manifest.archive.path); clean(await allText(archiveDirectory), "coverage archive");
   const archived = JSON.parse(await readFile(path.join(archiveDirectory, "manifest.json"), "utf8")); assert.equal(archived.report.sha256, digest(await readFile(path.join(f.cwd, archived.report.path))));
 });
-await test("list-keeps-business-evidence", async f => {
+test("list-keeps-business-evidence", async f => {
   await mkdir(path.join(f.output, "artifacts/business"), { recursive: true }); await writeFile(path.join(f.output, "artifacts/business/keep.json"), '{"marker":"KEEP-BUSINESS"}\n');
   const run = await execute(f, "list", {}, "coverage-list"); assert.equal(run.exitCode, 0, run.stderr); assert.equal(run.manifest.result.status, "collected");
   assert.equal(await readFile(path.join(f.output, "artifacts/business/keep.json"), "utf8"), '{"marker":"KEEP-BUSINESS"}\n', "discovery must not clear business evidence");
 });
 // A writing mode on a remote Supabase needs the per-run acknowledgement of its
 // host (shared-write-guard.mjs); one that only a .env file supplies does not count.
-await test("shared-write-refusal", async f => {
+test("shared-write-refusal", async f => {
   const remote = { NEXT_PUBLIC_SUPABASE_URL: "https://shared-project.supabase.co", E2E_ALLOWED_SUPABASE_HOST: "shared-project.supabase.co" };
   const refused = await execute(f, "critical-fresh", remote, "critical");
   assert.notEqual(refused.exitCode, 0); assert.equal(refused.manifest.result.status, "evidence_unavailable");
@@ -322,12 +363,13 @@ for (const [label, file] of [
   ["business-xlsx", "e2e/fixtures/business/optima-hydraulique-fictif.xlsx"],
   ["corpus-selection-ts", "scripts/tester-army/business-corpus-selection.ts"],
 ]) {
-  await test(`changed-untracked-${label}`, async f => {
+  test(`changed-untracked-${label}`, async f => {
     const target = path.join(f.cwd, file);
     await mkdir(path.dirname(target), { recursive: true });
     await cp(path.join(root, file), target);
     const before = await readFile(target);
-    assert.notEqual(command(f.cwd, "git", ["ls-files", "--error-unmatch", file]).exitCode, 0, "the corpus input must be untracked");
+    const tracked = await command(f.cwd, "git", ["ls-files", "--error-unmatch", file]);
+    assert.notEqual(tracked.exitCode, 0, "the corpus input must be untracked");
     const run = await execute(f, "critical-fresh", { HARNESS_CORPUS_CHANGE: file }, "critical");
     const after = await readFile(target);
     assert.notDeepEqual(after, before, "the child must actually change this corpus input");
@@ -336,6 +378,7 @@ for (const [label, file] of [
     assert.equal(run.manifest.source.pilotInputsAfter.find(entry => entry.path === file)?.sha256, digest(after));
   });
 }
+await runCases();
 assert.deepEqual(await readFile(path.join(root, "scripts/run-tester-army.mjs")), workspaceRunnerBytes, "workspace runner must remain frozen during check");
 if (helperBytes) assert.deepEqual(await readFile(helperPath), helperBytes, "helper must remain frozen during check");
 const receipt = { schemaVersion: "miaouffrage-setup-archive-check-1", finishedAt: new Date().toISOString(), scope: "isolated real wrapper/child/filesystem; no browser, auth, database or product qualification", source: { baseline, runnerSha256: digest(runnerBytes), helperSha256: helperBytes ? digest(helperBytes) : null, fixtureCliSha256: digest(fixtureCli) }, directory: relative(directory), results, passed: results.filter(item => item.status === "passed").length, failed: results.filter(item => item.status === "failed").length };
