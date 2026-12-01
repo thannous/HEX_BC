@@ -69,11 +69,13 @@ export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligibl
   );
 }
 
-export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, answers, onConfirm }: Base & {
+export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, answers, initialReason = null, onConfirm }: Base & {
   total: number; eligible: number; answers: number; onConfirm: (reason: ItemSetAsideReason, note: string | null) => void;
+  /** The reason chosen when it opens, among its own (the caller checks it). The member still confirms. */
+  initialReason?: ItemSetAsideReason | null;
 }) {
   const noteId = useId();
-  const [reason, setReason] = useState<ItemSetAsideReason | null>(null);
+  const [reason, setReason] = useState<ItemSetAsideReason | null>(initialReason);
   const [note, setNote] = useState("");
   const length = noteLength(note);
   const complete = reason !== null && eligible > 0 && length <= ITEM_SET_ASIDE_NOTE.max

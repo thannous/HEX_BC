@@ -1,0 +1,204 @@
+"use client";
+
+import { z } from "zod";
+
+import {
+  TAKEOFF_REVIEW_GESTURE_LABELS, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool,
+  type TakeoffReviewAction,
+} from "@/lib/assistant/takeoff-review-contract";
+import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
+import { ITEM_TABLE_PARAM_PREFIX, itemTableLineDetailHref, itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
+import { fetchItemTable } from "@/lib/takeoff/item-table-client";
+import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import type { WebMcpTool } from "@/lib/webmcp/model-context";
+
+import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolViewStore, type TakeoffToolViews } from "./takeoff-tool-view";
+
+const VIEW_TIMEOUT = 15_000;
+export const TAKEOFF_REVIEW_NO_GAP = "Aucun écart à la DPGF à vérifier dans cette vue.";
+const NO_DETAIL = "Ouvrez la fiche d’un poste de la revue des écarts.";
+const LAST = "Aucun autre poste à vérifier dans cette liste.";
+const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";
+
+type Navigation = { push(href: string, options: { scroll: boolean }): void; replace(href: string, options: { scroll: boolean }): void };
+type ShownDetail = Extract<TakeoffToolViews["detail"], { line: unknown }>;
+
+const queryOf = (url: URL) => url.searchParams.toString();
+const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
+  .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
+
+/**
+ * The guided review of the gaps on the affaire's takeoff page (TI-745): the page filters the items whose gap to the DPGF
+ * is to verify and opens the first one's detail; then the detail's own « Suivant » and confirmations, through what the
+ * detail published (`actions`). It writes nothing: every decision is confirmed by the member in the detail's dialog.
+ * The run of a review is published (`review`) for the assistant's card; the card reads everything else from the views.
+ */
+export function createTakeoffReviewController(projectId: string, router: Navigation, store: TakeoffToolViewStore) {
+  const pathname = `/dashboard/affaires/${projectId}/takeoff`;
+  const current = () => new URL(window.location.href);
+  const onPage = (url: URL) => url.pathname === pathname && !url.searchParams.has(EARLIER_ANALYSIS_PARAM);
+  const shows = (query: string) => {
+    const url = current();
+    return onPage(url) && queryOf(url) === query;
+  };
+  const wait = <T>(read: () => T | undefined) => store.wait(read, AbortSignal.timeout(VIEW_TIMEOUT));
+
+  /** The detail shown now on this page, or why there is none. */
+  function shownDetail(): ShownDetail | string {
+    const detail = store.read().detail;
+    if (!detail || !shows(detail.query)) return NO_DETAIL;
+    if ("error" in detail) return detail.error;
+    return detail;
+  }
+
+  async function sectionsFor(section: string | null, from: URL): Promise<string[] | undefined | string> {
+    // Without a lot named, the lot the table is filtered on now, else the whole affaire.
+    if (section === null) return readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX).filter.sections;
+    const overview = await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false);
+    const titles = (overview.facets.sections ?? []).map(({ value }) => value);
+    const matching = titles.filter((title) => normalizeSection(title) === normalizeSection(section));
+    const found = matching.find((title) => title === section) ?? (matching.length === 1 ? matching[0] : null);
+    if (found === null) return matching.length > 1 ? `Plusieurs sections correspondent à « ${section} ».` : `Section inconnue : « ${section} ».`;
+    return [found];
+  }
+
+  /** Filters the gaps to verify (a lot, or the whole affaire) and opens the first item's detail. Resolves with a refusal, or null. */
+  async function start(section: string | null = null): Promise<string | null> {
+    const id = crypto.randomUUID();
+    const own = () => store.read().review?.id === id;
+    const settle = (message: string | null) => {
+      if (own()) store.publish("review", { id, opening: false, message, notice: null });
+      return message;
+    };
+    store.publish("review", { id, opening: true, message: null, notice: null });
+    const from = current();
+    if (!onPage(from)) return settle(OUTSIDE);
+    try {
+      const sections = await sectionsFor(section, from);
+      if (typeof sections === "string") return settle(sections);
+      if (!own()) return null;
+      const tableQuery = queryOf(new URL(itemTableReturnHref(projectId, from.searchParams, null), from.origin));
+      const query = withItemTableParams(tableQuery, itemTableAddressParams({
+        scope: { kind: "affaire" }, filter: { gap: "review", sections }, offset: 0, focusItemId: null,
+      }, ITEM_TABLE_PARAM_PREFIX)).toString();
+      router.replace(`${pathname}?${query}`, { scroll: false });
+      const table = await wait(() => {
+        const view = store.read().table;
+        return view?.query === query && shows(query) ? view : undefined;
+      });
+      if (!own()) return null;
+      if (!table) return settle("Le tableau des écarts ne s’est pas affiché à temps.");
+      // The page refuses the gaps of more than 1 000 items: its own message asks for a section.
+      if ("error" in table) return settle(isTakeoffApiError(table.error) ? table.error.message : TAKEOFF_TOOL_TABLE_FAILURE);
+      const first = table.page.lines.find((row) => "line" in row);
+      if (!first || !("line" in first)) return settle(TAKEOFF_REVIEW_NO_GAP);
+      const href = itemTableLineDetailHref(projectId, first.line, query);
+      const detailQuery = queryOf(new URL(href, from.origin));
+      router.push(href, { scroll: false });
+      const opened = await wait(() => {
+        const view = store.read().detail;
+        return view?.query === detailQuery && shows(detailQuery) ? view : undefined;
+      });
+      return settle(opened ? null : "La fiche du premier poste ne s’est pas affichée à temps.");
+    } catch (error) {
+      return settle(isTakeoffApiError(error) ? error.message : TAKEOFF_TOOL_TABLE_FAILURE);
+    }
+  }
+
+  /** The detail's « Suivant ». Returns a refusal, or null once asked. */
+  function next(): string | null {
+    const detail = shownDetail();
+    if (typeof detail === "string") return detail;
+    // An item shown outside the filter has no place in the list: its « Suivant » leads into the list.
+    if (detail.queue && detail.queue.index + 1 >= detail.queue.total) return LAST;
+    detail.actions.move(1);
+    return null;
+  }
+
+  /** Opens the detail's confirmation of a gesture, filled. Returns a refusal, or null once the dialog is open. */
+  function prepare(action: Extract<TakeoffReviewAction, { type: "prepare" }>): string | null {
+    const detail = shownDetail();
+    if (typeof detail === "string") return detail;
+    if (!detail.canDecide) return "Un opérateur du métré de l’affaire peut décider de ce poste.";
+    const label = TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture];
+    if (!detail.offered.includes(action.gesture) || !detail.actions.prepare(action.gesture, action.prefill)) {
+      return `« ${label} » ne s’applique pas à ce poste.`;
+    }
+    return null;
+  }
+
+  /** An action asked by the card, the written assistant or the voice; the refusal of a move or a confirmation is published. */
+  function run(action: TakeoffReviewAction): Promise<string | null> {
+    if (action.type === "start") return start(action.section);
+    const refusal = action.type === "next" ? next() : prepare(action);
+    const review = store.read().review;
+    store.publish("review", { id: review?.id ?? crypto.randomUUID(), opening: review?.opening ?? false, message: review?.message ?? null,
+      notice: refusal });
+    return Promise.resolve(refusal);
+  }
+
+  /** The gaps still to verify as the page shows them: under the gap filter, its list less what left it; else unknown. */
+  function gapCount(): number | null {
+    const detail = shownDetail();
+    if (typeof detail !== "string") return detail.queue?.gaps ? detail.queue.total - detail.queue.settled : null;
+    const table = store.read().table;
+    if (!table || "error" in table || !shows(table.query)) return null;
+    return readItemTableAddress(new URLSearchParams(table.query), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review" ? table.page.total : null;
+  }
+
+  return { projectId, pathname, store, start, next, prepare, run, shownDetail, gapCount };
+}
+export type TakeoffReviewController = ReturnType<typeof createTakeoffReviewController>;
+
+/** The item a tool's answer names: its label and quantities as the detail shows them, and its place in the list. */
+function itemFacts(detail: ShownDetail) {
+  const { line, queue } = detail;
+  return {
+    libelle: Array.from(line.label).slice(0, 60).join(""),
+    ...(queue ? { position: queue.index + 1, total: queue.total } : {}),
+  };
+}
+
+/**
+ * The review's WebMCP tools, beside `filtrer_ecarts_metre` and `ouvrir_preuve_ecart`: they act on the detail shown, the
+ * same way as its « Suivant » and its keys, and write nothing.
+ */
+export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): WebMcpTool[] {
+  const annotations = { untrustedContentHint: true } as const;
+  return [
+    {
+      name: takeoffReviewNextTool.name,
+      description: takeoffReviewNextTool.description,
+      inputSchema: z.toJSONSchema(takeoffReviewNextTool.input),
+      annotations,
+      async execute(input, { signal }) {
+        if (!takeoffReviewNextTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
+        const before = controller.shownDetail();
+        const refusal = controller.next();
+        if (refusal) return { erreur: refusal };
+        const from = typeof before === "string" ? null : before.line.itemId;
+        const moved = await controller.store.wait(() => {
+          const shown = controller.shownDetail();
+          return typeof shown !== "string" && shown.line.itemId !== from ? shown : undefined;
+        }, AbortSignal.any([signal, AbortSignal.timeout(VIEW_TIMEOUT)]));
+        if (signal.aborted) return { erreur: "La consultation a été interrompue." };
+        return moved ? itemFacts(moved) : { erreur: "Le poste suivant ne s’est pas affiché à temps." };
+      },
+    },
+    {
+      name: takeoffReviewPrepareTool.name,
+      description: takeoffReviewPrepareTool.description,
+      inputSchema: z.toJSONSchema(takeoffReviewPrepareTool.input),
+      annotations,
+      async execute(input) {
+        const parsed = takeoffReviewPrepareTool.input.safeParse(input);
+        if (!parsed.success) return { erreur: "Indiquez un geste de la liste, et seulement le motif ou la quantité qui lui correspond." };
+        const action = takeoffReviewPrepareAction(parsed.data);
+        const refusal = controller.prepare(action);
+        if (refusal) return { erreur: refusal };
+        return { message: `La confirmation « ${TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture]} » est ouverte à l’écran : le métreur vérifie et confirme lui-même.` };
+      },
+    },
+  ];
+}

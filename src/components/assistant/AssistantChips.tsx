@@ -43,7 +43,7 @@ export function AssistantActionChips({ chips, onAction, busy = null }: {
           onClick={() => onAction(chip.kind)}>
           {chip.kind === "explain"
             ? <Sparkles aria-hidden="true" className="size-[13px] text-(--workbook-composer-send)" />
-            : chip.kind === "send_blockers" ? null
+            : chip.kind === "send_blockers" || chip.count === null ? null
               : <><b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b>{" "}</>}
           {chip.label}
           {/* The send chip reads as a question: its count of blockers follows it. */}

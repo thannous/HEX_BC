@@ -1,0 +1,109 @@
+import { z } from "zod";
+
+import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
+import { ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
+
+/**
+ * The guided review of the takeoff's gaps (TI-745), declared once for WebMCP, the written assistant and the voice. The
+ * page acts: it filters the gaps to verify, opens an item's detail, moves to the next one or opens one of the detail's own
+ * confirmations, filled. Nothing here writes: the member confirms in the dialog, as with the detail's keys.
+ */
+
+const GESTURES = { accepter_mesure: "accept_measured", ecarter: "set_aside", saisir_quantite: "enter_quantity" } as const;
+export type TakeoffReviewGesture = (typeof GESTURES)[keyof typeof GESTURES];
+export const TAKEOFF_REVIEW_GESTURE_LABELS: Record<TakeoffReviewGesture, string> = {
+  accept_measured: "Accepter le mesuré", set_aside: "Écarter", enter_quantity: "Saisir une quantité",
+};
+
+const REASONS = {
+  hors_perimetre: "out_of_scope", doublon: "duplicate", erreur_lecture: "reading_error", autre: "other",
+} as const satisfies Record<string, ItemSetAsideReason>;
+/** The words of a reason the member must have said for it to be chosen in the dialog. */
+const REASON_WORDS: Record<ItemSetAsideReason, RegExp> = {
+  out_of_scope: /\bhors (du )?(perimetre|lot)\b/,
+  duplicate: /\bdoublons?\b/,
+  reading_error: /\berreurs? de lecture\b/,
+  other: /\b(autre motif|motif autre)\b/,
+};
+/** Upper bound of a quantity the dialog starts with (the detail's field takes it as typed). */
+export const TAKEOFF_REVIEW_QUANTITY_MAX = 999_999_999;
+
+/** Section names are the dossier's: bounded as the table bounds them. */
+const sectionInput = z.string().trim().min(1).max(200);
+
+export const takeoffReviewStartTool = {
+  name: "revoir_ecarts_metre",
+  description: "Lance à l’écran la revue guidée des écarts du métré de l’affaire ouverte : la page filtre les postes dont l’écart entre la quantité DPGF et la quantité mesurée dépasse 1 % et ouvre la fiche du premier. Ne décide rien.",
+  input: z.strictObject({
+    section: sectionInput.optional().describe("Nom du lot ou de la section, seulement si l’utilisateur en nomme un."),
+  }),
+};
+
+export const takeoffReviewNextTool = {
+  name: "poste_suivant",
+  description: "Passe au poste suivant de la revue des écarts du métré, comme le bouton « Suivant » de la fiche ouverte. Ne décide rien.",
+  input: z.strictObject({}),
+};
+
+export const takeoffReviewPrepareTool = {
+  name: "preparer_decision_poste",
+  description: "Ouvre sur la fiche du poste affiché la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité demandés. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.",
+  input: z.strictObject({
+    geste: z.enum(Object.keys(GESTURES) as [keyof typeof GESTURES, ...Array<keyof typeof GESTURES>]),
+    motif: z.enum(Object.keys(REASONS) as [keyof typeof REASONS, ...Array<keyof typeof REASONS>]).optional()
+      .describe(`Pour « ecarter » : ${Object.entries(REASONS).map(([key, reason]) => `${key} (${ITEM_SET_ASIDE_REASON_LABELS[reason]})`).join(", ")}.`),
+    quantite: z.number().int().positive().max(TAKEOFF_REVIEW_QUANTITY_MAX).optional()
+      .describe("Pour « saisir_quantite » : la quantité entière demandée."),
+  }),
+};
+
+export const takeoffReviewReadTool = {
+  name: "lire_ecarts_metre",
+  description: "Lit les écarts du métré encore à vérifier dans l’affaire ouverte, tels que le tableau des postes les montre : nombre total, et pour les premiers postes leur lot, la référence et la quantité DPGF, la quantité mesurée, l’écart et l’état. Ne change pas l’écran.",
+  input: z.strictObject({
+    section: sectionInput.optional().describe("Nom du lot ou de la section, pour s’y limiter."),
+  }),
+};
+
+const prefillSchema = z.strictObject({
+  reason: z.enum(ITEM_SET_ASIDE_REASONS).optional(),
+  quantity: z.number().int().positive().max(TAKEOFF_REVIEW_QUANTITY_MAX).optional(),
+});
+export const takeoffReviewActionSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("start"), section: sectionInput.nullable() }),
+  z.strictObject({ type: z.literal("next") }),
+  z.strictObject({ type: z.literal("prepare"), gesture: z.enum(Object.values(GESTURES) as [TakeoffReviewGesture, ...TakeoffReviewGesture[]]),
+    prefill: prefillSchema }),
+]);
+export type TakeoffReviewAction = z.infer<typeof takeoffReviewActionSchema>;
+export const takeoffReviewWorkflowSchema = z.strictObject({
+  kind: z.literal("takeoff"),
+  projectId: z.uuid(),
+  action: takeoffReviewActionSchema,
+});
+
+const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr")
+  .replace(/[’'`]/g, " ").replace(/\s+/g, " ");
+/** The whole numbers a sentence says in digits, « 3 060 » and « 3.060 » included. */
+function saidNumbers(text: string) {
+  return new Set((text.match(/\d[\d\s.  ]*/g) ?? []).map((part) => Number(part.replace(/\D/g, ""))));
+}
+
+/**
+ * The confirmation a request opens, from the tool's input. A reason or a quantity starts the dialog only when the member
+ * said it in `question` (as typed or transcribed): one read in a document, or made up, starts nothing. WebMCP passes no
+ * question: the agent acts for the member in the browser, and the dialog still waits for the member.
+ */
+export function takeoffReviewPrepareAction(input: z.infer<typeof takeoffReviewPrepareTool.input>, question?: string) {
+  const gesture = GESTURES[input.geste];
+  const said = question === undefined ? null : normalized(question);
+  const reason = gesture === "set_aside" && input.motif ? REASONS[input.motif] : undefined;
+  const quantity = gesture === "enter_quantity" ? input.quantite : undefined;
+  return {
+    type: "prepare" as const, gesture,
+    prefill: {
+      ...(reason && (said === null || REASON_WORDS[reason].test(said)) ? { reason } : {}),
+      ...(quantity !== undefined && (question === undefined || saidNumbers(question).has(quantity)) ? { quantity } : {}),
+    },
+  };
+}

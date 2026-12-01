@@ -33,7 +33,7 @@ import { isTakeoffApiError, TakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
-import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
+import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemReviewCommand, type ItemReviewResult } from "@/lib/takeoff/item-table-contracts";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
@@ -64,11 +64,28 @@ type Pending = {
   scopeKey: string;
   value: { quantity: number; unit: string } | null;
   initial: string;
+  /** The reason « Écarter » starts with, when one of its own was asked for. */
+  reason: ItemSetAsideReason | null;
 };
 
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
 const newIntent = () => crypto.randomUUID();
+
+/**
+ * The start of « Saisir une quantité »: the digit typed, else a whole quantity asked by another part of the page (the
+ * assistant's card). Anything else is ignored: the field starts empty and nothing is ever sent before the confirmation.
+ */
+export function entryInitialText(typed: string | null, prefill: unknown) {
+  if (typed) return typed;
+  return Number.isSafeInteger(prefill) && (prefill as number) > 0 && (prefill as number) <= ENTRY_PREFILL_MAX ? String(prefill) : "";
+}
+const ENTRY_PREFILL_MAX = 999_999_999;
+
+/** A reason of « Écarter » asked by another part of the page: kept only when the dialog offers it. */
+export function setAsideInitialReason(prefill: unknown): ItemSetAsideReason | null {
+  return ITEM_SET_ASIDE_REASONS.find((reason) => reason === prefill) ?? null;
+}
 
 function parseDecimal(text: string) {
   const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
@@ -276,7 +293,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       return;
     }
     setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null,
-      initial: request.initial ?? "" });
+      initial: request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "",
+      reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null });
   };
 
   if (refusal) {
@@ -349,7 +367,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       ) : null}
       {active?.gesture === "set_aside" ? (
         <SetAsideDialog scopeLabel={scopeLabel} busy={busy} total={1} eligible={1} answers={active.line.targets.answers.length}
-          onClose={close}
+          initialReason={active.reason} onClose={close}
           onConfirm={(reason: ItemSetAsideReason, note: string | null) => void runCommand({ ...base(active.line, active.intentKey),
             gesture: "set_aside", reason, ...(note ? { note } : {}) }, "écarté", pending)} />
       ) : null}

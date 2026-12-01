@@ -31,7 +31,8 @@ export type AssistantActionChip =
   | { kind: "explain"; label: string }
   | { kind: "missing_prices"; count: string; label: string }
   | { kind: "cctp"; count: string; label: string }
-  | { kind: "send_blockers"; count: string | null; label: string };
+  | { kind: "send_blockers"; count: string | null; label: string }
+  | { kind: "takeoff_review"; count: string | null; label: string };
 
 /**
  * The page's actions above the composer. A chip exists only when its action can
@@ -39,11 +40,13 @@ export type AssistantActionChip =
  * price, at least one CCTP requirement still to arbitrate, a draft whose send the
  * editor checks (its blockers counted once the editor has read them, no count at zero).
  */
-export function assistantActionChips({ explainable, missingPrices, cctp, sendBlockers = null }: {
+export function assistantActionChips({ explainable, missingPrices, cctp, sendBlockers = null, takeoffGaps = null }: {
   explainable: boolean;
   missingPrices: number | null;
   cctp: { count: number; more: boolean } | null;
   sendBlockers?: { count: number | null } | null;
+  /** The takeoff page's guided review of the gaps: their count once the page shows them, else none (nothing is read for it). */
+  takeoffGaps?: { count: number | null } | null;
 }): AssistantActionChip[] {
   const chips: AssistantActionChip[] = [];
   if (explainable) chips.push({ kind: "explain", label: "Expliquer ce calcul" });
@@ -58,6 +61,11 @@ export function assistantActionChips({ explainable, missingPrices, cctp, sendBlo
   if (sendBlockers) {
     // Nothing blocking reads as no count: the chip stays, and its card says the version can be sent.
     chips.push({ kind: "send_blockers", count: sendBlockers.count ? String(sendBlockers.count) : null, label: "Ce qui bloque l’envoi" });
+  }
+  if (takeoffGaps) {
+    const count = takeoffGaps.count || null;
+    chips.push({ kind: "takeoff_review", count: count === null ? null : String(count),
+      label: count === null ? "Écarts du métré à vérifier" : count > 1 ? "écarts du métré à vérifier" : "écart du métré à vérifier" });
   }
   return chips;
 }

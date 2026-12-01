@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts";
 
 import { assistantPageSchema, type AssistantPage } from "./page-context";
+import { takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
 import type { AssistantSessionContext } from "./session-context";
 
 export const selectedEstimateLineTool = {
@@ -111,7 +112,7 @@ const materialWorkflowSchema = z.strictObject({
   projectId: z.uuid(),
   draft: assistantMaterialProposalSchema,
 });
-export const assistantWorkflowSchema = z.discriminatedUnion("kind", [cctpWorkflowSchema, materialWorkflowSchema]);
+export const assistantWorkflowSchema = z.discriminatedUnion("kind", [cctpWorkflowSchema, materialWorkflowSchema, takeoffReviewWorkflowSchema]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
 export type AssistantCctpCitation = z.infer<typeof citationSchema>;
