@@ -173,6 +173,14 @@ describe("hasStoredStandalonePlan", () => {
     expect(fake.log[0]).toBe(`sizes in plan-files of ${plain.file_path}`);
     expect(fake.log.slice(1).map((line) => line.startsWith("info plan-files "))).toEqual(rewritten.map(() => true));
   });
+
+  it("skips the Storage calls of rewritten names once the batch found a stored plan", async () => {
+    const plain = file(1);
+    const rewritten = file(2, { file_path: `${TENANT_ID}/set/file-2/plané.pdf` });
+    const fake = backend({ stored: { "plan-files": { [plain.file_path]: 9, [rewritten.file_path]: 9 } } });
+    expect(await standalone(fake, [rewritten, plain])).toBe(true);
+    expect(fake.log).toEqual([`sizes in plan-files of ${plain.file_path}`]);
+  });
 });
 
 describe("hasStoredIntakePlan", () => {
