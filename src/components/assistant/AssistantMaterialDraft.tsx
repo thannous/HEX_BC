@@ -34,8 +34,12 @@ const control = "h-8 px-2 text-[13px]";
 const selectControl = "h-8 ps-2 pe-8 text-[13px]";
 const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
 
-/** A line of the draft: the review row of TI-740, the quantity first proposed, and whether its size is to check. */
-type DraftRow = MaterialLineReviewRow & { proposed: string; dimensionToCheck: boolean };
+/**
+ * A line of the draft: the review row of TI-740 and the figures the model proposed. `line.quantity_doubtful` and
+ * `dimensionToCheck` say that a proposed figure was not found in the request and not yet marked checked; the doubt
+ * holds while the field still shows that figure (`quantityInDoubt`, `dimensionInDoubt`). Kept in memory only.
+ */
+type DraftRow = MaterialLineReviewRow & { proposed: string; proposedDimension: string; dimensionToCheck: boolean };
 type Form = { technicianId: string; neededOn: string; urgent: boolean; rows: DraftRow[] };
 /** What the member did on the card, kept by the chatbox when the card is drawn in another conversation. */
 type Kept = { form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number };
@@ -49,7 +53,7 @@ function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefi
     rows: rows.map(({ productType, quantity, unit, dimension, check }, id) => {
       const typed = quantity === null ? "" : formatDecimalInput(quantity);
       return {
-        id, quantity: typed, proposed: typed, dimensionToCheck: check?.dimension === "not_found",
+        id, quantity: typed, proposed: typed, proposedDimension: dimension ?? "", dimensionToCheck: check?.dimension === "not_found",
         line: {
           product_type: productType, unit: unit ?? undefined, dimension: dimension ?? undefined,
           ...(check?.quantity === "not_found" ? { quantity_doubtful: true } : {}),
@@ -59,21 +63,29 @@ function initialForm({ draft }: MaterialDraft, attempt: MaterialAttempt | undefi
   };
 }
 
+/** A size as the check compares it: case, spaces and the multiplication sign aside. */
+function sizeKey(value: string | null | undefined) {
+  return (value ?? "").normalize("NFC").toLowerCase().replaceAll("×", "x").replace(/\s+/gu, "");
+}
+
 /**
- * A row after the member typed in it. A figure they typed is theirs: the doubt on that field goes, as with the
- * explicit gesture. An emptied or invalid quantity then blocks the save as incomplete, for its own reason.
+ * The doubt follows the value, not the typing: a quantity the request does not hold stays to check while the field
+ * shows it (« 6 », « 6,0 »), however the member came back to it; another value, typed by the member, is theirs. Only the
+ * gesture « Marquer la quantité vérifiée » lifts it with the value unchanged. An emptied or invalid quantity blocks the
+ * save as incomplete, for its own reason.
  */
-function typed(row: DraftRow, next: MaterialLineReviewRow): DraftRow {
-  const quantityTyped = next.quantity !== row.quantity;
-  return {
-    ...row, ...next,
-    line: quantityTyped ? { ...next.line, quantity_doubtful: undefined } : next.line,
-    dimensionToCheck: row.dimensionToCheck && next.line.dimension === row.line.dimension,
-  };
+function quantityInDoubt(row: DraftRow) {
+  return Boolean(row.line.quantity_doubtful) && quantityInput(row.quantity) === quantityInput(row.proposed);
+}
+
+/** The same rule for a size the request does not hold. An emptied size is no size: nothing to check. */
+function dimensionInDoubt(row: DraftRow) {
+  const size = sizeKey(row.line.dimension);
+  return row.dimensionToCheck && Boolean(size) && size === sizeKey(row.proposedDimension);
 }
 
 function toCheck(row: DraftRow) {
-  return Boolean(row.line.quantity_doubtful) || (row.dimensionToCheck && Boolean(row.line.dimension?.trim()));
+  return quantityInDoubt(row) || dimensionInDoubt(row);
 }
 
 function complete(row: DraftRow) {
@@ -160,7 +172,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 
   function addRow() {
     const id = nextId.current++;
-    setRows([...form.rows, { id, quantity: "", proposed: "", dimensionToCheck: false, line: {} }]);
+    setRows([...form.rows, { id, quantity: "", proposed: "", proposedDimension: "", dimensionToCheck: false, line: {} }]);
     setCurrent(id);
     focusAfter.current = `[data-row-fields="${id}"] input`;
   }
@@ -374,21 +386,21 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                       </button>
                       {open ? (
                         <div data-row-fields={row.id} className="space-y-1.5 pb-2.5 pt-1">
-                          {row.line.quantity_doubtful ? (
+                          {quantityInDoubt(row) ? (
                             <p>La quantité « {row.proposed} » ne se retrouve pas, en chiffres, dans la demande reçue.</p>
                           ) : null}
-                          {row.dimensionToCheck && row.line.dimension ? (
+                          {dimensionInDoubt(row) ? (
                             <p>La dimension proposée ne se retrouve pas telle quelle dans la demande reçue.</p>
                           ) : null}
                           {!row.proposed && !row.quantity ? <p>Aucune quantité n’a été comprise : saisissez-la.</p> : null}
                           <MaterialLineReviewFields row={row} name={name} fields={FIELDS} disabled={!editable}
-                            onChange={(next) => updateRow(row.id, typed(row, next))}
+                            onChange={(next) => updateRow(row.id, { ...row, ...next })}
                             verify={[
-                              ...(row.line.quantity_doubtful ? [{ label: "Marquer la quantité vérifiée", onVerify: () => {
+                              ...(quantityInDoubt(row) ? [{ label: "Marquer la quantité vérifiée", onVerify: () => {
                                 updateRow(row.id, { ...row, line: { ...row.line, quantity_doubtful: undefined } });
                                 focusAfter.current = `[data-row-summary="${row.id}"]`;
                               } }] : []),
-                              ...(row.dimensionToCheck && row.line.dimension ? [{ label: "Marquer la dimension vérifiée", onVerify: () => {
+                              ...(dimensionInDoubt(row) ? [{ label: "Marquer la dimension vérifiée", onVerify: () => {
                                 updateRow(row.id, { ...row, dimensionToCheck: false });
                                 focusAfter.current = `[data-row-summary="${row.id}"]`;
                               } }] : []),

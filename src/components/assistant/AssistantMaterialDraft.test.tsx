@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AssistantMaterialDraft as MaterialDraft } from "@/lib/assistant/workflow-contract";
 
@@ -121,6 +121,66 @@ it("takes a figure the member typed as checked by them, and blocks an emptied on
   await user.type(dimension, "42×1,5");
   expect(line(3)).toHaveAccessibleName("Ligne 3 : Tube cuivre");
   expect(saveButton()).toBeEnabled();
+});
+
+describe("a figure the model proposed and the request does not hold", () => {
+  const unsure = { ...workflow, draft: { ...workflow.draft, lines: [
+    { productType: "Vanne", quantity: 6, unit: "u", dimension: "DN 50", check: { quantity: "not_found", dimension: "not_found" } },
+  ] } } satisfies MaterialDraft;
+  const quantity = () => within(fields(1)).getByRole("textbox", { name: "Quantité" });
+  const dimension = () => within(fields(1)).getByRole("textbox", { name: "Dimension" });
+
+  async function openUnsure(user: ReturnType<typeof userEvent.setup>) {
+    openDraft(unsure);
+    await screen.findByRole("option", { name: "L. Martin" });
+    await user.click(line(1));
+  }
+
+  it("stays to check when the member types and erases back to it, in the quantity and in the size", async () => {
+    const user = userEvent.setup();
+    await openUnsure(user);
+    await user.type(quantity(), "0{Backspace}");
+    await user.type(dimension(), "x{Backspace}");
+    expect(quantity()).toHaveValue("6");
+    expect(dimension()).toHaveValue("DN 50");
+    expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne, à vérifier");
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+  });
+
+  it("is lifted by another value the member types, and comes back with the proposed value", async () => {
+    const user = userEvent.setup();
+    await openUnsure(user);
+    await user.clear(quantity());
+    await user.type(quantity(), "7");
+    await user.clear(dimension());
+    await user.type(dimension(), "DN 40");
+    expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne");
+    expect(saveButton()).toBeEnabled();
+
+    // Back to the model's figure, written otherwise: its doubt is back, the size's stays lifted.
+    await user.clear(quantity());
+    await user.type(quantity(), "6,0");
+    expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne, à vérifier");
+    expect(screen.getByRole("button", { name: "Marquer la quantité vérifiée" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Marquer la dimension vérifiée" })).not.toBeInTheDocument();
+    await user.clear(dimension());
+    await user.type(dimension(), "dn 50");
+    expect(screen.getByRole("button", { name: "Marquer la dimension vérifiée" })).toBeVisible();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("is lifted by the gesture with the value unchanged, and stays lifted while the value stays", async () => {
+    const user = userEvent.setup();
+    await openUnsure(user);
+    await user.click(screen.getByRole("button", { name: "Marquer la quantité vérifiée" }));
+    await user.click(screen.getByRole("button", { name: "Marquer la dimension vérifiée" }));
+    expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne");
+    await user.type(quantity(), "0{Backspace}");
+    await user.type(dimension(), "x{Backspace}");
+    expect(line(1)).toHaveAccessibleName("Ligne 1 : Vanne");
+    expect(saveButton()).toBeEnabled();
+  });
 });
 
 it("removes a line with the focus on the next one, adds a line to fill, and blocks the save until it is complete", async () => {

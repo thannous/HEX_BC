@@ -272,9 +272,13 @@ urgent, pour L. Martin » (TI-744).
   en lettres ne se retrouve que comme mot entier : « M » n'est pas dans
   « mètres », ni « Cu » dans « cuivre ». Sinon la ligne est « à vérifier » :
   la carte dit pourquoi, et le membre la marque vérifiée (« Marquer la
-  quantité vérifiée », geste de TI-740) ou y tape lui-même la valeur avant
-  d'enregistrer : une valeur tapée par le membre est vérifiée par lui. Vidée
-  ou invalide, elle bloque l'enregistrement comme ligne incomplète.
+  quantité vérifiée », geste de TI-740), ou y tape une valeur différente de
+  celle proposée : une valeur différente, tapée par le membre, est la sienne.
+  Le doute suit la valeur, pas la frappe : tant que le champ montre la valeur
+  proposée (aux espaces et à la casse près, et à la virgule près pour une
+  quantité), il reste à vérifier, quel que soit le chemin pour y revenir
+  (frappe puis effacement, collage, retour à la valeur d'origine). Vidée ou
+  invalide, une quantité bloque l'enregistrement comme ligne incomplète.
 - **Ce que ce contrôle ne prouve pas.** N'importe quel nombre présent dans la
   phrase suffit à tenir une valeur pour retrouvée. Sur « 12 coudes cuivre 42,
   6 vannes DN 50, 30 mètres de tube 42×1,5 pour jeudi 3 décembre à 10h », une
