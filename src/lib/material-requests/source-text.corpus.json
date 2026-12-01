@@ -1,0 +1,601 @@
+[
+  {
+    "input": "100 ml tube cuivre Ø22",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 100,
+        "unit": "ml",
+        "dimension": "Ø 22",
+        "material": "Cuivre"
+      }
+    ]
+  },
+  {
+    "input": "6 coudes Ø22",
+    "lines": [
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "2 tubes de 6 m",
+    "lines": [
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      }
+    ]
+  },
+  {
+    "input": "10 manchons DN15",
+    "lines": [
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      }
+    ]
+  },
+  {
+    "input": "5 vannes DN20 PN16",
+    "lines": [
+      {
+        "product_type": "vannes PN16",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 20"
+      }
+    ]
+  },
+  {
+    "input": "3 réductions Ø35/28",
+    "lines": [
+      {
+        "product_type": "réductions",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 35/28"
+      }
+    ]
+  },
+  {
+    "input": "3 tubes cuivre de 4 m Ø22/18",
+    "lines": [
+      {
+        "product_type": "tubes de 4 m",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 22/18",
+        "material": "Cuivre"
+      }
+    ]
+  },
+  {
+    "input": "2 couronnes PER de 50 m Ø16",
+    "lines": [
+      {
+        "product_type": "couronnes de 50 m",
+        "quantity": 2,
+        "unit": "u",
+        "dimension": "Ø 16",
+        "material": "PER"
+      }
+    ]
+  },
+  {
+    "input": "2,5 ml gaine Ø20",
+    "lines": [
+      {
+        "product_type": "gaine",
+        "quantity": 2.5,
+        "unit": "ml",
+        "dimension": "Ø 20"
+      }
+    ]
+  },
+  {
+    "input": "75 m tuyau PVC DN50",
+    "lines": [
+      {
+        "product_type": "tuyau",
+        "quantity": 75,
+        "unit": "m",
+        "dimension": "DN 50",
+        "material": "PVC"
+      }
+    ]
+  },
+  {
+    "input": "12 vannes laiton DN20",
+    "lines": [
+      {
+        "product_type": "vannes",
+        "quantity": 12,
+        "unit": "u",
+        "dimension": "DN 20",
+        "material": "Laiton"
+      }
+    ]
+  },
+  {
+    "input": "4 coudes inox 316L DN32",
+    "lines": [
+      {
+        "product_type": "coudes",
+        "quantity": 4,
+        "unit": "u",
+        "dimension": "DN 32",
+        "material": "Inox 316L"
+      }
+    ]
+  },
+  {
+    "input": "12 colliers M8",
+    "lines": [
+      {
+        "product_type": "colliers",
+        "quantity": 12,
+        "unit": "u",
+        "dimension": "M8"
+      }
+    ]
+  },
+  {
+    "input": "10 coudes diamètre 35",
+    "lines": [
+      {
+        "product_type": "coudes",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "Ø 35"
+      }
+    ]
+  },
+  {
+    "input": "8 raccords 20/27",
+    "lines": [
+      {
+        "product_type": "raccords",
+        "quantity": 8,
+        "unit": "u",
+        "dimension": "20/27"
+      }
+    ]
+  },
+  {
+    "input": "12 vis M10 réf. VK-120",
+    "lines": [
+      {
+        "product_type": "vis",
+        "quantity": 12,
+        "unit": "u",
+        "dimension": "M10",
+        "reference": "VK-120"
+      }
+    ]
+  },
+  {
+    "input": "4 manchons DN50 - réf. AB-500",
+    "lines": [
+      {
+        "product_type": "manchons",
+        "quantity": 4,
+        "unit": "u",
+        "dimension": "DN 50",
+        "reference": "AB-500"
+      }
+    ]
+  },
+  {
+    "input": "Colliers M8 - 25 pièces",
+    "lines": [
+      {
+        "product_type": "Colliers",
+        "quantity": 25,
+        "unit": "u",
+        "dimension": "M8"
+      }
+    ]
+  },
+  {
+    "input": "Tés DN20 x 3",
+    "lines": [
+      {
+        "product_type": "Tés",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "DN 20"
+      }
+    ]
+  },
+  {
+    "input": "Bouchons DN32 4 pièces",
+    "lines": [
+      {
+        "product_type": "Bouchons",
+        "quantity": 4,
+        "unit": "u",
+        "dimension": "DN 32"
+      }
+    ]
+  },
+  {
+    "input": "tuyau PVC DN50",
+    "lines": [
+      {
+        "product_type": "tuyau",
+        "dimension": "DN 50",
+        "material": "PVC"
+      }
+    ]
+  },
+  {
+    "input": "4 tubes Ø22",
+    "lines": [
+      {
+        "product_type": "tubes",
+        "quantity": 4,
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "robinet DN15, quantité à vérifier",
+    "lines": [
+      {
+        "product_type": "robinet",
+        "dimension": "DN 15",
+        "quantity_doubtful": true
+      }
+    ]
+  },
+  {
+    "input": "6 coudes DN20 - quantité à confirmer",
+    "lines": [
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "DN 20",
+        "quantity_doubtful": true
+      }
+    ]
+  },
+  {
+    "input": "2 ou 3 clapets DN20",
+    "lines": [
+      {
+        "product_type": "clapets",
+        "dimension": "DN 20",
+        "quantity_doubtful": true
+      }
+    ]
+  },
+  {
+    "input": "Vanne à identifier",
+    "lines": [
+      {}
+    ]
+  },
+  {
+    "input": "livrer côté cour",
+    "lines": [
+      {}
+    ]
+  },
+  {
+    "input": "• 5 tés DN32",
+    "lines": [
+      {
+        "product_type": "tés",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 32"
+      }
+    ]
+  },
+  {
+    "input": "6 coudes Ø22 / Ø28",
+    "lines": [
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "quantity_doubtful": true
+      }
+    ]
+  },
+  {
+    "input": "Collier Ø32 réf. CL32",
+    "lines": [
+      {
+        "product_type": "Collier",
+        "dimension": "Ø 32",
+        "reference": "CL32"
+      }
+    ]
+  },
+  {
+    "input": "8 supports - modèle à confirmer",
+    "lines": [
+      {
+        "product_type": "supports",
+        "quantity": 8,
+        "unit": "u"
+      }
+    ]
+  },
+  {
+    "input": "2 kits de 4 joints",
+    "lines": [
+      {
+        "product_type": "kits de 4 joints",
+        "quantity": 2,
+        "unit": "u"
+      }
+    ]
+  },
+  {
+    "input": "Tube multicouche Ø 16 - 12 ml",
+    "lines": [
+      {
+        "product_type": "Tube",
+        "quantity": 12,
+        "unit": "ml",
+        "dimension": "Ø 16",
+        "material": "Multicouche"
+      }
+    ]
+  },
+  {
+    "input": "1 000 vis M8",
+    "lines": [
+      {
+        "product_type": "vis",
+        "quantity": 1000,
+        "unit": "u",
+        "dimension": "M8",
+        "quantity_doubtful": true
+      }
+    ]
+  },
+  {
+    "input": "1,25 m tube acier DN40",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 1.25,
+        "unit": "m",
+        "dimension": "DN 40",
+        "material": "Acier"
+      }
+    ]
+  },
+  {
+    "input": "100 ml tube cuivre Ø22 + 6 coudes Ø22",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 100,
+        "unit": "ml",
+        "dimension": "Ø 22",
+        "material": "Cuivre"
+      },
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "100 ml tube cuivre Ø22, 6 coudes Ø22",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 100,
+        "unit": "ml",
+        "dimension": "Ø 22",
+        "material": "Cuivre"
+      },
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "100 ml tube cuivre Ø22\n6 coudes Ø22",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 100,
+        "unit": "ml",
+        "dimension": "Ø 22",
+        "material": "Cuivre"
+      },
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "100 ml tube cuivre Ø22; 6 coudes Ø22",
+    "lines": [
+      {
+        "product_type": "tube",
+        "quantity": 100,
+        "unit": "ml",
+        "dimension": "Ø 22",
+        "material": "Cuivre"
+      },
+      {
+        "product_type": "coudes",
+        "quantity": 6,
+        "unit": "u",
+        "dimension": "Ø 22"
+      }
+    ]
+  },
+  {
+    "input": "2 tubes de 6 m + 10 manchons DN15",
+    "lines": [
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      },
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      }
+    ]
+  },
+  {
+    "input": "2 tubes de 6 m, 10 manchons DN15",
+    "lines": [
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      },
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      }
+    ]
+  },
+  {
+    "input": "2 tubes de 6 m\n10 manchons DN15",
+    "lines": [
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      },
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      }
+    ]
+  },
+  {
+    "input": "2 tubes de 6 m; 10 manchons DN15",
+    "lines": [
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      },
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      }
+    ]
+  },
+  {
+    "input": "5 vannes DN20 PN16 + 3 réductions Ø35/28",
+    "lines": [
+      {
+        "product_type": "vannes PN16",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 20"
+      },
+      {
+        "product_type": "réductions",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 35/28"
+      }
+    ]
+  },
+  {
+    "input": "5 vannes DN20 PN16, 3 réductions Ø35/28",
+    "lines": [
+      {
+        "product_type": "vannes PN16",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 20"
+      },
+      {
+        "product_type": "réductions",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 35/28"
+      }
+    ]
+  },
+  {
+    "input": "5 vannes DN20 PN16\n3 réductions Ø35/28",
+    "lines": [
+      {
+        "product_type": "vannes PN16",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 20"
+      },
+      {
+        "product_type": "réductions",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 35/28"
+      }
+    ]
+  },
+  {
+    "input": "5 vannes DN20 PN16; 3 réductions Ø35/28",
+    "lines": [
+      {
+        "product_type": "vannes PN16",
+        "quantity": 5,
+        "unit": "u",
+        "dimension": "DN 20"
+      },
+      {
+        "product_type": "réductions",
+        "quantity": 3,
+        "unit": "u",
+        "dimension": "Ø 35/28"
+      }
+    ]
+  },
+  {
+    "input": "10 manchons DN15\n2 tubes de 6 m",
+    "lines": [
+      {
+        "product_type": "manchons",
+        "quantity": 10,
+        "unit": "u",
+        "dimension": "DN 15"
+      },
+      {
+        "product_type": "tubes de 6 m",
+        "quantity": 2,
+        "unit": "u"
+      }
+    ]
+  }
+]

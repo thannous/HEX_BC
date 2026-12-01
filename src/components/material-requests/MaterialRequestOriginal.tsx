@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Maximize2, Paperclip, RotateCcw, RotateCw, Scissors, Sparkles, Trash2 } from "lucide-react";
 
 import { loadPhotoAnalysisModelOptions } from "@/app/dashboard/_actions/chatgpt";
+import { readMaterialRequestTextAiAvailability, suggestMaterialRequestText } from "@/app/dashboard/_actions/material-request-source-text";
 import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
@@ -37,15 +38,16 @@ import {
   MATERIAL_REQUEST_PHOTO_ANALYSIS_MAX_BYTES,
   MATERIAL_REQUEST_PHOTO_API_CEILING_NANO_USD,
 } from "@/lib/material-requests/photo-analysis";
-import { splitSourceText } from "@/lib/material-requests/source-text";
 
 import { ConfirmButton } from "./cells";
 import { checkOriginalSelection } from "./format";
+import { MaterialRequestPastePreview } from "./MaterialRequestPastePreview";
 import { MaterialRequestPdfViewer } from "./MaterialRequestPdfViewer";
 import { MaterialRequestWorkbookImport } from "./MaterialRequestWorkbookImport";
 import { photoUploadStepLabel, type PhotoUploadStep } from "./photo-upload";
 import type { MaterialRequestEditorApi } from "./useMaterialRequestEditor";
 import { plural } from "@/lib/text/plural";
+import { splitSourceText } from "@/lib/material-requests/source-text";
 
 function quarterTurn(rotation: MaterialRequestFileRotation, direction: 1 | -1): MaterialRequestFileRotation {
   return ((rotation + (direction === 1 ? 90 : 270)) % 360) as MaterialRequestFileRotation;
@@ -792,126 +794,120 @@ function OriginalFile({
   );
 }
 
-/** Where the splitting cuts the message, said where the office reads or corrects it. */
-const SPLIT_RULE =
-  "Le découpage suit les retours à la ligne, les tirets espacés et les virgules ou points-virgules suivis d’une quantité. Une référence ou une note comme « quantité à confirmer » après un tiret reste avec son article.";
-
-/**
- * The pasted message, shown as it was received; cutting it into lines only proposes drafts. Once corrected, it is
- * cut again in one gesture, in place of the lines, as long as they are all drafts no quote holds (TI-691): the office
- * no longer deletes them one by one, and never loses a validated or quoted line to a split.
- */
+/** The source and its local proposals are kept together until the operator explicitly submits. */
 function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) {
   const toast = useToast();
   const textId = useId();
-  const ruleId = useId();
   const { data, canWrite } = editor;
   const sourceText = data.request.source_text;
   const lines = data.lines;
   const [draft, setDraft] = useState<string | null>(null);
+  const [dismissedText, setDismissedText] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [savedDraft, setSavedDraft] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [writeUnconfirmed, setWriteUnconfirmed] = useState(false);
+  const [canSuggest, setCanSuggest] = useState(false);
   const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  /** Set when the message held more lines than a request accepts: what was read, what was created. */
-  const [overflow, setOverflow] = useState<{ read: number; created: number } | null>(null);
-  /** The office asked to cut the message again: the replacement waits for its confirmation. */
-  const [confirming, setConfirming] = useState(false);
-  /** The message was saved while the request had lines: they do not follow it by themselves. */
+  const [overflow, setOverflow] = useState<{ count: number; created: number } | null>(null);
   const [savedOverLines, setSavedOverLines] = useState(false);
-  /** The confirmation that held the focus is gone: the focus goes back to « Redécouper le message ». */
   const [refocus, setRefocus] = useState(false);
-  const resplitButton = useRef<HTMLButtonElement>(null);
+  const splitButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!refocus) return;
     setRefocus(false);
-    resplitButton.current?.focus();
+    splitButton.current?.focus();
   }, [refocus]);
-  // A validated line, or one a retained quote prices, is never replaced (the server also refuses a line asked in a
-  // quote, which this screen does not know).
+
   const kept = lines.filter((line) => line.status !== "draft" || line.price_quote_id !== null).length;
   const replaceable = lines.length > 0 && kept === 0;
+  const appendCapacity = MATERIAL_REQUEST_MAX_LINES - lines.length;
+  const previewText = canWrite ? (draft !== null && draft !== dismissedText ? draft : preview) : null;
 
-  const split = async (replace: boolean) => {
-    if (!sourceText) return;
-    const read = splitSourceText(sourceText);
-    const drafts = read.slice(0, MATERIAL_REQUEST_MAX_LINES);
-    if (drafts.length === 0) {
-      setConfirming(false);
-      setError("Aucune ligne lisible dans ce message : ajoutez les lignes à la main.");
-      return;
-    }
-    const replaced = lines.length;
-    setBusy(true);
-    const result = replace ? await editor.replaceLines(drafts) : await editor.addLines(drafts);
-    setBusy(false);
-    setConfirming(false);
-    if (replace) setRefocus(true);
-    setError(result.ok ? null : result.message);
-    if (result.ok) {
-      setSavedOverLines(false);
-      // The button disappears with the first line: what was left out must be said and must stay on screen.
-      setOverflow(read.length > drafts.length ? { read: read.length, created: drafts.length } : null);
-      const doubtful = drafts.filter((line) => line.quantity_doubtful).length;
-      toast.success({
-        title: replace
-          ? `${plural(drafts.length, "ligne", "lignes")} en brouillon, à la place ${replaced > 1 ? `des ${replaced} précédentes` : "de la précédente"}`
-          : `${plural(drafts.length, "ligne créée", "lignes créées")} en brouillon`,
-        description:
-          doubtful > 0
-            ? `Relisez chaque ligne avant de valider : ${plural(doubtful, "quantité est", "quantités sont")} à vérifier sur l’original.`
-            : "Relisez chaque ligne avant de valider.",
-      });
-    }
-  };
+  const checkAi = Boolean(previewText) && data.photoAnalysis?.status === "available";
+  useEffect(() => {
+    if (!checkAi) return;
+    let active = true;
+    void readMaterialRequestTextAiAvailability(editor.projectId).then((available) => {
+      if (active) setCanSuggest(available);
+    }).catch(() => {
+      if (active) setCanSuggest(false);
+    });
+    return () => { active = false; };
+  }, [checkAi, editor.projectId]);
 
-  const save = async () => {
-    if (draft === null) return;
+  async function submit(rows?: MaterialRequestLineInput[], omitted = 0, replace = false) {
+    if (!canWrite || writing.current || (rows && writeUnconfirmed) || (replace && !replaceable)) return;
+    writing.current = true;
     setBusy(true);
-    const result = await editor.updateRequest({ source_text: draft.trim() ? draft : null });
-    setBusy(false);
-    setError(result.ok ? null : result.message);
-    if (result.ok) {
+    setError(null);
+    try {
+      if (draft !== null && draft !== savedDraft) {
+        const saved = await editor.updateRequest({ source_text: draft.trim() ? draft : null });
+        if (!saved.ok) {
+          setError(saved.message);
+          return;
+        }
+        setSavedDraft(draft);
+        setSavedOverLines(lines.length > 0 && Boolean(draft.trim()));
+      }
+      if (!rows) {
+        setDraft(null);
+        return;
+      }
+      const result = replace ? await editor.replaceLines(rows) : await editor.addLines(rows);
+      if (replace) {
+        setReplacing(false);
+        setRefocus(true);
+      }
+      if (!result.ok) {
+        setWriteUnconfirmed(Boolean(result.writeUnconfirmed));
+        setError(result.writeUnconfirmed
+          ? "L’ajout n’a pas pu être confirmé. Vérifiez les lignes de la demande avant un nouvel envoi."
+          : result.message);
+        return;
+      }
       setDraft(null);
-      setSavedOverLines(lines.length > 0 && Boolean(draft.trim()));
+      setPreview(null);
+      setSavedOverLines(false);
+      setOverflow(omitted > 0 ? { count: omitted, created: rows.length } : null);
+      const doubtful = rows.filter((line) => line.quantity_doubtful).length;
+      toast.success({
+        title: plural(rows.length, "ligne créée", "lignes créées") + " en brouillon",
+        description: doubtful > 0
+          ? "Relisez les quantités signalées sur l’original."
+          : "Relisez chaque ligne avant de valider.",
+      });
+    } finally {
+      writing.current = false;
+      setBusy(false);
     }
-  };
+  }
 
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="min-w-0 space-y-3">
       <h3 className="text-sm font-semibold text-foreground">Message reçu</h3>
       {draft !== null ? (
         <>
-          <label htmlFor={textId} className="sr-only">
-            Message reçu, tel quel
-          </label>
-          <Textarea
-            id={textId}
-            className="min-h-32 px-3 py-2 text-sm"
-            value={draft}
-            maxLength={MATERIAL_REQUEST_SOURCE_TEXT_MAX}
+          <label htmlFor={textId} className="sr-only">Message reçu, tel quel</label>
+          <Textarea id={textId} className="min-h-32 px-3 py-2 text-sm" value={draft}
+            maxLength={MATERIAL_REQUEST_SOURCE_TEXT_MAX} disabled={busy}
             placeholder="Collez ici le SMS ou le message du technicien, sans le corriger."
-            aria-describedby={ruleId}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-          />
-          <p id={ruleId} className="text-xs text-muted-foreground">
-            {SPLIT_RULE}
-          </p>
+            onChange={(event) => setDraft(event.currentTarget.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" loading={busy} onClick={() => void save()}>
+            <Button type="button" size="sm" variant="outline" loading={busy} onClick={() => void submit()}>
               Enregistrer le message
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setDraft(null)}>
               Annuler
             </Button>
           </div>
         </>
       ) : sourceText ? (
-        // A long message scrolls in place, so that the lines stay close under it.
-        <p
-          tabIndex={0}
-          role="group"
-          aria-label="Texte du message reçu"
-          className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
+        <p tabIndex={0} role="group" aria-label="Texte du message reçu"
+          className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-subtle px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           {sourceText}
         </p>
       ) : (
@@ -919,95 +915,96 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
       )}
       {canWrite && draft === null ? (
         <div className="flex flex-wrap gap-2">
-          {sourceText && lines.length === 0 ? (
-            <Button type="button" size="sm" loading={busy} aria-describedby={ruleId} onClick={() => void split(false)}>
+          {sourceText && lines.length === 0 && !preview ? (
+            <Button ref={splitButton} type="button" size="sm" disabled={busy}
+              onClick={() => { setError(null); setPreview(sourceText); }}>
               <Scissors aria-hidden="true" />
               Découper le texte en lignes
             </Button>
           ) : null}
-          {sourceText && replaceable && !confirming ? (
-            <Button ref={resplitButton} type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+          {sourceText && replaceable && !preview && !replacing ? (
+            <Button ref={splitButton} type="button" variant="outline" size="sm" disabled={busy}
+              onClick={() => {
+                setError(null);
+                setReplacing(true);
+              }}>
               <Scissors aria-hidden="true" />
               Redécouper le message
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setConfirming(false);
-              setSavedOverLines(false);
-              setDraft(sourceText ?? "");
-            }}
-          >
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
+            setPreview(null);
+            setReplacing(false);
+            setSavedDraft(null);
+            setSavedOverLines(false);
+            setDismissedText(null);
+            setError(null);
+            setDraft(sourceText ?? "");
+          }}>
             {sourceText ? "Modifier le message" : "Coller un message"}
           </Button>
         </div>
       ) : null}
-      {canWrite && draft === null && sourceText && lines.length === 0 ? (
-        <p id={ruleId} className="text-xs text-muted-foreground">
-          {SPLIT_RULE}
-        </p>
+      {draft !== null && draft.trim() && draft === dismissedText ? (
+        <Button type="button" variant="outline" size="sm" onClick={() => setDismissedText(null)}>Revoir les lignes proposées</Button>
       ) : null}
-      {canWrite && draft === null && savedOverLines && !confirming ? (
-        <p role="status" className="text-sm text-foreground">
-          {replaceable
-            ? "Message enregistré. Les lignes ne suivent pas d’elles-mêmes : redécoupez le message pour les remplacer."
-            : `Message enregistré. Les lignes ne sont pas redécoupées : ${plural(kept, "ligne est validée ou chiffrée par un devis", "lignes sont validées ou chiffrées par un devis")}. Corrigez les lignes dans le tableau.`}
-        </p>
-      ) : null}
-      {confirming ? (
+      {replacing && sourceText ? (
         <Alert variant="warning">
           <AlertDescription>
-            <p>
-              {lines.length > 1
-                ? `Les ${lines.length} lignes en brouillon seront remplacées par celles lues dans le message, avec ce qui y a été saisi : articles, fournisseurs, corrections.`
-                : "La ligne en brouillon sera remplacée par celles lues dans le message, avec ce qui y a été saisi : article, fournisseur, corrections."}
-            </p>
+            <p>Les lignes en brouillon seront remplacées avec leurs articles, fournisseurs et corrections.</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {/* The trigger leaves with the click: the choice takes the focus, so a keyboard user lands on it. */}
-              <Button type="button" variant="danger" size="sm" loading={busy} autoFocus onClick={() => void split(true)}>
-                {lines.length > 1 ? `Remplacer les ${lines.length} lignes` : "Remplacer la ligne"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
+              <Button type="button" size="sm" variant="danger" loading={busy} disabled={!replaceable || writeUnconfirmed}
                 onClick={() => {
-                  setConfirming(false);
-                  setRefocus(true);
-                }}
-              >
-                Annuler
+                  const parsed = splitSourceText(sourceText);
+                  if (parsed.length) void submit(parsed.slice(0, MATERIAL_REQUEST_MAX_LINES),
+                    Math.max(0, parsed.length - MATERIAL_REQUEST_MAX_LINES), true);
+                }}>
+                {lines.length > 1 ? "Remplacer les " + lines.length + " lignes" : "Remplacer la ligne"}
               </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={busy}
+                onClick={() => { setReplacing(false); setRefocus(true); }}>Annuler</Button>
             </div>
           </AlertDescription>
         </Alert>
+      ) : null}
+      {previewText?.trim() ? (
+        <MaterialRequestPastePreview
+          text={previewText}
+          limit={appendCapacity}
+          busy={busy}
+          canConfirm={!writeUnconfirmed}
+          confirmLabel={draft !== null && draft !== savedDraft ? "Enregistrer le message et ajouter les lignes" : "Ajouter les lignes"}
+          onConfirm={(rows, omitted) => void submit(rows, omitted)}
+          onCancel={() => {
+            if (draft !== null) setDismissedText(draft);
+            else { setPreview(null); setRefocus(true); }
+          }}
+          suggest={checkAi && canSuggest
+            ? (texts) => suggestMaterialRequestText({ projectId: editor.projectId, texts })
+            : undefined}
+        />
+      ) : null}
+      {canWrite && draft === null && savedOverLines && !preview && !replacing ? (
+        <p role="status" className="text-sm text-foreground">
+          {replaceable
+            ? "Message enregistré. Les lignes ne suivent pas d’elles-mêmes : redécoupez le message pour les remplacer."
+            : "Message enregistré. Les lignes existantes sont conservées dans le tableau."}
+        </p>
       ) : null}
       {overflow ? (
         <Alert variant="warning">
           <AlertDescription>
             <p>
-              {overflow.read} lignes lues dans ce message, {overflow.created} créées en brouillon : une demande en
+              {overflow.count + overflow.created} lignes lues dans ce message, {overflow.created} créées en brouillon : une demande en
               compte {MATERIAL_REQUEST_MAX_LINES} au plus.{" "}
-              {overflow.read - overflow.created > 1
-                ? `Les ${overflow.read - overflow.created} dernières sont à reprendre à la main`
-                : "La dernière est à reprendre à la main"}
+              {overflow.count > 1 ? "Les " + overflow.count + " dernières sont à reprendre à la main" : "La dernière est à reprendre à la main"}
               , à partir du message qui reste affiché ci-dessus.
             </p>
-            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setOverflow(null)}>
-              Compris
-            </Button>
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setOverflow(null)}>Compris</Button>
           </AlertDescription>
         </Alert>
       ) : null}
-      {error ? (
-        <Alert variant="danger">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
+      {error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : null}
     </div>
   );
 }
@@ -1025,7 +1022,7 @@ export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: Mat
           <DialogDescription className="sr-only">Message et fichiers reçus du technicien.</DialogDescription>
         </DialogHeader>
         <div className={editor.data.files.length ? "grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-5"}>
-          <SourceText editor={editor} />
+          {open ? <SourceText editor={editor} /> : null}
           <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} />
         </div>
       </DialogContent>
