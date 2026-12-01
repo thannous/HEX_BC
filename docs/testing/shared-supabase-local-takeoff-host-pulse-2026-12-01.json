@@ -1,0 +1,290 @@
+{
+  "date": "2026-12-01",
+  "target": {
+    "project": "bon_de_commande",
+    "ref": "ijropnynpwjbllievrip",
+    "region": "eu-central-1"
+  },
+  "source": {
+    "pull_request": "https://github.com/thannous/HEX_BC/pull/794",
+    "commit": "8981995af469b1f929c62579fd7b1fc94524b55f",
+    "passed_checks": 31
+  },
+  "migration": {
+    "path": "supabase/migrations/20261130223249_local_takeoff_host_pulse.sql",
+    "name": "20261130223249_local_takeoff_host_pulse",
+    "local_version": "20261130223249",
+    "remote_version": "20261201000647",
+    "file_bytes": 4489,
+    "file_sha256": "12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47",
+    "manifest_sha256": "12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47",
+    "recorded_utc": "2026-12-01T00:06:47Z"
+  },
+  "boundary": {
+    "objects_created": [
+      "public.local_takeoff_host_pulse(text,text)"
+    ],
+    "direct_execute_roles": [
+      "postgres",
+      "service_role"
+    ],
+    "revoked_on_new_function": [
+      "PUBLIC",
+      "anon",
+      "authenticated"
+    ],
+    "transaction_local_lock_timeout": "5s",
+    "changes_to_existing_objects": false,
+    "data_writes_during_apply": false
+  },
+  "preflight": {
+    "project_status": "ACTIVE_HEALTHY",
+    "repository_migrations": 428,
+    "remote_history_rows": 482,
+    "migration_present": false,
+    "function_present": false,
+    "other_unapplied_current_migrations": [],
+    "legacy_migration_without_history_row": [
+      "20260305_ux2_007_link_dpgf_to_project.sql"
+    ],
+    "legacy_catalog_objects_present": [
+      "project_id column",
+      "project foreign key",
+      "both project indexes"
+    ],
+    "files_represented_by_history_fragments": 2,
+    "history_fragments": 11,
+    "pressure": {
+      "observed_at": "2026-12-01T00:06:32.308361Z",
+      "other_client_sessions": 6,
+      "other_active": 0,
+      "active_over_10s": 0,
+      "idle_transaction_over_30s": 0,
+      "max_active_seconds": null,
+      "function_present": false
+    },
+    "logs": {
+      "start": "2026-12-01T00:01:00.055Z",
+      "end": "2026-12-01T00:06:00.055Z",
+      "pgrst002_messages": 0,
+      "pgrst003_messages": 0,
+      "postgrest_events": 6,
+      "rest_5xx": 0,
+      "rest_requests": 185,
+      "schema_cache_messages": 0
+    },
+    "diagnostic": {
+      "host_window_days": 7,
+      "horizon_utc": "2026-12-01T00:05:46.825597Z",
+      "predicate_time_offset_seconds": 60,
+      "hosts": [
+        {
+          "host": "23801328",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "56bc0cc0",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "5ca8287c",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "7538f3f9",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "8c04250d",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "ad18564d",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        },
+        {
+          "host": "e737ffa8",
+          "flags": {
+            "takeoff_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "launch_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            },
+            "intake_due": {
+              "value": false,
+              "rows": 0,
+              "row_states": []
+            }
+          }
+        }
+      ]
+    }
+  },
+  "apply": {
+    "tool": "Supabase apply_migration",
+    "calls": 1,
+    "started_utc": "2026-12-01T00:06:42.311Z",
+    "finished_utc": "2026-12-01T00:06:47.173Z",
+    "response": {
+      "success": true
+    }
+  },
+  "postchecks": {
+    "observed_utc": "2026-12-01T00:07:05.402099Z",
+    "history": {
+      "rows": 483,
+      "previous_name_and_version_pairs_match": true,
+      "stored_statements": 1,
+      "stored_bytes": 4489,
+      "stored_sha256": "12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47",
+      "file_match": true
+    },
+    "function": {
+      "overloads": 1,
+      "signature": "public.local_takeoff_host_pulse(p_host_id text, p_payment_host_id text)",
+      "return_type": "TABLE(takeoff_due boolean, launch_due boolean, intake_due boolean)",
+      "language": "sql",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "body_sha256": "8ddb607f72891f12a0759893cde9a14d3a65bb66925053f865f87700e165ca12",
+      "body_matches_file": true
+    },
+    "execute": {
+      "service_role": true,
+      "anon": false,
+      "authenticated": false,
+      "PUBLIC": false
+    },
+    "security_advisors": {
+      "target_findings_before": 0,
+      "target_findings_after": 0,
+      "categories_before_and_after": 3,
+      "postapply_findings": 171
+    },
+    "postgrest": {
+      "first_cache_notification_utc": "2026-12-01T00:06:47.204742Z",
+      "query_completed_utc": "2026-12-01T00:06:48.472865Z",
+      "query_ms": 1103.8,
+      "loaded_utc": "2026-12-01T00:06:48.504180Z",
+      "load_ms": 30,
+      "window_start_utc": "2026-12-01T00:06:42.311Z",
+      "observed_through_utc": "2026-12-01T00:11:49.000Z",
+      "pgrst002_messages": 0,
+      "pgrst003_messages": 0,
+      "postgrest_events": 13,
+      "rest_5xx": 0,
+      "rest_requests": 206,
+      "schema_cache_loads": 1
+    }
+  },
+  "not_verified": [
+    "Live RPC call, because it would write a worker activity row.",
+    "Worker cadence on a running Mac.",
+    "Historical data backfill for the legacy migration without a history row."
+  ]
+}

@@ -1269,6 +1269,20 @@
         "K FO. The three replacement bodies, eight preset codes, transport constraint and admin guard matched the reviewed SQL. The transport values were backfilled for 9 of 10 families. All previous effective family rates and personal preferences are preserved. The coefficients and origins of 2524 existing lines are identical, including 8 manual and 2497 unknown origins. The existing suggestion keeps its manual opt-in disabled.",
         "Existing table RLS policies and checked privileges are unchanged. Supabase retained the same 167 earlier security findings and reported four new authenticated SECURITY DEFINER notices for detach_purchase_order_checkout, read_estimate_batch_undo_eligible, read_purchase_order_checkout_complete, share_purchase_order_checkout_charges. The four RPCs use active-company access checks and deny EXECUTE to anon and PUBLIC. The project is ACTIVE_HEALTHY after application."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Local takeoff host pulse (#794) · 1 December 2026",
+      "migrations": [
+        "20261130223249_local_takeoff_host_pulse"
+      ],
+      "checks": [
+        "Reviewed PR #794 merged as 8981995af469b1f929c62579fd7b1fc94524b55f. The target name and function were absent on the shared project, with no other current migrations pending. The legacy 20260305_ux2_007_link_dpgf_to_project has no history entry and its project column, foreign key and two indexes already exist.",
+        "The seven recent worker Macs each had three false flags and zero qualifying rows in the read-only diagnostic. The preflight showed zero other active client sessions and zero Data API 5xx responses or PGRST002/PGRST003 messages in the recent five-minute window.",
+        "One apply_migration call used the exact file and filename stem. The shared database recorded 20261201000647 at 2026-12-01T00:06:47Z. Its single 4489-byte stored SQL entry matches the file and manifest SHA-256 12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47. The 482 previous name/version pairs remain unchanged.",
+        "The new SQL function is SECURITY DEFINER and volatile with an empty search_path. Its signature, return types and body match the file. EXECUTE is held directly by the owner and service_role, with no access for PUBLIC, anon or authenticated. Security advisors reported zero findings for the function.",
+        "One schema cache reload completed after application. PostgREST logged a 1103.8 ms schema query and a 30.0 ms load. There were zero PGRST002/PGRST003 messages or Data API 5xx responses in the five minutes after the load. A live RPC would write a worker activity row and was skipped."
+      ]
     }
   ]
 }
