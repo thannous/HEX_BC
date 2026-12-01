@@ -661,6 +661,7 @@ export const DATABASE_INTEGRATION_TEST_FILES = [
   "src/test/analysis-progress-jobs.integration.test.ts",
   "src/test/analysis-progress-marker.integration.test.ts",
   "src/test/data-api-role-timeouts.integration.test.ts",
+  "src/lib/affaires/plan-presence.storage.integration.test.ts",
   "src/test/affaire-hub-render-cost.integration.test.ts",
 ] as const;
 
@@ -692,7 +693,8 @@ async function runDatabaseIntegrationTests(environment: SupabaseEnvironment) {
       const child = spawn(process.execPath, [resolveVitestEntry(), "run", "--project=node", ...DATABASE_INTEGRATION_TEST_FILES,
         "--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`], {
         cwd: process.cwd(),
-        env: { ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1", MERGEONE_DATABASE_INTEGRATION: "1" } as NodeJS.ProcessEnv,
+        env: { ...environment, NODE_ENV: "test", MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY: "1", MERGEONE_DATABASE_INTEGRATION: "1",
+          MERGEONE_TEST_PLAN_PRESENCE_PARITY: "1" } as NodeJS.ProcessEnv,
         stdio: "inherit",
       });
       child.once("error", () => reject(new Error("Could not start the database integration tests")));
