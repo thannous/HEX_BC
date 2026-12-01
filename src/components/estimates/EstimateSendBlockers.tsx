@@ -5,9 +5,9 @@ import Link from "next/link";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
-import { ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimates/readiness";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
+import { isNeverForcedSendBlocker, sendBlockerLineIds } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
 
 const LINK_CLASS = "inline-flex text-xs font-medium text-primary underline underline-offset-2";
@@ -32,14 +32,12 @@ type EstimateSendBlockersProps = {
   onPdfReady?: () => void;
 };
 
-/** The lines a flag names; a flag on the version itself (budget, margin tiers, V0) names the version, not a line. */
 function lineCount(flag: EstimateSendGatingFlag, versionId: string) {
-  return flag.itemIds.filter((id) => id !== versionId).length;
+  return sendBlockerLineIds(flag.itemIds, versionId).length;
 }
 
 function forceNote(flags: readonly EstimateSendGatingFlag[]) {
-  const unforceable = flags.filter((flag) =>
-    (ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS as readonly string[]).includes(flag.key));
+  const unforceable = flags.filter((flag) => isNeverForcedSendBlocker(flag.key));
   if (unforceable.length === 0) return "Un administrateur peut aussi forcer l’envoi.";
   const one = unforceable.length === 1;
   if (unforceable.length === flags.length) {

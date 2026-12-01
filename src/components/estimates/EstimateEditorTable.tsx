@@ -136,7 +136,7 @@ import {
   type TreeConnectorMeta,
 } from "@/lib/estimates/tree-connectors";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
-import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
+import { getEstimateEditorItemClientKey, isPendingCreateEstimateItem as isPendingCreateItem } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
@@ -187,7 +187,6 @@ const EstimateArticleSheet = dynamic(
 
 import {
   type AppliedSuggestionContext,
-  type EstimateEditorItemMeta,
   type EstimateEditorItemPatch,
 } from "@/lib/estimates/editor-table-types";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -473,10 +472,6 @@ function getEstimateItemAid(item: EstimateItem) {
   return trimmed.length > 0 ? trimmed : "";
 }
 
-function isPendingCreateItem(item: EstimateItem) {
-  return (item as EstimateItem & EstimateEditorItemMeta)._pendingCreate === true;
-}
-
 function matchesQuickFilter(item: EstimateItem, normalizedTerm: string) {
   if (!normalizedTerm) return true;
   const title = item.title.toLowerCase();
@@ -684,6 +679,7 @@ export function EstimateEditorTable({
   qualityFlagsByItemId,
   qualityCounts,
   qualityFilter,
+  assistantSendBlockers = null,
   actionError = null,
   marginMultiplier,
   discountCents,
@@ -2026,6 +2022,7 @@ export function EstimateEditorTable({
     versionId, rows: spreadsheetNavigationRows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices: qualityCounts.byFlag.missing_price,
     qualityFilter, onQualityFilterChange, isReadOnly, navigation: spreadsheetNavigation, isComparable: isAssistantComparable,
     compareSuppliers: openSupplierComparisonPanel, itemsByParent, collapsedSectionIds, expandSection: toggleSectionCollapsed,
+    sendBlockers: assistantSendBlockers, quickFilteredItems, onSearchChange: setSearchTerm,
   });
 
   const openSectionContextMenuForRow = useCallback(

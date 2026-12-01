@@ -4,8 +4,9 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 
 import {
-  prepareAssistantMaterialFromPage, readAssistantCctpFromPage, readSelectedEstimateLineFromPage,
+  prepareAssistantMaterialFromPage, readAssistantCctpFromPage, readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage,
 } from "@/app/dashboard/_actions/assistant-workflows";
+import { sendBlockersPageTool, sendBlockersToolOutput } from "@/lib/assistant/send-blockers";
 import {
   assistantCctpReviewTool, assistantMaterialDraftTool, selectedEstimateLineTool, type AssistantWorkflow,
 } from "@/lib/assistant/workflow-contract";
@@ -65,6 +66,19 @@ export function useAssistantWorkflowWebMcpTools({
         if (!result.ok) return { erreur: result.message };
         const presented = showWorkflow({ kind: "cctp", versionId, report: result.data, openFirst: args.data.ouvrirPremiere === true });
         return { ...result.data, aperçu_affiché: presented };
+      },
+    });
+    if (versionId) tools.push({
+      name: sendBlockersPageTool.name,
+      description: sendBlockersPageTool.description,
+      inputSchema: z.toJSONSchema(sendBlockersPageTool.input),
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      async execute(input, { signal }) {
+        if (!active(signal)) return stale;
+        if (!sendBlockersPageTool.input.safeParse(input).success) return { erreur: "La demande du contrôle d’envoi est invalide." };
+        const result = await readEstimateSendBlockersFromPage(owner, versionId);
+        if (!active(signal)) return stale;
+        return result.ok ? sendBlockersToolOutput(result.data) : { erreur: result.message };
       },
     });
     if (materialProjectId) tools.push({

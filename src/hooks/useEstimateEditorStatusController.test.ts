@@ -19,6 +19,7 @@ useEstimateEditorStatusController,
 type EstimateEditorStatusControllerInput,
 } from "@/hooks/useEstimateEditorStatusController";
 import type { EstimateSendGatingResponse } from "@/lib/estimates/version-lifecycle-client";
+import { EstimateApiError } from "@/lib/estimates/client-errors";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
@@ -599,6 +600,45 @@ describe("useEstimateEditorStatusController gating preload", () => {
     await waitFor(() => {
       expect(harness.result.current.state.sendGating).toEqual(refreshedGating);
     });
+  });
+});
+
+describe("useEstimateEditorStatusController assistant send chip", () => {
+  it("counts the blockers the preload read, without a count before it answers, and drops the chip out of a draft", async () => {
+    const preload = createDeferred<EstimateSendGatingResponse>();
+    clientMocks.fetchEstimateSendGating.mockReturnValueOnce(preload.promise);
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: null });
+
+    await act(async () => {
+      preload.resolve(createGating(false));
+      await preload.promise;
+    });
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: 1 }));
+    expect(clientMocks.fetchEstimateSendGating).toHaveBeenCalledTimes(1);
+
+    harness.rerender(defaultProps({ preloadGating: true, version: createVersion("sent") }));
+    expect(harness.result.current.meta.assistantSendBlockers).toBeNull();
+  });
+
+  it.each([403, 404])("drops the chip when the check is refused to this member (%i)", async (status) => {
+    clientMocks.fetchEstimateSendGating.mockRejectedValueOnce(new EstimateApiError("Version de chiffrage introuvable.", status, undefined, null));
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toBeNull());
+  });
+
+  it.each([
+    ["a network failure", new TypeError("Failed to fetch")],
+    ["a server error", new EstimateApiError("Impossible de vérifier les préconditions d'envoi.", 503, undefined, null)],
+  ])("keeps the chip without a count after %s: its click reads the check again", async (_, failure) => {
+    const preload = createDeferred<EstimateSendGatingResponse>();
+    clientMocks.fetchEstimateSendGating.mockReturnValueOnce(preload.promise);
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await act(async () => {
+      preload.reject(failure);
+      await preload.promise.catch(() => undefined);
+    });
+    expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: null });
   });
 });
 

@@ -5,7 +5,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
-import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
@@ -16,7 +16,7 @@ import AssistantSessionPanel from "./AssistantSessionPanel";
 import { AssistantInteractionContext } from "./interaction-context";
 
 vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
-vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn(), readEstimateSendBlockersFromPage: vi.fn() }));
 vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
@@ -160,6 +160,54 @@ it("draws the saved calculation of the selected line in the conversation without
   expect(draft).toHaveValue("Brouillon gardé");
 });
 
+it("reads what blocks the send at the click, once per gesture, and draws its card without saving it or sending it to the model", async () => {
+  const user = userEvent.setup();
+  let resolve: (value: Awaited<ReturnType<typeof readEstimateSendBlockersFromPage>>) => void = () => {};
+  vi.mocked(readEstimateSendBlockersFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  const chip = within(actions).getByRole("button", { name: "Ce qui bloque l’envoi 2" });
+
+  await user.click(chip);
+  await user.click(chip);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledTimes(1);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
+  expect(chip).toHaveAttribute("aria-busy", "true");
+  expect(within(actions).getByRole("button", { name: "Expliquer ce calcul" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Lecture du contrôle d’envoi…")).toBeVisible();
+
+  await act(async () => resolve({ ok: true, data: {
+    draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z", warnings: [],
+    blocking: [{ key: "missing_price", label: "Prix manquant (contrôle)", description: "Une ligne sans prix.", severity: "blocking", count: 1,
+      forcing: "admin", target: { kind: "lines", lines: [{ id: lineId, title: "Tube cuivre 42×1,5" }], more: 0 } }],
+  } }));
+  const card = screen.getByRole("article", { name: "Contrôle d’envoi" });
+  expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Qu’est-ce qui bloque l’envoi ?");
+  expect(within(card).getByRole("region", { name: "Bloquants (1)" })).toHaveTextContent("Prix manquant (contrôle)");
+  expect(within(card).getByRole("link", { name: "Tube cuivre 42×1,5" })).toHaveAttribute("href", `${pathname}?focusItemId=${lineId}`);
+  expect(chip).not.toHaveAttribute("aria-busy");
+  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/bloque l’envoi|Prix manquant/);
+
+  await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled());
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([]);
+});
+
+it("shows the send chip without a count until the editor has read the check, and its click reads the check again", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readEstimateSendBlockersFromPage).mockRejectedValue(new TypeError("Failed to fetch"));
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: null } } })} />);
+  const chip = within(screen.getByRole("group", { name: "Actions de la page" })).getAllByRole("button").at(-1)!;
+  expect(chip).toHaveTextContent(/^Ce qui bloque l’envoi$/);
+
+  // The preload could not be read: the click reads the check itself and says, in the conversation, that it failed.
+  await user.click(chip);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByRole("alert")).toHaveTextContent("Le contrôle d’envoi n’a pas pu être lu.");
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+});
+
 it("drops the cards of a member when another member or company opens the chatbox", async () => {
   const user = userEvent.setup();
   vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
@@ -259,8 +307,9 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   const user = userEvent.setup();
   let resolve: (value: Awaited<ReturnType<typeof readSelectedEstimateLineFromPage>>) => void = () => {};
   vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
-  render(<Panel interaction={base()} />);
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
+  const send = screen.getByRole("button", { name: "Ce qui bloque l’envoi 2" });
   // From the keyboard: the chip keeps the focus and says it is busy, without becoming disabled.
   explain.focus();
   await user.keyboard("{Enter}");
@@ -271,11 +320,21 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   expect(explain).toBeEnabled();
   expect(explain).toHaveAttribute("aria-disabled", "true");
   expect(explain).toHaveAttribute("aria-busy", "true");
+  // The other card chip says it is disabled too, rather than dropping a click in silence; it keeps the focus it gets.
+  expect(send).toHaveAttribute("aria-disabled", "true");
+  expect(send).not.toHaveAttribute("aria-busy");
+  expect(screen.getByRole("button", { name: "12 lignes sans prix" })).not.toHaveAttribute("aria-disabled");
+  send.focus();
+  await user.keyboard("{Enter}");
+  expect(readEstimateSendBlockersFromPage).not.toHaveBeenCalled();
+  expect(send).toHaveFocus();
+  explain.focus();
 
   await act(async () => resolve({ ok: true, data: estimateLineDetail(reading, lineId) }));
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(explain).toHaveFocus();
   expect(explain).not.toHaveAttribute("aria-disabled", "true");
+  expect(send).not.toHaveAttribute("aria-disabled", "true");
 });
 
 it("keeps a calculation card in the conversation of its page, not in general help", async () => {

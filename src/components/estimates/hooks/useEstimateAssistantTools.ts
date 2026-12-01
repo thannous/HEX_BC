@@ -11,13 +11,15 @@ type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 /**
  * Declares to the assistant's chatbox what the editor already holds for its page:
- * the lines that carry « Prix manquant », the editor's own filter for them, and the
- * supplier comparison of a line. Nothing here reads data: the chatbox only calls
- * back into the editor.
+ * the lines that carry « Prix manquant », the editor's own filter for them, the
+ * supplier comparison of a line, the blockers of its last send check, and a line
+ * shown by its identifier. Nothing here reads data: the chatbox only calls back
+ * into the editor.
  */
 export function useEstimateAssistantTools({
   versionId, rows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices, qualityFilter, onQualityFilterChange,
-  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection,
+  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection, sendBlockers = null,
+  quickFilteredItems, onSearchChange,
 }: {
   versionId: string | null | undefined;
   rows: readonly { rowId: string; columnKeys: readonly string[] }[];
@@ -26,7 +28,7 @@ export function useEstimateAssistantTools({
   qualityFlagsByItemId: Readonly<Record<string, readonly string[] | undefined>>;
   missingPrices: number;
   qualityFilter: string | null | undefined;
-  onQualityFilterChange(filter: "missing_price"): void;
+  onQualityFilterChange(filter: "missing_price" | "all_lines"): void;
   isReadOnly: boolean;
   navigation: Pick<GridNavigationResult, "selectCell">;
   /** Whether this saved line can open the supplier comparison now. */
@@ -37,10 +39,19 @@ export function useEstimateAssistantTools({
   collapsedSectionIds: ReadonlySet<string>;
   /** Opens a collapsed section, as its own toggle does. */
   expandSection(sectionId: string): void;
+  /** The send check the editor already read for this draft (TI-742); null when there is none to show. */
+  sendBlockers?: { count: number | null } | null;
+  /** The items the member's search keeps (all of them without a search). */
+  quickFilteredItems: readonly EstimateItem[];
+  onSearchChange(value: string): void;
 }) {
   const register = useDashboardAssistant()?.registerEstimateTools;
-  /** The line the last click asked to show, for as long as that click's changes take to render. */
-  const pending = useRef<{ itemId: string; until: number } | null>(null);
+  /**
+   * The line the last click asked to show, for as long as that click's changes take to render: the first line without
+   * a price (`missing`), or a line asked by its title (`line`).
+   */
+  const pending = useRef<{ itemId: string; until: number; kind: "missing" | "line" } | null>(null);
+  const searchHides = useCallback((itemId: string) => !quickFilteredItems.some((item) => item.id === itemId), [quickFilteredItems]);
 
   /** The first line without a price in the draft's order, whatever the current quality filter, search or collapsed sections. */
   const firstMissingPriceLine = useCallback(() => {
@@ -98,8 +109,27 @@ export function useEstimateAssistantTools({
       focusLine(itemId);
       return;
     }
-    pending.current = { itemId, until: performance.now() + 2_000 };
+    pending.current = { itemId, until: performance.now() + 2_000, kind: "missing" };
   }, [firstMissingPriceLine, collapsedAncestors, expandSection, qualityFilter, focusLine, onQualityFilterChange]);
+
+  // A line named by the chatbox (TI-742): the member asked for that line, so whatever hides it gives way, as for the
+  // editor's history (a search first, then a quality filter), and the focus lands on it.
+  const revealLine = useCallback((itemId: string) => {
+    if (collapsedAncestors(itemId).length > 0) return;
+    if (searchHides(itemId)) onSearchChange("");
+    else if (qualityFilter !== "all_lines") onQualityFilterChange("all_lines");
+  }, [collapsedAncestors, searchHides, onSearchChange, qualityFilter, onQualityFilterChange]);
+  const showLine = useCallback((itemId: string) => {
+    if (itemById.get(itemId)?.item_type !== "line") return false;
+    for (const sectionId of collapsedAncestors(itemId)) expandSection(sectionId);
+    if (focusLine(itemId)) {
+      pending.current = null;
+      return true;
+    }
+    revealLine(itemId);
+    pending.current = { itemId, until: performance.now() + 2_000, kind: "line" };
+    return true;
+  }, [itemById, collapsedAncestors, expandSection, focusLine, revealLine]);
 
   useEffect(() => {
     const target = pending.current;
@@ -108,19 +138,27 @@ export function useEstimateAssistantTools({
       pending.current = null;
       return;
     }
+    if (target.kind === "line") {
+      // The sections are open: a search, then a quality filter, still hides it; the click is over once nothing is left.
+      if (collapsedAncestors(target.itemId).length === 0 && !searchHides(target.itemId) && qualityFilter === "all_lines") pending.current = null;
+      else revealLine(target.itemId);
+      return;
+    }
     // Filter applied and sections open, yet the line is not rendered (a search hides it): the click is over.
     if (qualityFilter === "missing_price" && collapsedAncestors(target.itemId).length === 0) pending.current = null;
-  }, [qualityFilter, focusLine, collapsedAncestors]);
+  }, [qualityFilter, focusLine, collapsedAncestors, searchHides, revealLine]);
 
+  const sendBlockerCount = sendBlockers ? sendBlockers.count : undefined;
   useEffect(() => {
     if (!register || !versionId) return;
     return register({
-      pathname: window.location.pathname, versionId, missingPrices, showMissingPrices,
+      pathname: window.location.pathname, versionId, missingPrices, showMissingPrices, showLine,
+      sendBlockers: sendBlockerCount === undefined ? null : { count: sendBlockerCount },
       canCompareSuppliers: (lineId) => {
         const item = itemById.get(lineId);
         return item?.item_type === "line" && isComparable(item);
       },
       compareSuppliers,
     });
-  }, [register, versionId, missingPrices, showMissingPrices, itemById, isComparable, compareSuppliers]);
+  }, [register, versionId, missingPrices, showMissingPrices, showLine, sendBlockerCount, itemById, isComparable, compareSuppliers]);
 }

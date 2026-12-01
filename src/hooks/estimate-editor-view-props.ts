@@ -178,6 +178,8 @@ export type EstimateEditorTableProps = {
   qualityFlagsByItemId: EstimateQualityFlagsByItemId;
   qualityCounts: EstimateQualityFlagCounts;
   qualityFilter: EstimateQualityFilter;
+  /** The assistant's send chip (TI-742): the blockers already read, `count: null` before the first answer, null when absent. */
+  assistantSendBlockers?: { count: number | null } | null;
   /** @deprecated Les erreurs globales sont rendues par EstimateEditorAlerts. */
   actionError?: string | null;
   marginMultiplier: number;

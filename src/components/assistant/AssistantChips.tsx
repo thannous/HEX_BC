@@ -21,23 +21,34 @@ export function AssistantChipRow({ label, children }: { label: string; children:
   return <div role="group" aria-label={label} className="flex flex-wrap gap-1.5 px-[14px] pt-2">{children}</div>;
 }
 
+/** The chips that draw a card in the conversation: one card is read at a time. */
+const CARD_CHIPS: ReadonlySet<AssistantActionChip["kind"]> = new Set(["explain", "send_blockers"]);
+
 /** The page's actions, each with its counter in the accent colour. */
 export function AssistantActionChips({ chips, onAction, busy = null }: {
   chips: readonly AssistantActionChip[];
   onAction(kind: AssistantActionChip["kind"]): void;
-  /** The action already running: its chip says so and keeps the focus; the action ignores a second request. */
+  /**
+   * The card being read: its chip says so, and every card chip is disabled until it is drawn, never silently ignored.
+   * They stay focusable (`aria-disabled`), so the focus stays where it was; the action ignores a second request.
+   */
   busy?: AssistantActionChip["kind"] | null;
 }) {
   if (!chips.length) return null;
   return (
     <AssistantChipRow label="Actions de la page">
       {chips.map((chip) => (
-        <AssistantChip key={chip.kind} aria-disabled={busy === chip.kind || undefined} aria-busy={busy === chip.kind || undefined}
+        <AssistantChip key={chip.kind} aria-busy={busy === chip.kind || undefined}
+          aria-disabled={busy === chip.kind || (busy !== null && CARD_CHIPS.has(busy) && CARD_CHIPS.has(chip.kind)) || undefined}
           onClick={() => onAction(chip.kind)}>
           {chip.kind === "explain"
             ? <Sparkles aria-hidden="true" className="size-[13px] text-(--workbook-composer-send)" />
-            : <><b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b>{" "}</>}
+            : chip.kind === "send_blockers" ? null
+              : <><b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b>{" "}</>}
           {chip.label}
+          {/* The send chip reads as a question: its count of blockers follows it. */}
+          {chip.kind === "send_blockers" && chip.count !== null
+            ? <>{" "}<b className="font-[650] tabular-nums text-(--workbook-composer-send)">{chip.count}</b></> : null}
         </AssistantChip>
       ))}
     </AssistantChipRow>

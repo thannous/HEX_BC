@@ -391,7 +391,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.keyboard.press("Control+j");
     await assistant.getByRole("tab", "Ce devis", { exact: true }).click();
     await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
-    await expect(assistant.getByTestId("assistant-context-chip")).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
+    // The affaire's panel stays mounted, hidden, once its conversation was opened: only the shown chip counts.
+    await expect(assistant.getByTestId("assistant-context-chip", { visible: true })).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
     const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
     await actions.getByRole("button", "Expliquer ce calcul", { exact: true }).click();
     const card = assistant.getByRole("article", `Calcul de la ligne ${line.title}`, { exact: true });
@@ -432,8 +433,41 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toBeVisible();
     await expect(browser.locator(`[data-estimate-item-id="${unpriced.id}"]:focus-within`)).toHaveCount(1);
     expect((await readTransport()).length).toBe(providerRequests);
+
+    // What blocks the send (TI-742). Independent truth: the gating API. The chip counts the blockers the editor already
+    // read; the card reads the check again at the click, once, without the model; the line without a price is named under
+    // its flag, and its title shows that line in the grid, out of its collapsed section, with the focus on it.
+    const gating = await apiRequest<{ data: { gating: { blockingFlags: { key: string; label: string }[] } } }>(
+      browser, "GET", `/api/estimates/${ids.versionId}/gating`);
+    expect(gating.status).toBe(200);
+    const blockingFlags = gating.body.data.gating.blockingFlags;
+    const missingPrice = blockingFlags.find((flag) => flag.key === "missing_price");
+    if (!missingPrice) throw new Error("The draft must be blocked by its line without a price.");
+    const pageActions: string[] = [];
+    const editorPath = `/dashboard/estimates/${ids.versionId}/edit`;
+    await browser.route(`**${editorPath}*`, async (route) => {
+      if (route.request.method === "POST") pageActions.push(new URL(route.request.url).pathname);
+      await route.fallback();
+    });
+    const sendChip = actions.getByRole("button", `Ce qui bloque l’envoi ${blockingFlags.length}`, { exact: true });
+    await sendChip.click();
+    const sendCard = assistant.getByRole("article", "Contrôle d’envoi", { exact: true });
+    await expect(sendCard).toBeVisible(DEV_SERVER_WORK);
+    await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Qu’est-ce qui bloque l’envoi ?");
+    const blockers = sendCard.getByRole("region", `Bloquants (${blockingFlags.length})`, { exact: true });
+    for (const flag of blockingFlags) await expect(blockers).toContainText(flag.label);
+    expect(pageActions).toEqual([editorPath]);
+    await browser.unroute(`**${editorPath}*`);
+    const sendCardScreenshot = await app.screenshot("assistant-chatbox-send-card-1280");
+    await unpricedSection.getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toHaveCount(0);
+    await blockers.getByRole("link", unpriced.title, { exact: true }).click();
+    await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(browser.locator(`[data-estimate-item-id="${unpriced.id}"]:focus-within`)).toHaveCount(1);
+    expect((await readTransport()).length).toBe(providerRequests);
     await recordEvidence(army, "assistant-chatbox-line-card", { ids, lineId: line.id, unpricedLineId: unpriced.id,
-      unitPriceCents: gridUnitPrice, totalCents: gridTotal, screenshots: [lineCardScreenshot, mobileScreenshot] });
+      unitPriceCents: gridUnitPrice, totalCents: gridTotal, blockingFlags: blockingFlags.map(({ key, label }) => ({ key, label })),
+      sendCardPageActions: pageActions.length, screenshots: [lineCardScreenshot, mobileScreenshot, sendCardScreenshot] });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
@@ -788,6 +822,16 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
       id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
     });
   }
+  // The page's send check, read only (TI-742): the labels of the gating API, the lines priced, the version without a PDF.
+  const gating = await apiRequest<{ data: { gating: { blockingFlags: { label: string }[]; warningFlags: { label: string }[] } } }>(
+    browser, "GET", `/api/estimates/${versionId}/gating`);
+  expect(gating.status).toBe(200);
+  const blockers = await call("lire_blocages_envoi") as { brouillon: boolean; bloquants: { libelle: string; porte_sur: string }[];
+    avertissements: { libelle: string }[] };
+  expect(blockers.brouillon).toBe(true);
+  expect(blockers.bloquants.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.blockingFlags.map(({ label }) => label));
+  expect(blockers.avertissements.map(({ libelle }) => libelle)).toEqual(gating.body.data.gating.warningFlags.map(({ label }) => label));
+  expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.porte_sur).toBe("devis entier");
   const beforeReview = await readEstimate(browser, versionId);
   const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
   expect(report).toMatchObject({

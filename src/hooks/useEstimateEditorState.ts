@@ -1373,6 +1373,7 @@ export function useEstimateEditorState({
     isStatusActionsDisabled,
     isSendBlockedForCurrentUser,
     sendBlockingFlags,
+    assistantSendBlockers,
     isSendGatingRefreshing,
     sendWorkflowPhaseLabel,
   } = statusController.meta;
@@ -1569,6 +1570,7 @@ export function useEstimateEditorState({
       qualityFlagsByItemId,
       qualityCounts,
       qualityFilter,
+      assistantSendBlockers,
       marginMultiplier:
         totals?.appliedMarginMultiplier ?? editorTableBaseConfig.marginMultiplier,
       discountCents: totals?.discountCents ?? editorTableBaseConfig.discountCents,
@@ -1690,6 +1692,7 @@ export function useEstimateEditorState({
       outlierConfig.threshold,
       qualityCounts,
       qualityFilter,
+      assistantSendBlockers,
       qualityFlagsByItemId,
       handleTrackSuggestionCorrections,
       supplyTypes,

@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
-import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { AssistantAiSettingsMenu, assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -17,6 +17,7 @@ import type { EstimateLineDetail } from "@/lib/assistant/line-card";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type AssistantSourceLink, type WorkbookSnapshot } from "@/lib/assistant/session-context";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
@@ -28,6 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
+import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
 import { AnswerText } from "./AssistantPanel";
 import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
@@ -47,18 +49,22 @@ type Message = z.infer<typeof storedMessage>;
 const MAX_SAVED_MESSAGES = 24;
 const EXPLAIN_QUESTION = "Explique le calcul de cette ligne";
 const READ_FAILED = "Le calcul de cette ligne n’a pas pu être lu.";
+const SEND_QUESTION = "Qu’est-ce qui bloque l’envoi ?";
+const SEND_READ_FAILED = "Le contrôle d’envoi n’a pas pu être lu.";
 
 /**
- * A line calculation asked from the page's action: the question bubble and its
- * card. It lives in memory for its page only, after the message it followed;
- * it is neither saved in the tab's memory nor sent to the model, so an amount is
- * never read back stale.
+ * A card asked from the page's action (a line calculation, what blocks the send):
+ * the question bubble and its card. It lives in memory for its page only, after
+ * the message it followed; it is neither saved in the tab's memory nor sent to
+ * the model, so an amount or a blocker is never read back stale.
  */
-type LineEntry = {
+type CardEntry = {
   /** The conversation it was asked in: the card and its question stay there. */
-  id: string; pathname: string; contextKey: string; after: string | null; versionId: string; lineId: string;
-  result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string };
-};
+  id: string; pathname: string; contextKey: string; after: string | null; versionId: string;
+} & (
+  | { kind: "line"; lineId: string; result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string } }
+  | { kind: "send"; result: null | { ok: true; reading: SendBlockersReading } | { ok: false; message: string } }
+);
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -103,7 +109,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const textSettings = assistantTurnSettings(selection, options);
   const ready = Boolean(textSettings && !shared?.pending);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [entries, setEntries] = useState<LineEntry[]>([]);
+  const [entries, setEntries] = useState<CardEntry[]>([]);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -114,7 +120,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  /** The calculation being read, with the page and conversation it was asked in: one reading at a time there. */
+  /** The card being read, with the page and conversation it was asked in: one reading at a time there. */
   const explaining = useRef<{ id: string; pathname: string; contextKey: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
@@ -310,22 +316,40 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     // One reading at a time per page and conversation: each one reads the whole draft through the engine.
     const running = explaining.current;
     if (!line?.lineId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
-    const entry: LineEntry = {
-      id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId, lineId: line.lineId,
-      result: null,
+    const entry: CardEntry & { kind: "line" } = {
+      kind: "line", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId,
+      lineId: line.lineId, result: null,
     };
     explaining.current = { id: entry.id, pathname, contextKey };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readSelectedEstimateLineFromPage({ userId, tenantId }, line.versionId, line.lineId)
       .catch(() => ({ ok: false as const, message: READ_FAILED }));
-    const result: LineEntry["result"] = read.ok ? { ok: true, detail: read.data } : { ok: false, message: read.message || READ_FAILED };
+    const result: typeof entry.result = read.ok ? { ok: true, detail: read.data } : { ok: false, message: read.message || READ_FAILED };
     if (explaining.current?.id === entry.id) explaining.current = null;
-    setEntries((current) => current.map((item) => item.id === entry.id ? { ...item, result } : item));
+    setEntries((current) => current.map((item) => item.id === entry.id ? { ...entry, result } : item));
+  }
+
+  /** What blocks the send of the open draft, read at the click (a preloaded check may be stale), drawn as a card: no model call. */
+  async function readSendBlockers() {
+    const versionId = interaction?.estimateTools?.versionId;
+    const running = explaining.current;
+    if (!versionId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
+    const entry: CardEntry & { kind: "send" } = {
+      kind: "send", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId, result: null,
+    };
+    explaining.current = { id: entry.id, pathname, contextKey };
+    setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
+    const read = await readEstimateSendBlockersFromPage({ userId, tenantId }, versionId)
+      .catch(() => ({ ok: false as const, message: SEND_READ_FAILED }));
+    const result: typeof entry.result = read.ok ? { ok: true, reading: read.data } : { ok: false, message: read.message || SEND_READ_FAILED };
+    if (explaining.current?.id === entry.id) explaining.current = null;
+    setEntries((current) => current.map((item) => item.id === entry.id ? { ...entry, result } : item));
   }
 
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
     else if (kind === "missing_prices") interaction?.estimateTools?.showMissingPrices();
+    else if (kind === "send_blockers") void readSendBlockers();
     else interaction?.cctp?.open();
   }
 
@@ -345,18 +369,23 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     explainable: Boolean(selected),
     missingPrices: tools?.missingPrices ?? null,
     cctp: interaction?.cctp ?? null,
+    sendBlockers: tools?.sendBlockers ?? null,
   });
   const chip = assistantContextChip({ help, line: selected?.label, page: assistantPageForPath(pathname) });
   const canAsk = ready && !pending && !voice.active && Boolean(textSettings);
 
   type Item = { key: string; assistant: boolean; node: ReactNode };
-  const entryItems = (entry: LineEntry): Item[] => {
+  const entryItems = (entry: CardEntry): Item[] => {
     const question: Item = { key: entry.id + ":question", assistant: false,
-      node: <div className={userBubble}><p className="whitespace-pre-wrap break-words">{EXPLAIN_QUESTION}</p></div> };
+      node: <div className={userBubble}><p className="whitespace-pre-wrap break-words">{entry.kind === "line" ? EXPLAIN_QUESTION : SEND_QUESTION}</p></div> };
     if (!entry.result) return [question, { key: entry.id, assistant: false,
-      node: <p className="text-[11.5px] text-muted-foreground">Lecture du calcul enregistré…</p> }];
+      node: <p className="text-[11.5px] text-muted-foreground">{entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"}</p> }];
     if (!entry.result.ok) return [question, { key: entry.id, assistant: true,
       node: <p role="alert" className="text-[13px] leading-[1.45]">{entry.result.message}</p> }];
+    if (entry.kind === "send") return [question, { key: entry.id, assistant: true, node: (
+      <AssistantSendBlockersCard reading={entry.result.reading}
+        showLine={tools?.versionId === entry.versionId ? tools.showLine : undefined} />
+    ) }];
     const { detail } = entry.result;
     const compare = tools && tools.versionId === entry.versionId && tools.canCompareSuppliers(entry.lineId)
       ? () => tools.compareSuppliers(entry.lineId) : undefined;
@@ -366,7 +395,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     ) }];
   };
   const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
-  const reading = shownEntries.some((entry) => entry.result === null);
+  const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
   const items: Item[] = shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems);
   for (const message of messages) {
@@ -493,7 +522,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
       </div>
-      {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} busy={reading ? "explain" : null} />}
+      {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} busy={reading ? (reading.kind === "line" ? "explain" : "send_blockers") : null} />}
       {voice.bar}
       {composer(voice)}
     </div>

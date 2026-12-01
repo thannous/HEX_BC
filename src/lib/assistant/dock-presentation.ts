@@ -30,17 +30,20 @@ export function assistantContextChip({ help, line, page }: { help: boolean; line
 export type AssistantActionChip =
   | { kind: "explain"; label: string }
   | { kind: "missing_prices"; count: string; label: string }
-  | { kind: "cctp"; count: string; label: string };
+  | { kind: "cctp"; count: string; label: string }
+  | { kind: "send_blockers"; count: string | null; label: string };
 
 /**
  * The page's actions above the composer. A chip exists only when its action can
  * run: a single saved line for the explanation, at least one line without a
- * price, at least one CCTP requirement without a link.
+ * price, at least one CCTP requirement without a link, a draft whose send the
+ * editor checks (its blockers counted once the editor has read them, no count at zero).
  */
-export function assistantActionChips({ explainable, missingPrices, cctp }: {
+export function assistantActionChips({ explainable, missingPrices, cctp, sendBlockers = null }: {
   explainable: boolean;
   missingPrices: number | null;
   cctp: { count: number; more: boolean } | null;
+  sendBlockers?: { count: number | null } | null;
 }): AssistantActionChip[] {
   const chips: AssistantActionChip[] = [];
   if (explainable) chips.push({ kind: "explain", label: "Expliquer ce calcul" });
@@ -51,6 +54,10 @@ export function assistantActionChips({ explainable, missingPrices, cctp }: {
     const several = cctp.count > 1 || cctp.more;
     chips.push({ kind: "cctp", count: cctp.count + (cctp.more ? "+" : ""),
       label: several ? "exigences CCTP sans lien" : "exigence CCTP sans lien" });
+  }
+  if (sendBlockers) {
+    // Nothing blocking reads as no count: the chip stays, and its card says the version can be sent.
+    chips.push({ kind: "send_blockers", count: sendBlockers.count ? String(sendBlockers.count) : null, label: "Ce qui bloque l’envoi" });
   }
   return chips;
 }

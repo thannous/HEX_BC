@@ -8,6 +8,7 @@ import { estimateLineDetail } from "@/lib/assistant/estimate-reading";
 import { loadEstimateReading, resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
 import { assertAssistantRequest } from "@/lib/assistant/model";
+import { readEstimateSendBlockers } from "@/lib/assistant/send-blockers-server";
 import {
   assistantCctpReviewTool, assistantMaterialDraftTool, assistantMaterialSubmitSchema, prepareAssistantMaterialFields,
 } from "@/lib/assistant/workflow-contract";
@@ -43,6 +44,11 @@ export async function readSelectedEstimateLineFromPage(owner: AssistantWorkflowO
     const projectId = await resolveAssistantEstimateProjectId(member, version);
     return estimateLineDetail(await loadEstimateReading({ versionId: version, projectId }), line);
   });
+}
+
+/** What blocks the send of the open draft (TI-742): the card of the chatbox and the page's Web MCP tool. */
+export async function readEstimateSendBlockersFromPage(owner: AssistantWorkflowOwner, versionId: string) {
+  return workflowAction(owner, () => readEstimateSendBlockers({ versionId: z.uuid().parse(versionId) }));
 }
 
 export async function readAssistantCctpFromPage(owner: AssistantWorkflowOwner, versionId: string, input: unknown) {
