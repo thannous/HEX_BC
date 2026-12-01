@@ -1670,8 +1670,9 @@ describe("label votes of a tint family", () => {
 //   black leader on its pipe; the vote goes to the square, read first, and is dropped (a dark stroke takes none);
 // - a pipe drawn stroke over stroke (an outline and its fill, here at an elbow): the vote goes to the stroke read
 //   first, so the other one, as near, never takes the network its labels name.
-// And the limits of the fix, pinned (independent review of the fix): a black leader ending on a dark pipe keeps its
-// label off the lighter pipe beside it; a pale tint of the band never takes a vote it does not land on (no tint
+// And the limits of the fix, pinned (independent review of the fix): the symbol nearer than the label's leader keeps
+// the label (a farther trace never takes it over); a black leader ending on a dark pipe keeps its label off a
+// lighter pipe another of its legs reaches as near; a pale tint of the band never takes a vote it does not land on (no tint
 // inherits a network before the client says what tints mean); a stroke of another family crossing at the tip leaves
 // the vote to the stroke landed on alone.
 describe("label votes at a leader's tip (TI-760)", () => {
@@ -1685,17 +1686,29 @@ describe("label votes at a leader's tip (TI-760)", () => {
       line(VENT, right, top, right, bottom)] };
   }
 
-  it("gives a label printed beside a dark symbol its vote for the pipe its leader ends on", () => {
+  it("gives a label printed beside a dark symbol its vote for the pipe its leader ends on as near, not farther", () => {
     const pipe: Part = { strokes: [line(MAGENTA, 100, 300, 100 + FIVE_M, 300)] };
+    // The second leader ends 0.05 pt off the pipe (a plot's rounding), the square's edges on each other at 0 pt.
     const reading = read(page([...LEGEND, pipe, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), vent(240, 262),
-      leaderLabel(LABEL, 240, 262, { x: 250, y: 300 })]));
+      leaderLabel(LABEL, 240, 262, { x: 250, y: 300.05 })]));
     expect(classOf(reading, MAGENTA)).toEqual({ class: "CHW-S", source: "label", candidates: [] });
     expect(totals(reading)).toEqual([{ network: "CHW-S", material: "acier", dn: 50, runs: 1, length_m: expect.closeTo(5, 2) }]);
+
+    // Its leader ends 1 pt off the pipe, the square's edges on each other: the square is nearer and keeps the label.
+    const nearer = read(page([...LEGEND, pipe, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), vent(240, 262),
+      leaderLabel(LABEL, 240, 262, { x: 250, y: 301 })]));
+    expect(classOf(nearer, MAGENTA)).toEqual({ class: null, source: null, candidates: [] });
   });
 
-  it("keeps the label of a black leader ending on a dark pipe off the lighter pipe 3 pt beside it", () => {
-    const pipes: Part = { strokes: [line(VENT, 100, 300, 100 + FIVE_M, 300), line(MAGENTA, 100, 303, 100 + FIVE_M, 303)] };
-    const reading = read(page([...LEGEND, pipes, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), leaderLabel(LABEL, 240, 262, { x: 250, y: 300 })]));
+  it("keeps the label of a black leader ending on a dark pipe off a lighter pipe its second leg reaches as near", () => {
+    // Each label has a second black leg, from its underline's right end, ending 0.05 pt from a lighter pipe.
+    const secondLeg = (x: number): Part => {
+      const end = x + text(LABEL, 0, 0).width + 2;
+      return { strokes: [line(BLACK, end, 263, end + 10, 280, { width: 0.25 }), line(MAGENTA, end + 10.05, 270, end + 10.05, 290)] };
+    };
+    const pipe: Part = { strokes: [line(VENT, 100, 300, 100 + FIVE_M, 300)] };
+    const reading = read(page([...LEGEND, pipe, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), secondLeg(120),
+      leaderLabel(LABEL, 300, 262, { x: 310, y: 300 }), secondLeg(300)]));
     expect(classOf(reading, MAGENTA)).toEqual({ class: null, source: null, candidates: [] });
     // Both labels stay anchored on the dark pipe, which the rules then weigh.
     expect(reading.groups.find((entry) => entry.colors.includes(VENT))).toMatchObject({ class: null, labelNetworks: ["CHW-S", "CHW-S"] });

@@ -545,13 +545,14 @@ export const TIP_PRECISION_PT = 0.1;
 /**
  * The stroke a label's leaders land on: the nearest pipe ink at the tip of any of its traces, the first read when two
  * are as near. A trace whose nearest stroke at its tip is its own ink (a stroke of one of its own styles, none nearer)
- * ran into its own drawing and lands nowhere (TI-760): the edges of a dark symbol printed beside a label start in its
- * box and are traced as leaders, then end on the symbol's other edges at 0 pt, as near as the label's own leader on its
- * pipe, and were read first. A black leader's ink is never a pipe's: a dark pipe it ends on keeps the label. Limit: a
- * dark coloured leader drawn in the very style of the pipe it ends on lands nowhere either.
+ * loses to any other trace landing as near, within TIP_PRECISION_PT (TI-760): the edges of a dark symbol printed
+ * beside a label start in its box and are traced as leaders, then end on the symbol's other edges at 0 pt, as near as
+ * the label's own leader on its pipe, and were read first. Nearer than every other trace, it keeps the label (a dark
+ * stroke takes no vote): a farther trace, often another pipe's stroke starting by the label, never takes it over.
+ * A black leader's ink is never a pipe's.
  */
 function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly LeaderTrace[]): LeaderHit | null {
-  let best: LeaderHit | null = null;
+  const landings: Array<{ hit: LeaderHit; own: boolean }> = [];
   for (const trace of traces) {
     let nearest: LeaderHit | null = null;
     let ownInk = Infinity;
@@ -564,10 +565,16 @@ function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly
       if (trace.styles?.has(model.segmentStyle[id])) ownInk = Math.min(ownInk, distance);
       if (!nearest || distance < nearest.distance) nearest = { ...trace, id, distance };
     }
-    if (!nearest || ownInk <= nearest.distance) continue;
-    if (!best || nearest.distance < best.distance) best = nearest;
+    if (nearest) landings.push({ hit: nearest, own: ownInk <= nearest.distance });
   }
-  return best;
+  let first: LeaderHit | null = null;
+  for (const { hit } of landings) if (!first || hit.distance < first.distance) first = hit;
+  if (!first) return null;
+  let best: LeaderHit | null = null;
+  for (const { hit, own } of landings) {
+    if (!own && hit.distance <= first.distance + TIP_PRECISION_PT && (!best || hit.distance < best.distance)) best = hit;
+  }
+  return best ?? first;
 }
 
 /**

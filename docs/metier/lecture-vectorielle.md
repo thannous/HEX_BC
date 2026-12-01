@@ -129,12 +129,13 @@ est une constante nommée et versionnée dans le code.
      Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
      même si une couleur voisine reste à classer.
      - Le lecteur suit tous les traits sombres qui partent du cadre du libellé. Un tracé
-       dont l'extrémité tombe d'abord sur un trait de son propre style ne désigne aucun
-       tuyau : ce sont les arêtes d'un symbole sombre posé contre le libellé, qui finissent
-       sur ses autres arêtes aussi près que le vrai rappel sur son tuyau (TI-760). Un
-       rappel noir qui finit sur un tuyau sombre garde son libellé. Limite : un rappel de
-       couleur sombre dessiné dans le style même du tuyau où il finit ne désigne rien non
-       plus.
+       dont l'extrémité tombe d'abord sur un trait de son propre style cède le libellé à un
+       autre tracé qui finit aussi près, à 0,1 point près : ce sont les arêtes d'un symbole
+       sombre posé contre le libellé, qui finissent sur ses autres arêtes aussi près que le
+       vrai rappel sur son tuyau (TI-760). Plus proche que tout autre tracé, il garde le
+       libellé, sans vote : un tracé plus lointain, souvent le trait d'un autre tuyau parti
+       près du libellé, ne le reprend pas. Un rappel noir qui finit sur un tuyau sombre
+       garde son libellé.
      - Le libellé vote aussi pour chaque couleur de la famille du trait atteint (même
        calque, teinte ou ombre) que l'extrémité touche aussi près, à 0,1 point près : le
        contour et le fond d'un tuyau sont dessinés l'un sur l'autre, et au coude les deux
