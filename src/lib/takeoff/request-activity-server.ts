@@ -103,7 +103,7 @@ export function toRequestActivityReadError(error: unknown) {
  * answer (its own retryable error, or a lookup that answers now) is a read to try again. The shared context reads it as
  * a 401 for every caller; this read owns its answer, from the same lookup.
  */
-async function toSessionReadError(error: unknown) {
+export async function toSessionReadError(error: unknown) {
   if (!(error instanceof ApiError) || error.status !== 401) return error;
   const { user, error: authError } = await readAuthenticatedUser();
   return isAuthRetryableFetchError(authError) || (user && !authError) ? transientReadError() : error;

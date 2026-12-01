@@ -4,7 +4,7 @@ import { ok } from "@/lib/http/api-response";
 import { withPrivateNoStore } from "@/lib/http/response";
 import { readTakeoffActivityMarkerForMember } from "@/lib/takeoff/activity-marker-server";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { toRequestActivityReadError } from "@/lib/takeoff/request-activity-server";
+import { toRequestActivityReadError, toSessionReadError } from "@/lib/takeoff/request-activity-server";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
 /**
@@ -20,7 +20,8 @@ export async function GET(request: Request) {
   try {
     return withPrivateNoStore(ok(await readTakeoffActivityMarkerForMember(projectId.toLowerCase())));
   } catch (error) {
-    // A timeout or a lost connection is a check to try again; only a refusal stops the screens' reads.
-    return toTakeoffRouteErrorResponse(toRequestActivityReadError(error));
+    // A timeout, a lost connection or an Auth service that did not answer is a check to try again; only a refusal stops
+    // the screens' reads.
+    return toTakeoffRouteErrorResponse(toRequestActivityReadError(await toSessionReadError(error)));
   }
 }
