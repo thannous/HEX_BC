@@ -14,6 +14,9 @@ const db = vi.hoisted(() => ({
   rpc: {} as Record<string, unknown>,
   /** Each call, with the arguments it was made with. */
   rpcCalls: [] as Array<[string, unknown]>,
+  /** What the marker hands over, as it read it just before. */
+  markerFacts: { unrequestedRunning: null, shown: null } as { unrequestedRunning: boolean | null;
+    shown: { requestId: string; action: unknown; canStart: unknown } | null },
   /** The Auth service's answer to the session lookup: a user, or this error. */
   authError: null as unknown,
   userId: "",
@@ -92,7 +95,7 @@ function client(scope: "member" | "service") {
 // The affaire's takeoff marker is one statement of its own (activity-marker-server.test.ts reads it).
 vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMarker: async () => {
   db.statements.push("service:marker");
-  return { marker: "marker-fictif", pace: null };
+  return { marker: "marker-fictif", pace: null, facts: db.markerFacts };
 } }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => client("member") }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => client("service") }));
@@ -197,6 +200,7 @@ beforeEach(() => {
   db.statements = [];
   db.failures = {};
   db.rpcCalls = [];
+  db.markerFacts = { unrequestedRunning: null, shown: null };
   db.authError = null;
   db.host = HOST;
   vi.stubEnv("TAKEOFF_MODULE_FORCE_ENABLED", "");
@@ -316,6 +320,23 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     expect(db.statements).not.toContain("service:rpc:takeoff_launch_request_action");
     const stale = await read({ actionSeen: first.reused.actionKey, actionSeenAt: new Date(Date.now() - 31_000).toISOString() });
     expect(stale.reused.action).toBe(false);
+    expect(db.statements).toContain("service:rpc:takeoff_launch_request_action");
+  });
+
+  // The marker read the gesture of the request it shows a moment before: the page takes it instead of asking again.
+  it("takes the gesture the marker read for the request shown instead of reading it again", async () => {
+    seed({ count: 1 });
+    db.member.takeoff_launch_requests = [{ ...db.member.takeoff_launch_requests[0], state: "blocked", admitted_at: null,
+      reason_code: "MANDATE_REQUIRED" }];
+    db.rpc.takeoff_launch_request_action = "none";
+    db.markerFacts = { unrequestedRunning: false, shown: { requestId: REQUEST, action: "take_on", canStart: false } };
+    const handed = await read();
+    expect(handed.current?.action).toEqual({ kind: "take_on", label: "Prendre en charge avec mon forfait", mandateRevision: 1 });
+    expect(db.statements).not.toContain("service:rpc:takeoff_launch_request_action");
+    // Another request shown by the marker: this one's gesture is read.
+    db.markerFacts = { unrequestedRunning: false, shown: { requestId: "10000000-0000-4000-8000-000000000999", action: "take_on", canStart: false } };
+    db.statements = [];
+    expect((await read()).current?.action?.kind).toBe("none");
     expect(db.statements).toContain("service:rpc:takeoff_launch_request_action");
   });
 

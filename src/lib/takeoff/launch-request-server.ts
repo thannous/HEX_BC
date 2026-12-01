@@ -1122,11 +1122,16 @@ type RequestRow = {
  * Reading never spends: it reads the requests the member may read and the plans of the dossier, nothing else. The
  * request shown is the affaire's latest execution, never hidden by an automatic start set aside for it.
  */
-export async function readAffaireTakeoffLaunchState(context: Context, projectId: string): Promise<AffaireTakeoffLaunchView> {
+export async function readAffaireTakeoffLaunchState(context: Context, projectId: string, known?: {
+  /** The launch activation, read by the caller a moment before. */
+  active: boolean;
+  /** The database's gesture for the request the takeoff marker showed, read by the marker just before (same request). */
+  shown: { requestId: string; action: unknown } | null;
+}): Promise<AffaireTakeoffLaunchView> {
   await assertPreparationProjectAccess(context, projectId);
   const service = createServiceRoleClient();
   const [active, requests, brief, viewers] = await Promise.all([
-    isTakeoffLaunchActive(service),
+    known ? known.active : isTakeoffLaunchActive(service),
     context.supabase.from("takeoff_launch_requests")
       .select("id, origin, state, reason_code, reason_details, payer_id, mandate_revision, created_at, updated_at, admitted_at, closed_at, outcome, units_expected, units_succeeded, units_failed, units_canceled, units_not_started")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId)
@@ -1154,8 +1159,10 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   // A piece is named only to a member who may read it.
   const pieces = named.length ? maskTakeoffPieces(named, await readTakeoffVisibleSources({ supabase: context.supabase,
     tenantId: context.tenantId, projectId, ids: named.map((piece) => piece.id) })) : named;
+  const handed = known?.shown?.requestId === latest.id ? known.shown : null;
   const [allowed, jobs, dossierChangedSinceAnalysis] = await Promise.all([
-    service.rpc("takeoff_launch_request_action", { p_request_id: latest.id, p_actor: context.userId }),
+    handed ? { data: handed.action, error: null }
+      : service.rpc("takeoff_launch_request_action", { p_request_id: latest.id, p_actor: context.userId }),
     // Its first unit by its place in the recorded order (a unit's key is a plan copy's identifier, not the members' order).
     latest.admitted_at ? service.rpc("read_takeoff_launch_request_units", { p_tenant_id: context.tenantId, p_project_id: projectId,
       p_request_id: latest.id })

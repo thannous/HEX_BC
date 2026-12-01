@@ -46,6 +46,22 @@ type MarkerRow = {
   open?: TakeoffPaceRequest[]; recent?: TakeoffPaceRequest[]; moving?: TakeoffPaceJob[]; sets?: unknown[];
 } & Record<string, unknown>;
 
+/**
+ * The two activations as a payload reads them itself (the zone does): not read again. The dispatch may still be on its
+ * way, read beside the marker's own read.
+ */
+export type TakeoffKnownActivations = { launchActive: boolean; dispatchActive: boolean | Promise<boolean> };
+
+/**
+ * What the marker read that its payload would read again just after, handed over (a payload, never the marker route):
+ * `unrequestedRunning` null when the marker cannot tell; `shown` the database's answers for the request shown before its
+ * admission (public.takeoff_launch_request_action and takeoff_launch_request_can_start, for the member who reads).
+ */
+export type TakeoffMarkerFacts = {
+  unrequestedRunning: boolean | null;
+  shown: { requestId: string; action: unknown; canStart: unknown } | null;
+};
+
 export type TakeoffActivityMarker = {
   /** Null when the marker cannot vouch for the affaire (too many rows): every check then counts as a change. */
   marker: string | null;
@@ -140,7 +156,7 @@ async function inTurn<T>(calls: ReadonlyArray<() => Promise<T>>): Promise<T[]> {
  * awaits its retry. At most TAKEOFF_MARKER_CONCURRENT_CALLS at once.
  */
 async function readClockFacts(tenantId: string, projectId: string, userId: string, shown: TakeoffPaceRequest | null,
-  row: MarkerRow) {
+  row: MarkerRow, known?: TakeoffKnownActivations) {
   const service = createServiceRoleClient();
   const gesture = shown && ["evaluating", "not_eligible", "blocked"].includes(shown.state);
   const retrying = (row.moving ?? []).some((job) => job.launch_request_id === null && job.status === "failed");
@@ -150,7 +166,13 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
     return data as unknown;
   };
   const now = Date.now();
-  const activation = async (name: string) => {
+  const activation = async (name: string, handed: boolean | Promise<boolean> | undefined) => {
+    // Read by the payload (the zone reads them for itself): the same answer, kept as this server's.
+    if (handed !== undefined) {
+      const value = await handed;
+      activations.set(name, { value, at: now });
+      return value;
+    }
     const kept = activations.get(name);
     if (kept && now - kept.at < ACTIVATION_REREAD_MS) return kept.value;
     const value = (await rpc(name)) === true;
@@ -161,20 +183,20 @@ async function readClockFacts(tenantId: string, projectId: string, userId: strin
     async () => (gesture ? rpc("takeoff_launch_request_action", { p_request_id: shown.id, p_actor: userId }) : null),
     async () => (gesture ? rpc("takeoff_launch_request_can_start", { p_request_id: shown.id, p_actor: userId }) : null),
     async () => (retrying ? rpc("takeoff_running_analysis_outside_request", { p_tenant_id: tenantId, p_project_id: projectId }) : null),
-    () => activation("takeoff_launch_is_active"),
-    () => activation("takeoff_plan_dispatch_is_active"),
+    () => activation("takeoff_launch_is_active", known?.launchActive),
+    () => activation("takeoff_plan_dispatch_is_active", known?.dispatchActive),
   ]);
   return { action, canStart, unrequested, launch, dispatch };
 }
 
 async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "userId" | "tenantRole">, projectId: string,
-  row: MarkerRow, execution: unknown): Promise<TakeoffActivityMarker> {
+  row: MarkerRow, execution: unknown, known?: TakeoffKnownActivations): Promise<TakeoffActivityMarker & { facts: TakeoffMarkerFacts }> {
   const open = row.open ?? [];
   const moving = row.moving ?? [];
   // The request the screens show: the newest one not set aside, other than a dossier whose analysis was not asked for.
   const shown = (row.recent ?? []).find((request) => request.state !== "superseded" && request.reason_code !== "ANALYSIS_NOT_REQUESTED")
     ?? null;
-  const clock = await readClockFacts(context.tenantId, projectId, context.userId, shown, row);
+  const clock = await readClockFacts(context.tenantId, projectId, context.userId, shown, row, known);
   const pace = takeoffActivityPace({ open, shown, moving, unrequestedRunning: clock.unrequested != null, now: Date.now() });
   // The dossier's changes since the analysis are shown (and computed) for a request that was admitted, closed since or not
   // (the zone and the request activity tell them for the request shown); before an admission nothing compares them.
@@ -182,23 +204,33 @@ async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "us
   const dossier = shown?.admitted_at ? { sets, documents, documentLast } : null;
   const cutShort = [open, moving, ...open.map((request) => (request as { jobs?: unknown[] }).jobs ?? []),
     ...(dossier ? [sets ?? []] : [])].some((rows) => rows.length > ROW_LIMIT);
-  if (cutShort) return { marker: null, pace };
+  // What the payload would read again just after: whether an analysis outside any request runs, by the database's own
+  // rule (public.takeoff_running_analysis_outside_request: one queued or read, or a retry it still counts; read here
+  // whenever such a retry is moving, otherwise none is) — unknown when the moving analyses were cut short — and the
+  // gesture and automatic start it answered for the request shown.
+  const facts: TakeoffMarkerFacts = {
+    unrequestedRunning: moving.length > ROW_LIMIT ? null : clock.unrequested != null
+      || moving.some((job) => job.launch_request_id === null && (job.status === "pending" || job.status === "processing")),
+    shown: shown && clock.action !== null ? { requestId: shown.id, action: clock.action, canStart: clock.canStart } : null,
+  };
+  if (cutShort) return { marker: null, pace, facts };
   // A request's last change only paces the checks (a queue that stopped moving): the digest never carries it.
   const hashed = { ...rest, open: open.map((request) => Object.fromEntries(Object.entries(request).filter(([key]) => key !== "updated_at"))) };
   const marker = createHash("sha256").update(JSON.stringify([
     VERSION, context.tenantId, context.userId, context.tenantRole, execution, hashed, dossier, { ...clock, shownState: shown?.state ?? null },
   ])).digest("base64url");
-  return { marker, pace };
+  return { marker, pace, facts };
 }
 
 /**
  * The marker of an affaire whose read access the caller already checked (its payload reads it first, so that a change
  * made during the payload's own reads moves the next marker, never hides behind this one).
  */
-export async function readTakeoffActivityMarker(context: AuthenticatedTenantContext, projectId: string): Promise<TakeoffActivityMarker> {
+export async function readTakeoffActivityMarker(context: AuthenticatedTenantContext, projectId: string,
+  known?: TakeoffKnownActivations): Promise<TakeoffActivityMarker & { facts: TakeoffMarkerFacts }> {
   const [row, execution] = await Promise.all([readMarkerRow(context.tenantId, projectId), readTakeoffExecution(context)]);
-  if (!row) return { marker: null, pace: "waiting" };
-  return digest(context, projectId, row, execution);
+  if (!row) return { marker: null, pace: "waiting", facts: { unrequestedRunning: null, shown: null } };
+  return digest(context, projectId, row, execution, known);
 }
 
 /**
@@ -211,5 +243,6 @@ export async function readTakeoffActivityMarkerForMember(projectId: string) {
   const [row, execution] = await Promise.all([readMarkerRow(context.tenantId, projectId), readTakeoffExecution(context)]);
   if (!row || row.is_archived) throw notFound("Affaire introuvable.");
   if (!canAccessAffaire(context, row.user_id, "read")) throw forbidden("Accès refusé à cette affaire.");
-  return { ...await digest(context, projectId, row, execution), viewer: { tenantId: context.tenantId, userId: context.userId } };
+  const { marker, pace } = await digest(context, projectId, row, execution);
+  return { marker, pace, viewer: { tenantId: context.tenantId, userId: context.userId } };
 }

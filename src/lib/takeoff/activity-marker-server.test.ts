@@ -389,6 +389,42 @@ describe("readTakeoffActivityMarkerForMember", () => {
     expect(db.violations).toEqual([]);
   });
 
+  // A payload reads the activations itself (the zone) or reads after the marker what the marker just read (the outside
+  // request analysis, the gesture): it hands them over instead of reading them twice. The marker is the same for the same
+  // state, whoever read the activations, and moves when one flips or an analysis outside a request starts.
+  it("takes the activations a payload read, and hands the payload what it read itself", async () => {
+    const context = { tenantId: TENANT, userId: OWNER, tenantRole: "engineer" } as never;
+    const known = { launchActive: true, dispatchActive: true };
+    const own = await read();
+    vi.resetModules();
+    marker = await import("./activity-marker-server");
+    db.sent.length = 0;
+    const handed = await marker.readTakeoffActivityMarker(context, PROJECT, known);
+    expect(handed.marker).toBe(own.marker);
+    expect(db.sent.map(({ path }) => path)).toEqual(["estimate_projects"]);
+    expect((await marker.readTakeoffActivityMarker(context, PROJECT, { ...known, dispatchActive: false })).marker).not.toBe(own.marker);
+    // A plan read in a request: nothing runs outside one. Then one queued outside any request.
+    expect(handed.facts).toEqual({ unrequestedRunning: false, shown: null });
+    db.row = row({ moving: [job(), job({ id: "20000000-0000-4000-8000-000000000009", launch_request_id: null, status: "pending" })] });
+    const outside = await marker.readTakeoffActivityMarker(context, PROJECT, known);
+    expect(outside.facts.unrequestedRunning).toBe(true);
+    expect(outside.marker).not.toBe(own.marker);
+    // A retry outside any request: what the database counts. Beyond 50 moving analyses: not vouched for (null).
+    db.row = row({ moving: [job({ launch_request_id: null, status: "failed", next_retry_at: "2026-11-30T09:20:00.000Z" })] });
+    db.rpc = { ...db.rpc, takeoff_running_analysis_outside_request: null };
+    expect((await marker.readTakeoffActivityMarker(context, PROJECT, known)).facts.unrequestedRunning).toBe(false);
+    db.row = row({ moving: Array.from({ length: 51 }, (_, index) => job({ id: `j-${index}` })) });
+    expect((await marker.readTakeoffActivityMarker(context, PROJECT, known)).facts.unrequestedRunning).toBeNull();
+    // Before its admission, the gesture and the automatic start the database answered for the request shown.
+    db.row = row({ moving: [] }, [request({ state: "evaluating", admitted_at: null })]);
+    db.rpc = { ...db.rpc, takeoff_launch_request_action: "take_on", takeoff_launch_request_can_start: true };
+    expect((await marker.readTakeoffActivityMarker(context, PROJECT, known)).facts.shown)
+      .toEqual({ requestId: REQUEST, action: "take_on", canStart: true });
+    // The marker route answers none of it.
+    expect(Object.keys(await read()).sort()).toEqual(["marker", "pace", "viewer"]);
+    expect(db.violations).toEqual([]);
+  });
+
   // The zone shows the newest request, and the newest of two created at the same instant by its id, descending
   // (launch-request-server): the marker asks the database about that one.
   it("asks the database about the request the zone shows when two were created at the same instant", async () => {
