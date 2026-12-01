@@ -94,6 +94,13 @@ function nativeRegistryId(registry: string, project: string, expectedId?: string
     const file = path.join(dir, "state.json");
     try {
       if (!entry(dir)?.isDirectory()) throw new Error("Invalid registry directory");
+      if (id === expectedId && !entry(file)) {
+        // Supabase CLI v3 retains an empty data directory after removing the stack state.
+        const entries = fs.readdirSync(dir);
+        const data = path.join(dir, "data");
+        if (entries.length === 1 && entries[0] === "data" && entry(data)?.isDirectory() &&
+          fs.readdirSync(data).length === 0) return false;
+      }
       const state = JSON.parse(readFile(file)) as {
         id?: string; identity?: { projectRoot?: string; stackName?: string; branchContext?: string };
       };

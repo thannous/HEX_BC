@@ -23,6 +23,7 @@ describe("persistent local development Supabase", () => {
   let checkout: string;
   let home: string;
   let commands: string[][];
+  let keepDestroyedRegistryDirectory: boolean;
   let registryFile: string;
   let ownerFile: string;
   let workdirMigrations: string;
@@ -45,6 +46,7 @@ describe("persistent local development Supabase", () => {
     interrupt = undefined;
     ownerAtMigrationUp = undefined;
     commands = [];
+    keepDestroyedRegistryDirectory = false;
     account = vi.fn(async () => {});
   });
 
@@ -98,7 +100,14 @@ describe("persistent local development Supabase", () => {
           }));
           return JSON.stringify({ migrations });
         }
-        if (command[0] === "stack") fs.rmSync(path.dirname(registryFile), { recursive: true });
+        if (command[0] === "stack") {
+          if (keepDestroyedRegistryDirectory) {
+            fs.unlinkSync(registryFile);
+            fs.mkdirSync(path.join(path.dirname(registryFile), "data"));
+          } else {
+            fs.rmSync(path.dirname(registryFile), { recursive: true });
+          }
+        }
         return "";
       },
     });
@@ -145,6 +154,50 @@ describe("persistent local development Supabase", () => {
       ["stack", "destroy", "--yes", "--stack-id", stackId],
     ]);
     expect(fs.existsSync(registryFile)).toBe(false);
+  });
+
+  it("destroys a stopped stack when the CLI retains its empty registry directories", async () => {
+    keepDestroyedRegistryDirectory = true;
+    await run(["start"]);
+    await run(["stop"]);
+    await run(["destroy", "--yes"]);
+
+    expect(commands.slice(-3)).toEqual([
+      ["stop", "--stack-id", stackId],
+      ["stop", "--stack-id", stackId],
+      ["stack", "destroy", "--yes", "--stack-id", stackId],
+    ]);
+    expect(fs.existsSync(path.dirname(ownerFile))).toBe(false);
+    expect(fs.readdirSync(path.dirname(registryFile))).toEqual(["data"]);
+    expect(fs.readdirSync(path.join(path.dirname(registryFile), "data"))).toEqual([]);
+  });
+
+  it("cleans up the private project after an earlier destroy left only empty registry directories", async () => {
+    await run(["start"]);
+    fs.unlinkSync(registryFile);
+    fs.mkdirSync(path.join(path.dirname(registryFile), "data"));
+    commands.length = 0;
+
+    await run(["destroy", "--yes"]);
+
+    expect(commands).toEqual([]);
+    expect(fs.existsSync(path.dirname(ownerFile))).toBe(false);
+  });
+
+  it("preserves the project and registry data when state is missing from a nonempty stack", async () => {
+    await run(["start"]);
+    fs.unlinkSync(registryFile);
+    const data = path.join(path.dirname(registryFile), "data");
+    fs.mkdirSync(data);
+    const saved = path.join(data, "saved");
+    fs.writeFileSync(saved, "fixture data");
+    commands.length = 0;
+
+    await expect(run(["destroy", "--yes"])).rejects.toThrow(/identity/);
+
+    expect(commands).toEqual([]);
+    expect(fs.existsSync(ownerFile)).toBe(true);
+    expect(fs.readFileSync(saved, "utf8")).toBe("fixture data");
   });
 
   it("keeps credentials private and exports identical mode-0600 files into both checkouts", async () => {
