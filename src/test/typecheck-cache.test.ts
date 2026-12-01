@@ -77,6 +77,8 @@ it("reuses a published main check from the tested merge parent only for identica
     const base = git("commit-tree", tree, "-p", eventBase, "-m", "tested main");
     const head = git("commit-tree", tree, "-p", eventBase, "-m", "pull request head");
     const merge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "GitHub merge");
+    // Same parents as the checked-out merge: only the HEAD check tells them apart.
+    const otherMerge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "Another merge of the same parents");
     git("update-ref", "HEAD", base);
     const env = {
       ...process.env, CI: "1", MERGEONE_TYPECHECK_CI: "1", NODE_OPTIONS: "", NODE_PATH: "",
@@ -131,8 +133,8 @@ it("reuses a published main check from the tested merge parent only for identica
     const remote = join(root, "fixture-remote.git");
     renameSync(join(root, ".git"), remote);
     git("init", "-q", "--object-format=sha1", "--template=");
-    git("-c", "protocol.file.allow=always", "fetch", "-q", "--depth=1", pathToFileURL(remote).href, merge);
-    git("update-ref", "HEAD", "FETCH_HEAD");
+    git("-c", "protocol.file.allow=always", "fetch", "-q", "--depth=1", pathToFileURL(remote).href, merge, otherMerge);
+    git("update-ref", "HEAD", merge);
     expect(git("rev-list", "--parents", "-1", "HEAD")).toBe(merge);
     expect(spawnSync("git", ["cat-file", "-e", `${base}^{commit}`], { cwd: root }).status).not.toBe(0);
     const reused = runPR("push");
@@ -141,7 +143,7 @@ it("reuses a published main check from the tested merge parent only for identica
     const fromPR = runPR("pull_request");
     expect(fromPR.status, fromPR.stdout + fromPR.stderr).toBe(0);
     expect(fromPR.stdout).not.toContain("Typecheck reused");
-    for (const mismatch of [runPR("push", head), runPR("push", merge, base)]) {
+    for (const mismatch of [runPR("push", otherMerge), runPR("push", merge, base)]) {
       expect(mismatch.status, mismatch.stdout + mismatch.stderr).toBe(0);
       expect(mismatch.stdout).not.toContain("Typecheck reused");
     }

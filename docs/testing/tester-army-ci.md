@@ -22,8 +22,12 @@ sur demande. Il compile avec Webpack, vérifie les budgets et les composants
 PDF, Excel et Word du paquet. TypeScript 7 contrôle le projet entier, types de
 routes générés compris, avant les vérifications HTTP. Le job reprend le cache
 de compilation Webpack d'un build réussi sur `main`. Le contrôle requis
-`quality-gate` attend ce job, les contrôles statiques, la suite jsdom avec la
-couverture critique et les deux partitions de la suite Node. La commande de
+`quality-gate` attend ce job, les contrôles statiques, le job **Typecheck**,
+les quatre partitions de la suite jsdom (la couverture critique tourne dans la
+première) et les quatre partitions de la suite Node. Sur une PR, **Typecheck**
+reprend le résultat de `main` seulement si un push réussi sur `main` au premier
+parent du commit de fusion testé a publié la même empreinte des entrées du
+compilateur ; sinon, il vérifie tout le projet. La commande de
 Vercel exécute `npm run build:compile` avec
 `MERGEONE_SKIP_BUILD_TYPECHECK=1` pour assembler le déploiement. GitHub Actions
 garde la vérification des types Next.js. Avant un déploiement
