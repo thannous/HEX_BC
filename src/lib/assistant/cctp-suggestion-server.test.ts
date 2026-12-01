@@ -189,6 +189,21 @@ describe("suggested treatment of a CCTP requirement", () => {
       status: "none", reason: "Decisions n’a pas proposé de traitement pour cette exigence." });
   });
 
+  it.each([
+    ["refused", [{ name: "ligne", type: "refusal" }]],
+    ["missing", []],
+  ])("keeps the treatment and preselects nothing when the line is %s", async (_case, lineAnswers) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ model: "gpt-6-luna", usage: { input_tokens: 2_000, output_tokens: 0, total_tokens: 2_000 },
+      answers: [{ name: "traitement", type: "choice", choice: "priced", confidence: 0.9,
+        probabilities: [{ value: "priced", probability: 0.9 }, { value: "included", probability: 0.1 }] }, ...lineAnswers] }));
+    const suggestion = await suggestAssistantCctpTreatment(member().context, VERSION, REQUIREMENT);
+    expect(suggestion).toEqual({
+      status: "suggested", treatments: [{ treatment: "priced", probability: 0.9 }, { treatment: "included", probability: 0.1 }],
+      line: null, preselection: false, note: "Decisions n’a pas proposé de ligne.",
+    });
+    expect(cctpArbitrationHref(VERSION, REQUIREMENT, suggestion)).toBe(`/dashboard/estimates/${VERSION}/source-review/requirements?requirementId=${REQUIREMENT}`);
+  });
+
   it("refuses a requirement the member's read does not return for this estimate, before any call", async () => {
     const elsewhere = { ...requirement, id: "5a7c0000-0000-4000-8000-0000000000a1" };
     const { context } = member({ requirementRead: () => ({ data: { items: [elsewhere], nextAfterId: null, canDecide: true }, error: null }) });

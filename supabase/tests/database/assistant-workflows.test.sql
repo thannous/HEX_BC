@@ -132,6 +132,31 @@ set local session_replication_role = replica;
 update public.estimate_versions set status = 'draft' where id = '29500000-0000-4000-8000-000000000101';
 set local session_replication_role = origin;
 
+-- Only the last decision counts. 617 was arbitrated « Exclu », then set back to « Non arbitré »: it is listed again.
+-- 618 was left « Non arbitré », then arbitrated « Exclu »: it leaves the list.
+insert into private.estimate_source_coverage_requirements(id, review_id, revision, prescription, expected_service, scope)
+values ('29500000-0000-4000-8000-000000000617', '29500000-0000-4000-8000-000000000601', 1, 'Ventilation', 'Pose', '{}'),
+  ('29500000-0000-4000-8000-000000000618', '29500000-0000-4000-8000-000000000601', 1, 'Peinture', 'Pose', '{}');
+insert into private.estimate_source_coverage_events(id, project_id, review_id, version_identity, requirement_id, entity_id,
+  entity_revision, operation_key, operation, canonical_request, decision, reason, actor_id)
+select entry.event_id::uuid, '29500000-0000-4000-8000-000000000010',
+  '29500000-0000-4000-8000-000000000601', '29500000-0000-4000-8000-000000000101',
+  entry.requirement_id::uuid, entry.requirement_id::uuid, entry.revision, gen_random_uuid(), 'decision', '{}',
+  jsonb_build_object('treatment', entry.treatment), 'Recette', '29500000-0000-4000-8000-000000000001'
+from (values
+  ('29500000-0000-4000-8000-000000000671', '29500000-0000-4000-8000-000000000617', 2, 'excluded'),
+  ('29500000-0000-4000-8000-000000000672', '29500000-0000-4000-8000-000000000617', 3, 'unresolved'),
+  ('29500000-0000-4000-8000-000000000681', '29500000-0000-4000-8000-000000000618', 2, 'unresolved'),
+  ('29500000-0000-4000-8000-000000000682', '29500000-0000-4000-8000-000000000618', 3, 'excluded')
+) as entry(event_id, requirement_id, revision, treatment);
+update private.estimate_source_coverage_requirements
+  set revision = 3, last_decision_id = ('29500000-0000-4000-8000-0000000006' || right(id::text, 1) || '2')::uuid
+  where id in ('29500000-0000-4000-8000-000000000617', '29500000-0000-4000-8000-000000000618');
+select is((select jsonb_agg(item->>'id') from jsonb_array_elements(
+    pg_temp.to_arbitrate('29500000-0000-4000-8000-000000000001', '29500000-0000-4000-8000-000000000616')::jsonb->'items') item),
+  '["29500000-0000-4000-8000-000000000617"]'::jsonb,
+  'excluded then set back to unresolved is listed again; unresolved then excluded leaves the list');
+
 create function pg_temp.assistant_save(p_id uuid, p_actor uuid, p_quantity numeric) returns text language sql as $$
   select pg_temp.ro29_call(p_actor, format(
     'select public.save_assistant_material_draft(%L,%L,%L,%L,%L,%L,%L,%L)',
