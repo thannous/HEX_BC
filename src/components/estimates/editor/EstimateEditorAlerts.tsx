@@ -18,6 +18,8 @@ export function EstimateEditorAlerts({
   canSend,
   isSendBlockedForCurrentUser,
   sendBlockingFlags = [],
+  sendBlockerLines = [],
+  onShowLine,
   versionId = null,
   projectId = null,
   onBeforeGeneratePdf,
@@ -68,6 +70,8 @@ export function EstimateEditorAlerts({
           {versionId && sendBlockingFlags.length > 0 ? (
             <EstimateSendBlockers
               flags={sendBlockingFlags}
+              lines={sendBlockerLines}
+              onShowLine={onShowLine}
               versionId={versionId}
               versionStatus="draft"
               projectId={projectId}

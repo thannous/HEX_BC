@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
 import { EstimateSendGatingDialog } from "@/components/estimates/EstimateSendGatingDialog";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 
@@ -14,6 +16,8 @@ function renderDialog(blockingFlags: EstimateSendGatingFlag[]) {
   render(
     <EstimateSendGatingDialog
       isOpen
+      versionId={versionId}
+      sendBlockerLines={orderedLines}
       isSubmitting={false}
       phaseLabel={null}
       blockingFlags={blockingFlags}
@@ -25,6 +29,150 @@ function renderDialog(blockingFlags: EstimateSendGatingFlag[]) {
     />
   );
 }
+
+const versionId = "version-1";
+const orderedLines = [
+  { id: "line-4", title: "Calorifuge" },
+  { id: "line-2", title: "Vanne" },
+  { id: "line-3", title: "Tube cuivre" },
+  { id: "line-1", title: "Collier" },
+];
+const misplaced = "foreign-id";
+const priceFlag = {
+  ...flag("missing_price", "Prix manquant"), count: 5, itemIds: ["line-1", misplaced, "line-2", "line-3", "line-4"],
+};
+
+describe("the lines of the send check", () => {
+  it.each(["dialogue", "encart"])("shows the first three titles in estimate order and opens the first line (%s)", (surface) => {
+    const onShowLine = vi.fn(() => true);
+    if (surface === "dialogue") {
+      render(
+        <EstimateSendGatingDialog
+          versionId={versionId}
+          sendBlockerLines={orderedLines}
+          isOpen
+          isSubmitting={false}
+          phaseLabel={null}
+          blockingFlags={[priceFlag]}
+          onShowLine={onShowLine}
+          warningFlags={[]}
+          canForce
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+          onForceConfirm={vi.fn()}
+        />
+      );
+    } else {
+      render(<EstimateSendBlockers
+        versionId={versionId}
+        versionStatus="draft"
+        lines={orderedLines}
+        flags={[priceFlag]}
+        onShowLine={onShowLine}
+      />);
+    }
+
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Calorifuge", "Vanne", "Tube cuivre", "Corriger dans l’éditeur",
+    ]);
+    expect(screen.getByText(/et 1 autre/)).toBeInTheDocument();
+    expect(screen.queryByText(/foreign-id|line-1|Collier/)).not.toBeInTheDocument();
+    const correction = screen.getByRole("link", { name: "Corriger dans l’éditeur" });
+    expect(correction).toHaveAttribute("href", "/dashboard/estimates/version-1/edit?focusItemId=line-4");
+    fireEvent.click(correction);
+    expect(onShowLine).toHaveBeenCalledExactlyOnceWith("line-4");
+  });
+});
+
+describe("complete line lists in the send dialog", () => {
+  const lines = [...orderedLines, { id: "line-5", title: "Clapet" }];
+  const itemIds = lines.map(({ id }) => id).reverse();
+
+  it("offers all five exclusion forms and then allows an administrator to force another blocker", async () => {
+    const saved = vi.fn();
+    const force = vi.fn();
+    function DialogWithReasons() {
+      const [outstanding, setOutstanding] = useState(itemIds);
+      const blocking = [{ ...priceFlag, itemIds: [] }];
+      return (
+        <EstimateSendGatingDialog
+          isOpen isSubmitting={false} phaseLabel={null} versionId={versionId}
+          blockingFlags={outstanding.length > 0
+            ? [{ ...flag("excluded_without_reason", "Motifs manquants"), itemIds: outstanding, count: outstanding.length }, ...blocking]
+            : blocking}
+          warningFlags={[]} canForce sendBlockerLines={lines}
+          onSaveStatusReason={async (id, reason) => {
+            saved(id, reason);
+            setOutstanding((previous) => previous.filter((itemId) => itemId !== id));
+          }}
+          onClose={vi.fn()} onConfirm={vi.fn()} onForceConfirm={force}
+        />
+      );
+    }
+    render(<DialogWithReasons />);
+
+    expect(screen.getAllByRole("combobox").map((select) => select.getAttribute("aria-label")))
+      .toEqual(lines.map(({ title }) => `Motif interne pour ${title}`));
+    expect(screen.queryByText(/et 2 autres/)).not.toBeInTheDocument();
+    for (const { title } of lines) {
+      expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByRole("combobox", { name: `Motif interne pour ${title}` }), {
+        target: { value: "client_supplied" },
+      });
+      const submit = screen.getByRole("button", { name: `Enregistrer le motif de ${title}` });
+      fireEvent.click(submit);
+      await waitFor(() => expect(submit).not.toBeInTheDocument());
+    }
+    expect(saved.mock.calls).toEqual(lines.map(({ id }) => [id, { code: "client_supplied", note: null }]));
+    fireEvent.click(screen.getByRole("button", { name: "Forcer l'envoi" }));
+    expect(force).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the form for a flagged row with no local title and submits its ID without displaying it", async () => {
+    const save = vi.fn(async () => true);
+    render(<EstimateSendGatingDialog
+      isOpen isSubmitting={false} phaseLabel={null} versionId={versionId}
+      blockingFlags={[{ ...flag("excluded_without_reason", "Motifs manquants"), itemIds: [versionId, "unloaded-line"] }]}
+      warningFlags={[]} canForce sendBlockerLines={[]}
+      onSaveStatusReason={save} onClose={vi.fn()} onConfirm={vi.fn()} onForceConfirm={vi.fn()}
+    />);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Motif interne pour Ligne sans titre" }), {
+      target: { value: "client_supplied" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le motif de Ligne sans titre" }));
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("unloaded-line", { code: "client_supplied", note: null }));
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(screen.queryByText(/unloaded-line/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Corriger dans l’éditeur" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["offer_reserve_declared", "reserve", "warning", true],
+    ["provisional_quantity_mention_missing", "provisional", "blocking", true],
+    ["takeoff_hypothesis_without_mention", "hypothesis", "warning", false],
+    ["offer_choice_unreadable", "unreadable-choice", "blocking", false],
+  ] as const)("lists all the lines and their available details for %s", (key, testId, severity, showsDescription) => {
+    const detailed = lines.map((line) => ({ ...line, description: `Détail de ${line.title}` }));
+    const point = { ...flag(key, "Lignes de l’offre"), itemIds, count: itemIds.length, severity };
+    render(<EstimateSendGatingDialog
+      isOpen isSubmitting={false} phaseLabel={null} versionId={versionId}
+      blockingFlags={severity === "blocking" ? [point] : []}
+      warningFlags={severity === "warning" ? [point] : []}
+      canForce sendBlockerLines={lines} reserveLines={detailed}
+      onClose={vi.fn()} onConfirm={vi.fn()} onForceConfirm={vi.fn()}
+    />);
+
+    const entries = screen.getAllByTestId(`estimate-send-gating-${testId}-line`);
+    expect(entries).toHaveLength(detailed.length);
+    detailed.forEach(({ title, description }, index) => {
+      const entry = within(entries[index]!);
+      expect(entry.getByText(title)).toBeInTheDocument();
+      if (showsDescription) expect(entry.getByText(description)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/et 2 autres/)).not.toBeInTheDocument();
+  });
+});
 
 describe("EstimateSendGatingDialog", () => {
   it("offers an administrator the override for ordinary blockers", () => {
@@ -47,6 +195,7 @@ describe("EstimateSendGatingDialog", () => {
       key: "excluded_without_reason", severity: "blocking", count: 1, itemIds: ["line-1"],
       label: "Motif interne d'exclusion à saisir", description: "À justifier",
     };
+    const reasonLines = [{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }];
     function renderReasonDialog(onSaveStatusReason = vi.fn(async () => true)) {
       render(
         <EstimateSendGatingDialog
@@ -56,7 +205,9 @@ describe("EstimateSendGatingDialog", () => {
           blockingFlags={[flag("missing_price", "Prix manquant"), reasonFlag]}
           warningFlags={[]}
           canForce
-          statusReasonLines={[{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }]}
+          statusReasonLines={reasonLines}
+          sendBlockerLines={reasonLines}
+          versionId={versionId}
           onSaveStatusReason={onSaveStatusReason}
           onClose={vi.fn()}
           onConfirm={vi.fn()}
@@ -70,7 +221,7 @@ describe("EstimateSendGatingDialog", () => {
       renderReasonDialog();
       expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
       expect(screen.getByText(/Les lignes exclues après « Non chiffrée » se justifient avant l'envoi/)).toBeInTheDocument();
-      expect(screen.getByText("Calorifuge des réseaux")).toBeInTheDocument();
+      expect(screen.getByTestId("estimate-send-gating-status-reason-line")).toHaveTextContent("Calorifuge des réseaux");
       expect(screen.getByText("Hors lot")).toBeInTheDocument();
       expect(screen.getByText(/jamais transmis au client/)).toBeInTheDocument();
     });
@@ -104,7 +255,9 @@ describe("EstimateSendGatingDialog", () => {
           blockingFlags={[reasonFlag]}
           warningFlags={[]}
           canForce={false}
-          statusReasonLines={[{ id: "line-1", title: "Calorifuge des réseaux", statusLabel: "Hors lot" }]}
+          statusReasonLines={reasonLines}
+          sendBlockerLines={reasonLines}
+          versionId={versionId}
           onClose={vi.fn()}
           onConfirm={vi.fn()}
           onForceConfirm={vi.fn()}
@@ -138,6 +291,8 @@ describe("EstimateSendGatingDialog", () => {
           warningFlags={[declared]}
           canForce
           reserveLines={reserveLines}
+          sendBlockerLines={reserveLines}
+          versionId={versionId}
           onOpenLimits={onOpenLimits}
           onClose={vi.fn()}
           onConfirm={onConfirm}
@@ -193,6 +348,8 @@ describe("EstimateSendGatingDialog", () => {
           warningFlags={[]}
           canForce
           reserveLines={lines}
+          sendBlockerLines={lines}
+          versionId={versionId}
           onOpenLimits={vi.fn()}
           onClose={vi.fn()}
           onConfirm={vi.fn()}

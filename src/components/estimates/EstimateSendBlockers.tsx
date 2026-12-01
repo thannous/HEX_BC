@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 
+import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimates/readiness";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
-import { isNeverForcedSendBlocker, sendBlockerLineIds } from "@/lib/estimates/send-blockers";
+import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
 
 const LINK_CLASS = "inline-flex text-xs font-medium text-primary underline underline-offset-2";
@@ -17,8 +18,8 @@ type EstimateSendBlockersProps = {
   versionId: string;
   versionStatus: EstimateStatus;
   projectId?: string | null;
-  /** The editor, for the lines' blockers: absent in the editor itself, where the lines are. */
-  editHref?: string | null;
+  lines: readonly SendBlockerLine[];
+  onShowLine?: (itemId: string) => boolean;
   /** Shown after the list: whether an administrator may force the send, and for which blockers not. */
   showForceNote?: boolean;
   /**
@@ -31,10 +32,6 @@ type EstimateSendBlockersProps = {
   /** The PDF is ready: the caller reads the send's preconditions again. */
   onPdfReady?: () => void;
 };
-
-function lineCount(flag: EstimateSendGatingFlag, versionId: string) {
-  return sendBlockerLineIds(flag.itemIds, versionId).length;
-}
 
 function forceNote(flags: readonly EstimateSendGatingFlag[]) {
   const unforceable = flags.filter((flag) => isNeverForcedSendBlocker(flag.key));
@@ -57,7 +54,8 @@ export function EstimateSendBlockers({
   versionId,
   versionStatus,
   projectId = null,
-  editHref = null,
+  lines,
+  onShowLine,
   showForceNote = false,
   collapsible = false,
   onBeforeGeneratePdf,
@@ -66,19 +64,18 @@ export function EstimateSendBlockers({
 }: Readonly<EstimateSendBlockersProps>) {
   const count = flags.length;
   const title = `Envoi bloqué : ${count === 1 ? "une anomalie" : `${count} anomalies`} à lever avant l’envoi.`;
+  const presented = presentClientSendBlockerFlags(flags, { versionId, projectId, lines });
   const list = (
     <>
       <ul className="space-y-2" aria-label="Anomalies bloquant l’envoi">
-        {flags.map((flag) => {
+        {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
-          const count = category === "estimate_quality" ? lineCount(flag, versionId) : 0;
-          const lines = count > 0 ? `${count} ligne${count > 1 ? "s" : ""}` : null;
+          const target = presented[index]?.target;
           return (
             <li key={flag.key} className="rounded-md border border-border bg-surface px-3 py-2 text-foreground">
               <p className="text-sm font-semibold">
                 {flag.label}
-                {lines ? <span className="font-normal text-muted-foreground">{` · ${lines}`}</span> : null}
               </p>
               <p className="mt-0.5 text-xs text-foreground-secondary">{flag.description}</p>
               {category === "pdf" ? (
@@ -102,10 +99,8 @@ export function EstimateSendBlockers({
                     </Link>
                   ) : null}
                 </div>
-              ) : count > 0 && editHref ? (
-                <Link href={editHref} className={`${LINK_CLASS} mt-2`}>
-                  Corriger dans l’éditeur
-                </Link>
+              ) : target?.kind === "lines" ? (
+                <EstimateSendBlockerLines target={target} versionId={versionId} onShowLine={onShowLine} />
               ) : null}
             </li>
           );

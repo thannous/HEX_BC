@@ -12,7 +12,7 @@ import {
 } from "@/lib/estimates/lock-session";
 import type { Database } from "@/types/database";
 
-import { conflict, forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { conflict, forbidden, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 type Supabase = SupabaseClient<Database>;
@@ -157,6 +157,8 @@ export type VersionAccessQuery = {
   versionColumns: string;
   /** Colonnes de estimate_projects en plus de celles que la règle lit (id, tenant_id, user_id, is_archived). */
   projectColumns?: string;
+  /** Report a failed read as a server error. The legacy callers keep their 404 contract. */
+  reportReadFailure?: boolean;
 };
 
 type ProjectAccessColumns = Pick<EstimateProjectRow, "id" | "tenant_id" | "user_id" | "is_archived">;
@@ -206,13 +208,17 @@ export async function getVersionAccessOrThrow(
     ...PROJECT_ACCESS_COLUMNS,
     ...(query.projectColumns ?? "").split(",").map((column) => column.trim()).filter(Boolean),
   ])].join(", ");
-  const { data, error } = await supabase
+  const request = supabase
     .from("estimate_versions")
     .select(`${query.versionColumns}, estimate_projects!inner(${projectColumns})`)
     .eq("id", versionId)
-    .eq("tenant_id", context.tenantId)
-    .single();
+    .eq("tenant_id", context.tenantId);
+  const { data, error } = await (query.reportReadFailure ? request.maybeSingle() : request.single());
 
+  if (query.reportReadFailure && error) {
+    console.error("estimate_version_access_read_failed", error);
+    throw internalError("Impossible de vérifier l’accès au chiffrage.");
+  }
   if (error || !data) {
     throw notFound("Version de chiffrage introuvable.");
   }
@@ -240,6 +246,18 @@ export async function getVersionAccessOrThrow(
     version: row,
     project,
   };
+}
+
+/** Shared editor read: a database failure is distinct from an absent or inaccessible version. */
+export function getEditorVersionAccessOrThrow(
+  supabase: Supabase,
+  versionId: string,
+  context: Pick<AuthenticatedContext, "tenantId" | "tenantRole" | "userId">
+) {
+  return getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(supabase, versionId, context, {
+    ...EDITOR_VERSION_ACCESS,
+    reportReadFailure: true,
+  });
 }
 
 export function assertDraftStatus(status: EstimateStatus) {
