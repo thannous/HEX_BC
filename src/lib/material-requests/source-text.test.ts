@@ -393,6 +393,18 @@ describe("material request paste corpus (TI-740)", () => {
     expect(shared.material).toBe("Inox");
   });
 
+  it("keeps complete alternatives undecided and preserves reduction sizes", () => {
+    for (const separator of [" ou ", " / "]) {
+      const original_text = "2 coudes DN20 inox" + separator + "3 coudes DN25 cuivre";
+      expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
+    }
+    const original_text = "3 coudes DN20 inox 304L ou 316L";
+    expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
+    expect(splitSourceText("3 tés DN20/15 inox")).toMatchObject([{
+      quantity: 3, product_type: "tés", dimension: "DN 20/15", material: "Inox",
+    }]);
+  });
+
   it("reads a common precision only when the text applies it to every line", () => {
     const proposed = splitSourceText("5 coudes DN20\n3 raccords cuivre DN10\nMatière pour toutes les lignes : inox 316L, serti");
     expect(proposed).toEqual([

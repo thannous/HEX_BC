@@ -59,7 +59,7 @@ type Reading = { value: string; rest: string };
 type QuantityReading = { quantity: number; doubtful: boolean; unit: string | null; rest: string };
 
 const DIMENSIONS: Array<{ pattern: RegExp; format: (match: RegExpMatchArray) => string }> = [
-  { pattern: /(?<![\p{L}\d])DN\s{0,3}(\d{1,4})(?![\p{L}\d])/iu, format: (match) => "DN " + match[1] },
+  { pattern: /(?<![\p{L}\d])DN\s{0,3}(\d{1,4}(?:\/\d{1,4})?)(?![\p{L}\d/])/iu, format: (match) => "DN " + match[1] },
   {
     pattern: /(?:[Øø]|(?<![\p{L}\d])diam(?:[èe]tre)?\.?)\s{0,3}(\d{1,4}(?:[.,]\d{1,3})?(?:\s{0,3}\/\s{0,3}\d{1,4}(?:[.,]\d{1,3})?)?)(?![\p{L}\d/])/iu,
     format: (match) => "Ø " + match[1].replace(/\s/g, ""),
@@ -292,6 +292,11 @@ function readChunk(chunk: Chunk): MaterialRequestLineInput {
 
   const quantityAlternative = rest.match(ALTERNATIVE_QUANTITY);
   if (quantityAlternative) rest = tidy(cut(rest, quantityAlternative));
+  if (/(?:^| )(?:ou|et\/ou|\/)(?: |$)/iu.test(rest)) {
+    // A choice between two articles or materials is one unresolved source excerpt.
+    // Leaving the fields empty prevents submitting both choices as one need.
+    return { ...draft, quantity_doubtful: true };
+  }
   const quantityNote = rest.match(/(?:^|[,;] )((?:quantit[ée]|qt[ée]) [àa] (?:confirmer|v[ée]rifier|pr[ée]ciser))$/iu);
   if (quantityNote) rest = tidy(cut(rest, quantityNote));
   const quantity = quantityAlternative ? null
