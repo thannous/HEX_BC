@@ -449,7 +449,7 @@ export function matchPriceReuseLines(input: {
     if (words.length === 0) {
       push(byUnitEmptyWords, entry.unit, position);
     } else {
-      let wordIndex = byUnitWord.get(entry.unit);
+      let wordIndex: Map<string, number[]> | undefined = byUnitWord.get(entry.unit);
       if (!wordIndex) {
         wordIndex = new Map<string, number[]>();
         byUnitWord.set(entry.unit, wordIndex);
@@ -464,7 +464,7 @@ export function matchPriceReuseLines(input: {
   const sharedCounts = new Uint16Array(references.length);
   let currentStamp = 0;
 
-  return input.targets.map((target) => {
+  return input.targets.map((target): PriceReuseMatch => {
     const signature = signatureOf(target.title);
     const unit = unitOf(target.unitCode);
     if (signature.empty) return { lineId: target.id, status: "new", proposedReferenceId: null, candidates: [], notes: [] };
@@ -473,9 +473,9 @@ export function matchPriceReuseLines(input: {
     const ranked: Ranked[] = [];
 
     if (unit !== null) {
-      const targetWords = signature.words;
+      const targetWords: readonly string[] = signature.words;
       if (targetWords.length === 0) {
-        const emptyBucket = byUnitEmptyWords.get(unit);
+        const emptyBucket: number[] | undefined = byUnitEmptyWords.get(unit);
         if (emptyBucket) {
           for (let i = 0; i < emptyBucket.length; i += 1) {
             const reference = references[emptyBucket[i]!]!;
@@ -494,12 +494,12 @@ export function matchPriceReuseLines(input: {
           }
         }
       } else {
-        const dnMatching = dn ? byUnitAndDn.get(`${unit}\u0000${dn}`) : undefined;
-        const dnAbsent = dn ? byUnitAndDn.get(`${unit}\u0000`) : undefined;
+        const dnMatching: number[] | undefined = dn ? byUnitAndDn.get(`${unit}\u0000${dn}`) : undefined;
+        const dnAbsent: number[] | undefined = dn ? byUnitAndDn.get(`${unit}\u0000`) : undefined;
         const dnBucketCost = dn
           ? (dnMatching?.length ?? 0) + (dnAbsent?.length ?? 0)
           : Number.POSITIVE_INFINITY;
-        const unitWords = byUnitWord.get(unit);
+        const unitWords: Map<string, number[]> | undefined = byUnitWord.get(unit);
         let postingCost = 0;
         if (unitWords) {
           for (let wi = 0; wi < targetWords.length; wi += 1) {
@@ -531,7 +531,7 @@ export function matchPriceReuseLines(input: {
           currentStamp += 1;
           const candidatePositions: number[] = [];
           for (let wi = 0; wi < targetWords.length; wi += 1) {
-            const posting = unitWords.get(targetWords[wi]!);
+            const posting: number[] | undefined = unitWords.get(targetWords[wi]!);
             if (!posting) continue;
             for (let pi = 0; pi < posting.length; pi += 1) {
               const pos = posting[pi]!;
