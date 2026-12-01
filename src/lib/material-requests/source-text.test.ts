@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { materialRequestLineInputSchema, type MaterialRequestLineInput } from "./contracts";
 import { splitSourceText } from "./source-text";
+import corpus from "./source-text.corpus.json";
 
 /**
  * Failure modes, written before the code (TI-690). The messages are fictional, in the shapes technicians
@@ -29,11 +30,8 @@ import { splitSourceText } from "./source-text";
  * 11. two articles the splitter does not cut ("10 coudes et 5 manchons", "DN50,10 manchons") come out as one
  *     line that looks right: its quantity must be flagged for a look at the original.
  *
- * What the function deliberately does not attempt: materials and their precision, suppliers, zones, angles,
- * bare numbers as sizes ("coude 20"), sizes in several figures ("110 x 60"), units other than pieces and
- * metres, telling a date from a fraction ("12/11"), cutting at « et » or « + » (they join sizes as often as
- * articles: such a line is flagged instead), and merging or deduplicating lines. The operator reads every line
- * against the original; this only saves typing.
+ * The proposal keeps uncertain quantities and wording for review. A missing unit for a product
+ * ordered by length, a localized instruction or an unclear designation is left to the operator.
  */
 
 type Draft = MaterialRequestLineInput;
@@ -59,8 +57,8 @@ describe("splitSourceText", () => {
       "a reference and a quantity note after spaced dashes stay with the articles",
       "6 ml tube cuivre Ø22 – réf. DEMO-CU22-ML\nCoudes cuivre Ø22 – quantité à confirmer",
       [
-        { original_text: "6 ml tube cuivre Ø22 – réf. DEMO-CU22-ML", quantity: 6, unit: "ml", dimension: "Ø 22", reference: "DEMO-CU22-ML", product_type: "tube cuivre" },
-        { original_text: "Coudes cuivre Ø22 – quantité à confirmer", dimension: "Ø 22", product_type: "Coudes cuivre" },
+        { original_text: "6 ml tube cuivre Ø22 – réf. DEMO-CU22-ML", quantity: 6, unit: "ml", dimension: "Ø 22", reference: "DEMO-CU22-ML", product_type: "tube", material: "Cuivre" },
+        { original_text: "Coudes cuivre Ø22 – quantité à confirmer", dimension: "Ø 22", product_type: "Coudes", material: "Cuivre", quantity_doubtful: true },
       ],
     ],
     [
@@ -126,7 +124,7 @@ describe("splitSourceText", () => {
     [
       "a fraction at the start is a size, never the quantity",
       "15/21 mamelon laiton x 6",
-      [{ original_text: "15/21 mamelon laiton x 6", quantity: 6, unit: "u", dimension: "15/21", product_type: "mamelon laiton" }],
+      [{ original_text: "15/21 mamelon laiton x 6", quantity: 6, unit: "u", dimension: "15/21", product_type: "mamelon", material: "Laiton" }],
     ],
     [
       "a leading multiplier",
@@ -161,7 +159,7 @@ describe("splitSourceText", () => {
     [
       "tubes asked without a unit get none: pieces or metres is for the operator to say",
       "12 tubes cuivre 14/16",
-      [{ original_text: "12 tubes cuivre 14/16", quantity: 12, dimension: "14/16", product_type: "tubes cuivre" }],
+      [{ original_text: "12 tubes cuivre 14/16", quantity: 12, dimension: "14/16", product_type: "tubes", material: "Cuivre" }],
     ],
     [
       "a duct without a unit gets none, whatever the form of the quantity",
@@ -230,7 +228,7 @@ describe("splitSourceText", () => {
     [
       "a comma that is not followed by a quantity stays inside the article",
       "robinet d'arrêt, laiton, 20/27",
-      [{ original_text: "robinet d'arrêt, laiton, 20/27", dimension: "20/27", product_type: "robinet d'arrêt, laiton" }],
+      [{ original_text: "robinet d'arrêt, laiton, 20/27", dimension: "20/27", product_type: "robinet d'arrêt", material: "Laiton" }],
     ],
     [
       "a size after a comma is not a quantity, and no space is left before the comma",
@@ -259,9 +257,12 @@ describe("splitSourceText", () => {
       [{ original_text: "10 coudes DN 50 et 5 manchons", quantity: 10, quantity_doubtful: true, unit: "u", dimension: "DN 50", product_type: "coudes et 5 manchons" }],
     ],
     [
-      "two articles joined by « + » are not cut: the quantity is flagged",
+      "two articles joined by « + » retain their own quantities",
       "4 brides DN 80 + 8 joints",
-      [{ original_text: "4 brides DN 80 + 8 joints", quantity: 4, quantity_doubtful: true, unit: "u", dimension: "DN 80", product_type: "brides + 8 joints" }],
+      [
+        { original_text: "4 brides DN 80", quantity: 4, unit: "u", dimension: "DN 80", product_type: "brides" },
+        { original_text: "8 joints", quantity: 8, unit: "u", product_type: "joints" },
+      ],
     ],
     [
       "a quantity before a dotted reference stays the quantity, never a size (the owner's walk of 2026-11-14)",
@@ -286,7 +287,7 @@ describe("splitSourceText", () => {
     [
       "two angles joined by « et » are not a second article",
       "6 coudes cuivre 90 et 45",
-      [{ original_text: "6 coudes cuivre 90 et 45", quantity: 6, unit: "u", product_type: "coudes cuivre 90 et 45" }],
+      [{ original_text: "6 coudes cuivre 90 et 45", quantity: 6, unit: "u", product_type: "coudes 90 et 45", material: "Cuivre" }],
     ],
   ])("%s", (_label, text, expected) => {
     expect(splitSourceText(text)).toStrictEqual(expected);
@@ -302,14 +303,14 @@ describe("splitSourceText", () => {
     expect(splitSourceText(" \n\t\n")).toStrictEqual([]);
   });
 
-  it("never proposes a material, a status or a confirmation, whatever the text says", () => {
+  it("keeps a vague common instruction separate and never validates a proposed line", () => {
     const drafts = splitSourceText("Tout en inox 316L\n10 coudes inox DN 20\n4 brides acier galva Dn 50 - validé");
-    const proposed = new Set(["original_text", "quantity", "quantity_doubtful", "unit", "dimension", "product_type", "reference"]);
-    for (const draft of drafts) {
-      expect(Object.keys(draft).filter((key) => !proposed.has(key))).toStrictEqual([]);
-    }
-    // The material written on a line stays in its words: the operator moves it to the material column.
-    expect(drafts[1]).toMatchObject({ quantity: 10, dimension: "DN 20", product_type: "coudes inox" });
+    expect(drafts).toStrictEqual([
+      { original_text: "Tout en inox 316L" },
+      { original_text: "10 coudes inox DN 20", quantity: 10, unit: "u", dimension: "DN 20", product_type: "coudes", material: "Inox" },
+      { original_text: "4 brides acier galva Dn 50", quantity: 4, unit: "u", dimension: "DN 50", product_type: "brides", material: "Acier", material_precision: "galva" },
+      { original_text: "validé" },
+    ]);
   });
 
   it("only returns drafts the API accepts", () => {
@@ -354,5 +355,72 @@ describe("splitSourceText", () => {
     const drafts = splitSourceText(text);
     expect(performance.now() - started).toBeLessThan(1_000);
     expect(Array.isArray(drafts)).toBe(true);
+  });
+});
+
+describe("material request paste corpus (TI-740)", () => {
+  it.each(corpus)("reads $input", ({ input, lines }) => {
+    const proposed = splitSourceText(input);
+    expect(proposed.map(({ original_text, ...fields }) => {
+      expect(original_text).toBeTruthy();
+      return fields;
+    })).toStrictEqual(lines);
+  });
+
+  it("keeps the readings when the needs are reordered or separated by a line break", () => {
+    const first = "6 tés inox 304L Ø22/18";
+    const second = "2 tubes inox 304L Ø42 de 6 m";
+    const expected = [
+      { original_text: first, product_type: "tés", quantity: 6, unit: "u", material: "Inox 304L", dimension: "Ø 22/18" },
+      { original_text: second, product_type: "tubes de 6 m", quantity: 2, unit: "u", material: "Inox 304L", dimension: "Ø 42" },
+    ];
+    expect(splitSourceText(first + " + " + second)).toEqual(expected);
+    expect(splitSourceText(first + "\n" + second)).toEqual(expected);
+    expect(splitSourceText(second + "\n" + first)).toEqual([...expected].reverse());
+  });
+
+  it("leaves alternate counts, sizes and materials open", () => {
+    expect(splitSourceText("2 pcs ou 3 pcs coudes DN20 inox")).toEqual([{
+      original_text: "2 pcs ou 3 pcs coudes DN20 inox", product_type: "coudes",
+      material: "Inox", dimension: "DN 20", quantity_doubtful: true,
+    }]);
+    expect(splitSourceText("3 coudes DN20 ou 25 inox")).toEqual([{
+      original_text: "3 coudes DN20 ou 25 inox", product_type: "coudes",
+      material: "Inox", quantity: 3, unit: "u", quantity_doubtful: true,
+    }]);
+    const [option, shared] = splitSourceText("4 coudes cuivre ou PVC DN20\n5 tés DN10\nMatière pour toutes les lignes : inox");
+    expect(option.material).toBeUndefined();
+    expect(shared.material).toBe("Inox");
+  });
+
+  it("keeps complete alternatives undecided and preserves reduction sizes", () => {
+    for (const separator of [" ou ", " / "]) {
+      const original_text = "2 coudes DN20 inox" + separator + "3 coudes DN25 cuivre";
+      expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
+    }
+    for (const separator of [" ou ", "/"]) {
+      const original_text = "3 coudes DN20 inox 304L" + separator + "316L";
+      expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
+    }
+    expect(splitSourceText("3 tés DN20/15 inox réf. R/123")).toMatchObject([{
+      quantity: 3, product_type: "tés", dimension: "DN 20/15", material: "Inox", reference: "R/123",
+    }]);
+  });
+
+  it.each([
+    "3 coudes DN20 cuivre/PVC",
+    "2 coudes DN20 inox/3 coudes DN25 cuivre",
+  ])("leaves a compact slash-separated choice unresolved: %s", (original_text) => {
+    expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
+  });
+
+  it("reads a common precision only when the text applies it to every line", () => {
+    const proposed = splitSourceText("5 coudes DN20\n3 raccords cuivre DN10\nMatière pour toutes les lignes : inox 316L, serti");
+    expect(proposed).toEqual([
+      { original_text: "5 coudes DN20", product_type: "coudes", quantity: 5, unit: "u", dimension: "DN 20", material: "Inox 316L", material_precision: "serti" },
+      { original_text: "3 raccords cuivre DN10", product_type: "raccords", quantity: 3, unit: "u", dimension: "DN 10", material: "Cuivre" },
+    ]);
+    const unclear = splitSourceText("5 coudes DN20\n3 raccords DN10\nSerti si nécessaire");
+    expect(unclear.map((line) => line.material_precision)).toEqual([undefined, undefined, undefined]);
   });
 });

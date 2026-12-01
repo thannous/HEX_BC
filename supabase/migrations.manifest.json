@@ -430,6 +430,7 @@
     "20261130183007_configure_company_kfo_transport.sql": "3bca15bc2f6fc36190cd3474467b4dfa1c4dd67c246215e2efab00fd6c841df4",
     "20261130223249_local_takeoff_host_pulse.sql": "12f07e5548e8afc17e9ebc615270a404b78ff9794f25d668e8de6b904d580d47",
     "20261201001721_assistant_workflow_reads_and_material_draft.sql": "0c1cc9e2d80a7cf5d59fdf74b8f81555bd31c0b637ef27fac008f2a3b2cabc5d",
-    "20261201002125_clear_material_request_duplicate_acknowledgement.sql": "fb8c31dad28fbfacf5b883688dd7a0ca1efc46b868c37df3c75dacf9affed7b3"
+    "20261201002125_clear_material_request_duplicate_acknowledgement.sql": "fb8c31dad28fbfacf5b883688dd7a0ca1efc46b868c37df3c75dacf9affed7b3",
+    "20261201083015_postgrest_schema_cache_load_timeout.sql": "2a6dca01033e432b08d2e1051f48bc1bfc161df0f2fcdc8536d0e0e956971022"
   }
 }
