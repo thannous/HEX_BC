@@ -41,14 +41,15 @@ export type VoiceControls = {
 };
 
 type Session = {
-  key: string;
+  /** Grows with every new session: a stopped session's number never comes back. */
+  id: number;
   started: boolean;
   connection: ReturnType<typeof connectAssistantVoice> | null;
   delivered: Set<string>;
   /** Readings already handed over with an answer. */
   readings: number;
 };
-const newSession = (key: string): Session => ({ key, started: false, connection: null, delivered: new Set(), readings: 0 });
+const newSession = (id: number): Session => ({ id, started: false, connection: null, delivered: new Set(), readings: 0 });
 
 function voiceStatusLabel(view: VoiceView) {
   return view.closing ? "Micro coupé · confirmation en cours…"
@@ -82,11 +83,16 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   const aiSettings = assistantTurnSettings({
     source: "personal_api_key", preferences: options?.sources.personal_api_key?.preferences ?? null,
   }, options);
+  // A new page, conversation, key connection or a hidden conversation opens a new session number. The view belongs
+  // to a number, not to a key that can come back: a stopped session is never shown again.
   const key = JSON.stringify([enabled, sessionKey]);
-  const [state, setState] = useState<{ key: string; view: VoiceView }>({ key, view: IDLE_VOICE });
-  const view = state.key === key ? state.view : IDLE_VOICE;
+  const [generation, setGeneration] = useState({ key, id: 0 });
+  if (generation.key !== key) setGeneration({ key, id: generation.id + 1 });
+  const sessionId = generation.key === key ? generation.id : generation.id + 1;
+  const [state, setState] = useState<{ id: number; view: VoiceView }>({ id: 0, view: IDLE_VOICE });
+  const view = state.id === sessionId ? state.view : IDLE_VOICE;
   const [now, setNow] = useState(() => Date.now());
-  const session = useRef<Session>(newSession(key));
+  const session = useRef<Session>(newSession(0));
   const answer = useRef(onAnswer);
   const fallback = useRef(returnFocus);
   useEffect(() => {
@@ -105,16 +111,16 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   const priceId = useId();
   const active = enabled && ["connecting", "listening", "speaking"].includes(view.status);
 
-  // A new page, conversation, key connection or a hidden conversation ends the running session.
+  // A new session number ends the running session; its late updates, its end included, are ignored.
   useEffect(() => {
-    const current = newSession(key);
+    const current = newSession(sessionId);
     session.current = current;
     return () => {
       current.started = false;
       current.connection?.stop();
       current.connection = null;
     };
-  }, [key]);
+  }, [sessionId]);
   useEffect(() => {
     if (selectedLineId !== undefined) session.current.connection?.selectLine(selectedLineId);
   }, [selectedLineId]);
@@ -142,7 +148,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
 
   function start() {
     const current = session.current;
-    if (!enabled || !audio.current || current.started || !aiSettings || blocked) return;
+    if (!enabled || current.id !== sessionId || !audio.current || current.started || !aiSettings || blocked) return;
     current.started = true;
     focusStop.current = true;
     const attempt = connectAssistantVoice({
@@ -157,11 +163,13 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
       for (const written of next.answers) {
         if (current.delivered.has(written.id)) continue;
         current.delivered.add(written.id);
-        const activities = next.activities.slice(current.readings);
-        current.readings = next.activities.length;
-        answer.current({ id: written.id, text: written.text, activities });
+        // The client keeps the last readings only: count from its running total, not from the list's length.
+        const total = next.activityCount ?? next.activities.length;
+        const fresh = Math.min(Math.max(total - current.readings, 0), next.activities.length);
+        current.readings = total;
+        answer.current({ id: written.id, text: written.text, activities: fresh ? next.activities.slice(-fresh) : [] });
       }
-      setState({ key: current.key, view: next });
+      setState({ id: current.id, view: next });
     }, interaction?.showWorkflow);
     if (current.started) current.connection = attempt;
   }

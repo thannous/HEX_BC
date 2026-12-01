@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
-import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
+import { connectAssistantVoice, createVoiceDisplay, IDLE_VOICE } from "@/lib/assistant/voice-client";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
 import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
@@ -38,13 +38,13 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 /** A conversation as the panels draw it: the bar while the voice runs, the composer (hidden then) with its microphone. */
-function Conversation({ options, sessionKey = "page-1", onAnswer = vi.fn() }: {
-  options: AssistantAiOptions; sessionKey?: string; onAnswer?: (answer: VoiceAnswer) => void;
+function Conversation({ options, sessionKey = "page-1", enabled = true, onAnswer = vi.fn() }: {
+  options: AssistantAiOptions; sessionKey?: string; enabled?: boolean; onAnswer?: (answer: VoiceAnswer) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const voice = useAssistantVoice({
-    enabled: true, sessionKey, input, options, blocked: false, onAnswer, root, returnFocus: () => field.current,
+    enabled, sessionKey, input, options, blocked: false, onAnswer, root, returnFocus: () => field.current,
   });
   return (
     <div>
@@ -121,16 +121,33 @@ it("hands each answer the readings made since the previous one", async () => {
   ]);
 });
 
-it("moves the focus to « Arrêter la voix » on start and back to the microphone when the session ends", async () => {
+it("hands each answer its own readings beyond the last 24 the client keeps", async () => {
+  const user = userEvent.setup();
+  let display: ReturnType<typeof createVoiceDisplay> | null = null;
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    display = createVoiceDisplay(change, vi.fn(), vi.fn());
+    display.onMedia(JSON.stringify({ type: "session.started" }));
+    return { stop, selectLine: vi.fn() };
+  });
+  const onAnswer = vi.fn();
+  render(<Conversation options={withKey} onAnswer={onAnswer} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  const readings = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => `Lecture ${from + index}`);
+  act(() => {
+    for (const label of readings(1, 20)) display!.show({ type: "activity", label });
+    display!.show({ type: "answer", id: "a", text: "Première." });
+  });
+  act(() => {
+    for (const label of readings(21, 30)) display!.show({ type: "activity", label });
+    display!.show({ type: "answer", id: "b", text: "Seconde." });
+  });
+  expect(onAnswer.mock.calls.map(([answer]) => answer.activities)).toEqual([readings(1, 20), readings(21, 30)]);
+});
+
+// The focus moves of a start and an end are tested through both panels; here, what only the hook decides.
+it("leaves the focus where the member put it outside the chatbox when the session ends", async () => {
   const user = userEvent.setup();
   render(<Conversation options={withKey} />);
-  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
-  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toHaveFocus();
-  await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
-  act(() => update({ ...IDLE_VOICE, status: "ended" }));
-  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
-
-  // An error or the time limit ends it too; a member who moved on keeps the focus where they put it.
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
   screen.getByRole("button", { name: "Ligne du devis" }).focus();
   act(() => update({ ...IDLE_VOICE, status: "error", message: "Durée maximale atteinte." }));
@@ -171,3 +188,37 @@ it("keeps voice disabled without a key and explains it on hover", async () => {
   expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");
   expect(connectAssistantVoice).not.toHaveBeenCalled();
 });
+
+it("never shows a stopped session again when the chatbox is folded and opened", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Conversation options={withKey} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+
+  rerender(<Conversation options={withKey} enabled={false} />);
+  expect(stop).toHaveBeenCalledTimes(1);
+  rerender(<Conversation options={withKey} />);
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
+});
+
+it("never shows a stopped session again when its page comes back", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Conversation options={withKey} sessionKey="page-a" />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  const first = update;
+  act(() => first({ ...IDLE_VOICE, status: "listening" }));
+
+  rerender(<Conversation options={withKey} sessionKey="page-b" />);
+  rerender(<Conversation options={withKey} sessionKey="page-a" />);
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
+
+  // A new session on that page is not touched by the old connection's late updates, its end included.
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+  act(() => first({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toBeVisible();
+});
+

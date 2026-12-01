@@ -15,6 +15,8 @@ export type VoiceView = {
   selectingLine?: boolean;
   /** When the session's duration limit started (epoch ms): the voice bar counts from it. */
   startedAt?: number;
+  /** Readings shown since the start, including those `activities` no longer keeps. */
+  activityCount?: number;
 };
 
 export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
@@ -85,7 +87,9 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
     onMedia,
     show(event: VoiceDisplayEvent) {
       if (finished || view.closing) return;
-      if (event.type === "activity") update({ activities: [...view.activities, event.label].slice(-24) });
+      if (event.type === "activity") {
+        update({ activities: [...view.activities, event.label].slice(-24), activityCount: (view.activityCount ?? 0) + 1 });
+      }
       if (event.type === "notice") update({ message: event.message });
       if (event.type === "answer" && !view.answers.some(({ id }) => id === event.id)) {
         update({ answers: [...view.answers, { id: event.id, text: event.text }] });

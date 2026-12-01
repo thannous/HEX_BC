@@ -287,3 +287,30 @@ it("keeps a calculation card in the conversation of its page, not in general hel
   expect(screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
 });
 
+it("comes back whole after being folded during the voice, and can start and stop another session", async () => {
+  const user = userEvent.setup();
+  const stop = vi.fn();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop, selectLine: vi.fn() };
+  });
+  const onVoiceActiveChange = vi.fn();
+  const { rerender } = render(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
+  await startVoice(user);
+  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+
+  rerender(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} visible={false} />);
+  expect(stop).toHaveBeenCalledTimes(1);
+  rerender(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
+  expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
+
+  await startVoice(user);
+  expect(connectAssistantVoice).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
+  expect(stop).toHaveBeenCalledTimes(2);
+});
+

@@ -35,6 +35,7 @@ function panel() {
 }
 
 afterEach(() => {
+  swrCache.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -75,12 +76,14 @@ it("disables the composer and its shortcuts when the preferred source is unavail
 });
 
 /** The affaire conversation as the chatbox embeds it, with its voice. */
-function docked(activeThreadId: string | null = null) {
+const swrCache = new Map();
+function docked(activeThreadId: string | null = null, voiceContext: string | null = "/dashboard/affaires/fixture-project",
+  onVoiceActiveChange?: (active: boolean) => void) {
   return (
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => swrCache }}>
       <AssistantPanel scope={{ projectId: "fixture-project", screen: { screen: "affaire" } }} activeThreadId={activeThreadId}
         onActiveThreadChange={vi.fn()} onClose={vi.fn()} embedded owner={{ userId: "fixture-member", tenantId: "fixture-tenant" }}
-        voiceContext="/dashboard/affaires/fixture-project" />
+        voiceContext={voiceContext} onVoiceActiveChange={onVoiceActiveChange} />
     </SWRConfig>
   );
 }
@@ -144,5 +147,28 @@ it("keeps « Réessayer » for a failed answer when a voice answer arrives", asy
   expect(screen.getByTestId("assistant-retry")).toBeVisible();
   // The voice's readings stay with its answer, as the readings of a written answer do.
   expect(screen.getAllByTestId("assistant-activity").at(-1)).toHaveTextContent("Lecture du devis");
+});
+
+it("comes back whole after being folded during the voice, and can start and stop another session", async () => {
+  const user = userEvent.setup();
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const voice = simulatedVoice();
+  const onVoiceActiveChange = vi.fn();
+  const { rerender } = render(docked(null, "/dashboard/affaires/fixture-project", onVoiceActiveChange));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => voice.update({ ...IDLE_VOICE, status: "listening" }));
+
+  // The chatbox folds: the dock stops giving this conversation a page.
+  rerender(docked(null, null, onVoiceActiveChange));
+  rerender(docked(null, "/dashboard/affaires/fixture-project", onVoiceActiveChange));
+  expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Votre question" })).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(connectAssistantVoice).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toBeVisible();
 });
 
