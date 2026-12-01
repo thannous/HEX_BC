@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useRef, type ComponentProps, type ContextType } from "react";
+import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
@@ -61,13 +62,15 @@ function LoadSettings() {
 
 function Panel({ interaction, ...props }: { interaction: Interaction } & Partial<ComponentProps<typeof AssistantSessionPanel>>) {
   return (
-    <AssistantAiSettingsProvider userId={userId} tenantId={tenantId}>
-      <LoadSettings />
-      <AssistantInteractionContext.Provider value={interaction}>
-        <AssistantSessionPanel context={{ kind: "estimate", versionId }} userId={userId} tenantId={tenantId} pathname={pathname}
-          visible onHome={false} openHome={vi.fn()} onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} {...props} />
-      </AssistantInteractionContext.Provider>
-    </AssistantAiSettingsProvider>
+    <SWRConfig value={{ provider: () => cache }}>
+      <AssistantAiSettingsProvider userId={userId} tenantId={tenantId}>
+        <LoadSettings />
+        <AssistantInteractionContext.Provider value={interaction}>
+          <AssistantSessionPanel context={{ kind: "estimate", versionId }} userId={userId} tenantId={tenantId} pathname={pathname}
+            visible onHome={false} openHome={vi.fn()} onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} {...props} />
+        </AssistantInteractionContext.Provider>
+      </AssistantAiSettingsProvider>
+    </SWRConfig>
   );
 }
 
@@ -80,7 +83,16 @@ const base = (overrides: Partial<Interaction> = {}): Interaction => ({
 });
 const ask = vi.fn<(url: string, request: RequestInit) => Promise<Response>>();
 
+/** The microphone is available once the options say a key is connected. */
+async function startVoice(user: ReturnType<typeof userEvent.setup>) {
+  await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+}
+
+// Each test reads the AI options afresh, as a newly opened chatbox does.
+let cache = new Map();
 beforeEach(() => {
+  cache = new Map();
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
   ask.mockResolvedValue(new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
   vi.stubGlobal("fetch", ask);
@@ -182,9 +194,10 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   ]));
   const onVoiceActiveChange = vi.fn();
   render(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
-  await user.click(await screen.findByRole("button", { name: "Démarrer la voix" }));
+  await startVoice(user);
   await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(true));
-  const spoken = { ...IDLE_VOICE, status: "speaking" as const, answers: [{ id: "voice-1", text: "Offre à 84 euros préparée." }] };
+  const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: ["Lecture de la ligne sélectionnée"],
+    answers: [{ id: "voice-1", text: "Offre à 84 euros préparée." }] };
   act(() => update(spoken));
   act(() => update({ ...spoken, transcript: "Offre à 84 euros." }));
 
@@ -198,6 +211,8 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false));
   expect(log).toHaveTextContent("Question écrite");
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
+  // Its readings stay with it once the session is over.
+  expect(within(log).getByRole("list", { name: "Lectures de la voix" })).toHaveTextContent("Lecture de la ligne sélectionnée");
   expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toContainEqual(expect.objectContaining({ text: "Offre à 84 euros préparée.", voice: true }));
 
   await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
@@ -206,3 +221,36 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
     { role: "user", content: "Question écrite" }, { role: "assistant", content: "Réponse écrite" },
   ]);
 });
+
+it("keeps the composer field, its focus and the draft when the AI options arrive with a key connection", async () => {
+  const user = userEvent.setup();
+  let resolve: (value: Awaited<ReturnType<typeof loadAssistantAiOptions>>) => void = () => {};
+  vi.mocked(loadAssistantAiOptions).mockReturnValue(new Promise((done) => { resolve = done; }));
+  render(<Panel interaction={base()} />);
+  const field = screen.getByRole("textbox", { name: "Votre message à l’assistant" });
+  await user.click(field);
+  await user.type(field, "Bonj");
+
+  await act(async () => resolve({ ok: true, data: options }));
+  expect(await screen.findByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBe(field);
+  expect(field).toHaveFocus();
+  await user.keyboard("our");
+  expect(field).toHaveValue("Bonjour");
+});
+
+it("puts the focus on « Arrêter la voix » when the voice starts, and back on the microphone when it ends", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  render(<Panel interaction={base()} />);
+  await startVoice(user);
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toHaveFocus();
+  act(() => update({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
+});
+

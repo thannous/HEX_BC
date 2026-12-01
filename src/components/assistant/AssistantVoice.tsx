@@ -1,7 +1,7 @@
 "use client";
 
 import { Mic, Square } from "lucide-react";
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
@@ -19,22 +19,36 @@ const LABELS: Record<VoiceStatus, string> = {
   ended: "Session vocale terminée", error: "Session vocale interrompue",
 };
 const WAVE = [6, 14, 9, 16, 7];
+const NO_READINGS: string[] = [];
 
 /** The round controls of the composer and of the voice bar: 34 px, bordered. */
 export const ROUND_CONTROL = "size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)";
 
-export type VoiceAnswer = { id: string; text: string };
-/** What the conversation shows of a running session: it folds while the voice is active and lists its readings. */
-export type VoiceThreadState = { active: boolean; activities: string[] };
+/** A written answer of the voice, with the readings made since the previous one. */
+export type VoiceAnswer = { id: string; text: string; activities: string[] };
 export type VoiceControls = {
   active: boolean;
+  /** The readings of the running session, shown in the conversation while it runs. */
+  activities: string[];
   /** The microphone button of the composer. */
   mic: ReactNode;
   /** The voice bar, while a session connects, listens or speaks. */
   bar: ReactNode;
   /** The end or error message once a session is over. */
   notice: ReactNode;
+  /** The audio output and the transcript for screen readers: rendered once, anywhere in the conversation. */
+  media: ReactNode;
 };
+
+type Session = {
+  key: string;
+  started: boolean;
+  connection: ReturnType<typeof connectAssistantVoice> | null;
+  delivered: Set<string>;
+  /** Readings already handed over with an answer. */
+  readings: number;
+};
+const newSession = (key: string): Session => ({ key, started: false, connection: null, delivered: new Set(), readings: 0 });
 
 function voiceStatusLabel(view: VoiceView) {
   return view.closing ? "Micro coupé · confirmation en cours…"
@@ -42,32 +56,42 @@ function voiceStatusLabel(view: VoiceView) {
 }
 
 /**
- * The voice session of one conversation. It is mounted again when the page or
- * the conversation changes, which stops a running session. Written answers of
- * the voice go to the conversation through `onAnswer`, once each; the member's
+ * The voice session of one conversation. A session belongs to its `sessionKey`
+ * (page, conversation, key connection) and to the conversation being shown:
+ * when either changes, the running session stops and its view is cleared, while
+ * the composer that holds the microphone stays mounted. Written answers of the
+ * voice go to the conversation through `onAnswer`, once each; the member's
  * speech is neither shown nor kept.
+ *
+ * Starting from the microphone puts the focus on « Arrêter la voix »; when the
+ * session ends, the focus comes back to the microphone (or the composer field)
+ * unless the member moved it out of the chatbox meanwhile.
  */
-export function AssistantVoice({ input, options, blocked, onAnswer, onStateChange, children }: {
+export function useAssistantVoice({ enabled, sessionKey, input, options, blocked, onAnswer, root, returnFocus }: {
+  enabled: boolean;
+  sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
   onAnswer(answer: VoiceAnswer): void;
-  onStateChange?(state: VoiceThreadState): void;
-  children(voice: VoiceControls): ReactNode;
-}) {
+  /** The conversation's element, inside the chatbox. */
+  root: RefObject<HTMLElement | null>;
+  /** The composer field, when the microphone cannot take the focus back. */
+  returnFocus(): HTMLElement | null;
+}): VoiceControls {
   const aiSettings = assistantTurnSettings({
     source: "personal_api_key", preferences: options?.sources.personal_api_key?.preferences ?? null,
   }, options);
-  const [view, setView] = useState(IDLE_VOICE);
+  const key = JSON.stringify([enabled, sessionKey]);
+  const [state, setState] = useState<{ key: string; view: VoiceView }>({ key, view: IDLE_VOICE });
+  const view = state.key === key ? state.view : IDLE_VOICE;
   const [now, setNow] = useState(() => Date.now());
-  const connection = useRef<ReturnType<typeof connectAssistantVoice> | null>(null);
-  const started = useRef(false);
-  const delivered = useRef(new Set<string>());
+  const session = useRef<Session>(newSession(key));
   const answer = useRef(onAnswer);
-  const report = useRef(onStateChange);
+  const fallback = useRef(returnFocus);
   useEffect(() => {
     answer.current = onAnswer;
-    report.current = onStateChange;
+    fallback.current = returnFocus;
   });
   const interaction = useContext(AssistantInteractionContext);
   const versionId = voiceEstimateVersion(input.scope);
@@ -75,54 +99,78 @@ export function AssistantVoice({ input, options, blocked, onAnswer, onStateChang
     ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
     : undefined;
   const audio = useRef<HTMLAudioElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const focusStop = useRef(false);
+  const wasActive = useRef(false);
   const priceId = useId();
-  const active = ["connecting", "listening", "speaking"].includes(view.status);
-  useEffect(() => () => {
-    started.current = false;
-    connection.current?.stop();
-    connection.current = null;
-  }, []);
+  const active = enabled && ["connecting", "listening", "speaking"].includes(view.status);
+
+  // A new page, conversation, key connection or a hidden conversation ends the running session.
   useEffect(() => {
-    if (selectedLineId !== undefined) connection.current?.selectLine(selectedLineId);
+    const current = newSession(key);
+    session.current = current;
+    return () => {
+      current.started = false;
+      current.connection?.stop();
+      current.connection = null;
+    };
+  }, [key]);
+  useEffect(() => {
+    if (selectedLineId !== undefined) session.current.connection?.selectLine(selectedLineId);
   }, [selectedLineId]);
-  useEffect(() => {
-    report.current?.({ active, activities: active ? view.activities : [] });
-  }, [active, view.activities]);
-  useEffect(() => () => report.current?.({ active: false, activities: [] }), []);
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
     const tick = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(tick);
   }, [active]);
+  useEffect(() => {
+    if (active && focusStop.current) {
+      focusStop.current = false;
+      stopButton.current?.focus();
+    }
+    if (!active && wasActive.current) {
+      const focused = document.activeElement;
+      const chatbox = root.current?.closest("#mergeone-assistant") ?? root.current;
+      if (!focused || focused === document.body || chatbox?.contains(focused)) {
+        const mic = root.current?.querySelector<HTMLButtonElement>("[data-assistant-mic]:not([disabled])");
+        (mic && !mic.closest("[hidden]") ? mic : fallback.current())?.focus({ preventScroll: true });
+      }
+    }
+    wasActive.current = active;
+  }, [active, root]);
 
   function start() {
-    if (!audio.current || started.current || !aiSettings || blocked) return;
-    started.current = true;
+    const current = session.current;
+    if (!enabled || !audio.current || current.started || !aiSettings || blocked) return;
+    current.started = true;
+    focusStop.current = true;
     const attempt = connectAssistantVoice({
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}), aiSettings,
     }, audio.current, (next) => {
-      if (!started.current) return;
+      if (!current.started) return;
       if (next.status === "ended" || next.status === "error") {
-        started.current = false;
-        connection.current = null;
+        current.started = false;
+        current.connection = null;
       }
       for (const written of next.answers) {
-        if (delivered.current.has(written.id)) continue;
-        delivered.current.add(written.id);
-        answer.current({ id: written.id, text: written.text });
+        if (current.delivered.has(written.id)) continue;
+        current.delivered.add(written.id);
+        const activities = next.activities.slice(current.readings);
+        current.readings = next.activities.length;
+        answer.current({ id: written.id, text: written.text, activities });
       }
-      setView(next);
+      setState({ key: current.key, view: next });
     }, interaction?.showWorkflow);
-    if (started.current) connection.current = attempt;
+    if (current.started) current.connection = attempt;
   }
 
   const roundMic = cn(ROUND_CONTROL, "disabled:opacity-50");
-  const mic = aiSettings ? (
+  const mic = !enabled ? null : aiSettings ? (
     <>
       <Tooltip>
-        <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix"
+        <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix" data-assistant-mic=""
           aria-describedby={priceId} className={roundMic} onClick={start} disabled={blocked} />}>
           <Mic aria-hidden="true" className="size-4" />
         </TooltipTrigger>
@@ -165,25 +213,25 @@ export function AssistantVoice({ input, options, blocked, onAnswer, onStateChang
         <span className="block">{meter.elapsed}</span>
         {meter.cost ? <span className="block">{meter.cost}</span> : null}
       </p>
-      <Button type="button" variant="ghost" size="icon" aria-label="Arrêter la voix" className={ROUND_CONTROL}
-        disabled={view.closing} onClick={() => connection.current?.stop()}>
+      <Button ref={stopButton} type="button" variant="ghost" size="icon" aria-label="Arrêter la voix" className={ROUND_CONTROL}
+        disabled={view.closing} onClick={() => session.current.connection?.stop()}>
         <Square aria-hidden="true" className="size-3.5 fill-current" />
       </Button>
     </div>
   ) : null;
-  const notice = view.status === "error"
+  const notice = !enabled ? null : view.status === "error"
     ? <p role="alert" className="px-2 text-[13px] text-(--workbook-composer-text)">{view.message ?? LABELS.error}</p>
     : view.status === "ended"
       ? <p role="status" className="px-2 text-[11.5px] text-(--workbook-composer-muted)">{view.message ?? LABELS.ended}</p>
       : null;
-
-  return (
+  const media = (
     <>
       <audio ref={audio} autoPlay />
-      {children({ active, mic, bar, notice })}
-      {view.transcript ? (
+      {enabled && view.transcript ? (
         <div role="region" aria-label="Transcription de la réponse vocale" className="sr-only">{view.transcript}</div>
       ) : null}
     </>
   );
+
+  return { active, activities: active ? view.activities : NO_READINGS, mic, bar, notice, media };
 }

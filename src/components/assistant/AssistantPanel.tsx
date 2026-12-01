@@ -12,7 +12,7 @@ import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { AssistantAiSettingsMenu, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { AssistantChip, AssistantContextChip } from "./AssistantChips";
 import { AssistantInteractionContext } from "./interaction-context";
-import { AssistantVoice, ROUND_CONTROL, type VoiceControls, type VoiceThreadState } from "./AssistantVoice";
+import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 
 import type { AssistantScope } from "@/components/assistant/dock-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -47,6 +47,8 @@ const CONNECTION_FAILED = "La connexion à l’assistant a échoué. Vérifiez v
 const PENDING = "pending-";
 /** An answer kept on screen without having been saved: the server never checked its citations. */
 const LOCAL = "local-";
+/** A written answer of the voice, shown for the page and never saved in the conversation. */
+const VOICE_ANSWER = `${LOCAL}voice-`;
 
 const SUGGESTIONS: Record<AssistantScope["screen"]["screen"], string[]> = {
   estimate_editor: [
@@ -170,8 +172,18 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const justStarted = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
   const sending = draft !== null;
-  const [voice, setVoice] = useState<VoiceThreadState>({ active: false, activities: [] });
   const interaction = useContext(AssistantInteractionContext);
+  const root = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The composer never belongs to the voice session: a new key connection, page or conversation ends the session, not the draft.
+  const voice = useAssistantVoice({
+    enabled: voiceContext !== null && Boolean(owner),
+    sessionKey: JSON.stringify([voiceContext, screen, activeThreadId, options?.keyConnectionId]), options,
+    blocked: ai.isValidating || sending || loading,
+    input: { userId: owner?.userId ?? "", tenantId: owner?.tenantId ?? "", history: [],
+      scope: { kind: "affaire", projectId, threadId: activeThreadId, screen }, page: assistantPageForPath(voiceContext ?? "") },
+    root, returnFocus: () => inputRef.current, onAnswer: addVoiceAnswer,
+  });
   useEffect(() => { onVoiceActiveChange?.(voice.active); }, [voice.active, onVoiceActiveChange]);
 
   useEffect(() => {
@@ -199,7 +211,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, draft, voice]);
+  }, [messages, draft, voice.active, voice.activities]);
 
   // Leaving the panel stops the answer being written; what was written is saved by the server.
   useEffect(() => () => request.current?.abort(), []);
@@ -304,7 +316,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   }, [activeThreadId, ai, canSend, loading, onActiveThreadChange, options, projectId, screen, settings, threads]);
 
   const lastQuestion = [...messages].reverse().find((message) => message.role === "user") ?? null;
-  const lastMessage = messages[messages.length - 1];
+  // A voice answer is shown for the page only: retrying follows the conversation's own last message.
+  const lastMessage = messages.filter((message) => !message.id.startsWith(VOICE_ANSWER)).at(-1);
   const canRetry = !sending && !loading && lastQuestion !== null && (failure
     ? failure.retryable
     : lastMessage?.role === "user" || lastMessage?.status === "failed" || lastMessage?.status === "interrupted");
@@ -345,10 +358,11 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const lastAnswer = [...messages].reverse().find((message) => message.role === "assistant");
   const shownMessages = voice.active ? (lastAnswer ? [lastAnswer] : []) : messages;
   /** A written answer of the voice stays on screen for the page; it is not saved in the conversation. */
-  function addVoiceAnswer({ id, text }: { id: string; text: string }) {
-    const localId = `${LOCAL}voice-${id}`;
+  function addVoiceAnswer({ id, text, activities }: VoiceAnswer) {
+    const localId = VOICE_ANSWER + id;
     setMessages((current) => current.some((message) => message.id === localId) ? current : [...current, {
-      id: localId, role: "assistant", status: "complete", content: text.slice(0, 60_000), activity: [], errorCode: null,
+      id: localId, role: "assistant", status: "complete", content: text.slice(0, 60_000), errorCode: null,
+      activity: activities.map((label) => ({ name: "voix", activity: label, ok: true })),
       createdAt: new Date().toISOString(),
     }]);
   }
@@ -373,25 +387,25 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       disabled={!input.trim() || loading || !canSend} data-testid="assistant-send"
     />
   );
-  const composer = (controls?: VoiceControls) => embedded ? (
-    <form onSubmit={submit} className="mx-3 mb-3 mt-2.5 shrink-0 space-y-1 rounded-[16px] border border-border bg-surface px-2.5 py-2 focus-within:border-border-strong">
+  const composer = (controls: VoiceControls) => embedded ? (
+    <form hidden={controls.active} onSubmit={submit} className="mx-3 mb-3 mt-2.5 shrink-0 space-y-1 rounded-[16px] border border-border bg-surface px-2.5 py-2 focus-within:border-border-strong">
       <AssistantContextChip label={assistantContextChip({ help: false, line: selectedLine, page: voiceContext ? assistantPageForPath(voiceContext) : undefined })} />
-      <Textarea
+      <Textarea ref={inputRef}
         value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown}
         aria-label="Votre question" placeholder="Écrivez votre message…" rows={1} maxLength={4000} autoFocus
         className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-0.5 pb-2 pt-1.5 text-[13px] leading-[1.45] shadow-none focus-visible:ring-0"
         data-testid="assistant-input"
       />
-      {controls?.notice}
+      {controls.notice}
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-[11.5px] text-muted-foreground" role="status">{statusText}</p>
         <AssistantAiSettingsMenu docked />
-        {controls?.mic}
+        {controls.mic}
         {sendControl}
       </div>
     </form>
   ) : (
-    <form onSubmit={submit} className="shrink-0 space-y-2 border-t border-border bg-surface p-3">
+    <form hidden={controls.active} onSubmit={submit} className="shrink-0 space-y-2 border-t border-border bg-surface p-3">
       {options && settings ? (
         <AiRequestSettings
           sources={options.sources} defaultSource={options.defaultSource} value={settings} onChange={setChoice}
@@ -404,9 +418,9 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       ) : (
         <Spinner aria-label="Chargement des réglages IA" />
       )}
-      {controls ? <div className="flex items-center gap-2">{controls.mic}{controls.notice}</div> : null}
+      {controls.mic || controls.notice ? <div className="flex items-center gap-2">{controls.mic}{controls.notice}</div> : null}
       <div className="flex items-end gap-2">
-        <Textarea
+        <Textarea ref={inputRef}
           value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown}
           aria-label="Votre question" placeholder="Votre question sur ce chiffrage" rows={2} maxLength={4000} autoFocus
           className="max-h-40 min-h-12 resize-none py-2 text-sm" data-testid="assistant-input"
@@ -417,7 +431,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   );
 
   return (
-    <aside
+    <aside ref={root}
       id="assistant-panel"
       aria-label="Assistant de chiffrage"
       className={embedded ? cn("flex max-h-[min(62dvh,38rem)] min-h-0 w-full flex-col bg-surface text-[13px] leading-[1.45] text-foreground", DOCK_THEME)
@@ -478,7 +492,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
           </div>
         ) : (
           <div key={message.id} className="space-y-2" data-testid="assistant-message-assistant" data-status={message.status}>
-            <ActivityList activity={message.activity} />
+            {/* While the session runs, its readings are listed live below the conversation. */}
+            <ActivityList activity={voice.active && message.id.startsWith(VOICE_ANSWER) ? [] : message.activity} />
             {message.content ? (
               <AnswerText text={message.content} streaming={false} projectId={projectId} verified={!message.id.startsWith(LOCAL)} />
             ) : null}
@@ -517,15 +532,9 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
         ) : null}
       </div>
 
-      {voiceContext !== null && owner ? (
-        <AssistantVoice key={JSON.stringify([voiceContext, screen, activeThreadId, options?.keyConnectionId])} options={options}
-          blocked={ai.isValidating || sending || loading} input={{
-            ...owner, scope: { kind: "affaire", projectId, threadId: activeThreadId, screen }, history: [],
-            page: assistantPageForPath(voiceContext),
-          }} onStateChange={setVoice} onAnswer={addVoiceAnswer}>
-          {(controls) => controls.active ? <div className="shrink-0">{controls.bar}</div> : composer(controls)}
-        </AssistantVoice>
-      ) : composer()}
+      {voice.media}
+      {voice.active ? <div className="shrink-0">{voice.bar}</div> : null}
+      {composer(voice)}
     </aside>
   );
 }

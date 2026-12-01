@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AnswerText } from "./AssistantPanel";
-import { AssistantVoice, ROUND_CONTROL, type VoiceControls, type VoiceThreadState } from "./AssistantVoice";
+import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
 import { type HomeAssistantAnswer, useHomeAssistantTool } from "./use-home-assistant-tool";
 
@@ -39,6 +39,8 @@ const storedMessage = z.object({
   fileNames: z.array(z.string().max(180)).max(ASSISTANT_MAX_FILES).optional(),
   /** A written answer of the voice: shown in the conversation, never sent back to the model as history. */
   voice: z.boolean().optional(),
+  /** The readings the voice made for that answer. */
+  activities: z.array(z.string().max(200)).max(24).optional(),
 });
 type Message = z.infer<typeof storedMessage>;
 const MAX_SAVED_MESSAGES = 24;
@@ -106,16 +108,23 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const [pending, setPending] = useState<{ text: string; activity?: string } | null>(null);
   const [workbookAction, setWorkbookAction] = useState<{ messageId: string; snapshot: WorkbookSnapshot; criterion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [voice, setVoice] = useState<VoiceThreadState>({ active: false, activities: [] });
   const controller = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
     .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
   const directWorkbookFilter = context.kind === "workbook" && isZeroReliabilityCriterion(input);
   useHomeAssistantTool(onHome, userId, tenantId, openHome, (question, settings, signal) => runTurn(question, settings, signal));
+  // The composer never belongs to the voice session: a new key connection, page or tab ends the session, not the draft.
+  const voice = useAssistantVoice({
+    enabled: visible, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId]), options,
+    blocked: Boolean(shared?.pending || pending),
+    input: { userId, tenantId, scope: { kind: "page", context }, history, page: assistantPageForPath(pathname) },
+    root, returnFocus: () => inputRef.current, onAnswer: addVoiceAnswer,
+  });
 
   useEffect(() => {
     setMessages(readMessages(storageKey));
@@ -132,11 +141,17 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   useEffect(() => { setEntries((current) => current.filter((entry) => entry.pathname === pathname)); }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [visible, messages, entries, pending, voice]);
+  }, [visible, messages, entries, pending, voice.active, voice.activities]);
   useEffect(() => {
     if (visible) inputRef.current?.focus({ preventScroll: true });
   }, [visible]);
   useEffect(() => { onVoiceActiveChange?.(voice.active); }, [voice.active, onVoiceActiveChange]);
+
+  function addVoiceAnswer({ id, text, activities }: VoiceAnswer) {
+    setMessages((current) => current.some((message) => message.id === "voice:" + id) ? current
+      : [...current, { id: "voice:" + id, role: "assistant" as const, text: text.slice(0, 60_000), contextKey, voice: true,
+        ...(activities.length ? { activities: activities.slice(0, 24).map((label) => label.slice(0, 200)) } : {}) }].slice(-MAX_SAVED_MESSAGES));
+  }
 
   function addFiles(selected: File[]) {
     const next = [...files, ...selected];
@@ -337,6 +352,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     ) } : { key: message.id, assistant: true, node: (
       <div className="space-y-1.5">
         <AnswerText text={message.text} streaming={false} projectId={message.projectId} verified={Boolean(message.projectId)} />
+        {/* While the session runs, its readings are listed live below the conversation. */}
+        {message.activities?.length && !voice.active ? <ul aria-label="Lectures de la voix" className="space-y-0.5 text-xs text-muted-foreground">
+          {message.activities.map((activity, index) => <li key={index}>{activity}</li>)}
+        </ul> : null}
         {message.sources?.length ? <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {message.sources.map(({ href, label }) => <li key={href}>
             <Link href={href} className="text-xs font-medium text-primary underline underline-offset-2">{label}</Link>
@@ -362,8 +381,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     : options ? ready ? null : "Choisissez une source et un modèle disponibles dans Réglages IA."
     : shared?.error ?? "Chargement des réglages IA…";
 
-  const composer = (controls?: VoiceControls) => (
-    <form onSubmit={(event) => void send(event)}
+  const composer = (controls: VoiceControls) => (
+    <form hidden={controls.active} onSubmit={(event) => void send(event)}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -402,7 +421,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           }
         }} />
       {error ? <p role="alert" className="px-0.5 text-[13px] text-(--workbook-composer-text)">{error}</p> : null}
-      {controls?.notice}
+      {controls.notice}
       <div className="flex items-center gap-2">
         <input type="file" ref={fileInputRef} accept={ASSISTANT_FILE_ACCEPT} multiple hidden
           onChange={(event) => {
@@ -417,7 +436,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
             : selection?.source ? AI_REQUEST_SOURCE_LABELS[selection.source] : null)}
         </p>
         <AssistantAiSettingsMenu docked />
-        {controls?.mic}
+        {controls.mic}
         {pending ? <IconButton label="Arrêter la réponse" icon={<Square aria-hidden="true" className="size-3.5 fill-current" />} size="icon"
           variant="ghost" className={ROUND_CONTROL} onClick={() => controller.current?.abort()} />
           : <Button type="submit" size="icon" disabled={!directWorkbookFilter && (!ready || (!input.trim() && !files.length))} aria-label="Envoyer"
@@ -429,7 +448,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   );
 
   return (
-    <div hidden={!visible} className="min-w-0">
+    <div ref={root} hidden={!visible} className="min-w-0">
+      {voice.media}
       <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length}
         className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2.5 overflow-y-auto px-[14px] pb-1 pt-3 text-[13px] leading-[1.45] text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
           !shown.length && !pending && !voice.activities.length && "py-0")}
@@ -444,17 +464,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         </ul> : null}
       </div>
       {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} />}
-      {visible ? (
-        <AssistantVoice key={JSON.stringify([pathname, contextKey, options?.keyConnectionId])} options={options}
-          blocked={Boolean(shared?.pending || pending)} input={{
-            userId, tenantId, scope: { kind: "page", context }, history, page: assistantPageForPath(pathname),
-          }}
-          onStateChange={setVoice}
-          onAnswer={({ id, text }) => setMessages((current) => current.some((message) => message.id === "voice:" + id) ? current
-            : [...current, { id: "voice:" + id, role: "assistant" as const, text: text.slice(0, 60_000), contextKey, voice: true }].slice(-MAX_SAVED_MESSAGES))}>
-          {(controls) => controls.active ? controls.bar : composer(controls)}
-        </AssistantVoice>
-      ) : composer()}
+      {voice.bar}
+      {composer(voice)}
     </div>
   );
 }

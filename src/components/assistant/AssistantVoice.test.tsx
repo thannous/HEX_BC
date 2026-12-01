@@ -1,12 +1,13 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
-import { AssistantVoice } from "./AssistantVoice";
+import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
 
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
@@ -23,29 +24,53 @@ const withKey: AssistantAiOptions = { ...planOnly, keyConnectionId: "9fa6211a-c3
     preferences: { model: "key-model", reasoningEffort: null },
     models: [{ id: "key-model", name: "API", reasoningEfforts: [], defaultReasoningEffort: null }] } } };
 
-beforeEach(() => { vi.mocked(connectAssistantVoice).mockReset(); });
-afterEach(() => { vi.restoreAllMocks(); });
-
-function voice(options: AssistantAiOptions, onAnswer = vi.fn(), onStateChange = vi.fn()) {
-  return render(<AssistantVoice input={input} options={options} blocked={false} onAnswer={onAnswer} onStateChange={onStateChange}>
-    {({ active, mic, bar, notice }) => <div>{active ? bar : mic}{notice}</div>}
-  </AssistantVoice>);
-}
-
-it("describes the price on the microphone, folds into the voice bar, adds each written answer once and stops", async () => {
-  const user = userEvent.setup();
-  const stop = vi.fn();
-  const now = Date.now();
-  vi.spyOn(Date, "now").mockReturnValue(now);
-  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+const stop = vi.fn();
+beforeEach(() => {
+  vi.mocked(connectAssistantVoice).mockReset();
+  stop.mockReset();
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
     return { stop, selectLine: vi.fn() };
   });
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+/** A conversation as the panels draw it: the bar while the voice runs, the composer (hidden then) with its microphone. */
+function Conversation({ options, sessionKey = "page-1", onAnswer = vi.fn() }: {
+  options: AssistantAiOptions; sessionKey?: string; onAnswer?: (answer: VoiceAnswer) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const voice = useAssistantVoice({
+    enabled: true, sessionKey, input, options, blocked: false, onAnswer, root, returnFocus: () => field.current,
+  });
+  return (
+    <div>
+      <section id="mergeone-assistant">
+        <div ref={root}>
+          {voice.media}
+          <ul aria-label="Lectures en cours">{voice.activities.map((activity) => <li key={activity}>{activity}</li>)}</ul>
+          {voice.bar}
+          <form hidden={voice.active}>
+            <textarea ref={field} aria-label="Message" />
+            {voice.mic}
+            {voice.notice}
+          </form>
+        </div>
+      </section>
+      <button type="button">Ligne du devis</button>
+    </div>
+  );
+}
+
+it("describes the price on the microphone, folds into the voice bar, adds each written answer once and stops", async () => {
+  const user = userEvent.setup();
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now);
   const onAnswer = vi.fn();
-  const onStateChange = vi.fn();
-  const { unmount } = voice(withKey, onAnswer, onStateChange);
+  const { unmount } = render(<Conversation options={withKey} onAnswer={onAnswer} />);
   const mic = screen.getByRole("button", { name: "Démarrer la voix" });
   expect(mic).toHaveAccessibleDescription(/0,05 \$ US\/min active.*10 min max/);
   await user.click(mic);
@@ -65,15 +90,15 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   act(() => update(speaking));
   act(() => update({ ...speaking, transcript: speaking.transcript + " Autre chose ?" }));
   expect(onAnswer).toHaveBeenCalledTimes(1);
-  expect(onAnswer).toHaveBeenCalledWith({ id: "rep-1", text: "L’écart est de 2 140,50 € HT." });
-  expect(onStateChange).toHaveBeenLastCalledWith({ active: true, activities: ["Comparaison de deux devis"] });
+  expect(onAnswer).toHaveBeenCalledWith({ id: "rep-1", text: "L’écart est de 2 140,50 € HT.", activities: ["Comparaison de deux devis"] });
+  expect(within(screen.getByRole("list", { name: "Lectures en cours" })).getByText("Comparaison de deux devis")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("L’assistant parle");
   expect(screen.getByText("« L’écart est d’environ 2 140 euros HT. Autre chose ? »")).toBeVisible();
   expect(screen.getByRole("region", { name: "Transcription de la réponse vocale" })).toHaveTextContent("Bonjour. L’écart est d’environ");
   await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
   expect(stop).toHaveBeenCalledTimes(1);
   act(() => update({ ...IDLE_VOICE, status: "ended" }));
-  expect(onStateChange).toHaveBeenLastCalledWith({ active: false, activities: [] });
+  expect(screen.getByRole("list", { name: "Lectures en cours" })).toBeEmptyDOMElement();
   expect(screen.getByRole("status")).toHaveTextContent("Session vocale terminée");
   expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
@@ -81,9 +106,66 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   expect(stop).toHaveBeenCalledTimes(2);
 });
 
+it("hands each answer the readings made since the previous one", async () => {
+  const user = userEvent.setup();
+  const onAnswer = vi.fn();
+  render(<Conversation options={withKey} onAnswer={onAnswer} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  const first = { ...IDLE_VOICE, status: "speaking" as const, activities: ["Lecture du devis"], answers: [{ id: "a", text: "Première." }] };
+  act(() => update(first));
+  act(() => update({ ...first, activities: [...first.activities, "Lecture des lignes du devis", "Lecture d’une pièce"],
+    answers: [...first.answers, { id: "b", text: "Seconde." }] }));
+  expect(onAnswer.mock.calls.map(([answer]) => answer)).toEqual([
+    { id: "a", text: "Première.", activities: ["Lecture du devis"] },
+    { id: "b", text: "Seconde.", activities: ["Lecture des lignes du devis", "Lecture d’une pièce"] },
+  ]);
+});
+
+it("moves the focus to « Arrêter la voix » on start and back to the microphone when the session ends", async () => {
+  const user = userEvent.setup();
+  render(<Conversation options={withKey} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toHaveFocus();
+  await user.click(screen.getByRole("button", { name: "Arrêter la voix" }));
+  act(() => update({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
+
+  // An error or the time limit ends it too; a member who moved on keeps the focus where they put it.
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  screen.getByRole("button", { name: "Ligne du devis" }).focus();
+  act(() => update({ ...IDLE_VOICE, status: "error", message: "Durée maximale atteinte." }));
+  expect(screen.getByRole("button", { name: "Ligne du devis" })).toHaveFocus();
+});
+
+it("gives the focus back to the composer when the microphone cannot take it", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Conversation options={withKey} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  // The key connection is withdrawn meanwhile: the session ends and the microphone is unavailable.
+  rerender(<Conversation options={planOnly} />);
+  act(() => update({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});
+
+it("ends the running session and clears its bar when its key changes, keeping the composer", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<Conversation options={withKey} sessionKey="page-1" />);
+  const field = screen.getByRole("textbox", { name: "Message", hidden: true });
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toBeVisible();
+
+  rerender(<Conversation options={withKey} sessionKey="page-2" />);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBe(field);
+  // The stopped session's late updates no longer show.
+  act(() => update({ ...IDLE_VOICE, status: "speaking", answers: [{ id: "late", text: "Trop tard." }] }));
+  expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
+});
+
 it("keeps voice disabled without a key and explains it on hover", async () => {
   const user = userEvent.setup();
-  voice(planOnly);
+  render(<Conversation options={planOnly} />);
   expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
   await user.hover(screen.getByTestId("assistant-voice-unavailable"));
   expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");

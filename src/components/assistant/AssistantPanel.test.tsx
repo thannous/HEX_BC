@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,8 +11,13 @@ vi.mock("@/app/dashboard/_actions/assistant", () => ({
   startAssistantThread: vi.fn(async () => ({ ok: true, data: { id: "fixture-thread" } })),
 }));
 
-import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
+vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
+  ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
+}));
+
+import { loadAssistantAiOptions, loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import AssistantPanel from "@/components/assistant/AssistantPanel";
+import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client";
 
 const connectionId = "11111111-1111-4111-8111-111111111111";
 const key = {
@@ -68,3 +73,76 @@ it("disables the composer and its shortcuts when the preferred source is unavail
   expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Quels devis existent sur cette affaire ?" })).toBeDisabled();
 });
+
+/** The affaire conversation as the chatbox embeds it, with its voice. */
+function docked(activeThreadId: string | null = null) {
+  return (
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <AssistantPanel scope={{ projectId: "fixture-project", screen: { screen: "affaire" } }} activeThreadId={activeThreadId}
+        onActiveThreadChange={vi.fn()} onClose={vi.fn()} embedded owner={{ userId: "fixture-member", tenantId: "fixture-tenant" }}
+        voiceContext="/dashboard/affaires/fixture-project" />
+    </SWRConfig>
+  );
+}
+
+function simulatedVoice() {
+  const voice = { update: (() => {}) as Parameters<typeof connectAssistantVoice>[2] };
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    voice.update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  return voice;
+}
+
+it("puts the focus on « Arrêter la voix » when the voice starts, and back on the microphone when it ends", async () => {
+  const user = userEvent.setup();
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const voice = simulatedVoice();
+  render(docked());
+  // The microphone is unavailable until the options say a key is connected.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(screen.getByRole("button", { name: "Arrêter la voix" })).toHaveFocus();
+  act(() => voice.update({ ...IDLE_VOICE, status: "ended" }));
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
+});
+
+it("keeps the composer field and its draft when the conversation it belongs to changes", async () => {
+  const user = userEvent.setup();
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [] } } as never);
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const { rerender } = render(docked());
+  const field = screen.getByRole("textbox", { name: "Votre question" });
+  await user.type(field, "Et la remise ?");
+  rerender(docked("fixture-thread"));
+  expect(screen.getByRole("textbox", { name: "Votre question" })).toBe(field);
+  expect(field).toHaveValue("Et la remise ?");
+});
+
+it("keeps « Réessayer » for a failed answer when a voice answer arrives", async () => {
+  const user = userEvent.setup();
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  const at = "2026-12-01T10:00:00.000Z";
+  vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: { id: "fixture-thread" }, messages: [
+    { id: "q1", role: "user", status: "complete", content: "Quel est le total ?", activity: [], errorCode: null, createdAt: at },
+    { id: "r1", role: "assistant", status: "failed", content: "", activity: [], errorCode: "AI_TIMEOUT", createdAt: at },
+  ] } } as never);
+  Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
+  const voice = simulatedVoice();
+  render(docked("fixture-thread"));
+  expect(await screen.findByTestId("assistant-retry")).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => voice.update({ ...IDLE_VOICE, status: "speaking", activities: ["Lecture du devis"],
+    answers: [{ id: "v1", text: "Le total est de 3 198 € HT." }] }));
+  act(() => voice.update({ ...IDLE_VOICE, status: "ended", activities: ["Lecture du devis"],
+    answers: [{ id: "v1", text: "Le total est de 3 198 € HT." }] }));
+  expect(await screen.findByText("Le total est de 3 198 € HT.")).toBeVisible();
+  expect(screen.getByTestId("assistant-retry")).toBeVisible();
+  // The voice's readings stay with its answer, as the readings of a written answer do.
+  expect(screen.getAllByTestId("assistant-activity").at(-1)).toHaveTextContent("Lecture du devis");
+});
+
