@@ -3,7 +3,7 @@
  * `assertNever`). Les fichiers saturés de l'éditeur (`useEstimateEditorState.ts`,
  * `useEstimateEditorSyncController.ts`) délèguent ici chaque choix qui dépend du moteur : une v1
  * garde exactement son chemin historique (mêmes appels, mêmes arguments), une v3 n'est jamais
- * relue par le moteur historique ni normalisée en v2 (D1, D2).
+ * relue par le moteur historique ni normalisée selon les règles historiques.
  */
 import {
   computeInitialDiscountCents,

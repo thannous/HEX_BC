@@ -46,7 +46,7 @@ const HOURS_SCALE = 3;
 const HOURS_LIMIT_UNITS = pow10(12);
 
 /**
- * Même déclenchement qu'en v2 (`isLaborSplitEnabled && hasActiveLaborSplitPayload`), transposé
+ * Déclenchement de la ventilation (`isLaborSplitEnabled && hasActiveLaborSplitPayload`), transposé
  * aux colonnes v3 : la présence d'un rôle devient la présence de son taux dans l'entrée.
  */
 function hasActiveLaborSplitPayload(line: NormalizedV3Line): boolean {
@@ -132,7 +132,7 @@ export function computeV3LineGross(
         { key: "atelier", weight: multiply(multiply(line.majoration, atelierUnit), params.saleCoefficientMo) },
         { key: "chantier", weight: multiply(multiply(line.majoration, chantierUnit), params.saleCoefficientMo) },
       ])
-    : // Sans ventilation, toute la MO est « chantier » (convention v2, intégration 2.4 I-01).
+    : // Sans ventilation, toute la MO est « chantier ».
       [ZERO, grossMo];
 
   return {

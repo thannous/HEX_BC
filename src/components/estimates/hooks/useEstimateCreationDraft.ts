@@ -52,7 +52,7 @@ export function useEstimateCreationDraft(
     const draft = loadDraft();
     if (!draft) return initial;
     const restored = { ...initial, ...draft };
-    // Sous-lot 2.10a : un brouillon sans coefficient (enregistré en moteur 2) reprend ceux de la politique.
+    // Sous-lot 2.10a : un brouillon sans coefficient reprend ceux de la politique.
     return {
       ...restored,
       saleCoefficientFo: restored.saleCoefficientFo || initial.saleCoefficientFo,

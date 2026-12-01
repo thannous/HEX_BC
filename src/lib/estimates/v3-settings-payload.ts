@@ -6,7 +6,7 @@
  * Contrats tenus ici :
  * - une intention de remise est un montant **ou** un taux, jamais dérivée de l'autre (F12, D6) ;
  * - un coefficient de vente vidé ou invalide est refusé avec un message, jamais 0 ni repris en silence ;
- * - la charge n'a aucune clé v2 ni aucun total : le serveur recalcule (2.5) ;
+ * - la charge n'a uniquement les réglages du moteur 3 : le serveur recalcule (2.5) ;
  * - l'aperçu ne calcule jamais un montant ici : il passe par `computeEstimateV3Breakdown`.
  */
 import {
@@ -288,7 +288,7 @@ function discountColumns(discount: EstimateV3DiscountIntent): { discount_amount_
 
 /**
  * Charge de `PATCH /api/estimates/{id}` d'une v3 : les 13 clés du contrat, plus `apply_tax_rate_to_lines`
- * après « Oui » (D8). Aucune clé v2, aucun total client, jamais un `discount_bp` dérivé d'un montant.
+ * après « Oui » (D8). La remise en euros est envoyée sans conversion en pourcentage.
  */
 export function buildEstimateV3SettingsPayload(
   draft: EstimateV3SettingsDraft,

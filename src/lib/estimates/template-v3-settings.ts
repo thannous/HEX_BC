@@ -69,7 +69,7 @@ export function resolveTemplateV3VersionSettings(template: TemplateVersionSettin
     dropped.push({ setting: "global_coefficient", label: `Coefficient global ${COEFFICIENT_FORMAT.format(globalCoefficient)}` });
   }
 
-  // Une remise fixe prime en v2 sur le taux et les paliers : elle est la remise effective du modèle.
+  // Une remise fixe prime sur le taux et les paliers du modèle historique : elle est la remise effective du modèle.
   const settings: TemplateV3VersionSettings = { currency, rounding_mode: "none", rounding_step_cents: 1 };
   if (finite(template.tax_rate_bp)) settings.tax_rate_bp = Number(template.tax_rate_bp);
   const steps = (template.discount_steps ?? []).map(Number);

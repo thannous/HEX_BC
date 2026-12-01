@@ -57,7 +57,7 @@ export const v3LineItemFields = {
 
 /**
  * Coefficients de vente d'une v3 (D5), à la création comme aux réglages. À la création : absents = défauts de
- * la politique, lus par la RPC sous verrou ; refusés sur une v2 (`ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED`).
+ * la politique, lus par la RPC sous verrou ; réservés aux devis du moteur 3 (`ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED`).
  */
 export const v3SaleCoefficientFields = {
   sale_coefficient_fo: saleCoefficientSchema.optional(),

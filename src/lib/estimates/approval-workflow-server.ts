@@ -345,7 +345,7 @@ function assertCanRequestApproval(input: {
   }
 }
 
-/** Avant soumission d'une v2/v3, le moteur fige son snapshot ; la version est alors relue. */
+/** Avant soumission d'une v3, le moteur fige son snapshot ; la version est alors relue. */
 async function freezeDraftSnapshotIfRequired(input: {
   context: AuthenticatedContext;
   versionId: string;

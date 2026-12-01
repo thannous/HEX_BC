@@ -14,7 +14,7 @@ type Envelope<T> = { ok: boolean; data: T };
 
 // EST-027 gaps beyond DES02's synthetic list and V3X02's workbook formats:
 // real admin CRUD/filtering and settings -> persisted USD -> list -> print.
-// Dedicated local tenants keep rate writes and the historical engine-2 policy
+// Dedicated local tenants keep the exchange-rate and estimate fixtures
 // out of the shared campaign account. No application response is substituted.
 armyTest("LEGCUR01 admin creates edits deactivates filters and deletes the exact owned exchange rate", options,
   async ({ app, screen, browser, army }) => {

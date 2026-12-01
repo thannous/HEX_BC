@@ -589,7 +589,7 @@ armyTest("FO53416 POSE SEULE keeps a neutral editable K FO and its site source t
 
 // The production acceptance of TI-534 reported a library ouvrage whose preview announced a direct
 // cost and whose amount read 0 € once inserted. FO53412 marks its kit by SQL and LEGASM01 inserts
-// into an engine 2 draft: this journey follows the estimator on an engine 3 draft, from the preview
+// into a historical draft: this journey follows the estimator on an engine 3 draft, from the preview
 // of a real library entry (supplies of two families and labour) to the amount of the inserted kit
 // on its row, in the footer, after a reload and in the downloaded PDF. The picker used to print the
 // missing target price of that entry as « 0,00 € »; it now reads « sans prix cible ».

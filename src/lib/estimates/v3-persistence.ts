@@ -274,7 +274,7 @@ export function buildEstimateV3Input(input: {
       discount_bp: version.discount_bp ?? 0,
       rounding_mode: roundingMode,
       rounding_step_cents: version.rounding_step_cents ?? 1,
-      // Autoliquidation = rôle sous-traitant, comme en v2 (décision 2 du sous-lot).
+      // Autoliquidation = rôle sous-traitant.
       reverse_charge: version.contractor_role === "subcontractor",
       labor_split_enabled: input.laborSplitEnabled,
     },

@@ -24,7 +24,7 @@ import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 // sent to a first draft, the draft copied (A stays on the version it was applied to, carried over to the copy), takeoff
 // B of the next zone sent to the copy: its duplicate with A is found only against that destination and shown before the
 // administrator confirms (a zone duplicate is a recommended control, not a blocker). Written before the fix: red on
-// 986aea27 (B's page was not found, engine 2 and copies compared nothing, the preview showed the measures, not the
+// 986aea27 (B's page was not found, historical and copied drafts compared nothing, the preview showed the measures, not the
 // lines). TKAW05 (a follow-up of the send): takeoff B of zone Z2 reads a PE gas run whose technical failure the member
 // accepted with a justification; sent to a copy that carries takeoff A of zone Z1, its overlap with A is found, which by
 // itself only recommends a check, but it is a failure the acceptance did not cover: the line is no longer accepted and its

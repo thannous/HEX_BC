@@ -40,7 +40,7 @@ import { localSqlTransport } from "./generated-prerequisites";
 // confirm is applied by public.apply_takeoff_job_with_page_decisions as the estimator, in one transaction rolled back,
 // and must be accepted; every choice it withholds, forced past it, must be refused. Then one complete state is applied
 // through the real route. Engine 3 versions prepared by SQL in the estimator's own project (the Army tenant creates
-// engine 2 versions, whose lines never carry two pages). Fictional plans and quantities only.
+// historical versions, whose lines never carry two pages). Fictional plans and quantities only.
 
 const options = { session: "army", tags: ["critical", "takeoff", "local"], timeout: 900_000 };
 type Sent = { summary: { created_count: number; updated_count: number; ignored_count: number; created_ids: string[];

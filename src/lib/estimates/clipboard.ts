@@ -145,7 +145,7 @@ const TARGET_FIELD_ALIASES: Record<ClipboardTargetField, string[]> = {
   quantity: ["quantite", "qte", "qt", "quantity", "qty"],
   unit: ["unite", "unit", "uom", "u", "ute"],
   // The supply cost (PR FO). A generic sale price (« Prix Unitaire » of an OPTIMA sheet, « PU »,
-  // « Unit price », « Prix HT ») is never proposed here, or a v2 margin applies twice (D11, 2.3
+  // « Unit price », « Prix HT ») is never proposed here, or the sales coefficient applies twice (D11, 2.3
   // review); the user may still choose it. « Prix unitaire HT » stays: it is the paste field's own
   // label and the developers' contract (d484c5a1), « Prix unitaire HT (EUR) » the BDC format's.
   unit_price_ht: [

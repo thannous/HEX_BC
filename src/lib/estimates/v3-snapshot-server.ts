@@ -12,7 +12,7 @@ import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 /**
  * Lot 2, sous-lot 2.5 - gel v3 (conception D12, D15, §6.5) par `public.freeze_estimate_v3_snapshot`,
- * jumelle de la RPC v2 (même signature). Le TS calcule par le moteur pur 2.4 ; PostgreSQL recalcule
+ * Le TS utilise le moteur pur ; PostgreSQL recalcule
  * le devis complet et refuse tout écart d'un centime (`ESTIMATE_V3_PROJECTION_MISMATCH`). Le gel
  * d'approbation est ouvert en 2.5 ; le gel de document de l'émission (M5, 2.7) réutilise le même
  * calcul et les mêmes refus nommés (`v3-document-snapshot-server.ts`).
@@ -20,7 +20,7 @@ import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 type Supabase = SupabaseClient<Database>;
 
-/** Même forme que le résultat du gel v2 (`EstimateV2FreezeResult`). */
+/** Version et marque de révision renvoyées par le gel. */
 export type EstimateV3FreezeResult = {
   id: string;
   updated_at: string;

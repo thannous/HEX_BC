@@ -8,7 +8,7 @@ import {
 
 /**
  * Lot 2, sous-lot 2.5 - analyse de marge d'affaire d'une version v3 (conception F19) : la façade
- * calcule la v3 par le moteur pur 2.4, jamais par le moteur v2 supposé. Vente = HT net de ligne
+ * calcule la v3 par le moteur pur 2.4. Vente = HT net de ligne
  * (Σ = HT), coût = déboursé D de ligne (§4.5), agrégés par section racine. Lecture seule.
  */
 

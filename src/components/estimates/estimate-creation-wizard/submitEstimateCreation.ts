@@ -29,7 +29,7 @@ type SubmitEstimateCreationArgs = {
   creationEngine?: EstimateCreationEngine;
 };
 
-/** Sous-lot 2.10a (A4) : réglages de prix envoyés à une v3, aucune clé réservée au moteur 2. */
+/** Sous-lot 2.10a (A4) : réglages de prix envoyés à une v3, coefficients, TVA et arrondi. */
 function buildV3PricingPayload(data: WizardData) {
   const saleCoefficientFo = parseWizardSaleCoefficient(data.saleCoefficientFo);
   const saleCoefficientMo = parseWizardSaleCoefficient(data.saleCoefficientMo);
