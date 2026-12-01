@@ -56,24 +56,18 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
   const server = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const saved = await server.rpc("save_google_drive_connection", {
-    p_tenant_id: access.context.tenantId, p_user_id: userId, p_google_account_id: `fixture_${army.runPrefix}`,
-    p_email: "drive-fixture@example.invalid", p_display_name: "Compte Drive fictif", p_refresh_token_ciphertext: "v1.fixture.sealed.token",
-  });
-  expect(saved.error).toBeNull();
-  const account = { id: saved.data as string, email: "drive-fixture@example.invalid", displayName: "Compte Drive fictif", status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
   const fixture = await localDriveIntakeWorker(army.runPrefix);
   const scope = { projectId: ids.projectId, tenantId: access.context.tenantId, payerId: userId };
-  await fixture.simulateGoogle(filesById, bytesForFile, async (worker, refreshToken) => {
+  const profile = { permissionId: `fixture_${army.runPrefix}`, emailAddress: "drive-fixture@example.invalid", displayName: "Compte Drive fictif" };
+  const connectionId = await fixture.simulateGoogle(filesById, bytesForFile, async (worker, refreshToken) => {
     const configuration = worker.driveConfiguration();
     if (!configuration.enabled) throw new Error("Owned Drive configuration unavailable.");
-    expect(await worker.saveDriveConnection(
-      access.context, configuration,
-      { permissionId: `fixture_${army.runPrefix}`, emailAddress: account.email, displayName: account.displayName },
-      { refreshToken, accessToken: "expired", expiresAt: 0 },
+    return worker.saveDriveConnection(
+      access.context, configuration, profile, { refreshToken, accessToken: "expired", expiresAt: 0 },
       { purpose: "read", generation: await worker.readDriveAuthorizationGeneration(access.context) },
-    )).toBe(account.id);
+    );
   });
+  const account = { id: connectionId, email: profile.emailAddress, displayName: profile.displayName, status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
   async function analyze(pieceCount: number, dossierSize: number) {
     const launch = await server.rpc("start_affaire_intake_ai_batch", {
       p_project_id: ids.projectId, p_tenant_id: scope.tenantId, p_payer_id: userId,
@@ -171,6 +165,7 @@ armyTest("DRV03 links 45 Drive files, retries three failures and refreshes the s
   fixture.downloads.length = 0;
   await screen.getByRole("button", "Reprendre les fichiers en échec", { exact: true }).click();
   await expect(screen.getByText("Vos fichiers sont liés à l’affaire", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Voir les documents de l’affaire", { exact: true }).click();
 
   expect(batches.map((batch) => batch.length)).toEqual([45, 3]);
   expect(batches[1].map(({ id }) => id).sort()).toEqual([...retryIds].sort());

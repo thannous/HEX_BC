@@ -419,7 +419,8 @@ export function mergeGeneratedAffaireBriefWithFallback(input: {
       validDocumentIds
     )
       .slice(0, 20),
-    receivedPieces: input.fallback.receivedPieces,
+    // Keep the model response contract stable; the dossier inventory owns this list.
+    receivedPieces: sanitizeBriefEntryArray(null, input.fallback.receivedPieces, validDocumentIds),
     assumptions: sanitizeBriefEntryArray(
       generated?.assumptions,
       input.fallback.assumptions,

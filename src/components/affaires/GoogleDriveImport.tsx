@@ -80,6 +80,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
   const mounted = useRef(true);
   const returned = useRef<{ outcome: DriveOAuthOutcome; connectionId: string | null } | null>(null);
   const completedUploads = useRef(new Set<string>());
+  const linksChanged = useRef(false);
   useEffect(() => {
     mounted.current = true;
     // Back from Google: reopen on the account just added, then clean the address bar.
@@ -156,8 +157,12 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     controller.current?.abort();
     setOpen(false); setPreview(undefined); setListing(undefined); setSelected([]); setFolderSelections({}); setManualIds([]); setResults([]); setTrail([]); setMessage(""); setNotice("");
     const uploadId = [...completedUploads.current].at(-1);
+    const changed = linksChanged.current || Boolean(uploadId);
     completedUploads.current.clear();
+    linksChanged.current = false;
+    if (changed) wakeAnalysisProgress();
     if (uploadId) onUploadComplete(uploadId);
+    else if (changed) onRefresh?.();
   }
   async function run(action: () => Promise<void>) {
     // Its own counter: switching or removing an account starts a new browsing generation itself.
@@ -221,6 +226,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
         files: files.map(({ file, folder }) => ({ id: file.id, ...(folder ? { folderId: folder.id } : {}) })) });
       fresh = data.results;
       data.uploads.forEach((uploadId) => completedUploads.current.add(uploadId));
+      if (fresh.some((result) => result.status === "linked")) linksChanged.current = true;
     } catch (error) {
       if (abort?.signal.aborted || current !== generation.current) return;
       fresh = files.map(({ file }) => ({ fileId: file.id, name: file.name, status: "failed" as const,
@@ -230,8 +236,8 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     setResults(fresh);
     setSelected(files.filter(({ file }) => fresh.some((result) => result.fileId === file.id && result.status === "failed")));
     setFolderSelections({}); setManualIds([]);
-    wakeAnalysisProgress();
-    onRefresh?.();
+    // A dossier refresh can replace the entry surface. Keep the receipt and failed selection
+    // available until the member dismisses the dialog.
     await refreshState();
   }
   const account = state?.connections.find((connection) => connection.id === connectionId);
