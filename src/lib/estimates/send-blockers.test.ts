@@ -106,6 +106,22 @@ describe("presentSendBlockers", () => {
   });
 });
 
+describe("estimateLinesInOrder", () => {
+  it("puts a line whose parent is not read at the root by its position, and a line the root never reaches last", () => {
+    const rows: EstimateTreeRow[] = [
+      { id: "root-line", parent_id: null, position: 3, item_type: "line", title: "Manchon" },
+      { id: "s-root", parent_id: null, position: 1, item_type: "section", title: "Lot 1" },
+      { id: "in-root", parent_id: "s-root", position: 1, item_type: "line", title: "Tube cuivre" },
+      { id: "orphan", parent_id: "s-unread", position: 2, item_type: "line", title: "Collier" },
+      // Two sections that are each other's parent: nothing under them is reached from the root.
+      { id: "s-x", parent_id: "s-y", position: 1, item_type: "section", title: "Lot X" },
+      { id: "s-y", parent_id: "s-x", position: 2, item_type: "section", title: "Lot Y" },
+      { id: "in-cycle", parent_id: "s-x", position: 1, item_type: "line", title: "Calorifuge" },
+    ];
+    expect(estimateLinesInOrder(rows).map(({ id }) => id)).toEqual(["in-root", "orphan", "root-line", "in-cycle"]);
+  });
+});
+
 describe("sendBlockersNameLines", () => {
   it("asks for the version's lines only when a line flag names one: never for the version or a register flag", () => {
     const register = flag("critical_open_questions", { category: "register", item_ids: ["entry-1"] });

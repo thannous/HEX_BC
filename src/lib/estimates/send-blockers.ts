@@ -74,7 +74,9 @@ export type EstimateTreeRow = { id: string; parent_id: string | null; position: 
 /**
  * The lines of a version in the order of the estimate, as the grid shows them: a section before what it holds,
  * siblings by position (then identifier). Positions count among siblings only, so a line's place needs its sections.
- * A row the root does not reach (a parent that is not read, a cycle) comes after, by position.
+ * A row whose parent is not read stands at the root, by its own position. A row the root never reaches (sections that
+ * are each other's parent, or a parent that is a line; the database refuses both) comes after all the others, by
+ * position: a flag may name it, so it is kept, never dropped.
  */
 export function estimateLinesInOrder(rows: readonly EstimateTreeRow[]): SendBlockerLine[] {
   const byPosition = (left: EstimateTreeRow, right: EstimateTreeRow) =>
