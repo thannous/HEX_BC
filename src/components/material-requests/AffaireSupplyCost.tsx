@@ -13,6 +13,7 @@ import type {
 } from "@/lib/material-requests/supply-cost-contracts";
 import { formatEUR } from "@/lib/money";
 
+import { SupplyPriceForecast } from "./SupplyPriceForecast";
 import { SUPPLY_COST_ANCHOR } from "./format";
 import { LoadFailure } from "./LoadFailure";
 import { useRetryableLoad } from "./useRetryableLoad";
@@ -181,6 +182,7 @@ function SupplyCostBody({ cost }: Readonly<{ cost: SupplyCost }>) {
         Le commandé comprend les bons confirmés ou reçus au prix réel enregistré. L’en-cours comprend les brouillons et
         les bons envoyés. Le port et les remises sont hors budget, et les frais généraux sont exclus du calcul.
       </p>
+      {cost.budget_version ? <SupplyPriceForecast forecast={cost.forecast} /> : null}
       {unresolvedOrders > 0 ? (
         <p className="text-sm text-muted-foreground">
           {plural(unresolvedOrders, "bon écarté du total faute de rattachement certain à l’affaire.",

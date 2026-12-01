@@ -132,7 +132,7 @@ end;
 $run$;
 
 -- The supply cost of an affaire as a member: its answer, or { error, message }.
-create function pg_temp.cost(p_user uuid, p_project text default 'a9340000-0000-4000-8000-000000000201')
+create function pg_temp.cost(p_user uuid, p_project text default 'a9340000-0000-4000-8000-000000000201', p_forecast boolean default false)
 returns jsonb
 language plpgsql
 as $run$
@@ -143,7 +143,11 @@ begin
     execute 'set local role authenticated';
     perform set_config('request.jwt.claim.sub', p_user::text, true);
     perform set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
-    execute 'select public.affaire_supply_cost($1::uuid)' into run_result using p_project;
+    if p_forecast then
+      select public.affaire_supply_cost_with_forecast(p_project::uuid) into run_result;
+    else
+      select public.affaire_supply_cost(p_project::uuid) into run_result;
+    end if;
   exception when others then
     run_result := jsonb_build_object('error', sqlstate, 'message', sqlerrm);
   end;
@@ -414,6 +418,53 @@ select is(pg_temp.row_of(current_setting('test.answer')::jsonb, 'supply_type', '
   '4 a supply type the budget version does not carry has a budget of 0, not of the other version');
 select is(current_setting('test.answer')::jsonb #>> '{totals,budget_cents}', '150', '4 the budget total is version 3''s');
 
+-- A separate priced line in the accepted version uses the same article as Alpha's
+-- three received metres. Its current offer costs 9 €/m instead of the quoted 8.
+select set_config('miaouffrage.estimate_creation_atomic', 'a9340000-0000-4000-8000-000000000213', true);
+insert into public.estimate_items (id, tenant_id, version_id, item_type, position, title, description,
+  product_id, quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, k_mo, pu_ht_cents,
+  line_total_ht_cents, line_tax_cents, line_total_ttc_cents)
+values ('a9340000-0000-4000-8000-000000002132','a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000213','line',2,'Forecast tube','m',
+  'a9340000-0000-4000-8000-000000000501',303,800,2000,1,0,1,800,242400,48480,290880);
+select set_config('miaouffrage.estimate_creation_atomic', '', true);
+select is(pg_temp.pls_run('a9340000-0000-4000-8000-000000000002', $$select public.create_supplier_catalog_price(jsonb_build_object(
+  'supplier_id','a9340000-0000-4000-8000-000000000301','product_id','a9340000-0000-4000-8000-000000000501',
+  'supplier_sku','FORECAST-303','price', jsonb_build_object('unit','m','min_quantity',1,'unit_price_cents',900,
+  'currency','EUR','valid_from',current_date,'valid_to',current_date+10,'is_active',true)))$$), 'ok 1', 'current offer for the forecast is registered');
+-- A still-valid superseded tariff and an index linked through another engineer's
+-- private import must not change the applicable price for this buyer.
+insert into public.supplier_pricebook (tenant_id, supplier_id, product_id, supplier_catalog_item_id,
+  supplier_sku, unit, unit_price_cents, valid_from, valid_to)
+select tenant_id, supplier_id, product_id, supplier_catalog_item_id, supplier_sku, unit, 950, current_date-1, current_date+10
+from public.supplier_pricebook where supplier_sku = 'FORECAST-303' and unit_price_cents = 900;
+insert into public.dpgf_imports (id, tenant_id, user_id, filename, source_format, status, row_count, parse_mode)
+values ('a9340000-0000-4000-8000-000000000910','a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000005','index.csv','csv','completed',1,'server');
+insert into public.dpgf_rows_mapped (id,tenant_id,import_id,payload,status)
+values ('a9340000-0000-4000-8000-000000000911','a9340000-0000-4000-8000-000000000101',
+  'a9340000-0000-4000-8000-000000000910','{"designation":"Tube"}','mapped');
+insert into public.material_indices (id,tenant_id,index_code,label,index_date,index_value)
+values ('a9340000-0000-4000-8000-000000000912','a9340000-0000-4000-8000-000000000101','FORECAST','Tube',current_date,200);
+insert into public.dpgf_catalogue_links (tenant_id,import_id,mapped_row_id,supplier_price_id,material_index_id)
+select tenant_id,'a9340000-0000-4000-8000-000000000910','a9340000-0000-4000-8000-000000000911',
+  id,'a9340000-0000-4000-8000-000000000912' from public.supplier_pricebook
+where supplier_sku = 'FORECAST-303' and unit_price_cents = 900;
+select set_config('test.forecast', pg_temp.cost('a9340000-0000-4000-8000-000000000001', p_forecast => true)::text, true);
+select is((current_setting('test.forecast')::jsonb #> '{forecast,rows,0}') -> 'overrun_cents', '30000'::jsonb,
+  'forecast charges the euro increase on the remaining 300 m, after the three received');
+select is(current_setting('test.forecast')::jsonb #>> '{forecast,rows,1,reason}', 'Prix ou unité du devis à vérifier',
+  'the historical unlinked line has a reason and is sorted after the quantified overrun');
+select is(pg_temp.cost('a9340000-0000-4000-8000-000000000002',p_forecast => true) #> '{forecast,rows,0,overrun_cents}',
+  '300000'::jsonb, 'an administrator can price the remaining 300 metres using the visible base-200 index');
+select set_config('test.director_forecast', pg_temp.cost('a9340000-0000-4000-8000-000000000006',p_forecast => true)::text, true);
+select is(current_setting('test.director_forecast')::jsonb #> '{forecast,rows,0,remaining}', '303'::jsonb,
+  'a director sees the entire estimate quantity when the received order belongs to another reader');
+select is(current_setting('test.director_forecast')::jsonb #>> '{forecast,rows,0,reason}', 'Offre chantier retenue : quantités et prix à rapprocher',
+  'a buyer with a retained quote and no visible matching order must reconcile the quote before using a catalogue price');
+select is(pg_temp.cost('a9340000-0000-4000-8000-000000000004',p_forecast => true) ->> 'message',
+  'AFFAIRE_SUPPLY_COST_NOT_FOUND','another company cannot read the article forecast');
+
 -- ---------------------------------------------------------------------------
 -- 8. An older estimate order has a version reference but no direct affaire or line classification.
 -- The HT is the order's 3 × 5,00 €, despite the source estimate's 113,00 € and the accepted budget of 1,50 €.
@@ -421,9 +472,9 @@ select is(current_setting('test.answer')::jsonb #>> '{totals,budget_cents}', '15
 update public.purchase_orders set source_estimate_version_id = 'a9340000-0000-4000-8000-000000000211'
 where notes = 'TI691 manuel coût' and tenant_id = 'a9340000-0000-4000-8000-000000000101';
 select set_config('test.answer', pg_temp.cost('a9340000-0000-4000-8000-000000000001')::text, true);
-select is(pg_temp.row_of(current_setting('test.answer')::jsonb, 'unclassified'), '0 0 1500',
+select is(pg_temp.row_of(current_setting('test.answer')::jsonb, 'unclassified'), '242400 0 1500',
   '8 a legacy order linked only to a sent version counts at its own HT and missing types are unclassified');
-select is(current_setting('test.answer')::jsonb #>> '{totals,budget_cents}', '150',
+select is(current_setting('test.answer')::jsonb #>> '{totals,budget_cents}', '242550',
   '8 the purchase source version does not select the budget');
 select is(current_setting('test.answer')::jsonb #>> '{not_counted,unresolved_orders}', '0',
   '8 a verified estimate order needs no warning');

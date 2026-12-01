@@ -8,6 +8,31 @@ import { z } from "zod";
 
 const ROW_KINDS = ["supply_type", "unclassified", "shipping_discount"] as const;
 
+/** Integer cents, refused beyond the safe integers rather than rounded silently. */
+const cents = z.number().int().refine(Number.isSafeInteger, "montant hors des entiers sûrs");
+const forecastRow = z.object({
+  item_id: z.uuid(),
+  title: z.string(),
+  product_id: z.uuid().nullable(),
+  unit: z.string().nullable(),
+  remaining: z.number().nonnegative().nullable(),
+  base_cents: cents.nullable(),
+  supplier: z.string().nullable(),
+  reference: z.string().nullable(),
+  purchase_qty: z.number().nonnegative().nullable(),
+  purchase_unit: z.string().nullable(),
+  price_cents: cents.nullable(),
+  overrun_cents: cents.positive().nullable(),
+  reason: z.string().nullable(),
+});
+
+const supplyForecast = z.object({
+  available: z.boolean(),
+  order_scope: z.enum(["all", "own"]).optional(),
+  rows: z.array(forecastRow),
+});
+export type SupplyForecast = z.infer<typeof supplyForecast>;
+
 /** The three amounts of a row, and of the totals. */
 export type AffaireSupplyCostAmounts = {
   /** The accepted version's supply cost of these lines; null without accepted version. */
@@ -26,6 +51,7 @@ export type AffaireSupplyCostRow = AffaireSupplyCostAmounts & {
 };
 
 export type AffaireSupplyCost = {
+  forecast?: SupplyForecast | null;
   budget_version: {
     id: string;
     version_number: number;
@@ -44,11 +70,10 @@ export type AffaireSupplyCost = {
   };
 };
 
-/** Integer cents, refused beyond the safe integers rather than rounded silently. */
-const cents = z.number().int().refine(Number.isSafeInteger, "montant hors des entiers sûrs");
 const amounts = { budget_cents: cents.nullable(), ordered_cents: cents, pending_cents: cents };
 
 export const affaireSupplyCostSchema: z.ZodType<AffaireSupplyCost> = z.object({
+  forecast: supplyForecast.nullable().optional(),
   budget_version: z.object({
     id: z.string().uuid(),
     version_number: z.number().int().min(1),

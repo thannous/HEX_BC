@@ -6,6 +6,8 @@ import { expect } from "e2e";
 
 import { apiRequest, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
 
+import { ownedEstimateContext, querySql } from "./calculation-gate-support";
+
 type Browser = Parameters<typeof apiRequest>[0];
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
 type FixtureLine = {
@@ -465,4 +467,42 @@ purchaseTest("local purchase preparation requires review and recovers a lost res
   expect(campaign.browserRequests.filter((entry) => entry.method === "GET" && entry.pathname === `${endpoint}?idempotency_key=${key}`).length).toBeGreaterThanOrEqual(3);
   expect(afterReload).toEqual(persisted);
   expect(after).toEqual(before);
+});
+
+purchaseTest("local purchase preparation ranks forecast overruns on remaining quantities", {
+  session: "army", tags: ["critical", "local", "business-corpus"], trace: "off", timeout: 180_000,
+}, async ({ app, screen, campaign, army }) => {
+  const fixture = scenario(campaign, "forecast", army);
+  // Restore an already accepted historical version with the same articles.
+  // Its lines have new ids: the draft on the preceding version covers 1 m by product.
+  const owner = await ownedEstimateContext(fixture.projectId);
+  expect(owner.tenantId).toBe(campaign.tenantId);
+  expect(fixture.versionId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  const acceptedId = randomUUID();
+  await querySql(`BEGIN;
+    SELECT set_config('miaouffrage.estimate_version_insert_contract', 'legacy_v1', true);
+    INSERT INTO public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,seal_hash,title)
+    SELECT '${acceptedId}', tenant_id, project_id, version_number + 1, 'accepted', 1, repeat('f',64), 'Budget accepté'
+    FROM public.estimate_versions WHERE project_id = '${fixture.projectId}' AND id = '${fixture.versionId}' AND tenant_id = '${owner.tenantId}';
+    SELECT set_config('miaouffrage.estimate_creation_atomic', '${acceptedId}', true);
+    INSERT INTO public.estimate_items(tenant_id,version_id,item_type,position,title,description,product_id,quantity,
+      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
+    SELECT tenant_id,'${acceptedId}',item_type,position,title,description,product_id,quantity,
+      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents
+    FROM public.estimate_items WHERE version_id = '${fixture.versionId}' AND tenant_id = '${owner.tenantId}' AND item_type = 'line';
+    COMMIT;`);
+  await app.open(`/dashboard/affaires/${fixture.projectId}/demandes-materiel`);
+  const section = screen.getByRole("region", "Coût des fournitures", { exact: true });
+  await section.getByRole("button", "Surcoûts prévisibles par article", { exact: true }).click();
+  const table = section.getByRole("table", "Surcoûts prévisibles par article", { exact: true });
+  const rows = table.getByRole("row");
+  // B: 3 × (9.99 − 7.77). A: only 1 of the 2 metres remains at 18 instead of 12.
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1).getByRole("rowheader")).toHaveText(fixture.prefix + " ligne B");
+  await expect(rows.nth(1).getByRole("cell").last()).toHaveText(/6,66\s€/);
+  await expect(rows.nth(2).getByRole("rowheader")).toHaveText(fixture.prefix + " ligne A");
+  await expect(rows.nth(2).getByRole("cell").first()).toHaveText("1 m");
+  await expect(rows.nth(2).getByRole("cell").last()).toHaveText(/6,00\s€/);
+  await recordEvidence(army, "supply-price-forecast", { projectId: fixture.projectId, versionId: acceptedId,
+    rows: [await rows.nth(1).textContent(), await rows.nth(2).textContent()] });
 });

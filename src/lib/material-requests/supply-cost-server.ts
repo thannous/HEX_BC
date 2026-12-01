@@ -10,7 +10,12 @@ import { requireProjectAccess } from "./server-shared";
  */
 export async function getAffaireSupplyCost(projectId: string): Promise<AffaireSupplyCost> {
   const access = await requireProjectAccess(projectId, "read");
-  const { data, error } = await access.context.supabase.rpc("affaire_supply_cost", { p_project_id: access.project.id });
+  const args = { p_project_id: access.project.id };
+  let { data, error } = await access.context.supabase.rpc("affaire_supply_cost_with_forecast", args);
+  // During a rolling upgrade the schema cache may still expose only the aggregate RPC.
+  if (error?.code === "PGRST202") {
+    ({ data, error } = await access.context.supabase.rpc("affaire_supply_cost", args));
+  }
   if (error) {
     if (error.message === "AFFAIRE_SUPPLY_COST_NOT_FOUND") throw notFound("Affaire introuvable.");
     if (error.message === "AFFAIRE_SUPPLY_COST_ACCESS_DENIED") throw forbidden("Accès refusé à cette affaire.");

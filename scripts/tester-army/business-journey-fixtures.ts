@@ -185,7 +185,7 @@ async function decimalFixture(context: CalcV3FixtureContext, label: string, opti
 
 async function preparationFixture(context: CalcV3FixtureContext) {
   const scenarios: Record<string, unknown> = {};
-  for (const key of ["stale-quantity", "stale-cost", "sent", "confirmed", "received", "canceled", "valid", "same-intent", "different-intents", "ui-recovery"]) {
+  for (const key of ["stale-quantity", "stale-cost", "sent", "confirmed", "received", "canceled", "valid", "same-intent", "different-intents", "ui-recovery", "forecast"]) {
     const base = await purchaseBase(context, prefix(`PURCHASE-${key}`), [
       { label: "A", quantity: 2, price: 1200, ht: 2400, tax: 480, ttc: 2880 },
       { label: "B", quantity: 3, price: 777, ht: 2331, tax: 466, ttc: 2797 },
@@ -194,6 +194,10 @@ async function preparationFixture(context: CalcV3FixtureContext) {
     if (["sent", "confirmed", "received", "canceled"].includes(key)) {
       for (const line of base.lines) sourceOrderIds.push((await seedOrder(context, base, line.label, [line],
         { linked: true, status: key as "sent" | "confirmed" | "received" | "canceled" })).id);
+    }
+    if (key === "forecast") {
+      // The buyer already has a draft for one of the two metres of article A.
+      await seedOrder(context, base, "partial", [{ ...base.lines[0], quantity: 1 }], { linked: true });
     }
     scenarios[key] = { ...base, sourceOrderIds, lines: base.lines.map((line, index) => ({ ...line,
       unitPriceCents: line.price, cataloguePriceCents: index === 0 ? 1800 : 999 })) };
