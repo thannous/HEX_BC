@@ -4,6 +4,7 @@ import { EstimateOuvrageInsertionPicker } from "@/components/estimates/component
 
 import { useEstimateTableTotals } from "@/components/estimates/hooks/useEstimateTableTotals";
 import { useEstimateAutomaticKfo } from "@/components/estimates/hooks/useEstimateAutomaticKfo";
+import { useEstimateAssistantTools } from "@/components/estimates/hooks/useEstimateAssistantTools";
 import { EstimateAutomaticKfoNotice } from "@/components/estimates/components/EstimateAutomaticKfoNotice";
 import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
@@ -2008,9 +2009,8 @@ export function EstimateEditorTable({
       const rowKey = spreadsheetNavigation.getActiveRowId();
       const item = selectedLineIdList.length === 1 ? itemById.get(selectedLineIdList[0])
         : selectedLineIdList.length === 0 && rowKey ? itemByClientKey.get(rowKey) : undefined;
-      const lineId = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateItem(item)
-        ? item.id : null;
-      reportAssistantSelection({ pathname: selectionPath, versionId, lineId });
+      const line = item?.item_type === "line" && visibleLineIds.has(item.id) && !isPendingCreateItem(item) ? item : null;
+      reportAssistantSelection({ pathname: selectionPath, versionId, lineId: line?.id ?? null, label: line?.title ?? null });
     };
     sync();
     return spreadsheetNavigation.subscribe(sync);
@@ -2020,6 +2020,13 @@ export function EstimateEditorTable({
     const pathname = window.location.pathname;
     return () => reportAssistantSelection({ pathname, versionId, lineId: null });
   }, [reportAssistantSelection, versionId]);
+
+  const isAssistantComparable = useCallback((item: EstimateItem) => !isPendingCreateItem(item) && !isItemConversionPending, [isItemConversionPending]);
+  useEstimateAssistantTools({
+    versionId, rows: spreadsheetNavigationRows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices: qualityCounts.byFlag.missing_price,
+    qualityFilter, onQualityFilterChange, isReadOnly, navigation: spreadsheetNavigation, isComparable: isAssistantComparable,
+    compareSuppliers: openSupplierComparisonPanel, itemsByParent, collapsedSectionIds, expandSection: toggleSectionCollapsed,
+  });
 
   const openSectionContextMenuForRow = useCallback(
     (sectionId: string, position: { x: number; y: number }) => {

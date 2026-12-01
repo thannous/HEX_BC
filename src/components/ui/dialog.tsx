@@ -19,8 +19,18 @@ const DIALOG_SIZES = {
   full: "sm:max-w-[calc(100vw-4rem)]",
 } as const
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+/**
+ * Whether the open dialog holds the page. Base UI marks nothing on a popup for this, so the content says it with
+ * `data-modal="false"` when the root leaves the page usable (`modal={false}`); page-wide shortcuts read it.
+ */
+const DialogModalContext = React.createContext<DialogPrimitive.Root.Props["modal"]>(true)
+
+function Dialog({ modal = true, ...props }: DialogPrimitive.Root.Props) {
+  return (
+    <DialogModalContext.Provider value={modal}>
+      <DialogPrimitive.Root data-slot="dialog" modal={modal} {...props} />
+    </DialogModalContext.Provider>
+  )
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -51,11 +61,13 @@ function DialogContent({
   keepMounted?: boolean
   showCloseButton?: boolean
 }) {
+  const modal = React.useContext(DialogModalContext)
   return (
     <DialogPortal keepMounted={keepMounted}>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-modal={modal === false ? "false" : "true"}
         className={cn(
           "fixed top-1/2 left-1/2 z-(--z-dialog) flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-5 text-sm text-foreground shadow-modal duration-150 outline-none sm:p-6 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none",
           DIALOG_SIZES[size],
@@ -113,6 +125,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
 
 export {
   Dialog,
+  DialogModalContext,
   DialogBody,
   DialogClose,
   DialogContent,

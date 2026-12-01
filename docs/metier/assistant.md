@@ -7,10 +7,17 @@ règles qu'il respecte.
 
 ## Ce qu'il fait
 
-- **Où** : un panneau ancré à droite, ouvert par le bouton « Assistant » de
-  l'éditeur de devis et de la revue de métré. Le panneau n'est pas modal : la
-  page derrière reste utilisable. Sous 1 024 px de large, il occupe tout l'écran
-  sous la barre du haut.
+- **Où** : une chatbox ancrée en bas des pages du tableau de bord, hors pages
+  d'impression. Le bouton « Assistant MergeOne » de la barre du haut,
+  `Ctrl J` (`⌘ J` sur Mac) et la commande « Ouvrir l'assistant » de la
+  recherche rapide (`Ctrl K`) l'ouvrent et placent le curseur dans la zone de
+  saisie ; le bouton et le raccourci la réduisent et rendent le focus au bouton.
+  Le raccourci n'agit pas pendant qu'une boîte de dialogue modale est ouverte.
+  Une fenêtre fermée que la page garde montée ne compte pas, ni une fenêtre
+  ouverte qui laisse la page utilisable (la revue du CCTP, par exemple).
+  La chatbox n'est pas modale : la page derrière reste utilisable, et la place
+  qu'elle occupe en bas de page est réservée pour que la grille ne passe pas
+  dessous. Voir [La chatbox](#la-chatbox).
 - **Quoi** : expliquer un prix, un total ou un écart entre deux versions, lister
   les lignes non chiffrées, résumer un métré (lot 1) ; dire ce que le CCTP, la
   DPGF ou les plans disent d'un point, en citant la pièce et la page, et lire le
@@ -24,6 +31,63 @@ règles qu'il respecte.
 Ce qu'il ne fait pas encore : chercher dans le catalogue ou les prix des
 fournisseurs, proposer des modifications du devis (lot 3), lire une pièce Word,
 tableur ou DWG, fonctionner sur le site hébergé.
+
+## La chatbox
+
+- **En-tête** : la marque, puis un onglet par conversation disponible :
+  « Ce devis » sur un devis (sinon le nom court de la page, ou « Cette page »)
+  pour la conversation de la page, « Affaire » pour les fils enregistrés de
+  l'affaire ouverte, « Aide » et, sur l'import d'un classeur prêt, « Classeur ».
+  Un mode indisponible n'a pas d'onglet. Les flèches passent d'un onglet à
+  l'autre. Le menu « Réglages IA » ne porte plus que la source, le modèle et
+  l'effort.
+- **Zone de saisie** : une puce dit à quoi s'adresse le message (« Ligne ·
+  désignation » quand une ligne est sélectionnée dans l'éditeur, sinon le nom
+  de la page, « Aide générale » en mode aide). En bas : joindre des fichiers,
+  la source IA et son plafond, « Réglages IA », le micro et l'envoi (« Arrêter
+  la réponse » pendant une réponse).
+- **Pastilles d'action** de la conversation de la page, au-dessus de la zone
+  de saisie, chacune affichée seulement si son action est possible :
+  - « Expliquer ce calcul », quand une seule ligne enregistrée est
+    sélectionnée dans l'éditeur ;
+  - « N lignes sans prix » : l'éditeur compte les lignes qui portent l'alerte
+    « Prix manquant » ; la pastille applique ce filtre de la grille (le même que
+    « Contrôles » › « Lignes affichées »), quel que soit le filtre en cours,
+    ouvre les sections repliées qui contiennent la première de ces lignes et
+    place le focus sur elle ; une recherche du membre qui la masque reste en
+    place ;
+  - « N exigences CCTP sans lien » : la première page de la revue du CCTP
+    (10 exigences, « + » s'il en reste), lue à l'ouverture de la chatbox sur un
+    devis et relue après la revue, qu'elle ouvre. Absente si la lecture est
+    refusée.
+  Les questions suggérées d'un fil d'affaire prennent le même style.
+- **Carte de calcul d'une ligne** : « Expliquer ce calcul » ajoute au fil la
+  demande et une carte rendue par l'application à partir de la lecture du
+  moteur (`readSelectedEstimateLineFromPage`), **sans appel IA**. Elle montre
+  ce que cette lecture renvoie, déjà mis en forme et sans rien recalculer :
+  dans la vue de l'éditeur, fourniture, main-d'œuvre, déboursé, prix unitaire
+  et total de la ligne (et le net après remise s'il est renvoyé) ; dans la vue
+  du document (un directeur), le prix unitaire, le total, le statut, la TVA et
+  la phrase de restriction ; pour une ligne sans montant, son statut. Le taux
+  horaire n'en fait pas partie. Un refus s'écrit dans le fil, sans carte.
+  Boutons : « Ouvrir la ligne » (focus dans l'éditeur), « Comparer les
+  fournisseurs » (le panneau de l'éditeur, quand l'éditeur le permet pour
+  cette ligne) et « Que dit le CCTP ? », qui envoie cette question écrite avec
+  les réglages en cours. Une seule lecture à la fois : la pastille attend que
+  la carte précédente soit rendue. La carte vit en mémoire le temps de la page,
+  dans la conversation où elle a été demandée (pas dans « Aide »), pour le
+  membre et l'entreprise ouverts : elle n'est ni gardée dans l'onglet ni
+  envoyée au modèle avec l'historique, car un montant relu plus tard serait
+  périmé.
+- **Un seul fil.** La réponse écrite de la voix s'ajoute au fil comme une
+  réponse de l'assistant, une fois, et ses lectures s'affichent comme celles
+  d'une réponse écrite. Dans la conversation de la page, elle suit le sort des
+  autres messages (mémoire de l'onglet) mais n'est pas renvoyée au modèle
+  écrit comme historique ; dans un fil d'affaire, elle reste affichée le temps
+  de la page sans être enregistrée. Voir [Voix](#voix).
+- **Petits écrans** : sous 520 px, les détails des lignes de calcul passent
+  sous leur libellé ; la chatbox reste utilisable à 360 px sans défilement
+  horizontal.
 
 ## Règles
 
@@ -289,9 +353,27 @@ En cas de réponse interrompue, seuls les champs confirmés du formulaire
 restent dans l’onglet pour reprendre le même enregistrement. Ils sont effacés
 quand la demande est retrouvée ou l’enregistrement est confirmé.
 
-La voix utilise la clé API OpenAI de **Mon profil → Accès IA**. Le bouton
-**Démarrer la voix** est grisé tant qu’aucune clé utilisable n’est disponible.
+La voix utilise la clé API OpenAI de **Mon profil → Accès IA**. Le micro de la
+zone de saisie (**Démarrer la voix**) est grisé tant qu’aucune clé utilisable
+n’est disponible ; son infobulle et sa description donnent le tarif ci-dessous.
 Le choix de source pour les messages écrits se règle dans **Réglages IA**.
+
+Pendant une session, la chatbox se réduit à une barre vocale : l’en-tête, les
+pastilles et la zone de saisie sont masqués, le fil ne garde que sa dernière
+réponse ou carte. La barre montre l’état (« Connexion du micro… », « À
+l’écoute », « L’assistant parle »…), la fin de ce que dit la voix sur une ligne,
+le temps écoulé depuis le début de la limite sur les 10 minutes permises
+(`02:14 / 10:00`), le coût estimé de la voix au tarif ci-dessous, et **Arrêter
+la voix**, qui reçoit le focus quand la voix démarre du micro. La transcription
+complète reste lisible par les lecteurs d’écran. La chatbox complète revient à
+la fin de la session, avec son message de fin ou d’erreur, et le focus revient
+au micro (ou à la zone de saisie), sauf si le membre l’a porté ailleurs. Le
+brouillon de la zone de saisie n’appartient pas à la session : ni une nouvelle
+connexion de clé, ni un changement d’onglet ne l’effacent. Pendant la voix,
+aucune question écrite ne part de la chatbox (ni « Que dit le CCTP ? » d’une
+carte, ni « Réessayer », ni l’outil Web MCP de l’accueil) : sa réponse serait
+cachée sous la barre vocale. « Ouvrir la ligne » et « Comparer les
+fournisseurs », qui n’envoient rien au modèle, restent disponibles. La parole du membre n’est ni affichée ni conservée.
 OpenAI facture
 la voix séparément à 0,05 $ US par minute active, à la seconde. OpenAI
 facture 15 secondes au démarrage WebRTC, créditées sur la durée de la session.
@@ -334,7 +416,11 @@ npm run e2e:army:local -- --grep 'ASSIST0'
 
 Les parcours `ASSIST0x` utilisent un fournisseur simulé. `ASSIST01` prouve la
 boucle (question, lectures, réponse), les montants repris du moteur, la
-persistance et la suppression ; `ASSIST04` prouve la liste des pièces, la
+persistance et la suppression, puis la chatbox de l'éditeur : `Ctrl J`, la
+carte de calcul d'une ligne sélectionnée, dont le prix unitaire et le total
+sont ceux de la grille, et la pastille des lignes sans prix qui filtre la
+grille ; `ASSIST06` prouve la barre vocale et le fil unique avec un pair WebRTC
+simulé ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des

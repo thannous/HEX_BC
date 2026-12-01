@@ -13,6 +13,10 @@ export type VoiceView = {
   message?: string;
   closing?: boolean;
   selectingLine?: boolean;
+  /** When the session's duration limit started (epoch ms): the voice bar counts from it. */
+  startedAt?: number;
+  /** Readings shown since the start, including those `activities` no longer keeps. */
+  activityCount?: number;
 };
 
 export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
@@ -83,13 +87,16 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
     onMedia,
     show(event: VoiceDisplayEvent) {
       if (finished || view.closing) return;
-      if (event.type === "activity") update({ activities: [...view.activities, event.label].slice(-24) });
+      if (event.type === "activity") {
+        update({ activities: [...view.activities, event.label].slice(-24), activityCount: (view.activityCount ?? 0) + 1 });
+      }
       if (event.type === "notice") update({ message: event.message });
       if (event.type === "answer" && !view.answers.some(({ id }) => id === event.id)) {
         update({ answers: [...view.answers, { id: event.id, text: event.text }] });
       }
     },
     selectingLine(selectingLine: boolean) { update({ selectingLine }); },
+    limitStarted(startedAt: number) { if (!finished) update({ startedAt }); },
     closing() {
       clearTimeout(speaking);
       update({ closing: true });
@@ -241,8 +248,10 @@ export function connectAssistantVoice(
       const sdp = await waitForVoiceIce(peer, abort.signal);
       if (stopping) return;
       // Start the hard limit when creating the provider session can first begin.
-      durationEndsAt = Date.now() + VOICE_MAX_SECONDS * 1_000;
+      const limitStartedAt = Date.now();
+      durationEndsAt = limitStartedAt + VOICE_MAX_SECONDS * 1_000;
       duration = setTimeout(checkLimits, VOICE_MAX_SECONDS * 1_000);
+      display.limitStarted(limitStartedAt);
       syncedLine = desiredLine;
       const response = await fetch(SESSION_URL, {
         method: "POST", headers, body: JSON.stringify({ ...input, selectedLineId: syncedLine, sdp }),

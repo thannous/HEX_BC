@@ -1,14 +1,16 @@
 "use client";
 
 import { Mic, Square } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { voiceMeter, voiceSubtitle } from "@/lib/assistant/dock-presentation";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
-import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus } from "@/lib/assistant/voice-client";
+import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus, type VoiceView } from "@/lib/assistant/voice-client";
 import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceStart } from "@/lib/assistant/voice-contract";
+import { cn } from "@/lib/utils";
 
 import { AssistantInteractionContext } from "./interaction-context";
 
@@ -16,105 +18,228 @@ const LABELS: Record<VoiceStatus, string> = {
   idle: "", connecting: "Connexion du micro…", listening: "À l’écoute", speaking: "L’assistant parle",
   ended: "Session vocale terminée", error: "Session vocale interrompue",
 };
+const WAVE = [6, 14, 9, 16, 7];
+const NO_READINGS: string[] = [];
 
-export function AssistantVoice({ input, options, blocked }: {
+/** The round controls of the composer and of the voice bar: 34 px, bordered. */
+export const ROUND_CONTROL = "size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)";
+
+/** A written answer of the voice, with the readings made since the previous one. */
+export type VoiceAnswer = { id: string; text: string; activities: string[] };
+export type VoiceControls = {
+  active: boolean;
+  /** The readings of the running session, shown in the conversation while it runs. */
+  activities: string[];
+  /** The microphone button of the composer. */
+  mic: ReactNode;
+  /** The voice bar, while a session connects, listens or speaks. */
+  bar: ReactNode;
+  /** The end or error message once a session is over. */
+  notice: ReactNode;
+  /** The audio output and the transcript for screen readers: rendered once, anywhere in the conversation. */
+  media: ReactNode;
+};
+
+type Session = {
+  /** Grows with every new session: a stopped session's number never comes back. */
+  id: number;
+  started: boolean;
+  connection: ReturnType<typeof connectAssistantVoice> | null;
+};
+const newSession = (id: number): Session => ({ id, started: false, connection: null });
+
+function voiceStatusLabel(view: VoiceView) {
+  return view.closing ? "Micro coupé · confirmation en cours…"
+    : view.selectingLine ? "Mise à jour de la ligne sélectionnée…" : view.message ?? LABELS[view.status];
+}
+
+/**
+ * The voice session of one conversation. A session belongs to its `sessionKey`
+ * (page, conversation, key connection) and to the conversation being shown:
+ * when either changes, the running session stops and its view is cleared, while
+ * the composer that holds the microphone stays mounted. Written answers of the
+ * voice go to the conversation through `onAnswer`, once each; the member's
+ * speech is neither shown nor kept.
+ *
+ * Starting from the microphone puts the focus on « Arrêter la voix »; when the
+ * session ends, the focus comes back to the microphone (or the composer field)
+ * unless the member moved it out of the chatbox meanwhile.
+ */
+export function useAssistantVoice({ enabled, sessionKey, input, options, blocked, onAnswer, root, returnFocus }: {
+  enabled: boolean;
+  sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
-}) {
+  onAnswer(answer: VoiceAnswer): void;
+  /** The conversation's element, inside the chatbox. */
+  root: RefObject<HTMLElement | null>;
+  /** The composer field, when the microphone cannot take the focus back. */
+  returnFocus(): HTMLElement | null;
+}): VoiceControls {
   const aiSettings = assistantTurnSettings({
     source: "personal_api_key", preferences: options?.sources.personal_api_key?.preferences ?? null,
   }, options);
-  const [view, setView] = useState(IDLE_VOICE);
-  const connection = useRef<ReturnType<typeof connectAssistantVoice> | null>(null);
-  const started = useRef(false);
+  // A new page, conversation, key connection or a hidden conversation opens a new session number. The view belongs
+  // to a number, not to a key that can come back: a stopped session is never shown again.
+  const key = JSON.stringify([enabled, sessionKey]);
+  const [generation, setGeneration] = useState({ key, id: 0 });
+  if (generation.key !== key) setGeneration({ key, id: generation.id + 1 });
+  const sessionId = generation.key === key ? generation.id : generation.id + 1;
+  const [state, setState] = useState<{ id: number; view: VoiceView }>({ id: 0, view: IDLE_VOICE });
+  const view = state.id === sessionId ? state.view : IDLE_VOICE;
+  const [now, setNow] = useState(() => Date.now());
+  const session = useRef<Session>(newSession(0));
+  const answer = useRef(onAnswer);
+  const fallback = useRef(returnFocus);
+  useEffect(() => {
+    answer.current = onAnswer;
+    fallback.current = returnFocus;
+  });
   const interaction = useContext(AssistantInteractionContext);
   const versionId = voiceEstimateVersion(input.scope);
   const selectedLineId = versionId && interaction
     ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
     : undefined;
   const audio = useRef<HTMLAudioElement>(null);
-  const captions = useRef<HTMLDivElement>(null);
-  const answers = useRef<HTMLElement>(null);
-  const active = ["connecting", "listening", "speaking"].includes(view.status);
-  useEffect(() => () => {
-    started.current = false;
-    connection.current?.stop();
-    connection.current = null;
-  }, []);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const focusStop = useRef(false);
+  const wasActive = useRef(false);
+  const priceId = useId();
+  const active = enabled && ["connecting", "listening", "speaking"].includes(view.status);
+
+  // A new session number ends the running session; its late updates, its end included, are ignored.
   useEffect(() => {
-    if (selectedLineId !== undefined) connection.current?.selectLine(selectedLineId);
+    const current = newSession(sessionId);
+    session.current = current;
+    return () => {
+      current.started = false;
+      current.connection?.stop();
+      current.connection = null;
+    };
+  }, [sessionId]);
+  useEffect(() => {
+    if (selectedLineId !== undefined) session.current.connection?.selectLine(selectedLineId);
   }, [selectedLineId]);
   useEffect(() => {
-    const box = captions.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [view.transcript]);
+    if (!active) return;
+    setNow(Date.now());
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, [active]);
   useEffect(() => {
-    const box = answers.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [view.answers]);
+    if (active && focusStop.current) {
+      focusStop.current = false;
+      stopButton.current?.focus();
+    }
+    if (!active && wasActive.current) {
+      const focused = document.activeElement;
+      const chatbox = root.current?.closest("#mergeone-assistant") ?? root.current;
+      if (!focused || focused === document.body || chatbox?.contains(focused)) {
+        const mic = root.current?.querySelector<HTMLButtonElement>("[data-assistant-mic]:not([disabled])");
+        (mic && !mic.closest("[hidden]") ? mic : fallback.current())?.focus({ preventScroll: true });
+      }
+    }
+    wasActive.current = active;
+  }, [active, root]);
 
   function start() {
-    if (!audio.current || started.current || !aiSettings || blocked) return;
-    started.current = true;
+    const current = session.current;
+    if (!enabled || current.id !== sessionId || !audio.current || current.started || !aiSettings || blocked) return;
+    current.started = true;
+    focusStop.current = true;
+    // What this connection handed over: its own answers and readings, counted from zero. The conversation already
+    // ignores an answer it holds.
+    const run = { delivered: new Set<string>(), readings: 0 };
     const attempt = connectAssistantVoice({
       ...input, ...(selectedLineId === undefined ? {} : { selectedLineId }),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}), aiSettings,
     }, audio.current, (next) => {
-      if (!started.current) return;
+      if (!current.started) return;
       if (next.status === "ended" || next.status === "error") {
-        started.current = false;
-        connection.current = null;
+        current.started = false;
+        current.connection = null;
       }
-      setView(next);
+      for (const written of next.answers) {
+        if (run.delivered.has(written.id)) continue;
+        run.delivered.add(written.id);
+        // The client keeps the last readings only: count from its running total, not from the list's length.
+        const total = next.activityCount ?? next.activities.length;
+        const fresh = Math.min(Math.max(total - run.readings, 0), next.activities.length);
+        run.readings = total;
+        answer.current({ id: written.id, text: written.text, activities: fresh ? next.activities.slice(-fresh) : [] });
+      }
+      setState({ id: current.id, view: next });
     }, interaction?.showWorkflow);
-    if (started.current) connection.current = attempt;
+    if (current.started) current.connection = attempt;
   }
 
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <audio ref={audio} autoPlay />
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {active ? (
-          <Button type="button" variant="outline" size="sm" leftIcon={<Square aria-hidden="true" />}
-            disabled={view.closing} onClick={() => connection.current?.stop()}>Arrêter la voix</Button>
-        ) : aiSettings ? (
-          <Button type="button" variant="outline" size="sm" leftIcon={<Mic aria-hidden="true" />}
-            onClick={start} disabled={blocked}>Démarrer la voix</Button>
-        ) : (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger render={<span tabIndex={0} className="inline-flex cursor-not-allowed" />}
-                data-testid="assistant-voice-unavailable">
-                <Button type="button" variant="outline" size="sm" leftIcon={<Mic aria-hidden="true" />}
-                  disabled className="pointer-events-none">Démarrer la voix</Button>
-              </TooltipTrigger>
-              <TooltipContent role="tooltip">La voix est disponible uniquement avec une clé API OpenAI.</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        )}
-        {aiSettings ? <span className="text-xs text-muted-foreground">Clé API OpenAI</span> : null}
-      </div>
-      {aiSettings ? <p className="text-xs text-muted-foreground">{VOICE_KEY_PRICE}</p> : null}
-      {active || view.status === "ended" ? (
-        <p role="status" className="text-xs text-muted-foreground">{view.closing ? "Micro coupé · confirmation en cours…" : view.selectingLine ? "Mise à jour de la ligne sélectionnée…" : view.message ?? LABELS[view.status]}</p>
-      ) : null}
-      {view.status === "error" ? <p role="alert" className="text-sm text-destructive">{view.message ?? LABELS.error}</p> : null}
-      {view.answers.length ? (
-        <section ref={answers} aria-label="Réponses de l’assistant vocal" tabIndex={0}
-          className="max-h-32 space-y-2 overflow-y-auto whitespace-pre-wrap break-words text-sm">
-          {view.answers.map(({ id, text }) => <p key={id}>{text}</p>)}
-        </section>
-      ) : null}
-      {view.transcript ? (
-        <div ref={captions} role="region" aria-label="Transcription de la réponse vocale"
-          tabIndex={0} className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">{view.transcript}</div>
-      ) : null}
-      {view.activities.length ? (
-        <ul aria-label="Lectures de l’assistant vocal" className="max-h-16 overflow-y-auto text-xs text-muted-foreground">
-          {view.activities.map((activity, index) => <li key={index}>{activity}</li>)}
-        </ul>
-      ) : null}
-    </div>
+  const roundMic = cn(ROUND_CONTROL, "disabled:opacity-50");
+  const mic = !enabled ? null : aiSettings ? (
+    <>
+      <Tooltip>
+        <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix" data-assistant-mic=""
+          aria-describedby={priceId} className={roundMic} onClick={start} disabled={blocked} />}>
+          <Mic aria-hidden="true" className="size-4" />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-72">{VOICE_KEY_PRICE}</TooltipContent>
+      </Tooltip>
+      <span id={priceId} className="sr-only">{VOICE_KEY_PRICE}</span>
+    </>
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={<span tabIndex={0} className="inline-flex shrink-0 cursor-not-allowed rounded-full" />}
+        data-testid="assistant-voice-unavailable">
+        <Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix" disabled
+          className={cn(roundMic, "pointer-events-none")}>
+          <Mic aria-hidden="true" className="size-4" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent role="tooltip">La voix est disponible uniquement avec une clé API OpenAI.</TooltipContent>
+    </Tooltip>
   );
+
+  const meter = voiceMeter(view.startedAt ? now - view.startedAt : 0, aiSettings?.source === "personal_api_key");
+  const subtitle = voiceSubtitle(view.transcript);
+  const bar = active ? (
+    <div className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-[13px] leading-[1.45] text-(--workbook-composer-text)">
+      <span aria-hidden="true"
+        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-[0_0_0_4px_color-mix(in_oklab,var(--workbook-composer-send)_30%,transparent)]">
+        <span className="flex h-4 items-center gap-0.5">
+          {WAVE.map((height, index) => (
+            <i key={index} style={{ height, animationDelay: `${index * 120}ms` }}
+              className={cn("w-[3px] rounded-[2px] bg-(--workbook-composer-send-text)",
+                view.status === "speaking" && "animate-[assistant-voice-wave_900ms_ease-in-out_infinite] motion-reduce:animate-none")} />
+          ))}
+        </span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p role="status" className="text-[11.5px] font-[550] text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
+        {subtitle ? <p aria-hidden="true" className="truncate">« {subtitle} »</p> : null}
+      </div>
+      <p className="whitespace-nowrap text-end text-[11.5px] tabular-nums text-(--workbook-composer-muted)">
+        <span className="block">{meter.elapsed}</span>
+        {meter.cost ? <span className="block">{meter.cost}</span> : null}
+      </p>
+      <Button ref={stopButton} type="button" variant="ghost" size="icon" aria-label="Arrêter la voix" className={ROUND_CONTROL}
+        disabled={view.closing} onClick={() => session.current.connection?.stop()}>
+        <Square aria-hidden="true" className="size-3.5 fill-current" />
+      </Button>
+    </div>
+  ) : null;
+  const notice = !enabled ? null : view.status === "error"
+    ? <p role="alert" className="px-2 text-[13px] text-(--workbook-composer-text)">{view.message ?? LABELS.error}</p>
+    : view.status === "ended"
+      ? <p role="status" className="px-2 text-[11.5px] text-(--workbook-composer-muted)">{view.message ?? LABELS.ended}</p>
+      : null;
+  const media = (
+    <>
+      <audio ref={audio} autoPlay />
+      {enabled && view.transcript ? (
+        <div role="region" aria-label="Transcription de la réponse vocale" className="sr-only">{view.transcript}</div>
+      ) : null}
+    </>
+  );
+
+  return { active, activities: active ? view.activities : NO_READINGS, mic, bar, notice, media };
 }

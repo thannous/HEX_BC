@@ -46,7 +46,7 @@ it.each(["chatgpt_plan", "personal_api_key"] as const)("asks from home using the
   vi.stubGlobal("fetch", ask);
   const openHome = vi.fn();
   const { unmount } = render(<AssistantSessionPanel context={{ kind: "help" }} userId={userId} tenantId={tenantId}
-    contextOptions={[]} pathname="/dashboard" visible onHome openHome={openHome}
+    pathname="/dashboard" visible onHome openHome={openHome}
     onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} />);
 
   const name = "poser_question_assistant_accueil";

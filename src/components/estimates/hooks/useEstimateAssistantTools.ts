@@ -1,0 +1,126 @@
+"use client";
+
+import { useCallback, useEffect, useRef } from "react";
+
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
+import type { GridNavigationResult } from "@/hooks/useGridNavigation";
+import { getParentKey } from "@/lib/estimates/editor-item-tree";
+import type { Database } from "@/types/database";
+
+type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
+
+/**
+ * Declares to the assistant's chatbox what the editor already holds for its page:
+ * the lines that carry « Prix manquant », the editor's own filter for them, and the
+ * supplier comparison of a line. Nothing here reads data: the chatbox only calls
+ * back into the editor.
+ */
+export function useEstimateAssistantTools({
+  versionId, rows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices, qualityFilter, onQualityFilterChange,
+  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection,
+}: {
+  versionId: string | null | undefined;
+  rows: readonly { rowId: string; columnKeys: readonly string[] }[];
+  itemByClientKey: ReadonlyMap<string, EstimateItem>;
+  itemById: ReadonlyMap<string, EstimateItem>;
+  qualityFlagsByItemId: Readonly<Record<string, readonly string[] | undefined>>;
+  missingPrices: number;
+  qualityFilter: string | null | undefined;
+  onQualityFilterChange(filter: "missing_price"): void;
+  isReadOnly: boolean;
+  navigation: Pick<GridNavigationResult, "selectCell">;
+  /** Whether this saved line can open the supplier comparison now. */
+  isComparable(item: EstimateItem): boolean;
+  compareSuppliers(lineId: string): void;
+  /** Every item of the draft by parent, in display order, whatever quality filter or search is applied. */
+  itemsByParent: ReadonlyMap<string, readonly EstimateItem[]>;
+  collapsedSectionIds: ReadonlySet<string>;
+  /** Opens a collapsed section, as its own toggle does. */
+  expandSection(sectionId: string): void;
+}) {
+  const register = useDashboardAssistant()?.registerEstimateTools;
+  /** The line the last click asked to show, for as long as that click's changes take to render. */
+  const pending = useRef<{ itemId: string; until: number } | null>(null);
+
+  /** The first line without a price in the draft's order, whatever the current quality filter, search or collapsed sections. */
+  const firstMissingPriceLine = useCallback(() => {
+    const walk = (parentId: string | null): string | null => {
+      for (const item of itemsByParent.get(getParentKey(parentId)) ?? []) {
+        if (item.item_type === "line" && (qualityFlagsByItemId[item.id] ?? []).includes("missing_price")) return item.id;
+        if (item.item_type === "section") {
+          const found = walk(item.id);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(null);
+  }, [itemsByParent, qualityFlagsByItemId]);
+
+  const collapsedAncestors = useCallback((itemId: string) => {
+    const ancestors: string[] = [];
+    const seen = new Set<string>();
+    for (let parentId = itemById.get(itemId)?.parent_id ?? null; parentId && !seen.has(parentId); parentId = itemById.get(parentId)?.parent_id ?? null) {
+      seen.add(parentId);
+      if (collapsedSectionIds.has(parentId)) ancestors.push(parentId);
+    }
+    return ancestors;
+  }, [itemById, collapsedSectionIds]);
+
+  const focusLine = useCallback((itemId: string) => {
+    const row = rows.find(({ rowId }) => itemByClientKey.get(rowId)?.id === itemId);
+    if (!row) return false;
+    if (!isReadOnly && row.columnKeys[0]) {
+      navigation.selectCell({ rowId: row.rowId, columnKey: row.columnKeys[0] }, { focus: true });
+    } else {
+      const element = document.querySelector<HTMLElement>(`[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`);
+      if (!element) return false;
+      element.tabIndex = -1;
+      element.focus({ preventScroll: false });
+    }
+    return true;
+  }, [rows, itemByClientKey, isReadOnly, navigation]);
+
+  // « N lignes sans prix »: the editor's « Prix manquant » filter, the sections around the first such line opened,
+  // and the focus on that line once the grid renders it.
+  const showMissingPrices = useCallback(() => {
+    // The filter always applies, as from « Contrôles »; the member's search is left alone.
+    if (qualityFilter !== "missing_price") onQualityFilterChange("missing_price");
+    const itemId = firstMissingPriceLine();
+    if (!itemId) {
+      pending.current = null;
+      return;
+    }
+    const closed = collapsedAncestors(itemId);
+    for (const sectionId of closed) expandSection(sectionId);
+    if (qualityFilter === "missing_price" && closed.length === 0) {
+      pending.current = null;
+      focusLine(itemId);
+      return;
+    }
+    pending.current = { itemId, until: performance.now() + 2_000 };
+  }, [firstMissingPriceLine, collapsedAncestors, expandSection, qualityFilter, focusLine, onQualityFilterChange]);
+
+  useEffect(() => {
+    const target = pending.current;
+    if (!target) return;
+    if (performance.now() > target.until || focusLine(target.itemId)) {
+      pending.current = null;
+      return;
+    }
+    // Filter applied and sections open, yet the line is not rendered (a search hides it): the click is over.
+    if (qualityFilter === "missing_price" && collapsedAncestors(target.itemId).length === 0) pending.current = null;
+  }, [qualityFilter, focusLine, collapsedAncestors]);
+
+  useEffect(() => {
+    if (!register || !versionId) return;
+    return register({
+      pathname: window.location.pathname, versionId, missingPrices, showMissingPrices,
+      canCompareSuppliers: (lineId) => {
+        const item = itemById.get(lineId);
+        return item?.item_type === "line" && isComparable(item);
+      },
+      compareSuppliers,
+    });
+  }, [register, versionId, missingPrices, showMissingPrices, itemById, isComparable, compareSuppliers]);
+}

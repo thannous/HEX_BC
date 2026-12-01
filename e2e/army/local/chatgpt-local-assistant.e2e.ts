@@ -311,14 +311,13 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     const panel = await openProjectAssistant(screen);
     const settings = screen.getByRole("region", "Assistant MergeOne", { exact: true })
       .getByRole("button", "Réglages IA", { exact: true });
+    // Source, model and effort share the chatbox's one round settings menu.
     await settings.click();
-    await expect(screen.getByLabel("Source d’IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
+    const settingsMenu = screen.getByRole("dialog", "Réglages IA", { exact: true });
+    await expect(settingsMenu.getByLabel("Source d’IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
+    await expect(settingsMenu.getByLabel("Modèle", { exact: true })).toHaveValue("army-plan-model");
+    await settingsMenu.getByLabel("Effort de raisonnement", { exact: true }).selectOption({ value: "high" });
     await settings.click();
-    const modelOptions = screen.getByRole("button", { name: "Modèle et effort", exact: true });
-    await modelOptions.click();
-    await expect(screen.getByLabel("Modèle", { exact: true })).toHaveValue("army-plan-model");
-    await screen.getByLabel("Effort de raisonnement", { exact: true }).selectOption({ value: "high" });
-    await modelOptions.click();
     await panel.getByTestId("assistant-input").fill(question);
     await panel.getByTestId("assistant-send").click();
     const answer = panel.getByTestId("assistant-message-assistant");
@@ -371,6 +370,70 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
 
     await recordEvidence(army, "assistant-estimate-answer", { ids, lineId: line.id, totalHtCents: estimate.version.total_ht_cents,
       providerRequests: sent.length, provider: "fixture", liveModel: false, screenshot });
+
+    // The chatbox on the editor: Ctrl+J opens it into its composer and folds it back to its button; the selected line's
+    // saved calculation is drawn from the engine reading, with the amounts the grid shows; the lines without a price
+    // filter the grid. None of it asks the model.
+    const unpriced = await createLineViaApi(browser, ids.versionId, "ARMY ligne sans prix assistant", { quantity: 2, unit_price_ht_cents: 0 });
+    const providerRequests = (await readTransport()).length;
+    await ui.browser.setViewport({ width: 1280, height: 800 });
+    await ui.browser.reload();
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    const toggle = screen.getByTestId("assistant-toggle");
+    await expect(toggle).toBeVisible(DEV_SERVER_WORK);
+    await expect(assistant).toBeHidden();
+    await ui.browser.keyboard.press("Control+j");
+    // The cursor lands in the visible composer, whichever conversation the chatbox opens on.
+    await expect(browser.locator("#mergeone-assistant textarea:focus")).toHaveCount(1, DEV_SERVER_WORK);
+    await ui.browser.keyboard.press("Control+j");
+    await expect(assistant).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await ui.browser.keyboard.press("Control+j");
+    await assistant.getByRole("tab", "Ce devis", { exact: true }).click();
+    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
+    await expect(assistant.getByTestId("assistant-context-chip")).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
+    const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
+    await actions.getByRole("button", "Expliquer ce calcul", { exact: true }).click();
+    const card = assistant.getByRole("article", `Calcul de la ligne ${line.title}`, { exact: true });
+    await expect(card).toBeVisible(DEV_SERVER_WORK);
+    await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Explique le calcul de cette ligne");
+    await expect(card).toContainText("Calcul enregistré · brouillon");
+    const cents = (text: string | null) => Math.round(Number((text ?? "").replace(/[^\d,.-]/g, "").replace(",", ".")) * 100);
+    const cardValue = async (label: string) => cents(await card.getByRole("row").filter({ hasText: label }).getByRole("cell").last().textContent());
+    const gridUnitPrice = cents(await screen.getByLabel(`Prix de vente unitaire HT pour ${line.title}`, { exact: true }).inputValue());
+    const gridTotal = cents(await browser.locator(`[data-estimate-item-id="${line.id}"] [data-estimate-column="total_price"]`).textContent());
+    expect(gridTotal).toBeGreaterThan(0);
+    expect({ unitPrice: await cardValue("Prix unitaire"), total: await cardValue("Total de la ligne") })
+      .toEqual({ unitPrice: gridUnitPrice, total: gridTotal });
+    await expect(actions.getByRole("button", "1 ligne sans prix", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const lineCardScreenshot = await app.screenshot("assistant-chatbox-line-card-1280");
+    await ui.browser.setViewport({ width: 390, height: 844 });
+    await expect(card).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const mobileScreenshot = await app.screenshot("assistant-chatbox-line-card-390");
+    await ui.browser.setViewport({ width: 1280, height: 800 });
+
+    // The card's comparison is the editor's own panel for this line; the shortcut leaves that modal alone.
+    await card.getByRole("button", "Comparer les fournisseurs", { exact: true }).click();
+    const comparison = screen.getByRole("dialog", "Comparer fournisseurs", { exact: true });
+    await expect(comparison).toContainText(line.title, DEV_SERVER_WORK);
+    await ui.browser.keyboard.press("Control+j");
+    // The modal hides the page from the accessibility tree: the chatbox is found by its element.
+    await expect(browser.locator("#mergeone-assistant")).toBeVisible();
+    await ui.browser.keyboard.press("Escape");
+    await expect(comparison).toBeHidden();
+
+    // The line without a price sits in a collapsed section: the chip opens it to show the line.
+    const unpricedSection = browser.locator(`[data-estimate-item-id="${unpriced.parent_id}"]`);
+    await unpricedSection.getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toHaveCount(0);
+    await actions.getByRole("button", "1 ligne sans prix", { exact: true }).click();
+    await expect(screen.getByLabel(`Quantité pour ${line.title}`, { exact: true })).toHaveCount(0, DEV_SERVER_WORK);
+    await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toBeVisible();
+    await expect(browser.locator(`[data-estimate-item-id="${unpriced.id}"]:focus-within`)).toHaveCount(1);
+    expect((await readTransport()).length).toBe(providerRequests);
+    await recordEvidence(army, "assistant-chatbox-line-card", { ids, lineId: line.id, unpricedLineId: unpriced.id,
+      unitPriceCents: gridUnitPrice, totalCents: gridTotal, screenshots: [lineCardScreenshot, mobileScreenshot] });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
@@ -514,7 +577,10 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
         }
         return Promise.resolve();
       }
-      close() {}
+      close() {
+        const page = window as Window & { __voicePeersClosed?: number };
+        page.__voicePeersClosed = (page.__voicePeersClosed ?? 0) + 1;
+      }
     }
     Object.defineProperty(window, "RTCPeerConnection", { value: FakePeer });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
@@ -578,12 +644,44 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
       .toHaveText("L’écart est de 2 140 euros HT.");
     await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
     await expect(assistant.getByText("Comparaison de deux devis", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("region", "Réponses de l’assistant vocal", { exact: true }))
-      .toHaveText("L’écart est de 2 140,50 € HT.");
+    // One conversation: the voice's written answer is an answer of the conversation. While the voice runs, the chatbox
+    // folds into its voice bar: no header, no composer, the latest answer, the time since the start and its maximum.
+    const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeHidden();
+    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeHidden();
+    await expect(assistant.getByText(/^\d\d:\d\d \/ 10:00$/)).toBeVisible();
+    await expect(assistant.getByText(/^≈ \d+,\d\d \$$/)).toBeVisible();
+    await browser.setViewport({ width: 1280, height: 800 });
+    await app.screenshot("assistant-chatbox-voice-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-chatbox-voice-390");
+    await browser.setViewport({ width: 1280, height: 800 });
     await assistant.getByRole("button", "Arrêter la voix", { exact: true }).click();
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
+    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
     expect(sources).toEqual(["personal_api_key"]);
     expect(stops).toBe(1);
+
+    // Folded during a session, the chatbox stops it and comes back whole: no voice bar, the composer and the tabs.
+    const peersClosed = () => browser.evaluate(() => (window as Window & { __voicePeersClosed?: number }).__voicePeersClosed ?? 0);
+    const closedBefore = await peersClosed();
+    await start.click();
+    await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeFocused(DEV_SERVER_WORK);
+    await ui.browser.keyboard.press("Escape");
+    await expect(assistant).toBeHidden();
+    await expect.poll(() => stops, DEV_SERVER_WORK).toBe(2);
+    await expect.poll(peersClosed).toBeGreaterThan(closedBefore);
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toHaveCount(0);
+    await expect(start).toBeEnabled();
+    expect(sources).toEqual(["personal_api_key", "personal_api_key"]);
   } finally {
     await browser.unroute(events);
     await browser.unroute(endpoint);
@@ -744,6 +842,13 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
     request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: null },
     lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
   });
+  // The request's page keeps its original's dialog mounted while closed: Ctrl+J still opens the chatbox there.
+  await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
+  await expect(screen.getByRole("button", "Voir l’original", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  expect(await browser.evaluate(() => window.document.querySelectorAll("[data-slot='dialog-content'][hidden]").length > 0)).toBe(true);
+  await ui.browser.keyboard.press("Control+j");
+  await expect(screen.getByRole("region", "Assistant MergeOne", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
   });

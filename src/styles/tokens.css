@@ -38,6 +38,8 @@
   --workbook-composer-send: #efbd5d;
   --workbook-composer-send-hover: #f8ce80;
   --workbook-composer-send-text: #262112;
+  /* Assistant cards: 55 % of the control colour in the surface. */
+  --workbook-composer-card: color-mix(in oklab, var(--workbook-composer-control) 55%, var(--workbook-composer-surface));
 
   /* Sidebar */
   --sidebar-width: 280px;
