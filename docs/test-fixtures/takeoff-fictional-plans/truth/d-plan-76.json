@@ -6,7 +6,7 @@
     "d-plan-76"
   ],
   "source_document": "d-plan-76",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Réseau hors liste ». Un quatrième réseau, « eau mitigée » (EM), figure en légende et sur le plan : il n’est aucun réseau de la liste du métré.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 42.1,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-76",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 34.1,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-76",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 39.714,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-76",
         "sheet": null,

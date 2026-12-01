@@ -6,7 +6,7 @@
     "d-plan-72"
   ],
   "source_document": "d-plan-72",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Barre d’échelle graduée ». Une barre d’échelle graduée (0, 2, 4 et 6 m) s’ajoute à l’échelle du cartouche et à la cote de contrôle.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 43.3,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-72",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 36,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-72",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 41.314,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-72",
         "sheet": null,

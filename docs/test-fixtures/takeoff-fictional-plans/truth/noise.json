@@ -6,6 +6,6 @@
   "comparison_document": null,
   "documents": [],
   "plan_index_same": null,
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "keys": []
 }

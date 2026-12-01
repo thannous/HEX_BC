@@ -6,7 +6,7 @@
     "d-plan-78"
   ],
   "source_document": "d-plan-78",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Légende à échantillon avant le libellé ». La légende dessine l’échantillon avant son libellé écrit en toutes lettres, le code entre parenthèses (« Eau froide (EF) »), au lieu d’un code seul suivi de son échantillon.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 44.4,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-78",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 34.2,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-78",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 39.314,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-78",
         "sheet": null,

@@ -29,6 +29,8 @@ export type Pipe = {
   expected?: string;
   /** Its row of the legend: the code and what it means. Pipes of one code share a row. */
   legend: { code: string; description: string };
+  /** Labels of the pipes of another network it is meant to start on (a return loop on the end of its main). */
+  connects?: string[];
   color: string;
   /** Stroke width in points; for a band (edges or outline), the width of the band. */
   width: number;

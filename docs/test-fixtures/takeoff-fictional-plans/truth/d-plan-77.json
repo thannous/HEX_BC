@@ -6,7 +6,7 @@
     "d-plan-77"
   ],
   "source_document": "d-plan-77",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Leurres à ne pas mesurer ». Autour des trois réseaux : axes de trame, traits de fond, gaine d’air le long de l’eau chaude, eau froide existante d’une teinte plus claire, exemplaires de légende.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 45.1,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-77",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 35.7,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-77",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 39.814,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-77",
         "sheet": null,

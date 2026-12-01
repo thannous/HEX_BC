@@ -4,9 +4,11 @@ import { FICTIONAL_PLANS_DIRECTORY, FICTIONAL_PLANS_SEED, writeFictionalPlans } 
 
 // `npm run takeoff:fictional-plans -- [--out <directory>] [--seed <n>]`: writes the fictional plumbing set of the
 // takeoff bench (TI-747). Without option, it rewrites the development set of the repository with its own seed.
-// Exit 0 when the set is written, 2 on a usage error, 1 on any other error.
+// Another seed is a held-out draw: it needs --out, a directory outside this checkout, so that it never lands in the
+// public repository. Exit 0 when the set is written, 2 on a usage error, 1 on any other error.
 
-const USAGE = "Usage: npm run takeoff:fictional-plans -- [--out <directory>] [--seed <whole number>]";
+const USAGE = "Usage: npm run takeoff:fictional-plans -- [--out <directory>] [--seed <whole number> --out <directory outside the repository>]";
+const REPOSITORY = path.resolve(import.meta.dirname, "..");
 
 function usageError(message: string): never {
   console.error(`${message}\n${USAGE}`);
@@ -14,18 +16,26 @@ function usageError(message: string): never {
 }
 
 function parseArgs(args: readonly string[]) {
-  let out = path.resolve(import.meta.dirname, "..", FICTIONAL_PLANS_DIRECTORY);
+  let out: string | null = null;
   let seed = FICTIONAL_PLANS_SEED;
   for (let index = 0; index < args.length; index += 1) {
-    const [name, inline] = args[index].split("=", 2);
+    const equals = args[index].indexOf("=");
+    const name = equals < 0 ? args[index] : args[index].slice(0, equals);
     if (name !== "--out" && name !== "--seed") usageError(`Unknown argument: ${args[index]}`);
-    const value = inline ?? args[index += 1];
+    const value = equals < 0 ? args[index += 1] : args[index].slice(equals + 1);
     if (!value || value.startsWith("--")) usageError(`${name} needs a value.`);
     if (name === "--out") out = path.resolve(value);
     else if (/^\d{1,7}$/.test(value)) seed = Number(value);
     else usageError("--seed is a whole number.");
   }
-  return { out, seed };
+  if (seed !== FICTIONAL_PLANS_SEED) {
+    if (out === null) usageError(`--seed ${seed} draws a held-out set: give its --out, outside the repository.`);
+    const inside = path.relative(REPOSITORY, out);
+    if (inside === "" || (inside !== ".." && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside))) {
+      usageError(`--out ${out} is inside the repository: a held-out draw is written outside it.`);
+    }
+  }
+  return { out: out ?? path.join(REPOSITORY, FICTIONAL_PLANS_DIRECTORY), seed };
 }
 
 async function main() {

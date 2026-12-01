@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "document": "d-plan-75",
-  "method": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "method": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "measured_by": "Générateur de plans fictifs MergeOne",
   "measured_on": "2026-12-01",
   "lines": [
@@ -11,7 +11,7 @@
       "network": "EF",
       "material": "cuivre",
       "dn": "DN 22",
-      "length_m": 45.3
+      "length_m": 45
     },
     {
       "zone": null,
@@ -27,7 +27,7 @@
       "network": "EU",
       "material": "pvc",
       "dn": "DN 100",
-      "length_m": 49.514
+      "length_m": 43.614
     },
     {
       "zone": null,
@@ -35,7 +35,7 @@
       "network": "EF",
       "material": "cuivre",
       "dn": "DN 16",
-      "length_m": 7.75
+      "length_m": 8.2
     },
     {
       "zone": null,
@@ -43,7 +43,7 @@
       "network": "ECS",
       "material": "cuivre",
       "dn": "DN 12",
-      "length_m": 6.4
+      "length_m": 6.55
     },
     {
       "zone": null,
@@ -51,7 +51,7 @@
       "network": "EU",
       "material": "pvc",
       "dn": "DN 40",
-      "length_m": 9.9
+      "length_m": 9.65
     }
   ]
 }

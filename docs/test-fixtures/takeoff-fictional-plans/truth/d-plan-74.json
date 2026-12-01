@@ -6,7 +6,7 @@
     "d-plan-74"
   ],
   "source_document": "d-plan-74",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Traits pointillés ». EF est tracée avec le motif de tirets du PDF, ECS en tirets dessinés un par un (3,2 mm tracés, 1,6 mm blancs) ; EU reste d’un seul trait.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 44.1,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-74",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 35.4,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-74",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 40.714,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-74",
         "sheet": null,

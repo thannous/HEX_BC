@@ -6,7 +6,7 @@
     "d-plan-79"
   ],
   "source_document": "d-plan-79",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Bouclage en tirets de la même teinte ». Le bouclage (RECS) est tracé dans la teinte de l’eau chaude, en tirets du PDF : seuls le tiret, la légende et les libellés distinguent les deux réseaux, raccordés au bout de la conduite.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 43.2,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-79",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 34.5,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-79",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 26.15,
+      "quantity": 26.35,
       "source": {
         "document": "d-plan-79",
         "sheet": null,
@@ -79,7 +79,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 39.214,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-79",
         "sheet": null,

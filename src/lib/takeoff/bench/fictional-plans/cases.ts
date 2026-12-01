@@ -5,8 +5,10 @@ import { PT_PER_MM, type Pt, type Sheet, type Stroke } from "@/lib/takeoff/bench
 
 // The sheets of the fictional plumbing set (TI-747). Each sheet is the witness sheet with one thing changed, so that
 // a length read wrong on it names its cause: the witness draws three networks the plainest way (one stroke each, a
-// legend of codes, a title-block scale and a control dimension). Every name, room, label and shape is invented
-// here; nothing comes from a real plan.
+// legend of codes, a title-block scale and a control dimension). Every sheet of a seed draws the same three networks
+// as its witness, from the same draw; what a case adds comes from a draw of its own. Pipes of two networks may cross,
+// but none ends on or runs along a pipe of another network, unless the case says so (`connects`). Every name, room,
+// label and shape is invented here; nothing comes from a real plan.
 
 export type FictionalCase = {
   /** Stable name of the case, used by the tests and the published table. */
@@ -123,18 +125,20 @@ function legendRows(pipes: readonly Pipe[]): LegendRow[] {
 }
 
 /**
- * The three networks of the witness sheet, drawn by `random` inside fixed lanes so that no two pipes of one network
- * ever run along each other: cold water and hot water along the corridor with their drops to the sanitary rooms,
- * waste water as a collector with a 45° offset and its branches.
+ * The three networks of the witness sheet, drawn by `random` inside fixed lanes: cold water and hot water along the
+ * corridor with their drops to the sanitary rooms, waste water as a collector with a 45° offset and its branches.
+ * The lanes keep every end of a pipe 0.3 m at least from the pipes of the other networks: the cold water riser to the
+ * office stops short of the end of the hot water main, the branches of the sanitary rooms pass over the waste water
+ * branches, and the drops to the plant room stop above the collector.
  */
 function witnessPipes(random: Random, view = PLAN_VIEW.name): { EF: Pipe; ECS: Pipe; EU: Pipe } {
-  const xa = random.between(7.5, 9, 0.1), ya = random.between(3.5, 5.5, 0.1), da = random.between(1.5, 3, 0.1);
+  const xa = random.between(7.5, 9, 0.1), ya = random.between(5.2, 6.2, 0.1), da = random.between(1.5, 3, 0.1);
   const xb = random.between(14.5, 16, 0.1), yb = random.between(3, 5, 0.1);
-  const xc = random.between(19, 21, 0.1), yc = random.between(12.5, 15.5, 0.1);
-  const efEnd = random.between(22, 24.5, 0.1), ecsEnd = random.between(20, 22, 0.1), start = random.between(2.5, 3.5, 0.1);
+  const xc = random.between(19, 20.2, 0.1), yc = random.between(12.5, 15.5, 0.1);
+  const efEnd = random.between(22, 24.5, 0.1), ecsEnd = random.between(20.6, 22, 0.1), start = random.between(2.8, 3.5, 0.1);
   const knee = random.between(11, 12.5, 0.1);
   const drains = [random.between(6.6, 7, 0.1), random.between(10.4, 11, 0.1), random.between(13.6, 14, 0.1), random.between(17.4, 18.2, 0.1)];
-  const tops = drains.map(() => random.between(4, 6.5, 0.1));
+  const tops = drains.map(() => random.between(3.6, 4.6, 0.1));
   return {
     EF: {
       label: "EF - cuivre DN 22", key: { network: "EF", material: "cuivre", dn: 22 }, legend: LEGEND.EF, color: NETWORK_COLORS.EF, width: 1.4, style: "solid", view,
@@ -196,8 +200,11 @@ function witnessSheet(input: {
   };
 }
 
-function witness(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+/** What a case is built from: the witness's networks (a fresh copy, the same for every sheet of a seed), and its own draw. */
+type CaseInput = { networks: () => ReturnType<typeof witnessPipes>; random: Random };
+
+function witness({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   return witnessSheet({
     slug: "temoin", sheet: "PF-01", title: "Planche témoin", level: "RDC", pipes: [EF, ECS, EU],
     isolates: "Rien : trois réseaux d’un seul trait, une légende de codes, une échelle de cartouche et une cote de contrôle.",
@@ -215,8 +222,8 @@ function drawScaleBar(sheet: Sheet) {
   }
 }
 
-function scaleBar(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function scaleBar({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   return witnessSheet({
     slug: "barre-graduee", sheet: "PF-02", title: "Barre d’échelle graduée", level: "R+1", pipes: [EF, ECS, EU],
     isolates: "Une barre d’échelle graduée (0, 2, 4 et 6 m) s’ajoute à l’échelle du cartouche et à la cote de contrôle.",
@@ -224,8 +231,8 @@ function scaleBar(random: Random): FictionalCase {
   });
 }
 
-function outlineAndFill(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function outlineAndFill({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   return witnessSheet({
     slug: "contour-et-remplissage", sheet: "PF-03", title: "Conduites en contour et remplissage", level: "R+2",
     pipes: [{ ...EF, style: "cased", width: 2.4 }, { ...ECS, style: "edges_and_core", width: 3 }, { ...EU, style: "outline_and_fill", width: PT_PER_MM }],
@@ -234,8 +241,8 @@ function outlineAndFill(random: Random): FictionalCase {
   });
 }
 
-function dashed(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function dashed({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   return witnessSheet({
     slug: "pointilles", sheet: "PF-04", title: "Traits pointillés", level: "R+3",
     pipes: [{ ...EF, style: "pdf_dash" }, { ...ECS, style: "drawn_dash" }, EU],
@@ -247,13 +254,13 @@ const DETAIL_VIEW: PlanView = { name: "détail A", scale: 50, origin: [322, 66],
 /** The part of the plan the detail draws: 4 m by 6 m of the workshop, left blank on the plan. */
 const DETAIL_ZONE = { x: 2, y: 10.5, width: 4, depth: 6 } as const;
 
-function twoScales(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function twoScales({ networks, random }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   const top = DETAIL_ZONE.y;
-  // On the plan, each network reaches the edge of the zone the detail draws.
+  // On the plan, each network reaches the edge of the zone the detail draws; the waste water passes left of its label.
   EF.runs.push([[4.4, 8.6], [4.4, top]]);
   ECS.runs.push([[5, 9.2], [5, top]]);
-  EU.runs.push([[3.2, 2.4], [3.2, top]]);
+  EU.runs.push([[2.6, 2.4], [2.6, top]]);
   const e1 = random.between(0.8, 1.2, 0.05), e2 = random.between(4.2, 5.4, 0.05), e3 = random.between(2, 2.4, 0.05);
   const c2 = random.between(4.2, 5, 0.05), u1 = random.between(4.5, 5.5, 0.05), u2 = random.between(2.2, 2.8, 0.05), u3 = random.between(3.4, 4, 0.05);
   const view = DETAIL_VIEW.name;
@@ -292,8 +299,8 @@ function twoScales(random: Random): FictionalCase {
   };
 }
 
-function outOfList(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function outOfList({ networks, random }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   const rise = random.between(12.5, 14, 0.1), reach = random.between(13, 15.5, 0.1);
   const mixed: Pipe = {
     label: "EM - PER DN 16", key: null, expected: "à revoir : « eau mitigée » n’est aucun réseau de la liste, aucune longueur ne doit lui être donnée",
@@ -312,14 +319,14 @@ const DUCT: Stroke = { color: "#2e9d5b", width: 0.6 };
 const HATCH: Stroke = { color: "#a6a6a6", width: 0.25 };
 const SLAB_EDGE: Stroke = { color: "#4a4a4a", width: 0.3 };
 
-function decoys(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function decoys({ networks, random }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   // The hot water label goes under its pipe: the air duct runs above it.
   ECS.tags[0] = { kind: "inline", at: [5.6, 9.2], side: -1 };
   const existing: Pipe = {
     label: "EF existant conservé", key: null, expected: "non mesuré : réseau existant, d’une teinte plus claire que l’eau froide du projet",
     legend: { code: "EF exist.", description: "Eau froide existante" }, color: tint(NETWORK_COLORS.EF, 0.5), width: 1.1, style: "solid", view: PLAN_VIEW.name,
-    runs: [[[25.3, random.between(2, 3, 0.1)], [25.3, 15.8], [random.between(18.2, 18.6, 0.1), 15.8]]],
+    runs: [[[25.3, random.between(2, 3, 0.1)], [25.3, 16.1], [random.between(18.2, 18.6, 0.1), 16.1]]],
     tags: [{ kind: "inline", at: [25.3, 12.6], side: 1, vertical: true }],
   };
   const at = (x: number, y: number) => toPaper(PLAN_VIEW, [x, y]);
@@ -359,22 +366,22 @@ function decoys(random: Random): FictionalCase {
   };
 }
 
-function sampleFirstLegend(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function sampleFirstLegend({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   return witnessSheet({
     slug: "legende-echantillon-avant", sheet: "PF-08", title: "Légende à échantillon avant le libellé", level: "R+7", pipes: [EF, ECS, EU], legend: "sample_first",
     isolates: "La légende dessine l’échantillon avant son libellé écrit en toutes lettres, le code entre parenthèses (« Eau froide (EF) »), au lieu d’un code seul suivi de son échantillon.",
   });
 }
 
-function sharedTint(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function sharedTint({ networks, random }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   const end = ECS.runs[0][2][0], drop = ECS.runs[2][0][0] + 0.35;
   // The hot water label goes under its pipe: the return loop runs above it.
   ECS.tags[0] = { kind: "inline", at: [5.6, 9.2], side: -1 };
   const loop: Pipe = {
     label: "RECS - cuivre DN 12", key: { network: "RECS", material: "cuivre", dn: 12 }, legend: { code: "RECS", description: "Bouclage d’eau chaude" },
-    color: NETWORK_COLORS.ECS, width: 1.4, style: "pdf_dash", view: PLAN_VIEW.name,
+    color: NETWORK_COLORS.ECS, width: 1.4, style: "pdf_dash", view: PLAN_VIEW.name, connects: [ECS.label],
     // The loop leaves the end of the hot water main and comes back along it to the plant room.
     runs: [[[end, 9.2], [end, 9.55], [2.6, 9.55], [2.6, random.between(3.2, 4.2, 0.1)]], [[drop, 9.55], [drop, random.between(7.3, 7.7, 0.1)]]],
     tags: [{ kind: "inline", at: [12.3, 9.55], side: 1 }, { kind: "inline", at: [2.6, 6], side: 1, vertical: true }],
@@ -386,8 +393,8 @@ function sharedTint(random: Random): FictionalCase {
   });
 }
 
-function layered(random: Random): FictionalCase {
-  const { EF, ECS, EU } = witnessPipes(random);
+function layered({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
   const pipes = [EF, ECS, EU];
   const layerOf = (code: string) => `PLB-${code}`;
   return {
@@ -408,7 +415,8 @@ function layered(random: Random): FictionalCase {
 /** The sheets of the set for a seed, in the order of their document ids. */
 export function fictionalCases(seed: number): FictionalCase[] {
   const builders = [witness, scaleBar, outlineAndFill, dashed, twoScales, outOfList, decoys, sampleFirstLegend, sharedTint, layered];
-  // Each sheet draws from its own stream: adding a sheet never moves the pipes of another.
-  return builders.map((build, index) => build(seededRandom(seed * 1000 + index)));
+  // The networks of every sheet come from one draw; what a case adds, from its own: adding a sheet moves nothing else.
+  const networks = () => witnessPipes(seededRandom(seed * 1000));
+  return builders.map((build, index) => build({ networks, random: seededRandom(seed * 1000 + 1 + index) }));
 }
 

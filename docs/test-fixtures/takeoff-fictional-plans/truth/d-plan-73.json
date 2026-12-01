@@ -6,7 +6,7 @@
     "d-plan-73"
   ],
   "source_document": "d-plan-73",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Conduites en contour et remplissage ». Chaque conduite est dessinée par deux tracés : EF d’un trait recouvert d’un trait plus clair, ECS de deux bords autour d’une âme teintée, EU d’un contour fermé sur un polygone rempli, large de 100 mm à l’échelle.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 45.2,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-73",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 36.4,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-73",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 42.114,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-73",
         "sheet": null,

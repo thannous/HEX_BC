@@ -6,7 +6,7 @@
     "d-plan-80"
   ],
   "source_document": "d-plan-80",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Plan à calques ». Le même dessin est porté par des calques nommés (PLB-EF, PLB-ECS, PLB-EU, ARCHI-MURS, COTATION, PLB-TEXTE, CARTOUCHE), les échantillons de légende sur le calque de leur réseau.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 44.8,
+      "quantity": 43.1,
       "source": {
         "document": "d-plan-80",
         "sheet": null,
@@ -39,7 +39,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 37,
+      "quantity": 34.9,
       "source": {
         "document": "d-plan-80",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 41.114,
+      "quantity": 35.514,
       "source": {
         "document": "d-plan-80",
         "sheet": null,

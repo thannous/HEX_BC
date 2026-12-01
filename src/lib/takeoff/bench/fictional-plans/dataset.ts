@@ -10,7 +10,8 @@ import { renderSheetPdf } from "@/lib/takeoff/bench/fictional-plans/sheet";
 
 // The fictional plumbing set in the format of the takeoff bench (TI-747): manifest.json, raw/<id>.pdf,
 // truth/<id>.json, truth/measured/<id>.json, truth/pages/<id>.json and truth/noise.json, accepted by
-// takeoff:bench:check, plus generator.json, which says what each sheet isolates and what it draws outside the truth.
+// takeoff:bench:check, plus generator.json, which says what each sheet isolates, what it draws outside the truth, and
+// which files the set holds (the writer only ever deletes those).
 // The reference length of a key is the sum of its axis segments in plan, in metres, taken from the model before the
 // PDF is drawn: the truth of a sheet is built first, its PDF second. One seed gives the same bytes every time.
 
@@ -25,7 +26,7 @@ const DATE = "2026-12-01";
 const LOT = "d";
 /** The sheets are d-plan-71 and up: the numbers under 70 are left to other sets of the bench. */
 const FIRST_DOCUMENT = 71;
-const REFERENCE = "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.";
+const REFERENCE = "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.";
 const SOURCE = "Générateur de plans fictifs MergeOne";
 
 export type FictionalLength = {
@@ -54,7 +55,11 @@ export type FictionalControlCase = {
   decoys: Array<{ name: string; colors: string[] }>;
 };
 
-export type FictionalControl = { generator: "fictional-plans"; version: number; seed: number; reference: string; cases: FictionalControlCase[] };
+export type FictionalControl = {
+  generator: "fictional-plans"; version: number; seed: number; reference: string; cases: FictionalControlCase[];
+  /** Every file of the set but this one, relative to its directory: what a later write may replace or remove. */
+  files: string[];
+};
 
 export type FictionalPlans = { control: FictionalControl; files: Array<{ path: string; bytes: Uint8Array }> };
 
@@ -146,15 +151,18 @@ export async function buildFictionalPlans(seed: number = FICTIONAL_PLANS_SEED): 
     notes: `Jeu de développement de plans de plomberie fictifs (TI-747), écrit par le générateur du dépôt (version ${FICTIONAL_PLANS_VERSION}, graine ${seed}). ${REFERENCE}`,
     documents,
   }) });
-  const control: FictionalControl = { generator: "fictional-plans", version: FICTIONAL_PLANS_VERSION, seed, reference: REFERENCE, cases };
+  files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  const control: FictionalControl = { generator: "fictional-plans", version: FICTIONAL_PLANS_VERSION, seed, reference: REFERENCE, cases,
+    files: files.map((file) => file.path) };
   files.push({ path: FICTIONAL_PLANS_CONTROL_FILE, bytes: json(control) });
   return { control, files: files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)) };
 }
 
-/** The files of a directory, as paths relative to it, sorted. */
+/** The files of a directory, as paths relative to it, sorted; hidden entries (« .DS_Store ») are left out. */
 export async function listFiles(root: string, directory = ""): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await readdir(path.join(root, directory), { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
     const relative = directory ? `${directory}/${entry.name}` : entry.name;
     if (entry.isDirectory()) files.push(...await listFiles(root, relative));
     else files.push(relative);
@@ -162,10 +170,24 @@ export async function listFiles(root: string, directory = ""): Promise<string[]>
   return files.sort();
 }
 
+/** The files a set of this generator says it wrote, or null when `root` holds no such set. */
+async function previousSetFiles(root: string) {
+  const marker = await readFile(path.join(root, FICTIONAL_PLANS_CONTROL_FILE), "utf8").catch(() => null);
+  if (marker === null) return null;
+  let previous: { generator?: unknown; files?: unknown };
+  try {
+    previous = JSON.parse(marker) as typeof previous;
+  } catch {
+    return null;
+  }
+  if (previous.generator !== "fictional-plans" || !Array.isArray(previous.files) || !previous.files.every((file) => typeof file === "string")) return null;
+  return new Set<string>([...previous.files as string[], FICTIONAL_PLANS_CONTROL_FILE]);
+}
+
 /**
- * Writes the set into a directory that is empty, absent, or already holds a set of this generator (its files are
- * then replaced, and those the new set no longer has are removed). Any other directory is refused: nothing is
- * deleted in a folder this generator did not write.
+ * Writes the set into a directory that is empty, absent, or holds a set of this generator and nothing else. That
+ * set's files are replaced, and those the new set no longer has are removed. A directory holding any file the
+ * previous set does not list (hidden entries aside) is refused, and nothing is written nor deleted in it.
  */
 export async function writeFictionalPlans(root: string, seed: number = FICTIONAL_PLANS_SEED) {
   const existing = await listFiles(root).catch((error: NodeJS.ErrnoException) => {
@@ -173,9 +195,13 @@ export async function writeFictionalPlans(root: string, seed: number = FICTIONAL
     throw error;
   });
   if (existing.length > 0) {
-    const marker = await readFile(path.join(root, FICTIONAL_PLANS_CONTROL_FILE), "utf8").catch(() => null);
-    const previous = marker === null ? null : (JSON.parse(marker) as { generator?: unknown });
-    if (previous?.generator !== "fictional-plans") throw new Error(`${root} is not empty and holds no fictional set: choose another directory.`);
+    const owned = await previousSetFiles(root);
+    if (owned === null) throw new Error(`${root} is not empty and holds no fictional set: choose another directory.`);
+    const foreign = existing.filter((file) => !owned.has(file));
+    if (foreign.length > 0) {
+      throw new Error(`${root} holds files its fictional set did not write (${foreign.slice(0, 5).join(", ")}${foreign.length > 5 ? ", …" : ""}): `
+        + "move them, or choose another directory.");
+    }
   }
   const plans = await buildFictionalPlans(seed);
   const written = new Set(plans.files.map((file) => file.path));

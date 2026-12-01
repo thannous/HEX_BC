@@ -6,7 +6,7 @@
     "d-plan-75"
   ],
   "source_document": "d-plan-75",
-  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF : ni chute verticale, ni surlongueur, ni arrondi.",
+  "rules": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
   "notes": "Plan fictif « Deux échelles sur une planche ». Le plan est au 1/100 et un détail encadré au 1/50 dessine une zone laissée vide sur le plan ; chaque zone porte son échelle et sa cote.",
   "lines": [
     {
@@ -19,7 +19,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 45.3,
+      "quantity": 45,
       "source": {
         "document": "d-plan-75",
         "sheet": null,
@@ -59,7 +59,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 49.514,
+      "quantity": 43.614,
       "source": {
         "document": "d-plan-75",
         "sheet": null,
@@ -79,7 +79,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 7.75,
+      "quantity": 8.2,
       "source": {
         "document": "d-plan-75",
         "sheet": null,
@@ -99,7 +99,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 6.4,
+      "quantity": 6.55,
       "source": {
         "document": "d-plan-75",
         "sheet": null,
@@ -119,7 +119,7 @@
       "organ": null,
       "room": null,
       "unit": "ml",
-      "quantity": 9.9,
+      "quantity": 9.65,
       "source": {
         "document": "d-plan-75",
         "sheet": null,
