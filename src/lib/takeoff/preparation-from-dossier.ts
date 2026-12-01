@@ -42,7 +42,7 @@ export function buildDeducedTakeoffPreparation(input: {
 }): TakeoffPreparation {
   const previous = input.saved;
   const preparation = previous ?? createEmptyTakeoffPreparation();
-  const useDefaultObjective = !previous?.objective;
+  const useDefaultObjective = !previous?.provenance && !previous?.objective;
   const legacySelections = new Set(preparation.sources.filter((source) => source.active && source.plan_set_id).map((source) => source.plan_set_id));
   const savedById = new Map(preparation.sources.map((source) => [source.document_id, source]));
   const applySelection = (source: TakeoffPreparationSource) => {
@@ -75,7 +75,7 @@ export function buildDeducedTakeoffPreparation(input: {
       kind: "dossier", rule_version: 1, converted_from_legacy: preparation.provenance?.converted_from_legacy ?? Boolean(previous), plan_set_id: input.planSetId,
       brief_context: { buildings: input.buildings ?? [], lots: input.lots ?? [], zones: input.zones ?? [] },
     },
-    objective: preparation.objective ?? "measure_all",
+    objective: useDefaultObjective ? "measure_all" : preparation.objective,
     processing: DETAILED_TAKEOFF_PROCESSING,
     scope: namesScope ? preparation.scope : {
       ...preparation.scope,

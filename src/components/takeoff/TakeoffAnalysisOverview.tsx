@@ -13,7 +13,7 @@ import { takeoffAnalysisSettingsSchema, type TakeoffAnalysisReview, type Takeoff
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
-import { TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
+import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
 import type { TakeoffHistoryJob, TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -121,7 +121,7 @@ function MethodDetails({ analysis, settings }: { analysis: Analysis; settings: T
       {settings.methods.map((method) => (
         <dl key={JSON.stringify(method)} className="grid grid-cols-2 gap-4 rounded-lg border p-4">
           <Setting label="Niveau de lecture">{getBusinessLevelLabel(method.level)}</Setting>
-          <Setting label="Objectif">{method.objective ? TAKEOFF_PREPARATION_OBJECTIVES[method.objective] : "Non renseigné"}</Setting>
+          <Setting label="Objectif">{formatTakeoffObjectives(method.objective) || "Non renseigné"}</Setting>
           <Setting label="Base de mesure">{method.basis ? BASIS_LABELS[method.basis] : "Non renseignée"}</Setting>
           <Setting label="Unités">{method.unit ?? "Non renseignées"}</Setting>
         </dl>

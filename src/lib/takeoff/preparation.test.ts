@@ -152,6 +152,35 @@ describe("takeoff preparation business admission", () => {
     expect(blockerCodes(applied)).not.toContain("measure_all_conventions_invalid");
   });
 
+  it("launches a combination on dimensioned plans with per-item units and keeps it in a profile", () => {
+    const preparation = takeoffPreparationSchema.parse({
+      ...countingPreparation(),
+      objective: ["count", "measure_length"],
+      conventions: { unit: null, unit_mode: "per_item", measurement_basis: "dimensioned", calibration: null, purchase: null, confirmed: true },
+    });
+    expect(evaluateTakeoffPreparation(preparation).can_launch).toBe(true);
+    const profile = createTakeoffPreparationProfile({ preparation, id: "profile-mixed", name: "Comptage et longueurs", version: 1 });
+    const applied = applyTakeoffPreparationProfile(countingPreparation(), JSON.parse(JSON.stringify(profile)));
+    expect(applied).toMatchObject({ objective: ["count", "measure_length"], objective_confirmed: false,
+      conventions: { unit: null, unit_mode: "per_item", confirmed: false } });
+  });
+
+  it("requires the prerequisites of each combined objective", () => {
+    const preparation = takeoffPreparationSchema.parse({
+      ...countingPreparation(),
+      objective: ["measure_length", "compare_dpgf", "prepare_purchase"],
+    });
+    expect(blockerCodes(preparation)).toEqual(expect.arrayContaining([
+      "unit_per_item_required", "calibration_required", "dpgf_required", "purchase_conventions_required",
+    ]));
+  });
+
+  it("keeps all measurements and hypothetical estimates as dedicated modes", () => {
+    for (const objective of [["count", "measure_all"], ["count", "estimate"], ["count", "count"]]) {
+      expect(takeoffPreparationSchema.safeParse({ ...countingPreparation(), objective }).success).toBe(false);
+    }
+  });
+
   it("does not treat a proposal as a confirmed business decision", () => {
     const preparation = countingPreparation();
     preparation.objective_confirmed = false;

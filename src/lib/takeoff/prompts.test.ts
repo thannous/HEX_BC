@@ -81,6 +81,17 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
       "Le bouclage ECS est-il compris ?", "Oui, jusqu’aux nourrices."]) expect(sent).toContain(shown);
   });
 
+  it("passes the complete combined selection to both readers", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.objective = ["count", "measure_length"];
+    const extraction = getTakeoffPrompt("C", { preparation: snapshot });
+    const itemReading = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Plan RDC.pdf", preparation: snapshot });
+    for (const prompt of [extraction, itemReading]) {
+      expect(prompt).toContain('"objective":["count","measure_length"]');
+      expect(prompt).toContain("Employer l’unité et la preuve propres à chaque ouvrage");
+    }
+  });
+
   it("leaves the prompt of the first format as it was", () => {
     expect(getTakeoffPrompt("C", { preparation: confirmedPreparationFixture() })).not.toMatch(/post_id|MANIFESTE|owned_pages/);
   });

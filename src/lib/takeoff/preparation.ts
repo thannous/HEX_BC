@@ -20,6 +20,37 @@ const objectiveSchema = z.enum([
   "measure_all", "count", "measure_length", "measure_area", "extract_quantities",
   "compare_dpgf", "prepare_purchase", "estimate",
 ]);
+const specificObjectiveSchema = objectiveSchema.exclude(["measure_all", "estimate"]);
+export type TakeoffSpecificObjective = z.infer<typeof specificObjectiveSchema>;
+export const TAKEOFF_SPECIFIC_OBJECTIVES = specificObjectiveSchema.options;
+
+// Keep the stored shape for a single objective. Combined measurements all use per-item units.
+export const takeoffObjectiveSchema = z.union([
+  objectiveSchema,
+  z.array(specificObjectiveSchema).min(2).max(TAKEOFF_SPECIFIC_OBJECTIVES.length)
+    .refine((values) => new Set(values).size === values.length),
+]).nullable();
+export type TakeoffObjective = z.infer<typeof takeoffObjectiveSchema>;
+
+export const TAKEOFF_OBJECTIVE_DETAILS = {
+  measure_all: "Relève les ouvrages dans les pièces retenues et choisit l’unité d’après les preuves du dossier.",
+  count: "Dénombre les éléments repérables sur les plans, en unités.",
+  measure_length: "Mesure à l’axe les longueurs dessinées à partir de cotes ou d’une échelle vérifiable.",
+  measure_area: "Mesure les surfaces des zones indiquées à partir de cotes ou d’une échelle vérifiable.",
+  extract_quantities: "Reprend les quantités écrites dans les pièces et conserve leur unité d’origine.",
+  compare_dpgf: "Signale les écarts entre les quantités issues des plans et celles du DPGF de référence.",
+  prepare_purchase: "Prépare des quantités d’achat à partir des besoins relevés, avec les pertes, arrondis et conditionnements confirmés.",
+  estimate: "Produit des quantités indicatives et rend explicites les hypothèses à valider.",
+} as const satisfies Record<keyof typeof TAKEOFF_PREPARATION_OBJECTIVES, string>;
+
+export function getTakeoffObjectives(objective: TakeoffObjective) {
+  return Array.isArray(objective) ? objective : objective ? [objective] : [];
+}
+
+export function formatTakeoffObjectives(objective: TakeoffObjective) {
+  return getTakeoffObjectives(objective).map((value) => TAKEOFF_PREPARATION_OBJECTIVES[value]).join(" · ");
+}
+
 const textSchema = z.string().trim().min(1).max(4000);
 const optionalTextSchema = textSchema.nullable();
 const listSchema = z.array(textSchema).max(200);
@@ -127,7 +158,7 @@ export const takeoffPreparationSchema = z.object({
     brief_context: z.object({ buildings: listSchema, lots: listSchema, zones: listSchema }).strict(),
   }).strict().optional(),
   plan_revision_decisions: z.array(planRevisionDecisionSchema).max(500).optional(),
-  objective: objectiveSchema.nullable(),
+  objective: takeoffObjectiveSchema,
   objective_confirmed: z.boolean(),
   scope: scopeSchema,
   sources: z.array(takeoffPreparationSourceSchema).max(500),
@@ -202,6 +233,19 @@ export function createEmptyTakeoffPreparation(input: {
   };
 }
 
+export function changeTakeoffObjective(preparation: TakeoffPreparation, objective: TakeoffObjective): TakeoffPreparation {
+  const conventions = objective === "measure_all"
+    ? { unit: null, unit_mode: "per_item" as const, measurement_basis: "documentary_evidence" as const, calibration: null, purchase: null, confirmed: false }
+    : {
+      ...preparation.conventions,
+      unit: Array.isArray(objective) ? null : preparation.conventions.unit,
+      unit_mode: Array.isArray(objective) ? "per_item" as const : undefined,
+      purchase: getTakeoffObjectives(objective).includes("prepare_purchase") ? preparation.conventions.purchase : null,
+      confirmed: false,
+    };
+  return { ...preparation, objective, objective_confirmed: false, conventions };
+}
+
 function hasRecordedDecision(unknown: TakeoffPreparationUnknown) {
   return Boolean(unknown.answer?.trim() && unknown.responsible?.trim());
 }
@@ -223,6 +267,8 @@ export function evaluateTakeoffPreparation(
   };
   const deduced = preparation.provenance?.kind === "dossier";
   const measureAll = preparation.objective === "measure_all";
+  const objectives = getTakeoffObjectives(preparation.objective);
+  const needsGeometry = objectives.includes("measure_length") || objectives.includes("measure_area");
 
   if (!preparation.objective) {
     block("objective_required", "objective", "Choisissez le résultat attendu du métré.");
@@ -292,10 +338,10 @@ export function evaluateTakeoffPreparation(
   }
 
   const objective = preparation.objective;
-  if (objective && ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(objective) && !activeSources.some((source) => source.kind === "plan")) {
+  if (objectives.some((value) => ["measure_all", "count", "measure_length", "measure_area", "compare_dpgf"].includes(value)) && !activeSources.some((source) => source.kind === "plan")) {
     block("plan_required", "sources", "Ajoutez un plan actif pour ce résultat.");
   }
-  if (objective === "compare_dpgf" && !activeSources.some((source) => source.kind === "dpgf")) {
+  if (objectives.includes("compare_dpgf") && !activeSources.some((source) => source.kind === "dpgf")) {
     block("dpgf_required", "sources", "La comparaison nécessite le DPGF de référence.");
   }
 
@@ -303,6 +349,10 @@ export function evaluateTakeoffPreparation(
   if (measureAll) {
     if (conventions.unit_mode !== "per_item" || conventions.unit || conventions.measurement_basis !== "documentary_evidence" || conventions.purchase || conventions.calibration) {
       block("measure_all_conventions_invalid", "conventions", "Tout mesurer utilise l’unité de chaque ouvrage et les preuves du dossier.");
+    }
+  } else if (Array.isArray(objective)) {
+    if (conventions.unit_mode !== "per_item" || conventions.unit) {
+      block("unit_per_item_required", "conventions.unit", "Plusieurs objectifs utilisent l’unité de chaque ouvrage.");
     }
   } else if (!conventions.unit?.trim()) {
     block("unit_required", "conventions.unit", "Précisez l'unité des quantités attendues.");
@@ -317,7 +367,7 @@ export function evaluateTakeoffPreparation(
   if (!(deduced && measureAll) && !conventions.confirmed) {
     block("conventions_confirmation_required", "conventions", "Confirmez la méthode et les conventions applicables.");
   }
-  if (objective === "measure_length" || objective === "measure_area") {
+  if (needsGeometry) {
     if (!["dimensioned", "calibrated"].includes(conventions.measurement_basis)) {
       block("calibration_required", "conventions.measurement_basis", "Une mesure géométrique nécessite des cotes fiables ou une calibration.");
     } else if (conventions.measurement_basis === "calibrated") {
@@ -343,7 +393,7 @@ export function evaluateTakeoffPreparation(
       }
     }
   }
-  if (objective === "prepare_purchase") {
+  if (objectives.includes("prepare_purchase")) {
     const purchase = conventions.purchase;
     if (!purchase || !purchase.deductions.trim() || purchase.waste_percent === null || !Number.isFinite(purchase.waste_percent) || purchase.waste_percent < 0 || !purchase.rounding.trim() || !purchase.packaging.trim()) {
       block("purchase_conventions_required", "conventions.purchase", "Les achats nécessitent les déductions, pertes, arrondis et conditionnements ; zéro perte doit être indiqué explicitement.");
@@ -451,7 +501,7 @@ export const takeoffPreparationProfileSchema = z.object({
   id: textSchema,
   name: textSchema,
   version: z.number().int().positive(),
-  objective: objectiveSchema.nullable(),
+  objective: takeoffObjectiveSchema,
   scope: scopeSchema.omit({ levels: true, zones: true, confirmed: true }),
   conventions: conventionsSchema.omit({ calibration: true, confirmed: true }),
 }).strict();

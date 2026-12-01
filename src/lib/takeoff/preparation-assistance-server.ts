@@ -9,7 +9,7 @@ import { readChatGptStore, type ChatGptOwner } from "@/lib/ai/chatgpt-local-stor
 import { callOpenAiDecisions, getOpenAiDecisionsCapability, type OpenAiDecisionQuestion } from "@/lib/ai/decisions";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, affaireIntakeDocumentKindSchema } from "@/lib/affaires/intake";
-import { evaluateTakeoffPreparation, TAKEOFF_PREPARATION_OBJECTIVES, takeoffPreparationSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { evaluateTakeoffPreparation, TAKEOFF_PREPARATION_OBJECTIVES, takeoffObjectiveSchema, takeoffPreparationSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { preparationProposalFieldSchema, type TakeoffPreparationAssistance, type TakeoffPreparationAssistanceCapabilities } from "@/lib/takeoff/preparation-assistance";
 
 const PROMPT_VERSION = "takeoff_preparation_assistance_v1";
@@ -108,7 +108,7 @@ export async function generateTakeoffPreparationAssistance(input: {
           "Un nom de fichier ou le brief peut suggérer un périmètre mais ne prouve ni une mesure ni une prescription.",
           "Préserve les inconnues : questions brèves sur les contradictions, le périmètre ou les conventions manquantes.",
           "Une question générique peut ne citer aucune source ; n’invente jamais d’identifiant ou de référence de page.",
-          `Objectifs autorisés : ${JSON.stringify(TAKEOFF_PREPARATION_OBJECTIVES)}. Pour objective et conventions.unit, une seule valeur.`,
+          `Objectifs autorisés : ${JSON.stringify(TAKEOFF_PREPARATION_OBJECTIVES)}. objective accepte plusieurs valeurs distinctes. measure_all et estimate s’utilisent seuls. conventions.unit accepte une seule valeur.`,
           "Les champs scope contiennent des listes de libellés. Retourne uniquement proposals et questions selon le schéma.",
           JSON.stringify(evidence),
         ].join("\n"),
@@ -118,7 +118,7 @@ export async function generateTakeoffPreparationAssistance(input: {
       const data = generatedSchema.parse(generated.data);
       const validReferences = (ids: string[]) => ids.every((id) => knownIds.has(id));
       result.proposals = data.proposals.filter((proposal) => validReferences(proposal.source_document_ids))
-        .filter((proposal) => proposal.field !== "objective" || (proposal.values.length === 1 && Object.hasOwn(TAKEOFF_PREPARATION_OBJECTIVES, proposal.values[0])))
+        .filter((proposal) => proposal.field !== "objective" || takeoffObjectiveSchema.safeParse(proposal.values.length === 1 ? proposal.values[0] : proposal.values).success)
         .filter((proposal) => proposal.field !== "conventions.unit" || proposal.values.length === 1)
         .map((proposal) => ({ ...proposal, id: `proposal:${hash(proposal).slice(0, 20)}`, status: "proposed" }));
       result.questions = data.questions.filter((question) => validReferences(question.source_document_ids))

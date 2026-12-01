@@ -1,10 +1,8 @@
 import { z } from "zod";
+import { takeoffObjectiveSchema } from "./preparation";
 
 export const takeoffAnalysisMethodSchema = z.object({
-  objective: z.enum([
-    "measure_all", "count", "measure_length", "measure_area", "extract_quantities",
-    "compare_dpgf", "prepare_purchase", "estimate",
-  ]).nullable(),
+  objective: takeoffObjectiveSchema,
   basis: z.enum(["dimensioned", "calibrated", "documented", "documentary_evidence"]).nullable(),
   unit: z.string().nullable(),
   level: z.enum(["A", "B", "C"]),

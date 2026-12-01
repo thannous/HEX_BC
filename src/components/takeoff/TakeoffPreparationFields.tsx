@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -12,7 +13,8 @@ import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, type PlanRevisionDecision } from "@/lib/takeoff/plan-revision-identity";
 import { getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
 import { orderTakeoffPreparationQuestions } from "@/lib/takeoff/preparation-assistance";
-import { getUnresolvedRevisionReading, TAKEOFF_PREPARATION_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { changeTakeoffObjective, formatTakeoffObjectives, getTakeoffObjectives, getUnresolvedRevisionReading,
+  TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
   plan_set_id?: string | null;
@@ -78,6 +80,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       ...source, ...patch, ...(patch.pages ? { pages_before_deduplication: undefined } : {}), confirmed: false,
     }) : source) });
   };
+  const objectives = getTakeoffObjectives(draft.objective);
   const changeScope = (key: "buildings" | "lots" | "networks" | "levels" | "zones" | "inclusions" | "exclusions", values: string[]) => {
     onChange({ ...draft, scope: { ...draft.scope, [key]: values, confirmed: false } });
   };
@@ -172,18 +175,41 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
   </div>;
 
   if (step === 1) return <div className="space-y-4">
-    <label htmlFor={`${id}-objective`} className="block space-y-1 text-sm font-medium"><span>Objectif du métré</span>
-      <NativeSelect id={`${id}-objective`} value={draft.objective ?? ""} onChange={(event) => {
-        const objective = (event.target.value || null) as TakeoffPreparation["objective"];
-        const conventions = objective === "measure_all"
-          ? { unit: null, unit_mode: "per_item" as const, measurement_basis: "documentary_evidence" as const, calibration: null, purchase: null, confirmed: false }
-          : { ...draft.conventions, unit_mode: undefined, confirmed: false };
-        onChange({ ...draft, objective, objective_confirmed: false, conventions });
-      }}>
-        <option value="">Choisir le résultat attendu</option>
-        {Object.entries(TAKEOFF_PREPARATION_OBJECTIVES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </NativeSelect>
-    </label>
+    <fieldset className="space-y-3">
+      <legend className="text-sm font-medium">Objectifs du métré</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["measure_all", "estimate"] as const).map((value) => <div key={value} className="space-y-1">
+          <Button type="button" variant={draft.objective === value ? "secondary" : "outline"}
+            aria-pressed={draft.objective === value} aria-describedby={`${id}-objective-${value}-help`}
+            className="h-auto min-h-9 w-full justify-start whitespace-normal text-left"
+            onClick={() => {
+              if (draft.objective !== value) onChange(changeTakeoffObjective(draft, value));
+            }}>
+            {TAKEOFF_PREPARATION_OBJECTIVES[value]}
+          </Button>
+          <p id={`${id}-objective-${value}-help`} className="text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_DETAILS[value]}</p>
+        </div>)}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {TAKEOFF_SPECIFIC_OBJECTIVES.map((value) => {
+          const checked = objectives.includes(value);
+          const choiceId = `${id}-objective-${value}`;
+          return <label key={value} htmlFor={choiceId} className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm has-checked:border-primary has-checked:bg-surface-subtle">
+            <input id={choiceId} type="checkbox" className="mt-0.5 size-4 shrink-0" checked={checked}
+              aria-labelledby={`${choiceId}-label`} aria-describedby={`${choiceId}-help`}
+              onChange={(event) => {
+                const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) =>
+                  candidate === value ? event.target.checked : objectives.includes(candidate));
+                onChange(changeTakeoffObjective(draft, next.length > 1 ? next : next[0] ?? null));
+              }} />
+            <span className="space-y-1">
+              <span id={`${choiceId}-label`} className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
+              <span id={`${choiceId}-help`} className="block text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
+            </span>
+          </label>;
+        })}
+      </div>
+    </fieldset>
     {draft.objective !== "measure_all" && <PreparationConfirmation label="Je confirme cet objectif" checked={draft.objective_confirmed} onChange={(checked) => onChange({ ...draft, objective_confirmed: checked })} />}
     <p className="text-sm text-muted-foreground">Un champ laissé vide reste inconnu. Pour un périmètre complet, indiquez explicitement « Tous » dans les champs concernés.</p>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -199,9 +225,9 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
   </div>;
 
   if (step === 2) return <div className="space-y-4">
-    {draft.objective === "measure_all" && <p className="text-sm text-muted-foreground">L’unité est déterminée par ouvrage à partir des preuves du dossier.</p>}
+    {draft.conventions.unit_mode === "per_item" && <p className="text-sm text-muted-foreground">L’unité est déterminée par ouvrage à partir des preuves du dossier.</p>}
     {draft.objective !== "measure_all" && <div className="grid gap-3 sm:grid-cols-2">
-      <label htmlFor={`${id}-unit`} className="space-y-1 text-sm font-medium"><span>Unité de restitution</span><Input id={`${id}-unit`} value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" /></label>
+      {draft.conventions.unit_mode !== "per_item" && <label htmlFor={`${id}-unit`} className="space-y-1 text-sm font-medium"><span>Unité de restitution</span><Input id={`${id}-unit`} value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" /></label>}
       <label htmlFor={`${id}-basis`} className="space-y-1 text-sm font-medium"><span>Base de mesure</span><NativeSelect id={`${id}-basis`} value={draft.conventions.measurement_basis} onChange={(event) => changeConventions({ measurement_basis: event.target.value as TakeoffPreparation["conventions"]["measurement_basis"], calibration: null })}>
         <option value="unknown">Inconnue</option><option value="documented">Quantités ou comptage documentaire</option><option value="dimensioned">Cotes explicites sur le plan</option><option value="calibrated">Échelle par calibration</option>
       </NativeSelect></label>
@@ -217,7 +243,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       </div>
       <p className="text-xs text-muted-foreground">La référence couvre une page et sa version. Une distance lue en pixels dans un aperçu redimensionné ne permet pas une calibration reproductible.</p>
     </fieldset>}
-    {draft.objective === "prepare_purchase" && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Conventions d&apos;achat</legend>
+    {objectives.includes("prepare_purchase") && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Conventions d&apos;achat</legend>
       <label className="block space-y-1 text-sm"><span>Déductions</span><Input value={draft.conventions.purchase?.deductions ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: event.target.value, waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: draft.conventions.purchase?.rounding ?? "", packaging: draft.conventions.purchase?.packaging ?? "" } })} /></label>
       <OptionalNumber label="Pertes (%)" value={draft.conventions.purchase?.waste_percent ?? null} onChange={(value) => changeConventions({ purchase: { deductions: draft.conventions.purchase?.deductions ?? "", waste_percent: value, rounding: draft.conventions.purchase?.rounding ?? "", packaging: draft.conventions.purchase?.packaging ?? "" } })} />
       <label className="block space-y-1 text-sm"><span>Arrondi d&apos;achat</span><Input value={draft.conventions.purchase?.rounding ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: draft.conventions.purchase?.deductions ?? "", waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: event.target.value, packaging: draft.conventions.purchase?.packaging ?? "" } })} /></label>
@@ -239,7 +265,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
     {analysisOnly && draft.destination.kind === "estimate_review" && <div className="space-y-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm"><p>Cette préparation visait une version de devis. L’analyse se fait désormais sans devis : la version qui reçoit les quantités se choisit à leur envoi.</p><button type="button" className="font-medium underline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</button></div>}
     {draft.provenance && <p className="text-sm text-muted-foreground">Préparation déduite du dossier.</p>}
     <dl className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3 text-sm sm:grid-cols-2">
-      <div><dt className="text-muted-foreground">Résultat attendu</dt><dd className="mt-1 font-medium">{draft.objective ? TAKEOFF_PREPARATION_OBJECTIVES[draft.objective] : "À préciser"}</dd></div>
+      <div><dt className="text-muted-foreground">Résultat attendu</dt><dd className="mt-1 font-medium">{formatTakeoffObjectives(draft.objective) || "À préciser"}</dd></div>
       <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{[...(draft.scope.buildings ?? []), ...draft.scope.lots, ...draft.scope.networks, ...draft.scope.levels, ...draft.scope.zones, ...draft.scope.inclusions].join(" · ") || "À préciser"}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>

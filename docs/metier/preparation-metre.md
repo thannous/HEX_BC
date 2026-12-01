@@ -37,9 +37,11 @@ Dans la fenêtre de préparation, le bouton **Options du métré** ouvre quatre 
    aperçu et de traiter les versions concurrentes. Le tri proposé par Decisions
    reste une action facultative.
 2. **Ce que je veux mesurer** permet de préciser les bâtiments, lots, réseaux,
-   niveaux, zones, inclusions et exclusions, ou de choisir un objectif spécialisé.
-3. **Points à préciser** permet de compléter les conventions d’un objectif
-   spécialisé, de répondre aux inconnues et d’accepter les réserves admissibles.
+   niveaux, zones, inclusions et exclusions. On peut utiliser le raccourci
+   **Tout mesurer**, cocher plusieurs objectifs, ou lancer une **estimation avec
+   hypothèses** dédiée.
+3. **Points à préciser** permet de compléter les conventions des objectifs
+   choisis, de répondre aux inconnues et d’accepter les réserves admissibles.
 4. **Vérifier et lancer** réunit le périmètre, les sources, les conventions,
    les réserves et, tant que le démarrage automatique est inactif, la version de
    devis utilisée par le lancement manuel. Une fois actif, l’analyse n’a pas de
@@ -428,6 +430,12 @@ Les mêmes règles s'appliquent au récapitulatif et à la confirmation serveur 
 | Comparaison DPGF | Plan et DPGF actifs ; l'absence de bordereau reste bloquante |
 | Préparation d'achat | Déductions, pourcentage de pertes, arrondi et conditionnement explicités ; le relevé brut reste distinct de la conversion en achat |
 | Estimation | Périmètre, source, unité et conventions confirmés ; les hypothèses restent identifiables dans la préparation |
+
+Avec plusieurs objectifs, le métré utilise l’unité de chaque ouvrage et
+cumule les conditions du tableau. Par exemple, un comptage associé à une
+mesure de longueurs garde les unités par ouvrage et demande des cotes fiables
+ou une calibration pour les longueurs. Une préparation déjà enregistrée avec
+un seul objectif le conserve à la réouverture.
 
 Avec **Tout mesurer**, une quantité que le modèle n’a pas pu mesurer apparaît
 dans « Quantités à vérifier » sans créer de ligne chiffrée. Elle porte son

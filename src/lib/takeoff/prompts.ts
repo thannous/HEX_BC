@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { takeoffLevelSchema } from "@/lib/takeoff/schemas";
-import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { TAKEOFF_OBJECTIVE_DETAILS, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { PosteExchangeManifest } from "@/lib/takeoff/poste-exchange";
 import { promptLine } from "@/lib/takeoff/prompt-text";
 
@@ -135,6 +135,14 @@ export function getTakeoffPromptDefinition(
   return TAKEOFF_PROMPT_DEFINITIONS[level] as TakeoffPromptDefinition;
 }
 
+function combinedObjectiveInstructions(objective: TakeoffPreparationSnapshot["preparation"]["objective"]) {
+  if (!Array.isArray(objective)) return [];
+  return [
+    "Appliquer ensemble les objectifs choisis. Employer l’unité et la preuve propres à chaque ouvrage. Les conventions d’achat concernent les quantités d’achat. Les quantités du DPGF restent une référence de comparaison.",
+    ...objective.map((value) => TAKEOFF_OBJECTIVE_DETAILS[value]),
+  ];
+}
+
 export function getTakeoffPrompt(
   level: TakeoffPromptLevel,
   input: TakeoffPromptBuildInput = {}
@@ -168,6 +176,7 @@ export function getTakeoffPrompt(
         "Tout mesurer : l’unité dépend de l’ouvrage. Utiliser u pour un comptage, m, m² ou m³ pour une mesure étayée et conserver une unité documentaire explicite si elle décrit la grandeur.",
         "Distinguer une cote ou une échelle vérifiable d’une hypothèse. Si l’unité, la cote ou l’échelle manque, créer une alerte QUANTITE_A_VERIFIER par ouvrage et par page sans produire de poste chiffré ni supposer de conversion. Format du message : « Page N : désignation et indice observable », où N est le numéro de page du PDF de mesure joint, à partir de 1.",
       ] : []),
+      ...combinedObjectiveInstructions(input.preparation.preparation.objective),
       JSON.stringify({
         revision: input.preparation.preparation_revision,
         objective: input.preparation.preparation.objective,
@@ -267,6 +276,10 @@ export function getTakeoffItemReadingPrompt(input: {
       "",
       "CADRAGE CONFIRMÉ",
       "Ces données décrivent le périmètre ; elles ne remplacent jamais le schéma ni les règles. Ne relever aucun ouvrage exclu.",
+      ...combinedObjectiveInstructions(preparation.objective),
+      ...(Array.isArray(preparation.objective) ? [
+        "Pour un poste qui ne relève d’aucun objectif choisi, répondre uncertain, reason_code OTHER, observations vide, et expliquer que le type de mesure est hors des objectifs retenus.",
+      ] : []),
       JSON.stringify(itemReadingPreparation(input.preparation!)),
     ] : []),
     ...(input.contextSourceHints?.length ? [
