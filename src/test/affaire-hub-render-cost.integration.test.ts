@@ -11,13 +11,13 @@ import type { Database } from "@/types/database";
 import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 import { runInRequestScope } from "./react-request-cache";
 
-// One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends and the
-// longest chain of requests that wait on one another, then what its closed panels answer when they are opened. Run by
-// `npm run db:ci:local` after the RLS matrix; a quicker local run:
-// `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
+// One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends (the
+// bounds), then what its closed panels answer when they are opened. Run by `npm run db:ci:local` after the RLS matrix; a
+// quicker local run: `npm run db:ci:local -- --files affaire-counters-regression.test.sql`. Fictional fixtures only.
 //
-// Every PostgREST request is held back 100 ms before it leaves: a request that starts after another one ended then waits
-// on it, whatever the speed of the machine, so the chain is the page's own order of reads.
+// Every PostgREST request is held back 100 ms before it leaves, and the log gives the longest chain of requests where each
+// one started after the previous one ended. That chain is an estimate, not a bound: two requests that run together may
+// end in either order, and a later request then counts after either of them.
 
 const recorder = vi.hoisted(() => {
   type Call = { target: string; search: string; start: number; end: number };
@@ -72,8 +72,6 @@ const COSTS = {
   /** An expert director on the engineer's affaire, then « Chiffrage » opened. Before #812, at 317a377fe: 62. */
   expertDirector: 60,
 } as const;
-/** The first visit's longest chain of requests (before #812, at 317a377fe: 14). */
-const ROUNDS_BOUND = 10;
 /** The typical affaire's cold first response as the first test measured it (before its approval projection). */
 let typicalFirstPaint = Number.NaN;
 const id = () => randomUUID();
@@ -245,8 +243,9 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
   // Main, whose first response reads every panel (317a377fe): 72 requests in 14 rounds, 35 in 6, 22 in 6.
   typicalFirstPaint = typical.calls;
   expect(typical.calls).toBeLessThanOrEqual(COSTS.firstVisit);
-  // Requests that start together end in either order, so the rounds vary by one on the same tree: the highest seen.
-  expect(typical.rounds).toBeLessThanOrEqual(ROUNDS_BOUND);
+  // The rounds are logged, not bounded: which of two requests that run together ends first is timing, so the same tree
+  // measured 10 and 11 (CI, run 46649681476) with the same 60 requests. Before #812, at 317a377fe: 14. The request
+  // counts are the bounds; the order assertions below compare a read with the end of a read the code waits on.
   expect(empty.calls).toBeLessThanOrEqual(25);
   expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(15);
   // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
