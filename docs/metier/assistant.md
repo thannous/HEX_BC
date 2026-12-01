@@ -64,7 +64,8 @@ tableur ou DWG, fonctionner sur le site hébergé.
     refusée ;
   - « Ce qui bloque l’envoi », sur l'éditeur d'un brouillon : son compteur est
     le nombre de points bloquants du contrôle d'envoi que l'éditeur a déjà lu
-    (aucune requête de plus à l'ouverture de la chatbox) ; sans compteur tant
+    (aucune requête de plus à l'ouverture de la chatbox) ; sans compteur quand
+    rien ne bloque (un clic confirme que la version peut être envoyée), tant
     que ce contrôle n'a pas répondu, ou quand il n'a pas pu être lu (réseau,
     erreur du serveur) : un clic le relit alors et affiche la carte ou le
     message d'erreur dans le fil ; absente hors brouillon et pour un membre à
