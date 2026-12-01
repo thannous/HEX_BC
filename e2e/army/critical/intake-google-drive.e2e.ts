@@ -9,9 +9,9 @@ import { relativeOutputPath } from "../local/sdk-results";
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence, resolveDownload } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
 
-// Failure to cover: selecting a folder omits descendants or later pages, duplicates
-// existing links, or lets a selection exceed the API's 20-file limit.
-armyTest("DRV03 selects Drive folders across pages and preserves the 20-file limit", {
+// A folder selection includes descendants and later pages. The receipt and the
+// database must agree on which links failed and which ones remain to retry.
+armyTest("DRV03 links 45 Drive files across pages and retries only three failures", {
   session: "army", trace: "off", tags: ["critical", "google-drive", "local"], timeout: 120_000,
 }, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
@@ -22,9 +22,40 @@ armyTest("DRV03 selects Drive folders across pages and preserves the 20-file lim
   const openedFiles: Array<string | null> = [];
   const folder = (id: string, name: string) => ({ id, name, mimeType: "application/vnd.google-apps.folder" });
   const file = (index: number, parent: string) => ({ id: `file_${index}`, name: `plan-${index}.pdf`, mimeType: "application/pdf", size: "100", version: "1", parents: [parent] });
-  const batches: Array<Array<{ id: string; folderId?: string }>> = [];
-  const account = { id: "22222222-2222-4222-8222-222222222222", email: "fixture@example.invalid", displayName: "Compte fictif", status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
-  const state = { enabled: true, projectName: "Dossier complet", connections: [account], folder: null, links: [] };
+  const mainFolder = folder("parent", "Projet");
+  const childFolder = folder("child", "Plans");
+  const otherFolder = folder("other", "Autre");
+  const root = folder("root", "Mon Drive");
+  const parentFirst = Array.from({ length: 20 }, (_, i) => file(i, mainFolder.id));
+  const parentSecond = Array.from({ length: 24 }, (_, i) => file(i + 20, mainFolder.id));
+  const childFile = file(44, childFolder.id);
+  const otherFiles = Array.from({ length: 20 }, (_, i) => file(i + 45, otherFolder.id));
+  const selectedFiles = [...parentFirst, ...parentSecond, childFile];
+  const filesById = new Map([...selectedFiles, ...otherFiles].map((item) => [item.id, item]));
+  const foldersById = new Map([mainFolder, childFolder, otherFolder, root].map((item) => [item.id, item]));
+  const retryIds = ["file_7", "file_22", "file_44"];
+  const batches: Array<Array<{ id: string; folderId: string }>> = [];
+  const { client, userId } = await localClient();
+  const store = await localDriveStore(army.runPrefix);
+  const project = await client.from("estimate_projects").select("id,tenant_id,name,user_id,is_archived")
+    .eq("id", ids.projectId).single();
+  expect(project.error).toBeNull();
+  const access = { context: { supabase: client, tenantId: project.data!.tenant_id, userId }, project: project.data! } as Parameters<typeof store.linkDriveFiles>[0];
+  const server = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const saved = await server.rpc("save_google_drive_connection", {
+    p_tenant_id: access.context.tenantId, p_user_id: userId, p_google_account_id: `fixture_${army.runPrefix}`,
+    p_email: "drive-fixture@example.invalid", p_display_name: "Compte Drive fictif", p_refresh_token_ciphertext: "v1.fixture.sealed.token",
+  });
+  expect(saved.error).toBeNull();
+  const account = { id: saved.data as string, email: "drive-fixture@example.invalid", displayName: "Compte Drive fictif", status: "active", writeEnabled: false, grantVersion: "33333333-3333-4333-8333-333333333333", connectedAt: "2026-10-29T12:00:00Z" };
+  const state = { enabled: true, projectName: "Dossier complet", connections: [account], folder: null };
+  function recordSelection(selections: Array<{ id: string; folderId: string }>) {
+    return store.linkDriveFiles(access, { connectionId: account.id, files: selections.map(({ id, folderId }) => ({
+      file: filesById.get(id)!, folder: foldersById.get(folderId)!,
+    })) });
+  }
   await browser.route(`**/api/affaires/${ids.projectId}/intake/google-drive/files/native?*`, async (route) => {
     openedFiles.push(new URL(route.request.url).searchParams.get("connectionId"));
     await route.fulfill({
@@ -35,23 +66,31 @@ armyTest("DRV03 selects Drive folders across pages and preserves the 20-file lim
   });
   await browser.route(`**/api/affaires/${ids.projectId}/intake/google-drive`, async (route) => {
     if (route.request.method === "GET") {
-      await route.fulfill({ json: { ok: true, data: state } });
+      const links = await store.readDriveLinks(access);
+      await route.fulfill({ json: { ok: true, data: { ...state, links } } });
       return;
     }
     const request = JSON.parse(route.request.postData ?? "{}");
     if (request.action === "list") {
       const id = request.location.folderId as string;
-      const files = id === "root" ? [folder("parent", "Projet"), folder("other", "Autre")]
-        : id === "parent" && !request.pageToken ? [folder("child", "Plans"), ...Array.from({ length: 10 }, (_, i) => file(i, "parent"))]
-        : id === "parent" ? Array.from({ length: 10 }, (_, i) => file(i + 10, "parent"))
-        : id === "other" ? [file(21, "other")]
-        : [file(20, "child"), { id: "native", name: "Document Google", mimeType: "application/vnd.google-apps.document", version: "1" }];
-      await route.fulfill({ json: { ok: true, data: { listing: { location: request.location, folder: folder(id, id === "parent" ? "Projet" : id), files, ...(id === "parent" && !request.pageToken ? { nextPageToken: "next" } : {}) } } } });
+      const files = id === root.id ? [mainFolder, otherFolder]
+        : id === mainFolder.id && !request.pageToken ? [childFolder, ...parentFirst]
+        : id === mainFolder.id ? parentSecond
+        : id === otherFolder.id ? otherFiles
+        : [childFile, { id: "native", name: "Document Google", mimeType: "application/vnd.google-apps.document", version: "1" }];
+      await route.fulfill({ json: { ok: true, data: { listing: { location: request.location, folder: foldersById.get(id), files, ...(id === mainFolder.id && !request.pageToken ? { nextPageToken: "next" } : {}) } } } });
       return;
     }
     if (request.action === "link_files") {
-      batches.push(request.files);
-      await route.fulfill({ json: { ok: true, data: { results: request.files.map((item: { id: string }) => ({ fileId: item.id, name: item.id, status: "linked", message: "Lien enregistré." })), uploads: [] } } });
+      const firstAttempt = batches.length === 0;
+      const selection = request.files as typeof batches[number];
+      batches.push(selection);
+      const failures = firstAttempt ? selection.filter(({ id }) => retryIds.includes(id)) : [];
+      const links = await recordSelection(selection.filter(({ id }) => !failures.some((failed) => failed.id === id)));
+      const results = [...links.results, ...failures.map(({ id }) => ({
+        fileId: id, name: filesById.get(id)!.name, status: "failed", message: "Fichier momentanément indisponible.",
+      }))];
+      await route.fulfill({ json: { ok: true, data: { results, uploads: links.uploadId ? [links.uploadId] : [] } } });
       return;
     }
     throw new Error(`Unexpected Drive action: ${request.action}`);
@@ -59,12 +98,13 @@ armyTest("DRV03 selects Drive folders across pages and preserves the 20-file lim
   await app.open(`/dashboard/affaires/${ids.projectId}`);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
   await screen.getByRole("checkbox", "Sélectionner le dossier Projet", { exact: true }).click();
-  await expect(screen.getByText("21 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("45 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
   await expect(screen.getByText(/1 fichier.*ignoré/)).toBeVisible();
   await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
-  await expect(screen.getByText("22 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
-  await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
+  await expect(screen.getByText("65 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Réduisez la sélection à 64 fichiers avant de la lier.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Lier à l’affaire", { exact: true })).toBeDisabled();
+  await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
   await screen.getByRole("button", "Ouvrir le dossier Projet", { exact: true }).click();
   await screen.getByRole("button", "Ouvrir le dossier Plans", { exact: true }).click();
   await screen.getByRole("button", "Lire Document Google", { exact: true }).click();
@@ -76,15 +116,27 @@ armyTest("DRV03 selects Drive folders across pages and preserves the 20-file lim
   expect(openedFiles).toEqual([account.id]);
   expect(batches).toHaveLength(0);
   await preview.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(screen.getByText("21 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
-  await screen.getByRole("checkbox", "Sélectionner plan-20.pdf", { exact: true }).click();
-  await expect(screen.getByText("20 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("45 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Lier à l’affaire", { exact: true }).click();
+  await expect(screen.getByText("Liens enregistrés avec des fichiers à reprendre", { exact: true })).toBeVisible();
+  expect((await store.readDriveLinks(access)).length).toBe(42);
+  await screen.getByRole("button", "Reprendre les fichiers en échec", { exact: true }).click();
   await expect(screen.getByText("Vos fichiers sont liés à l’affaire", { exact: true })).toBeVisible();
-  expect(batches.map((batch) => batch.length)).toEqual([20]);
-  expect(new Set(batches.flat().map((item) => item.id)).size).toBe(20);
-  expect(batches.flat().every((item) => item.folderId === "parent")).toBe(true);
-  await recordEvidence(army, "DRV03-folder-selection", { batches, openedFiles, scope: "Fictional Drive route; selection, pagination and private PDF preview/download." });
+
+  expect(batches.map((batch) => batch.length)).toEqual([45, 3]);
+  expect(batches[1].map(({ id }) => id).sort()).toEqual([...retryIds].sort());
+  expect(batches[0].map(({ id, folderId }) => [id, folderId]).sort())
+    .toEqual(selectedFiles.map(({ id, parents }) => [id, parents[0]]).sort());
+  const replay = await recordSelection(batches[0]);
+  expect(replay.uploadId).toBeNull();
+  expect(replay.results.map(({ status }) => status)).toEqual(selectedFiles.map(() => "already_linked"));
+  const persisted = await store.readDriveLinks(access);
+  expect(persisted.map(({ source }) => [source.fileId, source.revision]).sort())
+    .toEqual(selectedFiles.map(({ id }) => [id, "1"]).sort());
+  await recordEvidence(army, "DRV03-folder-selection", {
+    batches, openedFiles, persistedFileCount: persisted.length,
+    scope: "Simulated Drive listing and preview, real local document persistence, isolated retry and duplicate confirmation.",
+  });
 });
 
 armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links no documents", {
