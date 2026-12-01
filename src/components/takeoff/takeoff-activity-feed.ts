@@ -264,6 +264,11 @@ export function startTakeoffActivityFeed({ tenantId, userId, projectId, read, on
   return {
     /** Checks at once, from whichever tab checks: after a gesture of the member. */
     wake: () => wake(true),
+    /**
+     * Another screen of this tab starts to follow the feed: as a return to the tab, a check unless nothing runs and the
+     * last check is less than 30 s old (the state it would adopt may predate a launch by a colleague).
+     */
+    joined: () => wake(false),
     dispose() {
       disposed = true;
       resign();

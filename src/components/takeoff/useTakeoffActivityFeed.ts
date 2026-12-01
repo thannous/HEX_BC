@@ -17,6 +17,9 @@ import { TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activi
 type Entry = { feed: ReturnType<typeof startTakeoffActivityFeed>; state: TakeoffActivityState | null; listeners: Set<() => void> };
 // One feed per member and affaire in this tab, whatever the number of screens that follow it.
 const feeds = new Map<string, Entry>();
+/** What the screens of one SWR key share: the check last read for it, when it was last read, how many follow it. */
+type KeyFollow = { readAt: number; check: string | null; followers: number };
+const keyFollows = new Map<string, KeyFollow>();
 
 function subscribe(key: string, scope: { tenantId: string; userId: string; projectId: string }, listener: () => void) {
   let entry = feeds.get(key);
@@ -28,6 +31,9 @@ function subscribe(key: string, scope: { tenantId: string; userId: string; proje
       for (const notify of created.listeners) notify();
     } });
     entry = created;
+  } else {
+    // A screen that joins a feed other screens of the tab already follow (the hub's hidden zone while « Métrés » opens).
+    entry.feed.joined();
   }
   const current = entry;
   current.listeners.add(listener);
@@ -83,32 +89,73 @@ export function useFollowTakeoffActivity(input: {
   hold?: boolean;
   failed?: boolean;
   waits?: ReadonlyArray<{ resume?: TakeoffResumeDecision | null }>;
+  /** The SWR key the screen reads (serialized): the screens of one key read it once per event, not once each. */
+  readKey?: string;
 }) {
-  const { state, marker, refresh, busy } = input;
+  const { state, marker, refresh, busy, readKey } = input;
   const enabled = input.enabled !== false;
   const handled = useRef<string | null>(null);
-  const readAt = useRef(0);
+  // While the screen's read fails: the marker it last read for (undefined: its answer's own).
+  const tried = useRef<string | null | undefined>(undefined);
+  const own = useRef<KeyFollow>({ readAt: 0, check: null, followers: 1 });
+  const shared = useRef<KeyFollow | null>(null);
   const latestRefresh = useRef(refresh);
   useEffect(() => {
     latestRefresh.current = refresh;
   }, [refresh]);
   useEffect(() => {
-    if (!enabled || input.hold || input.failed || busy || !state?.check || handled.current === state.check) return;
+    if (!readKey) return;
+    let entry = keyFollows.get(readKey);
+    if (!entry) keyFollows.set(readKey, entry = { readAt: 0, check: null, followers: 0 });
+    const joined = entry;
+    joined.followers += 1;
+    shared.current = joined;
+    return () => {
+      joined.followers -= 1;
+      if (joined.followers === 0 && keyFollows.get(readKey) === joined) keyFollows.delete(readKey);
+      if (shared.current === joined) shared.current = null;
+    };
+  }, [readKey]);
+  useEffect(() => {
+    tried.current = undefined;
+  }, [marker]);
+  useEffect(() => {
+    if (!enabled || input.hold || busy || !state?.check || handled.current === state.check) return;
     if (document.visibilityState !== "visible") return;
     handled.current = state.check;
-    if (!state.failed && !state.refused && state.marker !== null && state.marker === marker) return;
-    readAt.current = Date.now();
+    const follow = shared.current ?? own.current;
+    // Another screen of the same key read it for this check.
+    if (follow.check === state.check) return;
+    if (input.failed) {
+      // The screen's read fails and its retry chain runs: only a real move of the marker since it last read is read at
+      // once (a failure joins the chain); a failed, unvouched or refused check, or the same marker, waits for the chain.
+      const last = tried.current === undefined ? marker : tried.current;
+      if (last === undefined) {
+        // Its first read failed: no marker to compare with yet; this check's is the one a later move is compared with.
+        tried.current = state.marker;
+        return;
+      }
+      if (state.failed || state.refused || state.marker === null || state.marker === last) return;
+    } else if (!state.failed && !state.refused && state.marker !== null && state.marker === marker) return;
+    tried.current = state.marker;
+    follow.check = state.check;
+    follow.readAt = Date.now();
     latestRefresh.current();
   }, [enabled, input.hold, input.failed, busy, state, marker]);
 
   const { waits } = input;
   useEffect(() => {
-    const delay = waits ? nextTakeoffResumeDeadline(waits, Date.now()) - Date.now() : Number.POSITIVE_INFINITY;
+    const now = Date.now();
+    const deadline = waits ? nextTakeoffResumeDeadline(waits, now) : Number.POSITIVE_INFINITY;
+    const delay = deadline - now;
     if (!enabled || !Number.isFinite(delay) || delay > MAX_TIMER_MS) return;
     let due = false;
     const read = () => {
       due = false;
-      readAt.current = Date.now();
+      const follow = shared.current ?? own.current;
+      // The key was read since the deadline (another screen of it, or a check): that answer is the one due.
+      if (follow.readAt >= deadline) return;
+      follow.readAt = Date.now();
       latestRefresh.current();
     };
     const onShown = () => {
@@ -125,53 +172,19 @@ export function useFollowTakeoffActivity(input: {
     };
   }, [enabled, waits]);
 
-  useRefreshOnReturn(() => latestRefresh.current(), { readAt, enabled });
-}
-
-/** setTimeout keeps at most a signed 32-bit delay. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
-/** A screen's failed read is tried again after 30 s, then 60 s, then every 110 s, as the marker's own checks. */
-const READ_RETRY_MS = [TAKEOFF_REQUEST_WAITING_REFRESH_MS, 60_000, 110_000];
-
-/**
- * SWR's retry of a takeoff screen's failed read: 30 s later, then 60 s, then every 110 s, or once the tab is shown again
- * when it is hidden by then; never a refusal (no session, no right, no affaire), which withdraws what was shown and stops.
- */
-export const retryTakeoffReadWhenShown: NonNullable<SWRConfiguration["onErrorRetry"]> = (error, _key, _config, revalidate,
-  { retryCount }) => {
-  if (isTakeoffApiError(error) && [401, 403, 404].includes(error.status)) return;
-  const hidden = () => document.visibilityState === "hidden";
-  const whenShown = () => {
-    if (!hidden()) return void revalidate({ retryCount });
-    const onShown = () => {
-      if (hidden()) return;
-      document.removeEventListener("visibilitychange", onShown);
-      void revalidate({ retryCount });
-    };
-    document.addEventListener("visibilitychange", onShown);
-  };
-  setTimeout(whenShown, READ_RETRY_MS[Math.min(Math.max(retryCount, 1), READ_RETRY_MS.length) - 1]);
-};
-
-/**
- * Reads a screen's answer again when the member comes back to its tab (visibility or focus) and its last read is at
- * least 5 minutes old: what the takeoff marker does not cover. `readAt` holds when it was last read (0: at mount).
- */
-export function useRefreshOnReturn(refresh: () => void,
-  { readAt, enabled = true }: { readAt?: { current: number }; enabled?: boolean } = {}) {
-  const own = useRef(0);
-  const at = readAt ?? own;
-  const latest = useRef(refresh);
+  // What the takeoff marker does not cover: read again when the member comes back to the tab (visibility or focus) and
+  // the key's last read is at least 5 minutes old, once for the key, whatever the number of its screens; not while the
+  // screen holds (not on view, its options open). A read that fails then joins the key's retry chain.
+  const hold = input.hold === true;
   useEffect(() => {
-    latest.current = refresh;
-  }, [refresh]);
-  useEffect(() => {
-    if (!enabled) return;
-    if (at.current === 0) at.current = Date.now();
+    if (!enabled || hold) return;
+    const start = shared.current ?? own.current;
+    if (start.readAt === 0) start.readAt = Date.now();
     const onReturn = () => {
-      if (document.visibilityState !== "visible" || Date.now() - at.current < TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS) return;
-      at.current = Date.now();
-      latest.current();
+      const follow = shared.current ?? own.current;
+      if (document.visibilityState !== "visible" || Date.now() - follow.readAt < TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS) return;
+      follow.readAt = Date.now();
+      latestRefresh.current();
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
@@ -179,5 +192,66 @@ export function useRefreshOnReturn(refresh: () => void,
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
     };
-  }, [at, enabled]);
+  }, [enabled, hold]);
 }
+
+/** setTimeout keeps at most a signed 32-bit delay. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** A screen's failed read is tried again after 30 s, then 60 s, then every 110 s, as the marker's own checks. */
+const READ_RETRY_MS = [TAKEOFF_REQUEST_WAITING_REFRESH_MS, 60_000, 110_000];
+
+type RetryChain = { attempt: number; timer?: ReturnType<typeof setTimeout>; onShown?: () => void };
+/** One retry chain per SWR cache and key: whatever starts a read of the key, its failures share it. */
+const retryChains = new WeakMap<object, Map<string, RetryChain>>();
+/** SWR hands its cache with the configuration it passes to onErrorRetry and onSuccess (FullConfiguration). */
+const chainsOf = (config: unknown) => {
+  const cache = (config as { cache?: object }).cache ?? retryChains;
+  let chains = retryChains.get(cache);
+  if (!chains) retryChains.set(cache, chains = new Map());
+  return chains;
+};
+function endRetryChain(chains: Map<string, RetryChain>, key: string) {
+  const chain = chains.get(key);
+  if (!chain) return;
+  clearTimeout(chain.timer);
+  if (chain.onShown) document.removeEventListener("visibilitychange", chain.onShown);
+  chains.delete(key);
+}
+
+/**
+ * SWR's retry of a takeoff screen's failed read: 30 s later, then 60 s, then every 110 s, or once the tab is shown again
+ * when it is hidden by then; never a refusal (no session, no right, no affaire), which withdraws what was shown and stops.
+ * One chain per key: a failed read of any origin (a return to the tab, a gesture, a move of the marker, the chain's own
+ * try) advances it and never starts another; only a read that succeeds ends it (takeoffReadRetry's onSuccess).
+ */
+export const retryTakeoffReadWhenShown: NonNullable<SWRConfiguration["onErrorRetry"]> = (error, key, config, revalidate) => {
+  const chains = chainsOf(config);
+  if (isTakeoffApiError(error) && [401, 403, 404].includes(error.status)) return endRetryChain(chains, key);
+  let chain = chains.get(key);
+  if (!chain) chains.set(key, chain = { attempt: 0 });
+  chain.attempt += 1;
+  // A try is already planned: this failure joins it, its next step waits longer.
+  if (chain.timer !== undefined || chain.onShown) return;
+  const planned = chain;
+  const hidden = () => document.visibilityState === "hidden";
+  const run = () => {
+    planned.onShown = undefined;
+    void revalidate({ retryCount: planned.attempt });
+  };
+  planned.timer = setTimeout(() => {
+    planned.timer = undefined;
+    if (!hidden()) return run();
+    planned.onShown = () => {
+      if (hidden()) return;
+      document.removeEventListener("visibilitychange", planned.onShown!);
+      run();
+    };
+    document.addEventListener("visibilitychange", planned.onShown);
+  }, READ_RETRY_MS[Math.min(planned.attempt, READ_RETRY_MS.length) - 1]);
+};
+
+/** The retry of a takeoff screen's read, for its SWR configuration: the chain above, ended by a read that succeeds. */
+export const takeoffReadRetry: Pick<SWRConfiguration, "onErrorRetry" | "onSuccess"> = {
+  onErrorRetry: retryTakeoffReadWhenShown,
+  onSuccess: (_data, key, config) => endRetryChain(chainsOf(config), key),
+};

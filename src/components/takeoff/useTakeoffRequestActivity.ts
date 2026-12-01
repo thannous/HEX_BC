@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef } from "react";
 import useSWR from "swr";
 
 import {
-  retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
+  takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
 } from "@/components/takeoff/useTakeoffActivityFeed";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { takeoffRequestRefreshInterval } from "@/lib/takeoff/request-activity";
@@ -85,7 +85,7 @@ export function useTakeoffRequestActivity(input: {
     keepPreviousData: input.view === "history",
     // A failed read is tried again after 30, 60 then 110 s, or once the tab is shown; a refusal withdraws what was shown
     // and stops.
-    onErrorRetry: retryTakeoffReadWhenShown,
+    ...takeoffReadRetry,
   });
   const refused = isTakeoffReadRefusal(result.error);
   const data = refused ? undefined : result.data;
@@ -104,7 +104,9 @@ export function useTakeoffRequestActivity(input: {
   const waits = useMemo(() => [current, ...history ?? []].flatMap((request) => request?.jobs ?? []), [current, history]);
   // A failed read is tried again by its own retry, not at each check meanwhile.
   useFollowTakeoffActivity({ state: activity, marker: result.data ? result.data.activityMarker ?? null : undefined, refresh: reread,
-    busy: result.isValidating, enabled: follows, failed: result.error !== undefined, waits });
+    busy: result.isValidating, enabled: follows, failed: result.error !== undefined, waits,
+    // Several screens may read one view (a plan's review: its plans' navigation and the send of its lines): once per event.
+    readKey: key ? JSON.stringify(key) : undefined });
   // How often the page says it reads (its freshness line); the reads themselves follow the marker.
   const refreshMs = input.poll && follows ? takeoffRequestRefreshInterval(data, Boolean(result.error), { ownRequestOnly: input.ownRequestOnly }) : 0;
   // The last instant the marker vouched for this answer (a later failed check keeps it): the state shown is that recent.

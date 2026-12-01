@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import type { BadgeProps } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
-import { retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
+import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
 import {
@@ -31,6 +31,8 @@ type PlansMetresCardProps = {
   /** Leads to the takeoff's zone on the affaire, where its options and gestures are: nothing is launched from here. */
   onOpenTakeoffZone?: () => void;
   hideLaunchAction?: boolean;
+  /** The card is on view (the hub keeps it mounted in sections that hide it): it reads nothing while it is not. */
+  onView?: boolean;
 };
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
@@ -113,6 +115,7 @@ export function PlansMetresCard({
   errorMessage,
   onOpenTakeoffZone,
   hideLaunchAction = false,
+  onView = true,
 }: PlansMetresCardProps) {
   const continuityPlanSetId =
     plans?.latestJob !== null && plans?.latestJob !== undefined
@@ -127,7 +130,7 @@ export function PlansMetresCard({
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
-      onErrorRetry: retryTakeoffReadWhenShown,
+      ...takeoffReadRetry,
     }
   );
   const continuityJobs = continuity?.jobs;
@@ -139,7 +142,7 @@ export function PlansMetresCard({
     enabled: hasPlans });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
   useFollowTakeoffActivity({ state: activity, marker: continuity ? continuity.marker : undefined, refresh: reread,
-    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading", failed: continuityError !== undefined });
+    busy: isValidating, enabled: hasPlans, hold: activity?.pace === "reading" || !onView, failed: continuityError !== undefined });
   const continuitySnapshot: TakeoffContinuitySnapshot | null = continuityJobs
     ? buildTakeoffContinuitySnapshot({
         jobs: continuityJobs,

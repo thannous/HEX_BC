@@ -321,6 +321,75 @@ describe("TakeoffActivityCenter polling", () => {
 
   // A colleague reports a finished analysis without a request to the estimate: the light read's signature does not move,
   // the marker does. The overview's history of analyses shows it as the server now does, without a reload.
+  // A 30-minute outage of the analyses' read while the marker answers, the member coming back to the tab every minute:
+  // one retry chain for the key (30 s, 60 s, then every 110 s: 17 tries in 30 minutes), which a failed read of any origin
+  // joins instead of starting another; a return reads at once at most every 5 minutes (5 here). Not one chain per return.
+  it("keeps one retry chain for a failing read, whatever starts a read, through a 30-minute outage", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = "reading";
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
+    let failing = false;
+    fetchTakeoffActivityCenter.mockImplementation(async () => {
+      if (failing) throw new Error("statement timeout");
+      return emptyList();
+    });
+    render(
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const before = fetchTakeoffActivityCenter.mock.calls.length;
+    failing = true;
+    marker.value = "m2";
+    for (let minute = 0; minute < 30; minute++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    // The read at the move, 17 tries of the chain (30 s, 90 s, then every 110 s), 5 returns: 23, not one chain per return.
+    expect(fetchTakeoffActivityCenter.mock.calls.length - before).toBe(1 + 17 + 5);
+  });
+
+  // The chain ends with a read that succeeds: a later failure is tried again 30 s after it, not after 110 s.
+  it("tries a failure that follows a success again after 30 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = "reading";
+    fetchTakeoffRequestActivity.mockImplementation(async () => light(true, "unchanged"));
+    let failing = false;
+    let lastReadAt = 0;
+    fetchTakeoffActivityCenter.mockImplementation(async () => {
+      lastReadAt = Date.now();
+      if (failing) throw new Error("statement timeout");
+      return emptyList();
+    });
+    render(
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    // A long outage: the chain reaches its 110 s step.
+    failing = true;
+    marker.value = "m2";
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_500 + 30_000 + 60_000 + 1_000); });
+    failing = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(110_000); });
+    // Recovered: the read succeeded with the new marker. A new failure, at the next move.
+    failing = true;
+    marker.value = "m3";
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_500); });
+    const failedAt = fetchTakeoffActivityCenter.mock.calls.length;
+    const failedTime = lastReadAt;
+    await act(async () => { await vi.advanceTimersByTimeAsync(failedTime + 29_000 - Date.now()); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(failedAt);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(failedAt + 1);
+  });
+
   it("shows an older analysis reported to the estimate when the marker moves", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
@@ -495,8 +564,37 @@ describe("TakeoffActivityCenter polling", () => {
     expect([currentReads(), fetchTakeoffActivityCenter.mock.calls.length]).toEqual([1, listReads]);
     await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
     await comeBack();
+    // Once each: the light read, and the summary (the unfiltered list is its own read).
     expect(currentReads()).toBe(2);
-    expect(fetchTakeoffActivityCenter.mock.calls.length).toBeGreaterThan(listReads);
+    expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(listReads + 1);
+  });
+
+  it("reads a filtered list and the summary once each on a return to the tab after 5 minutes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    marker.pace = null;
+    page.search = "status=completed";
+    try {
+      fetchTakeoffRequestActivity.mockImplementation(async () => light(false, "settled"));
+      fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+      render(
+        <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+          <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+        </SWRConfig>,
+      );
+      const reads = () => {
+        const queries = fetchTakeoffActivityCenter.mock.calls.map(([, query]) => query?.status);
+        return { filtered: queries.filter((status) => status === "completed").length, summary: queries.filter((status) => status !== "completed").length };
+      };
+      await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
+      const before = reads();
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(reads()).toEqual({ filtered: before.filtered + 1, summary: before.summary + 1 });
+    } finally {
+      page.search = "";
+    }
   });
 
   it("keys the reads by member, so that another member's answer is never served", async () => {

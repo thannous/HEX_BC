@@ -9,7 +9,7 @@ import {
 } from "@/app/dashboard/affaires/_actions/takeoff";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
-import { retryTakeoffReadWhenShown, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
+import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useToast } from "@/components/feedback/toast-provider";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -56,6 +56,11 @@ type AffaireTakeoffZoneProps = {
   /** A deep link opened the options (`metreOptions=1`): opening them launches nothing. */
   initialOptionsOpen?: boolean;
   initialPlanSetId?: string | null;
+  /**
+   * The zone is on view (the hub keeps it mounted in sections that hide it): while it is not, it reads nothing and reads
+   * once when shown again if the affaire's takeoff moved meanwhile.
+   */
+  onView?: boolean;
   onReviewBrief: () => void;
   onOpenDocuments: () => void;
   onAddDocuments: () => void;
@@ -107,7 +112,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     revalidateOnMount: initialData === null,
     revalidateOnFocus: false,
     keepPreviousData: true,
-    onErrorRetry: retryTakeoffReadWhenShown,
+    ...takeoffReadRetry,
   });
   const activity = useTakeoffActivityFeed({ tenantId: viewerTenantId, userId: viewerUserId, projectId });
   const reread = useCallback(() => { void mutate(); }, [mutate]);
@@ -116,7 +121,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
   // actualisée »).
   useFollowTakeoffActivity({ state: activity, marker: ownData(data)?.activityMarker ?? (data ? null : undefined), refresh: reread,
-    busy: isValidating, failed: error !== undefined, hold: optionsOpen });
+    busy: isValidating, failed: error !== undefined, hold: optionsOpen || props.onView === false });
   // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
   // Everything below renders from this answer alone, validated for this member.
   const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),

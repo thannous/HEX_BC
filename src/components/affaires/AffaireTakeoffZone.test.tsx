@@ -57,16 +57,19 @@ function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn
 }
 
 // The zone as a member of the tenant sees it, in a browser whose SWR cache outlives the page (`cache`).
-function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeoffZoneData | null, cache: Map<string, unknown>) {
+function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeoffZoneData | null, cache: Map<string, unknown>,
+  onView = true) {
   const profile = { id: viewer.userId, full_name: "Membre fictif", phone: null, job_title: null, work_email: null, role: "admin",
     ui_mode: "expert", tenant_id: viewer.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
-  return render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
+  const zone = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <AffaireTakeoffZone projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
         currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
-        onAddDocuments={vi.fn()} onChanged={vi.fn()} />
+        onAddDocuments={vi.fn()} onChanged={vi.fn()} onView={shown} />
     </UserProvider>
-  </SWRConfig>);
+  </SWRConfig>;
+  const view = render(zone(onView));
+  return { ...view, setOnView: (shown: boolean) => view.rerender(zone(shown)) };
 }
 
 describe("AffaireTakeoffZone", () => {
@@ -237,6 +240,32 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(screen.getByText("Métré de l’affaire").parentElement!.textContent).toContain("Terminé");
   });
 
+  // The affaire's hub keeps the zone mounted in a section that is not on view: it reads nothing there, and reads once
+  // when its section is shown if the marker moved meanwhile (on main a hidden zone was read on focus only, unless live).
+  it("reads nothing while it is not on view, and once when shown if the marker moved", async () => {
+    const { setOnView } = showAs(OPERATOR, running(), new Map(), false);
+    await advance(1_000);
+    read.mockImplementation(async () => ({ ok: true, data: ended() }));
+    marker.value = "m2";
+    await advance(60_000);
+    expect(read).not.toHaveBeenCalled();
+    setOnView(true);
+    await advance(100);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(60_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads nothing on a return to the tab while it is not on view", async () => {
+    marker.pace = null;
+    showAs(OPERATOR, ended(), new Map(), false);
+    await advance(6 * 60_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    await advance(1_000);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("checks the marker every 8 s while a plan is read, and shows its end within 10 s", async () => {
     showAs(OPERATOR, running(), new Map());
     await advance(60_000);
@@ -301,23 +330,22 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(maxInFlight).toBe(1);
   });
 
-  it("tries a failed read again 30 s later, not at each check meanwhile, keeping the state shown", async () => {
+  // While its read fails, the zone reads once for each real move of the marker (a failure joins the retry chain), never
+  // at each check of the same marker; the chain tries again 30 s after the first failure, then 60 s, then 110 s.
+  it("tries a failed read again 30 s later, once per move of the marker meanwhile, keeping the state shown", async () => {
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
     read.mockImplementation(async () => { throw new Error("réseau"); });
     marker.value = "m2";
     await advance(8_000);
     expect(read).toHaveBeenCalledTimes(1);
+    // A real move at 9 s: read once at the next check (16 s), then nothing at the checks of the same marker.
     marker.value = "m3";
     await advance(16_000);
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Métré de l’affaire")).toBeTruthy();
-    // The read failed at 8 s: it is tried again at 38 s, then 60 s and 110 s after each new failure.
-    await advance(12_000);
-    expect(read).toHaveBeenCalledTimes(1);
-    await advance(2_000);
     expect(read).toHaveBeenCalledTimes(2);
-    await advance(58_000);
+    expect(screen.getByText("Métré de l’affaire")).toBeTruthy();
+    // The chain began with the failure at 8 s: it tries again at 38 s; two failures since, so the next step is 110 s.
+    await advance(12_000);
     expect(read).toHaveBeenCalledTimes(2);
     await advance(2_000);
     expect(read).toHaveBeenCalledTimes(3);
@@ -345,6 +373,7 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
   // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change.
   it("reads the zone at each check that could not vouch for the affaire", async () => {
     marker.value = null;
+    read.mockImplementation(async () => ({ ok: true, data: running() }));
     showAs(OPERATOR, running(), new Map());
     await advance(1_000);
     expect(read).toHaveBeenCalledTimes(1);

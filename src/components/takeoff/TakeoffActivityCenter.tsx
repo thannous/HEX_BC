@@ -40,7 +40,7 @@ import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
 import {
-  retryTakeoffReadWhenShown, useFollowTakeoffActivity, useRefreshOnReturn, useTakeoffActivityFeed, viewerOfKey,
+  takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
 } from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
@@ -265,7 +265,7 @@ function TakeoffActivityCenterView({
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
     // A failed read is tried again after 30, 60 then 110 s (or once shown), never at each check of the marker meanwhile.
-    onErrorRetry: retryTakeoffReadWhenShown,
+    ...takeoffReadRetry,
   });
   const listKey: ActivityKey | null = activeTab === "jobs"
     ? [
@@ -291,12 +291,9 @@ function TakeoffActivityCenterView({
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       keepPreviousData: true,
-      onErrorRetry: retryTakeoffReadWhenShown,
+      ...takeoffReadRetry,
     }
   );
-  useRefreshOnReturn(useCallback(() => {
-    void mutateAll((key: unknown) => Array.isArray(key) && key[0] === "activity-center");
-  }, [mutateAll]));
   // A change the light read's signature does not carry (an analysis without a request reported to the estimate, an end
   // between two final states) still moves the marker the summary and the list were read under.
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(viewerKey), projectId });
@@ -304,7 +301,8 @@ function TakeoffActivityCenterView({
   const rereadList = useCallback(() => { void mutateList(); }, [mutateList]);
   useFollowTakeoffActivity({ state: activity, marker: summaryAnswer ? summaryAnswer.activityMarker ?? null : undefined,
     refresh: rereadSummary, busy: isSummaryReading, failed: summaryError !== undefined });
-  // The unfiltered first page of the list is the summary's own read: it is followed once.
+  // The unfiltered first page of the list is the summary's own read: it is followed once. Each follower also reads its
+  // own key on a return to the tab after 5 minutes (useFollowTakeoffActivity): no other return read here.
   useFollowTakeoffActivity({ state: activity, marker: listAnswer ? listAnswer.activityMarker ?? null : undefined,
     refresh: rereadList, busy: isListReading, failed: listError !== undefined,
     enabled: listKey !== null && listKey.some((part, index) => part !== summaryKey[index]) });
