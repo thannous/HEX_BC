@@ -136,7 +136,7 @@ import {
   type TreeConnectorMeta,
 } from "@/lib/estimates/tree-connectors";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
-import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
+import { getEstimateEditorItemClientKey, isPendingCreateEstimateItem as isPendingCreateItem } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
@@ -187,7 +187,6 @@ const EstimateArticleSheet = dynamic(
 
 import {
   type AppliedSuggestionContext,
-  type EstimateEditorItemMeta,
   type EstimateEditorItemPatch,
 } from "@/lib/estimates/editor-table-types";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -471,10 +470,6 @@ function getEstimateItemAid(item: EstimateItem) {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : "";
-}
-
-function isPendingCreateItem(item: EstimateItem) {
-  return (item as EstimateItem & EstimateEditorItemMeta)._pendingCreate === true;
 }
 
 function matchesQuickFilter(item: EstimateItem, normalizedTerm: string) {
