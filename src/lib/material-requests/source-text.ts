@@ -50,7 +50,7 @@ const ALTERNATIVE_QUANTITY = new RegExp(
 const LENGTH_PER_ITEM = /\b(?:de|longueur|long\.) (\d{1,8}(?:[.,]\d{1,3})?) ?(?:ml?|m[èe]tres?)$/iu;
 const ALTERNATIVE_DIMENSIONS = /(?<![\p{L}\d])(?:DN|Ø) ?\d{1,4}(?:[.,]\d{1,3})?(?:(?: ou | \+ )(?:DN|Ø)? ?| ?\/ ?(?:DN|Ø) ?)\d{1,4}(?:[.,]\d{1,3})?(?![\p{L}\d])/iu;
 const MATERIAL = /(?<![\p{L}\d/-])(inox(?: (?:304|316)l?)?|cuivre|laiton|acier|fonte|multicouche|pvc|per|pehd|ppr)(?:[, ]{1,3}(serti|soud[ée]|galvanis[ée]|galva|[àa] sertir|[àa] souder))?(?![\p{L}\d/-])/giu;
-const COMMON_MATERIAL = /^mati[èe]re pour toutes les lignes *: *(?<material>.+)$/iu;
+const COMMON_MATERIAL = /^mati[èe]re pour toutes les lignes *: *(.+)$/iu;
 
 /** Sold by length as often as by piece: without a written unit, none is proposed. */
 const SOLD_BY_LENGTH = /^(?:tubes?|tuyaux?|gaines?|c[âa]bles?)(?![\p{L}\d])/iu;
@@ -199,7 +199,7 @@ function readMaterial(text: string) {
 }
 
 function readCommonMaterial(text: string) {
-  const phrase = text.match(COMMON_MATERIAL)?.groups?.material;
+  const phrase = text.match(COMMON_MATERIAL)?.[1];
   const read = phrase ? readMaterial(tidy(phrase)) : null;
   if (!read || tidy(read.rest)) return null;
   return { material: read.material, ...(read.material_precision ? { material_precision: read.material_precision } : {}) };
