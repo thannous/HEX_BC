@@ -684,7 +684,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   const lineTool = () => call("lire_ligne_selectionnee");
   await expect.poll(lineTool, DEV_SERVER_WORK).toEqual({ erreur: "Sélectionnez une seule ligne dans le devis." });
   for (const [line, amount] of [[first, "37,50"], [second, "40,00"]] as const) {
-    await screen.getByLabel(`Quantité pour ${line.title}`, { exact: true }).click(DEV_SERVER_WORK);
+    await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
     await expect.poll(lineTool, DEV_SERVER_WORK).toMatchObject({
       id: line.id, designation: line.title, quantite: line.quantity, calcul: { total_ht: expect.stringContaining(amount) },
     });
@@ -706,7 +706,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
     .toEqual(beforeReview.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
   await sheet.getByRole("button", "Fermer", { exact: true }).click();
 
-  const technician = await apiRequest<Envelope<{ id: string }>>(browser, "POST", "/api/material-request-technicians", { name: prefix + " Alex" });
+  const technician = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/material-request-technicians", { name: prefix + " Alex" });
   expect(technician.status, JSON.stringify(technician.body)).toBe(201);
   const base = `/api/affaires/${projectId}/material-requests`;
   const requests = async () => {
@@ -731,7 +731,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   expect(await requests()).toEqual([]);
 
   await call(name, dictation);
-  await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.id });
+  await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
   await dialog.getByLabel("Quantité", { exact: true }).fill("14");
   await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
   expect(await requests()).toEqual([]);
@@ -741,7 +741,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
   expect(persisted.status).toBe(200);
   expect(persisted.body.data).toMatchObject({
-    request: { project_id: projectId, technician_id: technician.body.data.id, needed_on: dictation.neededOn, source_text: dictation.sourceText },
+    request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: dictation.sourceText },
     lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft" }],
   });
   await recordEvidence(army, "assistant-webmcp-workflows", {
