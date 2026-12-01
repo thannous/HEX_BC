@@ -121,4 +121,97 @@ returns text language sql stable security invoker set search_path = '' as $$
     and j.estimate_version_id is null;
 $$;
 
+-- As defined in 20261122030312_takeoff_partial_send.sql, with compatibility for receipts saved before TI-758.
+-- An old receipt recorded only the job digest, even for vector peers. Compare that digest when the current stamp
+-- includes dossier inputs. New receipts compare the entire stamp, including its dossier prefix.
+create or replace function public.read_takeoff_send_drift(p_tenant_id uuid, p_project_id uuid, p_job_id uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  with receipt as (
+    select stored.id, stored.created_at, stored.write_plan, stored.write_plan #> '{context,checked}' as checked
+    from public.takeoff_send_receipts as stored
+    join public.takeoff_jobs as job on job.id = stored.job_id and job.tenant_id = stored.tenant_id
+      and job.project_id = stored.project_id
+    where stored.tenant_id = p_tenant_id and stored.project_id = p_project_id and stored.job_id = p_job_id
+      and stored.command_kind = 'send' and private.takeoff_job_is_plan_unit(job.launch_request_id)
+      and pg_catalog.jsonb_typeof(stored.write_plan #> '{context,checked}') = 'object'
+    order by stored.created_at desc, stored.id desc
+    limit 1
+  ), now_peers as (
+    select private.takeoff_uuid_or_null(listed.value -> 'job_id') as job_id
+    from public.takeoff_jobs as job
+    cross join lateral pg_catalog.jsonb_array_elements(
+      private.takeoff_send_context(p_tenant_id, p_project_id, p_job_id, job.estimate_version_id) -> 'peers') as listed(value)
+    where job.id = p_job_id and job.tenant_id = p_tenant_id and job.project_id = p_project_id
+      and exists (select 1 from receipt)
+  ), readings as (
+    -- Each analysis of one plan of the affaire, with its plan's source (a plan is its dossier piece, as for the peers).
+    select reading.id, reading.created_at, reading.status, coalesce(recorded.source_kind, 'plan_file') as source_kind,
+      coalesce(recorded.source_id, plan.file_id) as source_id
+    from public.takeoff_jobs as reading
+    cross join lateral (select private.takeoff_uuid_or_null(pg_catalog.to_jsonb(pg_catalog.substr(reading.launch_unit_key, 6)))
+      as file_id) as plan
+    left join public.takeoff_plan_location_sources as recorded on recorded.plan_file_id = plan.file_id
+      and recorded.tenant_id = p_tenant_id
+    where reading.tenant_id = p_tenant_id and reading.project_id = p_project_id and reading.launch_unit_key like 'plan:%'
+      and plan.file_id is not null and exists (select 1 from receipt)
+  ), recorded_peers as (
+    select private.takeoff_uuid_or_null(recorded.value -> 'job_id') as job_id, recorded.value ->> 'stamp' as stamp
+    from receipt cross join lateral pg_catalog.jsonb_array_elements(receipt.checked -> 'peers') as recorded(value)
+  ), changes as (
+    select case
+        when peer.id is null then 'peer_removed'
+        when peer.estimate_version_id is not null then null
+        when exists (select 1 from readings as compared join readings as later
+            on (later.source_kind, later.source_id) = (compared.source_kind, compared.source_id)
+            where compared.id = peer.id and later.id <> peer.id
+              and later.status in ('completed'::public.takeoff_job_status, 'applied'::public.takeoff_job_status)
+              and (later.created_at, later.id) > (compared.created_at, compared.id)) then 'peer_read_again'
+        when (case
+          when recorded.stamp ~ '^[0-9a-fA-F]{32}$' and current_stamp.stamp ~ '^[0-9a-fA-F]{64}:[0-9a-fA-F]{32}$'
+            then pg_catalog.right(current_stamp.stamp, 32)
+          else current_stamp.stamp
+        end) is distinct from recorded.stamp then 'peer_changed'
+        -- A peer whose copy left the dossier since is named by its revision's copy_changed, never as read again.
+      end as reason, private.takeoff_send_plan_name(peer.preparation_snapshot) as plan_name, 1 as rank
+    from recorded_peers as recorded
+    left join public.takeoff_jobs as peer on peer.id = recorded.job_id and peer.tenant_id = p_tenant_id
+      and peer.project_id = p_project_id
+    cross join lateral (select public.takeoff_rule_job_stamp(p_tenant_id, p_project_id, peer.id) as stamp) as current_stamp
+    union all
+    select 'peer_appeared', private.takeoff_send_plan_name(appeared.preparation_snapshot), 1
+    from receipt
+    cross join now_peers
+    join public.takeoff_jobs as appeared on appeared.id = now_peers.job_id and appeared.tenant_id = p_tenant_id
+    where not exists (select 1 from recorded_peers where recorded_peers.job_id = appeared.id)
+      -- A later reading of a plan compared is that plan read again (peer_read_again), not a plan that appeared.
+      and not exists (select 1 from recorded_peers join readings as compared on compared.id = recorded_peers.job_id
+        join readings as now_read on now_read.id = appeared.id
+        where (compared.source_kind, compared.source_id) = (now_read.source_kind, now_read.source_id))
+      and appeared.analysis_finished_at > (receipt.checked ->> 'read_at')::timestamptz
+      and appeared.analysis_finished_at <= (receipt.checked ->> 'ended_at')::timestamptz
+    union all
+    select case
+        when now_state.state -> 'location' is distinct from recorded.value -> 'location' then 'location_changed'
+        when now_state.state -> 'current_copy' is distinct from recorded.value -> 'current_copy' then 'copy_changed'
+      end, plan_file.file_name, 2
+    from receipt
+    cross join lateral pg_catalog.jsonb_array_elements(receipt.checked -> 'plans') as recorded(value)
+    cross join lateral (select private.takeoff_send_revision_state(p_tenant_id, p_project_id,
+      private.takeoff_uuid_or_null(recorded.value -> 'plan_file_id'), recorded.value ->> 'content_hash') as state) as now_state
+    left join public.plan_files as plan_file on plan_file.id = private.takeoff_uuid_or_null(recorded.value -> 'plan_file_id')
+      and plan_file.tenant_id = p_tenant_id
+  )
+  select pg_catalog.jsonb_build_object('sent_at', receipt.created_at,
+    'changed', exists (select 1 from changes where changes.reason is not null),
+    'changes', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('reason', change.reason,
+        'plan_name', change.plan_name) order by change.rank, change.plan_name, change.reason)
+      from (select distinct changes.reason, changes.plan_name, changes.rank from changes where changes.reason is not null) as change),
+      '[]'::jsonb),
+    'item_ids', coalesce((select pg_catalog.jsonb_agg(distinct part.value -> 'takeoff_item_id')
+      from pg_catalog.jsonb_array_elements(case when pg_catalog.jsonb_typeof(receipt.write_plan -> 'parts') = 'array'
+        then receipt.write_plan -> 'parts' else '[]'::jsonb end) as part(value)
+      where part.value ? 'takeoff_item_id'), '[]'::jsonb))
+  from receipt
+$$;
+
 commit;
