@@ -1381,12 +1381,14 @@ export function AffaireHub({
                   }
                 />
               ) : null}
-              {!isFreshStartState && isExpert && (marginPanel.state.status === "server" || marginPanel.state.status === "loaded" ? (
+              {!isFreshStartState && isExpert && (marginPanel.state.status === "server" || marginPanel.state.status === "loaded" ? (<>
+                <AffaireHubPanelPending state={marginPanel.state} onRetry={marginPanel.retry}
+                  loading="Chargement de l’analyse de marge…" failure="Impossible de charger l’analyse de marge" />
                 <MarginAnalysisWidget
                   data={(marginPanel.state.status === "loaded" ? marginPanel.state.data : marginAnalysis) ?? null}
                   errorMessage={marginPanel.state.status === "loaded" ? undefined : sectionErrors?.marginAnalysis}
                 />
-              ) : (
+              </>) : (
                 <AffaireHubPanelPending state={marginPanel.state} onRetry={marginPanel.retry}
                   loading="Chargement de l’analyse de marge…" failure="Impossible de charger l’analyse de marge" />
               ))}
@@ -1405,7 +1407,9 @@ export function AffaireHub({
                   }
                 />
               )}
-              {!isFreshStartState ? (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded" ? (
+              {!isFreshStartState ? (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded" ? (<>
+                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
+                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
                 <VersionTimelineCard
                   timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
                   projectId={summary.project.id}
@@ -1413,7 +1417,7 @@ export function AffaireHub({
                   acceptedVersionId={acceptedVersionId}
                   errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
                 />
-              ) : (
+              </>) : (
                 <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
                   loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
               )) : null}
@@ -1423,7 +1427,9 @@ export function AffaireHub({
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                {registerPanel.state.status === "loaded" ? (
+                {registerPanel.state.status === "loaded" ? (<>
+                  <AffaireHubPanelPending state={registerPanel.state} onRetry={registerPanel.retry}
+                    loading="Chargement du registre…" failure="Impossible de charger le registre" />
                   <AffaireRegisterCard
                     projectId={summary.project.id}
                     versionId={summary.currentVersion?.id ?? null}
@@ -1433,7 +1439,7 @@ export function AffaireHub({
                     timelineEvents={registerPanel.state.data.page.timeline}
                     isReadOnly={isReadOnlyReview}
                   />
-                ) : registerPanel.state.status === "server" || registerPanel.state.status === "idle" ? (
+                </>) : registerPanel.state.status === "server" || registerPanel.state.status === "idle" ? (
                   // Until « Points à traiter » opens, its card keeps the first response's entries (without their history).
                   <AffaireRegisterCard
                     projectId={summary.project.id}
@@ -1474,7 +1480,10 @@ export function AffaireHub({
                 </div>
               ) : null}
               {summary.currentVersion && journalPanel.state.status === "loaded" && journalPanel.state.data ? (
-                <div hidden={activeSection !== "submission"} className="mt-5"><EstimateApprovalDecisionJournalCard
+                <div hidden={activeSection !== "submission"} className="mt-5">
+                  <AffaireHubPanelPending state={journalPanel.state} onRetry={journalPanel.retry}
+                    loading="Chargement du journal de décision…" failure="Impossible de charger le journal de décision" />
+                  <EstimateApprovalDecisionJournalCard
                   versionId={summary.currentVersion.id}
                   initialJournal={journalPanel.state.data}
                 /></div>
