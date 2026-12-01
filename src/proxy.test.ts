@@ -106,3 +106,20 @@ describe("session refresh response security with the installed SSR SDK", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
   });
 });
+
+describe("the read-only mark", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it("marks GET and HEAD requests as read-only and drops a mark a client sent with a write", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://auth-review.invalid");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic-public-key");
+    const forwarded = async (method: string) => (await proxy(new NextRequest("https://app.example.invalid/api/memberships", {
+      method, headers: { "x-mergeone-read-only": "1" },
+    }))).headers.get("x-middleware-request-x-mergeone-read-only");
+
+    expect(await forwarded("GET")).toBe("1");
+    expect(await forwarded("HEAD")).toBe("1");
+    expect(await forwarded("POST")).toBeNull();
+    expect(await forwarded("DELETE")).toBeNull();
+  });
+});
