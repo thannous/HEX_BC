@@ -120,6 +120,8 @@ export type EstimateEditorStatusController = {
     isSendBlockedForCurrentUser: boolean;
     /** The blockers of the displayed gating, named by the send-blocked alert. */
     sendBlockingFlags: EstimateSendGatingFlag[];
+    /** The assistant's « Ce qui bloque l’envoi » chip (TI-742). */
+    assistantSendBlockers: { count: number | null } | null;
     /** The draft's gating is read again after a write: the send-blocked alert may still change. */
     isSendGatingRefreshing: boolean;
     sendWorkflowPhaseLabel: string | null;
@@ -127,6 +129,23 @@ export type EstimateEditorStatusController = {
 };
 
 const NO_SEND_BLOCKING_FLAGS: EstimateSendGatingFlag[] = [];
+
+/**
+ * The assistant's « Ce qui bloque l’envoi » chip, from the check the editor already read (TI-742): absent while the
+ * page has no draft to check or once that check was refused, without a count until its first answer.
+ */
+export function assistantSendBlockers(input: {
+  /** The check the draft's current token asks; null when there is nothing to check. */
+  preloadRequestKey: string | null;
+  /** The last check answered for this draft. */
+  displayed: EstimateSendGatingResponse | null;
+  /** The current token's check answered without a result: refused or failed. */
+  refused: boolean;
+}): { count: number | null } | null {
+  if (!input.preloadRequestKey) return null;
+  if (input.displayed) return { count: input.displayed.blockingFlags.length };
+  return input.refused ? null : { count: null };
+}
 
 const STATUS_TRANSITIONS: Readonly<
   Record<EstimateStatus, readonly EstimateStatus[]>
@@ -983,6 +1002,12 @@ export function useEstimateEditorStatusController({
         hasKnownBlockingSendFlags &&
         !isAdmin,
       sendBlockingFlags: displayedSendGating?.blockingFlags ?? NO_SEND_BLOCKING_FLAGS,
+      assistantSendBlockers: assistantSendBlockers({
+        preloadRequestKey,
+        displayed: displayedSendGating,
+        refused: workflowSendGating === null && preloadedGatingSnapshot?.requestKey === preloadRequestKey &&
+          preloadedGatingSnapshot.value === null,
+      }),
       isSendGatingRefreshing,
       sendWorkflowPhaseLabel: resolveWorkflowPhaseLabel(sendWorkflowPhase),
     }),
@@ -994,7 +1019,10 @@ export function useEstimateEditorStatusController({
       isAdmin,
       isSendGatingRefreshing,
       isStatusActionsDisabled,
+      preloadRequestKey,
+      preloadedGatingSnapshot,
       sendWorkflowPhase,
+      workflowSendGating,
     ]
   );
 

@@ -23,6 +23,7 @@ import { ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS } from "@/lib/estimates/gatin
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
+import { SEND_GATING_CLEAR_MESSAGE } from "@/lib/estimates/send-blockers";
 import {
   ESTIMATE_STATUS_REASON_CODE_VALUES,
   ESTIMATE_STATUS_REASON_CODES,
@@ -614,9 +615,7 @@ export function EstimateSendGatingDialog({
           ) : null}
           {!hasBlocking && !hasWarnings ? (
             <Alert variant="success">
-              <AlertDescription>
-                Aucun point bloquant ni avertissement : la version peut être envoyée.
-              </AlertDescription>
+              <AlertDescription>{SEND_GATING_CLEAR_MESSAGE}</AlertDescription>
             </Alert>
           ) : null}
         </DialogBody>

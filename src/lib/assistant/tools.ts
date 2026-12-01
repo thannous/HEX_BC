@@ -8,6 +8,8 @@ import { assertDocumentBudget, prepareDocumentRead, type PreparedDocumentRead } 
 import { compareEstimates, estimateLineDetail, estimateLines, estimateOutline, type EstimateReading } from "@/lib/assistant/estimate-reading";
 import { listAffaireEstimateVersions, loadEstimateReading } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError, AssistantToolResult, withUserFacingRefusals, type AssistantTool } from "@/lib/assistant/loop";
+import { SEND_BLOCKERS_ACTIVITY, SEND_BLOCKERS_TOOL_DESCRIPTION, SEND_BLOCKERS_TOOL_NAME, sendBlockersToolOutput } from "@/lib/assistant/send-blockers";
+import { readEstimateSendBlockers } from "@/lib/assistant/send-blockers-server";
 import { takeoffLinesPage } from "@/lib/assistant/takeoff-reading";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
 import { getTakeoffJobDetails, listTakeoffJobs } from "@/lib/takeoff/job-read-server";
@@ -85,6 +87,13 @@ export function buildAssistantTools(scope: {
         const input = raw as { versionIdA: string; versionIdB: string };
         return compareEstimates(await reading(input.versionIdA), await reading(input.versionIdB));
       },
+    },
+    {
+      name: SEND_BLOCKERS_TOOL_NAME, activity: SEND_BLOCKERS_ACTIVITY, description: SEND_BLOCKERS_TOOL_DESCRIPTION,
+      input: z.object({ versionId: id }).strict(),
+      run: async (input) => sendBlockersToolOutput(await readEstimateSendBlockers({
+        versionId: (input as { versionId: string }).versionId, projectId: scope.projectId,
+      })),
     },
     {
       name: "lire_metre", activity: "Lecture du métré",

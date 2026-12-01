@@ -17,6 +17,8 @@ export type EstimateTools = {
   missingPrices: number;
   /** Applies the editor's « Prix manquant » filter and focuses the first of those lines. */
   showMissingPrices(): void;
+  /** The blockers of the send check the editor already read; `count: null` until it answers, null when there is none. */
+  sendBlockers?: { count: number | null } | null;
   canCompareSuppliers(lineId: string): boolean;
   compareSuppliers(lineId: string): void;
 };

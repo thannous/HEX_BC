@@ -684,6 +684,7 @@ export function EstimateEditorTable({
   qualityFlagsByItemId,
   qualityCounts,
   qualityFilter,
+  assistantSendBlockers = null,
   actionError = null,
   marginMultiplier,
   discountCents,
@@ -2026,6 +2027,7 @@ export function EstimateEditorTable({
     versionId, rows: spreadsheetNavigationRows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices: qualityCounts.byFlag.missing_price,
     qualityFilter, onQualityFilterChange, isReadOnly, navigation: spreadsheetNavigation, isComparable: isAssistantComparable,
     compareSuppliers: openSupplierComparisonPanel, itemsByParent, collapsedSectionIds, expandSection: toggleSectionCollapsed,
+    sendBlockers: assistantSendBlockers,
   });
 
   const openSectionContextMenuForRow = useCallback(

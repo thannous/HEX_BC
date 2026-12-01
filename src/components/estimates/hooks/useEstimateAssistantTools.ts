@@ -11,13 +11,13 @@ type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 /**
  * Declares to the assistant's chatbox what the editor already holds for its page:
- * the lines that carry « Prix manquant », the editor's own filter for them, and the
- * supplier comparison of a line. Nothing here reads data: the chatbox only calls
- * back into the editor.
+ * the lines that carry « Prix manquant », the editor's own filter for them, the
+ * supplier comparison of a line, and the blockers of its last send check. Nothing
+ * here reads data: the chatbox only calls back into the editor.
  */
 export function useEstimateAssistantTools({
   versionId, rows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices, qualityFilter, onQualityFilterChange,
-  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection,
+  isReadOnly, navigation, isComparable, compareSuppliers, itemsByParent, collapsedSectionIds, expandSection, sendBlockers = null,
 }: {
   versionId: string | null | undefined;
   rows: readonly { rowId: string; columnKeys: readonly string[] }[];
@@ -37,6 +37,8 @@ export function useEstimateAssistantTools({
   collapsedSectionIds: ReadonlySet<string>;
   /** Opens a collapsed section, as its own toggle does. */
   expandSection(sectionId: string): void;
+  /** The send check the editor already read for this draft (TI-742); null when there is none to show. */
+  sendBlockers?: { count: number | null } | null;
 }) {
   const register = useDashboardAssistant()?.registerEstimateTools;
   /** The line the last click asked to show, for as long as that click's changes take to render. */
@@ -112,15 +114,17 @@ export function useEstimateAssistantTools({
     if (qualityFilter === "missing_price" && collapsedAncestors(target.itemId).length === 0) pending.current = null;
   }, [qualityFilter, focusLine, collapsedAncestors]);
 
+  const sendBlockerCount = sendBlockers ? sendBlockers.count : undefined;
   useEffect(() => {
     if (!register || !versionId) return;
     return register({
       pathname: window.location.pathname, versionId, missingPrices, showMissingPrices,
+      sendBlockers: sendBlockerCount === undefined ? null : { count: sendBlockerCount },
       canCompareSuppliers: (lineId) => {
         const item = itemById.get(lineId);
         return item?.item_type === "line" && isComparable(item);
       },
       compareSuppliers,
     });
-  }, [register, versionId, missingPrices, showMissingPrices, itemById, isComparable, compareSuppliers]);
+  }, [register, versionId, missingPrices, showMissingPrices, sendBlockerCount, itemById, isComparable, compareSuppliers]);
 }
