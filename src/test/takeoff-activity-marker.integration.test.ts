@@ -35,7 +35,7 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const T0 = new Date(Math.floor(Date.now() / 1000) * 1000);
 const at = (offsetMs: number) => `'${new Date(T0.getTime() + offsetMs).toISOString()}'::timestamptz`;
 const id = () => randomUUID();
-const ids = { tenant: id(), project: id(), version: id(), request: id(), relaunch: id(), job: id(), standalone: id(), host: `urn:uuid:${id()}` };
+const ids = { tenant: id(), project: id(), version: id(), request: id(), relaunch: id(), job: id(), standalone: id(), failed: id(), host: `urn:uuid:${id()}` };
 const owner = { email: "", password: "", userId: "", client: null as SupabaseClient<Database> | null };
 const evidence: string[] = [];
 
@@ -130,8 +130,21 @@ async function expectUnseen(label: string, change: () => void) {
 }
 
 it.runIf(enabled)("moves the affaire's takeoff marker with every change its screens show, never with a lease", async () => {
+  // The database offers to take a request on 15 minutes after its last change while its Mac is awaited: the clock alone.
+  // Its age is driven through its own updated_at (written with triggers off), which the marker never reads: only what
+  // the database answers by its clock moves it.
+  await expectSeen("the request is evaluated again: nothing to take on yet", () => write(`update public.takeoff_launch_requests
+    set updated_at = clock_timestamp() where id = '${ids.request}'`));
+  await expectUnseen("14 minutes pass", () => write(`update public.takeoff_launch_requests
+    set updated_at = clock_timestamp() - interval '14 minutes' where id = '${ids.request}'`));
+  await expectSeen("15 minutes pass: the database's clock offers to take it on", () => write(`update public.takeoff_launch_requests
+    set updated_at = clock_timestamp() - interval '16 minutes' where id = '${ids.request}'`));
   await expectSeen("the request is held for another analysis", () => write(`update public.takeoff_launch_requests
     set state = 'blocked', reason_code = 'ANOTHER_ANALYSIS_RUNNING', updated_at = ${now()} where id = '${ids.request}'`));
+  // Held for the member's brief: its Mac evaluates it again once the brief is confirmed, so it is still followed.
+  await expectSeen("the request is held for its brief", () => write(`update public.takeoff_launch_requests
+    set reason_code = 'BRIEF_NOT_CONFIRMED', updated_at = ${now()} where id = '${ids.request}'`));
+  expect((await readTakeoffActivityMarker(member() as never, ids.project)).pace).toBe("waiting");
   await expectSeen("the request is admitted with its plan's analysis queued", () => write(`update public.takeoff_launch_requests
     set state = 'admitted', reason_code = null, confirmed_by = '${owner.userId}', payer_id = '${owner.userId}', mandate_kind = 'confirmation',
       mandated_at = ${now()}, execution_host_id = '${ids.host}', mandate_selection = '{"hostId":"${ids.host}"}',
@@ -170,6 +183,13 @@ it.runIf(enabled)("moves the affaire's takeoff marker with every change its scre
   await expectSeen("that analysis ends", () => write(`update public.takeoff_jobs
     set status = 'completed', completed_at = ${now()}, analysis_finished_at = ${now()}, analysis_outcome = 'success',
       analysis_completion_event_id = gen_random_uuid(), updated_at = ${now()} where id = '${ids.standalone}'`));
+  // Between two final states: a failure nothing retries, then stopped for good.
+  await expectSeen("an analysis outside any request fails for good", () => write(`insert into public.takeoff_jobs
+    (id, tenant_id, project_id, estimate_version_id, created_by, level, status, error_code, completed_at, created_at, updated_at)
+    values ('${ids.failed}', '${ids.tenant}', '${ids.project}', '${ids.version}', '${owner.userId}', 'B', 'failed', 'PROVIDER_FAILED',
+      ${now()}, ${now()}, ${now()})`));
+  await expectSeen("that failure is stopped", () => write(`update public.takeoff_jobs
+    set status = 'canceled', updated_at = ${now()} where id = '${ids.failed}'`));
   // A closed request stays as it was: a member's relaunch is a new request, of its own command.
   await expectSeen("a member relaunches the takeoff", () => write(`insert into public.takeoff_launch_requests
     (id, tenant_id, project_id, origin, intent, intent_key, command_digest, state, created_at, updated_at) values
