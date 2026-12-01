@@ -86,6 +86,23 @@ describe("catalogue page, actions on several articles", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reads the catalogue again when the window regains focus, never on a timer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    try {
+      renderPage();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const reads = catalogueReads().length;
+      expect(reads).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(catalogueReads()).toHaveLength(reads);
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(catalogueReads()).toHaveLength(reads + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("validates the drafts of the selection together, and says what stays to complete (1, 2, 4)", async () => {
     const user = userEvent.setup({ delay: null });
     renderPage();

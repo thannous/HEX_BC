@@ -1,5 +1,6 @@
 "use client";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useState, useTransition } from "react";
 import { launchAffaireIntakeAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
@@ -22,6 +23,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload }: {
     startTransition(async () => {
       try {
         const result = await launchAffaireIntakeAnalysis(workspace.projectId, choice);
+        wakeAnalysisProgress();
         setMessage(result.message);
       } catch {
         setMessage("Impossible de lancer l’analyse. Actualisez le dossier et vérifiez votre accès.");

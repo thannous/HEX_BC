@@ -2,6 +2,7 @@ import { cleanup,render,screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
+import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import { beginTakeoffLaunch } from "@/lib/takeoff/launch-intent-key";
 
@@ -133,9 +134,14 @@ describe("LaunchMetreDialog", () => {
     launchTakeoffFromPlanSetMock.mockResolvedValue({ ok: true, data: {
       jobId: "job-active", dispatch: { status: "running", persisted: true },
     } });
+    const wakes = vi.fn();
+    window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     render(<LaunchMetreDialog {...defaultProps} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer et lancer le métré" }));
     expect(await screen.findByText(/— 1 fichier de plan[.]/)).toBeInTheDocument();
+    // The dashboard's analysis progress shows the new analysis at once.
+    expect(wakes).toHaveBeenCalledTimes(1);
+    window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   });
 
   it("shows the safe launch conflict without reporting a successful analysis", async () => {
@@ -155,6 +161,8 @@ describe("LaunchMetreDialog", () => {
 
     it("launches a request on the clicker's subscription without any version and without creating a draft", async () => {
       relaunchTakeoffMock.mockResolvedValue({ ok: true, data: { outcome: "admitted", requestId: "r1", jobId: "j1" } });
+      const wakes = vi.fn();
+      window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
       render(request());
       const launch = await screen.findByRole("button", { name: "Confirmer et lancer le métré" });
       expect(screen.queryByLabelText("Version cible")).not.toBeInTheDocument();
@@ -167,6 +175,8 @@ describe("LaunchMetreDialog", () => {
       expect(launchTakeoffFromPlanSetMock).not.toHaveBeenCalled();
       expect(launchTakeoffFromSourceVersionPlanSetMock).not.toHaveBeenCalled();
       expect(await screen.findByText("Analyse transmise au traitement")).toBeInTheDocument();
+      expect(wakes).toHaveBeenCalledTimes(1);
+      window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     });
 
     // The analysis to relaunch read a plan that has no working copy now: nothing is recorded, the member reads why, by

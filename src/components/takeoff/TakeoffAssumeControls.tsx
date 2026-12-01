@@ -1,5 +1,6 @@
 "use client";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useEffect, useState } from "react";
 
 import { assumeTakeoffLaunchRequestAction } from "@/app/dashboard/affaires/_actions/takeoff";
@@ -45,6 +46,7 @@ export function TakeoffAssumeControls({ projectId, requestId, revision, action, 
         setError(result.error);
         if (result.error.code === TAKEOFF_PAYMENT_CHOICE_REQUIRED) setExplicitRequired(true);
       }
+      if (result.ok) wakeAnalysisProgress();
       onChanged(result.ok ? result.data : null, viaKey);
     } catch {
       setError({ message: "Impossible de prendre en charge le métré. Réessayez." });

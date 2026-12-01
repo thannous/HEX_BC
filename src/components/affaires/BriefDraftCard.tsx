@@ -1,5 +1,6 @@
 "use client";
 
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -514,6 +515,7 @@ export function BriefDraftCard({
           return;
         }
         closeConfirmDialog();
+        wakeAnalysisProgress();
         const takeoff = result?.takeoff;
         const takeoffNotice = takeoff?.message
           ? [takeoff.message, takeoff.actionLabel ? `Action possible dans les options du métré : « ${takeoff.actionLabel} ».` : null]

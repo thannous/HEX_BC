@@ -36,6 +36,7 @@ import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-doss
 import { isIntakeSyncedPlanSet } from "@/lib/takeoff/default-import-plan-set";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { describeTakeoffRelaunchChoice, type TakeoffRelaunchChoice } from "@/lib/takeoff/launch-request";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { cn } from "@/lib/utils";
 import { TAKEOFF_NANO_USD_PER_CENT, TAKEOFF_PAYMENT_CHOICE_REQUIRED, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
@@ -415,6 +416,7 @@ function LaunchMetreDialogContent({
       setErrorMessage(error instanceof TakeoffActionError ? error.message : "Impossible de lancer l'analyse.");
     } finally {
       setIsSubmitting(false);
+      wakeAnalysisProgress();
     }
   }, [launchScope, onLaunched, projectId, toast]);
 
@@ -530,6 +532,7 @@ function LaunchMetreDialogContent({
       );
     } finally {
       setIsSubmitting(false);
+      wakeAnalysisProgress();
     }
   }, [
     handleRequestLaunch,
