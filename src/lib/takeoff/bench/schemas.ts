@@ -27,7 +27,8 @@ type Path = Array<string | number>;
 type Ctx = z.RefinementCtx;
 
 function addIssue(ctx: Ctx, path: Path, message: string) {
-  ctx.addIssue({ code: "custom", path, message });
+  // A copy: zod prefixes an issue's path in place, so issues sharing one array would stack their prefixes.
+  ctx.addIssue({ code: "custom", path: [...path], message });
 }
 
 const Text = z.string().trim().min(1);
@@ -243,6 +244,59 @@ function keyIdentity(key: QuantityKey, phase: string | null = null) {
     key.unit, phase]);
 }
 
+// ---------------------------------------------------------------------------
+// Validation status of a truth line or group (TI-748). Optional: a line or a group without one is scored as before.
+// - `à valider`: labelled by `labeled_by`, not validated yet;
+// - `validé`: `validated_by` validated it on `validated_on`;
+// - `convention provisoire`: the expectation rests on a convention nobody has decided yet. It states the convention in
+//   one sentence, where it awaits its decision (`awaits`, e.g. « TI-702, point 5 ») and the answers it admits
+//   (`admits`): the expectation itself (a group's class, a line's quantity), the abstention ABSTENTION (a group left to
+//   review or answered « hors liste », a key nothing reads) and at most one other reading in debate (a class, or the
+//   line's quantity under that reading). An admitted answer leaves the headline count and the verdicts and is counted
+//   apart (score.ts, group-score.ts); any other answer is scored as usual, an error included.
+
+export const TRUTH_VALIDATION_STATUSES = ["à valider", "validé", "convention provisoire"] as const;
+export type TruthValidationStatus = (typeof TRUTH_VALIDATION_STATUSES)[number];
+/** The abstention every provisional convention admits. */
+export const ABSTENTION = "à revoir";
+
+function validationSchema<const T extends z.ZodType>(answer: T, describe: string) {
+  return z.discriminatedUnion("status", [
+    z.strictObject({ status: z.literal("à valider"), labeled_by: Text }),
+    z.strictObject({ status: z.literal("validé"), labeled_by: Text, validated_by: Text, validated_on: z.iso.date() }),
+    z.strictObject({
+      status: z.literal("convention provisoire"),
+      labeled_by: Text,
+      /** The convention, in one sentence. */
+      convention: Text,
+      admits: z.array(z.union([z.literal(ABSTENTION), answer], { error: `an admitted answer is the abstention « ${ABSTENTION} » or ${describe}` })),
+      /** Where the convention awaits its decision, e.g. « TI-702, point 5 ». */
+      awaits: Text,
+    }),
+  ], { error: (issue) => (issue.code === "invalid_union" && issue.note === "No matching discriminator"
+    ? `unknown status: ${TRUTH_VALIDATION_STATUSES.join(", ")}` : undefined) });
+}
+
+/**
+ * The admitted answers of a provisional convention: the expectation (when it has one), the abstention, and at most one
+ * other reading. `same` compares two answers.
+ */
+function checkAdmits<T>(admits: ReadonlyArray<T | typeof ABSTENTION>, expected: T | null, same: (left: T, right: T) => boolean,
+  describe: string, ctx: Ctx, path: Path) {
+  const answers = admits.filter((answer): answer is T => answer !== ABSTENTION);
+  if (!admits.includes(ABSTENTION)) addIssue(ctx, path, `admits the abstention « ${ABSTENTION} »`);
+  if (admits.filter((answer) => answer === ABSTENTION).length > 1) addIssue(ctx, path, `« ${ABSTENTION} » is listed twice`);
+  if (expected !== null && !answers.some((answer) => same(answer, expected))) addIssue(ctx, path, `admits the ${describe} itself`);
+  const others = answers.filter((answer) => expected === null || !same(answer, expected));
+  if (answers.length - others.length > 1) addIssue(ctx, path, `the ${describe} is listed twice`);
+  if (others.length > 1) addIssue(ctx, path, "admits at most one other reading");
+}
+
+export const LineValidationSchema = validationSchema(z.number().nonnegative(), "a quantity");
+export const GroupValidationSchema = validationSchema(Text, "a class");
+export type LineValidation = z.infer<typeof LineValidationSchema>;
+export type GroupValidation = z.infer<typeof GroupValidationSchema>;
+
 // truth/<id>.json
 
 /**
@@ -318,8 +372,14 @@ export const TruthLineSchema = z.strictObject({
    */
   ambiguity_reason: Text.optional(),
   notes: Text.optional(),
+  /** Who labelled the line and whether its expectation is validated or rests on a provisional convention (TI-748). */
+  validation: LineValidationSchema.optional(),
 }).superRefine((line, ctx) => {
   checkKey(line, ctx);
+  if (line.validation?.status === "convention provisoire") {
+    checkAdmits(line.validation.admits, line.quantity, (left, right) => Math.abs(left - right) <= QUANTITY_TOLERANCE(right),
+      "line's quantity", ctx, ["validation", "admits"]);
+  }
   if (line.observable_on_plan && line.plan_cause !== undefined
     && !(REVIEWED_PLAN_CAUSES as readonly string[]).includes(line.plan_cause)) {
     addIssue(ctx, ["plan_cause"], `an observable line takes the plan cause of a reviewed miss: ${REVIEWED_PLAN_CAUSES.slice(0, -1).join(", ")} `
@@ -522,12 +582,22 @@ export const PageTruthFileSchema = z.strictObject({
 export const GroupTruthFileSchema = z.looseObject({
   schema_version: z.literal(1),
   document: DocumentIdSchema,
-  groups: z.array(z.looseObject({ page: z.number().int().min(1), group: Text, class: Text })),
+  groups: z.array(z.looseObject({
+    page: z.number().int().min(1), group: Text, class: Text,
+    /** TI-748; check.ts checks that the classes it admits are known. */
+    validation: GroupValidationSchema.optional(),
+  })),
   calibrations: z.array(z.strictObject({
     page: z.number().int().min(1),
     denominator: z.number().finite().positive().max(100_000),
     source: Text,
   })).optional(),
+}).superRefine((file, ctx) => {
+  for (const [index, entry] of file.groups.entries()) {
+    if (entry.validation?.status !== "convention provisoire") continue;
+    checkAdmits(entry.validation.admits, entry.class, (left, right) => left === right, "group's class", ctx,
+      ["groups", index, "validation", "admits"]);
+  }
 });
 
 /** The identity of a length key in a measurement: the fields of its truth key that a length has. */

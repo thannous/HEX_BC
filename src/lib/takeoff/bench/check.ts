@@ -6,6 +6,7 @@ import type { z } from "zod";
 
 import { DOCUMENT_ID_PATTERN, type TruthLot } from "@/lib/takeoff/bench/keys";
 import {
+  ABSTENTION,
   GroupTruthFileSchema,
   ManifestDocumentSchema,
   ManifestSchema,
@@ -21,6 +22,7 @@ import {
   type TruthFile,
   type TruthLine,
   type TruthSource,
+  type TruthValidationStatus,
 } from "@/lib/takeoff/bench/schemas";
 import { buildScoreScopes, scopeLengthKeys, type ScoreTruthFile } from "@/lib/takeoff/bench/score";
 import { pdfStructureError, xlsxStructureError } from "@/lib/takeoff/bench/structure";
@@ -53,6 +55,8 @@ export type BenchCheckSummary = {
   lots: Partial<Record<TruthLot, BenchLotSummary>>;
   /** Truth or reserve plans without a verified binary, whose truth comes from a devis. */
   truthWithoutBinary: string[];
+  /** Truth lines and groups by validation status (TI-748); those without one are not counted. */
+  statuses: { lines: Partial<Record<TruthValidationStatus, number>>; groups: Partial<Record<TruthValidationStatus, number>> };
 };
 export type BenchCheckResult = { ok: boolean; errors: BenchIssue[]; summary: BenchCheckSummary };
 
@@ -96,7 +100,7 @@ class DatasetCheck {
   readonly errors: BenchIssue[] = [];
   readonly summary: BenchCheckSummary = {
     documents: 0, verifiedBinaries: 0, truthFiles: 0, truthLines: 0, noise: "absent", pageFiles: 0, groupFiles: 0, measuredFiles: 0, lots: {},
-    truthWithoutBinary: [],
+    truthWithoutBinary: [], statuses: { lines: {}, groups: {} },
   };
   /** Every id the manifest lists, even on an entry that fails its schema. */
   readonly knownIds = new Set<string>();
@@ -110,6 +114,9 @@ class DatasetCheck {
   readonly truthWithoutBinary = new Set<string>();
   /** PDF pages a quantity truth line cites as its source: a page truth keeps them. */
   readonly citedPages = new Map<string, Set<number>>();
+  countStatus(kind: "lines" | "groups", status: TruthValidationStatus | undefined) {
+    if (status !== undefined) this.summary.statuses[kind][status] = (this.summary.statuses[kind][status] ?? 0) + 1;
+  }
   /** The quantity truths in schema: a hand measurement is checked against the keys the scorer builds from them. */
   readonly truths: ScoreTruthFile[] = [];
   readonly reserveV2 = new Set<string>();
@@ -457,6 +464,7 @@ function checkTruthLines(check: DatasetCheck, file: string, truth: TruthFile, co
   const unscaled = complete && covered.length > 0 && covered.every((document) => document.kind === "schema"
     && document.scale === null && document.scales === undefined);
   for (const [index, line] of truth.lines.entries()) {
+    check.countStatus("lines", line.validation?.status);
     if (line.zone !== null && complete && !zones.has(line.zone)) {
       check.error(file, ["lines", index, "zone"], `zone ${line.zone} is not a zone of ${names}`);
     }
@@ -687,12 +695,24 @@ function parseAnnotation(kind: "pages" | "groups", value: unknown) {
     : parsed;
 }
 
-/** truth/groups: known classes, a (page, group) once, a calibration once per page within the document (TI-662). */
+/**
+ * truth/groups: known classes (those a provisional convention admits included, TI-748), a (page, group) once, a
+ * calibration once per page within the document (TI-662).
+ */
 function checkGroupEntries(check: DatasetCheck, file: string, groups: GroupTruthFile, pageCount: number | null) {
   const seen = new Set<string>();
+  const known = `a network code or ${OTHER_CLASSES.join(", ")}`;
   for (const [index, entry] of groups.groups.entries()) {
     if (!isVectorClass(entry.class)) {
-      check.error(file, ["groups", index, "class"], `unknown class ${entry.class}: a network code or ${OTHER_CLASSES.join(", ")}`);
+      check.error(file, ["groups", index, "class"], `unknown class ${entry.class}: ${known}`);
+    }
+    check.countStatus("groups", entry.validation?.status);
+    if (entry.validation?.status === "convention provisoire") {
+      for (const [answer, value] of entry.validation.admits.entries()) {
+        if (value !== ABSTENTION && value !== entry.class && !isVectorClass(value)) {
+          check.error(file, ["groups", index, "validation", "admits", answer], `unknown class ${value}: ${known}, or « ${ABSTENTION} »`);
+        }
+      }
     }
     const identity = `${entry.page}\t${entry.group}`;
     if (seen.has(identity)) check.error(file, ["groups", index], `group ${entry.group} of page ${entry.page} is listed twice`);

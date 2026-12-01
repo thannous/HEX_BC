@@ -27,12 +27,15 @@ import {
 import type { NoiseFile } from "@/lib/takeoff/bench/schemas";
 import {
   BENCH_TOLERANCES,
+  emptyProvisionalCounts,
+  PROVISIONAL_ANSWERS,
   SCORE_VERSION,
   scoreScopes,
   type ConfidenceCounts,
   type IndicativeCounts,
   type KeyLabel,
   type KeyScore,
+  type ProvisionalAnswer,
   type ScopeCounts,
   type ScopeScore,
   type ScoreReadings,
@@ -241,9 +244,11 @@ function emptyScore(): LotScore {
   return {
     scopes: 0, scopes_not_run: 0, scopes_read_failed: 0, items: 0, attached: 0, unreadable: 0, out_of_score_items: 0, attachment_rate: null,
     keys_scored: 0, keys_ok: 0, keys_out_of_tolerance: 0, keys_missed: 0, keys_out_of_score: 0, false_positive_groups: 0,
-    false_positive_items: 0, not_reviewed: 0, causes: {},
+    false_positive_items: 0, not_reviewed: 0, causes: {}, provisional: emptyProvisionalCounts(),
   };
 }
+
+const PROVISIONAL_FIELDS = ["keys", ...PROVISIONAL_ANSWERS, "not_admitted"] as const;
 
 const SUMMED_COUNTS = [
   "items", "attached", "unreadable", "out_of_score_items", "keys_scored", "keys_ok", "keys_out_of_tolerance", "keys_missed",
@@ -288,6 +293,7 @@ function summarizeLot(documents: readonly DocumentRun[], scopes: readonly ScopeS
       continue;
     }
     for (const field of SUMMED_COUNTS) score[field] += scope.counts[field];
+    for (const field of PROVISIONAL_FIELDS) score.provisional[field] += scope.counts.provisional[field];
     for (const [cause, count] of Object.entries(scope.counts.causes)) score.causes[cause] = (score.causes[cause] ?? 0) + count;
   }
   score.attachment_rate = score.items === 0 ? null : round(score.attached / score.items);
@@ -542,7 +548,10 @@ const STATUS_LABELS: Record<KeyScore["status"], string> = {
 };
 const OUT_OF_SCORE_LABELS: Record<NonNullable<KeyScore["reason"]>, string> = {
   not_observable: "non observable", partly_observable: "partiellement observable", ambiguous: "ambiguë", unit: "unité",
-  symbol_unread: "lecture des symboles indisponible",
+  symbol_unread: "lecture des symboles indisponible", provisional: "convention provisoire",
+};
+const PROVISIONAL_LABELS: Record<ProvisionalAnswer, string> = {
+  provisional: "conforme à la quantité provisoire", abstention: "abstention", other_reading: "autre lecture",
 };
 
 function cell(value: string | number | null) {
@@ -576,6 +585,17 @@ function groupSection(title: string, summary: GroupSummary) {
       entry.score.scopes_read_failed,
     ])),
     "",
+    ...(summary.all.score.provisional.keys > 0 ? [
+      `### ${title} : attentes en convention provisoire`,
+      "Une réponse qu'une convention provisoire admet ne décide aucun verdict : elle est hors score ci-dessus et comptée ici. "
+        + "Une réponse qu'elle n'admet pas est notée ci-dessus comme toute clé (TI-748).",
+      "",
+      table(["Lot", "Clés", "Conformes à la quantité provisoire", "Abstentions", "Autre lecture", "Non admises (notées)"], rows.map(([lot, entry]) => [
+        lotLabel(lot), entry.score.provisional.keys, entry.score.provisional.provisional, entry.score.provisional.abstention,
+        entry.score.provisional.other_reading, entry.score.provisional.not_admitted,
+      ])),
+      "",
+    ] : []),
     `### ${title} : causes`,
     table(["Lot", "Causes (une par clé ou groupe de faux positifs non apparié à une clé manquée)"], rows.map(([lot, entry]) => [lotLabel(lot),
       Object.entries(entry.score.causes).map(([cause, count]) => `${cause} ${count}`).join(", ") || "–"])),
@@ -608,7 +628,9 @@ function scopeSection(scope: ScopeScore) {
     ...scope.warnings.map((warning) => `- ${warning}`),
     table(["Clé", "Statut", "Écart relatif", "Cause"], scope.keys.map((key) => [
       formatKeyLabel(key.key, rooms),
-      key.status === "out_of_score" ? `${STATUS_LABELS[key.status]} (${OUT_OF_SCORE_LABELS[key.reason ?? "unit"]})` : STATUS_LABELS[key.status],
+      key.status === "out_of_score"
+        ? `${STATUS_LABELS[key.status]} (${OUT_OF_SCORE_LABELS[key.reason ?? "unit"]}${key.provisional?.answer ? ` : ${PROVISIONAL_LABELS[key.provisional.answer]}` : ""})`
+        : `${STATUS_LABELS[key.status]}${key.provisional ? " (convention provisoire, réponse non admise)" : ""}`,
       key.status === "out_of_tolerance" ? percent(key.relative_deviation) : null,
       key.cause?.label ?? (key.plan_causes.length > 0 ? key.plan_causes.join(", ") : null),
     ])),

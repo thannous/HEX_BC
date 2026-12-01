@@ -5,7 +5,7 @@ import { createFixtureDataset } from "@/lib/takeoff/bench/bench-dataset.test-uti
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { measuredLengthsByScope, type MeasuredLengths } from "@/lib/takeoff/bench/measured";
 import { GroupTruthFileSchema, ManifestDocumentSchema, TruthFileSchema, type MeasuredTruthFile } from "@/lib/takeoff/bench/schemas";
-import { buildScoreScopes, scoreScopes, type FalsePositiveGroup, type KeyLabel, type KeyScore, type ScopeScore } from "@/lib/takeoff/bench/score";
+import { buildScoreScopes, emptyProvisionalCounts, scoreScopes, type FalsePositiveGroup, type KeyLabel, type KeyScore, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { compareVectorWithBaseline, renderVectorSections, scopeSlices, vectorDecisionsSummary, vectorDecisionsTotal, type KindMetrics } from "@/lib/takeoff/bench/vector-report";
 import { runVectorBench, type VectorBenchPass, type VectorPageDecisions } from "@/lib/takeoff/bench/vector-run";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -80,6 +80,7 @@ function scope(id: string, scopeKeys: KeyScore[], overrides: Partial<ScopeScore>
     counts: {
       items: 0, attached: 0, unreadable: 0, out_of_score_items: 0, attachment_rate: null, keys_scored: 0, keys_ok: 0, keys_out_of_tolerance: 0,
       keys_missed: 0, keys_out_of_score: 0, false_positive_groups: 0, false_positive_items: 0, not_reviewed: 0, causes: {},
+      provisional: emptyProvisionalCounts(),
     },
     indicative: { expected_keys: 0, matched_keys: 0, ok_keys: 0, candidates: 0, items: 0, localized_items: 0, high_confidence_items: 0, high_confidence_errors: 0 },
     ...overrides,

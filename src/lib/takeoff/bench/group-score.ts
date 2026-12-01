@@ -4,7 +4,9 @@ import path from "node:path";
 import { checkGroupTruthFiles, formatBenchIssue } from "@/lib/takeoff/bench/check";
 import { BenchDatasetError, filesSha256 } from "@/lib/takeoff/bench/dataset";
 import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { GroupTruthFileSchema, type GroupTruthFile, type TakeoffBenchManifest } from "@/lib/takeoff/bench/schemas";
+import { ABSTENTION, GroupTruthFileSchema, type GroupTruthFile, type TakeoffBenchManifest, type TruthValidationStatus } from "@/lib/takeoff/bench/schemas";
+import type { ProvisionalAnswer } from "@/lib/takeoff/bench/score";
+import { byText } from "@/lib/text/compare";
 import { table } from "@/lib/takeoff/bench/vector-report";
 import { CANDIDATE_FILTER_REASONS, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
 import { acceptedConfidence, DECISIONS_ACCEPTED_MARGIN, type ClassSource } from "@/lib/takeoff/vectors/classify";
@@ -40,9 +42,19 @@ import { percentile } from "@/lib/takeoff/bench/report";
 //   precision of a band is over its network proposals.
 // - The cost is the run's, over every page it read: calls, tokens (of the calls
 //   reporting usage), latency (sum per page, and per call p50 / p95).
+// - The barrier « aucune classe réseau fausse » (v2): the network classes the
+//   measure takes on a non-network, or in another family than the truth's.
+// - Provisional conventions (v2, TI-748). A truth group whose class rests on a
+//   provisional convention (schemas.ts, validation) and that the run answers
+//   as the convention admits leaves every count above, the bands and the
+//   barrier, and is counted apart by answer: its own class (a network at
+//   family level, another class exactly), the other reading (likewise), or an
+//   abstention (à revoir: no class, « hors liste », a proposal under the
+//   threshold). Any other answer, a group not read included, is judged as any
+//   group: a network class wrong under every reading stays in the barrier.
 // report.md prints counts and shares, never a group id, colour or class.
 
-export const GROUP_SCORE_VERSION = 1;
+export const GROUP_SCORE_VERSION = 2;
 const BANDS = [
   { band: "[0 ; 0,5[", from: 0 }, { band: "[0,5 ; 0,6[", from: 0.5 }, { band: "[0,6 ; 0,7[", from: 0.6 },
   { band: "[0,7 ; 0,8[", from: 0.7 }, { band: "[0,8 ; 1]", from: 0.8 },
@@ -87,7 +99,12 @@ export type GroupScoreCounts = {
   to_review: { networks: number; non_networks: number };
   /** Among the truth groups the run classed as a network: how many, and the share exact and at parent level. */
   precision: { classified: number; exact: number | null; parent: number | null };
+  /** The barrier: network classes the measure takes on a non-network, or in another family than the truth's. */
+  false_network_classes: number;
+  /** Truth groups whose class rests on a provisional convention, by answer; the admitted ones are in no count above. */
+  provisional: GroupProvisionalCounts;
 };
+export type GroupProvisionalCounts = Record<ProvisionalAnswer, number> & { groups: number; not_admitted: number };
 export type GroupScoreBand = {
   band: string;
   answers: number;
@@ -105,6 +122,8 @@ export type GroupScorePass = {
   pass: number;
   documents: Array<GroupScoreCounts & { document: string }>;
   total: GroupScoreCounts;
+  /** The provisional groups by the point where their convention awaits its decision (e.g. « TI-702, point 5 »). */
+  provisional_by_point: Array<GroupProvisionalCounts & { awaits: string }>;
   bands: GroupScoreBand[];
   pages: GroupScorePageCost[];
   cost: {
@@ -116,7 +135,11 @@ export type GroupScorePass = {
 export type GroupScore = {
   version: number;
   threshold: number;
-  truth: { sha256: string; files: number; groups: number; documents_not_run: string[] };
+  truth: {
+    sha256: string; files: number; groups: number; documents_not_run: string[];
+    /** Truth groups by validation status; those without one are not counted. */
+    statuses: Partial<Record<TruthValidationStatus, number>>;
+  };
   passes: GroupScorePass[];
 };
 
@@ -133,7 +156,28 @@ type Judgment = {
   predicted: NetworkCode | null;
   answer: { class: string; confidence: number } | null;
   candidate: { selected: boolean; reason: CandidateFilterReason | null } | "unrecorded" | null;
+  /** Where the provisional convention of the truth class awaits its decision; null without one. */
+  awaits: string | null;
+  /** The answer the convention admits; null when there is none, or none admitted (the group is judged as any). */
+  admitted: ProvisionalAnswer | null;
 };
+type TruthGroup = GroupTruthFile["groups"][number];
+
+/** The answer a provisional convention admits: its class or the other reading (networks at family level), an abstention. */
+function admittedAnswer(entry: TruthGroup, status: Status, read: string | null): ProvisionalAnswer | null {
+  const validation = entry.validation;
+  if (validation?.status !== "convention provisoire") return null;
+  if (status === "to_review" || status === "proposal") return "abstention";
+  if ((status !== "network" && status !== "other") || read === null) return null;
+  const same = (admitted: string) => {
+    const [left, right] = [asNetwork(admitted), asNetwork(read)];
+    return left !== null && right !== null ? sameParent(left, right) : admitted === read;
+  };
+  if (same(entry.class)) return "provisional";
+  return validation.admits.some((answer) => answer !== ABSTENTION && answer !== entry.class && same(answer)) ? "other_reading" : null;
+}
+
+const awaitsOf = (entry: TruthGroup) => (entry.validation?.status === "convention provisoire" ? entry.validation.awaits : null);
 
 function statusOf(entry: ScoredGroup | undefined): Status {
   if (!entry) return "not_read";
@@ -152,7 +196,10 @@ function judge(pass: GroupScorePassInput, truth: GroupTruthSet, run: ReadonlySet
     if (!run.has(document)) continue;
     const read = pass.documents.find((entry) => entry.id === document);
     if (!read) {
-      for (const entry of file.groups) judgments.push({ document, truth: asNetwork(entry.class), status: "not_read", predicted: null, answer: null, candidate: null });
+      for (const entry of file.groups) {
+        judgments.push({ document, truth: asNetwork(entry.class), status: "not_read", predicted: null, answer: null, candidate: null,
+          awaits: awaitsOf(entry), admitted: null });
+      }
       continue;
     }
     const pages = read.pages;
@@ -168,6 +215,7 @@ function judge(pass: GroupScorePassInput, truth: GroupTruthSet, run: ReadonlySet
       judgments.push({
         document, truth: asNetwork(entry.class), status, predicted: group ? asNetwork(group.class) : null, answer: status === "not_read" ? null : answer,
         candidate: status === "not_read" ? null : !record ? "unrecorded" : { selected: record.selected.includes(entry.group), reason },
+        awaits: awaitsOf(entry), admitted: admittedAnswer(entry, status, group?.class ?? null),
       });
     }
   }
@@ -178,7 +226,16 @@ function share(part: number, whole: number) {
   return whole === 0 ? null : part / whole;
 }
 
-function countsOf(judgments: readonly Judgment[]): GroupScoreCounts {
+function provisionalOf(judgments: readonly Judgment[]): GroupProvisionalCounts {
+  const provisional = judgments.filter((entry) => entry.awaits !== null);
+  const counts: GroupProvisionalCounts = { groups: provisional.length, provisional: 0, abstention: 0, other_reading: 0, not_admitted: 0 };
+  for (const entry of provisional) counts[entry.admitted ?? "not_admitted"] += 1;
+  return counts;
+}
+
+/** Every count but `provisional` is over the groups not answered as a provisional convention admits. */
+function countsOf(all: readonly Judgment[]): GroupScoreCounts {
+  const judgments = all.filter((entry) => entry.admitted === null);
   const networks = judgments.filter((entry) => entry.truth !== null);
   const others = judgments.filter((entry) => entry.truth === null);
   const read = judgments.filter((entry) => entry.status !== "not_read");
@@ -221,10 +278,13 @@ function countsOf(judgments: readonly Judgment[]): GroupScoreCounts {
     to_review: { networks: networks.filter((entry) => entry.status === "to_review" || entry.status === "proposal").length,
       non_networks: others.filter((entry) => entry.status === "to_review" || entry.status === "proposal").length },
     precision: { classified: classed.length, exact: share(classed.filter(exact).length, classed.length), parent: share(classed.filter(parent).length, classed.length) },
+    false_network_classes: classed.filter((entry) => !parent(entry)).length,
+    provisional: provisionalOf(all),
   };
 }
 
-function bandsOf(judgments: readonly Judgment[]): GroupScoreBand[] {
+function bandsOf(all: readonly Judgment[]): GroupScoreBand[] {
+  const judgments = all.filter((entry) => entry.admitted === null);
   return BANDS.map((band, index) => {
     const next = BANDS[index + 1]?.from ?? Infinity;
     const inBand = judgments.flatMap((entry) => (entry.answer && entry.answer.confidence >= band.from && entry.answer.confidence < next
@@ -263,15 +323,22 @@ function costOf(pass: GroupScorePassInput) {
 /** `threshold`: the accepted confidence of the model that read the groups, recorded (Decisions' margin by default). */
 export function scoreGroupTruth(input: { passes: readonly GroupScorePassInput[]; truth: GroupTruthSet; threshold?: number }): GroupScore {
   const run = new Set(input.passes.flatMap((pass) => pass.documents.map((document) => document.id)));
+  const statuses: Partial<Record<TruthValidationStatus, number>> = {};
+  for (const file of input.truth.documents.values()) {
+    for (const entry of file.groups) if (entry.validation) statuses[entry.validation.status] = (statuses[entry.validation.status] ?? 0) + 1;
+  }
   return {
     version: GROUP_SCORE_VERSION, threshold: input.threshold ?? DECISIONS_ACCEPTED_MARGIN,
     truth: { sha256: input.truth.sha256, files: input.truth.files, groups: input.truth.groups,
-      documents_not_run: [...input.truth.documents.keys()].filter((id) => !run.has(id)).sort() },
+      documents_not_run: [...input.truth.documents.keys()].filter((id) => !run.has(id)).sort(), statuses },
     passes: input.passes.map((pass) => {
       const judgments = judge(pass, input.truth, run);
       const documents = [...new Set(judgments.map((entry) => entry.document))]
         .map((document) => ({ document, ...countsOf(judgments.filter((entry) => entry.document === document)) }));
-      return { pass: pass.pass, documents, total: countsOf(judgments), bands: bandsOf(judgments), ...costOf(pass) };
+      const points = [...new Set(judgments.flatMap((entry) => (entry.awaits === null ? [] : [entry.awaits])))].sort(byText);
+      return { pass: pass.pass, documents, total: countsOf(judgments),
+        provisional_by_point: points.map((awaits) => ({ awaits, ...provisionalOf(judgments.filter((entry) => entry.awaits === awaits)) })),
+        bands: bandsOf(judgments), ...costOf(pass) };
     }),
   };
 }
@@ -290,7 +357,10 @@ export function renderGroupScoreSection(score: GroupScore): string[] {
     `Vérité des groupes hors du jeu, jamais appliquée comme correspondances : empreinte \`${score.truth.sha256}\` (${score.truth.files} fichiers, `
     + `${score.truth.groups} groupes). Seuil de classement ${decimal(score.threshold)}. « Parent » : même réseau au niveau parent (un aller ou un retour pour son réseau), exact compris. `
     + "Trouvé : réseau pris par la mesure ; proposé : réseau Decisions sous le seuil ; à revoir : sans classe ou réponse Decisions sous le seuil. "
-    + "Retenus : choisis pour Decisions (un run arrêté ne les interroge pas tous) ; écartés : jamais envoyés (filtre des candidats).", ""];
+    + "Retenus : choisis pour Decisions (un run arrêté ne les interroge pas tous) ; écartés : jamais envoyés (filtre des candidats). "
+    + "Barrière : classes réseau prises par la mesure sur un non-réseau ou dans une autre famille que la vérité.", ""];
+  const statuses = Object.entries(score.truth.statuses).map(([status, count]) => `${count} ${status}`);
+  if (statuses.length > 0) lines.push(`Statuts de la vérité : ${statuses.join(", ")} (les autres groupes n'en ont pas).`, "");
   if (score.truth.documents_not_run.length > 0) lines.push(`Documents de la vérité non lus par ce run : ${score.truth.documents_not_run.join(", ")}.`, "");
   for (const pass of score.passes) {
     lines.push(`### Passe ${pass.pass}`, "");
@@ -301,11 +371,21 @@ export function renderGroupScoreSection(score: GroupScore): string[] {
       `${counts.decisions_on_networks.autre} / ${counts.decisions_on_networks.answers}`,
       `${counts.non_networks_as_network.classified} / ${counts.non_networks_as_network.proposed}`,
       `${counts.to_review.networks} / ${counts.to_review.non_networks}`,
-      `${counts.precision.classified} (${percent(counts.precision.exact)} / ${percent(counts.precision.parent)})`];
+      `${counts.precision.classified} (${percent(counts.precision.exact)} / ${percent(counts.precision.parent)})`, counts.false_network_classes];
     lines.push(...table(["Document", "Groupes (réseaux / autres)", "Non lus", "Retenus pour Decisions (réseaux / autres)", "Écartés (réseaux / autres)",
       "Réseaux trouvés (exacts / parent)", "Réseaux proposés (exacts / parent)", "Réseaux répondus « autre » / réponses", "Non-réseaux pris pour réseau (classés / proposés)",
-      "À revoir (réseaux / autres)", "Réseaux classés (précision exacte / parent)"],
+      "À revoir (réseaux / autres)", "Réseaux classés (précision exacte / parent)", "Fausses classes réseau (barrière)"],
     [...pass.documents.map((entry) => row(entry.document, entry)), row("**Total**", pass.total)]), "");
+    if (pass.total.provisional.groups > 0) {
+      lines.push("Attentes en convention provisoire (TI-748) : une réponse que la convention admet n'entre dans aucun chiffre ci-dessus, ni dans "
+        + "la barrière ; une autre réponse y est jugée comme tout groupe.", "");
+      const provisional = (name: string, counts: GroupProvisionalCounts) => [name, counts.groups, counts.provisional, counts.abstention,
+        counts.other_reading, counts.not_admitted];
+      lines.push(...table(["Document ou point en attente", "Groupes", "Conformes à la classe provisoire", "Abstentions", "Autre lecture",
+        "Non admises (jugées ci-dessus)"], [...pass.documents.filter((entry) => entry.provisional.groups > 0)
+        .map((entry) => provisional(entry.document, entry.provisional)), ...pass.provisional_by_point.map((entry) => provisional(entry.awaits, entry)),
+      provisional("**Total**", pass.total.provisional)]), "");
+    }
     const reasons = CANDIDATE_FILTER_REASONS.flatMap((reason) => (pass.total.candidates.filtered_by_reason[reason] ? [`${reason} ${pass.total.candidates.filtered_by_reason[reason]}`] : []));
     if (reasons.length > 0) lines.push(`Écartés par raison : ${reasons.join(", ")}.`, "");
     if (pass.total.candidates.unrecorded > 0) lines.push(`Groupes lus sans liste de candidats : ${pass.total.candidates.unrecorded}.`, "");

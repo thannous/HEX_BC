@@ -203,6 +203,22 @@ describe("takeoff bench report", () => {
     for (const leak of ["12.345", "13.704", "2.468", "1.2345", "Quayside", "Harbour", "Fictional row"]) expect(markdown).not.toContain(leak);
   });
 
+  // TI-748, written before the code: a key a provisional convention admits is summed into the lot's headline, or into
+  // nothing, and report.md copies the convention of the private truth.
+  it("sums the keys of a provisional convention apart from the lot's headline, without the convention's words", () => {
+    const provisional = [{ ...truthFiles[0], truth: TruthFileSchema.parse({ ...truthFiles[0].truth, lines: [truthLine({ validation: {
+      status: "convention provisoire", labeled_by: "Fictional labeller", convention: "Fictional Quayside convention.", admits: [12.345, "à revoir", 5],
+      awaits: "Fictional sheet, point 5" } })] }) }];
+    const report = buildBenchReport({ metadata, run: run([documentRun("a-plan-01", [call({})], [item("EF cuivre DN 22", 5)])]),
+      scopes: buildScoreScopes(provisional, documents), noise: null });
+    expect(report.couples[0].passes[0].summary.main.lots.a.score).toMatchObject({ keys_scored: 0, keys_out_of_tolerance: 0, keys_out_of_score: 1,
+      provisional: { keys: 1, provisional: 0, abstention: 0, other_reading: 1, not_admitted: 0 } });
+    const markdown = renderBenchReportMarkdown(report);
+    expect(markdown).toContain("| A | 1 | 0 | 0 | 1 | 0 |");
+    expect(markdown).toMatch(/Z1 R\+1 EF cuivre DN 22 ml \| hors score \(convention provisoire : autre lecture\)/);
+    expect(markdown).not.toMatch(/Quayside|Fictional sheet/);
+  });
+
   it("does not score a scope whose document lost a chunk, and names the pages not read", () => {
     const timedOut = call({ status: "timeout", duration_ms: 180_000, usage: null, prompt_version: null, items: null,
       error: { name: "TimeoutError", code: null, message: "The operation was aborted due to timeout" } });

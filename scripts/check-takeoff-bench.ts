@@ -53,6 +53,10 @@ async function main() {
     .map(([lot, { lines, observable }]) => `${lot.toUpperCase()} ${observable}/${lines} observable`)
     .join(", ");
   const withoutBinary = summary.truthWithoutBinary;
+  const statuses = (["lines", "groups"] as const).flatMap((kind) => {
+    const counts = Object.entries(summary.statuses[kind]).map(([status, count]) => `${count} ${status}`);
+    return counts.length > 0 ? [`${kind} ${counts.join(", ")}`] : [];
+  });
   console.log(
     `Takeoff bench dataset passed: ${summary.documents} documents (${summary.verifiedBinaries} binaries verified), `
     + `${summary.truthFiles} truth files, ${summary.truthLines} lines${lots ? ` (${lots})` : ""}, `
@@ -61,6 +65,7 @@ async function main() {
       ? `, ${withoutBinary.length} truth plan${withoutBinary.length === 1 ? "" : "s"} without binary `
         + `(${withoutBinary.join(", ")}), skipped by the bench`
       : "")
+    + (statuses.length > 0 ? `, validation statuses: ${statuses.join("; ")}` : "")
     + "."
   );
 }

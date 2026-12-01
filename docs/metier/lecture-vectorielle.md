@@ -611,7 +611,12 @@ même une classe parfaite de chaque candidat ne gagne aucune clé. `--group-trut
   passe n'a pas atteint, est « non lu » ;
 - par tranche de confiance des réponses Decisions : propositions de réseau, exactes, au
   niveau parent, sur des non-réseaux, et précision ;
+- la barrière « aucune classe réseau fausse » (version 2) : les classes réseau que la
+  mesure prend sur un non-réseau, ou dans une autre famille que la vérité ;
 - le coût du run sur toutes ses pages : appels, jetons et latence par page.
+
+Un groupe dont la classe repose sur une convention provisoire se note à part : voir
+« Attentes en convention provisoire » dans la section suivante.
 
 ## Labo : écran Vecteurs et « classe de calque »
 
@@ -757,6 +762,57 @@ la réserve v1, et le rapport le dit. Les chiffres jugés au devis ne changent p
 - **Trace.** `report.json` garde, par plan jugé et par clé, le devis, la mesure et la
   lecture de chaque run à chaque passe, ainsi que les longueurs notées restées sans
   mesure. `report.md` n'imprime que des parts et des écarts, jamais une quantité.
+
+**Attentes en convention provisoire** (TI-748, décision D48 du journal ; score v6,
+score par groupe v2). Une partie de la vérité repose sur des conventions que le client
+n'a pas encore validées : l'eau mitigée « E-M. » rattachée à l'ECS, les branches HRW
+pâles rattachées à HRC, WTS et WTR hors des réseaux à métrer. Une réponse qui contredit
+seulement une telle attente n'est pas une faute de lecture.
+
+- **Le statut.** Chaque ligne de `truth/<id>.json` et chaque groupe de `truth/groups`
+  (ou du dossier `--group-truth`) peut porter un champ `validation` facultatif, avec
+  `status` et `labeled_by` :
+  - `à valider` : étiqueté, pas encore validé ;
+  - `validé` : `validated_by` l'a validé le `validated_on` ;
+  - `convention provisoire` : `convention` dit la convention en une phrase, `awaits`
+    où elle attend sa décision (« TI-702, point 5 »), et `admits` les réponses qu'elle
+    admet. Ce sont l'attente elle-même (la classe du groupe, la quantité de la ligne),
+    l'abstention « à revoir », et au plus une autre lecture en débat : une classe, ou
+    la quantité de la ligne sous cette lecture.
+
+  `takeoff:bench:check` refuse un statut incomplet, une liste qui oublie l'attente ou
+  l'abstention, une seconde autre lecture et une classe inconnue. Il compte les
+  statuts. Un fichier sans statut reste valide et se note comme avant.
+- **Les groupes.** Une réponse admise sort de tous les chiffres du score par groupe :
+  réseaux, trouvés, à revoir, tranches de confiance et barrière. Elle se compte à part,
+  par document et par point en attente, en trois cases :
+  - conforme à la classe provisoire (un réseau au niveau de la famille) ;
+  - abstention : sans classe, « hors liste », ou proposition sous le seuil ;
+  - autre lecture.
+
+  Toute autre réponse est jugée comme pour tout groupe, un groupe non lu compris. Une
+  famille fausse sous toutes les lectures reste dans la barrière : en P1, l'EU ou
+  l'EUV acceptés sur la conduite « E-M. » restent des fautes, quelle que soit la
+  réponse du client.
+- **Les clés.** Une clé dont une ligne est en convention provisoire est hors score
+  (raison `provisional`) quand la lecture donne une réponse admise. Ses items ne sont
+  ni appariés ni faux positifs. Trois réponses sont admises :
+  - la quantité provisoire, dans la tolérance ;
+  - l'autre lecture : la somme de la clé avec la quantité de chaque ligne sous cette
+    lecture, lue par au moins un item ;
+  - l'abstention : rien n'est lu, et rien ne peut être la clé (aucun groupe ni item
+    illisible apparié).
+
+  Une clé lue hors tolérance sous toutes les lectures reste hors tolérance. Une clé
+  manquée appariée à un groupe d'un autre réseau, d'un autre DN, d'une autre unité, ou
+  à un item illisible, reste manquée. Les compteurs `provisional` du rapport donnent
+  les clés concernées, chaque réponse admise et les non admises, notées comme les
+  autres.
+- **Portée.** La règle vaut pour les campagnes déclarées après sa fusion. P1 et Q2
+  gardent leur déclaration et leurs rapports publiés ne sont pas recalculés. L'attente
+  redevient une ligne ordinaire quand le client valide la convention. Elle est
+  corrigée s'il la refuse. `report.md` imprime des nombres et le point en attente,
+  jamais la convention ni une classe.
 
 ## Règles fixes (L5)
 
