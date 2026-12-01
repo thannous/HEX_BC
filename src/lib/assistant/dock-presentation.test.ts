@@ -41,6 +41,14 @@ describe("assistantActionChips", () => {
     expect(assistantActionChips({ ...none, cctp: { count: 10, more: true } }))
       .toEqual([{ kind: "cctp", count: "10+", label: "exigences CCTP sans lien" }]);
   });
+
+  it("shows the send chip on a draft the editor checks, with the blockers it read, without a count before its answer", () => {
+    expect(assistantActionChips({ ...none, sendBlockers: { count: 2 } }))
+      .toEqual([{ kind: "send_blockers", count: "2", label: "Ce qui bloque l’envoi" }]);
+    expect(assistantActionChips({ ...none, sendBlockers: { count: 0 } })).toEqual([{ kind: "send_blockers", count: "0", label: "Ce qui bloque l’envoi" }]);
+    expect(assistantActionChips({ ...none, sendBlockers: { count: null } })).toEqual([{ kind: "send_blockers", count: null, label: "Ce qui bloque l’envoi" }]);
+    expect(assistantActionChips({ ...none, sendBlockers: null })).toEqual([]);
+  });
 });
 
 describe("voiceMeter", () => {

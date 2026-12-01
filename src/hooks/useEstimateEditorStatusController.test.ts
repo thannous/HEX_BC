@@ -602,6 +602,31 @@ describe("useEstimateEditorStatusController gating preload", () => {
   });
 });
 
+describe("useEstimateEditorStatusController assistant send chip", () => {
+  it("counts the blockers the preload read, without a count before it answers, and drops the chip out of a draft", async () => {
+    const preload = createDeferred<EstimateSendGatingResponse>();
+    clientMocks.fetchEstimateSendGating.mockReturnValueOnce(preload.promise);
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: null });
+
+    await act(async () => {
+      preload.resolve(createGating(false));
+      await preload.promise;
+    });
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: 1 }));
+    expect(clientMocks.fetchEstimateSendGating).toHaveBeenCalledTimes(1);
+
+    harness.rerender(defaultProps({ preloadGating: true, version: createVersion("sent") }));
+    expect(harness.result.current.meta.assistantSendBlockers).toBeNull();
+  });
+
+  it("drops the chip when the check is refused to this member", async () => {
+    clientMocks.fetchEstimateSendGating.mockRejectedValueOnce(new Error("Version de chiffrage introuvable."));
+    const harness = renderController(defaultProps({ preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toBeNull());
+  });
+});
+
 describe("useEstimateEditorStatusController errors", () => {
   it.each([
     {

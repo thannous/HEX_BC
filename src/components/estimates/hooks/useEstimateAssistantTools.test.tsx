@@ -71,3 +71,12 @@ it("applies the filter under a search that hides the line, and keeps no focus re
   hook.rerender({ ...props, qualityFilter: "missing_price", collapsedSectionIds: new Set(), rows: [row(section), row(unpriced)] });
   expect(navigation.selectCell).not.toHaveBeenCalled();
 });
+
+it("declares the blockers of the send check the editor read, and withdraws the chip once there is none", () => {
+  const { hook, props, tools } = setup({ sendBlockers: { count: 2 } });
+  expect(tools().sendBlockers).toEqual({ count: 2 });
+  hook.rerender({ ...props, sendBlockers: { count: null } });
+  expect(tools().sendBlockers).toEqual({ count: null });
+  hook.rerender({ ...props, sendBlockers: null });
+  expect(tools().sendBlockers).toBeNull();
+});

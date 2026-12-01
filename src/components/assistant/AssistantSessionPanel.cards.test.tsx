@@ -5,7 +5,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
-import { readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
+import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
@@ -16,7 +16,7 @@ import AssistantSessionPanel from "./AssistantSessionPanel";
 import { AssistantInteractionContext } from "./interaction-context";
 
 vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
-vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({ readSelectedEstimateLineFromPage: vi.fn(), readEstimateSendBlockersFromPage: vi.fn() }));
 vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
@@ -158,6 +158,44 @@ it("draws the saved calculation of the selected line in the conversation without
   expect(JSON.stringify(body)).not.toContain("3 198,00");
   expect(await screen.findByText("Le CCTP demande un calorifuge.")).toBeVisible();
   expect(draft).toHaveValue("Brouillon gardé");
+});
+
+it("reads what blocks the send at the click, once per gesture, and draws its card without saving it or sending it to the model", async () => {
+  const user = userEvent.setup();
+  let resolve: (value: Awaited<ReturnType<typeof readEstimateSendBlockersFromPage>>) => void = () => {};
+  vi.mocked(readEstimateSendBlockersFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  const chip = within(actions).getByRole("button", { name: "Ce qui bloque l’envoi 2" });
+
+  await user.click(chip);
+  await user.click(chip);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledTimes(1);
+  expect(readEstimateSendBlockersFromPage).toHaveBeenCalledWith({ userId, tenantId }, versionId);
+  expect(chip).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByText("Lecture du contrôle d’envoi…")).toBeVisible();
+
+  await act(async () => resolve({ ok: true, data: {
+    draft: true, versionId, checkedAt: "2026-12-01T13:05:00.000Z", warnings: [],
+    blocking: [{ key: "missing_price", label: "Prix manquant (contrôle)", description: "Une ligne sans prix.", severity: "blocking", count: 1,
+      forcing: "admin", target: { kind: "lines", lines: [{ id: lineId, title: "Tube cuivre 42×1,5" }], more: 0 } }],
+  } }));
+  const card = screen.getByRole("article", { name: "Contrôle d’envoi" });
+  expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Qu’est-ce qui bloque l’envoi ?");
+  expect(within(card).getByRole("region", { name: "Bloquants (1)" })).toHaveTextContent("Prix manquant (contrôle)");
+  expect(within(card).getByRole("link", { name: "Tube cuivre 42×1,5" })).toHaveAttribute("href", `${pathname}?focusItemId=${lineId}`);
+  expect(chip).not.toHaveAttribute("aria-busy");
+  expect(sessionStorage.getItem(storageKey) ?? "").not.toMatch(/bloque l’envoi|Prix manquant/);
+
+  await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled());
+  await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body)).history).toEqual([]);
+});
+
+it("shows the send chip without a count until the editor has read the check", () => {
+  render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: null } } })} />);
+  expect(within(screen.getByRole("group", { name: "Actions de la page" })).getAllByRole("button").at(-1)).toHaveTextContent(/^Ce qui bloque l’envoi$/);
 });
 
 it("drops the cards of a member when another member or company opens the chatbox", async () => {
