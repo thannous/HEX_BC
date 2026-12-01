@@ -28,25 +28,19 @@ port ni joker ; les sites sans rapport restent refusés.
 
 ## Utilisation
 
-La migration `20261023222150_chatgpt_local_takeoff_execution.sql` est requise
-sur la base utilisée par le Mac pour lancer un métré ChatGPT. Son application
-sur une base partagée demande une autorisation distincte. Tant qu’elle manque,
-le lancement est refusé avant le téléversement et aucun job Gemini n’est créé.
-La migration `20261029152340_local_chatgpt_safe_recovery.sql` est également
-nécessaire pour la reprise locale des tâches expirées et du dossier. Sur une base
-qui ne l’a pas reçue, la reprise échoue sans appeler les anciennes fonctions de
-reprise Gemini ; ne l’appliquer à une base partagée qu’après autorisation séparée.
+Le démarrage local applique les migrations d’[exécution du métré](../../supabase/migrations/20261023222150_chatgpt_local_takeoff_execution.sql)
+et de [reprise des tâches](../../supabase/migrations/20261029152340_local_chatgpt_safe_recovery.sql).
+Pour une base partagée, suivre le [guide des migrations](../../supabase/README.md#appliquer-sur-une-base-partagée).
 
-1. Utiliser le Node de `.nvmrc`, préparer la [configuration Supabase locale](../../README.md#démarrer)
-   et lancer `npm run dev:chatgpt`. Le serveur écoute sur `127.0.0.1` par défaut.
-   Pour écouter sur une autre adresse de développement, préciser `--hostname`
-   (ou `-H`). `npm run dev:prod` désactive l’intégration ChatGPT locale.
-   `npm run dev:prod:full` l’active sur la boucle locale avec les droits de
-   service de la production selon [la configuration du lanceur](../../README.md#démarrer).
-2. Ouvrir `http://127.0.0.1:3000/dashboard/profile` (ou `localhost` sur le même port)
-   et se connecter à MergeOne. Si le port 3000 est occupé, utiliser
-   `npm run dev:chatgpt -- --port 3015` et ouvrir cette même adresse avec le port 3015.
-   Conserver la même adresse pendant le parcours OAuth.
+1. Suivre le [démarrage local](../../README.md#démarrer) jusqu’au lancement de
+   Supabase, puis lancer `npm run dev:chatgpt -- --supabase=local --port 3001`.
+   Le serveur écoute sur la boucle locale par défaut. Pour écouter sur une autre
+   adresse de développement, utiliser `--hostname` (ou `-H`).
+   Le [mode production complet](../../README.md#développement-avec-supabase-de-production)
+   permet aussi d’utiliser le forfait ChatGPT avec une base de production.
+2. Ouvrir [localhost:3001/login](http://localhost:3001/login), choisir un compte
+   de test puis ouvrir **Mon profil**. Si le port 3001 est occupé, modifier
+   `--port` et l’URL ensemble. Garder la même adresse pendant le parcours OAuth.
 3. Dans **Accès IA › Abonnement ChatGPT**, choisir **Continue with ChatGPT** et consentir
    à l’utilisation du forfait avec un compte éligible. MergeOne sélectionne
    **GPT-6.2 Sol** avec un effort **Élevé** (`high`) pour un compte sans préférence

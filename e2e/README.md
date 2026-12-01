@@ -24,6 +24,9 @@ GitHub et leur sélection sont décrites dans le [guide CI](../docs/testing/test
 
 ## Démarrer un parcours local
 
+Pour une session de développement avec quatre comptes persistants, suivre
+le [démarrage local de MergeOne](../README.md#démarrer).
+
 Utiliser le Node de `.nvmrc`, un checkout sans `.env` ni variables Supabase/DB
 héritées, avec ses dépendances installées dans sa racine. Sur un nouveau worktree,
 essayer `clone_deps.sh` du Storage Guard, puis utiliser `npm ci` si aucune
