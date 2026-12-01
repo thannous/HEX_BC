@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { applyCorrespondences, applyDecisions, classifyByKeywords } from "@/lib/takeoff/vectors/classify";
-import { isGrey, isNearWhite, isPaleColor } from "@/lib/takeoff/vectors/colors";
+import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import { extractVectorPage, type VectorGroupKey, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
@@ -1670,11 +1670,12 @@ describe("label votes of a tint family", () => {
 //   black leader on its pipe; the vote goes to the square, read first, and is dropped (a dark stroke takes none);
 // - a pipe drawn stroke over stroke (an outline and its fill, here at an elbow): the vote goes to the stroke read
 //   first, so the other one, as near, never takes the network its labels name.
-// And the limits of the fix, pinned: a dark stroke nearer than the pipe keeps the label; a pale tint of the band
-// never takes a vote it does not land on (no tint inherits a network before the client says what tints mean); a
-// stroke of another family crossing at the tip leaves the vote to the stroke landed on alone.
+// And the limits of the fix, pinned (independent review of the fix): a black leader ending on a dark pipe keeps its
+// label off the lighter pipe beside it; a pale tint of the band never takes a vote it does not land on (no tint
+// inherits a network before the client says what tints mean); a stroke of another family crossing at the tip leaves
+// the vote to the stroke landed on alone.
 describe("label votes at a leader's tip (TI-760)", () => {
-  const VENT = "#1a5c1a"; // dark (lightness 0.23), no shade of a legend colour: a symbol, never a pipe here
+  const VENT = "#1a5c1a"; // dark (lightness 0.23), no shade of a legend colour
   const LABEL = "CHW-S - acier DN 50";
 
   /** A 20 × 14 pt square left of a label at (x, y), each edge its own stroke; its right corners lie in the label's box. */
@@ -1684,16 +1685,20 @@ describe("label votes at a leader's tip (TI-760)", () => {
       line(VENT, right, top, right, bottom)] };
   }
 
-  it("gives a label printed beside a dark symbol its vote for the pipe its leader ends on, not when the symbol is nearer", () => {
+  it("gives a label printed beside a dark symbol its vote for the pipe its leader ends on", () => {
     const pipe: Part = { strokes: [line(MAGENTA, 100, 300, 100 + FIVE_M, 300)] };
-    const first = leaderLabel(LABEL, 120, 262, { x: 130, y: 300 });
-    const beside = read(page([...LEGEND, pipe, first, vent(240, 262), leaderLabel(LABEL, 240, 262, { x: 250, y: 300 })]));
-    expect(classOf(beside, MAGENTA)).toEqual({ class: "CHW-S", source: "label", candidates: [] });
-    expect(totals(beside)).toEqual([{ network: "CHW-S", material: "acier", dn: 50, runs: 1, length_m: expect.closeTo(5, 2) }]);
+    const reading = read(page([...LEGEND, pipe, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), vent(240, 262),
+      leaderLabel(LABEL, 240, 262, { x: 250, y: 300 })]));
+    expect(classOf(reading, MAGENTA)).toEqual({ class: "CHW-S", source: "label", candidates: [] });
+    expect(totals(reading)).toEqual([{ network: "CHW-S", material: "acier", dn: 50, runs: 1, length_m: expect.closeTo(5, 2) }]);
+  });
 
-    // Its leader ends 1 pt off the pipe, the square's edges on each other: the square is nearer and keeps the label.
-    const nearer = read(page([...LEGEND, pipe, first, vent(240, 262), leaderLabel(LABEL, 240, 262, { x: 250, y: 301 })]));
-    expect(classOf(nearer, MAGENTA)).toEqual({ class: null, source: null, candidates: [] });
+  it("keeps the label of a black leader ending on a dark pipe off the lighter pipe 3 pt beside it", () => {
+    const pipes: Part = { strokes: [line(VENT, 100, 300, 100 + FIVE_M, 300), line(MAGENTA, 100, 303, 100 + FIVE_M, 303)] };
+    const reading = read(page([...LEGEND, pipes, leaderLabel(LABEL, 120, 262, { x: 130, y: 300 }), leaderLabel(LABEL, 240, 262, { x: 250, y: 300 })]));
+    expect(classOf(reading, MAGENTA)).toEqual({ class: null, source: null, candidates: [] });
+    // Both labels stay anchored on the dark pipe, which the rules then weigh.
+    expect(reading.groups.find((entry) => entry.colors.includes(VENT))).toMatchObject({ class: null, labelNetworks: ["CHW-S", "CHW-S"] });
   });
 
   describe("a pipe drawn stroke over stroke", () => {
@@ -1702,11 +1707,14 @@ describe("label votes at a leader's tip (TI-760)", () => {
     const PALE = "#dff6df"; // 80 % tint of OUTLINE (lightness 0.92): pale, not near-white
     const RETURN = "CHW-R - acier DN 50";
 
-    /** A pipe with two elbows, at (400, 300) and (400, 450): its outline, then its fill and a pale tint on the same axis. */
+    /**
+     * A pipe with two elbows, at (400, 300) and (400, 450), its outline on the three legs; its fill and a pale tint on the
+     * vertical leg only, 0.05 pt off its axis (a plot's rounding). At the first elbow the tip lands on the horizontal
+     * outline: the fill reaches it only across, by its end.
+     */
     function elbows(): Part {
-      const axis = (color: string, width: number) => [line(color, 100, 300, 400, 300, { width }), line(color, 400, 300, 400, 450, { width }),
-        line(color, 400, 450, 700, 450, { width })];
-      return { strokes: [...axis(OUTLINE, 0.5), ...axis(FILL, 1.5), ...axis(PALE, 2.5)] };
+      return { strokes: [line(OUTLINE, 100, 300, 400, 300), line(OUTLINE, 400, 300, 400, 450), line(OUTLINE, 400, 450, 700, 450),
+        line(FILL, 400.05, 300, 400.05, 450, { width: 1.5 }), line(PALE, 400.05, 300, 400.05, 450, { width: 2.5 })] };
     }
 
     function groupClass(reading: VectorPageReading, color: string) {
@@ -1716,8 +1724,7 @@ describe("label votes at a leader's tip (TI-760)", () => {
 
     const atElbows = [leaderLabel(RETURN, 300, 262, { x: 400, y: 300 }), leaderLabel(RETURN, 420, 480, { x: 400, y: 450 })];
 
-    it("gives the vote of a leader ending on an elbow to each stroke of the band, never to its pale tint", () => {
-      expect([isPaleColor(OUTLINE), isPaleColor(FILL), isPaleColor(PALE), isNearWhite(PALE)]).toEqual([false, false, true, false]);
+    it("gives the vote of a leader ending on an elbow to each stroke of the band as near, never to its pale tint", () => {
       const reading = read(page([...LEGEND, elbows(), ...atElbows]));
       expect(groupClass(reading, OUTLINE)).toEqual({ class: "CHW-R", source: "label" });
       expect(groupClass(reading, FILL)).toEqual({ class: "CHW-R", source: "label" });

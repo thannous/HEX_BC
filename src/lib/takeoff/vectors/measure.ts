@@ -420,7 +420,8 @@ export function dropParentDoubles(runs: readonly Run[], width: number): Run[] {
 
 type LeaderIndex = {
   index: SegmentIndex;
-  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[] };
+  /** Per leader segment: its PDF subpath's joins, its extraction style if grey (else -1), and its extraction style. */
+  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[]; styles: readonly number[] };
 };
 
 function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width: number,
@@ -428,6 +429,7 @@ function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width
   const segments: Segment[] = [];
   const pathJoins = new Set<number>();
   const neutralStyles: number[] = [];
+  const styles: number[] = [];
   const grey = model.extraction.groups.map((key) => isGrey(key.color));
   const dark = model.extraction.groups.map((key, style) => isDark(key.color) && (!neutralOnly || grey[style]));
   // Match buildPageModel's segment order. A layer may combine source styles;
@@ -443,13 +445,15 @@ function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width
     for (let id = start; id < end; id += 1) {
       if (id + 1 < end) pathJoins.add(segments.length);
       neutralStyles.push(grey[path.group] ? path.group : -1);
+      styles.push(path.group);
       segments.push(model.segments[id]);
     }
   }
-  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles } };
+  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles, styles } };
 }
 
-type LeaderTrace = { tip: Point; segments: readonly Segment[] };
+/** A leader followed from a label: its tip, its strokes and, from a classified page's index, their extraction styles. */
+type LeaderTrace = { tip: Point; segments: readonly Segment[]; styles?: ReadonlySet<number> };
 
 function nextLeaderLeg({ index, paths }: LeaderIndex, id: number, step: number, tip: Point, visited: readonly Segment[]) {
   const neighbour = id + step;
@@ -496,9 +500,11 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       if (!under && inBox[endIndex]) continue;
       let tip = end, currentId = id, step = endIndex === 0 ? -1 : 1;
       const segments = [segment];
+      const ids = [id];
       let leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
       while (leg && segments.length <= 5) {
         currentId = leg.id;
+        ids.push(currentId);
         step = leg.step;
         const next = leaders.index.segments[currentId];
         tip = step > 0 ? { x: next.x1, y: next.y1 } : { x: next.x0, y: next.y0 };
@@ -507,7 +513,8 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       }
       if (leaders.paths && leg) continue; // Exploring only part of a leader does not establish its tip.
       if (leaders.paths && currentId === id && inBox[endIndex]) continue;
-      traces.push({ tip, segments });
+      const paths = leaders.paths;
+      traces.push(paths ? { tip, segments, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
     }
   }
   return traces;
@@ -536,18 +543,31 @@ type LeaderHit = LeaderTrace & { id: number; distance: number };
 export const TIP_PRECISION_PT = 0.1;
 
 /**
- * The stroke a label's leaders land on: the nearest pipe ink at the tips of all its traces. A dark stroke reached as
- * near as a lighter one (within TIP_PRECISION_PT) yields to it: the edges of a dark symbol printed beside a label are
- * traced as leaders too, and end on the symbol's other edges at 0 pt, as near as the label's own leader on its pipe
- * (TI-760, a chilled water label beside a smoke vent). A dark stroke nearer than any lighter one stays the target: a
- * leader ending on a dark pipe never gives its label to the lighter pipe beside it.
+ * The stroke a label's leaders land on: the nearest pipe ink at the tip of any of its traces, the first read when two
+ * are as near. A trace whose nearest stroke at its tip is its own ink (a stroke of one of its own styles, none nearer)
+ * ran into its own drawing and lands nowhere (TI-760): the edges of a dark symbol printed beside a label start in its
+ * box and are traced as leaders, then end on the symbol's other edges at 0 pt, as near as the label's own leader on its
+ * pipe, and were read first. A black leader's ink is never a pipe's: a dark pipe it ends on keeps the label. Limit: a
+ * dark coloured leader drawn in the very style of the pipe it ends on lands nowhere either.
  */
-function landingHit(model: PageModel, hits: readonly LeaderHit[]): LeaderHit | null {
-  if (hits.length === 0) return null;
-  const nearest = Math.min(...hits.map((hit) => hit.distance));
-  const reached = hits.filter((hit) => hit.distance <= nearest + TIP_PRECISION_PT);
-  const light = reached.filter((hit) => !isDark(model.extraction.groups[model.segmentStyle[hit.id]].color));
-  return (light.length > 0 ? light : reached).reduce((best, hit) => (hit.distance < best.distance ? hit : best));
+function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly LeaderTrace[]): LeaderHit | null {
+  let best: LeaderHit | null = null;
+  for (const trace of traces) {
+    let nearest: LeaderHit | null = null;
+    let ownInk = Infinity;
+    for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
+      const segment = model.segments[id];
+      // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
+      if (trace.segments.includes(segment)) continue;
+      const distance = distanceToSegment(trace.tip, segment);
+      if (distance > LEADER_REACH_PT) continue;
+      if (trace.styles?.has(model.segmentStyle[id])) ownInk = Math.min(ownInk, distance);
+      if (!nearest || distance < nearest.distance) nearest = { ...trace, id, distance };
+    }
+    if (!nearest || ownInk <= nearest.distance) continue;
+    if (!best || nearest.distance < best.distance) best = nearest;
+  }
+  return best;
 }
 
 /**
@@ -621,18 +641,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
-    const hits: LeaderHit[] = [];
     const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
-    for (const trace of neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group")) {
-      for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
-        const segment = model.segments[id];
-        // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
-        if (trace.segments.includes(segment)) continue;
-        const distance = distanceToSegment(trace.tip, segment);
-        if (distance <= LEADER_REACH_PT) hits.push({ ...trace, id, distance });
-      }
-    }
-    const best = landingHit(model, hits);
+    const best = landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"));
     if (!best) return;
     const group = model.segmentGroup[best.id];
     const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;

@@ -128,17 +128,20 @@ est une constante nommée et versionnée dans le code.
      moins 2 libellés, d'accord à 80 %, dont la ligne de rappel finit sur elle.
      Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
      même si une couleur voisine reste à classer.
-     - L'extrémité d'un rappel touche souvent plusieurs traits à la même distance, à
-       0,1 point près. Un trait sombre y cède le libellé à un trait plus clair : les
-       arêtes d'un symbole sombre posé contre le libellé partent de son cadre et
-       finissent sur ses autres arêtes, aussi près que le vrai rappel sur son tuyau
-       (TI-760). Un trait sombre plus proche que tout autre garde le libellé.
+     - Le lecteur suit tous les traits sombres qui partent du cadre du libellé. Un tracé
+       dont l'extrémité tombe d'abord sur un trait de son propre style ne désigne aucun
+       tuyau : ce sont les arêtes d'un symbole sombre posé contre le libellé, qui finissent
+       sur ses autres arêtes aussi près que le vrai rappel sur son tuyau (TI-760). Un
+       rappel noir qui finit sur un tuyau sombre garde son libellé. Limite : un rappel de
+       couleur sombre dessiné dans le style même du tuyau où il finit ne désigne rien non
+       plus.
      - Le libellé vote aussi pour chaque couleur de la famille du trait atteint (même
-       calque, teinte ou ombre) que l'extrémité touche aussi près : le contour et le fond
-       d'un tuyau sont dessinés l'un sur l'autre, et au coude les deux directions se
-       touchent. Une teinte pâle ne vote que si elle est elle-même le trait atteint : ce
-       qu'une teinte claire désigne attend la réponse du client. Si un trait d'une autre
-       famille est touché aussi près, seul le trait atteint vote.
+       calque, teinte ou ombre) que l'extrémité touche aussi près, à 0,1 point près : le
+       contour et le fond d'un tuyau sont dessinés l'un sur l'autre, et au coude les deux
+       directions se touchent. Jamais pour une teinte pâle par ce biais : ce qu'une teinte
+       claire désigne attend la réponse du client. Une teinte pâle où finit le rappel
+       garde son vote, comme avant. Si un trait d'une autre famille est touché aussi
+       près, seul le trait atteint vote.
      - Un rappel qui nomme un fluide hors nomenclature et son diamètre laisse le groupe
        en relecture. Le lecteur reconnaît « eau mitigée » et « E-M. ». Il conserve aussi
        un code en capitales suivi d’un séparateur, d’un matériau reconnu et d’un diamètre.

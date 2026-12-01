@@ -23,8 +23,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 11 (TI-683): runs and totals keep the notation their labels print a size in.
 // 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
 // 13 (TI-750): a graduated scale bar checks the page scale (scale rule 3) instead of failing it.
-// 14 (TI-760): a label's vote goes to the lighter of the strokes its leaders reach alike, and to every group of that
-// band's tint family the tip reaches alike, never a pale one.
+// 14 (TI-760): a leader trace ending on its own ink lands nowhere; a label's vote also goes to every non-pale group of
+// the landing stroke's tint family its tip reaches alike, unless another family is reached as near.
 export const VECTOR_READING_VERSION = 14;
 export const RASTER_COVERAGE = 0.9;
 

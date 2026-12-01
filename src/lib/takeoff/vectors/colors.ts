@@ -8,10 +8,11 @@
 // - Grey (saturation < 0.1): the background also uses mid greys; a grey group
 //   is never classified as a network by keyword (no legend draws a network in
 //   grey on the bench plans), it stays for Decisions or the user.
-// - Pale (lightness > 0.85, or > 0.75 with saturation < 0.45, TI-704): never a
-//   network by a rule or a model on a colour page, nor by a label's vote given
-//   to the whole band it lands on: whether a light tint is the same network,
-//   the existing one or another level waits for the client (D34).
+// - Pale (lightness > 0.85, or > 0.75 with saturation < 0.45, TI-704): no rule
+//   or model gives it a network on a colour page, and a label votes for it only
+//   when its leader lands on it, never as a stroke of the band it lands on:
+//   whether a light tint is the same network, the existing one or another level
+//   waits for the client (D34).
 
 export const NEAR_WHITE = { lightness: 0.75, saturation: 0.25, whiteLightness: 0.93 } as const;
 export const GREY_SATURATION = 0.1;
