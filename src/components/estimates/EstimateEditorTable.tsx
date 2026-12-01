@@ -2025,7 +2025,7 @@ export function EstimateEditorTable({
   useEstimateAssistantTools({
     versionId, rows: spreadsheetNavigationRows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices: qualityCounts.byFlag.missing_price,
     qualityFilter, onQualityFilterChange, isReadOnly, navigation: spreadsheetNavigation, isComparable: isAssistantComparable,
-    compareSuppliers: openSupplierComparisonPanel,
+    compareSuppliers: openSupplierComparisonPanel, getVisibleItems, collapsedSectionIds, expandSection: toggleSectionCollapsed,
   });
 
   const openSectionContextMenuForRow = useCallback(

@@ -16,7 +16,7 @@ type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
  */
 export function useEstimateAssistantTools({
   versionId, rows, itemByClientKey, itemById, qualityFlagsByItemId, missingPrices, qualityFilter, onQualityFilterChange,
-  isReadOnly, navigation, isComparable, compareSuppliers,
+  isReadOnly, navigation, isComparable, compareSuppliers, getVisibleItems, collapsedSectionIds, expandSection,
 }: {
   versionId: string | null | undefined;
   rows: readonly { rowId: string; columnKeys: readonly string[] }[];
@@ -31,43 +31,81 @@ export function useEstimateAssistantTools({
   /** Whether this saved line can open the supplier comparison now. */
   isComparable(item: EstimateItem): boolean;
   compareSuppliers(lineId: string): void;
+  /** The children the filters keep under a parent, collapsed sections included, in display order. */
+  getVisibleItems(parentId: string | null): readonly EstimateItem[];
+  collapsedSectionIds: ReadonlySet<string>;
+  /** Opens a collapsed section, as its own toggle does. */
+  expandSection(sectionId: string): void;
 }) {
   const register = useDashboardAssistant()?.registerEstimateTools;
-  const focusPending = useRef(false);
+  /** The line the last click asked to show, for as long as that click's changes take to render. */
+  const pending = useRef<{ itemId: string; until: number } | null>(null);
 
-  const focusFirstMissingPriceLine = useCallback(() => {
-    const row = rows.find(({ rowId }) => {
-      const item = itemByClientKey.get(rowId);
-      return item?.item_type === "line" && (qualityFlagsByItemId[item.id] ?? []).includes("missing_price");
-    });
+  /** The first line without a price, in display order, collapsed sections included. */
+  const firstMissingPriceLine = useCallback(() => {
+    const walk = (parentId: string | null): string | null => {
+      for (const item of getVisibleItems(parentId)) {
+        if (item.item_type === "line" && (qualityFlagsByItemId[item.id] ?? []).includes("missing_price")) return item.id;
+        if (item.item_type === "section") {
+          const found = walk(item.id);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(null);
+  }, [getVisibleItems, qualityFlagsByItemId]);
+
+  const collapsedAncestors = useCallback((itemId: string) => {
+    const ancestors: string[] = [];
+    const seen = new Set<string>();
+    for (let parentId = itemById.get(itemId)?.parent_id ?? null; parentId && !seen.has(parentId); parentId = itemById.get(parentId)?.parent_id ?? null) {
+      seen.add(parentId);
+      if (collapsedSectionIds.has(parentId)) ancestors.push(parentId);
+    }
+    return ancestors;
+  }, [itemById, collapsedSectionIds]);
+
+  const focusLine = useCallback((itemId: string) => {
+    const row = rows.find(({ rowId }) => itemByClientKey.get(rowId)?.id === itemId);
     if (!row) return false;
-    const itemId = itemByClientKey.get(row.rowId)?.id;
     if (!isReadOnly && row.columnKeys[0]) {
       navigation.selectCell({ rowId: row.rowId, columnKey: row.columnKeys[0] }, { focus: true });
-    } else if (itemId) {
+    } else {
       const element = document.querySelector<HTMLElement>(`[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`);
-      if (element) {
-        element.tabIndex = -1;
-        element.focus({ preventScroll: false });
-      }
+      if (!element) return false;
+      element.tabIndex = -1;
+      element.focus({ preventScroll: false });
     }
     return true;
-  }, [rows, itemByClientKey, qualityFlagsByItemId, isReadOnly, navigation]);
+  }, [rows, itemByClientKey, isReadOnly, navigation]);
 
+  // « N lignes sans prix »: the editor's « Prix manquant » filter, the sections around the first such line opened,
+  // and the focus on that line once the grid renders it.
   const showMissingPrices = useCallback(() => {
-    if (qualityFilter === "missing_price") {
-      focusFirstMissingPriceLine();
+    const itemId = firstMissingPriceLine();
+    if (!itemId) return;
+    const closed = collapsedAncestors(itemId);
+    for (const sectionId of closed) expandSection(sectionId);
+    if (qualityFilter === "missing_price" && closed.length === 0) {
+      pending.current = null;
+      focusLine(itemId);
       return;
     }
-    focusPending.current = true;
-    onQualityFilterChange("missing_price");
-  }, [qualityFilter, focusFirstMissingPriceLine, onQualityFilterChange]);
+    pending.current = { itemId, until: performance.now() + 2_000 };
+    if (qualityFilter !== "missing_price") onQualityFilterChange("missing_price");
+  }, [firstMissingPriceLine, collapsedAncestors, expandSection, qualityFilter, focusLine, onQualityFilterChange]);
 
-  // The filtered grid renders after the filter changes: focus its first line then.
   useEffect(() => {
-    if (!focusPending.current || qualityFilter !== "missing_price") return;
-    if (focusFirstMissingPriceLine()) focusPending.current = false;
-  }, [qualityFilter, focusFirstMissingPriceLine]);
+    const target = pending.current;
+    if (!target) return;
+    if (performance.now() > target.until || focusLine(target.itemId)) {
+      pending.current = null;
+      return;
+    }
+    // Filter applied and sections open, yet the line is not rendered (a search hides it): the click is over.
+    if (qualityFilter === "missing_price" && collapsedAncestors(target.itemId).length === 0) pending.current = null;
+  }, [qualityFilter, focusLine, collapsedAncestors]);
 
   useEffect(() => {
     if (!register || !versionId) return;

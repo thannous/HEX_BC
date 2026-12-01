@@ -423,6 +423,10 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.keyboard.press("Escape");
     await expect(comparison).toBeHidden();
 
+    // The line without a price sits in a collapsed section: the chip opens it to show the line.
+    const unpricedSection = browser.locator(`[data-estimate-item-id="${unpriced.parent_id}"]`);
+    await unpricedSection.getByRole("button", "Replier la section", { exact: true }).click();
+    await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toHaveCount(0);
     await actions.getByRole("button", "1 ligne sans prix", { exact: true }).click();
     await expect(screen.getByLabel(`Quantité pour ${line.title}`, { exact: true })).toHaveCount(0, DEV_SERVER_WORK);
     await expect(screen.getByLabel(`Quantité pour ${unpriced.title}`, { exact: true })).toBeVisible();
@@ -819,6 +823,13 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
     request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: null },
     lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
   });
+  // The request's page keeps its original's dialog mounted while closed: Ctrl+J still opens the chatbox there.
+  await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
+  await expect(screen.getByRole("button", "Voir l’original", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  expect(await browser.evaluate(() => window.document.querySelectorAll("[data-slot='dialog-content'][hidden]").length > 0)).toBe(true);
+  await ui.browser.keyboard.press("Control+j");
+  await expect(screen.getByRole("region", "Assistant MergeOne", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
   });
