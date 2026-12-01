@@ -13,6 +13,8 @@ describe("a value proposed by the model is found in what was said", () => {
     ["a size written with the multiplication sign", "42 x 1,5", "tube 42×1,5"],
     ["a number at the very start", "12", REQUEST],
     ["a number before a non-breaking space", "6", "6 vannes"],
+    ["a size in letters that is a whole word", "inox", "tube inox de 30 m"],
+    ["a size whose letters stand against its digits", "M10", "20 tiges M10"],
   ])("%s", (_case, value, request) => {
     expect(foundInRequest(value, request)).toBe(true);
   });
@@ -25,6 +27,9 @@ describe("a value proposed by the model is found in what was said", () => {
     ["two numbers that only touch once spaces are dropped", "126", "coudes 12 6 vannes"],
     ["a size with another decimal separator", "42x1.5", REQUEST],
     ["an empty value", " ", REQUEST],
+    ["a letter inside a word", "M", "30 mètres de tube"],
+    ["the start of a word", "Cu", "30 coudes cuivre"],
+    ["letters across two words", "s c", "12 coudes cuivre"],
   ])("not %s", (_case, value, request) => {
     expect(foundInRequest(value, request)).toBe(false);
   });

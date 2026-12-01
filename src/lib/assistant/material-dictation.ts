@@ -6,15 +6,20 @@
 
 const DIGIT = /\p{Nd}/u;
 
+const LETTER = /\p{L}/u;
+
 /**
- * Lower case, the multiplication sign written as an x, and spaces dropped, except before a digit that follows a
- * digit or a comma, where they stay as one space: « DN 50 » is « dn50 » and « 42 x 1,5 » is « 42x1,5 », but
- * « 12 6 » never becomes « 126 », nor « 50, 30 » the decimal « 50,30 ».
+ * Lower case, the multiplication sign written as an x, and spaces dropped between a letter and a digit: « DN 50 » is
+ * « dn50 » and « 42 x 1,5 » is « 42x1,5 ». A space stays, as one, where it separates two words, and before a digit
+ * that follows a digit or a comma: « 12 6 » never becomes « 126 », nor « 50, 30 » the decimal « 50,30 ».
  */
 function normalize(text: string) {
   return text.normalize("NFC").toLowerCase().replaceAll("×", "x")
-    .replace(/\s+/gu, (space, offset: number, whole: string) =>
-      /[\p{Nd},.]/u.test(whole[offset - 1] ?? "") && DIGIT.test(whole[offset + space.length] ?? "") ? " " : "");
+    .replace(/\s+/gu, (space, offset: number, whole: string) => {
+      const before = whole[offset - 1] ?? "";
+      const after = whole[offset + space.length] ?? "";
+      return (/[\p{Nd},.]/u.test(before) && DIGIT.test(after)) || (LETTER.test(before) && LETTER.test(after)) ? " " : "";
+    });
 }
 
 /** A digit, or a decimal separator that continues a number (« 1,5 »): what may not touch a figure found. */
@@ -24,18 +29,23 @@ function continuesNumber(text: string, at: number, step: -1 | 1) {
 }
 
 /**
- * Whether `value` appears in `request`, case and spaces aside, without a neighbouring digit making it up:
- * « 2 » is not in « 12 », « 42 » or « 1,25 ». A number written in words is not found: its line stays to check.
+ * Whether `value` appears in `request`, case and spaces aside, without a neighbouring digit or letter making it up:
+ * « 2 » is not in « 12 », « 42 » or « 1,25 », « Cu » not in « cuivre ». A number written in words is not found: its
+ * line stays to check.
  */
 export function foundInRequest(value: string, request: string) {
   const wanted = normalize(value);
   if (!wanted) return false;
   const text = normalize(request);
-  const startsWithDigit = DIGIT.test(wanted[0]);
-  const endsWithDigit = DIGIT.test(wanted[wanted.length - 1]);
+  const first = wanted[0];
+  const last = wanted[wanted.length - 1];
   for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
-    if (startsWithDigit && continuesNumber(text, at - 1, -1)) continue;
-    if (endsWithDigit && continuesNumber(text, at + wanted.length, 1)) continue;
+    const end = at + wanted.length;
+    if (DIGIT.test(first) && continuesNumber(text, at - 1, -1)) continue;
+    if (DIGIT.test(last) && continuesNumber(text, end, 1)) continue;
+    // Letters are found as whole words: « m » is not in « mètres », nor « s c » in « coudes cuivre ».
+    if (LETTER.test(first) && LETTER.test(text[at - 1] ?? "")) continue;
+    if (LETTER.test(last) && LETTER.test(text[end] ?? "")) continue;
     return true;
   }
   return false;
