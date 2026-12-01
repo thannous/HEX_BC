@@ -79,12 +79,20 @@ export function takeoffLinePageIdentity(
   line: { source_file_name: string | null; source_page: number | null; source_document?: unknown },
   jobSources?: readonly PageDocumentSource[] | null
 ): TakeoffPageIdentity | null {
+  return resolveTakeoffLinePage(line, jobSources).identity;
+}
+
+/** Resolve the page and the snapshot source that supplied its identity. */
+export function resolveTakeoffLinePage<Source extends PageDocumentSource>(
+  line: { source_file_name: string | null; source_page: number | null; source_document?: unknown },
+  jobSources?: readonly Source[] | null,
+): { identity: TakeoffPageIdentity | null; source: Source | undefined } {
   const reference = record(line.source_document);
   const planFileId = reference?.kind === "plan_file" ? uuid(reference.plan_file_id) : null;
-  const sources = (jobSources ?? []).filter((source) => source.active !== false && (source.kind ?? "plan") === "plan");
-  const uploads = sources.filter((source) => source.document_id.startsWith(UPLOAD_PREFIX));
-  const source = planFileId ? sources.find((candidate) => candidate.document_id.toLowerCase() === planFileId)
-    : reference?.kind === "job_upload" && uploads.length === 1 ? uploads[0] : undefined;
+  const matches = jobSources?.filter((source) => source.active !== false && (source.kind ?? "plan") === "plan"
+    && (planFileId ? source.document_id.toLowerCase() === planFileId
+      : reference?.kind === "job_upload" && source.document_id.startsWith(UPLOAD_PREFIX)));
+  const source = matches?.length === 1 ? matches[0] : undefined;
   const contentHash = source ? (text(source.content_hash) && SHA256.test(source.content_hash!.trim()) ? source.content_hash!.trim().toLowerCase()
     : uploadHash(source.document_id)) : null;
   const document: TakeoffPageDocument = {
@@ -93,8 +101,9 @@ export function takeoffLinePageIdentity(
     logical_document_id: text(source?.logical_document_id),
     file_name: text(line.source_file_name),
   };
-  if (!document.plan_file_id && !document.content_hash && !document.logical_document_id && !document.file_name) return null;
-  return { document, page: page(line.source_page) };
+  const identity = document.plan_file_id || document.content_hash || document.logical_document_id || document.file_name
+    ? { document, page: page(line.source_page) } : null;
+  return { identity, source };
 }
 
 /**

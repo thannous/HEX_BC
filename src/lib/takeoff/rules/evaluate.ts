@@ -6,6 +6,7 @@ import { isSamePage, type TakeoffPageIdentity } from "@/lib/takeoff/page-contrib
 import { surfaceBasis, type SurfaceBasis } from "@/lib/takeoff/quantity-policy";
 import { areaQuantityContexts, expectedSurfaceBasis, type AreaQuantityContext } from "@/lib/takeoff/rules/area-context";
 import { buildingPerimeter } from "@/lib/takeoff/rules/coverage-perimeter";
+import { planRevisionWarning, type PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
 import { DIAMETER_FAMILIES, findDiameterEntries, hasDiameterSeries, sameSizeWithoutSeries } from "@/lib/takeoff/diameters";
 import { ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
 import {
@@ -105,6 +106,7 @@ export const TAKEOFF_RULE_VERSIONS: Record<TakeoffRuleId, number> = {
   dn_network: NETWORK_DIAMETER_TABLE_VERSION,
   zone_overlap: ZONE_OVERLAP_VERSION * 100 + REGISTRATION_VERSION,
   zone_coverage: ZONE_COVERAGE_VERSION * 100 + REGISTRATION_VERSION,
+  plan_revision: 1,
   // 2 (TI-686 D9): V needs a coded reason and what was checked; a new version reopens every earlier V without them.
   scale_dimension: 2,
   area_printed: AREA_PRINTED_RULE_VERSION,
@@ -127,6 +129,7 @@ export type RulePage = {
   anchors: PageAnchors | null;
   /** The plan document and page this page reads (page-contributions.ts); null or absent when unknown. */
   identity?: TakeoffPageIdentity | null;
+  revisionIssues?: readonly PlanRevisionIssue[];
 };
 
 export type RuleLine = {
@@ -686,9 +689,24 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
       }
     }
     const byId = new Map(levelLines.map((line) => [line.id, line]));
+    const revisionIssues = new Map<string, Set<PlanRevisionIssue>>();
+    const rememberRevisionIssues = (line: ZoneLine, issues: readonly PlanRevisionIssue[]) => {
+      if (issues.length === 0 || line.is_excluded) return;
+      const remembered = revisionIssues.get(line.id) ?? new Set<PlanRevisionIssue>();
+      for (const issue of issues) remembered.add(issue);
+      revisionIssues.set(line.id, remembered);
+    };
     // The pairs of one page read again are its twins, never a duplicate between zones (TI-682, lot D).
     const zonePairs = pairs.filter((pair) => {
       const [left, right] = [byId.get(pair.left) as ZoneLine, byId.get(pair.right) as ZoneLine];
+      const leftPage = pages.get(left.page_key)!;
+      const rightPage = pages.get(right.page_key)!;
+      if ((leftPage.revisionIssues?.length || rightPage.revisionIssues?.length)
+        && (isEnlargedPlan(leftPage.denominator, rightPage.denominator) || isEnlargedPlan(rightPage.denominator, leftPage.denominator))) {
+        const issues = [...(leftPage.revisionIssues ?? []), ...(rightPage.revisionIssues ?? [])];
+        rememberRevisionIssues(left, issues);
+        rememberRevisionIssues(right, issues);
+      }
       if (!again(left, right)) return true;
       twins(left, right);
       return false;
@@ -710,8 +728,12 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
     // copy on a plan of its own scale or a coarser one (it settles as before), or when it could be one run with a line
     // of a page that shares no frame (« zones non recalées » is then its result, and nothing would carry the pair).
     // Read on included lines only: an excluded line is shown as it would stand if it came back.
-    const enlarges = (detail: ZoneLine, overview: ZoneLine) =>
-      isEnlargedPlan(pages.get(detail.page_key)?.denominator, pages.get(overview.page_key)?.denominator);
+    const enlarges = (detail: ZoneLine, overview: ZoneLine) => {
+      const finest = pages.get(detail.page_key);
+      const coarsest = pages.get(overview.page_key);
+      return !finest?.revisionIssues?.length && !coarsest?.revisionIssues?.length
+        && isEnlargedPlan(finest?.denominator, coarsest?.denominator);
+    };
     const yielding = new Map<string, boolean>();
     const yieldsAlone = (line: ZoneLine) => !line.frozen && !unregistered.has(line.id) && partnersOf(line.id).every(({ other }) => enlarges(other, line));
     // A page read again (TI-682, lot D) yields with all its included readings or not at all: an applied first reading never
@@ -832,7 +854,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
             `Longueur commune avec le plan agrandi (${zonesOf(partners)}) déjà retirée.`, { level, partners }));
         } else {
           push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
-            `Tronçon du plan d’ensemble dessiné aussi sur un plan agrandi du niveau ${level} : ${described(partners)}. À indice cohérent, le plan agrandi fait foi dans son périmètre : cette ligne garde encore ${metres(outcome.deficit_m)} qu’il dessine, retirez cette longueur de cette ligne, ou excluez-la si elle est entièrement en double.${
+            `Tronçon du plan d’ensemble dessiné aussi sur un plan agrandi du niveau ${level} : ${described(partners)}. Le plan agrandi fait foi dans son périmètre : cette ligne garde encore ${metres(outcome.deficit_m)} qu’il dessine, retirez cette longueur de cette ligne, ou excluez-la si elle est entièrement en double.${
               partners.some((partner) => partner.differs) ? " Pour une copie lue autrement, la lecture du plan agrandi fait foi ; si ce sont deux tuyaux distincts, acceptez (V) chaque ligne une fois vérifiée." : ""}`,
             { level, partners, partner_count: partners.length, overlap_m: outcome.deficit_m }));
         }
@@ -856,7 +878,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         const [first] = pending;
         const drawn = pending.length === 1 ? Math.min(first.overlap_m, yieldTo(first).deficit_m) : coveredOf(line, pending.map(({ other }) => other));
         push(results, line.id, result("zone_overlap", "fail", "ZONE_OVERLAP_DUPLICATE",
-          `Tronçon dessiné aussi sur le plan d’ensemble du niveau ${level} : ${described(partners)}. À indice cohérent, ce plan agrandi fait foi dans son périmètre : la longueur commune se retire de la ligne du plan d’ensemble, pas de celle-ci.${
+          `Tronçon dessiné aussi sur le plan d’ensemble du niveau ${level} : ${described(partners)}. Ce plan agrandi fait foi dans son périmètre : la longueur commune se retire de la ligne du plan d’ensemble, pas de celle-ci.${
             partners.some((partner) => partner.differs) ? " Pour une copie lue autrement, la lecture de ce plan fait foi ; si ce sont deux tuyaux distincts, acceptez (V) chaque ligne une fois vérifiée." : ""}`,
           { level, partners, partner_count: partners.length, overlap_m: drawn }));
         continue;
@@ -958,7 +980,13 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         if (perimeters.length === 0) return [];
         const [frame, planFrame] = framesOf(own.key, plan.key);
         const [dx, dy] = [planFrame[4] - frame[4], planFrame[5] - frame[5]];
-        return [{ plan, perimeters: perimeters.map(([x0, y0, x1, y1]): Perimeter => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]) }];
+        const projected = perimeters.map(([x0, y0, x1, y1]): Perimeter => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
+        const issues = [...(own.revisionIssues ?? []), ...(plan.revisionIssues ?? [])];
+        if (issues.length > 0) {
+          if (lengthWithin(overlapLine(line), projected) >= minCommonLength([own.denominator])) rememberRevisionIssues(line, issues);
+          return [];
+        }
+        return [{ plan, perimeters: projected }];
       });
       if (enlarged.length === 0) continue;
       // The overview's is the coarser scale of each pair: one minimum for the line.
@@ -998,9 +1026,14 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
         uncovered_mm: Math.round(length * 1000) })).digest("hex");
       push(results, line.id, result("zone_coverage", "fail", "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN",
         `Tronçon du plan d’ensemble que le plan agrandi (${zones}) ne dessine pas : ${metres(length)} de cette ligne sont dans son périmètre au niveau ${level} sans y être dessinés${
-          outcome.deficit_m < length ? `, dont ${metres(outcome.deficit_m)} encore comptés` : ""}. À indice cohérent, le plan agrandi fait foi dans son périmètre : retirez cette longueur de cette ligne si le tronçon n’existe pas${
+          outcome.deficit_m < length ? `, dont ${metres(outcome.deficit_m)} encore comptés` : ""}. Le plan agrandi fait foi dans son périmètre : retirez cette longueur de cette ligne si le tronçon n’existe pas${
           left > 0 ? " (une réduction retire d’abord ses doublons)" : ""}, ou acceptez (V) la ligne une fois vérifié que le tronçon existe et manque au plan agrandi.`,
         { level, uncovered_m: outcome.deficit_m, ...(left > 0 ? { owed_m: left } : {}), quantity_context_key: key }));
+    }
+    for (const [id, issues] of revisionIssues) {
+      const warning = planRevisionWarning([...issues]);
+      push(results, id, result("plan_revision", "fail", "PLAN_REVISION_CONFLICT", warning.reason,
+        { quantity_context_key: warning.key, plan_revision_issues: warning.proof }));
     }
   }
   return { transforms, registrations };
@@ -1013,6 +1046,7 @@ function push(results: Map<string, TakeoffRuleResult[]>, id: string, entry: Take
 }
 
 const RULE_ORDER = new Map<TakeoffRuleId, number>([
+  ["plan_revision", -1],
   ["non_observable", 0], ["dn_network", 1], ["zone_overlap", 2], ["zone_coverage", 3], ["scale_dimension", 4], ["area_printed", 5], ["room_overlap", 6],
   ["closed_box", 7],
 ]);

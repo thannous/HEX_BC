@@ -71,7 +71,7 @@ export async function readPreparationSources(context: ReadContext, projectId: st
   return (await readPreparationSourceRows(context, projectId)).sources;
 }
 
-export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
+export async function readPreparationPlanFiles(context: ReadContext, projectId: string): Promise<PreparationPlanFile[]> {
   const { data: sets, error: setError } = await readAllRows(() => context.supabase.from("plan_sets")
     .select("id", { count: "exact" }).eq("tenant_id", context.tenantId).eq("project_id", projectId).order("id").abortSignal(new AbortController().signal));
   if (setError) throw mapSupabaseError(setError, "Impossible de charger les jeux de plans.");
@@ -79,13 +79,17 @@ export async function readPreparationSourceRows(context: ReadContext, projectId:
     .select("id,plan_set_id,file_name,file_path,file_size_bytes,file_hash,page_count,updated_at,metadata", { count: "exact" })
     .eq("tenant_id", context.tenantId).in("plan_set_id", sets.map((set) => set.id)).order("id").abortSignal(new AbortController().signal)) : { data: [], error: null };
   if (planFiles.error) throw mapSupabaseError(planFiles.error, "Impossible de charger les sources du métré.");
+  return (planFiles.data ?? []) as PreparationPlanFile[];
+}
+
+export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
+  const plans = await readPreparationPlanFiles(context, projectId);
   const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents" as never)
     .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,extracted_metadata" as never, { count: "exact" })
     .eq("tenant_id" as never, context.tenantId as never).eq("project_id" as never, projectId as never)
     .eq("upload_status" as never, "uploaded" as never).is("deleted_at" as never, null).is("deletion_token" as never, null)
     .neq("document_kind" as never, "plans" as never).order("id" as never).abortSignal(new AbortController().signal));
   if (intake.error) throw mapSupabaseError(intake.error, "Impossible de charger les pièces de référence du métré.");
-  const plans = planFiles.data as PreparationPlanFile[] ?? [];
   const documents = (intake.data as PreparationIntakeDocument[] ?? [])
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
