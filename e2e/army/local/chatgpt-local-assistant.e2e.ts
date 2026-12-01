@@ -620,8 +620,8 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP follows estimate selection
   const ui = hydratedUi({ app, screen, browser }, localOrigin);
   const { client, userId } = await localClient();
   const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Parcours assistant" }, army);
-  const first = await createLineViaApi(browser, versionId, "Support ARMY", { quantity: 3, unit_price_ht_cents: 1250 });
-  const second = await createLineViaApi(browser, versionId, "Repère ARMY", { quantity: 2, unit_price_ht_cents: 2000 });
+  const first = await createLineViaApi(browser, versionId, "Support ARMY", { description: "u", quantity: 3, unit_price_ht_cents: 1250 });
+  const second = await createLineViaApi(browser, versionId, "Repère ARMY", { description: "u", quantity: 2, unit_price_ht_cents: 2000 });
 
   // Give the owned affaire a classified fictional CCTP. The assistant journey starts once the dossier exists.
   const project = await client.from("estimate_projects").select("tenant_id")
