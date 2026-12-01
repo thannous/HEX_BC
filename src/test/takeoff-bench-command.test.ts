@@ -149,6 +149,19 @@ describe("takeoff:bench command", () => {
     expect(await readdir(path.join(scratch, ".private", "chatgpt-local"))).toEqual([]);
   });
 
+  it("enforces the configured vector extraction deadline and records the failed page", { timeout: 30_000 }, async () => {
+    const result = await runBench(["--pipeline", "vector", "--dataset", dataset.root, "--docs", "d-plan-01", "--out", out,
+      "--vector-extraction-timeout-ms", "1"]);
+    expect(result.code, result.stderr).toBe(0);
+    const report = JSON.parse(await readFile(path.join(out, "report.json"), "utf8"));
+    expect(report.rules.vector.extraction.timeout_ms_per_page).toBe(1);
+    expect(report.couples[0].passes[0].documents[0].calls[0].error.message).toContain("après 1 ms");
+    expect(report.couples[0].passes[0].summary.main.all).toMatchObject({
+      statuses: { ok: 0, timeout: 1 }, timeouts: [{ document: "d-plan-01", start_page: 1 }],
+      latency_per_page: { timeouts_counted_at_ms: 1 },
+    });
+  });
+
   it("exits 2 with a partial triage report and no call when Decisions is not configured", { timeout: 30_000 }, async () => {
     const result = await runBench(["--mode", "triage", "--dataset", dataset.root, "--docs", "all", "--max-decisions-tokens", "50000", "--out", out], {
       cwd: scratch, env: { TAKEOFF_BENCH_CHATGPT_OWNER: OWNER, TSX_TSCONFIG_PATH: path.join(ROOT, "tsconfig.json"), OPENAI_DECISIONS_API_KEY: "fixture-never-sent" },

@@ -51,6 +51,14 @@ describe("visionReport", () => {
       run_ms: { p50: 1000, p95: 8000, raw: [8000, 1000] }, baseline_ms: { p50: 50_000, p95: 60_000, raw: [60_000, 50_000] }, regression: false, interrupted: false });
   });
 
+  it("keeps measured L1 durations descriptive when a functional run uses a custom deadline", () => {
+    const report = visionReport({ vector: [vectorPass(1, vision)], passes: [runPass(1, [["a-plan-01", 1, 2000]])],
+      baseline: [runPass(1, [["a-plan-01", 1, 60_000]])], extractionTimeoutMs: 90_000 });
+    expect(report.l1).toMatchObject({ pages: 1, run_ms: { raw: [8000] }, baseline_ms: { raw: [60_000] },
+      nonstandard_extraction_timeout_ms: 90_000, regression: null });
+    expect(renderVisionSection(report).join("\n")).toContain("délai d’extraction personnalisé");
+  });
+
   it("compares only the pages both sides timed alone, never a raster page read by L1", () => {
     const report = visionReport({ vector: [vectorPass(1, vision, [["a-plan-01", 3]])],
       passes: [runPass(1, [["a-plan-01", 1, 2000], ["a-plan-01", 2, 500], ["a-plan-01", 3, 300]])],

@@ -795,8 +795,9 @@ export async function extractVectorPage(bytes: Uint8Array, page: number, options
       if ("value" in outcome) resolve(outcome.value);
       else reject(outcome.error);
     };
+    const deadline = timeoutMs % 1000 === 0 ? `${timeoutMs / 1000} s` : `${timeoutMs} ms`;
     const timer = setTimeout(() => finish({
-      error: new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue après ${Math.round(timeoutMs / 1000)} s.`),
+      error: new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue après ${deadline}.`),
     }), timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.byteLength;

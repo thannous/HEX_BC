@@ -156,14 +156,20 @@ function baselineItem(designation: string, quantity: number, sourcePage: number)
 describe("takeoff bench vector pipeline", () => {
   it("uses the same measured pipe lengths when symbol extraction samples paths differently", async () => {
     const measured = plan(1, 1);
+    const deadlines: Array<number | undefined> = [];
     const symbols = { ...measured, points: Float32Array.from(measured.points) };
     symbols.points[2] = 900;
     const result = await runVectorBench({
       documents: [benchDocument("a-plan-01", 1)], repeat: 1,
       groups: groupsOf("a-plan-01", { groups: [{ page: 1, group: RED_ID, class: "EF" }], calibrations: [{ page: 1, denominator: 100, source: "Fictional" }] }),
       symbolExamples: new Map([["a-plan-01", [{ page: 1, legend_boxes: {} }]]]),
-      extract: async (_bytes, _page, options) => options?.includeFilledSymbols ? symbols : measured,
+      extractionTimeoutMs: 90_000,
+      extract: async (_bytes, _page, options) => {
+        deadlines.push(options?.timeoutMs);
+        return options?.includeFilledSymbols ? symbols : measured;
+      },
     });
+    expect(deadlines).toEqual([90_000, 90_000]);
     expect(result.run.couples[0].passes[0].documents[0].items)
       .toMatchObject([{ designation: "EF cuivre DN 22", quantity: 25.4, source_page: 1 }]);
   });
@@ -195,7 +201,7 @@ describe("takeoff bench vector pipeline", () => {
     expect(renderBenchReportMarkdown(report)).toContain("lecture des symboles indisponible");
   });
 
-  it("counts a page whose extraction times out as a timeout call, its scope read_failed, at the 15 s floor", async () => {
+  it("counts a page whose extraction times out as a timeout call, its scope read_failed, at the configured deadline", async () => {
     let now = 0;
     let extracting = "";
     const extract = async (pageNumber: number) => {
@@ -228,15 +234,18 @@ describe("takeoff bench vector pipeline", () => {
 
     const scopes = buildScoreScopes([truthOf("a-plan-01", [{ quantity: 25.4 }])],
       [manifestDocument("a-plan-01", 2), manifestDocument("a-plan-02", 1)]);
-    const report = buildBenchReport({ metadata, run: result.run, scopes, noise: null, pipeline: "vector", vectorRules: { fixture_rule: 1 } });
+    const report = buildBenchReport({ metadata, run: result.run, scopes, noise: null, pipeline: "vector", vectorRules: { extraction: { timeout_ms_per_page: 90_000 } } });
     const pass = report.couples[0].passes[0];
     expect(pass.scopes).toMatchObject([{
       documents: ["a-plan-01"], status: "read_failed", keys: [],
       unread_pages: [{ document: "a-plan-01", start_page: 1, end_page: 1, status: "timeout" }],
     }]);
     expect(pass.summary.main.all.score).toMatchObject({ scopes: 1, scopes_read_failed: 1, keys_scored: 0, keys_missed: 0 });
-    // The timeout of 2 s counts at least 15 s; the ok page counts its own 0.5 s; a failed page counts in neither.
-    expect(pass.summary.main.all.latency_per_page).toEqual({ n: 2, p50_ms: 500, p95_ms: 15_000, timeouts_counted_at_ms: 15_000 });
+    // The timeout of 2 s counts at least the configured 90 s; the ok page counts its own 0.5 s; a failed page counts in neither.
+    expect(pass.summary.main.all.latency_per_page).toEqual({ n: 2, p50_ms: 500, p95_ms: 90_000, timeouts_counted_at_ms: 90_000 });
+    expect(report.rules.latency).toContain("max(duration, 90 s)");
+    expect(renderBenchReportMarkdown(report)).toContain("timeouts ≥ 90 s");
+    expect(report.production_gaps.at(-1)).toContain("exclues de la qualification de performance");
     expect(pass.summary.main.all.timeouts).toMatchObject([{ document: "a-plan-01", start_page: 1, duration_ms: 2_000, model: "vector" }]);
     expect(pass.summary.main.all.statuses).toMatchObject({ ok: 1, timeout: 1, provider_failed: 1 });
   });

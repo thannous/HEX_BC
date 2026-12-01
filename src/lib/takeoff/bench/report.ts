@@ -65,7 +65,7 @@ import { TAKEOFF_RULES_VERSION } from "@/lib/takeoff/rules/types";
 // fictional fixture's.
 
 export const INDICATIVE_NOTE = "indicatif, seuils de la fixture fictive";
-/** A page of the vector pipeline is killed at 15 s: a timeout counts at least that long. */
+/** Default floor for a vector timeout when the run records no alternative deadline. */
 export const VECTOR_TIMEOUT_FLOOR_MS = VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE;
 
 export const PRODUCTION_GAPS = [
@@ -436,7 +436,7 @@ export function buildBenchReport(input: {
   noise: NoiseFile | null;
   pipeline?: BenchPipeline;
   /** Rules of the vector reading (versions and thresholds), recorded with a vector run. */
-  vectorRules?: Record<string, unknown>;
+  vectorRules?: Record<string, unknown> & { extraction?: { timeout_ms_per_page: number } };
   /** Documents a page triage fully excluded (`--pages-from`): scored as read with no item, their keys missed. */
   excludedDocuments?: readonly string[];
   /** Low-confidence threshold of the apply guard the lines are classed with (TI-664); the guard's default otherwise. */
@@ -444,7 +444,7 @@ export function buildBenchReport(input: {
 }): BenchReport {
   const promptVersion = getTakeoffPromptVersion("C");
   const vector = input.pipeline === "vector";
-  const floorMs = vector ? VECTOR_TIMEOUT_FLOOR_MS : LOCAL_CHATGPT_TIMEOUT_CAP_MS;
+  const floorMs = vector ? (input.vectorRules?.extraction?.timeout_ms_per_page ?? VECTOR_TIMEOUT_FLOOR_MS) : LOCAL_CHATGPT_TIMEOUT_CAP_MS;
   const common = {
     tolerances: BENCH_TOLERANCES,
     item_key_reader_version: ITEM_KEY_READER_VERSION,
@@ -466,13 +466,15 @@ export function buildBenchReport(input: {
     calls_planned: input.run.calls_planned,
     calls_done: input.run.calls_done,
     metadata: input.metadata,
-    production_gaps: vector ? VECTOR_PRODUCTION_GAPS : PRODUCTION_GAPS,
+    production_gaps: vector && floorMs !== VECTOR_TIMEOUT_FLOOR_MS
+      ? [...VECTOR_PRODUCTION_GAPS, `Délai d’extraction réglé à ${floorMs / 1000} s pour cette passe fonctionnelle. Les durées sont exclues de la qualification de performance.`]
+      : vector ? VECTOR_PRODUCTION_GAPS : PRODUCTION_GAPS,
     rules: vector ? {
       vector: input.vectorRules ?? {},
       ...common,
       read_failures: "a scope whose document lost a page (timeout, too large, invalid output) is not scored",
       symbol_read_failures: "an optional symbol read failure leaves the requested organ families out of score where the failed page can contribute",
-      latency: "nearest-rank p50 / p95 of page duration (extraction in its process, then reading); a timeout counts max(duration, 15 s)",
+      latency: `nearest-rank p50 / p95 of page duration (extraction in its process, then reading); a timeout counts max(duration, ${floorMs / 1000} s)`,
     } : {
       prompt: { level: "C", version: promptVersion, schema_version: "v1", schema: "TakeoffExchangeSchema" },
       chunking: BENCH_CHUNKING,
@@ -562,7 +564,7 @@ function lotRows(summary: GroupSummary) {
 }
 
 function groupSection(title: string, summary: GroupSummary) {
-  const floor = `${Math.round(summary.all.latency_per_page.timeouts_counted_at_ms / 1000)} s`;
+  const floor = `${summary.all.latency_per_page.timeouts_counted_at_ms / 1000} s`;
   const rows = lotRows(summary);
   return [
     `### ${title} : score`,
