@@ -1,15 +1,25 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf, type OverviewDetailSheet } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
+import { OVERVIEW_DETAIL_PLANS, type OverviewDetailSheet } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
 import { zoneCoverageGuidance } from "@/lib/takeoff/targeted-review";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { readTakeoffVectorPages } from "@/lib/takeoff/vectors/worker-server";
-import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { readTi699Pdf, readTi757Pdf, TI757_FILE_NAME } from "@/lib/takeoff/bench/fictional-plans/detail-scale-fixture";
+import { detailScaleMatches } from "@/lib/takeoff/rules/detail-scale";
+import { PageAnchorsSchema, REGISTRATION, type PageAnchors } from "@/lib/takeoff/rules/registration";
+import { readDetailScaleWarnings } from "@/lib/takeoff/detail-scale-review-server";
+import { createSupabaseFake, servedRows } from "@/lib/takeoff/metre-m3.test-utils";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
 const { designation, expected, level, runs, sheets } = OVERVIEW_DETAIL_PLANS;
 const COVERAGE = "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN";
+
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 describe("D14 on two separately scaled fictional PDFs", () => {
   const pages: RulePage[] = [];
@@ -21,7 +31,7 @@ describe("D14 on two separately scaled fictional PDFs", () => {
   beforeAll(async () => {
     const documents = await Promise.all((["overview", "detail"] as const).map(async (sheet: OverviewDetailSheet) => {
       const { fileName } = sheets[sheet];
-      const bytes = Uint8Array.from(await buildOverviewDetailPdf(sheet)).buffer;
+      const bytes = Uint8Array.from(await readTi699Pdf(sheet)).buffer;
       const document = { kind: "job_upload", job_id: sheet } as const;
       const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
         originalPdfSources: [{ fileName, bytes, pages: [1], document }] });
@@ -31,7 +41,7 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     for (const [order, measured] of documents.entries()) {
       const { sheet, pages: [page], items, geometries } = measured;
       pages.push({ key: page.id, job_id: sheet, order, ...page.reading.location, scale: page.reading.scale,
-        denominator: page.reading.scale.denominator, anchors: page.rule_anchors });
+        denominator: page.reading.scale.denominator, anchors: PageAnchorsSchema.parse(page.rule_anchors) });
       for (const item of items) {
         const geometry = geometries.find((row) => row.takeoff_item_id === item.id)?.geometry;
         if (!geometry) throw new Error(`Missing geometry for ${sheet} / ${item.designation}`);
@@ -132,4 +142,252 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     expect(evaluateOverview(expected.overview_after_removal_m).find((rule) => rule.rule === "zone_coverage")?.code)
       .toBe("ZONE_COVERAGE_RESOLVED");
   });
+});
+
+it.each([["missing", "no_scale"], ["ambiguous", "ambiguous_scale"]] as const)(
+  "keeps the building evidence of a TI-699 detail with a %s scale in the worker's page payload",
+  async (variant, reason) => {
+    const bytes = Uint8Array.from(await readTi699Pdf("detail", variant)).buffer;
+    const fileName = sheets.detail.fileName;
+    const document = { kind: "job_upload", job_id: "detail" } as const;
+    const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
+      originalPdfSources: [{ fileName, bytes, pages: [1], document }] });
+    const stored = buildTakeoffVectorPersistence(outcomes, []);
+    expect(stored.items).toEqual([]);
+    expect(stored.pages[0]?.reading.scale).toMatchObject({ denominator: null, reason });
+    expect(stored.pages[0]?.rule_anchors).toMatchObject({ paper: {
+      texts: expect.arrayContaining([["Bureau fictif 101", expect.any(Number), expect.any(Number)]]),
+      lines: expect.arrayContaining([[expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)]]),
+    } });
+  },
+);
+
+it.each(["job_upload", "plan_file"] as const)(
+  "reads both sheets of the same %s and warns only the network inside the detail",
+  async (kind) => {
+    const tenantId = "11111111-1111-4111-8111-111111111111";
+    const jobId = "33333333-3333-4333-8333-333333333333";
+    const planFileId = "55555555-5555-4555-8555-555555555555";
+    const fileName = TI757_FILE_NAME;
+    const document = kind === "job_upload" ? { kind, job_id: jobId } : { kind, plan_file_id: planFileId };
+    const bytes = Uint8Array.from(await readTi757Pdf()).buffer;
+    const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
+      originalPdfSources: [{ fileName, bytes, pages: [1, 2], document }] });
+    expect(outcomes.map(outcome => outcome.error)).toEqual([null, null]);
+    const stored = buildTakeoffVectorPersistence(outcomes, []);
+    expect(stored.items.map(item => [item.designation, item.quantity]).sort()).toEqual([
+      [designation, expected.overview_m], ["EF Inox 316L DN 28", 3],
+    ].sort());
+    const inside = stored.items.find(item => item.designation === designation)!;
+    const outside = stored.items.find(item => item.id !== inside.id)!;
+    const pages = stored.pages.map(page => ({ ...page, tenant_id: tenantId, job_id: jobId,
+      level: page.reading.location.level, scale: page.reading.scale }));
+    expect(pages.map(page => [page.source_page, page.level, page.scale.reason])).toEqual([[1, level, null], [2, level, "no_scale"]]);
+    const geometries = stored.geometries.map(row => ({ ...row, tenant_id: tenantId, job_id: jobId,
+      kind: row.geometry.kind, "geometry->>kind": row.geometry.kind, segments_m: row.geometry.segments_m }));
+    const outsideGeometry = geometries.find(row => row.takeoff_item_id === outside.id)!;
+    const offPage = { ...geometries.find(row => row.takeoff_item_id === inside.id)!,
+      takeoff_item_id: "44444444-4444-4444-8444-444444444444", vector_page_id: pages[1].id };
+    const geometryRows = [
+      ...Array.from({ length: 499 }, (_, index) => ({ ...outsideGeometry,
+        takeoff_item_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` })),
+      outsideGeometry, geometries.find(row => row.takeoff_item_id === inside.id)!, offPage,
+    ];
+    const member = createSupabaseFake({ tables: {
+      takeoff_vector_pages: query => servedRows(pages, query),
+      takeoff_item_geometries: query => {
+        expect(query.filters).toEqual(expect.arrayContaining([
+          { kind: "eq", column: "tenant_id", value: tenantId },
+          { kind: "eq", column: "job_id", value: jobId },
+          { kind: "in", column: "vector_page_id", value: [pages[0].id] },
+        ]));
+        return servedRows(geometryRows, query);
+      },
+    } });
+    const auth = { tenantId, supabase: member.client } as unknown as AuthenticatedTakeoffContext;
+    const job = { id: jobId, status: "completed", estimate_version_id: null } as const;
+
+    expect(await readDetailScaleWarnings(auth, job)).toEqual([{
+      overview: { plan_file_id: kind === "plan_file" ? planFileId : null, file_name: fileName, page: 1 },
+      details: [{ file_name: fileName, page: 2, reason: "no_scale", item_ids: [inside.id] }],
+    }]);
+    expect(member.queries.filter(query => query.table === "takeoff_item_geometries").map(query => query.range))
+      .toEqual([[0, 499], [500, 999]]);
+  },
+);
+
+it("names only the unscaled detail sheets proved by the building drawing", async () => {
+  const tenantId = "11111111-1111-4111-8111-111111111111";
+  const versionId = "22222222-2222-4222-8222-222222222222";
+  const cases = [
+    { sheet: "overview", fileName: sheets.overview.fileName },
+    { sheet: "detail", fileName: sheets.detail.fileName },
+    // Two different uploads can share the same name and page number.
+    { sheet: "detail", variant: "missing", fileName: sheets.overview.fileName },
+    { sheet: "detail", variant: "ambiguous", fileName: "plan-detail-R+1-Z2-deux-echelles.pdf" },
+    { sheet: "detail", variant: "unrelated", fileName: "plan-detail-R+1-Z3.pdf" },
+  ] as const;
+  const readings = await Promise.all(cases.map(async (fixture, index) => {
+    const jobId = `33333333-3333-4333-8333-33333333333${index}`;
+    const fileName = fixture.fileName;
+    const bytes = Uint8Array.from(await readTi699Pdf(fixture.sheet, "variant" in fixture ? fixture.variant : undefined)).buffer;
+    const document = { kind: "job_upload", job_id: jobId } as const;
+    const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
+      originalPdfSources: [{ fileName, bytes, pages: [1], document }] });
+    const { pages: [page], geometries } = buildTakeoffVectorPersistence(outcomes, []);
+    expect(page.reading.location.level).toBe(level);
+    return {
+      page: { ...page, tenant_id: tenantId, job_id: jobId, level: page.reading.location.level, scale: page.reading.scale,
+        "reading->scale->>reason": page.reading.scale.reason },
+      geometries: geometries.map(row => ({ ...row, tenant_id: tenantId, job_id: jobId,
+        "geometry->>kind": row.geometry.kind, segments_m: row.geometry.segments_m })),
+    };
+  }));
+  const pages = readings.map(reading => reading.page);
+  const overviewId = pages[0].job_id;
+  expect(detailScaleMatches(overviewId, pages.slice(0, 2))).toEqual([]);
+  // Re-reading the same plan-file sheet in another job is still the same sheet.
+  const planFileId = "55555555-5555-4555-8555-555555555555";
+  expect(detailScaleMatches(overviewId, [pages[0], pages[2]].map(page => ({ ...page, plan_file_id: planFileId })))).toEqual([]);
+  const jobs = pages.map(page => ({
+    id: page.job_id, status: "completed", estimate_version_id: versionId, level: "C", source_file_name: page.source_file_name,
+    source_file_type: "application/pdf", source_file_size_bytes: null, created_at: "2026-12-01", updated_at: "2026-12-01",
+  }));
+  const linkedJob = { ...jobs[3], estimate_version_id: "77777777-7777-4777-8777-777777777777" };
+  const jobRows = jobs.map(job => ({ ...(job.id === linkedJob.id ? linkedJob : job), tenant_id: tenantId }));
+  const itemId = readings[0].geometries[0].takeoff_item_id;
+  const member = createSupabaseFake({ tables: {
+    takeoff_jobs: query => {
+      expect(query.filters).toEqual(expect.arrayContaining([
+        { kind: "eq", column: "tenant_id", value: tenantId },
+        { kind: "in", column: "status", value: ["completed", "applied"] },
+      ]));
+      return servedRows(jobRows, query);
+    },
+    takeoff_version_links: query => {
+      expect(query.filters).toEqual([
+        { kind: "eq", column: "tenant_id", value: tenantId },
+        { kind: "eq", column: "target_version_id", value: versionId },
+      ]);
+      return servedRows([{ id: "88888888-8888-4888-8888-888888888888", tenant_id: tenantId,
+        takeoff_job_id: linkedJob.id, target_version_id: versionId }], query);
+    },
+    takeoff_vector_pages: query => servedRows(pages, query),
+    takeoff_item_geometries: query => servedRows(readings.flatMap(reading => reading.geometries), query),
+  } });
+  const auth = { tenantId, supabase: member.client } as unknown as AuthenticatedTakeoffContext;
+  const ownJob = jobs[0] as unknown as TakeoffJobDetailResponse["job"];
+  expect(await readDetailScaleWarnings(auth, ownJob)).toEqual([{
+    overview: { plan_file_id: null, file_name: sheets.overview.fileName, page: 1 },
+    details: [
+      { file_name: cases[3].fileName, page: 1, reason: "ambiguous_scale", item_ids: [itemId] },
+      { file_name: cases[2].fileName, page: 1, reason: "no_scale", item_ids: [itemId] },
+    ],
+  }]);
+  expect(member.queries.filter(query => query.table === "takeoff_vector_pages").map(query => query.filters)).toEqual([
+    [{ kind: "eq", column: "tenant_id", value: tenantId }, { kind: "in", column: "job_id", value: [overviewId] }],
+    [{ kind: "eq", column: "tenant_id", value: tenantId }, { kind: "in", column: "job_id", value: [jobs[1].id, jobs[2].id, jobs[4].id, linkedJob.id] },
+      { kind: "in", column: "reading->scale->>reason", value: ["no_scale", "ambiguous_scale"] }],
+  ]);
+  // A legacy reading stored the scale reason alone. Re-reading is required to prove the link.
+  expect(detailScaleMatches(overviewId, [pages[0], { ...pages[2], rule_anchors: null }])).toEqual([]);
+});
+
+const OVERVIEW_JOB = "33333333-3333-4333-8333-333333333330";
+const DETAIL_JOB = "33333333-3333-4333-8333-333333333331";
+const OVERVIEW_FILE = "55555555-5555-4555-8555-555555555550";
+const DETAIL_FILE = "55555555-5555-4555-8555-555555555551";
+
+function detailScalePair() {
+  const overview: PageAnchors = {
+    version: 1,
+    texts: [["Réserve", 4, 5], ["Bureau", 7, 9]],
+    lines: Array.from({ length: 22 }, (_, index) => {
+      const y = 4 + index * 0.3;
+      return [2, y, 10 + (index % 5) * 0.2, y];
+    }),
+  };
+  // The drawing was enlarged independently of the title block. Detail anchors are PDF points.
+  const paper: PageAnchors = {
+    version: 1,
+    texts: overview.texts.map(([label, x, y]) => [label, x * 50 + 30, y * 50 + 50]),
+    lines: overview.lines.map(([x0, y0, x1, y1]) => [x0 * 50 + 30, y0 * 50 + 50, x1 * 50 + 30, y1 * 50 + 50]),
+  };
+  return [
+    { id: "overview", job_id: OVERVIEW_JOB, plan_file_id: OVERVIEW_FILE, source_file_name: "ensemble.pdf", source_page: 1, level,
+      scale: { denominator: 100, reason: null }, rule_anchors: overview },
+    { id: "detail", job_id: DETAIL_JOB, plan_file_id: DETAIL_FILE, source_file_name: "detail.pdf", source_page: 1, level,
+      scale: { denominator: null, reason: "no_scale" }, rule_anchors: { paper } },
+  ] as const;
+}
+
+it.each([
+  { name: "twelve longer marginal captions", count: 12, x: (index: number) => 930 + index % 2, y: (index: number) => 200 + index * 15 },
+  { name: "a dense block filling the anchor budget", count: REGISTRATION.maxTexts - 2,
+    x: (index: number) => 145 + (index % 40) * 0.1, y: (index: number) => 265 + Math.floor(index / 40) * 0.1 },
+])("keeps the two room anchors among $name", ({ count, x, y }) => {
+  const [overview, detail] = detailScalePair();
+  const drawings = [overview.rule_anchors, detail.rule_anchors.paper];
+  const legend: PageAnchors["texts"] = Array.from({ length: count }, (_, index) =>
+    [`Mention constante de la légende ${index + 10}`, x(index), y(index)]);
+  const metresPerPoint = pointsToMetres(1, overview.scale.denominator);
+  const crowded = drawings.map((drawing, index) => {
+    const unit = index === 0 ? metresPerPoint : 1;
+    const captions: PageAnchors["texts"] = legend.map(([label, x, y]) => [label, x * unit, y * unit]);
+    return { ...drawing, texts: [...captions, ...drawing.texts] };
+  });
+  const match = detailScaleMatches(OVERVIEW_JOB, [overview, detail]);
+  expect(match[0]?.details).toEqual([{ file_name: "detail.pdf", page: 1, reason: "no_scale", footprint: [[2, 4, 10.8, 10.3]] }]);
+  expect(detailScaleMatches(OVERVIEW_JOB, [
+    { ...overview, rule_anchors: crowded[0] }, { ...detail, rule_anchors: { paper: crowded[1] } },
+  ])).toEqual(match);
+});
+
+it.each(["affaire", "version"] as const)("uses operator levels for both sheets in the %s scope", async (scope) => {
+  const [overview, detail] = detailScalePair();
+  const tenantId = "11111111-1111-4111-8111-111111111111";
+  const projectId = "22222222-2222-4222-8222-222222222222";
+  const versionId = scope === "version" ? "44444444-4444-4444-8444-444444444444" : null;
+  const itemId = "66666666-6666-4666-8666-666666666666";
+  const unrelated = { ...detail, id: "unrelated", job_id: "33333333-3333-4333-8333-333333333332", source_file_name: "autre-bati.pdf",
+    rule_anchors: { paper: { ...detail.rule_anchors.paper, lines: detail.rule_anchors.paper.lines.map(([x, y]) => [x, y, x + 250, y]) } } };
+  const otherFloor = { ...detail, id: "other-floor", job_id: "33333333-3333-4333-8333-333333333333",
+    source_file_name: "autre-niveau.pdf" };
+  const foreign = { ...detail, id: "foreign", job_id: "33333333-3333-4333-8333-333333333334", source_file_name: "autre-tenant.pdf" };
+  const unattested = { ...detail, id: "unattested", job_id: "33333333-3333-4333-8333-333333333335",
+    source_file_name: "meme-fichier-autre-lecture.pdf" };
+  const evidence = [overview, detail, unrelated, otherFloor, foreign, unattested];
+  const jobs = evidence.map(page => ({ id: page.job_id, status: "completed", estimate_version_id: versionId,
+    tenant_id: page === foreign ? "other-tenant" : tenantId }));
+  const pages = evidence.map((page, index) => ({ ...page, tenant_id: jobs[index].tenant_id,
+    level: page === otherFloor ? "R+2" : null, "reading->scale->>reason": page.scale.reason }));
+  const member = createSupabaseFake({ tables: {
+    takeoff_jobs: query => servedRows(jobs, query),
+    takeoff_version_links: query => servedRows([], query),
+    takeoff_vector_pages: query => {
+      expect(query.filters).toContainEqual({ kind: "eq", column: "tenant_id", value: tenantId });
+      return servedRows(pages, query);
+    },
+    takeoff_item_geometries: query => servedRows([{ takeoff_item_id: itemId, tenant_id: tenantId, job_id: OVERVIEW_JOB,
+      vector_page_id: overview.id, "geometry->>kind": "network", segments_m: [[4, 5, 6, 5]] }], query),
+  } });
+  const service = createSupabaseFake({ rpc: {
+    read_takeoff_send_context: args => {
+      expect(args).toEqual({ p_tenant_id: tenantId, p_project_id: projectId, p_job_id: OVERVIEW_JOB, p_version_id: versionId });
+      return { data: {
+        peers: scope === "affaire" ? evidence.slice(1).map(page => ({ job_id: page.job_id, stamp: null })) : [],
+        plans: evidence.filter(page => page !== unattested).map(page => ({ job_id: page.job_id, plan_file_id: page.plan_file_id, content_hash: "a".repeat(64),
+          location: { id: "77777777-7777-4777-8777-777777777777", revision: 1, building_choice: "reading", building: null,
+            level_choice: "value", level }, current_copy: true })),
+        stamps: { peers: "p", locations: "l" }, display: null,
+      }, error: null };
+    },
+  } });
+  const auth = { tenantId, supabase: member.client } as unknown as AuthenticatedTakeoffContext;
+  vi.mocked(createServiceRoleClient).mockReturnValueOnce(service.client as never);
+  expect(await readDetailScaleWarnings(auth, { id: OVERVIEW_JOB, status: "completed", estimate_version_id: versionId,
+    project_id: projectId })).toEqual([{
+    overview: { plan_file_id: OVERVIEW_FILE, file_name: "ensemble.pdf", page: 1 },
+    details: [{ file_name: "detail.pdf", page: 1, reason: "no_scale", item_ids: [itemId] }],
+  }]);
 });

@@ -18,7 +18,9 @@ import {
 } from "./fixtures";
 import { ownedWorkerJobOwner, signUpWorkerOwner, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
-import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
+import { OVERVIEW_DETAIL_PLANS } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
+import { readTi699Pdf, readTi757Pdf, TI757_FILE_NAME } from "../../../src/lib/takeoff/bench/fictional-plans/detail-scale-fixture";
+import type { TakeoffReviewContext } from "../../../src/lib/takeoff/review-context-contracts";
 
 // TI-664 (métré L5): the fixed rules decide, the user settles what fails. Two zone plans of one level, read by the
 // real worker (vector reading and rules on) as two level C jobs of one estimate version, draw the same EF run over
@@ -840,38 +842,46 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     expect(printed).not.toMatch(/Provision interne|Hypothèse|provision à confirmer|forç|dérogation/);
   });
 
+async function seedOverviewDetailJobReader(ui: WorkerUi, journey: string, tag: string, title: string) {
+  const { army, browser } = ui;
+  if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
+  const owner = await signUpWorkerOwner(ui, tag);
+  const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-${journey}`, title }, army);
+  const target = await createLineViaApi(browser, ids.versionId, `${army.runPrefix} lot plomberie`);
+  expect(target.parent_id).toMatch(/^[0-9a-f-]{36}$/i);
+  const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
+  expect(tenantId).toBe(owner.tenantId);
+  // The Level C processor requires a nonempty answer before starting the real vector reader.
+  const stub = { designation: "ARMY fictitious document count", quantity: 1, unit: "u", source_page: 1,
+    confidence: 0.99, evidence: "Controlled answer from the owned worker" };
+
+  async function readPlan(fileName: string, pdf: Uint8Array) {
+    const bytes = Buffer.from(pdf);
+    const job = randomUUID();
+    (army.ownedTakeoffUploads ??= []).push({ projectId: ids.projectId, tenantId, jobId: job });
+    const path = `${tenantId}/${job}/${fileName}`;
+    expect((await client.storage.from("takeoff-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
+    const inserted = await client.from("takeoff_jobs").insert({
+      id: job, tenant_id: tenantId, estimate_version_id: ids.versionId, created_by: owner.userId,
+      level: "C", status: "pending", source_file_name: fileName, source_file_path: path,
+      source_file_type: "application/pdf", source_file_size_bytes: bytes.length, ...await ownedWorkerJobOwner(),
+    } as never).select("id").single();
+    expect(inserted.error).toBeNull();
+    const worked = await startOwnedWorker(ui, ids, job, "success", { vectors: true, rules: true, owner, providerItems: [stub] }).done;
+    expect(worked.job).toMatchObject({ status: "completed", level: "C" });
+    return { job, items: await readItems(ui, job) };
+  }
+  return { ids, target, client, stub, readPlan };
+}
+
 armyTest("TKR09 the overview review settles coverage against the enlarged plan and sends the shared length once", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const { designation, expected, sheets } = OVERVIEW_DETAIL_PLANS;
-    if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
-    const owner = await signUpWorkerOwner(ui, "D14");
-    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TKR09`, title: "Ensemble et détail fictifs" }, army);
-    const target = await createLineViaApi(browser, ids.versionId, `${army.runPrefix} lot plomberie`);
-    expect(target.parent_id).toMatch(/^[0-9a-f-]{36}$/i);
-    const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
-    expect(tenantId).toBe(owner.tenantId);
+    const { ids, target, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
 
-    async function readPlan(sheet: keyof typeof sheets, length: number) {
-      const { fileName } = sheets[sheet];
-      const bytes = Buffer.from(await buildOverviewDetailPdf(sheet));
-      const job = randomUUID();
-      (army.ownedTakeoffUploads ??= []).push({ projectId: ids.projectId, tenantId, jobId: job });
-      const path = `${tenantId}/${job}/${fileName}`;
-      expect((await client.storage.from("takeoff-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
-      const inserted = await client.from("takeoff_jobs").insert({
-        id: job, tenant_id: tenantId, estimate_version_id: ids.versionId, created_by: owner.userId,
-        level: "C", status: "pending", source_file_name: fileName, source_file_path: path,
-        source_file_type: "application/pdf", source_file_size_bytes: bytes.length, ...await ownedWorkerJobOwner(),
-      } as never).select("id").single();
-      expect(inserted.error).toBeNull();
-      // The level C processor requires a nonempty answer before starting the vector reader. The worker's
-      // in-process stub supplies one fictional count, which is excluded from both the review and the estimate.
-      const stub = { designation: "ARMY fictitious document count", quantity: 1, unit: "u", source_page: 1,
-        confidence: 0.99, evidence: "Controlled answer from the owned worker" };
-      const worked = await startOwnedWorker(ui, ids, job, "success", { vectors: true, rules: true, owner, providerItems: [stub] }).done;
-      expect(worked.job).toMatchObject({ status: "completed", level: "C" });
-      const items = await readItems(ui, job);
+    async function includePlan(sheet: keyof typeof sheets, length: number) {
+      const { job, items } = await readPlan(sheets[sheet].fileName, await readTi699Pdf(sheet));
       const measured = items.find((item) => item.designation === designation);
       const stubItem = items.find((item) => item.designation === stub.designation);
       if (!measured || !stubItem) throw new Error(`Incomplete worker result for ${sheet}.`);
@@ -888,14 +898,16 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
       return { job, itemId: measured.id };
     }
 
-    const overview = await readPlan("overview", expected.overview_m);
-    const detail = await readPlan("detail", expected.detail_m);
+    const overview = await includePlan("overview", expected.overview_m);
+    const detail = await includePlan("detail", expected.detail_m);
     const readMeasured = async ({ job, itemId }: typeof overview) => {
       const item = (await readItems(ui, job)).find((candidate) => candidate.id === itemId);
       if (!item) throw new Error("The measured line is missing.");
       return item;
     };
     const original = await readMeasured(overview);
+    const scaleContext = await apiRequest<Envelope<TakeoffReviewContext>>(browser, "GET", `/api/takeoff/jobs/${overview.job}/review-context`);
+    expect([scaleContext.status, scaleContext.body.data.detail_scale_warnings ?? []]).toEqual([200, []]);
     expect(original.rule_results?.find((rule) => rule.rule === "zone_overlap")).toMatchObject({
       code: "ZONE_OVERLAP_DUPLICATE", details: { overlap_m: expected.shared_m },
     });
@@ -959,4 +971,71 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
       .toEqual([[overview.job, designation, expected.overview_m - expected.shared_m], [detail.job, designation, expected.detail_m]].sort());
     expect(appliedRuns.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(expected.estimate_after_acceptance_m);
     await recordEvidence(army, "TKR09-counted-once", { ids, overview, detail, appliedRuns });
+  });
+
+armyTest("TKR10 review names linked details with an unreadable scale and still applies the overview", options,
+  async ({ app, screen, browser, army }) => {
+    const ui = { app, screen, browser, army };
+    const { designation, expected } = OVERVIEW_DETAIL_PLANS;
+    const { ids, target, client, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR10", "SCL", "Échelles des détails fictifs");
+
+    const overview = await readPlan(TI757_FILE_NAME, await readTi757Pdf());
+    const measured = overview.items.find(item => item.designation === designation);
+    const outside = overview.items.find(item => item.designation === "EF Inox 316L DN 28");
+    const stubItem = overview.items.find(item => item.designation === stub.designation);
+    if (!measured || !outside || !stubItem) throw new Error("The overview reading is incomplete.");
+    expect(measured.quantity).toBe(expected.overview_m);
+    expect(outside.quantity).toBe(3);
+    await patchItems(ui, overview.job, [
+      { item: measured, fields: { is_excluded: false } },
+      { item: outside, fields: { is_excluded: false } },
+      { item: stubItem, fields: { is_excluded: false } },
+    ]);
+    const included = (await readItems(ui, overview.job)).filter(item => !item.is_excluded);
+    expect(included.map(item => [item.id, item.source_page]).sort())
+      .toEqual([measured, outside, stubItem].map(item => [item.id, 1]).sort());
+
+    const ambiguous = "plan-detail-R+1-Z2-deux-echelles.pdf";
+    const unrelated = "plan-detail-R+1-Z3.pdf";
+    for (const [fileName, variant] of [[ambiguous, "ambiguous"], [unrelated, "unrelated"]] as const) {
+      const read = await readPlan(fileName, await readTi699Pdf("detail", variant));
+      expect(read.items.map(item => item.designation)).toEqual([stub.designation]);
+      const persisted = await client.from("takeoff_vector_pages").select("reading, rule_anchors").eq("job_id", read.job).single();
+      expect(persisted.error).toBeNull();
+      expect(persisted.data).toMatchObject({ reading: { location: { level: "R+1" },
+        scale: { denominator: null, reason: variant === "ambiguous" ? "ambiguous_scale" : "no_scale" } },
+        rule_anchors: { paper: { texts: expect.any(Array), lines: expect.any(Array) } } });
+    }
+
+    const context = await apiRequest<Envelope<TakeoffReviewContext>>(browser, "GET", `/api/takeoff/jobs/${overview.job}/review-context`);
+    expect([context.status, context.body.ok]).toEqual([200, true]);
+    expect(context.body.data.detail_scale_warnings).toEqual([{
+      overview: { plan_file_id: null, file_name: TI757_FILE_NAME, page: 1 },
+      details: [
+        { file_name: ambiguous, page: 1, reason: "ambiguous_scale", item_ids: [measured.id] },
+        { file_name: TI757_FILE_NAME, page: 2, reason: "no_scale", item_ids: [measured.id] },
+      ],
+    }]);
+
+    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${overview.job}/review/targeted?versionId=${ids.versionId}&line=${measured.id}`);
+    const review = screen.getByRole("region", "Décision sur la ligne", { exact: true });
+    await expect(review.getByText(`${TI757_FILE_NAME} (p. 2) · Échelle manquante`, { exact: true })).toBeVisible();
+    await expect(review.getByText(`${ambiguous} (p. 1) · Échelle ambiguë (plusieurs échelles lues)`, { exact: true })).toBeVisible();
+    await expect(review.getByText(new RegExp(unrelated))).toHaveCount(0);
+    const lines = screen.getByRole("listbox", "Lignes à trancher", { exact: true });
+    await expect(lines.getByText(outside.designation, { exact: true })).toHaveCount(0);
+    await expect(lines.getByText(stubItem.designation, { exact: true })).toHaveCount(0);
+    const dialog = await openTakeoffSend(ui, String(target.parent_id), designation);
+    const applied = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/apply`);
+    await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+    const response = await applied;
+    const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
+    expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);
+    await expectLandedOnTakeoffLine(ui, ids.versionId, body.data.summary);
+    const estimate = await readEstimate(browser, ids.versionId);
+    const appliedRuns = estimate.items.filter(item => item.source_job_id === overview.job);
+    expect(appliedRuns.map(item => [item.title, Number(item.quantity)]).sort())
+      .toEqual([[designation, expected.overview_m], [outside.designation, 3], [stubItem.designation, 1]].sort());
+    await recordEvidence(army, "TKR10-detail-scale", { ids, overview: overview.job, appliedRuns, warnings: context.body.data.detail_scale_warnings });
   });

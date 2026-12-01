@@ -23,10 +23,14 @@ describe("getTakeoffReviewContext — what changed since a plan was sent", () =>
   let driftCalls: Array<Record<string, unknown>>;
   let drift: { data: unknown; error: unknown };
 
-  function setUp(versionId: string | null, versionStatus = "issued") {
-    vi.mocked(getTakeoffJobDetails).mockResolvedValue({ job: { id: JOB, project_id: PROJECT, estimate_version_id: versionId } } as never);
+  function setUp(versionId: string | null, versionStatus = "issued", failDetailScaleRead = false) {
+    vi.mocked(getTakeoffJobDetails).mockResolvedValue({ job: { id: JOB, project_id: PROJECT, estimate_version_id: versionId,
+      status: failDetailScaleRead ? "applied" : undefined } } as never);
     const member = createSupabaseFake({
-      tables: { estimate_versions: () => ({ data: { id: VERSION, project_id: PROJECT, status: versionStatus }, error: null }) },
+      tables: {
+        estimate_versions: () => ({ data: { id: VERSION, project_id: PROJECT, status: versionStatus }, error: null }),
+        takeoff_vector_pages: () => ({ data: null, error: { code: "XX000", message: "Lecture de contexte indisponible" } }),
+      },
     });
     vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: member.client, tenantId: TENANT } as never);
     vi.mocked(loadTakeoffDpgfComparisonContext).mockResolvedValue({ comparisonInput: { versionId: VERSION, jobId: JOB, dpgfLines: [],
@@ -35,6 +39,7 @@ describe("getTakeoffReviewContext — what changed since a plan was sent", () =>
       rpc: { read_takeoff_send_drift: (args) => { driftCalls.push(args as Record<string, unknown>); return drift; } },
     });
     vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
+    return member;
   }
 
   beforeEach(() => {
@@ -61,6 +66,24 @@ describe("getTakeoffReviewContext — what changed since a plan was sent", () =>
   it("answers null for a takeoff the database does not compare (grouped, standalone, sent before)", async () => {
     setUp(VERSION);
     expect((await getTakeoffReviewContext(JOB)).send_context).toBeNull();
+  });
+
+  it("still returns send context when the optional detail-scale read fails", async () => {
+    drift = { data: { changed: true, sent_at: "2026-11-22T10:00:00Z", item_ids: [LINE],
+      changes: [{ reason: "peer_changed", plan_name: "plan-b.pdf" }] }, error: null };
+    const member = setUp(VERSION, "issued", true);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const context = await getTakeoffReviewContext(JOB);
+      expect(context).toMatchObject({ version_id: VERSION, send_context: { changed: true, item_ids: [LINE] } });
+      expect(context.detail_scale_warnings).toBeUndefined();
+      expect(member.queries.filter(query => query.table === "takeoff_vector_pages").map(query => query.filters)).toEqual([[
+        { kind: "eq", column: "tenant_id", value: TENANT }, { kind: "in", column: "job_id", value: [JOB] },
+      ]]);
+      expect(log).toHaveBeenCalledWith("takeoff.review.detail_scale_unavailable", { job_id: JOB });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("says when it cannot read it, rather than showing nothing changed", async () => {

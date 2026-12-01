@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
-import type { PageAnchors } from "@/lib/takeoff/rules/registration";
+import { PageAnchorsSchema, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
@@ -40,7 +40,7 @@ describe("registration anchors written with the page", () => {
     const inserted = payload.pages[0];
     expect(Buffer.byteLength(JSON.stringify(inserted.rule_anchors ?? null))).toBeLessThanOrEqual(ANCHORS_MAX_BYTES);
     expect(jsonbTextBytes(inserted.rule_anchors ?? null)).toBeLessThanOrEqual(ANCHORS_MAX_BYTES);
-    expect(inserted.rule_anchors?.lines).toHaveLength(1500);
+    expect(PageAnchorsSchema.parse(inserted.rule_anchors).lines).toHaveLength(1500);
   });
 
   it("drops a text the database cannot store instead of failing the page", () => {
@@ -49,7 +49,7 @@ describe("registration anchors written with the page", () => {
     expect(payload.pages).toHaveLength(1);
     expect(payload.items).toHaveLength(0);
     const inserted = payload.pages[0];
-    expect(inserted.rule_anchors?.texts).toEqual([["Bureau 102", 2, 2]]);
+    expect(PageAnchorsSchema.parse(inserted.rule_anchors).texts).toEqual([["Bureau 102", 2, 2]]);
   });
 });
 

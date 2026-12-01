@@ -2141,7 +2141,21 @@ version 2, écrite 201 avec celle du recalage). Elle lit les mêmes lignes que
 niveau.
 
 - **Ce qu'elle cherche** : un tronçon que le plan d'ensemble dessine dans le périmètre d'un plan agrandi et que celui-ci ne dessine pas. C'est soit un tronçon que la lecture du plan agrandi a manqué, soit un tracé du plan d'ensemble qui n'existe pas (ou plus) à l'échelle du détail, soit une copie dessinée trop loin de son double pour être un doublon. Avant cette règle, il comptait sans alerte.
-- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. Deux pages de même échelle, une échelle non lue ou deux pages sans repère commun ne donnent aucun résultat.
+- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. Le calcul de couverture requiert ces deux échelles et ce repère.
+- **Échelle du détail indisponible (TI-757)** : la revue ciblée nomme la feuille
+  et indique si l’échelle manque ou si plusieurs valeurs empêchent de la choisir.
+  Le rapprochement utilise des libellés communs et un tracé de bâti qui se
+  superpose après agrandissement dans le repère du PDF. Il faut au moins vingt
+  traits concordants et deux libellés uniques sur le bâti. Le niveau sert à
+  sélectionner les pages à comparer. Chaque feuille est identifiée par son
+  document (fichier du jeu de plans ou téléversement du job) et son numéro de
+  page. Un ensemble et son détail peuvent donc figurer dans le même PDF.
+  Le recalage reporte le contour du détail dans le repère de l’ensemble. Si
+  le contour est ouvert, l’emprise se limite au rectangle des traits concordants.
+  La revue signale les tuyaux et les calorifuges dont l’axe parcourt une longueur
+  dans cette emprise. Cet avertissement permet de poursuivre la revue et
+  l’application au devis. Les anciennes lectures dépourvues de ces repères
+  nécessitent une nouvelle lecture de la feuille de détail.
 - **Périmètre** : la règle cherche un contour orthogonal fermé et unique qui contient les traits du bâti utilisés pour le recalage. Elle le découpe en bandes qui conservent les creux du contour. Un trait de réseau à l'extérieur (par exemple un échantillon de légende) n'agrandit pas ce périmètre et ne suffit pas à lui seul à établir que le réseau est dessiné dans le détail.
   - Quand les repères ne permettent pas d'établir ce contour, la règle conserve le rectangle historique des traits de chaque réseau et genre (tuyau ou calorifuge). Dans les deux cas, les lignes exclues restent du tracé visible.
   - Un plan agrandi qui ne montre qu'un réseau ne dit rien des autres : une ligne d'eau chaude n'est pas contrôlée par un détail qui ne dessine que de l'eau froide.
