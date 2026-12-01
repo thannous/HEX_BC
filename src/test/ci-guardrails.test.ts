@@ -359,7 +359,10 @@ describe("CI and local quality guardrails", () => {
       new RegExp(`^\\s+run: npm run ${command}\\s*$`, "mu").test(candidate)
     );
     expect(step, `${job} must run the real ${command} command`).toBeDefined();
-    expect(step).toMatch(/^\s+if: \$\{\{ !cancelled\(\) \}\}$/mu);
+    const condition = command === "test:critical-coverage"
+      ? /^\s+if: \$\{\{ !cancelled\(\) && matrix\.shard == 1 \}\}$/mu
+      : /^\s+if: \$\{\{ !cancelled\(\) \}\}$/mu;
+    expect(step).toMatch(condition);
     const ciCommand = /^\s+run: (.+)$/mu.exec(step!)?.[1];
     expect(ciCommand).toBeDefined();
     for (const fail of ["", command]) {

@@ -125,9 +125,13 @@ jobs:
         run: npm run check:army-recipes
 
   tests:
-    name: Tests
+    name: Tests jsdom (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,20 +148,22 @@ jobs:
         run: npm ci
 
       - name: Unit tests (jsdom)
-        run: npm run test:ci:jsdom
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:ci:jsdom -- --shard="$SHARD"
 
       - name: Critical boundary coverage
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         run: npm run test:critical-coverage
 
   node-tests:
-    name: Tests Node (${{ matrix.shard }}/2)
+    name: Tests Node (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,9 +181,9 @@ jobs:
 
       - name: Unit tests (Node)
         env:
-          SHARD: ${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-node-compile
-        run: npm run test:ci:node -- --shard="$SHARD/2"
+        run: npm run test:ci:node -- --shard="$SHARD"
 
   build:
     name: Build
