@@ -1,0 +1,91 @@
+begin;
+
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public, pg_catalog;
+select plan(6);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token,
+  email_change, email_change_token_new, recovery_token
+)
+values (
+  '00000000-0000-0000-0000-000000000000', '912e0000-0000-4000-8000-000000000001',
+  'authenticated', 'authenticated', 'engine-retirement@example.test', 'unused', now(),
+  '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''
+);
+
+select set_config('test.retirement_tenant_id', tenant_id::text, true)
+from public.tenant_memberships
+where user_id = '912e0000-0000-4000-8000-000000000001' and is_default;
+
+insert into public.estimate_projects (id, tenant_id, user_id, name) values (
+  '912e0000-0000-4000-8000-000000000011', current_setting('test.retirement_tenant_id')::uuid,
+  '912e0000-0000-4000-8000-000000000001', 'Historique et devis courant'
+);
+
+-- Reproduce rows that existed before this constraint. The fixture and DDL roll back together.
+do $fixtures$
+declare
+  guard text;
+begin
+  select pg_get_constraintdef(oid) into guard
+  from pg_constraint where conrelid = 'public.estimate_versions'::regclass
+    and conname = 'estimate_version_supported_engine';
+  if guard is not null then
+    alter table public.estimate_versions drop constraint estimate_version_supported_engine;
+  end if;
+  set local session_replication_role = replica;
+  insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, total_ht_cents, total_ttc_cents) values
+    ('912e0000-0000-4000-8000-000000000021', current_setting('test.retirement_tenant_id')::uuid,
+      '912e0000-0000-4000-8000-000000000011', 1, 2, 12345, 12345),
+    ('912e0000-0000-4000-8000-000000000022', current_setting('test.retirement_tenant_id')::uuid,
+      '912e0000-0000-4000-8000-000000000011', 2, 1, 15000, 15000);
+  insert into public.estimate_items (id, tenant_id, version_id, item_type, title, position, fo_provision) values
+    ('912e0000-0000-4000-8000-000000000031', current_setting('test.retirement_tenant_id')::uuid,
+      '912e0000-0000-4000-8000-000000000021', 'section', 'Lot conservé', 1, 1);
+  set local session_replication_role = origin;
+  if guard is not null then
+    execute format('alter table public.estimate_versions add constraint estimate_version_supported_engine %s', guard);
+  end if;
+end
+$fixtures$;
+
+select set_config('request.jwt.claim.sub', '912e0000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+select is(
+  (select array_agg(version_number order by version_number) from public.estimate_versions
+   where project_id = '912e0000-0000-4000-8000-000000000011'),
+  array[2], 'the owner sees the supported estimate in the same project'
+);
+select is(
+  (select count(*) from public.read_estimate_version_items(current_setting('test.retirement_tenant_id')::uuid,
+     '912e0000-0000-4000-8000-000000000021')),
+  0::bigint, 'the owner cannot read retired lines through the item RPC'
+);
+reset role;
+
+set local role service_role;
+select is(
+  (select count(*) from public.read_estimate_version_items(current_setting('test.retirement_tenant_id')::uuid,
+     '912e0000-0000-4000-8000-000000000021')),
+  0::bigint, 'the application service cannot read retired lines through the item RPC'
+);
+select throws_ok(
+  $$select public.set_tenant_calc_policy(current_setting('test.retirement_tenant_id')::uuid,
+      2::smallint, null, null, null, 'Politique retirée', '912e0000-0000-4000-8000-000000000001')$$,
+  '22023', 'TENANT_CALC_POLICY_INVALID', 'a policy cannot reactivate creation with the retired engine'
+);
+reset role;
+
+select throws_ok(
+  $$delete from public.estimate_projects where id = '912e0000-0000-4000-8000-000000000011'$$,
+  '55000', 'ESTIMATE_ENGINE_RETIRED', 'the project cannot cascade-delete the historical quote'
+);
+select is(
+  (select total_ht_cents from public.estimate_versions where id = '912e0000-0000-4000-8000-000000000021'),
+  12345, 'the historical amount remains in the database'
+);
+
+select * from finish();
+rollback;

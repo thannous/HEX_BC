@@ -8,12 +8,12 @@ vi.mock("@/lib/takeoff/mapping-rules-server", () => ({ listActiveTakeoffMappingR
 vi.mock("@/lib/takeoff/plan-location-server", () => ({ readTakeoffJobPlanLocations: vi.fn() }));
 vi.mock("@/lib/estimates/calc-policy-server", () => ({ readTenantCalcPolicy: vi.fn(), ABSENT_TENANT_CALC_POLICY: {
   engine: 3, defaultSaleCoefficientFo: null, defaultSaleCoefficientMo: null, allowedTaxRatesBp: [2000] } }));
-vi.mock("@/lib/estimates/canonical-v2-creation", () => ({ prepareCanonicalEstimateCreation: vi.fn() }));
+vi.mock("@/lib/estimates/canonical-creation", () => ({ prepareCanonicalEstimateCreation: vi.fn() }));
 vi.mock("@/lib/takeoff/dpgf-comparison-repository", () => ({ readDpgfMappedFacts: vi.fn() }));
 vi.mock("@/lib/takeoff/send-server", () => ({ firstDraftSettings: (payload: Record<string, unknown>) => ({ ...payload }) }));
 
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
-import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-v2-creation";
+import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readDpgfMappedFacts } from "@/lib/takeoff/dpgf-comparison-repository";
 import { TakeoffError } from "@/lib/takeoff/errors";
@@ -289,13 +289,22 @@ describe("previewTakeoffItemSend", () => {
   });
 
   it("checks engine 3 at the preview and names the reason, reading no plan location for « Ensemble »", async () => {
-    setUp({ versions: [version(VERSION, 2)] });
+    setUp({ versions: [version(VERSION, 1)] });
     const preview = await previewTakeoffItemSend(JOB, {});
     expect(preview.blocked).toEqual(expect.objectContaining({ reason: "engine_not_v3" }));
     expect(preview.blocked!.message).toContain("moteur 3");
     expect(preview.lines).toEqual([]);
     expect(readTakeoffJobPlanLocations).not.toHaveBeenCalled();
     expect(calls.writes).toEqual([]);
+  });
+
+  it("offers a first active draft when the only existing quote uses the retired engine", async () => {
+    setUp({ versions: [version(VERSION, 2)] });
+    const preview = await previewTakeoffItemSend(JOB, {});
+
+    expect(preview.blocked).toBeNull();
+    expect(preview.destinations).toEqual([expect.objectContaining({ destination: { kind: "first_draft" } })]);
+    expect(calls.reads.some((read) => read.table === "estimate_items")).toBe(false);
   });
 
   it("points to the confirmed import of the DPGF for a draft without its lines, and imports nothing", async () => {

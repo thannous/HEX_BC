@@ -18,8 +18,8 @@ vi.mock("@/lib/email/send-approval-review-request", () => ({
   sendApprovalReviewRequestNotification: vi.fn(),
 }));
 
-vi.mock("@/lib/estimates/approval-v2-snapshot", () => ({
-  freezeApprovalV2DraftIfRequired: vi.fn(),
+vi.mock("@/lib/estimates/approval-snapshot", () => ({
+  freezeApprovalDraftIfRequired: vi.fn(),
 }));
 
 vi.mock("@/lib/estimates/review-cycle-submission", () => ({
@@ -30,7 +30,7 @@ import { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-ser
 import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { sendApprovalReviewRequestNotification } from "@/lib/email/send-approval-review-request";
-import { freezeApprovalV2DraftIfRequired } from "@/lib/estimates/approval-v2-snapshot";
+import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
 import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -333,12 +333,12 @@ describe("submitEstimateApproval", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(createOptionalServiceRoleClient).mockReset();
-    vi.mocked(freezeApprovalV2DraftIfRequired).mockReset();
+    vi.mocked(freezeApprovalDraftIfRequired).mockReset();
     vi.mocked(openEstimateReviewCycle).mockReset();
     vi.mocked(fetchAffaireRegisterGateSummary).mockReset();
     vi.mocked(sendApprovalReviewRequestNotification).mockReset();
     vi.mocked(createOptionalServiceRoleClient).mockReturnValue(null as never);
-    vi.mocked(freezeApprovalV2DraftIfRequired).mockResolvedValue(false);
+    vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValue(false);
     vi.mocked(openEstimateReviewCycle).mockImplementation(async (input) =>
       createAtomicReviewSubmission(input)
     );

@@ -39,6 +39,32 @@ function markupPercent(saleCents: number, costCents: number) {
   return costCents > 0 ? ((saleCents - costCents) / costCents) * 100 : 0;
 }
 
+export function groupMarginAmountsBySection(
+  items: readonly { id: string; parent_id?: string | null }[],
+  lines: readonly { id: string; costCents: number; saleCents: number }[],
+) {
+  const parentById = new Map(items.map((item) => [item.id, item.parent_id ?? null]));
+  const rootOf = (id: string) => {
+    let current = id;
+    const seen = new Set<string>();
+    for (let parent = parentById.get(current); parent; parent = parentById.get(current)) {
+      if (seen.has(parent)) break;
+      seen.add(parent);
+      current = parent;
+    }
+    return current;
+  };
+  const totalsByRoot = new Map<string, { cost: number; sale: number }>();
+  for (const line of lines) {
+    const root = rootOf(line.id);
+    const entry = totalsByRoot.get(root) ?? { cost: 0, sale: 0 };
+    entry.cost += line.costCents;
+    entry.sale += line.saleCents;
+    totalsByRoot.set(root, entry);
+  }
+  return totalsByRoot;
+}
+
 /** `null` si l'entrée v3 est illisible (analyse indisponible plutôt que fausse). */
 export function computeV3MarginAnalysis(input: {
   version: EstimateV3VersionConfig;
@@ -61,25 +87,9 @@ export function computeV3MarginAnalysis(input: {
     if (error instanceof EstimateV3Error) return null;
     throw error;
   }
-  const parentById = new Map(input.items.map((item) => [item.id, item.parent_id ?? null]));
-  const rootOf = (id: string) => {
-    let current = id;
-    const seen = new Set<string>();
-    for (let parent = parentById.get(current); parent; parent = parentById.get(current)) {
-      if (seen.has(parent)) break;
-      seen.add(parent);
-      current = parent;
-    }
-    return current;
-  };
-  const totalsByRoot = new Map<string, { cost: number; sale: number }>();
-  for (const line of breakdown.lines) {
-    const root = rootOf(line.id);
-    const entry = totalsByRoot.get(root) ?? { cost: 0, sale: 0 };
-    entry.cost += line.cost_ht_cents;
-    entry.sale += line.line_total_ht_cents;
-    totalsByRoot.set(root, entry);
-  }
+  const totalsByRoot = groupMarginAmountsBySection(input.items, breakdown.lines.map((line) => ({
+    id: line.id, costCents: line.cost_ht_cents, saleCents: line.line_total_ht_cents,
+  })));
   const { totals } = breakdown;
   return {
     global: {

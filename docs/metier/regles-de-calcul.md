@@ -10,30 +10,25 @@ schéma ; `supabase/schema.sql` est seulement un pointeur.
 | Version | Contrat |
 | --- | --- |
 | Moteur 1 | Calcul historique, conservé pour les devis existants. |
-| Moteur 2 | Calcul réconcilié entre lignes et pied, avec snapshot contractuel. Reste utilisé si l'entreprise a explicitement une politique 2. |
-| Moteur 3 | Défaut des nouvelles versions. Prix unitaire calculé avant multiplication par la quantité, heures par unité, coefficients FO/MO, unités et statuts de ligne explicites. |
+| Moteur 3 | Calcul des nouveaux devis. Prix unitaire calculé avant multiplication par la quantité, heures par unité, coefficients FO/MO, unités et statuts de ligne explicites. |
 
-Sans politique d'entreprise, la création utilise le moteur 3, les coefficients
-FO = 1,30 et MO = 1,20 et les taux autorisés 20 %, 10 %, 5,5 % et 2,1 %.
-La transaction de création relit cette politique ; une attente client différente
-échoue avec `409 CONTEXT_CHANGED`. La duplication conserve le moteur de la source.
-Changer une politique ne convertit donc aucun devis existant.
+Les coefficients par défaut sont de 1,30 pour la fourniture et 1,20 pour la
+main-d’œuvre. Les taux autorisés par défaut sont 20 %, 10 %, 5,5 % et 2,1 %.
+La transaction de création relit les réglages de l’entreprise et exige une
+attente client à 3. Elle renvoie `409 CONTEXT_CHANGED` si l’attente est absente ou différente.
+La duplication d’un devis accessible conserve le moteur de la source.
 
-Le moteur des nouvelles versions reste réglé par l'équipe produit
-(`set_tenant_calc_policy`, service_role). Un administrateur de l'entreprise règle,
-depuis Administration › Calcul des devis, les coefficients FO et MO par défaut et
-les taux de TVA autorisés (`set_tenant_calc_defaults`), avec un motif journalisé ;
-le moteur en vigueur est réécrit tel quel, et le premier enregistrement crée une
-politique explicite au moteur 3. Les coefficients valent pour les prochains devis.
+Un administrateur de l’entreprise règle les coefficients FO et MO par défaut et
+les taux de TVA autorisés dans Administration › Calcul des devis. Le motif du
+changement est journalisé. Les coefficients valent pour les prochains devis.
 Les taux sont relus à chaque gel d'un devis v3, brouillons en cours compris : un
 taux retiré bloque le gel des lignes qui l'utilisent
 (`ESTIMATE_V3_TAX_RATE_NOT_ALLOWED`).
 
 Sources : [politique](../../src/lib/estimates/calc-policy-server.ts),
 [réglages administrateur](../../supabase/migrations/20261025115010_tenant_calc_defaults_admin.sql),
-[création canonique](../../src/lib/estimates/canonical-v2-creation.ts),
-[bascule SQL](../../supabase/migrations/20261018183629_estimate_engine_v3_default.sql).
-Le nom historique `canonical-v2-creation` ne limite pas la façade au moteur 2.
+[création canonique](../../src/lib/estimates/canonical-creation.ts),
+[retrait de l’ancien moteur](../../supabase/migrations/20261201001051_retire_estimate_engine_2.sql).
 
 Utiliser [computeVersionBreakdown](../../src/lib/estimates/engine/compute.ts)
 pour l'aiguillage et

@@ -39,6 +39,10 @@ vi.mock("@/lib/supabase/service-role", () => ({
           tokenSelectMock(columns);
           const builder = {
             eq: tokenEqMock,
+            in: vi.fn((column: string, engines: number[]) => {
+              expect([column, engines]).toEqual(["estimate_versions.calc_engine_version", [1, 3]]);
+              return builder;
+            }),
             single: tokenSingleMock,
           };
           tokenEqMock.mockReturnValue(builder);

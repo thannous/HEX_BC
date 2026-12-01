@@ -12219,7 +12219,7 @@
             }
           },
           "409": {
-            "description": "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+            "description": "CONTEXT_CHANGED : un calcul du tenant detient son verrou pendant la creation des roles MO par defaut manquants, ou version.expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23417,7 +23417,7 @@
           "Estimate Templates"
         ],
         "summary": "Instancier un template",
-        "description": "Cree un nouveau chiffrage depuis un template existant, dans le moteur des nouvelles versions de l'entreprise (expected_calc_engine_version, absent = 2). Moteur 3 (sous-lot 2.10a) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
+        "description": "Cree un nouveau chiffrage depuis un template existant, dans le moteur 3 (expected_calc_engine_version = 3) : lignes converties comme a l'insertion du modele dans une v3 (heures par unite du modele issu d'une v3, sinon h / Q ; unite du modele, sinon du referentiel), coefficients du modele issu d'une v3, sinon ceux de la politique ; reglages non representables non repris et listes (dropped_settings).",
         "parameters": [
           {
             "name": "templateId",
@@ -23492,7 +23492,7 @@
             }
           },
           "409": {
-            "description": "CONTEXT_CHANGED : expected_calc_engine_version (absent = 2) differe du moteur des nouvelles versions de l'entreprise ; rien n'est cree.",
+            "description": "CONTEXT_CHANGED : expected_calc_engine_version manque ou differe de 3 ; rien n'est cree.",
             "content": {
               "application/json": {
                 "schema": {
@@ -121778,7 +121778,6 @@
                             "choose_destination",
                             "issued_only",
                             "engine_not_v3",
-                            "engine_policy_v2",
                             "dpgf_import_required",
                             "no_line"
                           ]
@@ -121883,7 +121882,6 @@
                           "choose_destination",
                           "issued_only",
                           "engine_not_v3",
-                          "engine_policy_v2",
                           "dpgf_import_required",
                           "no_line"
                         ]
@@ -126128,7 +126126,6 @@
                                         "choose_destination",
                                         "issued_only",
                                         "engine_not_v3",
-                                        "engine_policy_v2",
                                         "dpgf_import_required",
                                         "no_line"
                                       ]
@@ -126233,7 +126230,6 @@
                                       "choose_destination",
                                       "issued_only",
                                       "engine_not_v3",
-                                      "engine_policy_v2",
                                       "dpgf_import_required",
                                       "no_line"
                                     ]

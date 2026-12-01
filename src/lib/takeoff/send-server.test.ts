@@ -49,7 +49,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn()
 vi.mock("@/lib/estimates/calc-policy-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/estimates/calc-policy-server")>(), readTenantCalcPolicy: vi.fn(async () => ({ engine: 3 })),
 }));
-vi.mock("@/lib/estimates/canonical-v2-creation", () => ({
+vi.mock("@/lib/estimates/canonical-creation", () => ({
   prepareCanonicalEstimateCreation: vi.fn(async () => ({ versionPayload: { id: "70000000-0000-4000-8000-000000000001",
     calc_engine_version: 3 } })),
 }));
@@ -69,7 +69,7 @@ vi.mock("@/lib/takeoff/audit", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/audit")>(), logTakeoffAuditEvent: vi.fn(async () => undefined),
 }));
 
-import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-v2-creation";
+import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { ensureDefaultEstimateCategories, ensureDefaultLaborRoles } from "@/lib/estimates/version-creation-repository";
 import { logTakeoffMappingApplyAuditEvents } from "@/lib/takeoff/apply-repository";
@@ -216,7 +216,8 @@ function setUp(versions: Array<{ id: string; dpgf: boolean | number }>, options:
     tables: {
       estimate_projects: () => ({ data: { id: PROJECT, name: "Affaire fictive", user_id: USER, is_archived: false }, error: null }),
       estimate_versions: (query) => servedRows(versions.map((version, index) => ({ id: version.id, tenant_id: TENANT, project_id: PROJECT,
-        version_number: index + 1, status: "draft", title: null, variant_label: null, updated_at: "2026-11-21T00:00:00Z" })), query),
+        version_number: index + 1, calc_engine_version: 3, status: "draft", title: null, variant_label: null,
+        updated_at: "2026-11-21T00:00:00Z" })), query),
       // As PostgREST serves them: never more than its ceiling of rows per response.
       estimate_items: (query) => servedRows(dpgfLines, query),
       takeoff_send_receipts: () => ({ data: null, error: null }),
@@ -597,7 +598,7 @@ describe("sendTakeoffJob — a first draft is created with the settings of its p
 
 describe("sendTakeoffJob — the settings the creation takes from the policy", () => {
   it("refuses a confirmation after the policy's supplies coefficient changed, through the real creation helper", async () => {
-    const actual = await vi.importActual<typeof import("@/lib/estimates/canonical-v2-creation")>("@/lib/estimates/canonical-v2-creation");
+    const actual = await vi.importActual<typeof import("@/lib/estimates/canonical-creation")>("@/lib/estimates/canonical-creation");
     vi.mocked(prepareCanonicalEstimateCreation).mockImplementation(actual.prepareCanonicalEstimateCreation);
     let supplies = 1.3;
     vi.mocked(readTenantCalcPolicy).mockImplementation(async () => ({ engine: 3, defaultSaleCoefficientFo: supplies,

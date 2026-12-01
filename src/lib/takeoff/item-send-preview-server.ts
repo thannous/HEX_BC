@@ -5,7 +5,7 @@ import { revisionAdditionAnswers } from "@/lib/takeoff/contribution-revision-pla
 import { createHash } from "node:crypto";
 
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
-import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-v2-creation";
+import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { DEFAULT_MAX_SECTION_DEPTH } from "@/lib/estimates/hierarchy";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -79,8 +79,6 @@ const BLOCKER_MESSAGES: Record<ItemSendBlockerReason, string> = {
     + "cet aperçu. Rien n’est écrit.",
   engine_not_v3: "Ce brouillon utilise un autre moteur de calcul que le moteur 3 : l’envoi par poste n’écrit que dans un devis du "
     + "moteur 3, sans conversion. Choisissez un brouillon du moteur 3 ; rien n’est écrit.",
-  engine_policy_v2: "Les nouveaux devis de l’entreprise sont créés avec le moteur de calcul 2 : l’envoi par poste n’écrit que dans un "
-    + "devis du moteur 3. Rien n’est écrit.",
   dpgf_import_required: "La liste des postes vient du DPGF, mais ce devis n’en contient aucune ligne : confirmez d’abord l’import du DPGF "
     + "depuis les documents de l’affaire, puis revenez à cet aperçu. Rien n’est importé ici.",
   no_line: "Aucun poste de ce plan n’est à envoyer : chacun est écarté, à accepter, non trouvé ou à compléter.",
@@ -194,7 +192,7 @@ type PreviewVersion = TakeoffSendVersion & { calc_engine_version: number; max_se
 async function readVersions(service: Service, tenantId: string, projectId: string, jobId: string): Promise<PreviewVersion[]> {
   const { data, error } = await readAllRows(() => service.from("estimate_versions")
     .select("id, version_number, status, title, variant_label, updated_at, calc_engine_version, max_section_depth", { count: "exact" })
-    .eq("tenant_id", tenantId).eq("project_id", projectId));
+    .eq("tenant_id", tenantId).eq("project_id", projectId).in("calc_engine_version", [1, 3]));
   if (error) failed(error as { message?: string }, "Impossible de lire les versions de l’affaire.", jobId);
   const versions = (data ?? []) as Array<Omit<PreviewVersion, "holds_dpgf_lines">>;
   // One answer per version (does it hold a DPGF line?), as the send of today reads it.

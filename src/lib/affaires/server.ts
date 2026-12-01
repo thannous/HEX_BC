@@ -15,10 +15,11 @@ import {
   type DiscountMode,
   type MarginMode,
 } from "@/lib/estimate-calculations";
+import { allocateProRata } from "@/lib/estimate-allocation";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
-import { computeV3MarginAnalysis } from "@/lib/affaires/margin-analysis-v3";
+import { computeV3MarginAnalysis, groupMarginAmountsBySection } from "@/lib/affaires/margin-analysis-v3";
 import {
   buildMarginVersionEvolution,
   MARGIN_ANALYSIS_ITEM_COLUMNS,
@@ -2311,17 +2312,8 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     };
   }
 
-  // 6. Dual-pass calculation — moteur unifié (EST-E26 §2.1).
-  //
-  // `calcEngineVersion: 2` est ASSUMÉ ici alors que les devis sont encore en v1 :
-  //  - l'analyse de marge est une vue interne, en lecture seule et non
-  //    contractuelle (aucune écriture, aucun document envoyé) — le sceau des
-  //    versions `sent`/`accepted` n'est donc pas concerné ;
-  //  - le pied ne dépend pas du gate (`computeEstimateBreakdown` calcule toujours
-  //    `computeEstimateTotals`), donc la vente globale reste EXACTEMENT le total
-  //    du devis ;
-  //  - seule la v2 redescend le coefficient dans les sections : en v1 elles
-  //    l'ignorent, et la ventilation par lot ne sommerait plus au global.
+  // Les lots de l’analyse se partagent la vente du pied, y compris le coefficient
+  // global et la remise. Le calcul du devis conserve son propre moteur.
   const baseComputationInput = {
     items,
     isLaborSplitEnabled,
@@ -2331,7 +2323,7 @@ async function fetchAffaireHubMarginAnalysisWithContext(
     // L'arrondi ne joue que sur le TTC, non utilisé par l'analyse de marge.
     roundingMode: "none" as const,
     roundingStepCents: 0,
-    calcEngineVersion: 2 as const,
+    calcEngineVersion: 1 as const,
   };
 
   // Pass 1 — Costs (margin=1, no coefficient, no discount)
@@ -2370,13 +2362,21 @@ async function fetchAffaireHubMarginAnalysisWithContext(
   const globalMarginPercent =
     globalCostCents > 0 ? ((globalSaleCents - globalCostCents) / globalCostCents) * 100 : 0;
 
+  const lines = [...saleBreakdown.lineById];
+  const costs = allocateProRata(costBreakdown.totals.saleSubtotalCents, lines.map(([id]) =>
+    costBreakdown.lineById.get(id)?.saleGrossCents ?? 0));
+  const sales = allocateProRata(saleBreakdown.totals.saleSubtotalCents, lines.map(([, line]) => line.saleGrossCents));
+  const discounts = allocateProRata(saleBreakdown.totals.discountCents, sales);
+  const amountsBySection = groupMarginAmountsBySection(items, lines.map(([id], index) => ({
+    id, costCents: costs[index], saleCents: sales[index] - discounts[index],
+  })));
+
   const sections: MarginSectionBreakdown[] = rootSections
     .sort((a, b) => a.position - b.position)
     .map((section) => {
-      const cost = costBreakdown.sectionById.get(section.id);
-      const sale = saleBreakdown.sectionById.get(section.id);
-      const costCents = cost?.totalHtCents ?? 0;
-      const saleCents = sale?.totalHtCents ?? 0;
+      const amounts = amountsBySection.get(section.id);
+      const costCents = amounts?.cost ?? 0;
+      const saleCents = amounts?.sale ?? 0;
       const marginEurCents = saleCents - costCents;
       const marginPercent =
         costCents > 0 ? ((saleCents - costCents) / costCents) * 100 : 0;

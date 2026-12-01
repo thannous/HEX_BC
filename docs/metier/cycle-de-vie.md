@@ -72,8 +72,7 @@ Sources : [rule-evaluation.ts](../../src/lib/estimates/rule-evaluation.ts),
 [rule-evaluation-server.ts](../../src/lib/estimates/rule-evaluation-server.ts),
 [approval-workflow-server.ts](../../src/lib/estimates/approval-workflow-server.ts),
 [approval-decision-journal-server.ts](../../src/lib/estimates/approval-decision-journal-server.ts),
-[approval-v2-snapshot.ts](../../src/lib/estimates/approval-v2-snapshot.ts)
-(aiguille aussi la v3),
+[gel d’approbation](../../src/lib/estimates/approval-snapshot.ts),
 [review-cycle-submission.ts](../../src/lib/estimates/review-cycle-submission.ts),
 [approvals/server.ts](../../src/lib/approvals/server.ts).
 

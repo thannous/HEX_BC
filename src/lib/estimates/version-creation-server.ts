@@ -2,9 +2,9 @@ import "server-only";
 
 import type { ImportSaleCoefficients } from "@/lib/affaires/import-engine-server";
 import {
-  persistCanonicalEstimateV2,
-  type PersistCanonicalEstimateV2Input,
-} from "@/lib/estimates/canonical-v2-creation";
+  persistCanonicalEstimate,
+  type PersistCanonicalEstimateInput,
+} from "@/lib/estimates/canonical-creation";
 import { badRequest } from "@/lib/http/api-response";
 import type { CreateEstimateInput } from "@/lib/estimates/schemas";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
@@ -50,7 +50,7 @@ export async function createEstimate(
   await ensureDefaultEstimateCategories({ supabase, tenantId, userId });
   await ensureDefaultLaborRoles({ supabase, tenantId, ownerUserId: projectUserId });
 
-  let source: PersistCanonicalEstimateV2Input["source"] = {
+  let source: PersistCanonicalEstimateInput["source"] = {
     kind: "blank",
     importId: input.linked_import_id ?? null,
   };
@@ -74,7 +74,7 @@ export async function createEstimate(
     normalizedCurrency,
     linkedDpgfSaleCoefficients,
   });
-  const persisted = await persistCanonicalEstimateV2({
+  const persisted = await persistCanonicalEstimate({
     supabase,
     tenantId,
     actorUserId: userId,

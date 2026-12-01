@@ -178,7 +178,7 @@ export type ItemSendInput = {
 // --------------------------------------------------------------------------------------------------------------- outputs
 
 export type ItemSendBlockerReason = "not_completed" | "already_sent" | "read_only" | "choose_destination" | "issued_only"
-  | "engine_not_v3" | "engine_policy_v2" | "dpgf_import_required" | "no_line";
+  | "engine_not_v3" | "dpgf_import_required" | "no_line";
 export type ItemSendBlocker = { reason: ItemSendBlockerReason; engine: number | null };
 
 export type ItemSendUnallocatedReason = "location_unknown" | "location_multiple" | "location_to_confirm";
@@ -587,7 +587,7 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
     : input.job.status !== "completed" ? "not_completed"
       : !input.job.canEdit ? "read_only"
         : destination.kind === "unresolved" ? destination.reason
-          : !itemSendEngineFits(engine) ? (destination.kind === "first_draft" ? "engine_policy_v2" : "engine_not_v3")
+          : !itemSendEngineFits(engine) ? "engine_not_v3"
             : listHoldsDpgf && !holdsListImport ? "dpgf_import_required" : null;
   const result: ItemSendPlan = { blocker: blockerReason ? { reason: blockerReason, engine } : null, breakdown: input.breakdown, engine,
     sections: [], targets: [], notSent: [], partsNotSent: [], toResolve: [], pageContributions: [], notAdded: [], rules,

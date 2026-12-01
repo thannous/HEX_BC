@@ -7,7 +7,7 @@ import { PricingStep } from "@/components/estimates/estimate-creation-wizard/Pri
 import { ProjectStep } from "@/components/estimates/estimate-creation-wizard/ProjectStep";
 import { StepIndicator } from "@/components/estimates/estimate-creation-wizard/StepIndicator";
 import {
-  HISTORICAL_CREATION_ENGINE,
+  DEFAULT_CREATION_ENGINE,
   STEPS,
   type EstimateCreationEngine,
   type EstimateCreationResourcesState,
@@ -25,11 +25,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
-import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { Loader2Icon } from "lucide-react";
 
 const QUICK_CREATE_HINT = "Créer directement avec les paramètres par défaut";
-const V3_PRICING_STEP_DESCRIPTION = "Coefficients de vente, TVA, arrondi";
 
 export type EstimateCreationResult = {
   linkedDpgfImportWarning?: string;
@@ -47,7 +45,7 @@ type EstimateCreationWizardProps = {
 export function EstimateCreationWizard({
   onCreated,
   projectId,
-  creationEngine = HISTORICAL_CREATION_ENGINE,
+  creationEngine = DEFAULT_CREATION_ENGINE,
 }: EstimateCreationWizardProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -179,9 +177,7 @@ export function EstimateCreationWizard({
         </header>
         <div className="journey-panel-body">
           <p className="mb-6 text-sm text-muted-foreground">
-            {currentStep === 1 && usesSaleCoefficients(creationEngine.engine)
-              ? V3_PRICING_STEP_DESCRIPTION
-              : STEPS[currentStep].description}
+            {STEPS[currentStep].description}
           </p>
 
           {currentStep === 0 && (
@@ -197,7 +193,6 @@ export function EstimateCreationWizard({
             <PricingStep
               data={data}
               errors={errors}
-              engine={creationEngine.engine}
               updateField={updateField}
             />
           )}

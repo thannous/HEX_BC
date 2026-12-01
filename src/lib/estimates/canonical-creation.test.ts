@@ -19,21 +19,19 @@ vi.mock("@/lib/estimates/version-totals", async (importOriginal) => {
   >();
   return {
     ...actual,
-    calculateEstimateSnapshotForItems: vi.fn(),
     calculateEstimateV3SnapshotForItems: vi.fn(),
   };
 });
 
 import {
-  calculateEstimateSnapshotForItems,
   calculateEstimateV3SnapshotForItems,
 } from "@/lib/estimates/version-totals";
 import { createEstimateSchema } from "@/lib/estimates/schemas";
 
 import {
-  instantiateCanonicalEstimateV2FromTemplate,
-  persistCanonicalEstimateV2,
-} from "./canonical-v2-creation";
+  instantiateCanonicalEstimateFromTemplate,
+  persistCanonicalEstimate,
+} from "./canonical-creation";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
 const USER_ID = "22222222-2222-4222-8222-222222222222";
@@ -41,7 +39,7 @@ const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
 const VERSION_ID = "44444444-4444-4444-8444-444444444444";
 const IMPORT_ID = "55555555-5555-4555-8555-555555555555";
 
-type CreationSource = Parameters<typeof persistCanonicalEstimateV2>[0]["source"];
+type CreationSource = Parameters<typeof persistCanonicalEstimate>[0]["source"];
 
 /** Sous-lot 2.10b : politique 2 explicite, le levier de retour par entreprise ; sans coefficients. */
 const POLICY_TWO = {
@@ -63,6 +61,20 @@ function absentCalcPolicyBuilder(policyRow: Record<string, unknown> | null = POL
   return builder;
 }
 
+function emptySupplyTypes() {
+  return {
+    select(columns: string) {
+      expect(columns).toBe("id, code, name");
+      return {
+        eq(column: string, value: string) {
+          expect([column, value]).toEqual(["tenant_id", TENANT_ID]);
+          return Promise.resolve({ data: [], error: null });
+        },
+      };
+    },
+  };
+}
+
 /** Revue 2.5 : politique 3 de l'entreprise, défauts 1,30 / 1,20, lue par le TS sans verrou. */
 const POLICY_THREE = {
   tenant_id: TENANT_ID,
@@ -76,6 +88,7 @@ function createSupabaseStub(policyRow: Record<string, unknown> | null = POLICY_T
   return {
     from: vi.fn((table: string) => {
       if (table === "tenant_calc_policies") return absentCalcPolicyBuilder(policyRow);
+      if (table === "supply_types") return emptySupplyTypes();
       if (table === "labor_roles") {
         const builder = {
           select: vi.fn(),
@@ -92,55 +105,32 @@ function createSupabaseStub(policyRow: Record<string, unknown> | null = POLICY_T
   };
 }
 
-function mockSingleLineSnapshot(input: {
-  ht: number;
-  tax: number;
-  ttc: number;
-}) {
-  vi.mocked(calculateEstimateSnapshotForItems).mockImplementationOnce(
-    async ({ lineItems }) => {
-      const line = lineItems.find((item) => item.item_type === "line")!;
-      return {
-        context: {
-          effective_margin_multiplier: 1.25,
-          labor_split_enabled: false,
-          labor_roles: [],
-          margin_tiers: [],
-        },
-        breakdown: {
-          lineById: new Map([
-            [
-              line.id,
-              {
-                saleNetHtCents: input.ht,
-                taxCents: input.tax,
-                foNetCents: input.ht,
-                moNetCents: 0,
-                moAtelierNetCents: 0,
-                moChantierNetCents: 0,
-              },
-            ],
-          ]),
-          sectionById: new Map(),
-          rootLineIds: [line.id],
-          totals: {
-            saleTotalCents: input.ht,
-            adjustedTaxCents: input.tax,
-            roundedTtcCents: input.ttc,
-          },
-          invariants: {
-            matchesFooter: true,
-            sumAllocatedHtCents: input.ht,
-          },
-        },
-      } as never;
-    }
-  );
+function mockSingleLineSnapshot(input: { ht: number; tax: number; ttc: number }) {
+  vi.mocked(calculateEstimateV3SnapshotForItems).mockImplementationOnce(async ({ lineItems }) => ({
+    breakdown: {
+      lines: lineItems.map((item) => ({
+        id: item.id,
+        pu_ht_cents: item.unit_price_ht_cents,
+        line_total_ht_cents: input.ht,
+        line_tax_cents: input.tax,
+        line_total_ttc_cents: input.ttc,
+      })),
+      totals: {
+        gross_ht_cents: input.ht,
+        discount_applied_cents: 0,
+        commercial_rounding_cents: 0,
+        total_ht_cents: input.ht,
+        total_tax_cents: input.tax,
+        total_ttc_cents: input.ttc,
+      },
+    },
+  }) as never);
 }
 
-describe("persistCanonicalEstimateV2", () => {
+describe("persistCanonicalEstimate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(calculateEstimateV3SnapshotForItems).mockReset();
     serviceRoleRpc.mockResolvedValue({
       data: {
         project: { id: PROJECT_ID },
@@ -155,10 +145,10 @@ describe("persistCanonicalEstimateV2", () => {
     });
   });
 
-  it("persists engine v2 footer exactly equal to projected line sums", async () => {
+  it("persists the footer exactly equal to projected line sums", async () => {
     mockSingleLineSnapshot({ ht: 1999, tax: 0, ttc: 1999 });
 
-    await persistCanonicalEstimateV2({
+    await persistCanonicalEstimate({
       supabase: createSupabaseStub() as never,
       tenantId: TENANT_ID,
       actorUserId: USER_ID,
@@ -167,13 +157,17 @@ describe("persistCanonicalEstimateV2", () => {
         id: PROJECT_ID,
         name: "Affaire importée",
       },
+      expectedCalcEngineVersion: 3,
       version: {
-        rounding_mode: "nearest",
+        sale_coefficient_fo: 1.3,
+        sale_coefficient_mo: 1.2,
+        rounding_mode: "down",
         rounding_step_cents: 5,
         contractor_role: "subcontractor",
       },
       source: {
         kind: "import",
+        engine: 3,
         importId: IMPORT_ID,
         mappingId: null,
         filename: "dpgf.xlsx",
@@ -211,7 +205,7 @@ describe("persistCanonicalEstimateV2", () => {
     const line = payload.p_items.find((item) => item.item_type === "line")!;
     expect(payload.p_import_id).toBe(IMPORT_ID);
     expect(payload.p_version_payload).toMatchObject({
-      calc_engine_version: 2,
+      calc_engine_version: 3,
       contractor_role: "subcontractor",
       total_ht_cents: 1999,
       total_tax_cents: 0,
@@ -230,7 +224,7 @@ describe("persistCanonicalEstimateV2", () => {
         .filter((item) => item.item_type === "line")
         .reduce((sum, item) => sum + Number(item.line_total_ttc_cents), 0)
     ).toBe(payload.p_version_payload.total_ttc_cents);
-    expect(calculateEstimateSnapshotForItems).toHaveBeenCalledWith(
+    expect(calculateEstimateV3SnapshotForItems).toHaveBeenCalledWith(
       expect.objectContaining({
         version: expect.objectContaining({
           contractor_role: "subcontractor",
@@ -239,7 +233,7 @@ describe("persistCanonicalEstimateV2", () => {
     );
   });
 
-  it("clones a template hierarchy into an existing project through the same v2 contract", async () => {
+  it("clones a template hierarchy into an existing project", async () => {
     const template = {
       id: "66666666-6666-4666-8666-666666666666",
       validite_jours: 45,
@@ -355,6 +349,7 @@ describe("persistCanonicalEstimateV2", () => {
         if (table === "estimate_projects") return projectBuilder;
         if (table === "estimate_versions") return latestVersionBuilder;
         if (table === "tenant_calc_policies") return absentCalcPolicyBuilder();
+        if (table === "supply_types") return emptySupplyTypes();
         throw new Error(`Unexpected table: ${table}`);
       }),
       rpc: vi.fn((functionName: string) => {
@@ -379,13 +374,14 @@ describe("persistCanonicalEstimateV2", () => {
     };
     mockSingleLineSnapshot({ ht: 2500, tax: 500, ttc: 3000 });
 
-    await instantiateCanonicalEstimateV2FromTemplate({
+    await instantiateCanonicalEstimateFromTemplate({
       supabase: supabase as never,
       tenantId: TENANT_ID,
       actorUserId: USER_ID,
       templateId: template.id,
       project: { kind: "existing", id: PROJECT_ID },
       versionTitle: "Option B",
+      expectedCalcEngineVersion: 3,
     });
 
     const payload = serviceRoleRpc.mock.calls[0]?.[1] as {
@@ -408,9 +404,9 @@ describe("persistCanonicalEstimateV2", () => {
       p_version_payload: {
         title: "Option B",
         validite_jours: 45,
-        margin_multiplier: 1.25,
+        margin_multiplier: 1,
         contractor_role: "subcontractor",
-        calc_engine_version: 2,
+        calc_engine_version: 3,
         total_ht_cents: 2500,
         total_tax_cents: 500,
         total_ttc_cents: 3000,
@@ -419,7 +415,7 @@ describe("persistCanonicalEstimateV2", () => {
     expect(section.id).not.toBe(sourceSectionId);
     expect(line.id).not.toBe(sourceLineId);
     expect(line.parent_id).toBe(section.id);
-    expect(calculateEstimateSnapshotForItems).toHaveBeenCalledWith(
+    expect(calculateEstimateV3SnapshotForItems).toHaveBeenCalledWith(
       expect.objectContaining({
         version: expect.objectContaining({
           contractor_role: "subcontractor",
@@ -439,9 +435,10 @@ describe("persistCanonicalEstimateV2", () => {
  *   verrou consultatif (pgTAP F25-05) ; le TS n'envoie jamais les défauts qu'il a lus. Course non
  *   reproductible en E2E.
  */
-describe("persistCanonicalEstimateV2 under tenant policy 3 (review of 2.5)", () => {
+describe("persistCanonicalEstimate under tenant policy 3 (review of 2.5)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(calculateEstimateV3SnapshotForItems).mockReset();
     serviceRoleRpc.mockResolvedValue({
       data: { project: { id: PROJECT_ID }, version: { id: VERSION_ID } },
       error: null,
@@ -463,7 +460,7 @@ describe("persistCanonicalEstimateV2 under tenant policy 3 (review of 2.5)", () 
 
   it("refuses a DPGF import by name, never as a retryable CONTEXT_CHANGED, and writes nothing", async () => {
     await expect(
-      persistCanonicalEstimateV2({
+      persistCanonicalEstimate({
         supabase: createSupabaseStub(POLICY_THREE) as never,
         tenantId: TENANT_ID,
         actorUserId: USER_ID,
@@ -476,7 +473,7 @@ describe("persistCanonicalEstimateV2 under tenant policy 3 (review of 2.5)", () 
 
   it("leaves the default sale coefficients to the RPC's locked policy read and keeps supplied ones", async () => {
     const blankV3 = (version: { sale_coefficient_fo?: number } = {}) =>
-      persistCanonicalEstimateV2({
+      persistCanonicalEstimate({
         supabase: createSupabaseStub(POLICY_THREE) as never,
         tenantId: TENANT_ID,
         actorUserId: USER_ID,
@@ -525,6 +522,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
         if (table === "estimate_projects") return projectBuilder;
         if (table === "estimate_versions") return latestVersionBuilder;
         if (table === "tenant_calc_policies") return absentCalcPolicyBuilder(policyRow);
+        if (table === "supply_types") return emptySupplyTypes();
         throw new Error(`Unexpected table: ${table}`);
       }),
     };
@@ -535,7 +533,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
     const body = createEstimateSchema.parse({ project_id: PROJECT_ID, version,
       ...(options.creationMode ? { creation_mode: options.creationMode } : {}) });
     const { expected_calc_engine_version: expectedCalcEngineVersion, ...versionOverrides } = body.version ?? {};
-    await persistCanonicalEstimateV2({
+    await persistCanonicalEstimate({
       supabase: existingProjectStub(policyRow, latestDepth) as never,
       tenantId: TENANT_ID,
       actorUserId: USER_ID,
@@ -550,8 +548,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Une projection mise en file par un test qui refuse avant le calcul ne déborde pas sur le suivant.
-    vi.mocked(calculateEstimateSnapshotForItems).mockReset();
+    vi.mocked(calculateEstimateV3SnapshotForItems).mockReset();
     serviceRoleRpc.mockResolvedValue({
       data: { project: { id: PROJECT_ID }, version: { id: VERSION_ID } },
       error: null,
@@ -561,14 +558,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
         discount_applied_cents: 0, commercial_rounding_cents: 0 } },
       projection: {},
     } as never);
-    vi.mocked(calculateEstimateSnapshotForItems).mockResolvedValue({
-      context: { effective_margin_multiplier: 1, labor_split_enabled: false, labor_roles: [], margin_tiers: [] },
-      breakdown: {
-        lineById: new Map(), sectionById: new Map(), rootLineIds: [],
-        totals: { saleTotalCents: 0, adjustedTaxCents: 0, roundedTtcCents: 0 },
-        invariants: { matchesFooter: true, sumAllocatedHtCents: 0 },
-      },
-    } as never);
+
   });
 
   it("keeps the latest version's section depth for a blank v3 unless the caller supplies one", async () => {
@@ -580,12 +570,18 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
       [payload.calc_engine_version, payload.max_section_depth])).toEqual([[3, 1], [3, 4], [3, 4]]);
   });
 
-  it("keeps the latest version's section depth for a v2 too (same schema default, same settings spread)", async () => {
-    const inherited = await createThroughRoutePayload(POLICY_TWO, 1, {});
-    const supplied = await createThroughRoutePayload(POLICY_TWO, 1, { max_section_depth: 2 });
+  it("creates a V3 estimate using defaults if the stored policy predates the coefficients", async () => {
+    const payload = await createThroughRoutePayload(POLICY_TWO, 1, { expected_calc_engine_version: 3 });
 
-    expect([inherited, supplied].map((payload) => [payload.calc_engine_version, payload.max_section_depth]))
-      .toEqual([[2, 1], [2, 2]]);
+    expect(payload).toMatchObject({ calc_engine_version: 3, max_section_depth: 1 });
+    expect(serviceRoleRpc).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a client preparing an estimate for the retired engine before persisting anything", async () => {
+    await expect(createThroughRoutePayload(POLICY_TWO, 1, { expected_calc_engine_version: 2 }))
+      .rejects.toMatchObject({ code: "CONTEXT_CHANGED", status: 409 });
+
+    expect(serviceRoleRpc).not.toHaveBeenCalled();
   });
 
   /**
@@ -595,7 +591,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
    * 1. assistant « source DPGF liée » (`POST /api/estimates`, `creation_mode=linked_dpgf_source`, le client n'envoie
    *    jamais de profondeur) dans une affaire à 1 : la racine d'import (niveau 1) et ses sections (2, 3) dépassent 1,
    *    `validate_estimate_item_hierarchy_depth` refuse l'insertion et la création échoue, opaque
-   *    (`ESTIMATE_CANONICAL_V2_PERSIST_FAILED`) ; elle réussissait à 3 avant `f9d5a0b5` ;
+   *    (`ESTIMATE_CANONICAL_PERSIST_FAILED`) ; elle réussissait à 3 avant `f9d5a0b5` ;
    * 2. même défaut, antérieur, pour l'import confirmé dans une affaire existante (`confirmUnifiedImportFlow`, réglages
    *    sans profondeur) et pour un modèle plus profond que la dernière version ;
    * 3. sur-correction : une affaire à 4 ramenée au besoin du contenu (3), ou un import sans section approfondi ;
@@ -605,6 +601,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
   function dpgfImport(sectionLevels: Array<1 | 2>): CreationSource {
     return {
       kind: "import",
+      engine: 3,
       importId: IMPORT_ID,
       mappingId: null,
       filename: "dpgf.xlsx",
@@ -657,7 +654,10 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
   it("gives an import into an existing affaire the depth its sections need, never less than the inherited depth", async () => {
     const wizard = (latestDepth: number, sectionLevels: Array<1 | 2>) => {
       mockSingleLineSnapshot({ ht: 1000, tax: 200, ttc: 1200 });
-      return createThroughRoutePayload(POLICY_TWO, latestDepth, { title: "Variante DPGF", validite_jours: 30 },
+      return createThroughRoutePayload(POLICY_TWO, latestDepth, {
+        title: "Variante DPGF", validite_jours: 30, expected_calc_engine_version: 3,
+        sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2,
+      },
         { creationMode: "linked_dpgf_source", source: dpgfImport(sectionLevels) });
     };
     const twoLevels = await wizard(1, [1, 2]);
@@ -666,42 +666,45 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
     const rootLinesOnly = await wizard(1, []);
     // Import confirmé dans une affaire existante (`confirmUnifiedImportFlow`) : réglages sans profondeur, hors schéma.
     mockSingleLineSnapshot({ ht: 1000, tax: 200, ttc: 1200 });
-    await persistCanonicalEstimateV2({
+    await persistCanonicalEstimate({
       supabase: existingProjectStub(POLICY_TWO, 1) as never,
       tenantId: TENANT_ID,
       actorUserId: USER_ID,
       project: { kind: "existing", id: PROJECT_ID },
-      version: { title: "Import DPGF" },
+      version: { title: "Import DPGF", sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2 },
+      expectedCalcEngineVersion: 3,
       source: dpgfImport([1, 2]),
     });
     const confirmedImport = (serviceRoleRpc.mock.calls.at(-1)?.[1] as { p_version_payload: Record<string, unknown> })
       .p_version_payload;
 
     expect([twoLevels, oneLevel, deeperAffaire, rootLinesOnly, confirmedImport].map((payload) =>
-      [payload.calc_engine_version, payload.max_section_depth])).toEqual([[2, 3], [2, 2], [2, 4], [2, 1], [2, 3]]);
+      [payload.calc_engine_version, payload.max_section_depth])).toEqual([[3, 3], [3, 2], [3, 4], [3, 1], [3, 3]]);
   });
 
   it("gives a template cloned into an existing affaire the depth of its hierarchy", async () => {
     mockSingleLineSnapshot({ ht: 1000, tax: 200, ttc: 1200 });
-    await persistCanonicalEstimateV2({
+    await persistCanonicalEstimate({
       supabase: existingProjectStub(POLICY_TWO, 1) as never,
       tenantId: TENANT_ID,
       actorUserId: USER_ID,
       project: { kind: "existing", id: PROJECT_ID },
-      version: { title: "Option modèle" },
+      version: { title: "Option modèle", sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2 },
+      expectedCalcEngineVersion: 3,
       source: { kind: "template", items: [templateItem("lot", null, "section"),
         templateItem("chapitre", "lot", "section"), templateItem("ligne", "chapitre", "line")] },
     });
     const payload = (serviceRoleRpc.mock.calls.at(-1)?.[1] as { p_version_payload: Record<string, unknown> })
       .p_version_payload;
 
-    expect([payload.calc_engine_version, payload.max_section_depth]).toEqual([2, 2]);
+    expect([payload.calc_engine_version, payload.max_section_depth]).toEqual([3, 2]);
   });
 
   it("refuses by name, before any write, a supplied depth too shallow for the imported sections", async () => {
-    mockSingleLineSnapshot({ ht: 1000, tax: 200, ttc: 1200 });
-
-    await expect(createThroughRoutePayload(POLICY_TWO, 4, { title: "Variante DPGF", max_section_depth: 2 },
+    await expect(createThroughRoutePayload(POLICY_TWO, 4, {
+      title: "Variante DPGF", expected_calc_engine_version: 3, max_section_depth: 2,
+      sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2,
+    },
       { creationMode: "linked_dpgf_source", source: dpgfImport([1, 2]) })).rejects.toMatchObject({
       status: 400,
       code: "ESTIMATE_SECTION_DEPTH_TOO_SHALLOW",

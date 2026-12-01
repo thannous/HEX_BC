@@ -1,4 +1,4 @@
-import { instantiateCanonicalEstimateV2FromTemplate } from "@/lib/estimates/canonical-v2-creation";
+import { instantiateCanonicalEstimateFromTemplate } from "@/lib/estimates/canonical-creation";
 import {
   loadEstimateTemplateItems,
   loadEstimateTemplateOrThrow,
@@ -318,9 +318,9 @@ export async function instantiateEstimateFromTemplate(
       })
     : null;
 
-  let created: Awaited<ReturnType<typeof instantiateCanonicalEstimateV2FromTemplate>>;
+  let created: Awaited<ReturnType<typeof instantiateCanonicalEstimateFromTemplate>>;
   try {
-    created = await instantiateCanonicalEstimateV2FromTemplate({
+    created = await instantiateCanonicalEstimateFromTemplate({
       supabase,
       tenantId,
       actorUserId: userId,
@@ -342,7 +342,7 @@ export async function instantiateEstimateFromTemplate(
     if (error instanceof ApiError || error instanceof EstimateEngineUnavailableError) throw error;
     if (
       error instanceof Error &&
-      error.message === "ESTIMATE_CANONICAL_V2_TEMPLATE_NOT_FOUND"
+      error.message === "ESTIMATE_CANONICAL_TEMPLATE_NOT_FOUND"
     ) {
       throw notFound(
         "Template introuvable.",
@@ -352,7 +352,7 @@ export async function instantiateEstimateFromTemplate(
     }
     if (
       error instanceof Error &&
-      error.message === "ESTIMATE_CANONICAL_V2_PROJECT_NOT_FOUND"
+      error.message === "ESTIMATE_CANONICAL_PROJECT_NOT_FOUND"
     ) {
       throw notFound(
         "Projet cible introuvable.",

@@ -451,7 +451,7 @@ describe("planTakeoffItemSend — the destination", () => {
     expect(planTakeoffItemSend(input({ items: [lavabo], answers: [measured(lavabo, [{ quantity: 1, page: 1 }])],
       destination: draft([], { engine: 2 }) })).blocker).toEqual({ reason: "engine_not_v3", engine: 2 });
     expect(planTakeoffItemSend(input({ items: [lavabo], answers: [measured(lavabo, [{ quantity: 1, page: 1 }])],
-      destination: { kind: "first_draft", engine: 2, maxSectionDepth: 3 } })).blocker).toEqual({ reason: "engine_policy_v2", engine: 2 });
+      destination: { kind: "first_draft", engine: 1, maxSectionDepth: 3 } })).blocker).toEqual({ reason: "engine_not_v3", engine: 1 });
   });
 
   it("points to the confirmed import when the list holds the DPGF but the draft has none of its lines; it imports nothing", () => {

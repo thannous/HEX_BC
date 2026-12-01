@@ -1,7 +1,6 @@
 import "server-only";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
-import { engineFreezesSnapshot } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict } from "@/lib/http/api-response";
 import { evaluateEstimateSendGating } from "@/lib/estimates/gating";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
@@ -17,7 +16,7 @@ import {
   isTenantAdmin,
 } from "@/lib/estimates/server-context";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
-import { freezeEstimateV2Snapshot } from "@/lib/estimates/v2-snapshot-server";
+import { freezeEstimateV3DocumentSnapshot } from "@/lib/estimates/v3-document-snapshot-server";
 import {
   assertVersionConcurrencyToken,
   normalizeConcurrencyToken,
@@ -54,7 +53,7 @@ export async function getEstimateSendGating(versionId: string) {
   };
 }
 
-export async function freezeEstimateV2SnapshotForSend(
+export async function freezeEstimateDocumentForSend(
   versionId: string,
   concurrencyToken: string,
   options: { draftLockSessionId?: string | null } = {}
@@ -95,11 +94,10 @@ export async function freezeEstimateV2SnapshotForSend(
     }
     throw error;
   }
-  // Lot 2, sous-lot 2.7 : la v3 fige aussi son document (freeze_estimate_v3_document_snapshot).
-  if (!engineFreezesSnapshot(resolveEstimateEngineVersion(version))) {
+  if (resolveEstimateEngineVersion(version) !== 3) {
     return version;
   }
-  return freezeEstimateV2Snapshot({
+  return freezeEstimateV3DocumentSnapshot({
     supabase,
     rpcClient: getServiceRoleSupabaseClient(),
     tenantId,
@@ -107,7 +105,6 @@ export async function freezeEstimateV2SnapshotForSend(
     expectedUpdatedAt: requestedUpdatedAt,
     expectedContentRevision: version.content_revision,
     actorUserId: userId,
-    purpose: "document",
     draftLockSessionId,
   });
 }
@@ -167,9 +164,8 @@ export async function patchEstimateStatus(
     }
     assertEstimateForceSendAllowed(input.force, isTenantAdmin(context.tenantRole));
 
-    // Lot 2, sous-lot 2.7 : une v3 fige son document comme une v2 (gel v3, bail de la page).
-    if (engineFreezesSnapshot(resolveEstimateEngineVersion(version))) {
-      const frozen = await freezeEstimateV2Snapshot({
+    if (resolveEstimateEngineVersion(version) === 3) {
+      const frozen = await freezeEstimateV3DocumentSnapshot({
         supabase,
         rpcClient: getServiceRoleSupabaseClient(),
         tenantId,
@@ -177,7 +173,6 @@ export async function patchEstimateStatus(
         expectedUpdatedAt: requestedUpdatedAt,
         expectedContentRevision: version.content_revision,
         actorUserId: userId,
-        purpose: "document",
         draftLockSessionId,
       });
       transitionExpectedUpdatedAt = frozen.updated_at;

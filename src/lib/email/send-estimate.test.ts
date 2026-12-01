@@ -45,7 +45,7 @@ vi.mock("@/lib/estimates/pdf-generator", () => ({
   getEstimatePdfStatus: vi.fn(),
 }));
 vi.mock("@/lib/estimates/version-lifecycle-server", () => ({
-  freezeEstimateV2SnapshotForSend: serverMocks.freeze,
+  freezeEstimateDocumentForSend: serverMocks.freeze,
   getEstimateSendGating: serverMocks.getGating,
 }));
 

@@ -68,7 +68,7 @@ export const itemSendConfirmRequestSchema = itemSendPreviewRequestSchema.extend(
 export type ItemSendConfirmRequest = z.infer<typeof itemSendConfirmRequestSchema>;
 
 export const ITEM_SEND_BLOCKERS = ["not_completed", "already_sent", "read_only", "choose_destination", "issued_only", "engine_not_v3",
-  "engine_policy_v2", "dpgf_import_required", "no_line"] as const;
+  "dpgf_import_required", "no_line"] as const;
 export const ITEM_SEND_NOT_SENT_REASONS = ["set_aside", "not_accepted", "not_found", "uncertain", "empty", "unit_incompatible",
   "hypothesis_not_included", "rule_skip", "affaire_entry", "no_answer", "left_out", "entry_suspended", "superseded"] as const;
 export const ITEM_SEND_TO_RESOLVE_KINDS = ["target_missing", "target_multiple", "identity_conflict", "entered_quantity",

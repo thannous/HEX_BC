@@ -11,8 +11,8 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(),
 }));
 
-vi.mock("@/lib/estimates/approval-v2-snapshot", () => ({
-  freezeApprovalV2DraftIfRequired: vi.fn(),
+vi.mock("@/lib/estimates/approval-snapshot", () => ({
+  freezeApprovalDraftIfRequired: vi.fn(),
 }));
 
 vi.mock("@/lib/estimates/review-cycle-submission", () => ({
@@ -20,7 +20,7 @@ vi.mock("@/lib/estimates/review-cycle-submission", () => ({
 }));
 
 import { submitEstimateApproval } from "@/lib/estimates/approval-workflow-server";
-import { freezeApprovalV2DraftIfRequired } from "@/lib/estimates/approval-v2-snapshot";
+import { freezeApprovalDraftIfRequired } from "@/lib/estimates/approval-snapshot";
 import { openEstimateReviewCycle } from "@/lib/estimates/review-cycle-submission";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -107,7 +107,7 @@ function signIn(input: { refuseItems: boolean; refuseDiscountEvidence: boolean }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(freezeApprovalV2DraftIfRequired).mockResolvedValue(false);
+  vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValue(false);
 });
 
 describe("submitEstimateApproval evaluation sources", () => {

@@ -1040,7 +1040,7 @@
         "src/lib/takeoff/count-marks*.ts",
         "src/lib/takeoff/item-template*.ts",
         "src/lib/takeoff/plumbing-template.ts",
-        "src/lib/estimates/canonical-v2-creation.ts"
+        "src/lib/estimates/canonical-creation.ts"
       ],
       "journeys": [
         "e2e/army/takeoff/poste-list.e2e.ts",

@@ -20,7 +20,6 @@ export default async function AdminCalcPolicyPage() {
 
   return (
     <TenantCalcPolicyAdminClient
-      engine={settings.engine}
       initialForm={formatTenantCalcDefaults(settings)}
       lastChange={settings.lastChange}
     />

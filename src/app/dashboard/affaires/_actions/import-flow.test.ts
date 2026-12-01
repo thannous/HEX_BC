@@ -14,8 +14,8 @@ vi.mock("@/lib/mappings/server", () => ({
   createMapping: vi.fn(),
 }));
 
-vi.mock("@/lib/estimates/canonical-v2-creation", () => ({
-  persistCanonicalEstimateV2: vi.fn(),
+vi.mock("@/lib/estimates/canonical-creation", () => ({
+  persistCanonicalEstimate: vi.fn(),
 }));
 
 const serviceRpc = vi.hoisted(() => vi.fn());
@@ -25,7 +25,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
 
 import { confirmUnifiedImportFlow } from "@/app/dashboard/affaires/_actions/import-flow";
 import { createMapping } from "@/lib/mappings/server";
-import { persistCanonicalEstimateV2 } from "@/lib/estimates/canonical-v2-creation";
+import { persistCanonicalEstimate } from "@/lib/estimates/canonical-creation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -299,7 +299,7 @@ describe("confirmUnifiedImportFlow", () => {
         id: "mapping-created",
       },
     } as never);
-    vi.mocked(persistCanonicalEstimateV2).mockResolvedValue({
+    vi.mocked(persistCanonicalEstimate).mockResolvedValue({
       project: { id: PROJECT_ID },
       version: {
         id: VERSION_ID,
@@ -368,7 +368,7 @@ describe("confirmUnifiedImportFlow", () => {
     });
 
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-    vi.mocked(persistCanonicalEstimateV2).mockResolvedValueOnce({
+    vi.mocked(persistCanonicalEstimate).mockResolvedValueOnce({
       project: { id: PROJECT_ID },
       version: {
         id: VERSION_ID,
@@ -498,7 +498,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     vi.mocked(createMapping).mockResolvedValue(mappingCreated as never);
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState("mapping-created", WRITTEN_DIGEST) : { data: "confirmation-1", error: null });
-    vi.mocked(persistCanonicalEstimateV2).mockResolvedValue({
+    vi.mocked(persistCanonicalEstimate).mockResolvedValue({
       project: { id: PROJECT_ID },
       version: { id: VERSION_ID, total_ht_cents: 12000, total_tax_cents: 2400, total_ttc_cents: 14400 },
       insertedLineCount: 1, insertedSectionCount: 0, rootSectionId: null,
@@ -510,7 +510,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     stub([{ ...storedRow(0, FOOTER_SHEET[0], { Designation: "designation", Qte: "quantity", PU: "unit_price_ht" }),
       id: "tab-a-0" }]);
     await expect(confirm(true)).resolves.toEqual(MAPPING_CHANGED);
-    expect(persistCanonicalEstimateV2).not.toHaveBeenCalled();
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
   });
 
   it("refuses a replacement still being written: other rows beside the ones it wrote", async () => {
@@ -518,7 +518,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     await expect(confirm(true)).resolves.toEqual(MAPPING_CHANGED);
     stub([storedRow(0, FOOTER_SHEET[0]), storedRow(1, FOOTER_SHEET[1])], { rowCount: 4 });
     await expect(confirm(false)).resolves.toEqual(MAPPING_CHANGED);
-    expect(persistCanonicalEstimateV2).not.toHaveBeenCalled();
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
     expect(recordCalls()).toEqual([]);
   });
 
@@ -527,7 +527,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState("tab-b-mapping", WRITTEN_DIGEST) : { data: "confirmation-1", error: null });
     await expect(confirm(true)).resolves.toEqual(MAPPING_CHANGED);
-    expect(persistCanonicalEstimateV2).not.toHaveBeenCalled();
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
   });
 
   it("binds its record to the database's digest of the rows it wrote, read before it reads them", async () => {
@@ -538,12 +538,12 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
       name === "dpgf_import_review_state")];
     expect(digestRead).toBeLessThan(Math.min(...mappedRowsBuilder.range.mock.invocationCallOrder));
     expect(vi.mocked(createMapping).mock.invocationCallOrder[0]).toBeLessThan(digestRead);
-    expect(vi.mocked(persistCanonicalEstimateV2).mock.calls[0]?.[0].importConfirmation?.rowsDigest).toBe(WRITTEN_DIGEST);
+    expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation?.rowsDigest).toBe(WRITTEN_DIGEST);
   });
 
   it("returns the French reason when the confirmation's lock finds other rows, not a generic failure", async () => {
     stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
-    vi.mocked(persistCanonicalEstimateV2).mockRejectedValueOnce(new Error("ESTIMATE_CANONICAL_V2_PERSIST_FAILED", {
+    vi.mocked(persistCanonicalEstimate).mockRejectedValueOnce(new Error("ESTIMATE_CANONICAL_PERSIST_FAILED", {
       cause: { code: "40001", message: "DPGF_IMPORT_CONFIRMATION_ROWS_CHANGED" },
     }));
     await expect(confirm(true)).resolves.toEqual(MAPPING_CHANGED);
@@ -552,7 +552,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
   it("records the rows it wrote, the footer rows the import left out and the database's digest of them", async () => {
     stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
     await confirm(true);
-    expect(vi.mocked(persistCanonicalEstimateV2).mock.calls[0]?.[0].importConfirmation).toEqual({
+    expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation).toEqual({
       mappingId: "mapping-created",
       decisions: [],
       exclusions: [
@@ -576,7 +576,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     expect(result.mode).toBe("version_created");
     expect(createMapping).not.toHaveBeenCalled();
     expect(reviewCalls()).toHaveLength(1);
-    expect(vi.mocked(persistCanonicalEstimateV2).mock.calls[0]?.[0].importConfirmation).toMatchObject({
+    expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation).toMatchObject({
       mappingId: LATEST_MAPPING_ID, mappedRowIds: ["mapped-0", "mapped-1", "mapped-2", "mapped-3"],
       exclusions: [
         { rowIndex: 1, reason: "footer" }, { rowIndex: 2, reason: "footer" }, { rowIndex: 3, reason: "footer" },
@@ -621,7 +621,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     serviceRpc.mockImplementation(async (name: string) => name === "dpgf_import_review_state"
       ? reviewState("88888888-8888-4888-8888-888888888888", WRITTEN_DIGEST) : { data: "confirmation-1", error: null });
     await expect(keepLatest()).resolves.toEqual(MAPPING_CHANGED);
-    expect(persistCanonicalEstimateV2).not.toHaveBeenCalled();
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
     expect(recordCalls()).toEqual([]);
   });
 
@@ -634,7 +634,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     // Another tab changes the first row's mapped quantity under its identifier after the member's preview.
     store[0] = { ...store[0], payload: { ...store[0].payload, mapped_row: { ...store[0].payload.mapped_row, quantity: 13 } } };
     await expect(keepLatest(previewed)).resolves.toEqual(MAPPING_CHANGED);
-    expect(persistCanonicalEstimateV2).not.toHaveBeenCalled();
+    expect(persistCanonicalEstimate).not.toHaveBeenCalled();
   });
 
   it("writes the member's mapping: a quantity edited after the preview gives way to the rows it writes", async () => {
@@ -652,7 +652,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
       ? reviewState("mapping-created", storedRowsDigest(store)) : { data: "confirmation-1", error: null });
     const result = await confirm(true);
     expect(result.mode).toBe("version_created");
-    const created = vi.mocked(persistCanonicalEstimateV2).mock.calls[0]?.[0];
+    const created = vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0];
     const items = (created?.source as { items: Array<{ title?: string; quantity?: unknown }> }).items;
     expect(items.find((item) => item.title === "Coude")?.quantity).toBe(4);
     expect(created?.importConfirmation).toMatchObject({
@@ -673,7 +673,7 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
       ? reviewState(LATEST_MAPPING_ID, PREVIEW_DIGEST) : { data: "confirmation-1", error: null });
     const result = await keepLatest();
     expect(result.mode).toBe("version_created");
-    expect(vi.mocked(persistCanonicalEstimateV2).mock.calls[0]?.[0].importConfirmation?.exclusions).toEqual([
+    expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].importConfirmation?.exclusions).toEqual([
       { rowIndex: 3, reason: "footer" }, { rowIndex: 3, reason: "footer" },
     ]);
   });
