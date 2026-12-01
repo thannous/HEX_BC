@@ -402,9 +402,16 @@ describe("material request paste corpus (TI-740)", () => {
       const original_text = "3 coudes DN20 inox 304L" + separator + "316L";
       expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
     }
-    expect(splitSourceText("3 tés DN20/15 inox")).toMatchObject([{
-      quantity: 3, product_type: "tés", dimension: "DN 20/15", material: "Inox",
+    expect(splitSourceText("3 tés DN20/15 inox réf. R/123")).toMatchObject([{
+      quantity: 3, product_type: "tés", dimension: "DN 20/15", material: "Inox", reference: "R/123",
     }]);
+  });
+
+  it.each([
+    "3 coudes DN20 cuivre/PVC",
+    "2 coudes DN20 inox/3 coudes DN25 cuivre",
+  ])("leaves a compact slash-separated choice unresolved: %s", (original_text) => {
+    expect(splitSourceText(original_text)).toEqual([{ original_text, quantity_doubtful: true }]);
   });
 
   it("reads a common precision only when the text applies it to every line", () => {

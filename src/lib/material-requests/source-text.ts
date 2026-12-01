@@ -51,7 +51,15 @@ const LENGTH_PER_ITEM = /\b(?:de|longueur|long\.) (\d{1,8}(?:[.,]\d{1,3})?) ?(?:
 const ALTERNATIVE_DIMENSIONS = /(?<![\p{L}\d])(?:DN|Ø) ?\d{1,4}(?:[.,]\d{1,3})?(?:(?: ou | \+ )(?:DN|Ø)? ?| ?\/ ?(?:DN|Ø) ?)\d{1,4}(?:[.,]\d{1,3})?(?![\p{L}\d])/iu;
 const ALTERNATIVE_WORDS = /(?:^|\s)(?:ou|et\/ou|\/)(?:\s|$)/iu;
 const ALTERNATIVE_STAINLESS_GRADES = /(?<![\p{L}\d])inox\s+(?:304|316)l?\s*\/\s*(?:304|316)l?(?![\p{L}\d])/iu;
-const MATERIAL = /(?<![\p{L}\d/-])(inox(?: (?:304|316)l?)?|cuivre|laiton|acier|fonte|multicouche|pvc|per|pehd|ppr)(?:[, ]{1,3}(serti|soud[ée]|galvanis[ée]|galva|[àa] sertir|[àa] souder))?(?![\p{L}\d/-])/giu;
+const MATERIAL_NAME = "inox(?: (?:304|316)l?)?|cuivre|laiton|acier|fonte|multicouche|pvc|per|pehd|ppr";
+const ALTERNATIVE_MATERIALS = new RegExp(
+  String.raw`(?<![\p{L}\d/-])(?:${MATERIAL_NAME})\s*/\s*(?:${MATERIAL_NAME})(?![\p{L}\d-])`,
+  "iu",
+);
+const MATERIAL = new RegExp(
+  String.raw`(?<![\p{L}\d/-])(${MATERIAL_NAME})(?:[, ]{1,3}(serti|soud[ée]|galvanis[ée]|galva|[àa] sertir|[àa] souder))?(?![\p{L}\d/-])`,
+  "giu",
+);
 const COMMON_MATERIAL = /^mati[èe]re pour toutes les lignes *: *(.+)$/iu;
 
 /** Sold by length as often as by piece: without a written unit, none is proposed. */
@@ -280,9 +288,15 @@ function chunksOf(line: string): Chunk[] {
 }
 
 export function hasMaterialRequestTextAlternatives(text: string): boolean {
-  return ALTERNATIVE_WORDS.test(text)
-    || ALTERNATIVE_STAINLESS_GRADES.test(text)
-    || ALTERNATIVE_DIMENSIONS.test(text);
+  const body = readReference(text)?.rest ?? text;
+  if (ALTERNATIVE_WORDS.test(body) || ALTERNATIVE_STAINLESS_GRADES.test(body)
+    || ALTERNATIVE_DIMENSIONS.test(body) || ALTERNATIVE_MATERIALS.test(body)) return true;
+
+  // A slash after a word can separate two needs. A slash after a digit can be part of a dimension.
+  for (const match of body.matchAll(/\p{L}\/(?=\s*\d)/gu)) {
+    if (startsArticle(body, match.index + match[0].length)) return true;
+  }
+  return false;
 }
 
 function readChunk(chunk: Chunk): MaterialRequestLineInput {

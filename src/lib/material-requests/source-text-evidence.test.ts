@@ -32,15 +32,17 @@ describe("material request text evidence", () => {
     "2 coudes DN20 inox et/ou 3 vannes DN25 cuivre",
     "3 coudes DN20 inox 304L/316L",
     "3 coudes DN20/DN25 inox",
+    "3 coudes DN20 cuivre/PVC",
+    "2 coudes DN20 inox/3 coudes DN25 cuivre",
   ])("keeps all fields empty for the unresolved choice %s", (source) => {
-    const answer = { lines: [{ ...blank, index: 0, product_type: "coudes", dimension: "DN20", material: "inox" }] };
+    const material = source.includes("inox") ? "inox" : "PVC";
+    const answer = { lines: [{ ...blank, index: 0, product_type: "coudes", dimension: "DN20", material }] };
     expect(readMaterialRequestTextEvidence([source], answer)).toEqual([{}]);
   });
 
-  it("accepts the written diameter pair of a reduction", () => {
-    const answer = { lines: [{ ...blank, index: 0, product_type: "té réduit", dimension: "DN20/15" }] };
-    expect(readMaterialRequestTextEvidence(["té réduit DN20/15 inox"], answer)).toEqual([
-      { product_type: "té réduit", dimension: "DN20/15" },
-    ]);
+  it("accepts the written diameter pair of a reduction and a reference with a slash", () => {
+    const line = { product_type: "té réduit", dimension: "DN20/15", reference: "R/123" };
+    const answer = { lines: [{ ...blank, index: 0, ...line }] };
+    expect(readMaterialRequestTextEvidence(["Réf. R/123 té réduit DN20/15 inox"], answer)).toEqual([line]);
   });
 });
