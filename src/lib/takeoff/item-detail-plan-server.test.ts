@@ -148,7 +148,7 @@ function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; sign
     "rpc/has_takeoff_send_attestation": () => {
       const body = member.requests.at(-1)!.body;
       expect(body).toEqual({ p_tenant_id: TENANT, p_job_id: VERSION_JOB });
-      return input.sent === true;
+      return Response.json(input.sent === true);
     },
     "rpc/read_takeoff_plan_location_source": () => {
       const body = member.requests.at(-1)!.body as { p_plan_file_id: string };
