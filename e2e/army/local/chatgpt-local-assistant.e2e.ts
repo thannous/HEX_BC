@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
+import { fictionalSendPlanPdf, seedItemSendAffaire } from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -1217,4 +1218,121 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
     projectId, versionId, requirements: [firstId, secondId], decided: await selected(), decisionsCalls: sent.length, reservations,
     provider: "fixture", liveModel: false, screenshot: cardShot,
   });
+});
+
+// TI-745: on the affaire's takeoff page, the chip starts the guided review of the gaps (no model call): the page filters
+// the gaps to verify and opens the first item's detail, the card shows it « 1 / 2 ». The card's « Écarter… » opens the
+// detail's own dialog; a written request opens it with the reason it said, and the member confirms there. The chip's
+// count goes down, « Poste suivant » moves the detail, and the page's WebMCP tools act on the same detail without writing.
+// Fictional affaire, plan and quantities; the provider is the fixture.
+if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du métré part de la chatbox et laisse le métreur confirmer dans la fiche", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  await browser.addInitScript(() => {
+    type Tool = { name: string; execute(input: object, context: { signal: AbortSignal }): Promise<object> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => { if (tools.get(tool.name) === tool) tools.delete(tool.name); }, { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__takeoffReviewTool", {
+      value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
+    });
+  });
+  const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
+    const args = JSON.parse(String(serialized)) as { name: string; input: object };
+    const run = (window as Window & { __takeoffReviewTool?: (name: string, input: object) => Promise<object> }).__takeoffReviewTool;
+    return JSON.stringify(await run?.(args.name, args.input) ?? null);
+  }, JSON.stringify({ name, input })));
+  const prefix = `ARMY-assistant-ecarts-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client, userId } = await localClient();
+  const tenant = await client.rpc("current_tenant_id");
+  expect(tenant.error).toBeNull();
+  const [lavabo, douche, dalle] = ["Lavabo ARMY", "Douche ARMY", "Dalle ARMY"];
+  // Two gaps above 1 % (Lavabo 1 → 3, Dalle 1 → 3), one within it (Douche 100 → 100,5).
+  const seeded = await seedItemSendAffaire({ tenantId: String(tenant.data), userId, email: fixtureEmail, uiMode: "simplified" }, {
+    name: prefix, labels: [lavabo, douche, dalle], dpgfLabels: [lavabo, douche, dalle],
+    referenceQuantities: { [lavabo]: 1, [douche]: 100, [dalle]: 1 },
+    sectionPaths: { [lavabo]: ["Plomberie"], [douche]: ["Plomberie"], [dalle]: ["Gros œuvre"] },
+    plans: [{ name: "sanitaires.pdf", pdf: await fictionalSendPlanPdf("Plan sanitaire"),
+      measures: { [lavabo]: { quantity: 3, page: 2 }, [douche]: { quantity: 100.5, page: 2 }, [dalle]: { quantity: 3, page: 7 } } }],
+  });
+  const decision = async (label: string) => {
+    const read = await apiRequest<Envelope<{ line: { decision: string } }>>(browser, "GET",
+      `/api/affaires/${seeded.projectId}/takeoff/items/${seeded.items[label]}`);
+    expect(read.status).toBe(200);
+    return read.body.data.line.decision;
+  };
+
+  // An item measured and not decided yet: what no gesture of the review may change without the member.
+  const undecided = await decision(lavabo);
+  expect(await decision(dalle)).toBe(undecided);
+  // The plan is linked before the chatbox opens: its AI options are read then.
+  if (!await preparePlanFixture()) throw new Error("ASSIST09 requires its own temporary ChatGPT fixture for its written request.");
+  try {
+    await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    // On an affaire's page the chatbox opens on its threads: the review lives in the page's conversation.
+    await assistant.getByRole("tab", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
+    const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
+    // Nothing is read for the chip: no count until the page shows the gaps.
+    await actions.getByRole("button", "Écarts du métré à vérifier", { exact: true }).click(DEV_SERVER_WORK);
+    const first = assistant.getByRole("article", "Poste à vérifier 1 / 2", { exact: true });
+    await expect(first.getByRole("heading", lavabo, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(actions.getByRole("button", "2 écarts du métré à vérifier", { exact: true })).toBeVisible();
+    await expect(screen.getByTestId("poste-detail")).toBeVisible(DEV_SERVER_WORK);
+    const address = new URL(await browser.url()).searchParams;
+    expect([address.get("poste"), address.get("posteGap")]).toEqual([seeded.items[lavabo], "review"]);
+    const opened = await app.screenshot("assistant-takeoff-review-card");
+
+    // The card's « Écarter… » opens the detail's dialog with no reason chosen: nothing is decided for the member.
+    const setAside = screen.getByRole("dialog", "Écarter la sélection", { exact: true });
+    await first.getByRole("button", "Écarter…", { exact: true }).click();
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).not.toBeChecked(DEV_SERVER_WORK);
+    await setAside.getByRole("button", "Annuler", { exact: true }).click();
+    await expect(setAside).toBeHidden();
+
+    // A written request opens it with the reason the member said; the member confirms in the dialog.
+    const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+    await field.fill("ASSIST09-ECARTER Écarte ce poste, c’est un doublon.");
+    // The page's conversation is ready to send once its AI options are read.
+    await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
+    await field.press("Enter");
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    expect(await decision(lavabo)).toBe(undecided);
+    await setAside.getByRole("button", "Écarter 1 poste", { exact: true }).click();
+    await expect(screen.getByTestId("poste-detail-decision")).toHaveText("Poste écarté.", DEV_SERVER_WORK);
+    expect(await decision(lavabo)).toBe("set_aside");
+    await expect(actions.getByRole("button", "1 écart du métré à vérifier", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-takeoff-review");
+    expect(sent.map(({ step }) => step)).toEqual([0, 1]);
+
+    // « Poste suivant » is the detail's « Suivant »: the last item says none is left.
+    await assistant.getByRole("button", "Poste suivant →", { exact: true }).click();
+    const last = assistant.getByRole("article", "Poste à vérifier 2 / 2", { exact: true });
+    await expect(last.getByRole("heading", dalle, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(last.getByText("Aucun autre poste à vérifier.", { exact: true })).toBeVisible();
+    expect(new URL(await browser.url()).searchParams.get("poste")).toBe(seeded.items[dalle]);
+
+    // The page's WebMCP tools act on the same detail and write nothing.
+    expect(await call("poste_suivant")).toEqual({ erreur: "Aucun autre poste à vérifier dans cette liste." });
+    expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toMatchObject({ message: expect.any(String) });
+    await expect(setAside.getByRole("radio", "Erreur de lecture", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    await setAside.getByRole("button", "Annuler", { exact: true }).click();
+    expect(await decision(dalle)).toBe(undecided);
+    expect(await decision(douche)).toBe(undecided);
+    await recordEvidence(army, "assistant-takeoff-review", {
+      projectId: seeded.projectId, items: seeded.items, provider: "fixture", liveModel: false, screenshot: opened,
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
 });

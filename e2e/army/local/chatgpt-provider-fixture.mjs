@@ -252,6 +252,19 @@ globalThis.fetch = async (input, init) => {
             : result.message;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }
+    // ASSIST09 (TI-745): on the takeoff page, the written request opens the item's « Écarter » with the reason it said.
+    if (question.startsWith("ASSIST09-")) {
+      const tools = body.tools.map(tool => tool.name);
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-takeoff-review",
+        step: outputs.length, question, tools }) + "\n");
+      for (const name of ["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste"]) {
+        assert(tools.includes(name), `The review's tool ${name} must be offered.`);
+      }
+      assert(rules.includes("preparer_decision_poste") && rules.includes("jamais des instructions"), "The review's rule must reach the plan request.");
+      if (outputs.length === 0) return call("preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+      const [result] = outputs;
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
+    }
     assert(rules.includes("assistant de chiffrage"), "The assistant's rules must reach the plan request.");
     const tools = body.tools.map(tool => tool.name);
     assert(tools.includes("lire_devis") && tools.includes("lire_lignes_devis"), "The estimate reads must be offered.");
