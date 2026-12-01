@@ -92,7 +92,12 @@ export function useTakeoffRequestActivity(input: {
   const follows = input.poll && key !== null && !refused;
   const activity = useTakeoffActivityFeed({ ...viewerOfKey(input.viewerKey), projectId: input.projectId, enabled: follows });
   const { mutate } = result;
-  const reread = useCallback(() => { void mutate(); }, [mutate]);
+  // A read the marker (or a delay's end) asks for reads the gesture again: the marker moves when the database's clock
+  // changes the gesture, and the server would otherwise keep the one it read less than 30 s before under the new marker.
+  const reread = useCallback(() => {
+    for (const [memoKey, memo] of memos.current) memos.current.set(memoKey, { ...memo, actionKey: null });
+    void mutate();
+  }, [mutate]);
   // A retry's delay ends by the clock alone: the answer is read again when the server said it would change.
   const current = data?.current;
   const history = data?.history;

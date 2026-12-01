@@ -249,9 +249,12 @@ export function startTakeoffActivityFeed({ tenantId, userId, projectId, read, on
   env.document.addEventListener("visibilitychange", onVisibilityChange);
   env.window.addEventListener("focus", onFocus);
   env.window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, onGesture);
+  // A window that opens asks the holder to check, as a return to a tab does: the holder's last idle state may predate a
+  // plan a colleague started since (at most one check per 30 s while nothing runs).
   if (visible()) {
     campaign();
     post({ type: "hello" });
+    post({ type: "wake", urgent: false });
   }
 
   return {

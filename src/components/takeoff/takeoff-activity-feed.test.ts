@@ -204,6 +204,29 @@ it("checks once per browser: the other tabs show the holder's states and wake it
   expect(latest(first)?.check).toBe(latest(second)?.check);
 });
 
+// A window opened while another holds an idle feed must not take its old state for the affaire's: a colleague may have
+// started a plan since. Its opening asks the holder to check, as a return to a tab does (at most every 30 s when idle).
+it("checks once when a window opens beside an idle holder, then follows what it found", async () => {
+  const first = openTab("A");
+  await vi.advanceTimersByTimeAsync(MINUTE);
+  expect(server.checks()).toBe(1);
+  Object.assign(server, { marker: "m2", pace: "reading" });
+  const second = openTab("B");
+  await vi.advanceTimersByTimeAsync(SECOND);
+  expect(server.sent.map(({ tab }) => tab)).toEqual(["A", "A"]);
+  expect(latest(second)).toMatchObject({ marker: "m2", pace: "reading" });
+  expect(latest(first)?.check).toBe(latest(second)?.check);
+  await vi.advanceTimersByTimeAsync(8 * SECOND);
+  expect(server.checks()).toBe(3);
+  // Within 30 s of a check with nothing running, another window opening checks nothing more.
+  server.pace = null;
+  await vi.advanceTimersByTimeAsync(8 * SECOND);
+  const settled = server.checks();
+  openTab("C");
+  await vi.advanceTimersByTimeAsync(10 * SECOND);
+  expect(server.checks()).toBe(settled);
+});
+
 it("keeps each tab checking for itself without Web Locks", async () => {
   server.pace = "waiting";
   openTab("A", { shared: false });

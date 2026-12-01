@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TAKEOFF_ACTIVITY_MARKER_PATH, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import {
-  fixtureActivityJob, fixtureActivityResponse, fixtureRequest, fixtureThreePlans, fixtureUnit,
+  FIXTURE_REQUEST, fixtureActivityJob, fixtureActivityResponse, fixtureRequest, fixtureThreePlans, fixtureUnit,
 } from "@/lib/takeoff/request-activity.test-fixtures";
 import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
@@ -20,7 +21,8 @@ vi.mock("@/lib/takeoff/client", () => ({
   resubmitTakeoffJob: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/request-activity-client", () => ({ fetchTakeoffRequestActivity }));
-vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: vi.fn(),
+  readTakeoffPaymentOptionsAction: vi.fn(async () => undefined) }));
 const page = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/affaires/project-1/takeoff",
@@ -236,6 +238,44 @@ describe("TakeoffActivityCenter polling", () => {
     const settled = fetchTakeoffActivityCenter.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(fetchTakeoffActivityCenter.mock.calls.length).toBe(settled);
+  });
+
+  // The server reuses the gesture it read less than 30 s before when the page sends it back (request-activity-server).
+  // The database's clock offers « Prendre en charge » 15 minutes after the request's last change, and the marker moves
+  // then: a read for that move must not get the gesture read before it, or later checks find the marker current and the
+  // member never sees the button.
+  it("shows the gesture the database's clock offers when the marker moves within 30 s of the last read", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    const key = `${FIXTURE_REQUEST}:2:evaluating:`;
+    let offered = false;
+    fetchTakeoffRequestActivity.mockImplementation(async (_projectId: string, query: { actionSeen?: string | null; actionSeenAt?: string | null }) => {
+      const age = Date.now() - Date.parse(query.actionSeenAt ?? "");
+      const reused = query.actionSeen === key && age >= 0 && age < 30_000;
+      const action = reused ? null : offered
+        ? { kind: "take_on" as const, label: "Prendre en charge avec mon forfait", mandateRevision: 2 }
+        : { kind: "none" as const, label: null, mandateRevision: 2 };
+      return fixtureActivityResponse(fixtureRequest(null, [], { state: "evaluating", action }), {
+        live: false, observedAt: new Date().toISOString(), activityMarker: marker.value,
+        reused: { dossierPosition: null, dossier: false, actionKey: key, action: reused },
+      });
+    });
+    fetchTakeoffActivityCenter.mockImplementation(async () => emptyList());
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <TakeoffActivityCenter projectId="project-1" viewerKey="tenant-1:member-1" versions={[]} planSets={[]} launchContext={null} />
+      </SWRConfig>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.queryByRole("button", { name: "Prendre en charge avec mon forfait" })).toBeNull();
+
+    // 10 s later the 15 minutes are over: the marker moves, and a check (here the member's gesture elsewhere) finds it.
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    offered = true;
+    marker.value = "m2";
+    await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" })).toBeVisible();
   });
 
   it("reads a filtered list again when the marker moves, apart from the summary", async () => {
