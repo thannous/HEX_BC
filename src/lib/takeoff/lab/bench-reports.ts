@@ -64,7 +64,7 @@ export async function listBenchReports(): Promise<{ directory: string | null; re
       couples: (parsed.couples ?? []).map((couple) => {
         const scores = (couple.passes ?? []).map((pass) => pass.summary?.main?.all?.score);
         return { model: couple.model, reasoning_effort: couple.reasoning_effort ?? null, passes: scores.length,
-          keys_ok: scores.map((score) => score?.keys_ok ?? 0), keys_scored: scores[0]?.keys_scored ?? null };
+          keys_ok: scores.map((score) => score?.keys_ok ?? 0), keys_scored: scores.map((score) => score?.keys_scored ?? null) };
       }),
     });
   }
