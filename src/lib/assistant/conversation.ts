@@ -11,7 +11,7 @@ import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
 import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
-import { buildAssistantPageTools, resolveAssistantPageScope, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
+import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
 import type { AssistantSourceLink } from "@/lib/assistant/session-context";
@@ -219,7 +219,7 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
     const today = parisToday();
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
-      readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: prepared.question.content, today, output: "text",
+      readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,
     });
     const tools = [...reads, ...pageTools.tools];

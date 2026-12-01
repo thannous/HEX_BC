@@ -9,7 +9,7 @@ vi.mock("@/lib/assistant/workflow-server", async (original) => ({
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
-import { buildAssistantPageTools, resolveAssistantPageScope, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
+import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { buildAssistantTools } from "@/lib/assistant/tools";
 import { requireAssistantMaterialAccess } from "@/lib/assistant/workflow-server";
@@ -70,7 +70,7 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
     member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId,
-    readLine: reads.find(({ name }) => name === "lire_ligne_devis"), question: options.question ?? "Une question",
+    readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
   }) };
 }

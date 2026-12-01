@@ -109,6 +109,8 @@ it("reads the line the composer's chip names, and asks for one when the page has
   const selected = await events(await ask({ content: "Pourquoi ce prix pour cette ligne ?", context, page: "estimate", selectedLineId: lineId }));
   expect(selected.at(-1)).toMatchObject({ type: "done", message: { content: "950,00 € HT" } });
   expect(mocks.readLine).toHaveBeenCalledExactlyOnceWith({ versionId, lineId }, expect.any(AbortSignal));
+  // The request's member, then the active member re-checked once before the line is read.
+  expect(mocks.authenticate).toHaveBeenCalledTimes(2);
 
   mocks.readLine.mockClear();
   const none = await events(await ask({ content: "Pourquoi ce prix pour cette ligne ?", context, page: "estimate", selectedLineId: null }));

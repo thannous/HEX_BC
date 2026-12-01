@@ -343,6 +343,18 @@ it("reads the current estimate line on each delegated question and rejects a dif
   expect(sent.filter(({ path }) => path.endsWith("/live/sessions"))).toHaveLength(1);
 });
 
+it("re-checks the active member once for a spoken « cette ligne »", async () => {
+  const lineId = "6a292084-7f38-47c3-9bc5-ecf3b2fb3776";
+  await open({ ...start, selectedLineId: lineId, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } });
+  mocks.readLine.mockResolvedValue({ total: "40 € HT" });
+  respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
+    ? stream(say("40 € HT")) : stream(tool("lire_ligne_selectionnee", {}));
+  mocks.authenticate.mockClear();
+  expect(await question("Et cette ligne ?")).toMatchObject({ content: "40 € HT" });
+  expect(mocks.readLine).toHaveBeenCalledExactlyOnceWith(projectId, { versionId, lineId });
+  expect(mocks.authenticate).toHaveBeenCalledTimes(1);
+});
+
 async function displayedWorkflows() {
   const events = await GET(request(null, undefined, "GET", undefined, "?id=" + active));
   await DELETE(request({ id: active }, undefined, "DELETE"));

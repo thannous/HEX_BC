@@ -419,6 +419,8 @@ describe("page tools in an affaire conversation", () => {
       content: "Pourquoi ce prix pour cette ligne ?", screen: { screen: "estimate_editor", versionId: VERSION }, selectedLineId: LINE,
     }));
     expect(readLine).toHaveBeenCalledExactlyOnceWith({ versionId: VERSION, lineId: LINE }, expect.any(AbortSignal));
+    // The active member is re-checked once, before the line is read.
+    expect(getAuthenticatedContext).toHaveBeenCalledTimes(1);
     expect(savedAnswer()).toMatchObject({ content: "950,00 € HT" });
   });
 });

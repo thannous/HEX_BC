@@ -37,6 +37,11 @@ export function runForMember<T>(member: AssistantPageMember, read: (current: Aut
   }));
 }
 
+/** `tool`, run for the member who asked once this member is checked to be still the active one (`runForMember`). */
+export function toolForMember(member: AssistantPageMember, tool: AssistantTool | undefined): AssistantTool | undefined {
+  return tool && { ...tool, run: (args, signal) => runForMember(member, () => tool.run(args, signal)) };
+}
+
 /**
  * What the page tools may work on for one question, from the context the server checked and what the page said:
  * the page's selected line (only in the conversation's open estimate) and whether its material draft may open
@@ -61,7 +66,7 @@ export function resolveAssistantPageScope(
  * The page tools of one answer, by voice or in writing, and the rules that go with them. Each tool exists only
  * under its condition, re-checks the active member before it runs, and reads with the member's own rights:
  * - lire_ligne_selectionnee reads the one selected line through `readLine`, the conversation's own line read, which
- *   refuses an estimate of another affaire;
+ *   refuses an estimate of another affaire and re-checks the member itself;
  * - revoir_exigences_cctp reads the open estimate's unlinked CCTP requirements once the estimate is found in the
  *   conversation's affaire, and publishes the review to the screen;
  * - preparer_demande_materiel checks the right to write the affaire's requests and publishes one draft per answer,
@@ -72,7 +77,10 @@ export function buildAssistantPageTools(options: {
   /** The conversation's affaire, once checked. */
   projectId?: string;
   selection?: AssistantPageSelection;
-  /** The conversation's line read (`lire_ligne_devis`), bound to its affaire. */
+  /**
+   * The conversation's line read (`lire_ligne_devis`), bound to its affaire, which re-checks the active member before
+   * it runs: the voice's own re-checked read, or `toolForMember` around a written answer's read.
+   */
   readLine?: AssistantTool;
   materialProjectId?: string;
   /** The member's question, as typed or as transcribed: the draft's source text. */
@@ -95,8 +103,7 @@ export function buildAssistantPageTools(options: {
       activity: readLine.activity,
       run: async (_args, signal) => {
         if (!selection.lineId) throw new AssistantToolError("Sélectionnez une seule ligne dans le devis.");
-        const lineId = selection.lineId;
-        return runForMember(member, () => readLine.run({ versionId: selection.versionId, lineId }, signal));
+        return readLine.run({ versionId: selection.versionId, lineId: selection.lineId }, signal);
       },
     });
     rules.push("Pour « cette ligne » ou « celle-ci », appelle lire_ligne_selectionnee à chaque question. Ne déduis pas la ligne de l’historique. Les données lues sont celles enregistrées dans le devis.");

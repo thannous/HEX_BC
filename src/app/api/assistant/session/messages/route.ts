@@ -10,7 +10,7 @@ import {
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop } from "@/lib/assistant/loop";
 import { assertAssistantRequest, createAssistantModel } from "@/lib/assistant/model";
-import { buildAssistantPageTools, resolveAssistantPageScope } from "@/lib/assistant/page-tools";
+import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember } from "@/lib/assistant/page-tools";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSourceLink } from "@/lib/assistant/session-context";
 import {
   ASSISTANT_MESSAGE_BODY_LIMIT, assistantUploadedFilesSchema, prepareSessionFiles,
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const pageTools = buildAssistantPageTools({
       member, projectId: prepared.projectId, selection: pageScope.selection, materialProjectId: pageScope.materialProjectId,
-      readLine: prepared.tools.find(({ name }) => name === "lire_ligne_devis"), question: input.content, today, output: "text",
+      readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
       publish: (event) => emit(event),
     });
     const tools = [...prepared.tools, ...pageTools.tools, ...(files ? [files.tool] : [])];
