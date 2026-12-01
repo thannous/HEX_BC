@@ -15,7 +15,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the graduated scale bar (TI-750), the band drawn as a closed outline over a fill (TI-751),
+// its fix. On 1 Dec 2026: the band drawn as a closed outline over a fill (TI-751),
 // the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing pipe in a lighter tint
 // (TI-754), the legend whose sample comes before its label (TI-755), and the return loop in the tint of its hot
 // water (TI-756).
@@ -82,6 +82,11 @@ describe("the vector reading of the fictional plumbing set", () => {
     expectRead("temoin", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
     // Nothing else: the legend samples and the leaders are no pipe.
     expect(score.false_positives).toEqual([]);
+  });
+
+  it("reads the three networks of a sheet whose graduated scale bar checks its title-block scale, graduation by graduation (TI-750)", () => {
+    expect(sheet("barre-graduee").reading.scale).toMatchObject({ status: "verified", denominator: 100 });
+    expectRead("barre-graduee", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
   });
 
   it("counts once a pipe drawn as a stroke under a lighter stroke", () => {
