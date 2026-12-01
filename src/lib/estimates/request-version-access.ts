@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 
 import type { EmbeddedApprovalProjectAccess, VersionAccessRow } from "@/lib/estimates/approval-types";
 import { APPROVAL_VERSION_ACCESS } from "@/lib/estimates/approval-version-access";
@@ -12,7 +12,7 @@ import { requestMemo } from "@/lib/supabase/request-memo";
  */
 
 // Per request and version. Only an object: nothing outlives the request.
-const versionWrites = cache((versionId: string): { count: number } => {
+const versionWrites = requestCache((versionId: string): { count: number } => {
   void versionId;
   return { count: 0 };
 });

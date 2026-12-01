@@ -1,7 +1,7 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { randomUUID } from "node:crypto";
 
-import { cache } from "react";
+import { requestCache } from "@/lib/http/route-request-scope";
 import { z } from "zod";
 
 import {
@@ -854,7 +854,7 @@ export async function listPlanSets(input: ListPlanSetsQuery) {
 
 const projectIdParamSchema = z.string().uuid("project_id invalide.");
 
-export const fetchPlanSetsForProject = cache(async (projectId: string) => {
+export const fetchPlanSetsForProject = requestCache(async (projectId: string) => {
   const parsedProjectId = parseWithSchema(
     projectIdParamSchema,
     projectId,
@@ -869,7 +869,7 @@ export const fetchPlanSetsForProject = cache(async (projectId: string) => {
 });
 
 /** Whether the affaire already has a métré analysis, as the hub's latest-job query sees it. */
-export const hasTakeoffAnalysisForProject = cache(async (projectId: string) => {
+export const hasTakeoffAnalysisForProject = requestCache(async (projectId: string) => {
   const parsedProjectId = parseWithSchema(
     projectIdParamSchema,
     projectId,

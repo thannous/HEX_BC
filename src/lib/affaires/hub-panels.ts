@@ -1,0 +1,49 @@
+import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
+
+// The affaire page's sections and the panels it reads only once a section shows them. Shared by the page on the
+// server (what the first response carries) and by the hub in the browser (what it reads when a section opens).
+
+export type AffaireWorkbenchSection = "overview" | "dossier" | "takeoff" | "estimate" | "register" | "submission";
+
+export const AFFAIRE_WORKBENCH_SECTION_IDS: readonly AffaireWorkbenchSection[] = [
+  "overview", "dossier", "takeoff", "estimate", "register", "submission",
+];
+
+export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
+  if (hash === "#brief" || hash === "#intake") return "dossier";
+  // The takeoff's zone (AffaireTakeoffZone) is shown in the overview and in « Chiffrage ».
+  if (hash === "#metre") return params.get("view") === "estimate" ? "estimate" : "overview";
+  if (hash === "#register") return "register";
+  if (["#financial", "#timeline", "#plans", "#dpgf"].includes(hash)) return "estimate";
+  if (["#approval", "#finish-line-orders", "#finish-line-output"].includes(hash)) return "submission";
+  const view = params.get("view");
+  if (AFFAIRE_WORKBENCH_SECTION_IDS.some((section) => section === view)) return view as AffaireWorkbenchSection;
+  if ([...params.keys()].some((key) => key.startsWith("register"))) return "register";
+  if ([...params.keys()].some((key) => key.startsWith("approval"))) return "submission";
+  if ([...params.keys()].some((key) => key.startsWith("timeline"))) return "estimate";
+  return "dossier";
+}
+
+/**
+ * A panel of the page read when its section opens, through `/api/affaires/[projectId]/hub/[panel]`: only a panel a call
+ * reads for about what the page paid for it. The register, the decision journal and the finish line share most of their
+ * reads with the first response (the approval summary's checks, the current version, the register's entries), and the
+ * expert's margin card costs 2 reads there against 5 in a call of its own (the member, the affaire, the tenant's flags),
+ * so the first response carries them.
+ */
+export type AffaireHubPanel = "timeline";
+
+export const AFFAIRE_HUB_PANELS: readonly AffaireHubPanel[] = ["timeline"];
+
+/** What each panel's read answers: the values the page passes to the hub when it reads them in its first response. */
+export type AffaireHubPanelData = {
+  timeline: AffaireHubTimelineResult;
+};
+
+/** Whether a section shows the panel, for the page (read it in the first response) and the hub (read it on opening). */
+export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection) {
+  switch (panel) {
+    case "timeline":
+      return section === "estimate";
+  }
+}

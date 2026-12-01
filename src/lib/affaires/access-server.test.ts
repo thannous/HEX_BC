@@ -191,7 +191,7 @@ describe("the affaire access check in one server request", () => {
     for (const access of accesses) expect(access.project).toMatchObject({ id: ACTIVE, user_id: OWNER, is_archived: false });
   });
 
-  it("shares no check between modes, affaires or a background client, and words each refusal as before", async () => {
+  it("reads an affaire's row once for every mode, applies each mode's rule to it, and shares nothing between affaires or with a background client", async () => {
     const { client, requests } = directorReading();
 
     const outcomes = await runInRequestScope(() => Promise.all([
@@ -205,7 +205,7 @@ describe("the affaire access check in one server request", () => {
     expect(outcomes).toEqual([
       "allowed", "403 Accès refusé à cette affaire.", `403 ${REGISTER_REFUSAL}`, "404 Affaire introuvable.",
     ]);
-    expect(requests).toHaveLength(3);
+    expect(requests.map((request) => request.url.searchParams.get("id"))).toEqual([`eq.${ACTIVE}`, `eq.${ARCHIVED}`]);
 
     requests.length = 0;
     await runInRequestScope(() => withSupabaseReadClient(client as never, () => Promise.all([

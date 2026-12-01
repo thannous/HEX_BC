@@ -1,4 +1,4 @@
-import { cacheSignal } from "react";
+import { requestCacheSignal } from "@/lib/http/route-request-scope";
 import { z } from "zod";
 
 import { getTenantMembershipOrThrow } from "@/lib/auth/tenant-context";
@@ -127,12 +127,12 @@ async function readTenantFlags(supabase: Supabase, tenantId: string): Promise<Ma
 const readRequestTenantFlags = requestMemo(readTenantFlags);
 
 /**
- * Inside a server render (React memoizes there: cacheSignal is set), the stored flag comes from every flag of the
- * tenant, read once for the request instead of one request per key; null when that read failed. Elsewhere, and
- * under a background client, undefined: the caller reads its own row as before.
+ * Inside a server render or a route's request scope (reads are memoized there: requestCacheSignal is set), the stored
+ * flag comes from every flag of the tenant, read once for the request instead of one request per key; null when that
+ * read failed. Elsewhere, and under a background client, undefined: the caller reads its own row as before.
  */
 async function readRequestStoredFlag(supabase: Supabase, tenantId: string, key: string) {
-  if (!cacheSignal() || scopedSupabaseReadClient()) return undefined;
+  if (!requestCacheSignal() || scopedSupabaseReadClient()) return undefined;
   const flags = await readRequestTenantFlags(supabase, tenantId).catch(() => null);
   return flags ? { row: flags.get(key) ?? null } : null;
 }
