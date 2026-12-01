@@ -882,6 +882,19 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
   const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
+  // With the card open, the chatbox keeps its header and its composer on screen and clickable: what sits at their
+  // centre is them, not the application bar above nor the edge of the screen.
+  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant"].every((label) => {
+    const target = window.document.querySelector(`#mergeone-assistant [aria-label="${label}"]`);
+    if (!target) return false;
+    const box = target.getBoundingClientRect();
+    const hit = window.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && (hit === target || target.contains(hit)));
+  }));
+  const listScrollsInCard = () => browser.evaluate(() => {
+    const list = window.document.querySelector('#mergeone-assistant [role="log"] ol[aria-label="Lignes de la demande"]');
+    return list ? list.scrollHeight > list.clientHeight : false;
+  });
   const dictation = {
     intention: "nouvelle_demande", neededOn: "2026-12-03",
     lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50" }],
@@ -889,21 +902,6 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   expect(await call(name, { ...dictation, lines: Array.from({ length: 51 }, () => dictation.lines[0]) }))
     .toEqual({ erreur: "Les informations de la demande de matériel sont invalides." });
   await expect(card).toHaveCount(0);
-  // Fifty lines fit a phone: the list scrolls inside the card, never the page sideways.
-  await browser.setViewport({ width: 390, height: 844 });
-  expect(await call(name, { ...dictation, lines: Array.from({ length: 50 }, (_, index) => ({ ...dictation.lines[0], quantity: index + 1 })) }))
-    .toMatchObject({ message: expect.stringContaining("brouillon") });
-  await expect(line(50)).toHaveCount(1, DEV_SERVER_WORK);
-  await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(await browser.evaluate(() => {
-    const list = window.document.querySelector('#mergeone-assistant ol[aria-label="Lignes de la demande"]');
-    return list ? list.scrollHeight > list.clientHeight : false;
-  })).toBe(true);
-  await app.screenshot("assistant-material-draft-50-lines-390");
-  await card.getByRole("button", "Abandonner", { exact: true }).click();
-  await expect(card).toHaveCount(0);
-  await browser.setViewport({ width: 1280, height: 800 });
-
   expect(await call(name, dictation)).toMatchObject({ message: expect.stringContaining("brouillon") });
   // WebMCP brings no words the server can check: its figures stay to check.
   await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude, à vérifier", DEV_SERVER_WORK);
@@ -988,7 +986,15 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await expect(card.getByLabel("Nécessaire le", { exact: true })).toHaveValue("2026-12-03");
     await expect(card.getByLabel("Urgent", { exact: true })).toHaveValue("oui");
     await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
-    await app.screenshot("assistant-material-draft-three-lines");
+    // The card is drawn in the conversation, after four questions and their answers.
+    await expect(browser.locator('#mergeone-assistant [role="log"] form[aria-label="Brouillon de demande de matériel"]')).toHaveCount(1);
+    await expect.poll(reachable).toBe(true);
+    await app.screenshot("assistant-material-draft-three-lines-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(reachable).toBe(true);
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-draft-three-lines-390");
+    await browser.setViewport({ width: 1280, height: 800 });
     expect(await requests()).toHaveLength(1);
     await line(2).click();
     await card.getByLabel("Quantité", { exact: true }).fill("8");
@@ -1008,8 +1014,28 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
         { position: 3, quantity: 30, unit: "m", dimension: "42×1,5", product_type: "Tube cuivre", status: "draft" },
       ],
     });
-    // The request it opens shows its three lines, its technician, its date and its urgency.
-    await screen.getByRole("link", "Ouvrir la demande", { exact: true }).click();
+    const opened = screen.getByRole("link", "Ouvrir la demande", { exact: true });
+    await expect(opened).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel/${writtenId}`);
+
+    // A saved request leaves room for the next one. Fifty lines, after the whole conversation: the list scrolls in the
+    // card, the chatbox keeps its header and composer, the page never scrolls sideways.
+    expect(await call(name, { ...dictation, lines: Array.from({ length: 50 }, (_, index) => ({ ...dictation.lines[0], quantity: index + 1 })) }))
+      .toMatchObject({ message: expect.stringContaining("brouillon") });
+    await expect(line(50)).toHaveCount(1, DEV_SERVER_WORK);
+    await expect.poll(reachable).toBe(true);
+    expect(await listScrollsInCard()).toBe(true);
+    await app.screenshot("assistant-material-draft-50-lines-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(reachable).toBe(true);
+    expect(await listScrollsInCard()).toBe(true);
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-draft-50-lines-390");
+    await card.getByRole("button", "Abandonner", { exact: true }).click();
+    await expect(card).toHaveCount(0);
+    await browser.setViewport({ width: 1280, height: 800 });
+
+    // The request it opened shows its three lines, its technician, its date and its urgency.
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${writtenId}`);
     // The request's summary list; its fields section bears the same name.
     const details = browser.locator('dl[aria-label="Informations de la demande"]');
     await expect(screen.getByLabel("Type, ligne 3", { exact: true })).toHaveValue("Tube cuivre", DEV_SERVER_WORK);

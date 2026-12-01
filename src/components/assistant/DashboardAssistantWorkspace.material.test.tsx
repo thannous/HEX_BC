@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useContext } from "react";
+import { useCallback, useContext } from "react";
 import { expect, it, vi } from "vitest";
 
 import type { AssistantMaterialDraft } from "@/lib/assistant/workflow-contract";
@@ -30,7 +30,13 @@ vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
 vi.mock("./AssistantSessionPanel", () => ({
   default: function Conversation({ visible }: { visible: boolean }) {
     const interaction = useContext(AssistantInteractionContext);
+    const register = interaction?.materialCardSlot;
+    const slot = useCallback((element: HTMLElement | null) => register?.("page", element), [register]);
     return <div hidden={!visible}>
+      <div role="log" aria-label="Conversation">
+        <p>Question précédente</p>
+        <div ref={slot} />
+      </div>
       <textarea aria-label="Votre message à l’assistant" />
       <button type="button" onClick={() => interaction?.showWorkflow(dictated)}>Dicter la demande</button>
     </div>;
@@ -58,7 +64,9 @@ it("keeps the member's corrections when the chatbox folds and reopens, and refus
   await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
   await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
-  const draft = await within(chatbox).findByRole("form", { name: "Brouillon de demande de matériel" });
+  // The card is drawn in the conversation, after its messages, as the other cards of the chatbox.
+  const draft = await within(screen.getByRole("log", { name: "Conversation" })).findByRole("form", { name: "Brouillon de demande de matériel" });
+  expect(chatbox).toContainElement(draft);
   await within(draft).findByRole("option", { name: "L. Martin" });
 
   await user.click(within(draft).getByRole("button", { name: /^Ligne 2 :/ }));

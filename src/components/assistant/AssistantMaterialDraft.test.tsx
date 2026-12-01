@@ -146,6 +146,28 @@ it("does not save when Enter is pressed in a field of the request", async () => 
   expect(mocks.save).not.toHaveBeenCalled();
 });
 
+it("keeps what the member corrected when the chatbox draws the card in another conversation", async () => {
+  const user = userEvent.setup();
+  let kept: unknown;
+  const memory = { read: () => kept, write: (value: unknown) => { kept = value; } };
+  mocks.load.mockResolvedValue({ ok: true, data: { projectName: "Affaire fictive", technicians: [martin, richard] } });
+  const draw = () => render(<SWRConfig value={{ provider: () => new Map() }}>
+    <AssistantMaterialDraft owner={owner} workflow={workflow} onClose={vi.fn()} memory={memory} />
+  </SWRConfig>);
+  const first = draw();
+  await screen.findByRole("option", { name: "L. Martin" });
+  await correctSecondLine(user);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Urgent" }), "non");
+  first.unmount();
+
+  draw();
+  await screen.findByRole("option", { name: "L. Martin" });
+  expect(line(2)).toHaveTextContent("68u");
+  expect(line(2)).toHaveAccessibleName("Ligne 2 : Vanne à sphère");
+  expect(screen.getByRole("combobox", { name: "Urgent" })).toHaveValue("non");
+  expect(saveButton()).toBeEnabled();
+});
+
 it("does not submit a draft without a kept confirmation ID", async () => {
   const user = userEvent.setup();
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Unavailable", "QuotaExceededError"); });

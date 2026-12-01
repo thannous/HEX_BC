@@ -36,6 +36,8 @@ const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x
 /** A line of the draft: the review row of TI-740, the quantity first proposed, and whether its size is to check. */
 type DraftRow = MaterialLineReviewRow & { proposed: string; dimensionToCheck: boolean };
 type Form = { technicianId: string; neededOn: string; urgent: boolean; rows: DraftRow[] };
+/** What the member did on the card, kept by the chatbox when the card is drawn in another conversation. */
+type Kept = { form: Form; current: number | null; saved: string | null; recoveryStep: "pending" | "missing" | "editing"; nextId: number };
 
 function rememberedAttempt(key: string, projectId: string): MaterialAttempt | undefined {
   try {
@@ -106,18 +108,20 @@ function blockedBy(rows: DraftRow[]) {
  * the review gestures of TI-740, and the one confirmation that saves the request and all its lines. A figure not found
  * in what was said waits for the member's check. Kept in memory with its page; never sent back to the model.
  */
-export default function AssistantMaterialDraft({ owner, workflow, notice, onClose, onSaved }: {
+export default function AssistantMaterialDraft({ owner, workflow, notice, onClose, onSaved, memory }: {
   owner: AssistantWorkflowOwner; workflow: MaterialDraft; notice?: string; onClose(): void; onSaved?(): void;
+  memory?: { read(): unknown; write(value: Kept): void };
 }) {
   const fieldId = useId();
   const { projectId, draft } = workflow;
   const receiptKey = `assistant-material-draft:${owner.tenantId}:${owner.userId}:${projectId}`;
   const [attempt, setAttempt] = useState(() => rememberedAttempt(receiptKey, projectId));
-  const [recoveryStep, setRecoveryStep] = useState<"pending" | "missing" | "editing">("pending");
-  const [form, setForm] = useState(() => initialForm(workflow, attempt));
-  const [current, setCurrent] = useState<number | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const nextId = useRef(form.rows.length);
+  const [kept] = useState(() => memory?.read() as Kept | undefined);
+  const [recoveryStep, setRecoveryStep] = useState(kept?.recoveryStep ?? "pending");
+  const [form, setForm] = useState(() => kept?.form ?? initialForm(workflow, attempt));
+  const [current, setCurrent] = useState(kept?.current ?? null);
+  const [saved, setSaved] = useState(kept?.saved ?? null);
+  const nextId = useRef(kept?.nextId ?? form.rows.length);
   const focusAfter = useRef<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
@@ -136,10 +140,18 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
 
   // A gesture that removes the focused control moves the focus to the next logical one, once it is drawn.
   useEffect(() => {
+    memory?.write({ form, current, saved, recoveryStep, nextId: nextId.current });
     if (!focusAfter.current) return;
     card.current?.querySelector<HTMLElement>(focusAfter.current)?.focus();
     focusAfter.current = null;
   });
+  // Drawn in the conversation, the card brings its top into view there, without scrolling the page.
+  useEffect(() => {
+    const element = card.current;
+    let log = element?.parentElement;
+    while (log && !["auto", "scroll"].includes(getComputedStyle(log).overflowY)) log = log.parentElement;
+    if (element && log) log.scrollTop += element.getBoundingClientRect().top - log.getBoundingClientRect().top;
+  }, []);
 
   function setRows(rows: DraftRow[]) {
     setForm((previous) => ({ ...previous, rows }));
@@ -339,7 +351,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               <div aria-hidden="true" className={cn(columns, "pb-1 text-[11.5px] font-[550] text-(--workbook-composer-muted)")}>
                 <span>Article</span><span className="max-[519px]:hidden">Dimension</span><span className="text-end">Qté</span><span>U</span>
               </div>
-              <ol aria-label="Lignes de la demande" className="max-h-[min(34dvh,18rem)] overflow-y-auto overscroll-contain">
+              <ol aria-label="Lignes de la demande" className="max-h-[min(26dvh,14rem)] overflow-y-auto overscroll-contain">
                 {form.rows.map((row, index) => {
                   const name = `Ligne ${index + 1}`;
                   const open = current === row.id;

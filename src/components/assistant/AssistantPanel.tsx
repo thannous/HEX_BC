@@ -174,6 +174,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
   const scroller = useRef<HTMLDivElement | null>(null);
   const sending = draft !== null;
   const interaction = useContext(AssistantInteractionContext);
+  const registerCardSlot = interaction?.materialCardSlot;
+  const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.("project", element), [registerCardSlot]);
   const root = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // The composer never belongs to the voice session: a new key connection, page or conversation ends the session, not the draft.
@@ -485,7 +487,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
 
       {/* Announced once per answer: the streamed text itself would be read word by word. */}
       <p className="sr-only" role="status">{announcement}</p>
-      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[14px] pb-1 pt-3", voice.active && !shownMessages.length && !voice.activities.length && "hidden")}>
+      <div ref={scroller} className={cn("min-h-0 flex-1 space-y-2.5 overflow-y-auto px-[14px] pb-1 pt-3", voice.active && !shownMessages.length && !voice.activities.length && !interaction?.materialCardOpen && "hidden")}>
         {loading ? <div className="flex justify-center py-6"><Spinner /></div> : null}
         {empty ? (
           <div className="space-y-3" data-testid="assistant-empty">
@@ -545,6 +547,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
             Réessayer
           </Button>
         ) : null}
+        <div ref={materialCardSlot} className="empty:hidden" />
       </div>
 
       {voice.media}

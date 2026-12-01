@@ -9,7 +9,6 @@ import { createPortal } from "react-dom";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { assistantModeLabel, isAssistantShortcut, modalDialogOpen, type AssistantConversationMode } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
@@ -120,6 +119,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   }, [workflowScope]);
   const activeWorkflow = canShow && presentation?.scope === workflowScope ? presentation : null;
   const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
+  const materialCardOpen = Boolean(materialCard);
   /** A saved draft leaves room for the next dictation. */
   const markMaterialSaved = useCallback(() => {
     if (presented.current?.workflow.kind === "material") presented.current = { ...presented.current, saved: true };
@@ -128,7 +128,19 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     if (!activeWorkflow || presented.current?.id !== activeWorkflow.id) return;
     presented.current = null;
     setPresentation(null);
+    materialKept.current.clear();
   }
+  // Where each panel's conversation ends: the card is drawn in the visible one. Drawn elsewhere, it is mounted
+  // again, so what the member corrected is kept here, by card, for the time of the card.
+  const [cardSlots, setCardSlots] = useState<Partial<Record<"page" | "project", HTMLElement>>>({});
+  const materialCardSlot = useCallback((panel: "page" | "project", element: HTMLElement | null) => {
+    setCardSlots((current) => current[panel] === (element ?? undefined) ? current : { ...current, [panel]: element ?? undefined });
+  }, []);
+  const materialKept = useRef(new Map<string, unknown>());
+  const materialMemory = (id: string) => ({
+    read: () => materialKept.current.get(id),
+    write: (value: unknown) => { materialKept.current.set(id, value); },
+  });
   // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the chatbox opens
   // on it, again once the review closes and again on coming back to the estimate. A refused read shows no chip.
   const reviewOpen = activeWorkflow?.workflow.kind === "cctp";
@@ -148,7 +160,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
     estimateTools: tools && tools.versionId === versionId ? tools : null, cctp,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp]);
+    materialCardSlot, materialCardOpen,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, materialCardSlot, materialCardOpen]);
   useAssistantWorkflowWebMcpTools({
     enabled: canShow, pathname, userId, tenantId, versionId,
     canSelectLine: Boolean(registeredVersion) || routePage === "estimate", materialProjectId, selection, showWorkflow,
@@ -268,6 +281,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const dock = useMemo(() => ({
     register, setEstimateSelection, registerEstimateTools, setHeaderTarget, setWorkbookStatus, workbookControls, workbookActive, openWorkbook,
   }), [register, setEstimateSelection, registerEstimateTools, workbookControls, workbookActive, openWorkbook]);
+  const materialSlot = cardSlots[showProject ? "project" : "page"];
   const voiceActive = (pageVoice && !showProject && !showWorkbook) || (projectVoice && showProject);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
 
@@ -311,8 +325,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       <div ref={location} hidden={!canShow || !open} className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:px-6">
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
-            className={cn("overflow-hidden rounded-[20px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-xl",
-              materialCard && "max-h-[calc(100dvh-1.5rem)] overflow-y-auto")}
+            className="overflow-hidden rounded-[20px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-xl"
             onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
             <header hidden={voiceActive} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-(--workbook-composer-border) px-3 py-2 text-(--workbook-composer-text)">
               <p className="me-auto flex items-center gap-1.5 font-[650]">
@@ -340,12 +353,12 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 <Minus aria-hidden="true" />
               </Button>
             </header>
-            {materialCard ? (
-              <div className="px-[14px] pt-3">
-                <AssistantMaterialDraft key={materialCard.id} owner={{ userId, tenantId }} workflow={materialCard.workflow}
-                  notice={materialCard.notice} onSaved={markMaterialSaved}
-                  onClose={() => { closeWorkflow(); focusComposer(); }} />
-              </div>
+            {/* The material draft card, in the visible conversation, as the other cards of the chatbox. */}
+            {materialCard && materialSlot ? createPortal(
+              <AssistantMaterialDraft key={materialCard.id} owner={{ userId, tenantId }} workflow={materialCard.workflow}
+                notice={materialCard.notice} onSaved={markMaterialSaved} memory={materialMemory(materialCard.id)}
+                onClose={() => { closeWorkflow(); focusComposer(); }} />,
+              materialSlot,
             ) : null}
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantSessionPanel context={context} userId={userId} tenantId={tenantId} pathname={pathname}
