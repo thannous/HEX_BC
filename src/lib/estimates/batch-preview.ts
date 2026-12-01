@@ -30,11 +30,11 @@ export function projectEstimateBatchPreview(input: {
   for (const id of input.lineIds) {
     const before = input.initialItems.get(id);
     const after = projections.get(id) ?? input.items.get(id);
+    const finalAmounts = after ? lineAmounts(after, input.afterCost(id)) : null;
     if (before) {
-      lines.push({ item_id: id, before: lineAmounts(before, input.beforeCost(id)),
-        after: after ? lineAmounts(after, input.afterCost(id)) : null });
-    } else if (after) {
-      lines.push({ create_index: creations.get(id)!, before: null, after: lineAmounts(after, input.afterCost(id)) });
+      lines.push({ item_id: id, before: lineAmounts(before, input.beforeCost(id)), after: finalAmounts });
+    } else {
+      lines.push({ create_index: creations.get(id)!, before: null, after: finalAmounts });
     }
   }
   return { lines, total_ht_cents: { before: input.totalHtBefore, after: input.totalHtAfter } };

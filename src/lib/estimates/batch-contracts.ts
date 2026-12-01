@@ -78,7 +78,7 @@ const previewLineAmountsSchema = z.strictObject({
 export const estimateBatchPreviewSchema = z.strictObject({
   lines: z.array(z.union([
     z.strictObject({ item_id: uuid, before: previewLineAmountsSchema, after: previewLineAmountsSchema.nullable() }),
-    z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema }),
+    z.strictObject({ create_index: z.number().int().nonnegative(), before: z.null(), after: previewLineAmountsSchema.nullable() }),
   ])),
   total_ht_cents: z.strictObject({ before: cents, after: cents }),
 });

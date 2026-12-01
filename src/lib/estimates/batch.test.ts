@@ -328,20 +328,27 @@ describe("executeEstimateBatch", () => {
     expect(valid).toEqual(previewed);
   });
 
-  it("returns each deleted component under a section once with no final amount", async () => {
+  it("returns each component deleted with its section, including a line created in the same batch", async () => {
     db.rows.estimate_items.push(line(CHILD_ID, 2));
     Object.assign(db.version, { total_ht_cents: 2000, total_tax_cents: 400, total_ttc_cents: 2400 });
     const operations: BatchOperationInput[] = [
       { op: "update", id: ITEM_ID, data: { unit_price_ht_cents: 2000 } },
+      { op: "create", data: { item_type: "line", parent_id: SECTION_ID, quantity: 1, unit_price_ht_cents: 3000 } },
       { op: "delete", id: SECTION_ID },
     ];
     const result = await executeEstimateBatch(VERSION_ID, operations, { ...OPTIONS, dryRun: true });
+    const before = { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 };
     expect(result).toMatchObject({ preview: {
-      lines: [ITEM_ID, CHILD_ID].map((item_id) => ({
-        item_id, before: { pu_ht_cents: 1000, line_total_ht_cents: 1000, cost_ht_cents: 1000 }, after: null,
-      })),
+      lines: [
+        { item_id: ITEM_ID, before, after: null },
+        { create_index: 1, before: null, after: null },
+        { item_id: CHILD_ID, before, after: null },
+      ],
       total_ht_cents: { before: 2000, after: 0 },
     } });
+    expect(parseEstimateBatchResponse(result, {
+      versionId: VERSION_ID, expectedUpdatedAt: UPDATED_AT, dryRun: true, operations,
+    })).toEqual(result);
   });
 
   it.each([
