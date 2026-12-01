@@ -23,6 +23,24 @@ describe("material request text evidence", () => {
       { ...blank, index: 0, product_type: "Vannes" },
       { ...blank, index: 0, product_type: "Clapets" },
     ] };
-    expect(readMaterialRequestTextEvidence(["Vannes ou Clapets"], answer)).toEqual([{}]);
+    expect(readMaterialRequestTextEvidence(["Vannes"], answer)).toEqual([{}]);
+  });
+
+  it.each([
+    "2 coudes DN20 inox ou 3 vannes DN25 cuivre",
+    "2 coudes DN20 inox / 3 vannes DN25 cuivre",
+    "2 coudes DN20 inox et/ou 3 vannes DN25 cuivre",
+    "3 coudes DN20 inox 304L/316L",
+    "3 coudes DN20/DN25 inox",
+  ])("keeps all fields empty for the unresolved choice %s", (source) => {
+    const answer = { lines: [{ ...blank, index: 0, product_type: "coudes", dimension: "DN20", material: "inox" }] };
+    expect(readMaterialRequestTextEvidence([source], answer)).toEqual([{}]);
+  });
+
+  it("accepts the written diameter pair of a reduction", () => {
+    const answer = { lines: [{ ...blank, index: 0, product_type: "té réduit", dimension: "DN20/15" }] };
+    expect(readMaterialRequestTextEvidence(["té réduit DN20/15 inox"], answer)).toEqual([
+      { product_type: "té réduit", dimension: "DN20/15" },
+    ]);
   });
 });

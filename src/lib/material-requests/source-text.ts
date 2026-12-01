@@ -49,6 +49,8 @@ const ALTERNATIVE_QUANTITY = new RegExp(
 );
 const LENGTH_PER_ITEM = /\b(?:de|longueur|long\.) (\d{1,8}(?:[.,]\d{1,3})?) ?(?:ml?|m[èe]tres?)$/iu;
 const ALTERNATIVE_DIMENSIONS = /(?<![\p{L}\d])(?:DN|Ø) ?\d{1,4}(?:[.,]\d{1,3})?(?:(?: ou | \+ )(?:DN|Ø)? ?| ?\/ ?(?:DN|Ø) ?)\d{1,4}(?:[.,]\d{1,3})?(?![\p{L}\d])/iu;
+const ALTERNATIVE_WORDS = /(?:^|\s)(?:ou|et\/ou|\/)(?:\s|$)/iu;
+const ALTERNATIVE_STAINLESS_GRADES = /(?<![\p{L}\d])inox\s+(?:304|316)l?\s*\/\s*(?:304|316)l?(?![\p{L}\d])/iu;
 const MATERIAL = /(?<![\p{L}\d/-])(inox(?: (?:304|316)l?)?|cuivre|laiton|acier|fonte|multicouche|pvc|per|pehd|ppr)(?:[, ]{1,3}(serti|soud[ée]|galvanis[ée]|galva|[àa] sertir|[àa] souder))?(?![\p{L}\d/-])/giu;
 const COMMON_MATERIAL = /^mati[èe]re pour toutes les lignes *: *(.+)$/iu;
 
@@ -277,6 +279,12 @@ function chunksOf(line: string): Chunk[] {
   return chunks;
 }
 
+export function hasMaterialRequestTextAlternatives(text: string): boolean {
+  return ALTERNATIVE_WORDS.test(text)
+    || ALTERNATIVE_STAINLESS_GRADES.test(text)
+    || ALTERNATIVE_DIMENSIONS.test(text);
+}
+
 function readChunk(chunk: Chunk): MaterialRequestLineInput {
   const draft: MaterialRequestLineInput = { original_text: chunk.original.slice(0, ORIGINAL_TEXT_MAX) };
   let rest = chunk.body.replace(BULLET, "");
@@ -292,7 +300,7 @@ function readChunk(chunk: Chunk): MaterialRequestLineInput {
 
   const quantityAlternative = rest.match(ALTERNATIVE_QUANTITY);
   if (quantityAlternative) rest = tidy(cut(rest, quantityAlternative));
-  if (/(?:^| )(?:ou|et\/ou|\/)(?: |$)/iu.test(rest)) {
+  if (hasMaterialRequestTextAlternatives(rest)) {
     // A choice between two articles or materials is one unresolved source excerpt.
     // Leaving the fields empty prevents submitting both choices as one need.
     return { ...draft, quantity_doubtful: true };

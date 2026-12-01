@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { hasMaterialRequestTextAlternatives } from "./source-text";
+
 export const MATERIAL_REQUEST_TEXT_AI_MAX_LINES = 16;
 
 const limits = { product_type: 200, dimension: 80, material: 120, material_precision: 120, reference: 120 } as const;
@@ -39,7 +41,8 @@ function hasExactSpan(source: string, value: string) {
 export function readMaterialRequestTextEvidence(sources: readonly string[], answer: TextAnswer): Partial<Record<Field, string>>[] {
   return sources.map((source, index) => {
     const matches = answer.lines.filter((entry) => entry.index === index);
-    if (matches.length !== 1 || /(?:^|\s)(?:ou|éventuellement)(?:\s|$)/iu.test(source)) return {};
+    if (matches.length !== 1 || hasMaterialRequestTextAlternatives(source)
+      || /(?:^|\s)éventuellement(?:\s|$)/iu.test(source)) return {};
     return Object.fromEntries((Object.keys(limits) as Field[]).flatMap((key) => {
       const value = matches[0][key]?.trim();
       if (!value || !hasExactSpan(source, value)) return [];
