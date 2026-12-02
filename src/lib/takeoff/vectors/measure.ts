@@ -1,3 +1,4 @@
+import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
@@ -111,7 +112,8 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
 // 13: dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (TI-752).
 // 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
-export const MEASURE_RULE_VERSION = 14;
+// 15: remove only the explicitly retained original pipe from the measured scope.
+export const MEASURE_RULE_VERSION = 15;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -162,6 +164,7 @@ export type NetworkMeasure = {
   rule_version: number;
   runs: NetworkRun[];
   totals: MeasuredNetwork[];
+  scopeReviewNetworks?: NetworkCode[];
   excluded: { legend_boxes: Box[]; diagram_frames: Box[]; segments: number };
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
@@ -937,7 +940,7 @@ export function measureNetworks(input: {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes, input.viewFrame);
   const excludedBoxes = [...input.legendBoxes, ...frames];
-  const read: number[] = [];
+  let read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
     const entry = classes[model.segmentGroup[id]];
@@ -951,6 +954,15 @@ export function measureNetworks(input: {
     }
     if (segmentLength(segment) > 1e-6) read.push(id);
   });
+  const width = Math.max(model.extraction.width, 1);
+  const leaders = darkLeaderIndex(model, classes, width);
+  const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
+    block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
+  if (retained.size) {
+    const measured = read.filter(id => !retained.has(id));
+    excluded += read.length - measured.length;
+    read = measured;
+  }
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
   const raw = read.map((id): RawSegment => {
@@ -968,12 +980,10 @@ export function measureNetworks(input: {
     if (list) list.push(entry);
     else byNetwork.set(key, [entry]);
   }
-  const width = Math.max(model.extraction.width, 1);
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const terminals: TerminalMark[] = [];
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundle(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
-  const leaders = darkLeaderIndex(model, classes, width);
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.
   const described = input.labels.filter(block => block.label.dn !== null || block.label.material !== null || block.label.insulated);
@@ -1204,6 +1214,7 @@ export function measureNetworks(input: {
     insulated_m: input.denominator === null ? null : Math.round(pointsToMetres(total.insulated_pt, input.denominator) * 1000) / 1000,
   })).sort((left, right) => right.length_pt - left.length_pt);
   return {
+    ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
     excluded: { legend_boxes: [...input.legendBoxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,

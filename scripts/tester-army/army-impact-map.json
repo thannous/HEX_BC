@@ -1468,6 +1468,24 @@
       ]
     },
     {
+      "id": "takeoff-pipe-traces",
+      "note": "Suivre une conduite sur ses axes mesurés, choisir la branche et valider sa preuve sur la feuille retenue.",
+      "paths": [
+        "src/components/takeoff/review/*PipeTrace*",
+        "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/lib/takeoff/pipe-trace*.ts",
+        "src/lib/takeoff/vectors/pipe-trace.ts",
+        "src/lib/takeoff/vectors/read-server.ts",
+        "src/lib/takeoff/vectors/read-contracts.ts",
+        "src/app/api/takeoff/jobs/**/pipe-traces/**",
+        "supabase/migrations/*_takeoff_pipe_trace_receipts.sql",
+        "e2e/army/takeoff/pipe-trace-fixture.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/pipe-trace.e2e.ts"
+      ]
+    },
+    {
       "id": "takeoff-surface-deductions",
       "note": "Déduire une zone sur la feuille retenue, retrouver le contour et son motif après rechargement et recalculer la surface nette dans les deux ordres de retrait.",
       "paths": [

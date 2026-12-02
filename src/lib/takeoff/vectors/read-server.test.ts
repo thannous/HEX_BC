@@ -2,16 +2,19 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
-import { createSupabaseFake, M3_PLAN_SET_ID, M3_TENANT_ID } from "@/lib/takeoff/metre-m3.test-utils";
+import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow } from "@/lib/takeoff/job-read-server";
+import {
+  createSupabaseFake, servedRows, type FakeQuery, M3_ITEM_ID, M3_PLAN_SET_ID,
+  M3_PROJECT_ID, M3_TENANT_ID, M3_USER_ID, M3_VERSION_ID,
+} from "@/lib/takeoff/metre-m3.test-utils";
 import { buildPlanFileStoragePath } from "@/lib/takeoff/plan-file-display-name";
 import { PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
-import { readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { getTakeoffVectorReading, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
 
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
-vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn() }));
+vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(), getTakeoffJobDetailByIdOrThrow: vi.fn() }));
 
 // The plan route serves the very bytes an analysis attested. Its reader checks the stored size before it reads the
 // object: a plan replaced by an oversized object is refused without being downloaded into memory.
@@ -85,5 +88,69 @@ describe("readAttestedTakeoffPlan", () => {
     const fake = storage(null, BYTES);
     await expect(readAttestedTakeoffPlan(JOB_ID, FILE_ID)).rejects.toMatchObject({ status: 404 });
     expect(fake.storageCalls.map((call) => call.method)).toEqual(["info"]);
+  });
+});
+
+describe("vector reader permissions on a version-linked project", () => {
+  const otherOwner = "dddddddd-4444-4444-8444-dddddddddddd";
+  const surfaceItem = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee";
+  it.each([
+    { role: "engineer", owner: otherOwner, canValidate: false },
+    { role: "engineer", owner: M3_USER_ID, canValidate: true },
+    { role: "admin", owner: otherOwner, canValidate: true },
+  ])("returns can_validate=$canValidate on a retained sheet for $role with owner $owner", async ({ role, owner, canValidate }) => {
+    const sealed = snapshot();
+    const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
+    const jobScope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
+    const projectScope = { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID };
+    const job = { id: JOB_ID, ...projectScope, plan_set_id: M3_PLAN_SET_ID,
+      estimate_version_id: M3_VERSION_ID, status: "completed", level: "C" };
+    const reading = {
+      schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
+      location: { zone: null, level: null, source: null },
+      scale: { status: "verified", reason: null, denominator: 50, cartouche: null, format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null },
+      legend: [], detection: 1, groups: [], groups_total: 0, labels: null, surfaces: [],
+    };
+    const geometry = { schema_version: 1, kind: "network", network: "EF", material: "per", dn: 16,
+      zone: null, level: null, groups: [], segments_m: [[0, 0, 5, 0]], polygon_m: null, length_m: 5, area_m2: null, transform: null };
+    const single = (row: Record<string, unknown>, query: FakeQuery) => {
+      const match = servedRows([row], query);
+      return { data: (match.data as unknown[])[0] ?? null, error: null };
+    };
+    const session = createSupabaseFake({
+      tables: {
+        takeoff_vector_pages: q => servedRows([{ ...jobScope, id: pageId, plan_file_id: FILE_ID, source_page: 1,
+          source_file_name: "plan-fictif.pdf", reading }], q),
+        takeoff_item_geometries: q => servedRows([{ ...jobScope, vector_page_id: pageId, takeoff_item_id: M3_ITEM_ID, geometry },
+          { ...jobScope, vector_page_id: pageId, takeoff_item_id: surfaceItem,
+            geometry: { ...geometry, kind: "surface", network: null, material: null, dn: null, segments_m: [],
+              polygon_m: [0, 0, 5, 0, 5, 4, 0, 4], length_m: null, area_m2: 20 } }], q),
+        takeoff_jobs: q => single({ ...job, preparation_snapshot: sealed }, q),
+        takeoff_preparations: q => single({ ...projectScope, draft: sealed.preparation }, q),
+        plan_sets: q => servedRows([{ ...projectScope, id: M3_PLAN_SET_ID }], q),
+        plan_files: q => servedRows([{ id: FILE_ID, tenant_id: M3_TENANT_ID, plan_set_id: M3_PLAN_SET_ID,
+          file_name: "plan-fictif.pdf", file_path: FILE_PATH, file_hash: sealed.preparation.sources[0].content_hash,
+          file_size_bytes: BYTES.byteLength, page_count: 1, updated_at: null, metadata: {} }], q),
+        estimate_projects: q => {
+          expect(q.filters).toEqual(expect.arrayContaining([
+            { kind: "eq", column: "tenant_id", value: M3_TENANT_ID },
+            { kind: "eq", column: "id", value: M3_PROJECT_ID },
+            { kind: "eq", column: "is_archived", value: false },
+          ]));
+          return single({ id: M3_PROJECT_ID, tenant_id: M3_TENANT_ID, user_id: owner, is_archived: false }, q);
+        },
+      },
+      rpc: { has_takeoff_send_attestation: args => {
+        expect(args).toEqual({ p_tenant_id: M3_TENANT_ID, p_job_id: JOB_ID });
+        return { data: true, error: null };
+      } },
+    });
+    vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({
+      supabase: session.client, tenantId: M3_TENANT_ID, userId: M3_USER_ID, tenantRole: role,
+    } as never);
+    vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue(job as never);
+    const { pages } = await getTakeoffVectorReading(JOB_ID);
+    expect(pages[0].pipe_trace_sheet).toMatchObject({ retained: true, scale_usable: true, can_validate: canValidate });
+    expect(pages[0].surface_sheet).toMatchObject({ can_edit: true });
   });
 });

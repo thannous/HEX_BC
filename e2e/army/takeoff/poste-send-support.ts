@@ -124,7 +124,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
       item_count: input.labels.length } },
     dispatch: { order: "display_name", version: 1 },
     units: plans.map((plan, index) => ({ key: `plan:${plan.fileId}`, ordinal: index + 1, plans: [plan.fileId], pages: PAGES, page_count: 9,
-      vector_pages: plan.spec.vectorSurfaces?.length ?? 0, budget: unitBudget })),
+      vector_pages: new Set(plan.spec.vectorSurfaces?.map(({ pageId }) => pageId)).size, budget: unitBudget })),
     plans: plans.map((plan) => ({ entry_key: plan.fileId, plan_file_id: plan.fileId, name: plan.name, logical_id: plan.fileId,
       intake_document_id: null, generation: "generation-fictive-1", content_sha256: plan.digest, pages: PAGES, page_count: 9 })),
     // The request's budget is its plans' (the seal compares the sum of the units' budgets with it).
@@ -162,7 +162,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
     });
     const vectors = plan.spec.vectorSurfaces;
     const vector = vectors?.length ? literal({
-      pages: vectors.map(({ pageId, page, reading }) => ({ id: pageId, plan_file_id: plan.fileId, source_file_name: plan.name,
+      pages: [...new Map(vectors.map(row => [row.pageId, row])).values()].map(({ pageId, page, reading }) => ({ id: pageId, plan_file_id: plan.fileId, source_file_name: plan.name,
         source_page: page, reading, schema_version: 1 })),
       items: vectors.map(({ vectorId, record, page }) => ({ ...record.item, id: vectorId, source_file_name: plan.name, source_page: page,
         is_excluded: true, exclusion_reason: "Lecture vectorielle", rules_stale: false })),

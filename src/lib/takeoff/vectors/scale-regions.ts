@@ -1,24 +1,12 @@
 import { isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
-import { boxArea, boxContains, boxesOverlap, segmentEntersBox, textCentre, type Box, type Point, type Segment, type SegmentIndex } from "./geometry";
+import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
 import type { LabelBlock } from "./labels";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
 import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
-
-function zoneAt(frames: readonly Box[], point: Point) {
-  return 1 + frames.findIndex(frame => boxContains(frame, point));
-}
-
-/** A single segment with both ends outside a detail may still pass through it. */
-function segmentZone(frames: readonly Box[], line: Segment) {
-  const start = zoneAt(frames, { x: line.x0, y: line.y0 });
-  if (start !== zoneAt(frames, { x: line.x1, y: line.y1 })) return -1;
-  if (start === 0 && frames.some(box => segmentEntersBox(line.x0, line.y0, line.x1, line.y1, box))) return -1;
-  return start;
-}
 
 function readZones(model: PageModel, classes: readonly GroupClass[], index: SegmentIndex): ScaleZone[] | null {
   const { texts } = model.extraction;
@@ -100,5 +88,7 @@ export function measureAtLocalScales(input: {
     networks.excluded.diagram_frames.push(...other.excluded.diagram_frames);
     for (const key of Object.keys(networks.labels) as (keyof NetworkMeasure["labels"])[]) networks.labels[key] += other.labels[key];
   }
+  const scopeReview = new Set(result.flatMap(view => view.scopeReviewNetworks ?? []));
+  if (scopeReview.size) networks.scopeReviewNetworks = [...scopeReview].sort();
   return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks };
 }
