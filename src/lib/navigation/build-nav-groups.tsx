@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { UiMode } from "@/lib/ui-mode";
+import { UUID_PATTERN } from "@/lib/value-guards";
 import { AsteriskIcon, BellIcon, BuildingIcon, ChartLineIcon, DatabaseIcon, FileTextIcon, FolderIcon, HouseIcon, LayersIcon, SettingsIcon, SquareCheckBigIcon } from "lucide-react";
 
 export type NavItem = {
@@ -20,6 +21,7 @@ export type NavGroup = {
 export type TenantRole = "admin" | "engineer" | "viewer" | "director";
 
 export type BuildNavGroupsInput = {
+  pathname?: string;
   role: TenantRole | null;
   uiMode: UiMode;
   featureFlags: { takeoffEnabled: boolean };
@@ -115,7 +117,7 @@ const ADMIN_ITEM: NavItem = {
 };
 
 export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
-  const { role, uiMode, featureFlags } = input;
+  const { pathname = "", role, uiMode, featureFlags } = input;
 
   if (!role) return [];
 
@@ -126,7 +128,12 @@ export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
   // --- Affaires (all roles) ---
   const affairesItems: NavItem[] = [AFFAIRES_ITEM];
   if (featureFlags.takeoffEnabled) {
-    affairesItems.push(TAKEOFF_NAV_ITEM);
+    // The current affaire is available before its remember cookie is written.
+    // The takeoff route still checks access to the project on the server.
+    const projectId = /^\/dashboard\/affaires\/([^/]+)/.exec(pathname)?.[1];
+    affairesItems.push(projectId && UUID_PATTERN.test(projectId)
+      ? { ...TAKEOFF_NAV_ITEM, href: `/dashboard/affaires/${projectId}/takeoff` }
+      : TAKEOFF_NAV_ITEM);
   }
   affairesItems.push(NOTIFICATIONS_ITEM);
   groups.push({ key: "affaires", label: "Affaires", items: affairesItems });

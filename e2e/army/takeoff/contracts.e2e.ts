@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect } from "e2e";
 import * as XLSX from "xlsx";
 
+import { lastAffaireCookieName } from "@/lib/navigation/last-affaire";
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, resolveDownload,
 } from "../critical/fixtures";
@@ -455,28 +456,75 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
     await expect(ui.browser).toHaveURL(path);
   }
 
-  await ui.app.open(`/dashboard/affaires/${own.projectId}/plans`);
+  const projectPath = `/dashboard/affaires/${own.projectId}`;
+  const takeoffPath = `${projectPath}/takeoff`;
+  const rememberCookie = lastAffaireCookieName(engineer.userId, owner.tenantId);
+  const clearRememberedAffaire = () => ui.browser.evaluate((name) => {
+    document.cookie = `${name}=; Path=/dashboard/affaires; Max-Age=0; SameSite=Lax`;
+    return !document.cookie.split("; ").some(cookie => cookie.startsWith(name + "="));
+  }, rememberCookie);
+
+  await ui.app.open(`${projectPath}/plans`);
   await ui.browser.setViewport({ width: 390, height: 844 });
   await ui.screen.getByRole("button", { name: "Ouvrir le menu principal", exact: true }).click();
   const metres = ui.screen.getByRole("navigation", { name: "Menu principal" }).getByRole("link", { name: "Métrés", exact: true });
   await expect(metres).toHaveAttribute("aria-current", "page");
+  await expect(metres).toHaveAttribute("href", takeoffPath);
+  expect(await clearRememberedAffaire()).toBe(true);
   await metres.click();
-  await expect(ui.browser).toHaveURL(`/dashboard/affaires/${own.projectId}/takeoff`);
+  await expect(ui.browser).toHaveURL(takeoffPath);
+
+  await ui.browser.setViewport({ width: 1440, height: 900 });
+  await ui.app.open(`${projectPath}/plans`);
+  await ui.screen.getByRole("button", { name: "Autres pages Affaires", exact: true }).click();
+  const desktopMetres = ui.screen.getByRole("menuitem", { name: "Métrés", exact: true });
+  await expect(desktopMetres).toHaveAttribute("aria-current", "page");
+  await expect(desktopMetres).toHaveAttribute("href", takeoffPath);
+  expect(await clearRememberedAffaire()).toBe(true);
+  await desktopMetres.click();
+  await expect(ui.browser).toHaveURL(takeoffPath);
+
+  const palette = ui.screen.getByRole("dialog", { name: /Recherche rapide/i });
+  const paletteMetres = palette.getByRole("group", { name: "Navigation", exact: true })
+    .getByRole("option", { name: "Métrés", exact: true });
+  await ui.app.open(`${projectPath}/plans`);
+  await ui.browser.keyboard.press("ControlOrMeta+k");
+  await expect(paletteMetres).toBeVisible();
+  expect(await clearRememberedAffaire()).toBe(true);
+  await paletteMetres.click();
+  await expect(ui.browser).toHaveURL(takeoffPath);
+
+  await ui.browser.setViewport({ width: 390, height: 844 });
+  await ui.app.open(projectPath);
+  await expect.poll(() => ui.browser.evaluate(({ name, project }) =>
+    document.cookie.split("; ").includes(`${name}=${project}`),
+  { name: rememberCookie, project: own.projectId })).toBe(true);
   await ui.screen.getByRole("button", { name: "Ouvrir le menu principal", exact: true }).click();
-  await expect(metres).toHaveAttribute("aria-current", "page");
   await ui.screen.getByRole("navigation", { name: "Menu principal" })
     .getByRole("link", { name: "Affaires", exact: true }).click();
   await expect(ui.browser).toHaveURL("/dashboard/affaires");
+  await ui.screen.getByRole("button", { name: "Ouvrir le menu principal", exact: true }).click();
+  await expect(metres).toHaveAttribute("href", "/dashboard/affaires?reprendre=metre");
+  await ui.browser.keyboard.press("Escape");
   await ui.browser.keyboard.press("ControlOrMeta+k");
-  const palette = ui.screen.getByRole("dialog", { name: /Recherche rapide/i });
-  await palette.getByRole("option", { name: /^Métrés\b/i }).click();
+  await paletteMetres.click();
   await expect(ui.browser).toHaveURL(`/dashboard/affaires/${own.projectId}/takeoff`);
+
   // The remembered affaire changes hands while this engineer is on another screen.
   await ui.app.open("/dashboard/affaires");
-  const transfer = await worker.client.from("estimate_projects").update({ user_id: owner.userId }).eq("id", own.projectId);
+  const transfer = await worker.client.from("estimate_projects").update({ user_id: owner.userId })
+    .eq("id", own.projectId).select("user_id").single();
   expect(transfer.error).toBeNull();
+  expect(transfer.data?.user_id).toBe(owner.userId);
   await ui.app.open("/dashboard/affaires?reprendre=metre");
   await expect(ui.browser).toHaveURL("/dashboard/affaires");
+  await ui.app.open(takeoffPath);
+  await expect(ui.screen.getByRole("main").getByText(/Extractions introuvables ou accès non autoris/i)).toBeVisible();
+  await expect(ui.browser).toHaveURL(takeoffPath);
+  await recordEvidence(ui.army, "metres-affaire-courante", {
+    mobileWithoutCookie: true, desktopWithoutCookie: true, paletteWithoutCookie: true,
+    rememberedFromAffaires: true, deniedAfterTransfer: true,
+  });
 });
 
 /**

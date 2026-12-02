@@ -1,0 +1,166 @@
+.root {
+  container: dashboard / inline-size;
+}
+
+.header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-8);
+  min-block-size: 3.125rem;
+  padding-inline: var(--space-4);
+  background: var(--dashboard-header-background);
+  color: white;
+  font-family: var(--font-geist), sans-serif;
+  font-size: var(--type-body);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-block-size: 2.75rem;
+  border-radius: var(--radius-md);
+  color: inherit;
+  font-size: var(--type-screen-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-heading);
+}
+
+.navigation, .actions, .navGroup {
+  display: flex;
+  align-items: center;
+}
+.navigation { gap: var(--space-1); }
+.navGroup { position: relative; }
+.navGroup.active::before {
+  position: absolute;
+  inset: 0.375rem 0;
+  border-radius: var(--radius-md);
+  background: var(--dashboard-header-active);
+  content: "";
+  pointer-events: none;
+}
+
+.header :is(.navItem, .compactMenu, .action) {
+  position: relative;
+  min-block-size: 2.75rem;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--type-action);
+}
+.header .navItem { padding-inline: var(--space-3); font-weight: var(--font-weight-medium); }
+.header .active .navItem { font-weight: var(--font-weight-semibold); }
+.header .split { inline-size: 2.75rem; margin-inline-start: calc(-1 * var(--space-2)); padding: 0; }
+.header .navItem svg { inline-size: 0.75rem; block-size: 0.75rem; }
+.header .compactMenu { display: none; font-weight: var(--font-weight-semibold); }
+.header .compactMenu::before {
+  position: absolute;
+  inset: 0.375rem 0;
+  border-radius: var(--radius-md);
+  background: var(--dashboard-header-active);
+  content: "";
+  pointer-events: none;
+}
+.header .compactMenu span { position: relative; }
+.header :is(.navItem, .compactMenu, .action):is(:hover, [data-popup-open], [data-active="true"].action) {
+  background: rgb(255 255 255 / 0.12);
+  color: white;
+}
+.header :is(.brand, .navItem, .compactMenu, .action):focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.actions { flex: none; margin-inline-start: auto; }
+.header .action {
+  flex: none;
+  min-inline-size: 2.75rem;
+  padding: 0;
+}
+.header .action svg { inline-size: 1.125rem; block-size: 1.125rem; }
+.header .account { font-size: var(--type-caption); font-weight: var(--font-weight-bold); }
+.header .actions [data-testid="assistant-toggle"] { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+
+.unread {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--dashboard-header-unread);
+}
+
+@container dashboard (width < 60rem) {
+  .header { gap: var(--space-2); }
+  .navigation { display: none; }
+  .header .compactMenu { display: inline-flex; margin-inline-start: auto; padding-inline: var(--space-3); }
+  .actions { margin-inline-start: 0; }
+}
+
+@container dashboard (width < 28rem) {
+  .header { flex-wrap: wrap; column-gap: var(--space-1); row-gap: 0; padding-inline: var(--space-2); }
+  .actions { max-inline-size: 100%; flex-wrap: wrap; margin-inline-start: auto; }
+}
+
+.menuGroup { display: grid; gap: var(--space-1); }
+.menuGroup + .menuGroup { margin-block-start: var(--space-2); }
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-block-size: 2.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.menuItem svg { flex: none; }
+.menuItem[data-active="true"] { background: var(--muted); color: var(--primary); }
+
+.contextBar {
+  min-block-size: 2.375rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted-foreground);
+  font-family: var(--font-geist), sans-serif;
+  font-size: var(--type-body);
+}
+
+.affaireContext {
+  padding-inline: var(--space-3);
+}
+@media (width >= 40rem) {
+  .affaireContext {
+    padding-inline: var(--space-6);
+  }
+
+  /* Align the trail to the header while keeping the fiche's normal flow. */
+  .affaireContext:first-child {
+    position: relative;
+    inset-block-start: calc(-1 * var(--space-2));
+  }
+}
+@media (40rem <= width <= 767px) {
+  .affaireContext {
+    margin-inline: calc(-1 * var(--space-3));
+  }
+}
+
+.root:has([data-typography-workshop]) {
+  block-size: 100dvh;
+  min-block-size: 0;
+  overflow: clip;
+}
+.root:has([data-typography-workshop]) .content {
+  block-size: 100%;
+  max-inline-size: none;
+  padding: 0;
+}
+.root:has([data-typography-workshop]) .footer { display: none; }
+
+/* Existing tool panels and production ribbons use a 60 px shell. */
+.root:is([data-production-workspace], [data-tool-workspace]):not(:has([data-typography-workshop])) .header {
+  min-block-size: 3.75rem;
+}

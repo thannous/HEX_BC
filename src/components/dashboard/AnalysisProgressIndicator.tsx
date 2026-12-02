@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -13,7 +12,8 @@ import {
   WAITING_INTERVAL_MS,
 } from "./analysis-progress-feed";
 
-const AnalysisProgressPopover = dynamic(() => import("./AnalysisProgressPopover"), { ssr: false });
+import AnalysisProgressPopover from "./AnalysisProgressPopover";
+
 const HISTORY_WINDOW_MS = 24 * 60 * 60_000;
 
 function storedCompletions(key: string): Map<string, number> {
@@ -30,7 +30,9 @@ function storedCompletions(key: string): Map<string, number> {
   }
 }
 
-export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: string; userId: string }) {
+export function AnalysisProgressIndicator({ tenantId, userId, active = false, pollingEnabled = true }: {
+  tenantId: string; userId: string; active?: boolean; pollingEnabled?: boolean;
+}) {
   const storageKey = `mergeone:analysis-progress:completions:${tenantId}:${userId}`;
   const read = useMemo(() => createProgressReader({ tenantId, userId }), [tenantId, userId]);
   const [feed, setFeed] = useState<FeedState>({ head: null, shown: null });
@@ -40,9 +42,10 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
   const [seen, setSeen] = useState(() => storedCompletions(storageKey));
   const seenRef = useRef<Seen>(seen);
   const openRef = useRef(false);
-  const feedRef = useRef<{ wake(): void } | null>(null);
+  const feedRef = useRef<ReturnType<typeof startAnalysisProgressFeed> | null>(null);
 
   useEffect(() => {
+    if (!pollingEnabled) return;
     const started = startAnalysisProgressFeed({
       tenantId, userId, read, onState: setFeed,
       // Whichever tab polls looks behind the first page with every acknowledgement of the member's tabs.
@@ -57,7 +60,7 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
       started.dispose();
       feedRef.current = null;
     };
-  }, [read, storageKey, tenantId, userId]);
+  }, [pollingEnabled, read, storageKey, tenantId, userId]);
 
   // An older page kept in view is read by its own tab, at the waiting cadence, while the panel is open.
   const pinnedCursor = open ? pinned?.cursor ?? null : null;
@@ -126,10 +129,12 @@ export function AnalysisProgressIndicator({ tenantId, userId }: { tenantId: stri
   }
 
   const affaires = unreadAffaires(progress?.data, seen);
-  if (affaires.length === 0 && !open) return null;
+  const hasUnread = affaires.some(({ lines }) => lines.some(({ completionKeys }) => completionKeys.some(key => !seen.has(key))));
 
   return <AnalysisProgressPopover
     affaires={affaires}
+    hasUnread={hasUnread}
+    active={active}
     open={open}
     unavailable={!progress}
     pageCursor={progress?.cursor ?? null}

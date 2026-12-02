@@ -26,21 +26,18 @@ async function createdData<T>(response: { status: number; body: Envelope<T> }) {
   return response.body.data;
 }
 
-async function withNavigationDrawer<T>({ browser, screen }: Ui, action: (navigation: Locator) => Promise<T>) {
-  const viewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+async function withAccount<T>({ browser, screen }: Ui, action: (account: Locator) => Promise<T>) {
+  const trigger = screen.getByRole("button", /^Compte de /);
+  await trigger.click();
+  const account = screen.getByRole("dialog").filter({ has: screen.getByRole("link", "Mon profil", { exact: true }) });
+  await expect(account).toBeVisible();
   try {
-    // The drawer trigger is visible below the 960px navigation breakpoint (as US-4.4).
-    await browser.setViewport({ width: 900, height: 800 });
-    await screen.getByRole("button", "Ouvrir le menu principal", { exact: true }).click();
-    const navigation = screen.getByRole("dialog", "Navigation principale", { exact: true });
-    await expect(navigation).toBeVisible();
-    await expect(navigation.getByRole("switch", /^Mode (?:Expert|Simplifié) actif, basculer en /)).toBeVisible();
-    const result = await action(navigation);
-    await navigation.getByRole("button", "Fermer le menu", { exact: true }).click();
-    await expect(navigation).toBeHidden();
-    return result;
+    await expect(account.getByRole("switch", /^Mode (?:Expert|Simplifié) actif, basculer en /)).toBeVisible();
+    return await action(account);
   } finally {
-    await browser.setViewport(viewport);
+    await browser.keyboard.press("Escape");
+    await expect(account).toBeHidden();
+    await expect(trigger).toBeFocused();
   }
 }
 
@@ -59,7 +56,7 @@ const currentUiMode = async (navigation: Locator): Promise<UiMode> =>
 async function withExpertOwner(ui: Ui, army: ArmyState, label: string, run: (owner: DedicatedOwner) => Promise<void>) {
   const owner = await signUpDedicatedOwner(ui.browser, ui.app.baseUrl!, army.runPrefix, { tag: "BES", uiMode: "expert" });
   await ui.app.open("/dashboard/affaires");
-  const uiMode = await withNavigationDrawer(ui, currentUiMode);
+  const uiMode = await withAccount(ui, currentUiMode);
   await recordEvidence(army, `bulk-sync-${label}-owner`, {
     owner: { tenantId: owner.tenantId, userId: owner.userId }, storedMode: owner.uiMode, uiMode,
   });

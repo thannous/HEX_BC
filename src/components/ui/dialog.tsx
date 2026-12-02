@@ -54,16 +54,18 @@ function DialogContent({
   children,
   size = "lg",
   keepMounted,
+  portalContainer,
   showCloseButton = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
   size?: keyof typeof DIALOG_SIZES
   keepMounted?: boolean
+  portalContainer?: DialogPrimitive.Portal.Props["container"]
   showCloseButton?: boolean
 }) {
   const modal = React.useContext(DialogModalContext)
   return (
-    <DialogPortal keepMounted={keepMounted}>
+    <DialogPortal keepMounted={keepMounted} container={portalContainer}>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"

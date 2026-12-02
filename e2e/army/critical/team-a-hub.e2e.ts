@@ -145,7 +145,8 @@ armyTest("HUB11 the affaire hub hydrates its streamed panel once when the reveal
   }).toEqual(expected);
   await expect(screen.getByText(UPLOAD_CARD_TEXT, { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Continuer en manuel", { exact: true })).toHaveAttribute("href", editorPath);
-  await expect(screen.getByRole("menubar", "Espaces de travail", { exact: true })).toBeVisible();
+  const globalNavigation = screen.getByRole("navigation", "Navigation globale", { exact: true });
+  await expect(globalNavigation.getByRole("link", "Affaires", { exact: true })).toHaveAttribute("href", "/dashboard/affaires");
 });
 
 // TI-691, the owner's walkthrough of 14/11/2026. Failure modes, written before the change:

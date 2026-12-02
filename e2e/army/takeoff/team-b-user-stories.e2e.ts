@@ -972,20 +972,21 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const selectModeViaUi = async (mode: "simplified" | "expert") => {
       const viewport = await page.browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
       try {
-        // The actual drawer trigger is visible below the 960px navigation breakpoint.
         await page.browser.setViewport({ width: 900, height: 800 });
-        await page.getByRole("button", { name: "Ouvrir le menu principal", exact: true }).click();
-        const navigation = page.getByRole("dialog", { name: "Navigation principale", exact: true });
-        await expect(navigation).toBeVisible();
-        const modeSwitch = navigation.getByRole("switch", { name: /^Mode (?:Expert|Simplifié) actif, basculer en / });
+        const trigger = page.getByRole("button", { name: /^Compte de / });
+        await trigger.click();
+        const account = page.getByRole("dialog").filter({ has: page.getByRole("link", { name: "Mon profil", exact: true }) });
+        await expect(account).toBeVisible();
+        const modeSwitch = account.getByRole("switch", { name: /^Mode (?:Expert|Simplifié) actif, basculer en / });
         await expect(modeSwitch).toBeVisible();
-        const desiredSwitch = navigation.getByRole("switch", { name: mode === "expert"
+        const desiredSwitch = account.getByRole("switch", { name: mode === "expert"
           ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert", exact: true });
         if (!(await desiredSwitch.isVisible())) await modeSwitch.click();
         await expect(desiredSwitch).toBeVisible();
         await expect.poll(readMode).toBe(mode);
-        await navigation.getByRole("button", { name: "Fermer le menu", exact: true }).click();
-        await expect(navigation).toBeHidden();
+        await page.browser.keyboard.press("Escape");
+        await expect(account).toBeHidden();
+        await expect(trigger).toBeFocused();
       } finally {
         await page.browser.setViewport(viewport);
       }

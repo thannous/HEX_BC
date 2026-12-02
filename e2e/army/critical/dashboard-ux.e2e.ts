@@ -71,17 +71,24 @@ for (const [viewportIndex, viewport] of viewports.entries()) {
   }
 }
 
-armyTest("UX29 mobile drawer traps the page and restores keyboard focus", options, async ({ app, browser, screen, army }) => {
+armyTest("UX29 mobile menu supports keyboard focus and leaves header actions available", options, async ({ app, browser, screen, army }) => {
   await browser.setViewport({ width: 390, height: 844 });
   await app.open("/dashboard");
   await expect(screen.getByRole("heading", routes[0].heading, { level: 1, exact: true })).toBeVisible();
   const opener = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
+  const menu = screen.getByRole("dialog", "Navigation principale", { exact: true });
+  const close = menu.getByRole("button", "Fermer le menu", { exact: true });
   await opener.click();
-  const drawer = browser.locator("#dashboard-sidebar");
-  await expect(drawer).toHaveAttribute("aria-modal", "true");
-  await expect(browser.locator("main")).toHaveAttribute("inert", "");
-  await recordEvidence(army, "UX29-open", { modal: await drawer.getAttribute("aria-modal"), mainInert: await browser.locator("main").getAttribute("inert") });
+  await expect(close).toBeFocused();
+  await browser.keyboard.press("Tab");
+  await expect(menu.getByRole("link", "Accueil", { exact: true })).toBeFocused();
+  await browser.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
   await browser.keyboard.press("Escape");
   await expect(opener).toBeFocused();
-  await recordEvidence(army, "UX29-closed", { focusRestored: true });
+  await opener.click();
+  await screen.getByRole("button", "Suivi des analyses", { exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect(screen.getByRole("dialog", "Suivi des analyses", { exact: true })).toBeVisible();
+  await recordEvidence(army, "UX29-menu", { focusRestored: true, notificationsAccessible: true });
 });

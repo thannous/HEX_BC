@@ -25,8 +25,8 @@ function branches(review: PipeTraceReview) {
   return (review.route?.junctions ?? []).map(junction => ({ junction, options: junction.options.map(segment => ({ segment, label: branchLabel(next++) })) }));
 }
 
-export function PipeTracePanel({ review, pageNumber, startDisabled, start, validate }: {
-  review: PipeTraceReview; pageNumber: number; startDisabled: boolean; start: () => void; validate: () => void;
+export function PipeTracePanel({ review, pageNumber, startDisabled, start, cancel, validate }: {
+  review: PipeTraceReview; pageNumber: number; startDisabled: boolean; start?: () => void; cancel?: () => void; validate: () => void;
 }) {
   const reasonId = useId();
   const { sheet, draft, route } = review;
@@ -34,7 +34,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
   const seed = route?.segments.find(segment => segment.id === draft?.seed);
   const canStart = sheet.retained && sheet.scale_usable && sheet.can_validate;
   return <section aria-label="Suivi de conduite" className="grid gap-2 text-sm">
-    {!draft && <Button size="sm" variant="outline" disabled={startDisabled || !canStart} onClick={start}>Suivre cette conduite</Button>}
+    {!draft && start && <Button size="sm" variant="outline" disabled={startDisabled || !canStart} onClick={start}>Suivre cette conduite</Button>}
     {sheet.requires_reread && <p className="text-xs text-warning">Certains axes de cette ancienne lecture sont à relire. Relancez le métré pour les distinguer de l’existant.</p>}
     {!sheet.retained ? <p className="text-xs text-muted-foreground">Sélectionnez la révision retenue pour suivre une conduite.</p>
       : !sheet.scale_usable && <p className="text-xs text-muted-foreground">Vérifiez l’échelle de cette feuille pour suivre une conduite.</p>}
@@ -68,7 +68,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
         {draft.choices.length > 0 && <Button variant="outline" size="sm" onClick={review.undo}>Annuler le dernier choix</Button>}
         <Button variant="outline" size="sm" onClick={review.start}>Recommencer</Button>
       </>}
-      <Button variant="ghost" size="sm" onClick={review.cancel}>Annuler</Button>
+      <Button variant="ghost" size="sm" onClick={cancel ?? review.cancel}>Annuler</Button>
       {review.error && <p role="alert" className="text-xs text-danger">{review.error}</p>}
     </FieldSet>}
     {review.receipts.length > 0 && <section aria-label="Parcours validés" className="grid gap-1">
@@ -76,10 +76,10 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
       <ul className="grid gap-1">{review.receipts.map(receipt => {
         const start = receipt.segments.find(segment => segment.id === receipt.seed_id);
         return <li key={receipt.id} className="break-words rounded border border-border p-2 text-xs">
-          <strong>{receipt.network} · {metres(receipt.length_m)}</strong><br />
+          <strong data-proof-quantity>{receipt.network} · {metres(receipt.length_m)}</strong><br />
           {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur · à revérifier<br /></>}
           {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " · " + receipt.scale.zone}<br />
-          {start && <>Repère de départ · {repere(start)}<br /></>}{receipt.reason}
+          {start && <>Repère de départ · {repere(start)}<br /></>}<span data-proof-reason>{receipt.reason}</span>
         </li>;
       })}</ul>
       {review.more && <Button size="sm" variant="outline" disabled={review.loadingMore} onClick={() => void review.previous()}>

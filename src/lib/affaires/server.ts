@@ -1,5 +1,5 @@
 import { selectInChunks } from "@/lib/supabase/in-chunks";
-import { normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
+import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { requestMemo } from "@/lib/supabase/request-memo";
 import { requestCache } from "@/lib/http/route-request-scope";
@@ -2096,6 +2096,25 @@ export async function fetchAffairePageData(
     counters,
     managerQueue: null,
   };
+}
+
+/** Only the visible project and the accepted version's own amount are needed by the takeoff review. */
+export async function fetchAffaireQuantityReviewHeader(projectId: string) {
+  const context = await getAuthenticatedContext();
+  const project = await fetchAffaireHubProjectOrThrow(context, projectId);
+  const { data, error } = await context.supabase.from("estimate_versions")
+    .select("total_ht_cents, currency")
+    .eq("tenant_id", context.tenantId)
+    .eq("project_id", project.id)
+    .eq("status", "accepted")
+    .order("version_number", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de charger le montant accepté.");
+  const currency = normalizeEstimateCurrency(data?.currency);
+  return { name: project.name, acceptedAmount: data?.total_ht_cents != null && currency
+    ? formatCurrency(data.total_ht_cents, currency) : null };
 }
 
 export const fetchAffaireProjectBasic = requestCache(

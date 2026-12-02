@@ -100,15 +100,16 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
-  const actions = embedded ? (
+  const actions = (
     <div className="journey-page-actions">
-      <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
+      <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
+      {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
         {details ? "Retour aux métrés" : "Détails du métré"}
-      </Link>
+      </Link>}
       {parameters}
     </div>
-  ) : parameters;
+  );
 
   return (
     <TakeoffActivityCenter

@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
+import { AffaireQuantityReview } from "@/components/takeoff/AffaireQuantityReview";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { getUserContext } from "@/lib/auth/server";
-import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -44,6 +45,12 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   if (launchRequestsActive && query.launch === "1") {
     const planSet = typeof query.launchPlanSet === "string" ? `&launchPlanSet=${encodeURIComponent(query.launchPlanSet)}` : "";
     redirect(`${takeoffZoneHref}&metreOptions=1${planSet}#metre`);
+  }
+
+  if (query.revue === "affaire") {
+    const header = await fetchAffaireQuantityReviewHeader(projectId).catch(notFoundOrRethrow);
+    return <AffaireQuantityReview projectId={projectId} name={header.name}
+      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
   }
 
   const search = new URLSearchParams();

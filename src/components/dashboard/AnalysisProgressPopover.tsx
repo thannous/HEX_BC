@@ -1,17 +1,21 @@
 "use client";
 
-import { Activity, ArrowUpRight } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { BellIcon, ArrowUpRight } from "lucide-react";
+import { useEffect, useId, useRef } from "react";
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 
+import styles from "../DashboardShell.module.css";
+
 const LABEL = "Suivi des analyses";
 
-export default function AnalysisProgressPopover({ affaires, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+export default function AnalysisProgressPopover({ affaires, hasUnread, active, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
   affaires: AnalysisProgress["affaires"];
+  hasUnread: boolean;
+  active: boolean;
   open: boolean;
   unavailable: boolean;
   pageCursor: string | null;
@@ -20,6 +24,7 @@ export default function AnalysisProgressPopover({ affaires, open, unavailable, p
   onOpenChange: (open: boolean) => void;
   onSeen: (keys: string[]) => void;
 }) {
+  const unreadDescription = useId();
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -61,9 +66,17 @@ export default function AnalysisProgressPopover({ affaires, open, unavailable, p
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger className="dashboard-global-topbar__tool dashboard-global-topbar__activity relative" aria-label={LABEL} title={LABEL}>
-        <Activity size={19} aria-hidden="true" />
-        <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand-orange" aria-hidden="true" />
+      <PopoverTrigger
+        render={<Button variant="ghost" size="icon" />}
+        className={styles.action}
+        aria-label={LABEL}
+        data-active={active || undefined}
+        aria-describedby={hasUnread ? unreadDescription : undefined}
+      >
+        <BellIcon aria-hidden="true" />
+        {hasUnread && <span id={unreadDescription} className={styles.unread}>
+          <span className="sr-only">Résultats d’analyse non consultés</span>
+        </span>}
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="no-print w-[min(24rem,calc(100vw-1rem))] border border-border p-3">
         <PopoverTitle className="px-2 text-base font-semibold">{LABEL}</PopoverTitle>
@@ -104,6 +117,15 @@ export default function AnalysisProgressPopover({ affaires, open, unavailable, p
             {nextCursor && <Button variant="outline" size="sm" onClick={() => onPageChange(nextCursor)}>Afficher la suite</Button>}
           </div>
         ) : null}
+        <NavigationLink
+          href="/dashboard/notifications"
+          prefetch={false}
+          aria-current={active ? "page" : undefined}
+          onClick={() => onOpenChange(false)}
+          className={buttonVariants({ variant: "outline", className: "min-h-11" })}
+        >
+          Toutes les notifications
+        </NavigationLink>
       </PopoverContent>
     </Popover>
   );

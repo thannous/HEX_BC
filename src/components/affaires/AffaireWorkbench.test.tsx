@@ -102,6 +102,31 @@ describe("affaire navigation", () => {
     const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
     expect(navigation.queryByRole("button", { name: "Métrés" })).not.toBeInTheDocument();
   });
+
+  it("keeps the focused control visible when the count and available destinations change in the same section", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const { rerender } = render(<AffaireWorkbench active="dossier" onSelect={onSelect} criticalCount={0}>{null}</AffaireWorkbench>);
+    const rail = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
+    const dossier = within(rail).getByRole("button", { name: "Dossier" });
+    const submission = within(rail).getByRole("button", { name: "Remise" });
+    Object.defineProperty(rail, "clientWidth", { value: 300 });
+    vi.spyOn(rail, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 44));
+    vi.spyOn(dossier, "getBoundingClientRect").mockImplementation(() => new DOMRect(100 - rail.scrollLeft, 0, 80, 44));
+    vi.spyOn(submission, "getBoundingClientRect").mockImplementation(() => new DOMRect(550 - rail.scrollLeft, 0, 80, 44));
+    for (const control of within(rail).getAllByRole("button")) {
+      await user.tab();
+      expect(control).toHaveFocus();
+    }
+    expect(rail.scrollLeft).toBe(330);
+
+    rerender(<AffaireWorkbench active="dossier" onSelect={onSelect} criticalCount={1} showTakeoff>{null}</AffaireWorkbench>);
+
+    expect(dossier).toHaveAttribute("aria-current", "page");
+    expect(within(rail).getByRole("button", { name: "Métrés" })).toBeVisible();
+    expect(submission).toHaveFocus();
+    expect(rail.scrollLeft).toBe(330);
+  });
 });
 
 describe("affaireSectionFromLocation", () => {

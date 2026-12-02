@@ -87,4 +87,108 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await navigation.getByRole("button", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("button", "Revoir le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(() => browser.evaluate(() => {
+    const rail = document.querySelector(".affaire-workbench-nav");
+    const controls = [...(rail?.querySelectorAll("button, a") ?? [])];
+    return controls.length > 0
+      && new Set(controls.map((control) => control.getBoundingClientRect().top)).size === 1
+      && controls.every((control) => control.getBoundingClientRect().height >= 44);
+  })).toBe(true);
+  const currentIsVisible = () => browser.evaluate(() => {
+    const rail = document.querySelector(".affaire-workbench-nav");
+    const current = rail?.querySelector('[aria-current="page"]');
+    if (!rail || !current) return false;
+    const bounds = rail.getBoundingClientRect();
+    const active = current.getBoundingClientRect();
+    return active.left >= bounds.left - 1 && active.right <= bounds.left + rail.clientWidth + 1;
+  });
+  const dossier = navigation.getByRole("button", "Dossier", { exact: true });
+  const submission = navigation.getByRole("button", "Remise", { exact: true });
+  await navigation.getByRole("button", "Vue d’ensemble", { exact: true }).focus();
+  await browser.keyboard.press("Tab");
+  await browser.keyboard.press("Enter");
+  await navigation.getByRole("button", "Points à traiter", { exact: true }).focus();
+  await browser.keyboard.press("Tab");
+  await browser.keyboard.press("Enter");
+  await expect(submission).toHaveAttribute("aria-current", "page");
+  await expect(screen.getByRole("region", "Remise et commandes", { exact: true })).toBeVisible();
+  await submission.focus();
+  await expect.poll(currentIsVisible).toBe(true);
+  await browser.back();
+  await expect(dossier).toHaveAttribute("aria-current", "page");
+  await expect.poll(currentIsVisible).toBe(true);
+  await expect(dossier).toBeFocused();
+  await browser.forward();
+  await expect(submission).toHaveAttribute("aria-current", "page");
+  await expect.poll(currentIsVisible).toBe(true);
+  await expect(submission).toBeFocused();
+  const purchasing = navigation.getByRole("link", "Achats", { exact: true });
+  await browser.keyboard.press("Tab");
+  await expect(purchasing).toBeFocused();
+  await browser.back();
+  await purchasing.tap();
+  await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}/demandes-materiel$`));
+  await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
+  await browser.back();
+  await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
+});
+
+test("affaire workbench moves the navigation beside the dossier when there is room", {
+  session: "army",
+  tags: ["critical", "local", "affaire-workbench"],
+  trace: "off",
+}, async ({ app, browser, screen }) => {
+  const projectId = process.env.E2E_BRIEF_EVIDENCE_PROJECT_ID;
+  const projectName = process.env.E2E_BRIEF_EVIDENCE_PROJECT_NAME;
+  if (!projectId || !projectName) throw new Error("The owned brief evidence fixture is required.");
+  await browser.setViewport({ width: 1280, height: 900 });
+  await app.open("/dashboard");
+  await screen.getByRole("navigation", "Navigation globale", { exact: true })
+    .getByRole("link", "Affaires", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/affaires");
+  await screen.getByRole("searchbox", "Rechercher par nom ou client…", { exact: true }).fill(projectName);
+  await expect.poll(() => browser.evaluate(() => new URLSearchParams(location.search).get("q"))).toBe(projectName);
+  const projectPath = `/dashboard/affaires/${projectId}`;
+  const project = browser.locator(`[aria-label="Liste des affaires"] a[href="${projectPath}"]`);
+  await expect(project).toHaveCount(1);
+  await project.click();
+  await expect(browser).toHaveURL(projectPath);
+
+  const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
+  const purchases = navigation.getByRole("link", "Achats", { exact: true });
+  await navigation.getByRole("button", "Remise", { exact: true }).focus();
+  await browser.keyboard.press("Tab");
+  await expect(purchases).toBeFocused();
+  await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel`);
+
+  const dimensions = () => browser.evaluate(() => {
+    const navigation = document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]');
+    const rail = navigation[0];
+    const content = document.getElementById("affaire-workbench-content");
+    const link = rail?.querySelector("a");
+    if (navigation.length !== 1 || !rail || !content || !link) return null;
+
+    const railBounds = rail.getBoundingClientRect();
+    const contentBounds = content.getBoundingClientRect();
+    const linkBounds = link.getBoundingClientRect();
+    const controls = [...rail.querySelectorAll("button, a")].map((control) => control.getBoundingClientRect());
+    return {
+      columns: railBounds.right < contentBounds.left && railBounds.top === contentBounds.top,
+      railWidth: railBounds.width,
+      oneRow: controls.every((control) => control.top === controls[0].top),
+      linkVisible: linkBounds.left >= railBounds.left - 1 && linkBounds.right <= railBounds.right + 1,
+      targets44: controls.every((control) => control.width >= 44 && control.height >= 44),
+    };
+  });
+  for (const [width, railWidth, columns] of [
+    [1280, 208, true],
+    [1199, 1151, false],
+    [1200, 208, true],
+    [1201, 208, true],
+    [390, 366, false],
+  ] as const) {
+    await browser.setViewport({ width, height: width === 390 ? 844 : 900 });
+    await expect.poll(dimensions).toEqual({ columns, railWidth, oneRow: !columns, linkVisible: true, targets44: true });
+    await expect(purchases).toBeFocused();
+  }
 });

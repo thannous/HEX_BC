@@ -1,3 +1,4 @@
+import type { NativeUi } from "./native-ui";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -74,4 +75,34 @@ export async function zonedPipeFixture() {
   const { width, height } = detail.getSize();
   for (let page = 1; page <= 9; page++) doc.addPage(page === PIPE_SHEET.page ? detail : [width, height]);
   return pipeFixture(Buffer.from(await doc.save()));
+}
+
+export const map = 'svg[aria-label="Géométrie mesurée"]';
+export const selected = map + " [data-pipe-trace-segment]";
+
+export async function clickTrunk({ browser }: NativeUi) {
+  const centre = await browser.evaluate(selector => {
+    const lines = [...document.querySelectorAll<SVGLineElement>(selector + " g[data-network] line")];
+    const trunk = lines.find(line => Math.abs(line.y1.baseVal.value - line.y2.baseVal.value) < 0.1);
+    if (!trunk) throw new Error("Tronc horizontal absent du dessin.");
+    trunk.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const matrix = trunk.getScreenCTM();
+    if (!matrix) throw new Error("Le plan n’est pas à l’écran.");
+    const point = trunk.getPointAtLength(trunk.getTotalLength() / 2).matrixTransform(matrix);
+    return { x: point.x, y: point.y };
+  }, map);
+  await browser.mouse.move(centre.x, centre.y);
+  await browser.mouse.down();
+  await browser.mouse.up();
+}
+
+/** Independent known geometry: read the actual highlighted line lengths in page coordinates. */
+export async function highlightedMetres({ browser }: NativeUi) {
+  return browser.evaluate(({ selector, sheetPt, denominator }) => {
+    const highlight = [...document.querySelectorAll<SVGGeometryElement>(selector)];
+    const svg = highlight[0]?.ownerSVGElement;
+    if (!svg || !svg.width.baseVal.value) return null;
+    const points = highlight.reduce((sum, line) => sum + line.getTotalLength(), 0) * sheetPt / svg.width.baseVal.value;
+    return Math.round(points * denominator * 25.4 / 72) / 1000;
+  }, { selector: selected, sheetPt: VECTOR_PLAN.pageSize[0], denominator: VECTOR_PLAN.denominator });
 }

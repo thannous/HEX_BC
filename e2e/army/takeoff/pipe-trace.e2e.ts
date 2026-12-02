@@ -2,40 +2,9 @@ import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { apiRequest, ownEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { describe, expect, nativeTest as test } from "./native-ui";
 import { countOwnedReceipts, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
-import { pipeFixture, PIPE_SHEET, zonedPipeFixture } from "./pipe-trace-fixture";
-import { VECTOR_PLAN } from "./vector-plan-fixture";
-
-const map = 'svg[aria-label="Géométrie mesurée"]';
-const selected = map + " [data-pipe-trace-segment]";
-
-async function clickTrunk({ browser }: NativeUi) {
-  const centre = await browser.evaluate(selector => {
-    const lines = [...document.querySelectorAll<SVGLineElement>(selector + " g[data-network] line")];
-    const trunk = lines.find(line => Math.abs(line.y1.baseVal.value - line.y2.baseVal.value) < 0.1);
-    if (!trunk) throw new Error("Tronc horizontal absent du dessin.");
-    trunk.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const matrix = trunk.getScreenCTM();
-    if (!matrix) throw new Error("Le plan n’est pas à l’écran.");
-    const point = trunk.getPointAtLength(trunk.getTotalLength() / 2).matrixTransform(matrix);
-    return { x: point.x, y: point.y };
-  }, map);
-  await browser.mouse.move(centre.x, centre.y);
-  await browser.mouse.down();
-  await browser.mouse.up();
-}
-
-/** Independent known geometry: read the actual highlighted line lengths in page coordinates. */
-async function highlightedMetres({ browser }: NativeUi) {
-  return browser.evaluate(({ selector, sheetPt, denominator }) => {
-    const highlight = [...document.querySelectorAll<SVGGeometryElement>(selector)];
-    const svg = highlight[0]?.ownerSVGElement;
-    if (!svg || !svg.width.baseVal.value) return null;
-    const points = highlight.reduce((sum, line) => sum + line.getTotalLength(), 0) * sheetPt / svg.width.baseVal.value;
-    return Math.round(points * denominator * 25.4 / 72) / 1000;
-  }, { selector: selected, sheetPt: VECTOR_PLAN.pageSize[0], denominator: VECTOR_PLAN.denominator });
-}
+import { clickTrunk, highlightedMetres, map, selected, pipeFixture, PIPE_SHEET, zonedPipeFixture } from "./pipe-trace-fixture";
 
 describe("Suivi de conduite dans le lecteur de plans", () => {
   test("TI-763 corrige la branche au té et conserve le parcours EF validé sur la révision B", {

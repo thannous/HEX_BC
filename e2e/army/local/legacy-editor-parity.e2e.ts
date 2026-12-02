@@ -862,7 +862,7 @@ armyTest("LEP06 abandoned suggestion-learning failures do not report errors whil
       const documentStartedAt = await browser.evaluate(() => performance.timeOrigin);
       // DashboardShell keeps its global navigation outside the editor skeleton.
       await screen.getByRole("navigation", "Navigation globale", { exact: true })
-        .getByRole("menuitem", "Affaires", { exact: true }).click();
+        .getByRole("link", "Affaires", { exact: true }).click();
       await expect(browser).toHaveURL("/dashboard/affaires");
       await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
       expect(await browser.evaluate(() => performance.timeOrigin), "The real Next Link must navigate within the same document").toBe(documentStartedAt);

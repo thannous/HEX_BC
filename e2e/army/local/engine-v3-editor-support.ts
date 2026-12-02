@@ -179,20 +179,19 @@ export async function seedLines(ui: Ui, army: ArmyState, draft: V3Draft, label: 
   });
 }
 
-async function withNavigationDrawer<T>(ui: Ui, action: (navigation: Locator) => Promise<T>) {
-  const viewport = await ui.browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+async function withAccount<T>(ui: Ui, action: (account: Locator) => Promise<T>) {
+  const trigger = ui.screen.getByRole("button", /^Compte de /);
+  await trigger.click();
+  const account = ui.screen.getByRole("dialog").filter({
+    has: ui.screen.getByRole("link", "Mon profil", { exact: true }),
+  });
+  await expect(account).toBeVisible();
   try {
-    // Below the 960px navigation breakpoint the drawer holds the UI mode switch (bulk-edit-sync-sources).
-    await ui.browser.setViewport({ width: 900, height: 800 });
-    await ui.screen.getByRole("button", "Ouvrir le menu principal", { exact: true }).click();
-    const navigation = ui.screen.getByRole("dialog", "Navigation principale", { exact: true });
-    await expect(navigation).toBeVisible();
-    const result = await action(navigation);
-    await navigation.getByRole("button", "Fermer le menu", { exact: true }).click();
-    await expect(navigation).toBeHidden();
-    return result;
+    return await action(account);
   } finally {
-    await ui.browser.setViewport(viewport);
+    await ui.browser.keyboard.press("Escape");
+    await expect(account).toBeHidden();
+    await expect(trigger).toBeFocused();
   }
 }
 
@@ -200,7 +199,7 @@ async function withNavigationDrawer<T>(ui: Ui, action: (navigation: Locator) => 
 export async function switchToExpertMode(ui: Ui) {
   const expert = (navigation: Locator) => navigation.getByRole("switch", "Mode Expert actif, basculer en Simplifié", { exact: true });
   const simplified = (navigation: Locator) => navigation.getByRole("switch", "Mode Simplifié actif, basculer en Expert", { exact: true });
-  await withNavigationDrawer(ui, async (navigation) => {
+  await withAccount(ui, async (navigation) => {
     await expect(navigation.getByRole("switch", /^Mode (?:Expert|Simplifié) actif, basculer en /)).toBeVisible();
     if (await simplified(navigation).isVisible()) await simplified(navigation).click();
     await expect(expert(navigation)).toBeVisible();
@@ -208,7 +207,7 @@ export async function switchToExpertMode(ui: Ui) {
   await expect.poll(async () => {
     await ui.browser.reload();
     await waitForHydration(ui.browser);
-    return withNavigationDrawer(ui, (navigation) => expert(navigation).isVisible());
+    return withAccount(ui, (navigation) => expert(navigation).isVisible());
   }, { timeout: 30_000, intervals: [1_000] }).toBe(true);
 }
 

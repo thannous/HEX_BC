@@ -13,18 +13,22 @@ import {
 
 import { SignOutButton } from "@/components/SignOutButton";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
-import { TimaxMark, TimaxWordmark } from "@/components/brand/timax-logo";
 import { useUserContext } from "@/lib/auth/user-context";
-import { DashboardNavigationProvider } from "@/components/dashboard/DashboardNavigationContext";
+import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
-import { isDashboardNavItemActive } from "@/lib/navigation/dashboard-nav-active";
+import { isDashboardNavItemActive, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
 import { isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
-import { KeyboardIcon, XIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { KeyboardIcon } from "lucide-react";
+
+import styles from "./DashboardShell.module.css";
 
 const KeyboardShortcutsModal = dynamic(
   () => import("@/components/navigation/KeyboardShortcutsModal").then((module) => module.KeyboardShortcutsModal),
@@ -60,20 +64,17 @@ function isTextEditingTarget(target: EventTarget | null): boolean {
   );
 }
 
-const AnalysisProgressIndicator = dynamic(
-  () => import("@/components/dashboard/AnalysisProgressIndicator").then((module) => module.AnalysisProgressIndicator),
-  { ssr: false },
-);
-const ANALYSIS_PROGRESS_START_DELAY_MS = 500;
 const WorkbookImportWorkspace = dynamic(() => import("@/components/products/costing-workbook/WorkbookImportWorkspace"), { ssr: false });
 
-function DeferredAnalysisProgress({ tenantId, userId }: { tenantId: string; userId: string }) {
+const ANALYSIS_PROGRESS_START_DELAY_MS = 500;
+
+function DeferredAnalysisProgress({ tenantId, userId, active }: { tenantId: string; userId: string; active: boolean }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Let the initial page, including streamed controls, hydrate before
-    // starting the background poll and loading its result UI.
+    // starting the background poll.
     const defer = () => { timer = setTimeout(() => setReady(true), ANALYSIS_PROGRESS_START_DELAY_MS); };
     if (document.readyState === "complete") defer();
     else window.addEventListener("load", defer, { once: true });
@@ -83,7 +84,7 @@ function DeferredAnalysisProgress({ tenantId, userId }: { tenantId: string; user
     };
   }, []);
 
-  return ready ? <AnalysisProgressIndicator tenantId={tenantId} userId={userId} /> : null;
+  return <AnalysisProgressIndicator tenantId={tenantId} userId={userId} active={active} pollingEnabled={ready} />;
 }
 
 function buildInitials(value: string) {
@@ -96,38 +97,6 @@ function buildInitials(value: string) {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
-
-function ModeToggleSwitch({
-  isExpert,
-  onToggle,
-}: Readonly<{
-  isExpert: boolean;
-  onToggle: () => void;
-}>) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isExpert}
-      aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
-      title={isExpert ? "Passer en mode Simplifié" : "Passer en mode Expert"}
-      onClick={onToggle}
-      className="sidebar-mode-toggle group relative flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border border-white/20 bg-white/10 p-0.5 transition-colors duration-200 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50 focus-visible:outline-offset-2"
-    >
-      <span className="sidebar-mode-toggle__labels absolute inset-0 flex items-center justify-between px-1.5 text-[9px] font-bold uppercase tracking-wider">
-        <span className={`transition-opacity duration-200 ${isExpert ? "opacity-0" : "opacity-60 text-white"}`}>S</span>
-        <span className={`transition-opacity duration-200 ${isExpert ? "opacity-60 text-white" : "opacity-0"}`}>E</span>
-      </span>
-      <span
-        className={`sidebar-mode-toggle__thumb pointer-events-none relative z-10 h-5 w-5 rounded-full shadow-md transition-all duration-200 ease-in-out ${
-          isExpert
-            ? "translate-x-5 bg-brand-orange"
-            : "translate-x-0 bg-surface/80"
-        }`}
-      />
-    </button>
-  );
-}
 
 export function DashboardShell({
   appBuildId,
@@ -159,12 +128,12 @@ export function DashboardShell({
   const { setMode, isExpert } = useUiMode();
   const { profile, tenantId } = useUserContext();
   const tenantRole = profile?.tenant_role ?? null;
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const menuCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const shortcutTrigger = useRef<HTMLElement | null>(null);
   const restoreFocusOnCloseRef = useRef(true);
-  const topbarRef = useRef<HTMLElement>(null);
   const mainContentRef = useRef<HTMLElement>(null);
   const previousPathnameRef = useRef(pathname);
 
@@ -181,42 +150,32 @@ export function DashboardShell({
     return "comfortable" as const;
   }, [pathname]);
 
+  const openShortcuts = useCallback(() => {
+    shortcutTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setShortcutsOpen(true);
+  }, []);
+
+  function changeShortcutsOpen(open: boolean) {
+    setShortcutsOpen(open);
+    if (!open) requestAnimationFrame(() => shortcutTrigger.current?.focus({ preventScroll: true }));
+  }
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (drawerOpen) return;
+      if (compactMenuOpen || shortcutsOpen) return;
       if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTextEditingTarget(e.target)) return;
       e.preventDefault();
-      setShortcutsOpen(true);
+      openShortcuts();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [drawerOpen]);
+  }, [compactMenuOpen, openShortcuts, shortcutsOpen]);
 
-  const openDrawer = useCallback(() => {
-    restoreFocusOnCloseRef.current = true;
-    setDrawerOpen(true);
-  }, []);
-  const closeDrawer = useCallback((restoreFocus = false) => {
+  function closeMenu(restoreFocus: boolean) {
     restoreFocusOnCloseRef.current = restoreFocus;
-    setDrawerOpen(false);
-  }, []);
-
-  useEffect(() => {
-    if (!drawerOpen) {
-      return;
-    }
-
-    const mainContent = mainContentRef.current;
-    const topbar = topbarRef.current;
-    mainContent?.setAttribute("inert", "");
-    topbar?.setAttribute("inert", "");
-
-    return () => {
-      mainContent?.removeAttribute("inert");
-      topbar?.removeAttribute("inert");
-    };
-  }, [drawerOpen]);
+    setCompactMenuOpen(false);
+  }
 
   useEffect(() => {
     if (previousPathnameRef.current === pathname) {
@@ -225,7 +184,7 @@ export function DashboardShell({
 
     previousPathnameRef.current = pathname;
     restoreFocusOnCloseRef.current = false;
-    setDrawerOpen(false);
+    setCompactMenuOpen(false);
     window.requestAnimationFrame(() => {
       mainContentRef.current?.focus({ preventScroll: true });
     });
@@ -234,29 +193,25 @@ export function DashboardShell({
   const navGroups = useMemo(
     () =>
       buildNavGroups({
+        pathname,
         role: tenantRole,
         uiMode: isExpert ? "expert" : "simplified",
         featureFlags: {
           takeoffEnabled: takeoffStatus === "ready" && isTakeoffEnabled,
         },
-      }),
-    [tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
-  );
-  const navigationContextValue = useMemo(
-    () => ({
-      pathname,
-      drawerOpen,
-      menuButtonRef,
-      openDrawer,
-      groups: navGroups,
-    }),
-    [drawerOpen, navGroups, openDrawer, pathname]
+      }).map(group => ({
+        ...group,
+        items: group.items.filter(item => item.href !== "/dashboard/notifications"),
+      })),
+    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
   );
 
 
   return (
     <div
-      className="flex min-h-screen flex-col bg-background"
+      className={cn("flex min-h-screen flex-col bg-background", styles.root)}
+      data-tool-workspace={isToolWorkspace || undefined}
+      data-production-workspace={isProductionWorkspace || undefined}
       data-navigation-mode="workspace"
     >
       <a
@@ -266,186 +221,112 @@ export function DashboardShell({
         Aller au contenu principal
       </a>
 
-      {/* Keep this provider around the header only. Its value changes right after
-          hydration (last affaire, feature flags); React client-renders a streamed
-          page boundary still waiting for its reveal under a changed provider and
-          briefly keeps both copies in the document. */}
-      <DashboardNavigationProvider value={navigationContextValue}>
-      <header ref={topbarRef} className="no-print dashboard-global-topbar">
-        <Link
-          href="/dashboard"
-          prefetch={false}
-          className="dashboard-global-topbar__brand"
-        >
-          <TimaxWordmark tenantName={tenantName} tenantClassName="hidden xl:inline" />
-          <span className="sr-only"> — Accueil</span>
+      <header aria-label="MergeOne" className={cn("no-print", styles.header)} data-dashboard-header>
+        <Link href="/dashboard" prefetch={false} className={styles.brand}>
+          MergeOne<span className="sr-only"> — Accueil</span>
         </Link>
-
-        <WorkspaceGlobalNavigation />
-
-        <div className="dashboard-global-topbar__tools">
-          {assistant ? <div ref={assistant.setHeaderTarget} className="empty:hidden" /> : null}
-          {profile && tenantId ? <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id} /> : null}
-          <button
-            type="button"
-            className="dashboard-global-topbar__tool"
-            onClick={() => setShortcutsOpen(true)}
-            aria-label="Afficher les raccourcis clavier"
-            title="Raccourcis clavier"
+        <WorkspaceGlobalNavigation groups={navGroups} pathname={pathname} />
+        {navGroups.length > 0 && (
+          <Popover
+            open={compactMenuOpen}
+            onOpenChange={(open, { reason }) => {
+              restoreFocusOnCloseRef.current = reason === "escape-key" || reason === "trigger-press";
+              setCompactMenuOpen(open);
+            }}
           >
-            <KeyboardIcon strokeWidth="1.75" aria-hidden="true" size={18} />
-          </button>
-          <Link
-            href="/dashboard/profile"
-            prefetch={false}
-            className="dashboard-global-topbar__profile"
-            aria-label={`${userInitials} — Ouvrir le profil de ${displayName || "Compte"}`}
-            title={displayName || "Compte"}
-          >
-            {userInitials}
-          </Link>
-          <div className="dashboard-global-topbar__signout">
-            <SignOutButton />
-          </div>
+            <PopoverTrigger
+              ref={menuButtonRef}
+              render={<Button variant="ghost" />}
+              className={styles.compactMenu}
+              aria-label="Ouvrir le menu principal"
+            >
+              <span>Menu</span>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              id="dashboard-compact-menu"
+              initialFocus={menuCloseButtonRef}
+              finalFocus={() => restoreFocusOnCloseRef.current ? menuButtonRef.current : false}
+              className="w-[min(22rem,calc(100vw-1rem))] max-h-(--available-height) gap-1 overflow-hidden border border-border"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <PopoverTitle className="text-base font-semibold">Navigation principale</PopoverTitle>
+                <Button ref={menuCloseButtonRef} variant="ghost" className="min-h-11" onClick={() => closeMenu(true)}>
+                  Fermer le menu
+                </Button>
+              </div>
+              <nav className="min-h-0 overflow-y-auto" aria-label="Menu principal">
+                {navGroups.map(group => (
+                  <div key={group.key} className={styles.menuGroup}>
+                    {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-3 font-semibold">{group.label}</p>}
+                    {group.items.map(item => {
+                      const current = isDashboardNavPage(pathname, item.href, item.navId);
+                      return (
+                        <Link
+                          key={item.navId ?? item.href}
+                          href={item.href}
+                          prefetch={false}
+                          className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
+                          aria-current={current ? "page" : undefined}
+                          data-active={isDashboardNavItemActive(pathname, item.href, item.navId) || undefined}
+                          title={item.title}
+                          onClick={() => closeMenu(current)}
+                        >
+                          {item.icon}
+                          <span>{item.href === "/dashboard/orders" ? group.label : item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ))}
+              </nav>
+            </PopoverContent>
+          </Popover>
+        )}
+
+        <div className={styles.actions}>
+          {assistant && <div ref={assistant.setHeaderTarget} className="empty:hidden" />}
+          {profile && tenantId && tenantRole ? (
+            <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id} active={pathname === "/dashboard/notifications"} />
+          ) : null}
+          <IconButton
+            label="Afficher les raccourcis clavier"
+            icon={<KeyboardIcon strokeWidth={1.75} aria-hidden="true" />}
+            className={styles.action}
+            onClick={openShortcuts}
+            tooltipSide="bottom"
+          />
+          <Popover key={pathname}>
+            <PopoverTrigger
+              render={<Button variant="ghost" size="icon" />}
+              className={cn(styles.action, styles.account)}
+              aria-label={`Compte de ${displayName}, ${userInitials}`}
+              data-active={pathname === "/dashboard/profile" || undefined}
+            >
+              {userInitials}
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+              <PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>
+              {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
+              {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
+              <Link
+                href="/dashboard/profile"
+                prefetch={false}
+                aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
+                className={cn(buttonVariants({ variant: "outline" }), styles.menuItem)}
+              >
+                Mon profil
+              </Link>
+              <Button variant="outline" role="switch" aria-checked={isExpert} className={styles.menuItem}
+                aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
+                onClick={() => setMode(isExpert ? "simplified" : "expert")}>
+                {isExpert ? "Mode Expert" : "Mode Simplifié"}
+              </Button>
+            </PopoverContent>
+          </Popover>
+          <SignOutButton className={styles.action} />
         </div>
       </header>
-      </DashboardNavigationProvider>
-      <Sheet
-        open={drawerOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) closeDrawer(true);
-        }}
-      >
-        <SheetContent
-          side="left"
-          showCloseButton={false}
-          id="dashboard-sidebar"
-          aria-modal="true"
-          aria-label="Navigation principale"
-          initialFocus={drawerCloseButtonRef}
-          finalFocus={() =>
-            restoreFocusOnCloseRef.current ? menuButtonRef.current : false
-          }
-          className="no-print dashboard-sidebar gap-0 border-r-0 p-0 data-[side=left]:w-(--sidebar-width) data-[side=left]:sm:max-w-none"
-        >
-        <div className="flex h-20 items-center px-6 mt-2 sidebar-header">
-          <Link
-            href="/dashboard"
-            prefetch={false}
-            className="sidebar-logo-link flex items-center gap-3 min-w-0"
-            onClick={() => closeDrawer(false)}
-          >
-            <TimaxMark className="size-10 rounded-xl text-lg" />
-            <div className="sidebar-label min-w-0">
-              <span className="block font-display text-base font-extrabold tracking-tight text-white">TIMAX</span>
-              <span className="block truncate text-micro font-medium text-white/60">
-                {tenantName ?? "Chiffrage BTP"}
-              </span>
-              {isSidebarFlagIndicatorEnabled ? (
-                <span className="mt-1 inline-flex items-center rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/90">
-                  Fonctionnalités actives
-                </span>
-              ) : null}
-            </div>
-          </Link>
-          <button
-            ref={drawerCloseButtonRef}
-            type="button"
-            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            onClick={() => closeDrawer(true)}
-            aria-label="Fermer le menu"
-          >
-            <XIcon aria-hidden="true" size={20} />
-          </button>
-        </div>
-        <nav
-          className="mt-4 min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-          aria-label="Menu principal"
-        >
-          {navGroups.map((group, i) => (
-            <div
-              key={group.key}
-              className={`sidebar-nav-group${i === 0 ? " sidebar-nav-group--first" : ""}`}
-            >
-              <div className="sidebar-nav-group__label">{group.label}</div>
-              <div className="space-y-1">
-                {group.items.map((item) => {
-                  const active = isDashboardNavItemActive(pathname, item.href, item.navId);
-                  return (
-                    <Link
-                      key={item.navId ?? item.href}
-                      href={item.href}
-                      prefetch={false}
-                      className={`sidebar-nav-item ${active ? "active" : ""}`}
-                      aria-current={active ? "page" : undefined}
-                      title={item.title}
-                      onClick={() => {
-                        if (drawerOpen) {
-                          closeDrawer(active);
-                        }
-                      }}
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer shrink-0 border-t border-white/10 p-4">
-          <button
-            type="button"
-            className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/5 hover:text-white/90"
-            onClick={() => {
-              closeDrawer(false);
-              setShortcutsOpen(true);
-            }}
-            title="Raccourcis clavier"
-          >
-            <KeyboardIcon aria-hidden="true" strokeWidth="1.75" className="shrink-0" size={16} />
-            <span className="sidebar-label">Raccourcis</span>
-            <kbd className="sidebar-label ml-auto rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-micro font-medium text-white/50">
-              ?
-            </kbd>
-          </button>
-
-          <div className="sidebar-footer-profile flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <Link
-              href="/dashboard/profile"
-              prefetch={false}
-              className="flex flex-1 items-center gap-3 min-w-0 rounded-lg -m-1.5 p-1.5 transition-colors hover:bg-white/5"
-              onClick={() => closeDrawer(false)}
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange text-sm font-bold text-white">
-                {userInitials}
-              </div>
-              <div className="sidebar-label flex-1 min-w-0">
-                <p className="truncate text-sm font-medium text-white">
-                  {displayName || "Compte"}
-                </p>
-                <span className={`mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-colors duration-200 ${
-                  isExpert
-                    ? "bg-brand-orange/20 text-brand-orange-light"
-                    : "bg-white/10 text-white/70"
-                }`}>
-                  {isExpert ? "Expert" : "Simplifié"}
-                </span>
-              </div>
-            </Link>
-            <ModeToggleSwitch
-              isExpert={isExpert}
-              onToggle={() => setMode(isExpert ? "simplified" : "expert")}
-            />
-            <div className="sidebar-label">
-              <SignOutButton />
-            </div>
-          </div>
-        </div>
-        </SheetContent>
-      </Sheet>
 
       <main
         ref={mainContentRef}
@@ -461,7 +342,7 @@ export function DashboardShell({
           </div>
         ) : (
           <div hidden={showWorkbook}
-              className={`mx-auto w-full px-3 pb-6 sm:px-6 sm:pb-8 ${
+              className={`${styles.content} mx-auto w-full px-3 pb-6 sm:px-6 sm:pb-8 ${
                 isProductionWorkspace
                   ? "dashboard-workspace-content pt-0"
                   : "py-6 sm:py-8"
@@ -476,7 +357,7 @@ export function DashboardShell({
           </div>
         ) : null}
         {!isToolWorkspace ? (
-            <footer className="no-print mx-auto w-full px-3 pb-4 text-right text-micro font-medium tracking-wide text-subtle-foreground sm:px-6">
+            <footer className={cn("no-print mx-auto w-full px-3 pb-4 text-right text-micro font-medium tracking-wide text-subtle-foreground sm:px-6", styles.footer)}>
               <p
                 role="note"
                 aria-label={`Version de l'application ${appVersion}${
@@ -492,7 +373,7 @@ export function DashboardShell({
       {shortcutsOpen ? (
         <KeyboardShortcutsModal
           open={shortcutsOpen}
-          onOpenChange={setShortcutsOpen}
+          onOpenChange={changeShortcutsOpen}
           activeContext={shortcutContext}
         />
       ) : null}

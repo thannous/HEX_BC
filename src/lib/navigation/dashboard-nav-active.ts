@@ -1,3 +1,8 @@
+export function isDashboardNavPage(pathname: string, href: string, navId?: string) {
+  // Métrés resumes the last takeoff route through a redirect.
+  return navId === "takeoff" ? isDashboardNavItemActive(pathname, href, navId) : pathname === href;
+}
+
 export function isDashboardNavItemActive(pathname: string, href: string, navId?: string) {
   const isTakeoff = /^\/dashboard\/affaires\/[^/]+\/(?:takeoff|plans)(?:\/|$)/.test(pathname);
   if (navId === "takeoff") return isTakeoff;

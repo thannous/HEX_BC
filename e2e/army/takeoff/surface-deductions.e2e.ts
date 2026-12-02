@@ -225,6 +225,13 @@ describe("Déductions de surface sur le plan", () => {
     await open(b.jobId);
     await reportButton.click();
     await expectAreas("100", "6", "94", true);
+    const reportFocus = () => browser.evaluate(() => {
+      const popup = document.querySelector('[data-slot="dialog-content"]');
+      return { workshop: Boolean(popup?.closest("[data-typography-workshop]")),
+        inFullscreen: Boolean(document.fullscreenElement?.contains(popup)),
+        focused: Boolean(popup?.contains(document.activeElement)) };
+    });
+    await expect.poll(reportFocus).toEqual({ workshop: false, inFullscreen: false, focused: true });
     await expect(report.getByRole("listitem").filter({ hasText: "Trémie" })).toContainText("4 m² dans la surface · 4 m² déduits");
     await expect(report.getByRole("listitem").filter({ hasText: "Réservation technique" })).toContainText("3 m² dans la surface · 2 m² déduits");
     await expect(report).toContainText("hors pertes d’achat");
@@ -242,6 +249,29 @@ describe("Déductions de surface sur le plan", () => {
     const linkedParams = new URL(linkedReview, app.baseUrl!).searchParams;
     expect(linkedParams.get("zoneDeduite")).toBe(await selected.getAttribute("data-zone"));
     expect(linkedParams.get("surface")).toBe(target.vectorId);
+
+    await app.open(takeoffHref);
+    await waitForHydration(browser);
+    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true }).click();
+    const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
+    const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });
+    await fullscreen.click();
+    await expect(exitFullscreen).toBeVisible();
+    await reportButton.click();
+    const contextualReport = { workshop: true, inFullscreen: true, focused: true };
+    await expect.poll(reportFocus).toEqual(contextualReport);
+    await expect(report).toContainText("94 m²");
+    const fullscreenReport = await app.screenshot("atelier-rapport-surfaces-plein-ecran");
+    await browser.keyboard.press("Escape");
+    await expect(report).toBeHidden();
+    await expect(exitFullscreen).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Rapport des surfaces");
+    await browser.keyboard.press("Escape");
+    await expect(fullscreen).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null)).toBe("Plein écran");
+    await recordEvidence(army, "atelier-portail-rapport", { contextualReport, defaultPortal: true, netSquareMetres: 94, fullscreenReport });
+
     await app.open(linkedReview);
     await waitForHydration(browser);
     await expect(planPage).toHaveValue(target.pageId);

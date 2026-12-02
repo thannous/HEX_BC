@@ -185,13 +185,14 @@ export function useCommandPalette() {
   const navigationItems = useMemo(
     () =>
       buildNavigationItems({
+        pathname,
         role: tenantRole,
         uiMode: isExpert ? "expert" : "simplified",
         featureFlags: {
           takeoffEnabled: takeoffStatus === "ready" && isTakeoffEnabled,
         },
       }),
-    [tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
+    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
   );
   const cockpitSuggestions = useSyncExternalStore(
     subscribeCockpit,

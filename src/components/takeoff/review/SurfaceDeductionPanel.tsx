@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type RefObject } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -135,7 +135,8 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
   </section>;
 }
 
-export function SurfaceDeductionsReport({ surfaces, zoneHref, locate }: {
+export function SurfaceDeductionsReport({ surfaces, zoneHref, locate, portalContainer }: {
+  portalContainer?: RefObject<HTMLElement | null>;
   surfaces: MeasuredSurface[];
   zoneHref: (itemId: string, zoneId: string) => string;
   locate: (surface: MeasuredSurface, zone: SurfaceDeductionReport["zones"][number]) => void;
@@ -143,7 +144,7 @@ export function SurfaceDeductionsReport({ surfaces, zoneHref, locate }: {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger render={<Button type="button" size="sm" variant="outline" />}>Rapport des surfaces</DialogTrigger>
-    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+    <DialogContent portalContainer={portalContainer} className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>Rapport des surfaces</DialogTitle>
         <DialogDescription>Surfaces mesurées hors pertes d’achat. Les recouvrements sont comptés une seule fois.</DialogDescription>
