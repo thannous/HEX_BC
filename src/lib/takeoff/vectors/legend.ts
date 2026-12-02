@@ -402,11 +402,12 @@ function* tintPathParts(segments: readonly Segment[], first: number, end: number
     if (length === 0) continue;
     if (span && dx * ux + dy * uy > 0
       && Math.abs((segment.y1 - span.y0) * ux - (segment.x1 - span.x0) * uy) <= TINT_STRAIGHTNESS_PT) {
-      span = { ...span, x1: segment.x1, y1: segment.y1 };
+      span.x1 = segment.x1;
+      span.y1 = segment.y1;
       continue;
     }
     if (span) yield span;
-    span = segment;
+    span = { ...segment };
     ux = dx / length;
     uy = dy / length;
   }
