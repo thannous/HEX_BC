@@ -1,21 +1,76 @@
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { RawSegment } from "@/lib/takeoff/vectors/measure";
 
 export type ProjectedStroke = { lo: number; hi: number; offset: number; member: RawSegment; printedOffset?: number; jacket?: true };
 type Span = [number, number];
-export type MonochromeBand = { axis: Segment; pen: number; bore: number; jacket: number; elbows: Point[][]; accept: () => void };
+export type MonochromeBand = { axis: Segment; pen: number; bore: number; jacket: number; ends: Point[][]; elbows: Point[][]; accept: () => void };
 type Pair = { low: ProjectedStroke; high: ProjectedStroke; radius: number; axis: number; from: number; to: number; jacket?: true };
 
 // In physical points on the PDF. Width alone never establishes that two strokes belong to one pipe.
 const MAX_RADIUS = 12;
 const INK_TOLERANCE = 0.18;
 
+/** Consecutive collinear strokes of one printed path are one straight for recognition. The measuring
+ * pass still receives the original printed segments and every original station for changes of bore. */
+export function straightPathIds(model: PageModel) {
+  const ids = new Int32Array(model.segments.length);
+  model.extraction.paths.forEach((path, i) => {
+    const first = model.pathSegment[i];
+    if (path.count < 3 || first < 0) return;
+    let start = first;
+    const end = first + path.count - 1;
+    for (let id = first + 1; id <= end; id++) {
+      if (id < end) {
+        const a = model.segments[id - 1], b = model.segments[id];
+        const dx = a.x1 - a.x0, dy = a.y1 - a.y0, ex = b.x1 - b.x0, ey = b.y1 - b.y0;
+        if (dx * ex + dy * ey > 0 && Math.abs(dx * ey - dy * ex) <= 0.001 * Math.min(Math.hypot(dx, dy), Math.hypot(ex, ey))) continue;
+      }
+      if (id - start > 1) ids.fill(start + 1, start, id);
+      start = id;
+    }
+  });
+  return ids;
+}
+
+function continuousStrokes(input: readonly ProjectedStroke[], direction: Point) {
+  const fragments = new Map<number, ProjectedStroke[]>();
+  const whole: ProjectedStroke[] = [];
+  for (const stroke of input) {
+    const id = stroke.member.straight;
+    if (!id || stroke.member.band !== undefined) { whole.push(stroke); continue; }
+    const pieces = fragments.get(id);
+    if (pieces) pieces.push(stroke);
+    else fragments.set(id, [stroke]);
+  }
+  const originals = new Map<ProjectedStroke, ProjectedStroke[]>();
+  const endpoint = (stroke: ProjectedStroke, low: boolean) => {
+    const { x0, y0, x1, y1 } = stroke.member.segment;
+    return (((x1 - x0) * direction.x + (y1 - y0) * direction.y >= 0) === low) ? { x: x0, y: y0 } : { x: x1, y: y1 };
+  };
+  for (const pieces of fragments.values()) {
+    pieces.sort((a, b) => a.lo - b.lo);
+    if (pieces.length === 1 || pieces.some((piece, i) => i > 0 && Math.abs(piece.lo - pieces[i - 1].hi) > 0.001)) {
+      whole.push(...pieces);
+      continue;
+    }
+    const first = pieces[0], last = pieces[pieces.length - 1];
+    const a = endpoint(first, true), b = endpoint(last, false);
+    const joined = { ...first, hi: last.hi, member: { ...first.member, segment: { x0: a.x, y0: a.y, x1: b.x, y1: b.y } } };
+    whole.push(joined);
+    originals.set(joined, pieces);
+  }
+  return { whole, originals };
+}
+
 /** Match two pairs of rails around a separately printed axis. Each pair uses one pen and has matching
  * ends (including a mitred elbow). A single pair, a parallel neighbour, and a crossing give no match.
  * The station of a centre dash is enough to identify a longer, continuous pair of tube walls. */
 export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], direction: Point, monochrome: MonochromeBand[],
   independentlyMarked?: (strokes: readonly RawSegment[]) => boolean): () => readonly ProjectedStroke[] {
-  const eligible = projected.filter(stroke => stroke.member.band === undefined && stroke.member.network !== null && stroke.hi - stroke.lo >= 1);
+  if (projected.length < 5) return () => projected;
+  const { whole, originals } = continuousStrokes(projected, direction);
+  const eligible = whole.filter(stroke => stroke.member.band === undefined && stroke.member.network !== null && stroke.hi - stroke.lo >= 1);
   if (eligible.length < 5) return () => projected;
   const byStart = [...eligible].sort((a, b) => a.lo - b.lo);
   const byEnd = [...eligible].sort((a, b) => a.hi - b.hi);
@@ -82,7 +137,7 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     if (!consistentEnd("lo", sameStart) || !consistentEnd("hi", sameEnd)) continue;
     if (walls.low.member.style === jacket.low.member.style && !(sameStart && sameEnd)) continue;
     const motif = [centre, walls.low, walls.high, jacket.low, jacket.high];
-    if (independentlyMarked?.(motif.map(stroke => stroke.member))) {
+    if (independentlyMarked?.(motif.flatMap(stroke => (originals.get(stroke) ?? [stroke]).map(piece => piece.member)))) {
       for (const stroke of motif) protectedStrokes.add(stroke);
       continue;
     }
@@ -104,25 +159,29 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
     if (!samePen) { accept(); continue; }
     if (walls.low.member.style !== jacket.low.member.style || !sameStart || !sameEnd
       || Math.abs(centre.lo - walls.from) > INK_TOLERANCE || Math.abs(centre.hi - walls.to) > INK_TOLERANCE) continue;
-    const elbows = (["lo", "hi"] as const).filter(side => {
-      const inner = (walls.low[side] - walls.high[side]) / (2 * walls.radius);
-      const outer = (jacket.low[side] - jacket.high[side]) / (2 * jacket.radius);
-      return Math.abs(inner) > 0.3 && Math.abs(outer - inner) < 0.12;
-    }).map(side => motif.map(({ member: { segment: { x0, y0, x1, y1 } } }) => {
+    const sides = ["lo", "hi"] as const;
+    const ends = sides.map(side => motif.map(({ member: { segment: { x0, y0, x1, y1 } } }) => {
       const forwards = (x1 - x0) * direction.x + (y1 - y0) * direction.y >= 0;
       return (side === "lo") === forwards ? { x: x0, y: y0 } : { x: x1, y: y1 };
     }));
-    monochrome.push({ axis: centre.member.segment, pen: centre.member.style, bore: walls.radius, jacket: jacket.radius, elbows, accept });
+    const elbows = ends.filter((_, i) => {
+      const side = sides[i];
+      const inner = (walls.low[side] - walls.high[side]) / (2 * walls.radius);
+      const outer = (jacket.low[side] - jacket.high[side]) / (2 * jacket.radius);
+      return Math.abs(inner) > 0.3 && Math.abs(outer - inner) < 0.12;
+    });
+    monochrome.push({ axis: centre.member.segment, pen: centre.member.style, bore: walls.radius, jacket: jacket.radius, ends, elbows, accept });
   }
-  return () => !aligned.size ? projected : projected.flatMap(stroke => {
+  return () => !aligned.size ? projected : whole.flatMap(stroke => {
+    const pieces = originals.get(stroke) ?? [stroke];
     const pairs = aligned.get(stroke);
-    if (!pairs || protectedStrokes.has(stroke)) return [stroke];
+    if (!pairs || protectedStrokes.has(stroke)) return pieces;
     const supported = pairs.filter(pair => !protectedStrokes.has(pair.low) && !protectedStrokes.has(pair.high));
-    if (supported.length === 0) return [stroke];
+    if (supported.length === 0) return pieces;
     const axes = supported.filter((pair, i) => supported.slice(0, i).every(other => Math.abs(other.axis - pair.axis) > INK_TOLERANCE));
     // Coincident outer walls belong to the two neighbouring jackets. Other competing axes remain unresolved.
     if (axes.length > 1 && (!axes.every(pair => pair.jacket) || axes.length !== 2
-      || (axes[0].axis - stroke.offset) * (axes[1].axis - stroke.offset) >= 0)) return [stroke];
+      || (axes[0].axis - stroke.offset) * (axes[1].axis - stroke.offset) >= 0)) return pieces;
     const projected: ProjectedStroke[] = [];
     const covered: Span[] = [];
     for (const pair of axes) {
@@ -139,7 +198,12 @@ export function locateInsulatedStrokes(projected: readonly ProjectedStroke[], di
       from = Math.max(from, hi);
     }
     if (from < stroke.hi - INK_TOLERANCE) projected.push({ ...stroke, lo: from });
-    return projected;
+    if (pieces.length === 1) return projected;
+    return projected.flatMap(part => pieces.flatMap((piece, i) => {
+      const lo = i === 0 ? part.lo : Math.max(part.lo, piece.lo);
+      const hi = i === pieces.length - 1 ? part.hi : Math.min(part.hi, piece.hi);
+      return hi > lo ? [{ ...part, member: piece.member, lo, hi }] : [];
+    }));
   });
 }
 
@@ -156,26 +220,34 @@ function mergeSpans(spans: Span[]): Span[] {
 /** Identical pens need a common mitred joint, or a take-off ending on an already established axis
  * of the same cross-section. Five straight lines merely printed next to one another prove neither. */
 export function resolveMonochromeBands(bands: readonly MonochromeBand[]) {
-  if (!bands.length) return;
-  const indexAll = new SegmentIndex(bands.map(band => band.axis), 1000);
-  const sameSection = (band: MonochromeBand, other: MonochromeBand) => band.pen === other.pen
-    && Math.abs(other.bore - band.bore) < INK_TOLERANCE && Math.abs(other.jacket - band.jacket) < INK_TOLERANCE;
-  const known = bands.filter(band => band.elbows.some(tips => indexAll.near(tips[0], INK_TOLERANCE).some(id => {
-    const other = bands[id];
-    if (!sameSection(band, other) || orientationGap(orientation(band.axis), orientation(other.axis)) < 0.05) return false;
-    return other.elbows.some(ends => tips.every(tip => ends.some(end => Math.hypot(tip.x - end.x, tip.y - end.y) <= INK_TOLERANCE)));
-  })));
-  if (!known.length) return;
-  const established = new Set(known);
-  for (const band of known) band.accept();
-  const index = new SegmentIndex(known.map(band => band.axis), 1000);
-  for (const band of bands) {
-    if (established.has(band)) continue;
-    const { x0, y0, x1, y1 } = band.axis;
-    const connected = [{ x: x0, y: y0 }, { x: x1, y: y1 }].some(point => index.near(point, INK_TOLERANCE).some(id => {
-      const other = known[id];
-      return sameSection(band, other) && distanceToSegment(point, other.axis) <= INK_TOLERANCE;
-    }));
-    if (connected) band.accept();
+  if (!bands.some(band => band.elbows.length)) return;
+  const index = new SegmentIndex(bands.map(band => band.axis), 1000);
+  const established = new Set<number>();
+  const neighbours = bands.map(() => new Set<number>());
+  const sameCuts = (a: Point[], b: Point[]) => a.every(tip => b.some(end => Math.hypot(tip.x - end.x, tip.y - end.y) <= INK_TOLERANCE));
+  bands.forEach((band, id) => {
+    for (const tips of band.ends) {
+      const point = tips[0];
+      for (const otherId of index.near(point, INK_TOLERANCE)) {
+        const other = bands[otherId];
+        if (otherId === id || band.pen !== other.pen || Math.abs(band.bore - other.bore) >= INK_TOLERANCE
+          || Math.abs(band.jacket - other.jacket) >= INK_TOLERANCE || distanceToSegment(point, other.axis) > INK_TOLERANCE) continue;
+        const cross = orientationGap(orientation(band.axis), orientation(other.axis)) >= 0.05;
+        const joint = other.ends.find(end => sameCuts(tips, end));
+        if (cross && joint && band.elbows.includes(tips) && other.elbows.includes(joint)) {
+          established.add(id);
+          established.add(otherId);
+        }
+        // A straight join continues all five rails, or a take-off ends inside an attested crossing pipe.
+        if (joint || (cross && other.ends.every(end => Math.hypot(point.x - end[0].x, point.y - end[0].y) > INK_TOLERANCE))) {
+          neighbours[otherId].add(id);
+        }
+      }
+    }
+  });
+  // Set traversal also visits the newly reached sections, independently of PDF path order.
+  for (const id of established) {
+    bands[id].accept();
+    for (const next of neighbours[id]) established.add(next);
   }
 }

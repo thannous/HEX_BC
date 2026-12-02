@@ -21,7 +21,7 @@ import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/label
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { railCallouts } from "@/lib/takeoff/vectors/pipe-callouts";
-import { locateInsulatedStrokes, resolveMonochromeBands, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
+import { locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -171,7 +171,7 @@ export type NetworkMeasure = {
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
-  band?: number };
+  band?: number; straight?: number };
 
 function isDark(color: string) {
   const rgb = parseHexColor(color);
@@ -969,11 +969,12 @@ export function measureNetworks(input: {
   });
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
+  const straight = straightPathIds(model);
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id] };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();

@@ -616,6 +616,20 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
       .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
   }
 
+  it("recognises the five arms of a monochrome elbow across harmless extra PDF vertices", () => {
+    const strokes = [-8, -4, 0, 4, 8].map(offset => {
+      const x = 400 - offset, y = 300 + offset;
+      const stations = [100, 220, 310, 399, 402].filter(at => at < x);
+      return { color: BLUE, width: 0.35, points: [...stations.flatMap(at => [at, y]), x, y, x, 500] };
+    });
+    expect(metres(read(page([...LEGEND, { strokes }])), "EF")).toBeCloseTo(pointsToMetres(500, 50), 2);
+  });
+
+  it("keeps five monochrome pipes that end against an oblique boundary without a drawn elbow", () => {
+    const strokes = [-8, -4, 0, 4, 8].map(offset => line(BLUE, 100, 300 + offset, 300 + offset, 300 + offset));
+    expect(lengths(read(page([...LEGEND, { strokes }])))).toEqual([192, 196, 200, 204, 208]);
+  });
+
   it("keeps the full length of two pipes named separately on the apparent walls of a jacket", () => {
     const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8),
       texts: [text("EF - cuivre DN 20", 138, 299), text("EF - cuivre DN 32", 238, 307)] }]));
