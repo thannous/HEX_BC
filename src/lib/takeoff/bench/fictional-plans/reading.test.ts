@@ -167,6 +167,11 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(sheet("bouclage-meme-teinte").score.false_positives).toEqual([]);
   });
 
+  it("measures each insulated pipe once at its axis and keeps the neighbouring supply and return", () => {
+    expectRead("tubes-calorifuges", ["CHW-S DN 108", "CHW-S DN 28", "CHW-R DN 54"]);
+    expect(sheet("tubes-calorifuges").score.false_positives).toEqual([]);
+  });
+
   it("reads the networks of a sheet drawn on named layers, legend samples on the pipes' layers left out", () => {
     const { reading, score } = sheet("calques");
     expect(reading.mode).toBe("layers");

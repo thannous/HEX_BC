@@ -5,6 +5,8 @@ import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-co
 import { launchWorkerVectorPlan, startOwnedWorker } from "./worker-support";
 
 const sheets = [
+  { title: "TI-762 mesure une fois les axes des conduites calorifugées", id: "d-plan-81",
+    lengths: [["CHW-R", 54, 1500], ["CHW-S", 108, 1700], ["CHW-S", 28, 866]] },
   { title: "TI-754 écarte l'existant du métré vectoriel", id: "d-plan-77",
     lengths: [["ECS", 16, 3490], ["EF", 22, 4310], ["EU", 100, 3551]] },
   { title: "TI-756 distingue le retour ECS dans le métré vectoriel", id: "d-plan-79",

@@ -467,6 +467,17 @@ est une constante nommée et versionnée dans le code.
        bord de la barre (498 pt lus pour 500) ; les bords qui ferment un fourreau
        restent de courts tronçons, comme avant.
        Voir [les bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts).
+     - Sur un tuyau calorifugé, deux paires de traits symétriques imprimées autour
+       du même axe peuvent décrire ses parois et son enveloppe. Le lecteur vérifie
+       les quatre rives à une même coupe, leur parallélisme, leur style et leurs
+       extrémités, y compris au coude. Deux libellés qui désignent des rives
+       distinctes protègent les deux conduites. Lorsque les cinq traits ont la
+       même plume, un coude à onglet commun ou un piquage relié à un tel axe
+       de même section justifie le regroupement. La mesure conserve chaque
+       prolongement au-delà du recouvrement et détecte les changements de
+       diamètre sur les parois intérieures. Un profil
+       ambigu suit les règles ordinaires de regroupement des traits.
+       [Reconnaissance des cinq traits](../../src/lib/takeoff/vectors/pipe-insulation.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur
        propre axe. Les calques distincts et les flèches qui désignent deux

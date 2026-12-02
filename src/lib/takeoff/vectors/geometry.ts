@@ -215,3 +215,22 @@ export function textCentre(text: { x: number; y: number; angle: number; width: n
   const c = Math.cos(text.angle), s = Math.sin(text.angle);
   return { x: text.x + (c * text.width) / 2 + (s * text.height) / 2, y: text.y + (s * text.width) / 2 - (c * text.height) / 2 };
 }
+
+/**
+ * Orientations in [0, π) sorted from the largest circular gap: a horizontal line
+ * drawn one way is at 0+, the other way at π−; both must fall in one class.
+ */
+export function circularOrder<T extends { theta: number }>(items: T[]): T[] {
+  const sorted = [...items].sort((left, right) => left.theta - right.theta);
+  if (sorted.length < 2) return sorted;
+  let start = 0;
+  let largest = sorted[0].theta + Math.PI - sorted[sorted.length - 1].theta;
+  for (let index = 1; index < sorted.length; index += 1) {
+    const gap = sorted[index].theta - sorted[index - 1].theta;
+    if (gap > largest) {
+      largest = gap;
+      start = index;
+    }
+  }
+  return [...sorted.slice(start), ...sorted.slice(0, start).map((item) => ({ ...item, theta: item.theta + Math.PI }))];
+}

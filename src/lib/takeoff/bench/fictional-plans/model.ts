@@ -10,7 +10,7 @@ import { PT_PER_MM, type Pt, type Sheet, type Stroke } from "@/lib/takeoff/bench
 /** A part of the sheet drawn at one scale: `origin` is where the point (0, 0) of its metres lies on paper. */
 export type PlanView = { name: string; scale: number; origin: Pt; frame: readonly [number, number, number, number] };
 
-export const PIPE_STYLES = ["solid", "pdf_dash", "drawn_dash", "cased", "edges_and_core", "outline_and_fill"] as const;
+export const PIPE_STYLES = ["solid", "pdf_dash", "drawn_dash", "cased", "edges_and_core", "outline_and_fill", "insulated_five_strokes"] as const;
 export type PipeStyle = (typeof PIPE_STYLES)[number];
 
 /** A label of a pipe: along its run, above or below it (to its left or right on a vertical run), or at the end of a leader. */
@@ -114,6 +114,15 @@ export function drawAxis(sheet: Sheet, line: readonly Pt[], pipe: Pick<Pipe, "co
       sheet.polyline(offsetPolyline(line, band / 2), { color: pipe.color, width: 0.5 });
       sheet.polyline(offsetPolyline(line, -band / 2), { color: pipe.color, width: 0.5 });
       break;
+    case "insulated_five_strokes": {
+      // At 1:50 the 30 mm jacket on each side occupies 0.6 mm on paper.
+      sheet.polyline(line, { color: pipe.color, width: 0.45 });
+      for (const side of [-1, 1]) {
+        sheet.polyline(offsetPolyline(line, side * band / 2), { color: pipe.color, width: 0.35 });
+        sheet.polyline(offsetPolyline(line, side * (band / 2 + 0.6)), { color: pipe.color, width: 0.22 });
+      }
+      break;
+    }
     case "outline_and_fill":
       sheet.polygon([...offsetPolyline(line, band / 2), ...offsetPolyline(line, -band / 2).reverse()],
         { fill: tint(pipe.color, 0.6), stroke: { color: pipe.color, width: 0.5 } });

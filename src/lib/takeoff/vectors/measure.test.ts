@@ -610,6 +610,39 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(totals(reading)).toEqual([{ network: "EF", material: null, dn: null, runs: 2, length_m: expect.closeTo(10, 2) }]);
   });
 
+
+  function insulatedSection(from: number, to: number, y: number, boreRadius: number, jacketRadius: number) {
+    return [[-jacketRadius, 0.22], [-boreRadius, 0.35], [0, 0.45], [boreRadius, 0.35], [jacketRadius, 0.22]]
+      .map(([offset, width]) => line(BLUE, from, y + offset, to, y + offset, { width }));
+  }
+
+  it("keeps the full length of two pipes named separately on the apparent walls of a jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: insulatedSection(100, 300, 300, 4, 8),
+      texts: [text("EF - cuivre DN 20", 138, 299), text("EF - cuivre DN 32", 238, 307)] }]));
+    for (const dn of [20, 32]) {
+      expect(reading.networks?.totals.find(total => total.dn === dn)?.length_pt).toBeCloseTo(200, 2);
+    }
+  });
+
+  it("stops a labelled diameter at a reduction inside a constant jacket", () => {
+    const reading = read(page([...LEGEND, { strokes: [...insulatedSection(100, 300, 300, 4, 8), ...insulatedSection(300, 500, 300, 2, 8)] },
+      leaderLabel("EF - cuivre DN 108", 190, 245, { x: 200, y: 300 })]));
+    expect(reading.networks?.totals.find(row => row.dn === 108)?.length_pt).toBeCloseTo(200, 2);
+    expect(reading.networks?.totals.find(row => row.dn === null)?.length_pt).toBeCloseTo(200, 2);
+  });
+
+  it("preserves both pipe axes where their insulation boundaries coincide", () => {
+    const reading = read(page([...LEGEND, { strokes: [...insulatedSection(100, 300, 300, 4, 8), ...insulatedSection(100, 300, 316, 4, 8)] }]));
+    expect(lengths(reading)).toEqual([200, 200]);
+  });
+
+  it("keeps each extension outside the common span of the jacket and the pipe walls", () => {
+    const strokes = insulatedSection(250, 350, 300, 4, 8).map(stroke => stroke.width === 0.22
+      ? line(BLUE, 100, stroke.points[1], 500, stroke.points[3], { width: stroke.width }) : stroke);
+    const reading = read(page([...LEGEND, { strokes }]));
+    expect(lengths(reading)).toEqual([100, 150, 150, 150, 150]);
+  });
+
   it("measures all along a narrow closed loop of pipe drawn without a fill: only a fill makes an outline a band", () => {
     // A single-line pipe drawn as one closed stroke, 300 pt by 6 pt: the shape of a pipe outline, but 612 pt of pipe.
     const reading = read(page([...LEGEND, { strokes: [{ color: BLUE, closed: true, points: rectangle(100, 300, 400, 306) }] }]));

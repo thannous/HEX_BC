@@ -94,7 +94,7 @@ function drawLegend(sheet: Sheet, rows: readonly LegendRow[], layout: "code_firs
   });
 }
 
-type TitleBlock = { sheet: string; title: string; level: string };
+type TitleBlock = { sheet: string; title: string; level: string; scale?: number };
 
 /** The frame of the sheet, its heading and its title block (cartouche) with the scale and the paper format. */
 function drawFrame(sheet: Sheet, block: TitleBlock) {
@@ -110,7 +110,7 @@ function drawFrame(sheet: Sheet, block: TitleBlock) {
   sheet.text("MERGEONE · JEU FICTIF", [left + 4, bottom + 29], 9, { bold: true });
   sheet.text(`Lot plomberie · ${block.title}`, [left + 4, bottom + 24.5], 7.5);
   sheet.text(`Niveau ${block.level}`, [left + 4, bottom + 14.5], 8);
-  sheet.text("Échelle 1/100", [left + 59, bottom + 14.5], 8, { bold: true });
+  sheet.text(`Échelle 1/${block.scale ?? 100}`, [left + 59, bottom + 14.5], 8, { bold: true });
   sheet.text("Format A3", [left + 4, bottom + 3.5], 8);
   sheet.text(`Planche ${block.sheet} · Indice A`, [left + 59, bottom + 3.5], 8);
 }
@@ -412,10 +412,54 @@ function layered({ networks }: CaseInput): FictionalCase {
   };
 }
 
-/** The sheets of the set for a seed, in the order of their document ids. */
-export function fictionalCases(seed: number): FictionalCase[] {
+// Separate single-scale witness. Its independent supply and return run next to each other;
+// a smaller insulated branch has the same supply legend entry as the main.
+function insulatedPipes(): FictionalCase {
+  const view: PlanView = { name: "plan", scale: 50, origin: [36, 76], frame: [24, 55, 304, 255] };
+  const level = "R+10", title = "Distribution calorifugée";
+  const supply = { code: "EG-A", description: "Eau glacée aller" };
+  const main: Pipe = {
+    view: view.name, style: "insulated_five_strokes", color: "#3265ba", width: 108 * PT_PER_MM / view.scale,
+    label: "EG-A - inox 316L DN 108", key: { network: "CHW-S", material: "inox-316l", dn: 108 }, legend: supply,
+    runs: [[[1, 2], [1, 4], [11, 4], [11, 7]], [[8, 4], [8, 6]]],
+    tags: [{ kind: "leader", to: [1, 2.8], text: [1.45, 0.65] }, { kind: "inline", at: [11, 6], side: -1, vertical: true }],
+  };
+  const returning: Pipe = {
+    view: view.name, style: "insulated_five_strokes", color: "#477a40", width: 54 * PT_PER_MM / view.scale,
+    label: "EG-R - inox 316L DN 54", key: { network: "CHW-R", material: "inox-316l", dn: 54 },
+    legend: { code: "EG-R", description: "Eau glacée retour" },
+    runs: [[[0.75, 2], [0.75, 4.2], [10.75, 4.2], [10.75, 7]]],
+    tags: [{ kind: "inline", at: [3, 4.2], side: 1 }],
+  };
+  const smaller: Pipe = { ...main, width: 28 * PT_PER_MM / view.scale, label: "EG-A - inox 316L DN 28",
+    key: { network: "CHW-S", material: "inox-316l", dn: 28 },
+    runs: [[[2, 1.5], [2, 3.78], [7, 3.78], [7, 2.4]]],
+    tags: [{ kind: "leader", to: [4, 3.78], text: [4.1, 2.8] }],
+  };
+  const pipes = [main, returning, smaller];
+  return {
+    slug: "tubes-calorifuges", title, level, views: [view], pipes,
+    isolates: "Cinq traits par tube au 1/50 : axe, deux parois, deux bords de calorifuge. Trois diamètres, coudes, piquage et conduites voisines.",
+    draw: sheet => {
+      drawFrame(sheet, { sheet: "PF-11", title, level, scale: view.scale });
+      drawBuilding(sheet, view, { width: 13, depth: 8 }, [], []);
+      for (const pipe of pipes) drawPipe(sheet, view, pipe);
+      for (const pipe of pipes) drawPipeTags(sheet, view, pipe);
+      drawDimension(sheet, view, [0, -0.65], [13, -0.65], "13,00");
+      drawLegend(sheet, legendRows(pipes).map(row => ({ ...row, style: "solid", width: 1 })));
+    },
+  };
+}
+
+/** Variations of the original witness, with the same networks for a given seed. */
+export function witnessCases(seed: number): FictionalCase[] {
   const builders = [witness, scaleBar, outlineAndFill, dashed, twoScales, outOfList, decoys, sampleFirstLegend, sharedTint, layered];
   // The networks of every sheet come from one draw; what a case adds, from its own: adding a sheet moves nothing else.
   const networks = () => witnessPipes(seededRandom(seed * 1000));
   return builders.map((build, index) => build({ networks, random: seededRandom(seed * 1000 + 1 + index) }));
+}
+
+/** Stable document order. The independent single-scale witness follows the original sheets. */
+export function fictionalCases(seed: number): FictionalCase[] {
+  return [...witnessCases(seed), insulatedPipes()];
 }

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "document": "d-plan-81",
+  "method": "Somme des segments d’axe en plan, en mètres, calculée par le générateur avant le rendu du PDF, au millimètre : ni chute verticale, ni surlongueur, ni arrondi par tronçon.",
+  "measured_by": "Générateur de plans fictifs MergeOne",
+  "measured_on": "2026-12-01",
+  "lines": [
+    {
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-S",
+      "material": "inox-316l",
+      "dn": "DN 108",
+      "length_m": 17
+    },
+    {
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-R",
+      "material": "inox-316l",
+      "dn": "DN 54",
+      "length_m": 15
+    },
+    {
+      "zone": null,
+      "level": "R+10",
+      "network": "CHW-S",
+      "material": "inox-316l",
+      "dn": "DN 28",
+      "length_m": 8.66
+    }
+  ]
+}
