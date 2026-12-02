@@ -196,6 +196,21 @@ describe("legend evidence from text fragments and parallel ink", () => {
     expect(readVectorPage(extraction).groups.find((group) => group.colors.includes(tint))).toMatchObject({ class: null, legendReview: "non_project" });
   });
 
+  it("keeps statuses in their own code-first legend column", () => {
+    const extraction = page([
+      { texts: [text("EF", 40, 60), text("Eau froide existante", 250, 60),
+        text("EU", 40, 84), text("Eaux usées existantes", 250, 84)], strokes: [
+        stroke(BLUE, 60, 56, 100, 56), stroke(ORANGE, 350, 56, 390, 56),
+        stroke(GREEN, 60, 80, 100, 80), stroke(RED, 350, 80, 390, 80),
+      ] },
+      { texts: [], strokes: [stroke(BLUE, 100, 350, 500, 350), stroke(GREEN, 100, 380, 500, 380),
+        stroke(ORANGE, 100, 400, 500, 400), stroke(RED, 100, 430, 500, 430)] },
+    ]);
+    const result = readVectorPage(extraction);
+    expect(result.groups.filter((group) => group.legendReview === "non_project").flatMap((group) => group.colors).sort()).toEqual([RED, ORANGE].sort());
+    expect(result.networks?.totals).toMatchObject([{ network: "EF", length_pt: 400 }, { network: "EU", length_pt: 400 }]);
+  });
+
   it("recognises a sample-first legend made entirely of pipes outside the project", () => {
     const extraction = page([sampleFirst("Eau froide existante", 0, BLUE), sampleFirst("Eaux usées conservées", 1, ORANGE),
       { texts: [], strokes: [stroke(BLUE, 100, 350, 500, 350)] }]);

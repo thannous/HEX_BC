@@ -136,14 +136,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     if (side === "after") {
       const following = rowTexts(code).map((text) => ({ text, start: code.sign * sheet.along(text.x, text.y) }))
         .filter(({ start }) => start > code.end && start < code.end + 40 * code.h).sort((a, b) => a.start - b.start);
-      const fragments: string[] = [];
-      let end = Infinity;
-      for (const { text, start } of following) {
-        if (start - end > code.h) break;
-        fragments.push(text.str);
-        end = start + text.width;
-      }
-      return { from: code.end, to: following[0]?.start ?? code.end + 40 * code.h, description: fragments.join(" ") };
+      return { from: code.end, to: following[0]?.start ?? code.end + 40 * code.h, following };
     }
     const ends = rowTexts(code).map((text) => Math.max(code.sign * sheet.along(text.x, text.y),
       code.sign * sheet.along(text.x + text.width * Math.cos(text.angle), text.y + text.width * Math.sin(text.angle))));
@@ -179,17 +172,29 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       sample.last = Math.max(sample.last, last);
     }
   });
+  const rowStarts = new Set(codes.filter((code, index) => {
+    const sample = samples[index];
+    return sample.styles.size > 0 && sample.last - sample.first <= LEGEND_SAMPLE_MAX_HEIGHTS * code.h;
+  }).map((code) => code.text));
   const rows: LegendRow<T>[] = [];
   for (const [index, code] of codes.entries()) {
+    if (!rowStarts.has(code.text)) continue;
     const sample = samples[index];
-    if (sample.styles.size === 0 || sample.last - sample.first > LEGEND_SAMPLE_MAX_HEIGHTS * code.h) continue;
+    const fragments: string[] = [];
+    let end = Infinity;
+    // Text with its own sample starts a new column. Nearby status fragments belong to this row.
+    for (const { text, start } of windows[index].following ?? []) {
+      if (rowStarts.has(text) || start - end > code.h) break;
+      fragments.push(text.str);
+      end = start + text.width;
+    }
     const box = { ...sample.box };
     // The top of the code's glyphs at its start: they rise along (sin, −cos) of its frame.
     extendBox(box, code.text.x + code.sign * sheet.sin * code.h, code.text.y - code.sign * sheet.cos * code.h);
     // A sample before its text: the box reaches the end of the text's baseline, past the sample.
     if (side === "before") extendBox(box, code.text.x + code.sign * sheet.cos * code.text.width, code.text.y + code.sign * sheet.sin * code.text.width);
     const strokes = [...sample.styles.values()];
-    rows.push({ text: code.text, value: code.value, description: windows[index].description, strokes,
+    rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
       colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
       sign: code.sign, start: code.start, centre: code.cu, height: code.h });
   }
