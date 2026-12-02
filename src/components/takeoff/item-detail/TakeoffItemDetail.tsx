@@ -15,6 +15,7 @@ import { useContributionRevisions } from "@/components/takeoff/contribution-revi
 import { useRevisionMarksReader } from "@/components/takeoff/contribution-revision/useRevisionMarksReader";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
@@ -788,7 +789,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               onScopeRead={updateSymbolCountRead}
               onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
                 tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
-            <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", hideItem && "hidden")}>
+            <CountSymbolReviewReader className={cn("flex min-h-0 min-w-0 flex-1 flex-col", hideItem && "hidden")}>
               <ItemDetailPlanPane toolQuery={tableQuery} toolIdentity={toolPlanIdentity} resolution={line ? resolution : { state: "loading" }} page={opening.page} requestedMissing={opening.requestedMissing}
                 pagesOfInterest={pagesOfInterest} onPage={(page) => go({ page, observationId: null })} onDocumentState={setDocumentState}
                 emptyMessage="Aucun plan n’est associé à ce poste pour le moment."
@@ -839,7 +840,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   </Button>
                 </p>
               ) : null}
-            </div>
+            </CountSymbolReviewReader>
             </CountSymbolSearchScope>
           </CountMarksScope>
           {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}

@@ -72,6 +72,8 @@ export type CountMarkDraftEntry = {
   from: CountMarkShownState | null;
   to: CountMarkShownState;
   gesture: TakeoffCountMarkGesture;
+  /** A decision on an individual proposal from a search by example. */
+  symbolCandidate?: true;
   /** The marks revision of every other answer the gesture changes (the others that hold a moved mark, a reattribution's target). */
   others: Record<string, number>;
   /**
@@ -126,7 +128,7 @@ export function draftMove(draft: CountMarkDraft, input: { id: string; markId: st
 
 /** A mark removed with its reason; a mark added in this session is simply not added. */
 export function draftRemove(draft: CountMarkDraft, input: { id: string; markId: string; page: number; state: CountMarkShownState;
-  reason: TakeoffCountMarkRemovalReason; note: string | null }, intentKey: string): CountMarkDraft {
+  reason: TakeoffCountMarkRemovalReason; note: string | null; symbolCandidate?: true }, intentKey: string): CountMarkDraft {
   if (isDraftMarkId(input.markId)) {
     const key = input.markId.slice("draft:".length);
     return withEntries(draft, draft.entries.filter((entry) => entry.id !== key), intentKey);
@@ -135,7 +137,7 @@ export function draftRemove(draft: CountMarkDraft, input: { id: string; markId: 
   const gesture: TakeoffCountMarkGesture = { op: "remove", answer_id: draft.answerId, mark_id: input.markId,
     reason: input.reason, ...(note ? { note } : {}) };
   return withEntries(draft, [...draft.entries, { id: input.id, page: input.page, markId: input.markId, from: input.state,
-    to: "removed", gesture, others: {} }], intentKey);
+    to: "removed", gesture, others: {}, ...(input.symbolCandidate && { symbolCandidate: true }) }], intentKey);
 }
 
 /** The member's word beside a retained mark within 4 points: the same object (named) or a distinct one. */
@@ -143,7 +145,7 @@ export type CountMarkObjectAnswer = { object: "same"; sameAs: string } | { objec
 
 /** A removed mark restored to the state it had, or a proposed one retained, with the member's word when one is needed. */
 export function draftDecide(draft: CountMarkDraft, input: { id: string; op: "restore" | "retain"; markId: string; page: number;
-  state: CountMarkShownState; restoredTo: CountMarkShownState; word: CountMarkObjectAnswer; mark?: TakeoffCountMark | null },
+  state: CountMarkShownState; restoredTo: CountMarkShownState; word: CountMarkObjectAnswer; mark?: TakeoffCountMark | null; symbolCandidate?: true },
   intentKey: string): CountMarkDraft {
   // A mark not saved yet has no identity the database knows: it is never named in a stored field, decided or as the same.
   if (isDraftMarkId(input.markId)) throw new Error("Un repère non enregistré se décide une fois enregistré.");
@@ -155,7 +157,8 @@ export function draftDecide(draft: CountMarkDraft, input: { id: string; op: "res
   const gesture = { op: input.op, answer_id: draft.answerId, mark_id: input.markId, ...word } as TakeoffCountMarkGesture;
   const to: CountMarkShownState = input.word?.object === "same" ? "withdrawn" : input.op === "retain" ? "retained" : input.restoredTo;
   return withEntries(draft, [...draft.entries, { id: input.id, page: input.page, markId: input.markId, from: input.state, to,
-    gesture, others: {}, ...(input.mark ? { mark: input.mark } : {}) }], intentKey);
+    gesture, others: {}, ...(input.mark ? { mark: input.mark } : {}),
+    ...(input.symbolCandidate && { symbolCandidate: true }) }], intentKey);
 }
 
 /** A mark given to another item of the same reading, whose answer then retains it: a mark the database knows only. */
