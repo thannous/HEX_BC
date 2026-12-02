@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Hand, List, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SlidersHorizontal, X } from "lucide-react";
 
+import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
+import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
@@ -24,6 +26,7 @@ import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSch
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
+import styles from "../AtelierTypography.module.css";
 
 // Viewer of a takeoff job's vector reading (TI-662), in the takeoff review:
 // the plan page rendered by pdfjs in the browser, the centrelines of its
@@ -56,13 +59,26 @@ const SURFACES = "Surfaces";
 const SURFACE_COLOR = "var(--color-info)";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
+type VectorItem = VectorPage["items"][number];
+type WorkshopPanel = "posts" | "tools" | null;
+type Workshop = {
+  root: RefObject<HTMLElement | null>;
+  leftPanel: WorkshopPanel;
+  setLeftPanel: (panel: WorkshopPanel) => void;
+  postLabel: string;
+  posts: ReactNode;
+};
+type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
+
 const NO_SURFACE_LABELS: readonly { id: string; designation: string }[] = [];
 type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string | null };
 type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
 /** What a page shows: its zoom over the fitted width, and its pan in screen pixels. */
 type View = { zoom: number; offset: { x: number; y: number } };
+type FrameSize = { width: number; height: number };
 
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
+const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const zoomed = (view: View, factor: number): View => ({ ...view, zoom: zoomedBy(view.zoom, factor) });
 
 /** The views with one page's changed, a page never seen starting fitted. */
@@ -126,15 +142,23 @@ async function readJson(url: string) {
   return response.json() as Promise<{ data?: unknown }>;
 }
 
+function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | undefined, pdfHash: string | undefined) {
+  return useMemo(() => page && receipt && pdfHash !== undefined ? resolveValidatedPipePath(page, receipt, pdfHash) : null,
+    [page, receipt, pdfHash]);
+}
+
 /**
  * In the targeted review, `focusItemIds` turns to the page
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, fill = false, attestedPlan: attestedByScreen = false,
+export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
+  workshop?: Workshop; sourcePage?: number; sourceName?: string;
+  renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
+  proofSelection?: { id: string | null; select: (id: string) => void };
   editDeductions?: boolean;
   initialSurfaceId?: string | null;
   surfaceReportTarget?: { surfaceId: string; answerId: string; contributionId: string };
@@ -153,9 +177,20 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   /** Each page's view, by page id, kept across page changes; a page that is not in it is shown fitted. */
   const [views, setViews] = useState<ReadonlyMap<string, View>>(() => new Map());
   const frame = useRef<HTMLDivElement>(null);
+  const panelFootprint = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const drag = useRef<PlanDrag | null>(null);
+  const [panMode, setPanMode] = useState(false);
+  const [pickedItemId, setPickedItemId] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const pickedControl = useRef<SVGElement | null>(null);
+  const inspectorClose = useRef<HTMLButtonElement>(null);
+  const postsControl = useRef<HTMLButtonElement>(null);
+  const toolsControl = useRef<HTMLButtonElement>(null);
+  const traceControl = useRef<HTMLButtonElement>(null);
+  const returnToTraceControl = useRef(false);
+  const selectControl = useRef<HTMLButtonElement>(null);
   const [captureDraft, setCaptureDraft] = useState<(ScaleCapture & { pageId: string }) | null>(null);
   const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null);
   const [selection, setSelection] = useState<SurfaceSelection | null>(null);
@@ -169,15 +204,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       .then((body) => {
         const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
         if (!active) return;
-        setReading(parsed);
-        setPageId((current) => parsed.pages.some((entry) => entry.id === current) ? current : parsed.pages[0]?.id ?? null);
+        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry =>
+          entry.source_page === sourcePage && entry.source_file_name === sourceName);
+        const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
+        setReading({ ...parsed, pages });
+        setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
         setError("");
       })
       .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
     return () => {
       active = false;
     };
-  }, [jobId, readRevision]);
+  }, [jobId, readRevision, sourcePage, sourceName]);
 
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
@@ -292,22 +330,55 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       : Promise.resolve(attestedPlan ? attestedUrl : uploadUrl)),
   } : null), [attestedPlan, attestedUrl, hasPage, planFileId, planSetId, sourceKey, uploadUrl]);
 
-  // The frame's width, measured once the frame is mounted (it appears with the reading, after the loading message)
-  // and before it is painted, then followed: the page fits it again when its panel or the window changes width.
-  const [frameWidth, setFrameWidth] = useState(0);
+  const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitSize: EMPTY_FRAME, panelsOverlap: false });
+  const contextual = Boolean(workshop);
+  const panelsWouldOverlap = useCallback(() => {
+    const element = frame.current;
+    const footprint = panelFootprint.current;
+    return !!element && !!footprint && element.getBoundingClientRect().width < footprint.getBoundingClientRect().width;
+  }, []);
+  const measureFrame = useCallback((element: HTMLDivElement, fitToFrame = false) => {
+    const width = element.clientWidth;
+    const height = contextual ? element.clientHeight : 0;
+    if (!width || (contextual && !height)) return;
+    const expanded = contextual && document.fullscreenElement?.contains(element);
+    const panelsOverlap = panelsWouldOverlap();
+    setFrameMetrics(current => {
+      const size = current.size.width === width && current.size.height === height ? current.size : { width, height };
+      // Fullscreen reveals more of the current view. An explicit fit or a first reading uses the actual frame.
+      const fitSize = !expanded || fitToFrame || !current.fitSize.width ? size : current.fitSize;
+      return size === current.size && fitSize === current.fitSize && panelsOverlap === current.panelsOverlap
+        ? current : { size, fitSize, panelsOverlap };
+    });
+  }, [contextual, panelsWouldOverlap]);
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
-    setFrameWidth(element.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setFrameWidth(element.clientWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [reading]);
+    const measure = () => measureFrame(element);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    // Density or root text size can change the panel footprint even if the frame stays the same.
+    if (panelFootprint.current) observer?.observe(panelFootprint.current);
+    window.addEventListener("resize", measure);
+    if (contextual) document.addEventListener("fullscreenchange", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      if (contextual) document.removeEventListener("fullscreenchange", measure);
+    };
+  }, [contextual, measureFrame, reading]);
+  const { width: frameWidth, height: frameHeight } = frameMetrics.fitSize;
   const base = useMemo(() => (page ? { width: page.reading.size_pt[0], height: page.reading.size_pt[1] } : null), [page]);
-  const fit = base && frameWidth > 0 ? frameWidth / base.width : 0.25;
+  const fit = base && frameWidth > 0 ? Math.min(frameWidth / base.width,
+    contextual && frameHeight > 0 ? frameHeight / base.height : Infinity) : 0.25;
+  const origin = contextual && base ? {
+    x: Math.max(0, (frameWidth - base.width * fit) / 2),
+    y: Math.max(0, (frameHeight - base.height * fit) / 2),
+  } : { x: 0, y: 0 };
+  const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
-  const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset });
+  const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
   const planWarning = planMessage(plan.failure, unavailable);
   const rendering = plan.rendering;
   const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace";
@@ -322,11 +393,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const center = [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2];
     const { clientHeight, clientWidth } = viewport;
     setViews((current) => withView(current, location.pageId, (view) => {
-      const ratio = (frameWidth / base.width) * view.zoom / pointsToMetres(1, geometryDenominator);
-      return { ...view, offset: { x: clientWidth / 2 - center[0] * ratio, y: clientHeight / 2 - center[1] * ratio } };
+      const ratio = fit * view.zoom / pointsToMetres(1, geometryDenominator);
+      return { ...view, offset: { x: clientWidth / 2 - center[0] * ratio - origin.x, y: clientHeight / 2 - center[1] * ratio - origin.y } };
     }));
     setLocation(null);
-  }, [location, pageId, base, geometryDenominator, frameWidth]);
+  }, [location, pageId, base, geometryDenominator, frameWidth, fit, origin.x, origin.y]);
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms the plan shown, without zooming the page: a non-passive listener.
   useEffect(() => {
@@ -335,14 +406,33 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      if (contextual) drag.current = null;
       setViews((current) => withView(current, pageId, (view) => zoomed(view, event.deltaY < 0 ? 1.15 : 1 / 1.15)));
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [reading, pageId]);
+  }, [contextual, reading, pageId]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
+  const availableReceipts = proofSelection && page ? trace.receipts.filter(receipt => receiptMatchesPage(page, receipt)) : [];
+  const linkedReceipts = availableReceipts.filter(receipt => receipt.segments.some(segment => focus.has(segment.itemId)));
+  const selectableReceipts = focus.size ? linkedReceipts : availableReceipts;
+  const selectedReceipt = proofSelection?.id ? selectableReceipts.find(receipt => receipt.id === proofSelection.id)
+    : !trace.more && linkedReceipts.length === 1 ? linkedReceipts[0] : undefined;
+  const hashDocument = selectedReceipt && !trace.active && plan.painted && !planWarning ? plan.contentHash : undefined;
+  const [checkedPdf, setCheckedPdf] = useState<{ read: () => Promise<string>; hash: string } | null>(null);
+  useEffect(() => {
+    if (!hashDocument) return;
+    let active = true;
+    void hashDocument().then(hash => { if (active) setCheckedPdf({ read: hashDocument, hash }); })
+      .catch(() => { if (active) setCheckedPdf({ read: hashDocument, hash: "" }); });
+    return () => { active = false; };
+  }, [hashDocument]);
+  const pdfHash = hashDocument && checkedPdf?.read === hashDocument ? checkedPdf.hash : undefined;
+  const confirmedPath = useConfirmedPath(page, selectedReceipt, pdfHash);
+  const visibleProof = confirmedPath && selectedReceipt && !hidden.has(selectedReceipt.network) ? selectedReceipt : null;
+  const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
   const traceAvailable = !capture && !editor.draft && !editor.pending && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
   const canEditSurface = editDeductions && !trace.active && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
@@ -352,9 +442,35 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     propose: editor.proposeFromTool,
   } : null);
 
-  if (error && !reading) return <p className="text-sm text-danger">{error}</p>;
-  if (!reading) return <p className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>;
-  if (reading.pages.length === 0) return null;
+  useLayoutEffect(() => {
+    if (inspectorOpen) inspectorClose.current?.focus({ preventScroll: true });
+  }, [inspectorOpen, pickedItemId]);
+
+  useLayoutEffect(() => {
+    if (trace.active || !returnToTraceControl.current) return;
+    returnToTraceControl.current = false;
+    traceControl.current?.focus({ preventScroll: true });
+  }, [trace.active]);
+
+  const leftPanel = workshop?.leftPanel;
+  const setLeftPanel = workshop?.setLeftPanel;
+  const { panelsOverlap } = frameMetrics;
+  useLayoutEffect(() => {
+    if (!setLeftPanel || !panelsOverlap || !leftPanel || !inspectorOpen) return;
+    // Keep the focused panel, otherwise keep the panel opened from the toolbar.
+    if (inspectorClose.current?.closest("aside")?.contains(document.activeElement)) setLeftPanel(null);
+    else setInspectorOpen(false);
+  }, [inspectorOpen, leftPanel, panelsOverlap, setLeftPanel]);
+
+  const readingStatus = error && !reading ? <p role="alert" className="text-sm text-danger">{error}</p>
+    : !reading ? <p role="status" className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>
+    : sourcePage !== undefined && !page ? <p role="status">Lecture vectorielle indisponible sur la page {sourcePage}.</p>
+    : null;
+  const sourcePdf = sourcePage === undefined ? null
+    : error && !reading ? renderSourcePdf?.("unavailable")
+    : reading && !page ? renderSourcePdf?.("missing")
+    : null;
+  if (!workshop && (!reading || readingStatus || reading.pages.length === 0)) return sourcePdf ?? readingStatus;
 
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
@@ -370,7 +486,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   };
   const pagePoint = (x: number, y: number) => {
     if (!base) return null;
-    const visible = screenPointToVisible({ x, y }, base, { scale, offset });
+    const visible = screenPointToVisible({ x, y }, base, { scale, offset: pageOffset });
     return visible ? { x: visible.x * base.width, y: visible.y * base.height } : null;
   };
   const startCapture = (check?: CalibrationCheck) => {
@@ -436,30 +552,105 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     return `?${query}`;
   }
   const colorOf = new Map(networks.map((entry) => [entry.name, entry.color]));
-  const toggle = (name: string, isolate: boolean) => setHidden((current) => {
-    if (isolate) return new Set([...networks.map((entry) => entry.name), ...(surfaces.length > 0 ? [SURFACES] : [])].filter((entry) => entry !== name));
-    const next = new Set(current);
-    if (next.has(name)) next.delete(name);
-    else next.add(name);
-    return next;
-  });
-  const onPointerDown = (event: ReactPointerEvent) => {
-    if (drawMode || event.button !== 0) return;
-    drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, moved: false };
+  const toggle = (name: string, isolate: boolean) => {
+    const picked = page?.items.find(item => item.takeoff_item_id === pickedItemId);
+    if (picked && (isolate ? toggleOf(picked) !== name : toggleOf(picked) === name)) setInspectorOpen(false);
+    setHidden((current) => {
+      if (isolate) return new Set([...networks.map((entry) => entry.name), ...(surfaces.length > 0 ? [SURFACES] : [])].filter((entry) => entry !== name));
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
   };
-  const onPointerMove = (event: ReactPointerEvent) => {
+  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending;
+  const pickedItem = page?.items.find(item => item.takeoff_item_id === pickedItemId && !hidden.has(toggleOf(item)));
+  const closeInspector = () => {
+    setInspectorOpen(false);
+    const target = selectionMode && pickedControl.current?.isConnected ? pickedControl.current : selectControl.current;
+    target?.focus({ preventScroll: true });
+  };
+  const togglePanel = (panel: Exclude<WorkshopPanel, null>) => {
+    workshop?.setLeftPanel(workshop.leftPanel === panel ? null : panel);
+    if (panelsWouldOverlap()) setInspectorOpen(false);
+  };
+  const closePanel = (panel: Exclude<WorkshopPanel, null>) => {
+    workshop?.setLeftPanel(null);
+    const control = panel === "posts" ? postsControl : toolsControl;
+    control.current?.focus({ preventScroll: true });
+  };
+  const startTrace = () => {
+    trace.start();
+    setKeyboardPoint(null);
+    setInspectorOpen(false);
+    workshop?.setLeftPanel("tools");
+    if (contextual) frame.current?.focus({ preventScroll: true });
+  };
+  const cancelTrace = () => {
+    returnToTraceControl.current = contextual;
+    trace.cancel();
+  };
+  const selectGeometry = (id: string, control: SVGElement) => {
+    if (!selectionMode) return;
+    pickedControl.current = control;
+    setPickedItemId(id);
+    setInspectorOpen(true);
+    if (panelsWouldOverlap()) workshop?.setLeftPanel(null);
+  };
+  const targetGeometry = (target: EventTarget | null) =>
+    selectionMode && target instanceof SVGElement ? target.closest<SVGElement>("[data-workshop-geometry]") : null;
+  const geometryControl = (item: VectorItem, interactive: boolean) => {
+    if (!contextual || !interactive) return {};
+    const id = item.takeoff_item_id;
+    const label = item.geometry.kind === "surface" ? "Surface mesurée" : "Réseau " + networkLabel(item);
+    const name = focus.has(id) ? label + " · " + workshop?.postLabel : label;
+    return {
+      "data-workshop-geometry": id,
+      "data-workshop-selected": pickedItemId === id || undefined,
+      role: selectionMode ? "button" : undefined,
+      tabIndex: selectionMode ? 0 : undefined,
+      "aria-label": selectionMode ? name : undefined,
+      "aria-pressed": selectionMode ? pickedItemId === id : undefined,
+      onKeyDown: (event: ReactKeyboardEvent<SVGElement>) => {
+        if (!selectionMode || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) selectGeometry(id, event.currentTarget);
+      },
+      onClick: (event: React.MouseEvent<SVGElement>) => {
+        if (event.detail === 0) selectGeometry(id, event.currentTarget);
+      },
+    };
+  };
+  const onPointerDown = (event: ReactPointerEvent) => {
+    if (contextual && !event.isPrimary) {
+      drag.current = null;
+      return;
+    }
+    if (drawMode || event.button !== 0) return;
+    drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, pointerId: event.pointerId, moved: false,
+      itemId: targetGeometry(event.target)?.dataset.workshopGeometry };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
-    if (!start) return;
+    if (!start || start.pointerId !== event.pointerId) return;
     const next = { x: event.clientX - start.x, y: event.clientY - start.y };
-    if ((pointing || tracing) && !start.moved && Math.hypot(next.x - offset.x, next.y - offset.y) < 4) return;
+    if ((contextual || pointing || tracing) && !start.moved && Math.hypot(next.x - offset.x, next.y - offset.y) < 4) return;
+    if (contextual && !start.moved) event.currentTarget.setPointerCapture(event.pointerId);
     start.moved = true;
     changeView(view => ({ ...view, offset: next }));
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
+    if (!start || start.pointerId !== event.pointerId) return;
     drag.current = null;
-    if (!start || start.moved) return;
-    if (!tracing && !pointing) return;
+    if (start.moved) return;
+    if (!tracing && !pointing) {
+      if (!selectionMode) return;
+      const control = targetGeometry(document.elementFromPoint(event.clientX, event.clientY));
+      if (control && start.itemId && control.dataset.workshopGeometry === start.itemId) selectGeometry(start.itemId, control);
+      return;
+    }
     const target = event.currentTarget;
     const rect = target.getBoundingClientRect();
     const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
@@ -485,7 +676,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         y: Math.max(0, Math.min(base.height, point.y + motion[1] * step)) };
       setKeyboardPoint(next);
       changeView(view => {
-        const x = next.x * scale + view.offset.x, y = next.y * scale + view.offset.y;
+        const x = next.x * scale + view.offset.x + origin.x, y = next.y * scale + view.offset.y + origin.y;
         const dx = Math.max(0, Math.min(target.clientWidth, x)) - x;
         const dy = Math.max(0, Math.min(target.clientHeight, y)) - y;
         return { ...view, offset: { x: view.offset.x + dx, y: view.offset.y + dy } };
@@ -501,13 +692,60 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
 
+  const toolsOpen = workshop?.leftPanel === "tools" || trace.active;
+  const postsOpen = workshop?.leftPanel === "posts";
+  const canStartTrace = Boolean(trace.sheet?.retained && trace.sheet.scale_usable && trace.sheet.can_validate);
+
   return (
-    <section aria-label="Lecture vectorielle du plan" className={fill
+    <section data-workshop-viewer={contextual || undefined} aria-label="Lecture vectorielle du plan" onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || (contextual && document.fullscreenElement)) return;
+      if (trace.active && !trace.pending) {
+        event.stopPropagation();
+        cancelTrace();
+      } else if (workshop?.leftPanel && event.target instanceof Element && event.target.closest("#atelier-postes, #atelier-outils")) {
+        event.stopPropagation();
+        closePanel(workshop.leftPanel);
+      } else if (inspectorOpen && pickedItem) {
+        event.stopPropagation();
+        closeInspector();
+      } else if (workshop?.leftPanel) {
+        event.stopPropagation();
+        closePanel(workshop.leftPanel);
+      }
+    }} className={workshop ? styles.viewer : fill
       ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-3 bg-surface p-3 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
       : "grid gap-3 rounded-lg border border-border bg-surface p-3 lg:grid-cols-[18rem_1fr]"}>
-      <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto" : "flex min-w-0 flex-col gap-3"}>
+      {workshop && <div className={styles.rail} role="group" aria-label="Outils de l’atelier">
+        <Button ref={postsControl} size="icon" variant="ghost" title="Postes affichés" aria-label="Postes affichés"
+          aria-controls="atelier-postes" aria-expanded={postsOpen} disabled={trace.active} onClick={() => togglePanel("posts")}><List aria-hidden /></Button>
+        {!readingStatus && reading && <>
+          <Button ref={selectControl} size="icon" variant="ghost" title="Sélectionner" aria-label="Sélectionner"
+            aria-pressed={selectionMode} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(false)}><MousePointer2 aria-hidden /></Button>
+          <Button size="icon" variant="ghost" title="Panoramique" aria-label="Panoramique"
+            aria-pressed={panMode && !trace.active} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(true)}><Hand aria-hidden /></Button>
+          {trace.sheet && <Button ref={traceControl} size="icon" variant="ghost" title="Suivre cette conduite" aria-label="Suivre cette conduite"
+            disabled={!traceAvailable || !canStartTrace || trace.active} onClick={startTrace}><Route aria-hidden /></Button>}
+          <Button ref={toolsControl} size="icon" variant="ghost" title="Réglages et preuves" aria-label="Réglages et preuves"
+            aria-controls="atelier-outils" aria-expanded={toolsOpen} disabled={trace.active} onClick={() => togglePanel("tools")}><SlidersHorizontal aria-hidden /></Button>
+        </>}
+      </div>}
+      {workshop && <aside id="atelier-postes" aria-labelledby="titre-atelier-postes" hidden={!postsOpen} className={styles.posts}>
+        <div className={styles.panelHeader}>
+          <h2 id="titre-atelier-postes">Postes affichés</h2>
+          <Button size="icon" variant="ghost" aria-label="Replier les postes" onClick={() => closePanel("posts")}><X aria-hidden /></Button>
+        </div>
+        {workshop.posts}
+      </aside>}
+      {sourcePdf ?? (readingStatus ? <div className={styles.readingStatus}>{readingStatus}</div> : reading && <>
+      <div id={contextual ? "atelier-outils" : undefined} data-workshop-tools={contextual || undefined} data-tracing={contextual && trace.active || undefined}
+        hidden={contextual && !toolsOpen} className={workshop ? styles.tools : fill ? "flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto" : "flex min-w-0 flex-col gap-3"}>
+        {workshop && <div className={styles.panelHeader}>
+          <h2>Réglages et preuves</h2>
+          <Button size="icon" variant="ghost" aria-label="Replier les réglages et preuves" disabled={trace.active}
+            onClick={() => closePanel("tools")}><X aria-hidden /></Button>
+        </div>}
         <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
-        <NativeSelect id={`vector-page-${jobId}`} size="sm" value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
+        <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
           {reading.pages.map((entry) => (
             <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
           ))}
@@ -558,9 +796,23 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
               : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
             : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
         ) : null}
+        {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
+          {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
+          <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
+            <option value="" disabled>Choisir un parcours validé</option>
+            {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
+              {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
+            </option>)}
+          </NativeSelect>
+        </label>}
         {page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
-          start={() => { trace.start(); setKeyboardPoint(null); }}
-          validate={() => { if (traceAvailable && plan.contentHash) void trace.save(plan.contentHash); }} />}
+          start={workshop ? undefined : startTrace} cancel={workshop ? cancelTrace : undefined}
+          validate={() => {
+            if (traceAvailable && plan.contentHash) {
+              if (proofSelection?.id) proofSelection.select("");
+              void trace.save(plan.contentHash);
+            }
+          }} />}
         {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
           canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
             || !plan.contentHash || !plan.painted}
@@ -606,24 +858,40 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           {(page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length} / {page?.items.length ?? 0} éléments affichés
         </p>
       </div>
-      <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
+      <div data-workshop-plan={contextual || undefined} className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
         <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
           <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
-          <Button size="sm" variant="outline" onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>100 %</Button>
+          <Button size="sm" variant="outline" aria-label={workshop ? `${percent(zoom)} · Rétablir le zoom à 100 %` : undefined}
+            onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>{workshop ? percent(zoom) : "100 %"}</Button>
           <Button size="icon-sm" variant="outline" aria-label="Zoom avant" onClick={() => changeView((view) => zoomed(view, 1.25))}><Plus className="size-4" /></Button>
-          <Button size="sm" variant="ghost" onClick={() => changeView(() => FITTED)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
-          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} locate={(surface, zone) => {
+          <Button size="sm" variant="ghost" onClick={() => {
+            if (contextual && frame.current) measureFrame(frame.current, true);
+            changeView(() => FITTED);
+          }}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} portalContainer={workshop?.root} locate={(surface, zone) => {
             editor.clear();
             setCapture(null);
             trace.cancel();
             locateZone(surface, zone);
             onLocateSurface?.(surface.itemId);
           }} />}
+          {visibleProof && <p className="ml-2 flex flex-wrap items-center gap-2 text-sm" role="status">
+            <strong className="inline-flex items-center gap-1">
+              <svg width="26" height="10" aria-hidden="true">
+                <path d="M3 5H23" stroke="var(--color-foreground)" strokeWidth="7" strokeLinecap="round" />
+                <path d="M3 5H23" stroke="var(--color-surface)" strokeWidth="2" strokeDasharray="5 7" />
+              </svg>Parcours validé · {metres(visibleProof.length_m)}
+            </strong>
+            <span>Réseau {visibleProof.network} détecté · {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
+          </p>}
+          {proofSelection && !trace.active && ((proofSelection.id && !selectedReceipt && trace.receipts.length > 0)
+            || (selectedReceipt && pdfHash !== undefined && !confirmedPath)) && <p role="status" className="ml-2 text-sm">
+            {trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée."}</p>}
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>
-        <div ref={frame} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
+        <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
           aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
+          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
           onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
           onClick={(event) => {
@@ -631,11 +899,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             const point = pointAt(event);
             if (point) void editor.place(clampToPage(point));
           }}>
-          <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+          {contextual && <span ref={panelFootprint} aria-hidden="true" className={styles.panelFootprint} />}
+          <div className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
             <canvas ref={canvas} aria-hidden className="block" />
             <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
             {base ? (
-              <svg aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+              <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
                 {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
                   width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
                   fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
@@ -650,7 +919,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                   const { polygon_m: polygon, holes_m: holes } = item.geometry;
                   if ((!picked && hidden.has(SURFACES)) || !polygon) return null;
                   const appearance = {
+                    ...geometryControl(item, pixelsPerMetre > 0 && polygon.length >= 6 && !hidden.has(SURFACES)),
                     "data-kind": "surface",
+                    pointerEvents: selectionMode && pixelsPerMetre > 0 && polygon.length >= 6 ? "all" : undefined,
                     "data-focus": focused || undefined,
                     fill: focused ? SURFACE_COLOR : "none",
                     fillOpacity: 0.15,
@@ -670,16 +941,35 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                   .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => {
                     const localScale = item.geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[item.geometry.scale_zone];
                     const position = localScale ? (metres: number) => metres * scale / pointsToMetres(1, localScale.denominator) : toScreen;
+                    const control = geometryControl(item, contextual && (Boolean(localScale) || pixelsPerMetre > 0)
+                      && item.geometry.segments_m.some(([x0, y0, x1, y1]) => x0 !== x1 || y0 !== y1));
+                    const hitPath = selectionMode && control.role === "button"
+                      ? item.geometry.segments_m.map(([x0, y0, x1, y1]) => `M${position(x0)} ${position(y0)}L${position(x1)} ${position(y1)}`).join(" ")
+                      : null;
                     return (
-                      <g key={item.takeoff_item_id} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
-                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
+                      <g key={item.takeoff_item_id} {...control} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
+                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={visibleProof ? 2 : focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
                         strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
+                        {hitPath && <path data-workshop-outline="" d={hitPath} aria-hidden="true" pointerEvents="none"
+                          fill="none" stroke="none" strokeDasharray="3 5" strokeWidth={11} />}
                         {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
                           <line key={index} x1={position(x0)} y1={position(y0)} x2={position(x1)} y2={position(y1)} />
                         ))}
+                        {hitPath && <path d={hitPath} aria-hidden="true" fill="none" stroke="transparent" strokeWidth={24} />}
                       </g>
                     );
                   })}
+                {visibleProof && confirmedPath && <g aria-label={"Parcours validé · " + metres(visibleProof.length_m)} pointerEvents="none">
+                  {confirmedPath.map(segment => {
+                    const [x1, y1, x2, y2] = segment.segment_m.map(value => value * scale / pointsToMetres(1, visibleProof.scale.denominator));
+                    const ends = { x1, y1, x2, y2 };
+                    return <g key={segment.id} strokeLinecap="round">
+                      <line {...ends} stroke="var(--color-surface)" strokeWidth={11} />
+                      <line {...ends} data-validated-segment={segment.id} stroke="var(--color-foreground)" strokeWidth={7} />
+                      <line {...ends} stroke="var(--color-surface)" strokeWidth={2} strokeDasharray="5 7" />
+                    </g>;
+                  })}
+                </g>}
                 <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
                 <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
                 {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
@@ -702,6 +992,24 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         </div>
         {planWarning || error ? <p className="text-xs text-warning">{planWarning || error}</p> : null}
       </div>
+      {workshop && inspectorOpen && pickedItem && <aside aria-labelledby="titre-atelier-inspecteur" className={styles.inspector}>
+        <div className={styles.panelHeader}>
+          <h2 id="titre-atelier-inspecteur">Élément sélectionné</h2>
+          <Button ref={inspectorClose} size="icon" variant="ghost" aria-label="Replier l’inspecteur" onClick={closeInspector}><X aria-hidden /></Button>
+        </div>
+        <p className={styles.inspectedTitle}>{pickedItem.geometry.kind === "surface" ? "Surface mesurée" : (
+          <><span className={styles.swatch} aria-hidden style={{ background: colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0] }} />
+            Réseau {networkLabel(pickedItem)}</>
+        )}</p>
+        <dl>
+          {focus.has(pickedItem.takeoff_item_id) && <div><dt>Poste</dt><dd>{workshop.postLabel}</dd></div>}
+          {pickedItem.geometry.length_m !== null && <div><dt>Longueur du tracé</dt><dd className={styles.measure}>{metres(pickedItem.geometry.length_m)}</dd></div>}
+          {pickedItem.geometry.area_m2 !== null && <div><dt>Surface du tracé</dt><dd className={styles.measure}>{pickedItem.geometry.area_m2.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m²</dd></div>}
+          {pickedItem.geometry.dn !== null && <div><dt>Diamètre nominal</dt><dd className={styles.measure}>DN {pickedItem.geometry.dn}</dd></div>}
+          <div><dt>Feuille</dt><dd>{page?.source_file_name ?? sourceName} · p. {page?.source_page}</dd></div>
+        </dl>
+      </aside>}
+      </>)}
     </section>
   );
 }

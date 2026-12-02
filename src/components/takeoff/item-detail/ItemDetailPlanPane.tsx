@@ -69,16 +69,18 @@ export function itemDetailPlanPdfSource(view: ItemDetailPlanView | null): { key:
 }
 
 export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer, toolQuery, toolIdentity }: {
+  tools, layer, toolQuery, toolIdentity, fitFrame = false }: {
   toolQuery?: string;
   toolIdentity?: TakeoffToolPlanIdentity;
   resolution: ItemDetailPlanResolution;
   page: number;
   requestedMissing: boolean;
   pagesOfInterest: readonly number[];
-  onPage: (page: number) => void;
+  onPage?: (page: number) => void;
   onDocumentState?: (state: ItemDetailDocumentState) => void;
   emptyMessage: string;
+  /** Fit and centre the whole page within the available frame. */
+  fitFrame?: boolean;
   /** Commands of the caller in the plan's toolbar, after the zoom. */
   tools?: ReactNode;
   /** What the caller draws over the page, once it is drawn, in the page's own frame (it zooms and pans with it). */
@@ -125,12 +127,20 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   }, []);
 
   // The plan's size is known once its page is read; until then the canvas is not drawn.
-  const [size, setSize] = useState<{ key: string; width: number } | null>(null);
-  const fit = size && size.key === viewKey ? (frameWidth > 0 ? frameWidth / size.width : 0.25) : 0;
+  const [size, setSize] = useState<{ key: string; width: number; height: number } | null>(null);
+  const pageSizeAtScaleOne = size?.key === viewKey ? size : null;
+  const widthFit = pageSizeAtScaleOne ? (frameWidth > 0 ? frameWidth / pageSizeAtScaleOne.width : 0.25) : 0;
+  const fit = fitFrame && pageSizeAtScaleOne && frameSize.height > 0
+    ? Math.min(widthFit, frameSize.height / pageSizeAtScaleOne.height)
+    : widthFit;
   const scale = fit * current.zoom;
-  const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset: current.offset });
+  const centreX = fitFrame && pageSizeAtScaleOne ? (frameWidth - pageSizeAtScaleOne.width * scale) / 2 : 0;
+  const centreY = fitFrame && pageSizeAtScaleOne ? (frameSize.height - pageSizeAtScaleOne.height * scale) / 2 : 0;
+  const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
+  const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset });
   const currentFailure = reader.currentFailure;
-  if (reader.size && (size?.key !== viewKey || size.width !== reader.size.width)) setSize({ key: viewKey, width: reader.size.width });
+  if (reader.size && (size?.key !== viewKey || size.width !== reader.size.width || size.height !== reader.size.height))
+    setSize({ key: viewKey, width: reader.size.width, height: reader.size.height });
   const documentState: ItemDetailDocumentState = !source ? null
     : currentFailure === "unavailable" || currentFailure === "load_failed" ? "failed"
       : reader.pageCount !== null ? "served" : "opening";
@@ -156,7 +166,9 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
   const unavailable = view?.document.kind === "unavailable" ? ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS[view.document.reason] : null;
-  const failure = currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
+  const failure = !onPage && currentFailure === "load_failed" && view?.document.kind === "attested"
+    ? "Impossible d’ouvrir la copie d’origine de cette analyse."
+    : currentFailure ? ITEM_DETAIL_PAGE_FAILURE_LABELS[currentFailure] : null;
   const message = resolution.state === "none" ? emptyMessage : resolution.state === "error" ? resolution.message : unavailable ?? failure;
   const planName = view?.plan.name ?? null;
   const toolView = useMemo(() => toolQuery !== undefined && toolIdentity?.page === page && toolIdentity.documentKey === bytesKey ? {
@@ -167,15 +179,16 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
     if (!pageSize || !(scale > 0)) return;
-    const offset = { x: frameSize.width / 2 - point.x * pageSize.width * scale, y: frameSize.height / 2 - point.y * pageSize.height * scale };
+    const offset = { x: frameSize.width / 2 - point.x * pageSize.width * scale - centreX,
+      y: frameSize.height / 2 - point.y * pageSize.height * scale - centreY };
     setShownView((value) => ({ key: viewKey, view: { zoom: value.key === viewKey ? value.view.zoom : reviewZoom, offset } }));
-  }, [frameSize, pageSize, reviewZoom, scale, viewKey]);
+  }, [centreX, centreY, frameSize, pageSize, reviewZoom, scale, viewKey]);
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset: current.offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
-  [centre, current.offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
+  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
   const onPointerDown = (event: ReactPointerEvent) => {
     drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
   };
@@ -190,7 +203,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         <span className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>
-        {view ? (
+        {view && onPage ? (
           <nav aria-label="Pages du plan" className="flex items-center gap-1">
             <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={page <= 1} onClick={() => onPage(page - 1)}>
               <ChevronLeft className="size-4" />
@@ -229,7 +242,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
       <div ref={frame} data-testid="poste-detail-plan" className="relative min-h-[20rem] flex-1 cursor-grab overflow-hidden"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
         onPointerLeave={() => { drag.current = null; }}>
-        <div className="absolute left-0 top-0" style={{ transform: `translate(${current.offset.x}px, ${current.offset.y}px)` }}>
+        <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
           <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-white shadow-sm" />
           <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
           {layer && pageFrame ? layer(pageFrame) : null}

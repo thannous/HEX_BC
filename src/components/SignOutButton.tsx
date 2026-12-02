@@ -6,7 +6,7 @@ import { LogOutIcon } from "lucide-react";
 
 import { IconButton } from "@/components/ui/icon-button";
 
-export function SignOutButton() {
+export function SignOutButton({ className }: { className?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -31,8 +31,8 @@ export function SignOutButton() {
       icon={<LogOutIcon aria-hidden="true" strokeWidth={1.75} className="size-4.5" />}
       loading={loading}
       onClick={() => void onClick()}
-      // Sits on the dark sidebar footer: light foreground instead of the ghost defaults.
-      className="text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-white/50"
+      className={className ?? "text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-white/50"}
+      tooltipSide="bottom"
     />
   );
 }

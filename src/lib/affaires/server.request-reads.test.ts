@@ -19,6 +19,7 @@ import {
   fetchAffaireHubCurrentVersion,
   fetchAffaireHubPlansSummary,
   fetchAffaireHubSummary,
+  fetchAffaireQuantityReviewHeader,
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
 import { createInMemoryRestApi, type InMemoryRestHandler, type InMemoryRestRequest } from "@/test/in-memory-rest-api";
@@ -117,6 +118,17 @@ beforeEach(() => {
 });
 
 describe("affaire hub reads asked once", () => {
+  it("shows the amount in the currency of this project's latest accepted version", async () => {
+    affaireApi({ versions: [
+      { ...version(AFFAIRE, 1), status: "accepted", currency: "GBP" },
+      { ...version(AFFAIRE, 2), status: "accepted", currency: "USD", total_ht_cents: 12345 },
+      { ...version(AFFAIRE, 3), currency: "EUR" },
+      { ...version(OTHER_AFFAIRE, 4), status: "accepted", currency: "GBP" },
+    ] });
+    const header = await runInRequestScope(() => fetchAffaireQuantityReviewHeader(AFFAIRE));
+    expect(header.acceptedAmount).toBe("$123.45");
+  });
+
   it("counts the current version's lines from the lines it reads, without a separate count", async () => {
     const { requests } = affaireApi();
 

@@ -75,8 +75,9 @@ export async function readOwnedTakeoffNotice(jobId: string) {
 
 export async function openWorkerNotice(ui: WorkerUi, jobId: string) {
   await ui.browser.setViewport({ width: 1280, height: 844 });
-  await ui.screen.getByRole("menuitem", "Autres pages Affaires", { exact: true }).click();
-  await ui.screen.getByRole("menuitem", "Notifications", { exact: true }).click();
+  await ui.screen.getByRole("button", "Suivi des analyses", { exact: true }).click();
+  await ui.screen.getByRole("dialog", "Suivi des analyses", { exact: true })
+    .getByRole("link", "Toutes les notifications", { exact: true }).click();
   await expect(ui.screen.getByRole("heading", "Notifications", { exact: true })).toBeVisible();
   return ui.browser.locator(`li[id="${jobId}"]`);
 }

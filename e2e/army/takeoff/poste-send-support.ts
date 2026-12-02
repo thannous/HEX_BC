@@ -54,7 +54,7 @@ const PAGES = [2, 7];
 export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: string; labels: string[]; plans: SendSeedPlan[];
   /** Items the list took from a DPGF import (a fictional one, never imported into an estimate). */
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
-  sectionPaths?: Record<string, string[]>; unit?: "u" | "m2"; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
+  sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
   const ids = { project: randomUUID(), upload: randomUUID(), brief: randomUUID(), planSet: randomUUID(), revision: randomUUID(),
@@ -68,7 +68,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const originOf = (label: string, intent: string) => (input.dpgfLabels ?? []).includes(label)
     ? { kind: "dpgf", importId: dpgfImport, mappingId: randomUUID(), rawRowId: randomUUID(), mappedRowId: randomUUID(), rowIndex: 1,
       sheetName: null, sourceRowNumber: 2, sourcePage: null, tableIndex: null, documentId: null,
-      reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: unit,
+      reference: input.dpgfReferences?.[label] ?? "1.1", sourceUnit: input.itemUnits?.[label] ?? unit,
       measurementNotesDigest: null, factsDigest: "f".repeat(64) }
     // Each item added by hand, as the list's write function records it (its intent, its author, in which revision).
     : { kind: "manual", intentId: intent, addedBy: owner.userId, addedAt: new Date().toISOString(), addedInRevision: 1 };
@@ -90,11 +90,11 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   const selection = { profileId: "profil-fictif", model: "modele-fictif", reasoningEffort: null, hostId: host,
     authorizationId: "autorisation-fictive" };
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
-  preparation.objective = unit === "m2" ? "measure_area" : "count";
+  preparation.objective = unit === "m2" ? "measure_area" : unit === "m" ? "measure_length" : "count";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], confirmed: true };
   preparation.conventions = { ...preparation.conventions, unit, confirmed: true,
-    ...(unit === "m2" && { measurement_basis: "dimensioned" as const }) };
+    ...((unit === "m2" || unit === "m") && { measurement_basis: "dimensioned" as const }) };
   if (input.calibration) {
     const { planName, page, referenceMetres, paperMillimetres } = input.calibration;
     const source = plans.find(plan => plan.name === planName);
@@ -147,7 +147,8 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
           reasons: [{ code: "NO_INDICATION", by: "model", text: "Aucun indice sur les pages lues (fictif).", chunk_id: "f1-b1" }] };
       }
       const rowId = randomUUID();
-      const evidence = unit === "m2" ? "Sol net fictif, contour et réservations visibles sur la feuille" : "Symboles relevés (fictif)";
+      const unit = input.itemUnits?.[label] ?? input.unit ?? "u";
+      const evidence = unit === "m" ? "Tronçon EF mesuré à l’axe sur la feuille témoin" : unit === "m2" ? "Sol net fictif, contour et réservations visibles sur la feuille" : "Symboles relevés (fictif)";
       const basis = unit === "m2" ? "sol net" : null;
       rows.push({ id: rowId, designation: label, quantity: measure.quantity, unit, confidence: 0.9, evidence,
         source_file_name: plan.name, source_page: measure.page, metadata: {} });
@@ -157,7 +158,7 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
         chunk_id: null, vector_key: vector.vectorId, takeoff_item_id: null,
       }));
       return { ...base, outcome: "measured", reasons: [], quantity: { value: measure.quantity, unit }, observations: [{ page: measure.page,
-        evidence, method: unit === "m2" ? "area_measurement" : "symbol_count", confidence: 0.9, quantity: measure.quantity, unit,
+        evidence, method: unit === "m" ? "scaled_measure" : unit === "m2" ? "area_measurement" : "symbol_count", confidence: 0.9, quantity: measure.quantity, unit,
         measurement_basis: basis, role: "contribution", source: "model", chunk_id: "f1-b1", vector_key: null, takeoff_item_id: rowId }, ...alternatives] };
     });
     const vectors = plan.spec.vectorSurfaces;
@@ -202,8 +203,8 @@ values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
   sections, origin_kind, origin, reference_quantity)
 select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, 'manual:' || (entry ->> 'id'),
-  entry ->> 'label', '${unit}', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
-from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, reference: input.referenceQuantities?.[label],
+  entry ->> 'label', entry ->> 'unit', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
+from jsonb_array_elements(${literal(input.labels.map((label) => ({ id: items[label], label, unit: input.itemUnits?.[label] ?? unit, reference: input.referenceQuantities?.[label],
     origin: originOf(label, randomUUID()), sections: input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
       ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }] })))})
   with ordinality as e(entry, position);

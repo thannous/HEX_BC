@@ -17,7 +17,7 @@ const { supabase, state } = createAnalysisProgressSupabaseFake({ projectId: PROJ
 vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: async () => ({ supabase, tenantId: TENANT, userId: USER, tenantRole: "engineer", isTenantAdmin: false, membership: null }),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("./AnalysisProgressPopover", () => ({ default: () => null }));
 const { GET } = await import("@/app/api/affaires/analysis-progress/route");
 
 /** The PostgREST requests each poll of the tab cost, in order. */

@@ -1,3 +1,6 @@
+import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
+import { createPipeTraceIndex } from "@/lib/takeoff/vectors/pipe-trace";
+import { resolveValidatedPipePath } from "./validated-pipe-path";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { usePipeTrace } from "./usePipeTrace";
@@ -45,4 +48,22 @@ it("preserves the new draft when a validation returns after leaving and reopenin
   await act(async () => { failed(Response.json({ ok: false, error: { message: "Ancienne lecture" } }, { status: 409 })); await writing; });
   expect(result.current.draft?.reason).toBe("Nouveau parcours");
   expect(result.current.error).toBe("");
+});
+
+it("retrouve le segment validé uniquement sur la page, la révision et les octets du PDF attestés", () => {
+  const index = createPipeTraceIndex(page.items);
+  const route = index.trace(index.segments[0].id)!;
+  const receipt: PipeTraceReceipt = {
+    id: pageId, created_by: jobId, created_at: "2026-01-01", reason: "Axe contrôlé",
+    network: "EF", page_id: page.id, source_page: page.source_page, plan_file_id: page.plan_file_id!,
+    source_sha256: hash, revision: hash, source_name: "Atelier", source_index: "B",
+    scale: { status: "verified", denominator: 50 }, length_m: route.length_m,
+    choices: route.appliedChoices, seed_id: route.segments[0].id,
+    segments: route.segments.map(axis => ({ ...axis, segment_m: [...axis.segment_m] })),
+  };
+  expect(resolveValidatedPipePath(page, receipt, hash)?.map(axis => axis.segment_m)).toEqual([[1, 1, 4, 1]]);
+  expect(resolveValidatedPipePath(page, { ...receipt, source_page: 2 }, hash)).toBeNull();
+  expect(resolveValidatedPipePath(page, { ...receipt, revision: "b".repeat(64) }, hash)).toBeNull();
+  expect(resolveValidatedPipePath(page, receipt, "c".repeat(64))).toBeNull();
+  expect(resolveValidatedPipePath(page, { ...receipt, segments: [{ ...receipt.segments[0], segment_m: [1, 1, 1, 4] }] }, hash)).toBeNull();
 });

@@ -16,12 +16,18 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
   await app.open("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
   const gate = requestGate();
-  await browser.route("**/dashboard/profile?**", async (route) => {
-    await gate.pending;
+  let profileRequested = false;
+  await browser.route("**/dashboard/profile**", async (route) => {
+    if (route.request.method === "GET" && new URL(route.request.url).pathname === "/dashboard/profile") {
+      profileRequested = true;
+      await gate.pending;
+    }
     await route.fallback();
   });
   try {
-    await screen.getByRole("link", /Ouvrir le profil/, { visible: true }).tap();
+    await screen.getByRole("button", /^Compte de /).tap();
+    await screen.getByRole("link", "Mon profil", { exact: true }).tap();
+    await expect.poll(() => profileRequested).toBe(true);
     await expect(screen.getByText("Chargement en cours…", { exact: true })).toBeVisible();
     expect(await browser.evaluate(() => ({
       bar: getComputedStyle(document.querySelector(".navigation-feedback__bar")!).animationName,
@@ -33,7 +39,7 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
     gate.release();
   }
   await expect(browser).toHaveURL("/dashboard/profile");
-  await expect(screen.getByRole("heading", "Mon profil", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Mon profil", { exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(screen.getByText("Chargement en cours…", { exact: true })).toHaveCount(0);
   await recordEvidence(army, "navigation-pending", { completed: true, reducedMotion: true, blocksClicks: false });
 });

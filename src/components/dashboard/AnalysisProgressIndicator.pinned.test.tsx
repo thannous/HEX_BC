@@ -11,8 +11,8 @@ import { AnalysisProgressIndicator } from "./AnalysisProgressIndicator";
 const TENANT = "00000000-0000-4000-8000-000000000001";
 const USER = "00000000-0000-4000-8000-000000000002";
 
-vi.mock("next/dynamic", () => ({
-  default: () => function PanelStub({ affaires, onOpenChange, onPageChange }: {
+vi.mock("./AnalysisProgressPopover", () => ({
+  default: function PanelStub({ affaires, onOpenChange, onPageChange }: {
     affaires: AnalysisProgress["affaires"]; onOpenChange(open: boolean): void; onPageChange(cursor: string | null): void;
   }) {
     return <div>

@@ -4,7 +4,7 @@ import { expect } from "e2e";
 
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 
-import { querySql } from "../local/calculation-gate-support";
+import { openOwnedSqlSession, querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { apiRequest, armyTest, recordEvidence } from "./fixtures";
 
@@ -52,7 +52,8 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   ]);
   expect(firstRead.status).toBe(200);
   expect(firstRead.headers["cache-control"]).toBe("private, no-store");
-  await expect(button).toBeHidden();
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute("aria-describedby", /.+/);
 
   await querySql(`BEGIN;
     INSERT INTO public.tenant_memberships (tenant_id, user_id, role)
@@ -121,7 +122,8 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
     `mergeone:analysis-progress:completions:${member.tenantId}:${member.userId}`)).toBe(2);
   await panel.getByRole("link").filter({ hasText: "Dossier" }).tap();
   await expect(browser).toHaveURL(`/dashboard/affaires/${own}?view=dossier`);
-  await expect(button).toBeHidden();
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute("aria-describedby", /.+/);
   const [returned] = await Promise.all([
     browser.waitForResponse(new RegExp(path), { timeout: 15_000 }),
     app.open("/dashboard"),
@@ -129,7 +131,8 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
   expect(returned.status).toBe(200);
   const { data: returnedPage } = await returned.json<{ data: { affaires: { lines: { state: string }[] }[] } }>();
   expect(returnedPage.affaires.flatMap(({ lines }) => lines).filter(({ state }) => state === "finished")).toHaveLength(2);
-  await expect(button).toBeHidden();
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute("aria-describedby", /.+/);
 
   await querySql(`BEGIN;
     UPDATE public.tenant_memberships SET role = 'director'
@@ -170,25 +173,40 @@ armyTest("Analysis progress round 2 keeps a late completion visible after reload
     INSERT INTO public.takeoff_jobs (id, project_id, estimate_version_id, tenant_id, created_by, level, status)
       VALUES ('${job}', '${project}', '${version}', '${member.tenantId}', '${member.userId}', 'B', 'processing');
   `);
-  const [previous] = await Promise.all([browser.waitForResponse(new RegExp(path)), app.open("/dashboard")]);
-  expect(previous.status).toBe(200);
-  const { data: { observedAt } } = await previous.json<{ data: { observedAt: string } }>();
   const button = screen.getByRole("button", "Suivi des analyses", { exact: true });
   const panel = screen.getByRole("dialog", "Suivi des analyses", { exact: true });
-  await button.tap();
-  await expect(panel.getByText("En cours", { exact: true })).toBeVisible();
-  await browser.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
 
-  // Reproduce the snapshot/commit ordering without a timing sleep. The later
-  // commit carries the earlier transaction timestamp.
-  const completedAt = new Date(Date.parse(observedAt) - 1).toISOString();
-  await querySql(`UPDATE public.takeoff_jobs SET status = 'canceled',
-    analysis_finished_at = '${completedAt}', completed_at = '${completedAt}' WHERE id = '${job}';`);
+  // The cancellation is written before the first read and committed after it.
+  // The database owns the completion timestamp and event.
+  const writerTag = `army_progress_${job}`;
+  const writer = openOwnedSqlSession(30_000);
+  writer.write(`SET application_name = '${writerTag}'; BEGIN;
+    UPDATE public.takeoff_jobs SET status = 'canceled', completed_at = clock_timestamp() WHERE id = '${job}'
+    RETURNING 'finished=' || floor(extract(epoch from coalesce(analysis_finished_at, completed_at)) * 1000)::bigint;\n`);
+  try {
+    await expect.poll(async () => (await querySql(`SELECT count(*) FROM pg_stat_activity
+      WHERE application_name = '${writerTag}' AND state = 'idle in transaction';`))[0]).toBe("1");
+    const [previous] = await Promise.all([browser.waitForResponse(new RegExp(path)), app.open("/dashboard")]);
+    expect(previous.status).toBe(200);
+    const { data: { observedAt } } = await previous.json<{ data: { observedAt: string } }>();
+    await button.tap();
+    await expect(panel.getByText("En cours", { exact: true })).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    writer.end("COMMIT;\n");
+    const { code, stdout } = await writer.done;
+    expect(code).toBe(0);
+    const finishedAt = Number(stdout.find((line) => line.startsWith("finished="))?.slice("finished=".length));
+    expect(finishedAt).toBeLessThan(Date.parse(observedAt));
+  } finally {
+    writer.kill();
+    await writer.done;
+  }
 
   const [next] = await Promise.all([browser.waitForResponse(new RegExp(path)), app.open("/dashboard")]);
   expect(next.status).toBe(200);
-  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-describedby", /.+/);
   await button.tap();
   await expect(panel.getByText("Analyse annulée", { exact: true })).toBeVisible();
 });

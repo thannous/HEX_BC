@@ -15,19 +15,22 @@ export type BreadcrumbItem = {
 export function Breadcrumbs({
   items,
   className,
+  keepCurrentOnMobile = false,
 }: {
   items: BreadcrumbItem[];
   className?: string;
+  keepCurrentOnMobile?: boolean;
 }) {
   if (items.length === 0) return null;
 
-  const parent = [...items].reverse().find((item, index) => index > 0 && item.href);
+  const parentIndex = items.slice(0, -1).findLastIndex(item => item.href);
+  const parent = items[parentIndex];
   const linkClass =
     "rounded-md px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   return (
     <nav aria-label="Fil d'Ariane" className={cn("min-w-0 text-sm text-muted-foreground", className)}>
-      {parent?.href ? (
+      {parent?.href && !keepCurrentOnMobile ? (
         <Link
           href={parent.href}
           className={cn(linkClass, "inline-flex min-h-11 items-center gap-1 sm:hidden")}
@@ -36,13 +39,19 @@ export function Breadcrumbs({
           <span className="truncate">{parent.label}</span>
         </Link>
       ) : null}
-      <ol className={cn("min-w-0 items-center gap-1", parent?.href ? "hidden sm:flex" : "flex")}>
+      <ol className={cn("min-w-0 items-center gap-1", parent && !keepCurrentOnMobile ? "hidden sm:flex" : "flex")}>
         {items.map((item, index) => {
           const isLast = index === items.length - 1;
           return (
-            <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1">
+            <li
+              key={`${item.label}-${index}`}
+              className={cn("flex min-w-0 items-center gap-1", keepCurrentOnMobile && index < parentIndex && "hidden sm:flex")}
+            >
               {index > 0 ? (
-                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-subtle-foreground" />
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn("size-3.5 shrink-0 text-subtle-foreground", keepCurrentOnMobile && index === parentIndex && "hidden sm:block")}
+                />
               ) : null}
               {item.href && !isLast ? (
                 <Link href={item.href} className={cn(linkClass, "max-w-56 truncate")}>

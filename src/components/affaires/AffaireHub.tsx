@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import shellStyles from "@/components/DashboardShell.module.css";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -98,6 +99,15 @@ import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/h
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
+
+const sectionLabels: Record<AffaireWorkbenchSection, string> = {
+  overview: "Vue d’ensemble",
+  dossier: "Dossier",
+  takeoff: "Métrés",
+  estimate: "Chiffrage",
+  register: "Points à traiter",
+  submission: "Remise",
+};
 
 const AffaireDocumentsDrawer = dynamic(
   () => import("./AffaireDocumentsDrawer").then((module) => module.AffaireDocumentsDrawer),
@@ -1083,17 +1093,21 @@ export function AffaireHub({
         <PlanDossierSyncNotice projectId={summary.project.id} automatic onSynchronized={(changed) => { if (changed) void dossier.reload(); }} />
       ) : null}
 
-      {/* Breadcrumb + edit actions (portal target while the fiche is edited) */}
+      <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
+        <Breadcrumbs
+          className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-3"
+          keepCurrentOnMobile
+          items={[
+            { label: "Affaires", href: "/dashboard/affaires" },
+            { label: summary.project.name, href: `/dashboard/affaires/${summary.project.id}` },
+            { label: sectionLabels[activeSection] },
+          ]}
+        />
+      </div>
+
       {!isReadOnlyReview && editingProject ? (
         <div className="p-4 flex min-w-0 items-center justify-between gap-2 sm:gap-4">
-          <Breadcrumbs
-            className="flex-1"
-            items={[
-              { label: "Affaires", href: "/dashboard/affaires" },
-              { label: summary.project.name },
-            ]}
-          />
-          {editingProject ? <div ref={setActionsPortalTarget} /> : null}
+          <div className="ml-auto" ref={setActionsPortalTarget} />
         </div>
       ) : null}
 
@@ -1138,10 +1152,6 @@ export function AffaireHub({
           <PageHeader
             className="mb-4 sm:mb-4"
             title={summary.project.name}
-            breadcrumbs={[
-              { label: "Affaires", href: "/dashboard/affaires" },
-              { label: summary.project.name },
-            ]}
           />
           <Alert variant="info" className="mb-4">
             <AlertTitle>Mode revue</AlertTitle>

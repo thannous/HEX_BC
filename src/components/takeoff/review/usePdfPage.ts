@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 
 import {
@@ -357,6 +357,12 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
   // What is reported belongs to the source requested now, never to the previous one.
   const document = loaded?.key === key ? loaded : null;
   const current = shown && document && shown.key === key && shown.number === page ? shown : null;
+  const hashDocument = useMemo(() => document ? async () => {
+      const bytes = await document.document.getData();
+      const source = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice();
+      const digest = await crypto.subtle.digest("SHA-256", source);
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  } : undefined, [document]);
   const currentPageFailure = pageFailure?.document === document && pageFailure.page === page
     && (pageFailure.scale === undefined || pageFailure.scale === scale) ? pageFailure.failure : null;
   return {
@@ -369,11 +375,6 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     painted: painted !== null && painted.page === current && painted.scale === scale && !rendering && !pageFailure,
     failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
-    contentHash: current && document ? async () => {
-      const bytes = await document.document.getData();
-      const source = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice();
-      const digest = await crypto.subtle.digest("SHA-256", source);
-      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    } : undefined,
+    contentHash: current ? hashDocument : undefined,
   };
 }

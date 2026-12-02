@@ -6,6 +6,11 @@
   --primary: #1e3a5f;
   --primary-foreground: #ffffff;
 
+  --dashboard-header-background: #1e3a5f;
+  --dashboard-header-active: #37577b;
+  --dashboard-header-unread: #f0aa53;
+  --dashboard-context-action: #edf3fa;
+
   --secondary: #f1f5f9;
   --secondary-foreground: #334155;
 
@@ -46,6 +51,8 @@
   /* Sidebar */
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
+
+  --border-width-thin: 1px;
 
   /* Spacing scale */
   --space-1: 4px;
@@ -174,6 +181,18 @@
   --z-popover: 110;
   --z-toast: 120;
   --z-tooltip: 130;
+}
+
+/* Resolve these roles on the adopting screen so they follow its active density. */
+:where([data-layout="workbench"]) {
+  --layout-page-inset: var(--space-4);
+  --layout-zone-gap: min(var(--space-3), var(--density-gap));
+  --layout-panel-inset: min(var(--space-4), var(--density-card-p));
+  --layout-row-block: min(var(--space-2), var(--density-cell-py));
+  --layout-row-inline: min(var(--space-2), var(--density-cell-px));
+  --layout-panel-radius: var(--radius-lg);
+  --layout-component-radius: var(--radius-control);
+  --layout-edge: var(--border-width-thin) solid var(--border);
 }
 
 /* Compact density profile */
@@ -332,6 +351,7 @@
   --background: #0f172a;
   --foreground: #f8fafc;
 
+  --dashboard-context-action: var(--surface-subtle);
   --primary: #e2e8f0;
   --primary-foreground: #0f172a;
 

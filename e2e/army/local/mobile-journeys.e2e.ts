@@ -33,17 +33,16 @@ async function editAndSaveMobileLine(screen: Screen, title: string, quantity: st
   await screen.getByTestId("estimate-page-toolbar-save-now-button").tap();
 }
 
-armyTest("MB01 mobile navigation reaches affaires and restores focus after closing the drawer", options, async ({ app, browser, screen, army }) => {
+armyTest("MB01 mobile navigation reaches affaires and restores focus after closing the menu", options, async ({ app, browser, screen, army }) => {
   await app.open("/dashboard");
   expect(await browser.evaluate(() => window.innerWidth)).toBe(390);
   const open = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
   await open.tap();
-  const drawer = browser.locator("#dashboard-sidebar");
-  await expect(drawer).toHaveAttribute("aria-modal", "true");
-  await drawer.getByRole("link", "Affaires", { exact: true }).tap();
+  const menu = screen.getByRole("dialog", "Navigation principale", { exact: true });
+  await menu.getByRole("link", "Affaires", { exact: true }).tap();
   await expect(browser).toHaveURL("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { level: 1, exact: true })).toBeVisible();
-  await expect(browser.locator("main")).not.toHaveAttribute("inert", "");
+  await expect(browser.locator("main")).toBeFocused();
   await open.tap();
   await browser.keyboard.press("Escape");
   await expect(open).toBeFocused();
