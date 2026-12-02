@@ -1290,6 +1290,29 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     const address = new URL(await browser.url()).searchParams;
     expect([address.get("poste"), address.get("posteGap")]).toEqual([seeded.items[lavabo], "review"]);
     const opened = await app.screenshot("assistant-takeoff-review-card");
+    // At 390 px the card stays inside the chatbox: its thread never scrolls sideways, and the open chatbox does not widen
+    // the page (the item's detail underneath is measured folded too).
+    const measure = () => browser.evaluate(() => {
+      const thread = document.querySelector<HTMLElement>('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+      const wide = [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1 && !element.closest("#mergeone-assistant"))
+        .slice(0, 6).map((element) => `${element.tagName.toLowerCase()}${element.dataset.testid ? `[${element.dataset.testid}]` : ""}`
+          + ` ${Math.round(element.getBoundingClientRect().right)}`);
+      return { document: document.documentElement.scrollWidth, viewport: window.innerWidth,
+        thread: thread && !thread.closest("[hidden]") ? { scroll: thread.scrollWidth, visible: thread.clientWidth } : null, wide };
+    });
+    await ui.browser.setViewport({ width: 390, height: 844 });
+    // The detail's plan drawn, as the member sees it (its sheet sets the page's width, with or without the chatbox).
+    await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => { const { thread } = await measure(); return thread && thread.scroll <= thread.visible; }).toBe(true);
+    const open = await measure();
+    await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();
+    const folded = await measure();
+    await recordEvidence(army, "assistant-takeoff-review-390", { open, folded, screenshot: await app.screenshot("assistant-takeoff-review-card-390") });
+    expect(open.document).toBe(folded.document);
+    await ui.browser.setViewport({ width: 1280, height: 800 });
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(first.getByRole("heading", lavabo, { exact: true })).toBeVisible(DEV_SERVER_WORK);
 
     // The card's « Écarter… » opens the detail's dialog with no reason chosen: nothing is decided for the member.
     const setAside = screen.getByRole("dialog", "Écarter la sélection", { exact: true });
