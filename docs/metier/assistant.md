@@ -230,7 +230,7 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lire_brief_registre` | Le brief de l'affaire et les 25 dernières entrées de son registre (questions, hypothèses, pièces manquantes, avec gravité, statut et pièce source) |
 | `lire_ligne_selectionnee` | Outil de page, quand un devis est ouvert : le calcul enregistré de la ligne sélectionnée, celle que nomme la puce, par `lire_ligne_devis` dans l'affaire de la conversation. Sans une seule ligne sélectionnée, il répond « Sélectionnez une seule ligne dans le devis. » |
 | `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP encore à arbitrer pour ce devis (traitement « Non arbitré », avec ou sans lien), 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande. L'outil n'arbitre rien |
-| `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : ne lit rien et n'enregistre rien. Il ouvre l'aperçu modifiable d'une nouvelle demande, un par réponse, avec la question du membre comme texte source, après avoir vérifié son droit d'écrire sur l'affaire |
+| `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : n'enregistre rien. Après avoir vérifié son droit d'écrire sur l'affaire, il lit les techniciens que le membre voit et ouvre le brouillon modifiable d'une nouvelle demande, un par réponse, avec une ligne par article demandé. Voir [Demande de matériel dictée](#demande-de-matériel-dictée) |
 
 Les trois outils de page valent pour une question écrite, dans la conversation
 de la page comme dans un fil d'affaire, et pour la voix, avec les mêmes
@@ -248,6 +248,104 @@ statut d'un brouillon de V0 actif.
 
 Les outils sont une liste fermée. La recherche dans le catalogue ou dans les
 prix des fournisseurs, et toute écriture, viendront au lot 3.
+
+### Demande de matériel dictée
+
+Sur une affaire, le membre dicte ou écrit une demande de plusieurs articles :
+« 12 coudes cuivre 42, 6 vannes DN 50, 30 mètres de tube 42×1,5 pour jeudi,
+urgent, pour L. Martin » (TI-744).
+
+- **Le modèle structure, il ne garantit rien.** `preparer_demande_materiel`
+  reçoit une ligne par article (article, quantité, unité, dimension), dans
+  l'ordre de la demande, l'urgence, la date de besoin et le nom du technicien
+  tel qu'il a été dit. Une demande d'un seul article est une liste d'une
+  ligne. La consigne lui interdit d'inventer une quantité, une unité ou une
+  dimension ; elle demande une précision pour une correction ou un sens
+  ambigu. La demande et les noms dits restent des données : ils n'entrent
+  jamais dans les consignes.
+- **Retrouvé dans ce qui a été dit.** Une quantité ou une dimension proposée
+  n'est tenue pour sûre que si le serveur la retrouve telle quelle, en
+  chiffres, dans le texte de la demande qu'il connaît lui-même (la
+  transcription à la voix, le message à l'écrit), à la casse et aux espaces
+  près, le signe × valant un x. Un chiffre voisin ne la fabrique pas : « 2 »
+  ne se retrouve ni dans « 12 », ni dans « 42 », ni dans « 1,25 ». Une valeur
+  en lettres ne se retrouve que comme mot entier : « M » n'est pas dans
+  « mètres », ni « Cu » dans « cuivre ». Sinon la ligne est « à vérifier » :
+  la carte dit pourquoi, et le membre la marque vérifiée (« Marquer la
+  quantité vérifiée », geste de TI-740), ou y tape une valeur différente de
+  celle proposée : une valeur différente, tapée par le membre, est la sienne.
+  Le doute suit la valeur, pas la frappe : tant que le champ montre la valeur
+  proposée (aux espaces et à la casse près, et à la virgule près pour une
+  quantité), il reste à vérifier, quel que soit le chemin pour y revenir
+  (frappe puis effacement, collage, retour à la valeur d'origine). Vidée ou
+  invalide, une quantité bloque l'enregistrement comme ligne incomplète.
+- **Ce que ce contrôle ne prouve pas.** N'importe quel nombre présent dans la
+  phrase suffit à tenir une valeur pour retrouvée. Sur « 12 coudes cuivre 42,
+  6 vannes DN 50, 30 mètres de tube 42×1,5 pour jeudi 3 décembre à 10h », une
+  quantité 42 (la cote « cuivre 42 »), 50 (« DN 50 »), 1,5 (« 42×1,5 »), 3
+  (« 3 décembre ») ou 10 (« 10h ») passerait pour sûre, comme une quantité et
+  une dimension inversées ou deux quantités échangées entre deux articles. Le
+  contrôle écarte une valeur que le membre n'a pas dite du tout ; il ne prouve
+  pas qu'elle appartient à cet article. C'est pourquoi rien ne s'enregistre
+  sans relecture à l'écran. Un nombre dit en lettres (« six ») donne une
+  ligne à vérifier : c'est voulu. La forme que prend une vraie transcription
+  (« douze », « DN 50 », « 42×1,5 ») n'a pas été vérifiée en voix réelle. Par
+  Web MCP, le serveur ne connaît aucun texte de la demande : toutes les
+  quantités et dimensions proposées sont à vérifier.
+- **Technicien.** Prérempli seulement si un seul technicien actif de
+  l'entreprise, parmi ceux que le membre voit, porte le nom dit, sans tenir
+  compte de la casse, des accents ni des espaces. Sans nom dit, celui dont
+  l'affaire en cours est cette affaire, s'il est seul. Sinon le champ reste
+  vide, la carte dit que le nom ne désigne pas un seul technicien, et le
+  membre choisit (ou n'en met aucun). Un nom dit n'est jamais enregistré comme
+  un nouveau technicien.
+- **Plafond.** 50 lignes par demande dictée, tenu par le contrat de l'outil et
+  par la fonction d'enregistrement.
+- **La carte.** « Demande de matériel · brouillon » s'affiche à la fin de la
+  conversation visible de la chatbox, qu'elle ouvre, comme les autres cartes :
+  l'en-tête et le champ de saisie restent à l'écran. Technicien, date de
+  besoin, urgence, puis une ligne
+  par article (article, dimension, quantité, unité) que l'on ouvre pour la
+  corriger ou la retirer ; « Ajouter une ligne » en ajoute une. La liste
+  défile dans la carte. « Enregistrer le brouillon » reste grisé, avec la
+  raison écrite, tant qu'une ligne est à vérifier ou incomplète. La carte
+  garde ce que le membre a corrigé quand la chatbox est réduite puis rouverte,
+  dessinée dans l'autre conversation (page ou affaire), ou quand le membre
+  passe d'une page de l'affaire qui offre la dictée à une autre (« Achats »,
+  la page de l'affaire). Elle appartient à son affaire, pour ce membre et
+  cette entreprise : quitter l'affaire la jette, sans rien enregistrer. Elle
+  reste en mémoire et n'est jamais renvoyée au modèle. Chaque carte relit la
+  liste des techniciens à son ouverture. « Entrée » dans un champ n'enregistre
+  rien. Une seconde dictée pendant qu'un brouillon est ouvert est refusée ; une
+  fois la demande enregistrée, la carte donne son lien et laisse place à la
+  suivante.
+- **Enregistrement en attente.** Si la réponse d'un enregistrement se perd, la
+  demande et ses lignes confirmées restent dans l'onglet sous le même
+  identifiant, pour la retrouver ou la renvoyer sans doublon. Tant que cet
+  enregistrement n'est ni confirmé, ni retrouvé, ni abandonné
+  (« Abandonner l'enregistrement »), une nouvelle dictée n'est pas ouverte : la
+  carte de l'enregistrement en attente s'affiche et dit que la nouvelle demande
+  n'a pas été ouverte. Cette carte de reprise revient d'elle-même, sans appel
+  au modèle, sur toute page de l'affaire qui offre la dictée (après un
+  rechargement, au retour sur l'affaire) : elle propose seulement « Retrouver
+  la demande », « Réessayer l'enregistrement » et « Abandonner
+  l'enregistrement », jamais « Fermer », et rien ne part sans l'un de ces
+  gestes. Un enregistrement qui se termine marque « enregistrée » sa propre
+  carte et aucune autre. La page en informe le serveur avec chaque question
+  écrite et au démarrage de la voix : l'outil ne prépare alors rien et le dit
+  au modèle. Pendant une session vocale déjà lancée, la page ne le lui dit
+  pas : la voix annonce seulement un brouillon envoyé à l'écran, qui dit
+  lui-même s'il l'a ouvert.
+- **Enregistrement.** `save_assistant_material_request` crée la demande et
+  toutes ses lignes en une transaction, ou rien : un refus (droit, plafond,
+  ligne invalide, technicien d'une autre entreprise ou inactif) ne laisse ni
+  demande ni ligne. Le renvoi d'un même identifiant après une coupure rend la
+  même demande sans rien écrire ; un renvoi qui diffère donne un conflit. Les
+  droits sont ceux de l'écriture des demandes : un administrateur, ou
+  l'ingénieur propriétaire de l'affaire.
+- **Non conservé.** Le texte dicté n'est enregistré nulle part : la demande
+  n'a pas de texte d'origine (`source_text` vide) et ses lignes pas de texte
+  d'origine non plus. Le lieu de livraison dicté n'est pas repris.
 
 ## Arbitrer une exigence du CCTP
 
@@ -558,10 +656,11 @@ nombre de points bloquants et les libellés des deux premiers, puis renvoie à l
 carte « Ce qui bloque l’envoi » de la chatbox.
 
 La voix reçoit les mêmes outils de page que l’écrit (voir [Outils donnés au
-modèle](#outils-donnés-au-modèle)) ; le texte source d’un brouillon de
-matériel y est la transcription de la question.
-En cas de réponse interrompue à l’enregistrement d’un brouillon, seuls les champs confirmés du formulaire
-restent dans l’onglet pour reprendre le même enregistrement. Ils sont effacés
+modèle](#outils-donnés-au-modèle)) ; les chiffres d’un brouillon de matériel y
+sont cherchés dans la transcription de la question, qui n’est ni affichée ni
+conservée.
+En cas de réponse interrompue à l’enregistrement d’un brouillon, seules la demande et les lignes confirmées
+restent dans l’onglet pour reprendre le même enregistrement. Elles sont effacées
 quand la demande est retrouvée ou l’enregistrement est confirmé.
 
 La voix utilise la clé API OpenAI de **Mon profil → Accès IA**. Le micro de la
@@ -635,8 +734,15 @@ titre de ligne qui place le focus dans la grille ; `ASSIST06` prouve la barre
 vocale et le fil unique avec un pair WebRTC simulé ; `ASSIST07` prouve les
 outils de page par Web MCP puis par des questions écrites : la ligne que nomme
 la puce (et le refus sans ligne), la revue du CCTP ouverte à l'écran (une exigence liée mais non arbitrée y
-reste), et un brouillon de matériel enregistré par le membre puis retrouvé ; il
-lit aussi le contrôle d'envoi par Web MCP ; `ASSIST08` prouve la carte d'une
+reste), et un
+brouillon de matériel enregistré par le membre puis retrouvé : par Web MCP, le
+refus de 51 lignes ; par une question écrite simulée, trois lignes dont une à
+vérifier, dessinées dans la conversation, corrigées à l'écran, puis la demande
+ouverte avec ses trois lignes, son technicien, sa date et son urgence ; après
+toute la conversation, une carte de 3 puis de 50 lignes à 1280×800 et à 390 px
+laisse l'en-tête et le champ de saisie de la chatbox visibles et cliquables, sa
+liste défile dans la carte, sans défilement horizontal ; il lit aussi le
+contrôle d'envoi par Web MCP ; `ASSIST08` prouve la carte d'une
 exigence à arbitrer avec Decisions simulé : la suggestion et sa probabilité,
 des preuves envoyées sans prix, la revue ouverte avec le traitement et la
 ligne présélectionnés, l'arbitrage par les gestes de la revue et la liste

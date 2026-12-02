@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
@@ -142,6 +142,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   /** The card being read, with the page and conversation it was asked in: one reading at a time there. */
   const explaining = useRef<{ id: string; pathname: string; conversation: CardConversation } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const registerCardSlot = interaction?.materialCardSlot;
+  const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.("page", element), [registerCardSlot]);
   const contextKey = JSON.stringify(context);
   const conversation = cardConversation(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
@@ -280,7 +282,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, context: turnContext, history: toolSignal ? [] : history, userId, tenantId,
           ...(toolSignal ? { webMcp: true } : {}),
-          ...(toolSignal ? {} : pageRequest),
+          ...(toolSignal ? {} : { ...pageRequest, ...materialBlocked() }),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -401,6 +403,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+  };
+  /** Why this page would refuse a new material draft, read when the question leaves. */
+  const materialBlocked = () => {
+    const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
+    return blocked ? { materialDraftBlocked: blocked } : {};
   };
   const tools = interaction?.estimateTools ?? null;
   const chips = help ? [] : assistantActionChips({
@@ -557,9 +564,9 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   return (
     <div ref={root} hidden={!visible} className="min-w-0">
       {voice.media}
-      <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length}
+      <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length && !interaction?.materialCardOpen}
         className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2.5 overflow-y-auto px-[14px] pb-1 pt-3 text-[13px] leading-[1.45] text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
-          !shown.length && !pending && !voice.activities.length && "py-0")}
+          !shown.length && !pending && !voice.activities.length && !interaction?.materialCardOpen && "py-0")}
         aria-label="Conversation" role="log">
         {shown.map((item) => <div key={item.key} className="flex min-w-0 flex-col">{item.node}</div>)}
         {pending && !voice.active ? <div className="space-y-2" aria-live="off">
@@ -569,6 +576,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         {voice.activities.length ? <ul className="space-y-0.5 text-xs text-muted-foreground">
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
+        <div ref={materialCardSlot} className="empty:hidden" />
       </div>
       {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} busy={reading ? (reading.kind === "line" ? "explain" : "send_blockers") : null} />}
       {voice.bar}
