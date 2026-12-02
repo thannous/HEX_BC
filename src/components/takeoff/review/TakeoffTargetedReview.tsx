@@ -8,7 +8,7 @@ import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Target } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
@@ -174,10 +174,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The filters and the line in focus live in the address (TI-701): a reload or a shared link shows the same lines.
   // Written in place, so the review is not navigated again; read once, the page holds them.
   const [filters, setFilters] = useState<TargetedReviewFilters>(() => readTargetedReviewFilters(new URLSearchParams(searchParams.toString())));
-  const updateFilters = useCallback((next: TargetedReviewFilters) => {
-    setFilters(next);
-    replaceAddress((params) => writeTargetedReviewFilters(params, next));
-  }, []);
+  const addressFilters = useRef(filters);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("line"));
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
   const [pinnedId, setPinnedId] = useState<string | null>(searchParams.get("line"));
@@ -300,19 +297,30 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ?? visible[Math.min(position.index, visible.length - 1)]?.item.id ?? null;
     if (next !== selectedId) setSelectedId(next);
   }
-  // It stays in view, and in the address once the focus rests (keys held down write it once): reloaded, the review
-  // opens on it.
+  // Keep the focused line in view when the job loads or the user moves the selection.
   useEffect(() => {
     if (selectedId) document.getElementById(`targeted-line-${selectedId}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [job, selectedId]);
+  // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
+  useLayoutEffect(() => {
     if (!job) return;
     const pathname = window.location.pathname;
-    const timer = window.setTimeout(() => replaceAddress((params) => {
-      if (selectedId) params.set("line", selectedId);
-      else params.delete("line");
-      return params;
-    }, pathname), 300);
+    const filtersChanged = filters !== addressFilters.current;
+    const writeAddress = () => replaceAddress((params) => {
+      const next = filtersChanged ? writeTargetedReviewFilters(params, filters) : params;
+      if (selectedId) next.set("line", selectedId);
+      else next.delete("line");
+      return next;
+    }, pathname);
+    if (filtersChanged) {
+      addressFilters.current = filters;
+      writeAddress();
+      return;
+    }
+    // Holding down an arrow key writes only the final line.
+    const timer = window.setTimeout(writeAddress, 300);
     return () => window.clearTimeout(timer);
-  }, [job, selectedId]);
+  }, [filters, job, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
   const current: Line | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
@@ -602,7 +610,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               <IconButton label="Replier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => { setLeftOpen(false); rootRef.current?.focus(); }} />
             </div>
             <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={updateFilters} />
+              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
             {keptLine ? (
               <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs text-foreground-secondary">
                 {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${

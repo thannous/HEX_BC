@@ -712,7 +712,7 @@ describe("TakeoffTargetedReview", () => {
       expect(names(list)).toEqual(["EF cuivre DN 22", "EF cuivre DN 28", "EU PVC DN 100"]);
       // The line the address opened stays listed while in focus; another one chosen, it leaves.
       expect(screen.getByText("« EF cuivre DN 28 » ne correspond pas aux filtres : elle reste affichée tant qu’elle est ouverte.")).toBeInTheDocument();
-      choose(list, "EF cuivre DN 22");
+      choose(list, "EU PVC DN 100");
       await waitFor(() => expect(names(list)).toEqual(["EF cuivre DN 22", "EU PVC DN 100"]));
       // An estimate to rank the lines, never an HT total (owner review): no euro figure.
       expect(within(group()).getByText("Gros montants : 2 lignes du métré, 97 % du montant estimé (quantité × prix unitaire), dont 2 à revoir."))
@@ -726,8 +726,8 @@ describe("TakeoffTargetedReview", () => {
       expect([search.get("versionId"), search.get("large"), search.getAll("network")]).toEqual([VERSION_ID, "1", ["EF"]]);
       const counts = group().textContent;
       expect(within(group()).getByRole("button", { name: "Gros montants 1" })).toHaveAttribute("aria-pressed", "true");
-      // The line in focus reaches the address once the focus rests.
-      await waitFor(() => expect(new URLSearchParams(window.location.search).get("line")).toBe(NET.ef1));
+      // Reload immediately after the network filter moves focus from EU to EF.
+      expect(search.get("line")).toBe(NET.ef1);
 
       cleanup();
       list = await openFiltered(1);
