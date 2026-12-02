@@ -182,7 +182,11 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     attested_plans: attestedPlans,
     pages: pageRows.map((page) => ({
       id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading: page.reading,
-      items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => ({ takeoff_item_id: row.takeoff_item_id, geometry: row.geometry })),
+      items: geometryRows.filter((row) => row.vector_page_id === page.id).map((row) => {
+        const stored = row.geometry as Record<string, unknown> | null;
+        const { calibration_outline_m, ...geometry } = stored ?? {};
+        return { takeoff_item_id: row.takeoff_item_id, geometry: calibration_outline_m === undefined ? stored : geometry };
+      }),
     })),
   });
   if (!parsed.success) {

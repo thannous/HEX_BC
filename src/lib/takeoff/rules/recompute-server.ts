@@ -20,7 +20,7 @@ import type { PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
-import { VectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { StoredVectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
 import { withQuantityLineGroups, type QuantityTargetLine, type QuantityLineLink } from "@/lib/takeoff/rules/quantity-line-groups";
 
@@ -226,9 +226,13 @@ export async function planCalibrationReview(input: { supabase: ServiceClient; te
   const override = { jobId, pageId, scale };
   const evaluated = await evaluateRulesOfJobs({ supabase, tenantId, jobs, surfaceVersionId: versionId, calibration: override });
   const denominator = scale.calibration?.denominator;
-  const affected = new Set(denominator === undefined ? [] : evaluated?.lines
-    .filter(line => line.job_id === jobId && line.page_key === pageId && calibrationCheckApplies(line, input.check, denominator))
-    .map(line => line.id));
+  const affected = new Set<string>();
+  for (const line of evaluated?.lines ?? []) {
+    if (denominator === undefined || line.job_id !== jobId || line.page_key !== pageId) continue;
+    const applies = calibrationCheckApplies(line, input.check, denominator);
+    if (applies === null) return null;
+    if (applies) affected.add(line.id);
+  }
   const writes: RuleResultWrite[] = [];
   for (const { item, inputs } of evaluated?.items ?? []) {
     if (!affected.has(item.id)) continue;
@@ -322,7 +326,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
   if (pageError) failed("Impossible de lire les pages vectorielles pour les règles.", pageError as { message?: string });
   const geometries = new Map((await readGeometries(supabase, tenantId, vectorJobs)).flatMap((row) => {
-    const geometry = VectorItemGeometrySchema.safeParse(row.geometry);
+    const geometry = StoredVectorItemGeometrySchema.safeParse(row.geometry);
     return geometry.success ? [[row.takeoff_item_id, { page: row.vector_page_id, geometry: geometry.data }] as const] : [];
   }));
 
@@ -383,7 +387,8 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       page_key: stored?.page ?? ruleLinePage(item, candidates),
       ambiguousCalibrationSource: !stored && ruleLinePage(item, candidates, true) === null,
       geometry: stored ? { segments_m: stored.geometry.segments_m, polygon_m: stored.geometry.polygon_m, holes_m: stored.geometry.holes_m ?? null,
-        bounds_m: stored.geometry.bounds_m, length_m: stored.geometry.length_m, area_m2: stored.geometry.area_m2 } : null,
+        calibration_outline_m: stored.geometry.calibration_outline_m, bounds_m: stored.geometry.bounds_m,
+        length_m: stored.geometry.length_m, area_m2: stored.geometry.area_m2 } : null,
     };
   });
   let quantityLines = lines;

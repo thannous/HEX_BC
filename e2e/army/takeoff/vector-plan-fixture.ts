@@ -52,9 +52,19 @@ export async function buildVectorPlanPdf({ printedScale = true, titleBlock = [],
     content.push(`/OC /oc${index} BDC`, "0 0 1 RG 1 w", `${x0} ${entry.y} m ${x1.toFixed(3)} ${entry.y} l S`, text(entry.label, x0 + 30, entry.y + 3, 6), "EMC");
   });
   const { room } = VECTOR_PLAN;
-  content.push(`/OC /oc${VECTOR_PLAN.networks.length} BDC`, "0 G 0.5 w",
-    `${room.x} ${room.y} ${(room.width_mm * POINTS_PER_MM).toFixed(3)} ${(room.height_mm * POINTS_PER_MM).toFixed(3)} re S`,
-    text(room.label, room.x + 40, room.y + 100, 8), "EMC");
+  const width = room.width_mm * POINTS_PER_MM;
+  const height = room.height_mm * POINTS_PER_MM;
+  content.push(`/OC /oc${VECTOR_PLAN.networks.length} BDC`, "0 G 0.5 w");
+  if (calibrationDimensions) {
+    // The same floor with one densely sampled edge, beyond the viewer's contour limit.
+    const subdivisions = 2100;
+    content.push(`${room.x} ${room.y} m`,
+      ...Array.from({ length: subdivisions }, (_, index) => `${(room.x + width * (index + 1) / subdivisions).toFixed(3)} ${room.y} l`),
+      `${(room.x + width).toFixed(3)} ${(room.y + height).toFixed(3)} l ${room.x} ${(room.y + height).toFixed(3)} l h S`);
+  } else {
+    content.push(`${room.x} ${room.y} ${width.toFixed(3)} ${height.toFixed(3)} re S`);
+  }
+  content.push(text(room.label, room.x + 40, room.y + 100, 8), "EMC");
   if (calibrationDimensions) {
     content.push(text("Echelle 1:50", 75, 750, 9), text("Echelle 1:100", 450, 260, 9));
     for (const mark of CALIBRATION_DIMENSIONS) {

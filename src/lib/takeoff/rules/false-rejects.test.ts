@@ -5,6 +5,7 @@ import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeof
 import { ruleInputsFromDesignation, ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
 import type { PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { TakeoffRuleInputs, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
+import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { geometryWeight, vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
@@ -39,6 +40,41 @@ function page(key: string, overrides: Partial<RulePage> = {}): RulePage {
   return { key, job_id: key.split("#")[0], order: 0, level: "R+1", zone: null, scale: { status: "format", reason: null }, anchors: null,
     denominator: 50, ...overrides };
 }
+
+it("reopens a large surface when a contradictory zone intersects its floor, including when the zone is inside it", () => {
+  const outline = [
+    ...Array.from({ length: 2100 }, (_, index) => [20 + index * 0.2, 20 + (index % 2) * 0.1]).flat(),
+    440, 20, 440, 120, 120, 120, 120, 440, 20, 440, 20, 20,
+  ];
+  const recordSource = readVectorPage({
+    page: 1, pages: 1, width: 600, height: 600, userUnit: 1, rotate: 0,
+    layers: [], groups: [{ layer: null, color: "#000000", width: 0.25, dash: null }],
+    texts: [{ str: "Hall 23 m²", x: 45, y: 80, width: 40, height: 5, angle: 0 }],
+    paths: [{ group: 0, start: 0, count: outline.length / 2, closed: true }], points: Float32Array.from(outline),
+    counts: { operators: 0, strokePaths: 1, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
+  }, { calibration: { page: 1, denominator: 50, source: "fixture" }, clock: () => 0 });
+  const room = vectorItemRecords(recordSource, { zone: null, level: null, source: null })
+    .find((record) => record.room?.label === "Hall")!;
+  const hall = line("hall", { unit: room.item.unit, quantity: room.item.quantity, geometry: room.geometry,
+    inputs: ruleInputsFromVectorRecord(room) });
+  const calibration = { denominator: 50, source: "fixture" };
+  const verdict = (y0: number, y1: number) => {
+    const check: CalibrationCheck = {
+      id: "1".repeat(64), zone: [{ x: 170, y: y0 }, { x: 270, y: y1 }], expected: "2.4384", unit: "m",
+      calibration_line: [{ x: 171, y: y0 + 1 }, { x: 265, y: y0 + 1 }],
+      check_line: [{ x: 171, y: y0 + 2 }, { x: 218, y: y0 + 2 }],
+      comparison: { text: "2,4384 m", value_m: 2.4384, measured_m: 2.5146, consistent: false, tolerance: 0.0488, tolerance_rate: 0.02 },
+    };
+    const { results } = evaluateTakeoffRules({ lines: [hall], pages: [page(hall.page_key!, {
+      scale: { status: "calibrated", reason: null, calibration: { ...calibration, checks: [check] } },
+    })] });
+    return rule(results, hall.id, "scale_dimension")?.status;
+  };
+  expect(verdict(40, 100)).toBe("fail"); // The check is fully inside the floor.
+  expect(verdict(100, 160)).toBe("fail"); // The zone crosses the floor's edge.
+  expect(verdict(160, 230)).toBe("pass"); // The indentation is outside the floor despite its bounding box.
+});
 
 describe("quoted plan text read as the reader reads it", () => {
   it.each([`"EF cuivre 20/22"`, "“EF cuivre 20/22”", "EF cuivre 20/22"])("reads %s as copper 20/22, which the DN rule passes", (designation) => {

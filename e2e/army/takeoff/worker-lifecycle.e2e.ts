@@ -896,6 +896,12 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   const otherZone = itemByName(VECTOR_PLAN.networks[1].designation);
   const surface = itemByName(VECTOR_PLAN.room.designation);
   const count = itemByName("ARMY worker valve");
+  const floor = await client.from("takeoff_item_geometries").select("geometry")
+    .eq("tenant_id", tenantId).eq("job_id", jobId).eq("takeoff_item_id", surface.id).single();
+  expect(floor.error).toBeNull();
+  const floorGeometry = floor.data?.geometry as { polygon_m: null; calibration_outline_m: number[] };
+  expect(floorGeometry?.polygon_m).toBeNull();
+  expect(floorGeometry?.calibration_outline_m?.length ?? 0).toBeGreaterThan(4000);
   const otherSheet = randomUUID();
   const added = await client.from("takeoff_items").insert({ id: otherSheet, tenant_id: tenantId, job_id: jobId,
     designation: "Autre feuille", quantity: 6, unit: "ml", confidence: 0.95, evidence: "Longueur confirmée sur la feuille 2",
@@ -936,7 +942,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
     // as a plan click while keeping subpixels reproducible at every browser width.
     const points = [
       { x: 100, y: 85, label: "Premier coin de la zone d’échelle" },
-      { x: 950, y: 470, label: "Coin opposé de la zone d’échelle" },
+      { x: 950, y: 410, label: "Coin opposé de la zone d’échelle" },
       { x: reference.x, y: reference.y, label: "Début de la première cote" },
       { x: end(reference), y: reference.y, label: "Fin de la première cote" },
       { x: second.x, y: second.y, label: "Début de la seconde cote" },
@@ -1011,8 +1017,12 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   const reloaded = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}/vector-pages`);
   const checks = reloaded.body.data.pages[0]?.reading.scale.calibration?.checks;
   expect(checks?.map(check => [check.comparison.measured_m, check.comparison.consistent])).toEqual([[2.4638, true], [2.5146, false]]);
+  const floorInReader = reloaded.body.data.pages[0]?.items.find(item => item.takeoff_item_id === surface.id)?.geometry;
+  expect(floorInReader).toMatchObject({ polygon_m: null, area_m2: VECTOR_PLAN.room.area_m2 });
+  expect(floorInReader).not.toHaveProperty("calibration_outline_m");
   await recordEvidence(army, "TKW20-calibration-check", { jobId, reference_m: 4.8768,
     comparisons: checks?.map(check => check.comparison),
+    surface_outline_points: floorGeometry.calibration_outline_m.length / 2,
     items: [...after.values()].filter(item => [length.id, surface.id, otherZone.id, count.id, otherSheet].includes(item.id))
       .map(({ designation, unit, quantity, is_verified }) => ({ designation, unit, quantity, is_verified })),
     confirmation: "Existing coded scale reason required" });

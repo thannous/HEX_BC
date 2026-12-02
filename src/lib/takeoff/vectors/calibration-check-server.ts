@@ -60,13 +60,16 @@ export async function saveTakeoffCalibrationCheck(jobId: string, pageId: string,
   if (checks.length >= CALIBRATION_CHECK_LIMIT) throw conflict("Le nombre maximal de contrôles de cette feuille est atteint.");
   const check = { id, ...input, comparison: result.comparison };
   const writer = createServiceRoleClient();
-  const { stamp, writes } = check.comparison.consistent ? { stamp: null, writes: [] } : await planCalibrationReview({
+  const review = check.comparison.consistent ? { stamp: null, writes: [] } : await planCalibrationReview({
     supabase: writer, jobId, tenantId, projectId: job.project_id, versionId: job.estimate_version_id, pageId, check,
     scale: { ...reading.scale, calibration: { ...calibration, checks: [...checks, check] } },
   });
+  if (!review) {
+    throw conflict("Cette lecture ne contient pas le contour complet d’une surface. Relancez la lecture de cette révision pour vérifier sa zone.");
+  }
   const saved = await writer.rpc("save_takeoff_calibration_check", {
     p_tenant_id: tenantId, p_job_id: jobId, p_project_id: job.project_id, p_version_id: job.estimate_version_id, p_page_id: pageId,
-    p_actor_id: userId, p_expected_scale: reading.scale, p_check: check, p_stamp: stamp, p_items: writes,
+    p_actor_id: userId, p_expected_scale: reading.scale, p_check: check, p_stamp: review.stamp, p_items: review.writes,
   });
   if (saved.error?.code === "40001" || (!saved.error && saved.data === null)) {
     throw conflict("La lecture ou la revue a changé. Rechargez la feuille avant d’enregistrer le contrôle.");

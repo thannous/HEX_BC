@@ -158,7 +158,7 @@ export type RuleLine = {
   /** Vector geometry in page metres (TI-662); a filled room's holes (TI-677): what its floor leaves out inside its polygon. */
   ambiguousCalibrationSource?: boolean;
   geometry: { segments_m: readonly Centreline[]; polygon_m: readonly number[] | null; holes_m?: ReadonlyArray<readonly number[]> | null;
-    bounds_m?: Perimeter; length_m: number | null; area_m2: number | null } | null;
+    calibration_outline_m?: readonly number[]; bounds_m?: Perimeter; length_m: number | null; area_m2: number | null } | null;
 };
 
 export type LevelRegistration = {
@@ -313,11 +313,16 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
   const perimeter = [x0, y0, x1, y1].map(point => pointsToMetres(point, denominator)) as Perimeter;
   if (geometry.segments_m.length) return lengthWithin({ segments: geometry.segments_m }, [perimeter], 0) > 0;
 
-  const polygon = geometry.polygon_m;
+  const polygon = geometry.polygon_m ?? geometry.calibration_outline_m;
   if (!polygon) {
+    if (geometry.area_m2 === null) return false;
+    // A dense or historical contour may be unavailable. Its extent can prove
+    // containment or disjointness. A partial overlap requires the full outline.
     const bounds = geometry.bounds_m;
-    return bounds !== undefined && bounds[0] >= perimeter[0] && bounds[1] >= perimeter[1] &&
-      bounds[2] <= perimeter[2] && bounds[3] <= perimeter[3];
+    if (!bounds) return null;
+    if (bounds[0] >= perimeter[0] && bounds[1] >= perimeter[1] && bounds[2] <= perimeter[2] && bounds[3] <= perimeter[3]) return true;
+    if (bounds[0] > perimeter[2] || bounds[1] > perimeter[3] || bounds[2] < perimeter[0] || bounds[3] < perimeter[1]) return false;
+    return null;
   }
   for (const ring of [polygon, ...(geometry.holes_m ?? [])]) {
     const points = polygonPoints(ring);
@@ -329,7 +334,8 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
     !(geometry.holes_m ?? []).some(ring => pointInRing(corner, ring, 0, ring.length / 2));
 }
 
-export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number) {
+/** True for a dependent line and null when its saved floor cannot be located in the check's zone. */
+export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number): boolean | null {
   return !line.ambiguousCalibrationSource && (check.zone === null || checkTouchesGeometry(line.geometry, check.zone, denominator));
 }
 
@@ -342,7 +348,7 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
     : unit === "ml" || unit === "m2";
   if (!usesScale || (calibration && line.ambiguousCalibrationSource)) return null;
   const checks = calibration?.checks?.filter(check => !check.comparison.consistent &&
-    calibrationCheckApplies(line, check, calibration.denominator)) ?? [];
+    calibrationCheckApplies(line, check, calibration.denominator) === true) ?? [];
   const pageMismatch = scale.status === "unverified" && scale.reason === "dimension_mismatch";
   if (checks.length > 0) {
     const key = createHash("sha256").update(checks.map(check => check.id).sort().join("|")).digest("hex");

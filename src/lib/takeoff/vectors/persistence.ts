@@ -36,9 +36,9 @@ import { cutToCodeUnits } from "@/lib/text-cut";
 //   geometry.
 // Only measured items have a geometry: a page without a usable scale has none.
 // A contradicted calibration keeps the proposed geometry for review.
-// A room polygon over VECTOR_GEOMETRY_LIMITS.polygon
-// points keeps its measured area without its outline (never a cut shape). A
-// room filled between walls (fill.ts) keeps its traced outline, group fill:mur.
+// A room above the display limit keeps its measured area. A calibrated room can
+// also keep its complete outline for locating a scale check. A room filled
+// between walls (fill.ts) keeps its traced outline, group fill:mur.
 
 export const VECTOR_PERSISTENCE_SCHEMA_VERSION = 1;
 export const VECTOR_PAGE_LIMITS = { groups: 400, cotes: 50, surfaces: 300, codes: 40 } as const;
@@ -46,6 +46,9 @@ export const VECTOR_GEOMETRY_LIMITS = { segments: 4000, polygon: 2000, holes: 16
 
 const finite = z.number().finite();
 const text = (max: number) => z.string().max(max);
+// At four decimals these coordinates and the existing geometry fit the 512 KiB JSON row limit.
+const CALIBRATION_OUTLINE_POINTS = 12_000;
+const calibrationCoordinate = finite.min(-1_000_000_000).max(1_000_000_000);
 const VectorClassSchema = z.union([z.enum(NETWORK_CODES), z.enum(OTHER_CLASSES)]);
 
 /** Why Decisions stopped on a page: a stop of classifyVectorGroups, or the document's call caps (worker). */
@@ -144,7 +147,11 @@ export const VectorItemGeometrySchema = z.object({
   /** Page metres to the common frame of the version (TI-664); null until computed. */
   transform: z.array(finite).length(6).nullable(),
 }).strict();
-export type VectorItemGeometry = z.infer<typeof VectorItemGeometrySchema>;
+export const StoredVectorItemGeometrySchema = VectorItemGeometrySchema.extend({
+  /** Full room outline for scale checks when it is too dense to draw in the reader. */
+  calibration_outline_m: z.array(calibrationCoordinate).max(2 * CALIBRATION_OUTLINE_POINTS).optional(),
+});
+export type VectorItemGeometry = z.infer<typeof StoredVectorItemGeometrySchema>;
 
 const LEVEL = /(?:^|[^A-Z0-9])(RDC|R\+\d{1,2}|R-\d{1,2}|SS\d{1,2}|N\d{1,2})(?![A-Z0-9])/i;
 const ZONE = /(?:^|[^A-Z0-9])(Z\d{1,2})(?![A-Z0-9])/i;
@@ -322,28 +329,36 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   }
   // The rooms vectorItems measures (items.ts): the polygon area, never the printed surface, on the same page frame;
   // the rooms the page record keeps (VECTOR_PAGE_LIMITS.surfaces), never more.
+  let calibrationOutlinePointsLeft = 4 * CALIBRATION_OUTLINE_POINTS;
   for (const surface of reading.surfaces.slice(0, VECTOR_PAGE_LIMITS.surfaces)) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0 || surface.outline === null) continue;
-    const polygon = surface.outline.points.length <= 2 * VECTOR_GEOMETRY_LIMITS.polygon ? surface.outline.points.map(metres) : null;
+    const points = surface.outline.points;
+    const polygon = points.length <= 2 * VECTOR_GEOMETRY_LIMITS.polygon ? points.map(metres) : null;
     let bounds: [number, number, number, number] | undefined;
+    let calibrationOutline: number[] | undefined;
     if (polygon === null) {
-      const points = surface.outline.points;
       bounds = [points[0], points[1], points[0], points[1]];
       for (let i = 2; i < points.length; i += 2) {
         bounds[0] = Math.min(bounds[0], points[i]); bounds[1] = Math.min(bounds[1], points[i + 1]);
         bounds[2] = Math.max(bounds[2], points[i]); bounds[3] = Math.max(bounds[3], points[i + 1]);
       }
+      if (reading.scale.calibration && points.length / 2 <= Math.min(CALIBRATION_OUTLINE_POINTS, calibrationOutlinePointsLeft) &&
+          bounds.every(value => calibrationCoordinate.safeParse(metres(value)).success)) {
+        calibrationOutline = points.map(metres);
+        calibrationOutlinePointsLeft -= points.length / 2;
+      }
     }
-    const holes = polygon ? (surface.outline.holes ?? []).slice(0, VECTOR_GEOMETRY_LIMITS.holes)
+    const holes = polygon || calibrationOutline ? (surface.outline.holes ?? []).slice(0, VECTOR_GEOMETRY_LIMITS.holes)
       .filter((hole) => hole.length <= 2 * VECTOR_GEOMETRY_LIMITS.holePoints).map((hole) => hole.map(metres)) : [];
     records.push({
       item: {
         designation: `Surface « ${cutToCodeUnits(surface.room, 120)} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, scale),
         confidence: VECTOR_ITEM_CONFIDENCE.labelled,
       },
-      geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
+      geometry: StoredVectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
         zone: location.zone, level: location.level, groups: [cutToCodeUnits(surface.outline.group, 120)], segments_m: [], polygon_m: polygon,
-        ...(bounds ? { bounds_m: bounds.map(metres) } : {}), ...(holes.length > 0 ? { holes_m: holes } : {}), length_m: null, area_m2: surface.polygon_m2, transform: null }),
+        ...(bounds ? { bounds_m: bounds.map(metres) } : {}), ...(calibrationOutline ? { calibration_outline_m: calibrationOutline } : {}),
+        ...(holes.length > 0 ? { holes_m: holes } : {}), length_m: null, area_m2: surface.polygon_m2, transform: null }),
       room: { label: cutToCodeUnits(surface.room, 120), printed_m2: surface.printed_m2 },
     });
   }
@@ -365,6 +380,7 @@ export function geometryWeight(geometry: { segments_m: readonly unknown[]; polyg
 export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: string | null }>(pages: readonly T[],
   limits: { geometries: number; segments: number }): T[] {
   let geometries = 0, segments = 0;
+  let calibrationPointsLeft = limits.segments;
   return pages.map((page) => {
     if (page.items.length === 0) return page;
     const weight = page.items.reduce((sum, record) => sum + geometryWeight(record.geometry), 0);
@@ -374,6 +390,14 @@ export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: 
     }
     geometries += page.items.length;
     segments += weight;
-    return page;
+    const items = page.items.map(record => {
+      const { calibration_outline_m, ...geometry } = record.geometry;
+      if (!calibration_outline_m) return record;
+      const points = calibration_outline_m.length / 2;
+      if (points > calibrationPointsLeft) return { ...record, geometry };
+      calibrationPointsLeft -= points;
+      return record;
+    });
+    return { ...page, items };
   });
 }
