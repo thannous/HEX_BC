@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { financialReviewRecommended, isQuantityWarning, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { CONFIDENCE_DOUBT_LABELS, RETAINED_DOUBTS } from "@/lib/takeoff/confidence-doubts";
+import { financialReviewRecommended, isQuantityWarning, lineConfidence, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
 describe("TI-681 quantity review policy", () => {
   it.each([
@@ -32,5 +33,40 @@ describe("TI-681 quantity review policy", () => {
     expect(isQuantityWarning("DN_NETWORK_MATERIAL_BLOCKED")).toBe(false);
     expect(isQuantityWarning("DN_NETWORK_GAS_PE_REQUIRES_JUSTIFICATION")).toBe(false);
     expect(isQuantityWarning("UNKNOWN_FUTURE_RULE")).toBe(false);
+  });
+
+  describe("TI-749 the confidence of a line, as every screen shows it", () => {
+    const vector = { group_id: "g-1" };
+    const rule = (status: "pass" | "fail", reason: string) => ({ status, reason });
+
+    it("puts a vector line with a retained doubt at medium, never low, and lists its doubt", () => {
+      for (const code of RETAINED_DOUBTS) {
+        expect(lineConfidence({ confidence: 0.5, metadata: { vector, confidence: { rule_version: 1, doubts: [code] } } }), code)
+          .toEqual({ level: "medium", reasons: [CONFIDENCE_DOUBT_LABELS[code]] });
+      }
+    });
+
+    it("puts a vector line read before the rule at medium, with the reason to read it again", () => {
+      expect(lineConfidence({ confidence: 0.9, metadata: { vector } }))
+        .toEqual({ level: "medium", reasons: [CONFIDENCE_DOUBT_LABELS.RULE_NOT_APPLIED] });
+    });
+
+    it("keeps a line at 0.9 without any reason high", () => {
+      expect(lineConfidence({ confidence: 0.9, metadata: { vector, confidence: { rule_version: 1, doubts: ["SCALE_NOT_CHECKED"] } } }))
+        .toEqual({ level: "high", reasons: [] });
+    });
+
+    it("reads a model line on its failed rules alone, as before", () => {
+      expect(lineConfidence({ confidence: 0.95, metadata: { category: "réseau" }, rule_results: [rule("pass", "Échelle vérifiée"), rule("fail", "Texte illisible")] }))
+        .toEqual({ level: "low", reasons: ["Texte illisible"] });
+      expect(lineConfidence({ confidence: 0.95, rule_results: null })).toEqual({ level: "high", reasons: [] });
+    });
+
+    it("gives the failed rules first, then the doubts, each once", () => {
+      const doubt = CONFIDENCE_DOUBT_LABELS.DN_NOT_READ;
+      expect(lineConfidence({ confidence: 0.5, rule_results: [rule("fail", "Réseau non lu"), rule("fail", doubt)],
+        metadata: { vector, confidence: { rule_version: 1, doubts: ["MATERIAL_NOT_READ", "DN_NOT_READ"] } } }).reasons)
+        .toEqual(["Réseau non lu", doubt, CONFIDENCE_DOUBT_LABELS.MATERIAL_NOT_READ]);
+    });
   });
 });

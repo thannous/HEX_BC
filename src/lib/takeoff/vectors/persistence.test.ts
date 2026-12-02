@@ -191,7 +191,7 @@ describe("vector items within the review's read limits (review of PR #147)", () 
 
   it("keeps the items of the pages that fit the job's limits, in page order, and drops a page's items as a whole", () => {
     const network = (segments: number): VectorItemRecord => ({
-      item: { designation: "EF", quantity: 1, unit: "ml", confidence: 0.9, evidence: "", category: "réseau (lecture vectorielle)" },
+      item: { designation: "EF", quantity: 1, unit: "ml", confidence: 0.9, evidence: "", category: "réseau (lecture vectorielle)" }, doubts: [],
       geometry: { schema_version: 1, kind: "network", network: "EF", material: null, dn: null, zone: null, level: null, groups: [],
         segments_m: Array.from({ length: segments }, () => [0, 0, 1, 0] as [number, number, number, number]), polygon_m: null, length_m: 1,
         area_m2: null, transform: null },

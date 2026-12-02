@@ -5,8 +5,9 @@ import { NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeof
 import { TakeoffItemSchema } from "@/lib/takeoff/schemas";
 import type { TakeoffItem } from "@/lib/takeoff/types";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { vectorItems } from "@/lib/takeoff/vectors/items";
-import type { MeasuredNetwork } from "@/lib/takeoff/vectors/measure";
+import { vectorItems, vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
+import type { MeasuredNetwork, NetworkRun } from "@/lib/takeoff/vectors/measure";
+import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
@@ -34,6 +35,10 @@ import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 //   an item breaks the takeoff item schema (strict, quantity > 0);
 // - read end to end (readVectorPage on a small page at a calibrated 1/50), a
 //   labelled EU/EV pipe and a closed room do not give their two items.
+// TI-749, confidence from the doubts of the total:
+// - a length with DN and material keeps 0.9 under a retained doubt, or its insulation does;
+// - a doubt the rule does not retain lowers it;
+// - vectorItems (the bench) and vectorItemRecords (the worker) give one line two confidences or two lists of doubts.
 
 function scale(denominator: number | null): VectorPageReading["scale"] {
   return {
@@ -44,13 +49,13 @@ function scale(denominator: number | null): VectorPageReading["scale"] {
   };
 }
 
-function reading(input: { page?: number; denominator: number | null; totals?: MeasuredNetwork[]; surfaces?: RoomSurface[] }): VectorPageReading {
+function reading(input: { page?: number; denominator: number | null; totals?: MeasuredNetwork[]; surfaces?: RoomSurface[]; runs?: NetworkRun[] }): VectorPageReading {
   return {
     version: 1, page: input.page ?? 1, mode: "layers", size_pt: [3370.39, 2383.94], userUnit: 1, rotate: 0,
     counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0, texts: 0, groups: 0, groups_visible: 0, to_review: 0 },
     scale: scale(input.denominator), legend: { version: 1, entries: [], colors: [], boxes: [] }, groups: [], detection: null,
     networks: {
-      rule_version: 1, runs: [], totals: input.totals ?? [],
+      rule_version: 1, runs: input.runs ?? [], totals: input.totals ?? [],
       excluded: { legend_boxes: [], diagram_frames: [], segments: 0 },
       labels: { blocks: 0, attached: 0, unattached: 0, superposed: 0, incomplete: 0 },
     },
@@ -205,5 +210,47 @@ describe("vectorItems", () => {
     ]);
     expect(keyOf(items[0])).toMatchObject({ network: "EUV", material: "pvc" });
     expect(keyOf(items[1], ["Local fictif"])).toMatchObject({ kind: "surface", room: "Local fictif" });
+  });
+
+  describe("confidence from the doubts of the total (TI-749)", () => {
+    /** A run of EF copper DN 22 along x at height y, labelled unless told otherwise. */
+    const run = (y: number, length: number, input: Partial<NetworkRun> = {}): NetworkRun => ({
+      network: "EF", candidates: [], segment: { x0: 0, y0: y, x1: length, y1: y }, length_pt: length, width_pt: 1, dn: 22, notation: null,
+      material: "cuivre", insulated: true, label: "EF cuivre DN 22 calorifugé", attached: "label", ...input,
+    });
+    const unsized = (y: number, length: number) => run(y, length, { dn: null, material: null, insulated: false, label: null, attached: null });
+
+    it("lowers a length and its insulation to 0.5 under a retained doubt, and keeps 0.9 under one it does not retain", () => {
+      const doubted = vectorItemsWithDoubts(reading({ denominator: 50, totals: [total("EF", "cuivre", 22, 3.5, 3.5)],
+        runs: [run(0, 100), unsized(100, 30)] }), "a-plan-01");
+      expect(doubted.items.map(({ designation, confidence }) => ({ designation, confidence }))).toEqual([
+        { designation: "EF cuivre DN 22", confidence: 0.5 }, { designation: "EF calorifuge DN 22", confidence: 0.5 },
+      ]);
+      expect(doubted.doubts).toEqual([["NETWORK_PARTLY_UNSIZED"], ["NETWORK_PARTLY_UNSIZED"]]);
+      const neighbour = vectorItemsWithDoubts(reading({ denominator: 50, totals: [total("EF", "cuivre", 22, 3.5, 3.5)],
+        runs: [run(0, 100, { attached: "propagated" })] }), "a-plan-01");
+      expect(neighbour.items.map((item) => item.confidence)).toEqual([0.9, 0.9]);
+      expect(neighbour.doubts).toEqual([["DN_FROM_NEIGHBOUR_ONLY"], ["DN_FROM_NEIGHBOUR_ONLY"]]);
+    });
+
+    it("gives each line the same confidence and doubts as the worker's records, on every part of a split length", () => {
+      const page = reading({
+        denominator: 50, totals: [total("EF", "cuivre", 22, 105, 0.5), total("EF", null, null, 1.2), total("ECS", "cuivre", 16, 0.7)],
+        runs: [...Array.from({ length: 4100 }, (_, index) => run(index * 20, 1, { insulated: index === 0 })),
+          run(-40, 20, { network: "ECS", dn: 16, insulated: false, attached: "propagated" })],
+        surfaces: [surface("Local fictif", 13.8, 14)],
+      });
+      const bench = vectorItemsWithDoubts(page, "a-plan-01");
+      const byDesignation = new Map(bench.items.map((item, index) => [item.designation, { confidence: item.confidence, doubts: bench.doubts[index] }]));
+      const records = vectorItemRecords(page, { zone: null, level: null, source: null });
+      // The length over the worker's segment limit is written in two parts.
+      expect(records.filter((record) => record.item.designation === "EF cuivre DN 22")).toHaveLength(2);
+      expect(records.map((record) => [record.item.designation, { confidence: record.item.confidence, doubts: record.doubts }]))
+        .toEqual(records.map((record) => [record.item.designation, byDesignation.get(record.item.designation)]));
+      expect([...byDesignation.values()].map((line) => line.doubts)).toEqual([
+        ["LENGTH_IN_FRAGMENTS"], ["LENGTH_IN_FRAGMENTS"], ["DN_NOT_READ", "MATERIAL_NOT_READ"],
+        ["DN_FROM_NEIGHBOUR_ONLY"], [],
+      ]);
+    });
   });
 });

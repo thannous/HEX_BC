@@ -151,6 +151,7 @@ describe("posteVectorReadings and finishPlanReading", () => {
       document: { kind: "plan_file", plan_file_id: planFileId }, fileName: "Plan RDC.pdf", page, record: read ? {} as never : null,
       error: null,
       items: [{ item: { designation: "EF cuivre DN 22", quantity, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle", category: "réseau" },
+        doubts: [],
         geometry: { schema_version: 1, kind: "network", network: "EF", material: "cuivre", dn: 22, zone: null, level: null, groups: [],
           segments_m: [], polygon_m: null, length_m: quantity, area_m2: null, transform: null } as never }],
     });

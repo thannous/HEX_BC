@@ -15,11 +15,8 @@ import {
   type TakeoffApplyBlocker,
   type TakeoffApplyReadiness,
 } from "@/lib/takeoff/apply-readiness";
-import {
-  DEFAULT_LOW_CONFIDENCE_THRESHOLD,
-  getTakeoffVerificationReadiness,
-  MEDIUM_CONFIDENCE_CEILING,
-} from "@/lib/takeoff/guards";
+import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import type { TakeoffDpgfComparisonSummary } from "@/lib/takeoff/types";
 import { CircleCheckIcon } from "lucide-react";
 
@@ -137,12 +134,13 @@ function flagItems(
       issues.push("missing_source_context");
     }
 
-    // D13, D18f: an unverified line with evidence under 0,8, or without a confidence, has a confidence to confirm; no
-    // hypothesis (D12) exists yet.
+    // D13, D18f: an unverified line with evidence whose confidence is not high, or missing, has a confidence to confirm;
+    // no hypothesis (D12) exists yet. The level is the one every screen shows (TI-749): a retained doubt or a failed rule
+    // takes a line out of high confidence whatever its score.
     if (
       item.evidence !== null &&
       !item.is_verified &&
-      (item.confidence === null || item.confidence < 0.8)
+      lineConfidence(item).level !== "high"
     ) {
       issues.push("confidence_to_confirm");
     }
@@ -179,19 +177,6 @@ function matchesFilter(flagged: FlaggedItem, filter: ValidationFilter): boolean 
   return true;
 }
 
-function getConfidenceBadgeVariant(
-  confidence: number | null
-): "success" | "warning" | "danger" | "neutral" {
-  if (confidence === null) return "neutral";
-  if (confidence >= MEDIUM_CONFIDENCE_CEILING) return "success";
-  if (confidence >= DEFAULT_LOW_CONFIDENCE_THRESHOLD) return "warning";
-  return "danger";
-}
-
-function formatConfidenceLabel(confidence: number | null) {
-  if (confidence === null) return "Confiance inconnue";
-  return `Confiance ${confidence >= MEDIUM_CONFIDENCE_CEILING ? "élevée" : confidence >= DEFAULT_LOW_CONFIDENCE_THRESHOLD ? "moyenne" : "faible"}`;
-}
 
 type ConfidenceBadge = { label: string; variant: "success" | "warning" | "danger" | "neutral"; score: string | null };
 
@@ -208,7 +193,9 @@ function confidenceBadge(item: ReviewItem, issues: readonly string[]): Confidenc
       ? { label: "Confiance faible · score absent", variant: "danger", score: null }
       : { label: "Confiance moyenne", variant: "warning", score };
   }
-  return { label: formatConfidenceLabel(item.confidence), variant: getConfidenceBadgeVariant(item.confidence), score: null };
+  if (item.confidence === null) return { label: "Confiance inconnue", variant: "neutral", score: null };
+  const { level } = lineConfidence(item);
+  return { label: `Confiance ${CONFIDENCE_LEVEL_LABELS[level].toLowerCase()}`, variant: CONFIDENCE_LEVEL_VARIANTS[level], score: null };
 }
 
 /** The panel's own wording of the blockers its header names; the other blockers leave it to its review advice. */
@@ -309,12 +296,8 @@ export function ValidationReviewPanel({
               100
           )
         : 0;
-    const confidenceToConfirm = includedItems.filter(
-      (item) =>
-        item.evidence !== null &&
-        !item.is_verified &&
-        (item.confidence === null || item.confidence < 0.8)
-    ).length;
+    // The card counts the lines its filter lists.
+    const confidenceToConfirm = flaggedItems.filter((flagged) => flagged.issues.includes("confidence_to_confirm")).length;
     const priorityCount = flaggedItems.filter((flagged) =>
       flagged.issues.some((issue) => PRIORITY_ISSUES.has(issue))
     ).length;

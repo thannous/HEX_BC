@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadBenchDataset } from "@/lib/takeoff/bench/dataset";
 import { FICTIONAL_PLANS_CONTROL_FILE, FICTIONAL_PLANS_DIRECTORY, type FictionalControl, type FictionalControlCase } from "@/lib/takeoff/bench/fictional-plans/dataset";
+import type { DocumentRun } from "@/lib/takeoff/bench/run";
 import { buildScoreScopes, scoreScopes, type ScopeScore } from "@/lib/takeoff/bench/score";
 import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/vector-run";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
@@ -22,7 +23,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
 
-type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary };
+type Sheet = { entry: FictionalControlCase; score: ScopeScore; reading: VectorReadingSummary; run: DocumentRun };
 const sheets = new Map<string, Sheet>();
 
 beforeAll(async () => {
@@ -39,8 +40,9 @@ beforeAll(async () => {
   for (const entry of control.cases) {
     const score = scores.find((scope) => scope.documents.includes(entry.document));
     const reading = result.vector.passes[0].documents.find((document) => document.id === entry.document)?.pages[0].reading;
-    if (!score || !reading) throw new Error(`${entry.document} was not read.`);
-    sheets.set(entry.case, { entry, score, reading });
+    const run = pass.documents.find((document) => document.id === entry.document);
+    if (!score || !reading || !run) throw new Error(`${entry.document} was not read.`);
+    sheets.set(entry.case, { entry, score, reading, run });
   }
 }, 120_000);
 
@@ -136,5 +138,17 @@ describe("the vector reading of the fictional plumbing set", () => {
     expect(reading.mode).toBe("layers");
     expectRead("calques", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
     expect(score.false_positives).toEqual([]);
+  });
+
+  it("doubts none of the witness sheet's lengths, and takes out of high confidence the lengths it reads twice or in pieces (TI-749)", () => {
+    const lines = (name: string) => {
+      const { run } = sheet(name);
+      return run.items.map((item, index) => ({ designation: item.designation, confidence: item.confidence, doubts: run.item_doubts?.[index] }));
+    };
+    expect(lines("temoin").map(({ doubts }) => doubts)).toEqual([[], [], []]);
+    // The outline drawn round its fill counts the EU pipe twice (TI-751); the ECS dashes are read one by one (TI-752).
+    expect(lines("contour-et-remplissage")).toContainEqual({ designation: "EU PVC DN 100", confidence: 0.5, doubts: ["PARALLEL_TWIN_RUNS"] });
+    expect(lines("pointilles")).toContainEqual({ designation: "ECS cuivre DN 16", confidence: 0.5,
+      doubts: ["NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS"] });
   });
 });
