@@ -328,7 +328,7 @@ jobs:
           set -euo pipefail
           if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" ]] \
             && git rev-parse --verify --quiet 'HEAD^1' > /dev/null \
-            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig\.json)$|^\.github/workflows/'; then
+            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig\.json|docs/testing/tester-army-ci\.md|docs/testing/shared-supabase-applications\.json)$|^(\.github/workflows/|scripts/|docs/test-fixtures/|\.githooks/|config/|tools/)'; then
             if [[ "$SHARD_INDEX" == "1" ]]; then
               status=0
               npm run test:ci:node -- --changed HEAD^1 --passWithNoTests || status=$?

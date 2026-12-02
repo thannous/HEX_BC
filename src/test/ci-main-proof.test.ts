@@ -330,4 +330,63 @@ describe("ci-main-proof cryptographic reuse", () => {
       expect(result.fileCount, scope).toBeGreaterThan(100);
     }
   }, 30_000);
+
+  it("computes build and smoke digests when gitignored next-env.d.ts is absent, and invalidates tests-node on docs/test-fixtures edits", () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ci-main-proof-clean-")));
+    tempDirs.push(root);
+    // Minimal clean-checkout fixture WITHOUT next-env.d.ts (gitignored on fresh CI checkouts).
+    for (const [rel, content] of [
+      [".nvmrc", "26.12.1\n"],
+      ["package.json", '{"name":"fixture"}\n'],
+      ["package-lock.json", '{"lockfileVersion":3}\n'],
+      ["tsconfig.json", '{"compilerOptions":{}}\n'],
+      ["vitest.config.ts", "export default {};\n"],
+      ["vitest.critical.config.ts", "export default {};\n"],
+      ["next.config.ts", "export default {};\n"],
+      ["postcss.config.mjs", "export default {};\n"],
+      ["eslint.config.mjs", "export default [];\n"],
+      ["e2e.config.ts", "export default {};\n"],
+      ["openapi.json", "{}\n"],
+      ["scripts/ci-main-proof.mjs", "// proof\n"],
+      ["scripts/verify-production-build.ts", "export {};\n"],
+      ["src/test/production-build-smoke.ts", "export {};\n"],
+      ["scripts/next-build.mjs", "export {};\n"],
+      ["scripts/next-build-env.mjs", "export {};\n"],
+      ["scripts/validate-openapi-runner.mjs", "export {};\n"],
+      ["scripts/validate-openapi.ts", "export {};\n"],
+      ["scripts/check-performance-budgets.ts", "export {};\n"],
+      ["scripts/check-pdf-runtime.mjs", "export {};\n"],
+      ["scripts/check-xlsx-runtime.mjs", "export {};\n"],
+      ["scripts/check-word-runtime.mjs", "export {};\n"],
+      ["scripts/typecheck.mjs", "export {};\n"],
+      ["scripts/typecheck-cache.mjs", "export {};\n"],
+      ["scripts/typecheck-ci.mjs", "export {};\n"],
+      ["scripts/run-tester-army.mjs", "export {};\n"],
+      [".github/workflows/quality-gate.yml", "name: Quality Gate\n"],
+      [".github/workflows/e2e-army-smoke.yml", "name: Smoke\n"],
+      [".githooks/pre-push", "#!/bin/sh\n"],
+      ["e2e/fixtures/takeoff/army-chatgpt-plan.pdf", "pdf\n"],
+      ["docs/test-fixtures/fake-plan-lot-archi.pdf", "pdf\n"],
+      ["docs/test-fixtures/fake-plan-lot-archi.expected.json", '{"items":1}\n'],
+      ["docs/testing/shared-supabase-applications.json", "{}\n"],
+      ["docs/testing/tester-army-ci.md", "# CI\n"],
+    ] as const) {
+      writeFixtureFile(root, rel, content);
+    }
+    expect(fs.existsSync(path.join(root, "next-env.d.ts"))).toBe(false);
+
+    const buildDigest = computeScopeDigest("build", { root, runnerImage: ["ubuntu24", "20261201.1"] });
+    const smokeDigest = computeScopeDigest("smoke", { root, runnerImage: ["ubuntu24", "20261201.1"] });
+    expect(buildDigest.digest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(smokeDigest.digest).toMatch(/^[0-9a-f]{64}$/u);
+
+    const nodeBefore = computeScopeDigest("tests-node", {
+      root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
+    }).digest;
+    writeFixtureFile(root, "docs/test-fixtures/fake-plan-lot-archi.expected.json", '{"items":2}\n');
+    const nodeAfter = computeScopeDigest("tests-node", {
+      root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
+    }).digest;
+    expect(nodeAfter).not.toBe(nodeBefore);
+  });
 });

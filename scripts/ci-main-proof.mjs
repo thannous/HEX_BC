@@ -277,7 +277,6 @@ export const SCOPES = {
         ...COMMON_FILES,
         ".github/workflows/quality-gate.yml",
         "next.config.ts",
-        "next-env.d.ts",
         "postcss.config.mjs",
         "tsconfig.json",
         "openapi.json",
@@ -334,7 +333,6 @@ export const SCOPES = {
         ".github/workflows/e2e-army-smoke.yml",
         "e2e.config.ts",
         "next.config.ts",
-        "next-env.d.ts",
         "postcss.config.mjs",
         "tsconfig.json",
         "docs/test-fixtures/fake-plan-lot-archi.pdf",
@@ -411,10 +409,13 @@ export const SCOPES = {
         "eslint.config.mjs",
         "e2e.config.ts",
         "openapi.json",
+        "docs/testing/shared-supabase-applications.json",
+        "docs/testing/tester-army-ci.md",
       ]);
-      for (const dir of [...COMMON_DIRECTORIES, ".github", "config", "e2e", "public", "scripts", "src", "supabase"]) {
+      for (const dir of [...COMMON_DIRECTORIES, ".github", ".githooks", "config", "e2e", "public", "scripts", "src", "supabase"]) {
         for (const f of walkFiles(root, dir, (rel) => !rel.endsWith(".md"))) files.add(f);
       }
+      for (const f of walkFiles(root, "docs/test-fixtures")) files.add(f);
       return [...files];
     },
   },

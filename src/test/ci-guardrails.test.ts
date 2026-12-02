@@ -1093,9 +1093,19 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"], failArg: "ci-guardrails" }).status)
       .toBe(37);
 
-    // Workflow-only PRs must also run the full Node test suite (workflow-reading tests use fs.readFileSync, not static imports).
-    expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [".github/workflows/e2e-rls-matrix.yml"] }))
-      .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });
+    // Workflow, script, fixture, hook, config, and tool PRs must run the full Node test suite
+    // (subprocess-tested scripts and filesystem-loaded fixtures are invisible to static import graphs).
+    for (const fullFallbackPath of [
+      ".github/workflows/e2e-rls-matrix.yml",
+      "scripts/pre-push.mjs",
+      "docs/test-fixtures/fake-plan-lot-archi.expected.json",
+      ".githooks/pre-push",
+      "config/dependency-audit-policy.json",
+      "tools/minimatch-v3-api/index.js",
+    ]) {
+      expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [fullFallbackPath] }), fullFallbackPath)
+        .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });
+    }
 
     // Config/lockfile change, army-full label, merge_group, and push:main must run the FULL suite.
     for (const fullCase of [

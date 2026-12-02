@@ -65,12 +65,14 @@ utilise `--concurrency 4`), **Typecheck**, le job unique **Tests jsdom**
 consolidées de 4 à 2, libérant cinq emplacements sous le plafond de 20 jobs). Sur
 une `pull_request` sans label `army-full` (et sans changement de `package.json`,
 `package-lock.json`, `vitest*.config.ts`, `tsconfig.json` ni
-`src/test/vitest.setup.ts`, ni `.github/workflows/**` pour **Tests Node**),
+`src/test/vitest.setup.ts`, ni `.github/workflows/**`, `scripts/**`,
+`docs/test-fixtures/**`, `.githooks/**`, `config/**` ou `tools/**` pour **Tests Node**),
 **Tests jsdom** exécute les tests affectés (`--changed HEAD^1 --passWithNoTests`)
 plus toujours `test:critical-coverage`, et **Tests Node** (shard 1) exécute
 `--changed HEAD^1 --passWithNoTests` plus toujours `src/test/ci-guardrails.test.ts` ;
 `merge_group`, `push: main`, `workflow_dispatch`, le label `army-full` et les PR
-de configuration/lockfile (ainsi que `.github/workflows/**` pour **Tests Node**)
+de configuration/lockfile (ainsi que `.github/workflows/**`, `scripts/**`,
+`docs/test-fixtures/**`, `.githooks/**`, `config/**` et `tools/**` pour **Tests Node**)
 exécutent toujours les suites complètes.
 
 Sur une PR, **Typecheck** reprend le résultat de `main` seulement si un push
