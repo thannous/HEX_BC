@@ -52,8 +52,7 @@ Le job **Build** exécute `npm run verify:production` sur les PR, `merge_group`,
 post-compilation en lecture seule (`validate-openapi`, `check:performance`,
 `check:pdf-runtime`, `check:xlsx-runtime`, `check:word-runtime` et le typage
 TypeScript 7, types de routes générés compris, quand `E2E_ARMY !== "1"`) avant
-les vérifications HTTP. Les builds TesterArmy (`local-recipe-common.mjs`) restent
-sur Webpack (`--webpack`). Le job **Build** utilise le cache
+les vérifications HTTP. Les builds TesterArmy compilent aussi avec Turbopack, dans leur dossier isolé. Le job **Build** utilise le cache
 `.next/cache/turbopack` (`production-next-turbopack-` sur `main`) : une PR interne
 restaure d'abord son propre préfixe `production-next-turbopack-pr-<n>-` puis se
 replie sur `main`, et n'enregistre que sous son préfixe de PR (les PR issues d'un
@@ -834,7 +833,9 @@ n'est pas publiée. En CI (`CI=1` ou `true`),
 [`build-local.mjs`](../../scripts/tester-army/build-local.mjs) pose
 automatiquement `MERGEONE_SKIP_BUILD_TYPECHECK=1` (sauf opt-out explicite, par
 exemple `0`) car `quality-gate` vérifie déjà TypeScript 7 et les types de routes
-sur le même commit ; les builds Army restent sous Webpack (`--webpack`). Dans
+sur le même commit. Le build enregistre les alias Turbopack des paquets npm dans
+son empreinte. Le shard les recrée à partir de ses dépendances verrouillées
+après avoir installé les fichiers de l’artefact. Dans
 `e2e-army-critical.yml`, les jobs utilisent uniquement `actions/cache/restore@`
 (aucune écriture de cache). Ce job restaure le cache Next ; le job de build de
 Full le sauvegarde sur un push de `main`. Sur une PR, `army-build` construit pour le
@@ -846,9 +847,11 @@ si une phase sélectionnée tourne sous `next start`. Dans Full, seuls les shard
 de production utilisent le build partagé.
 
 Chaque shard ou groupe qui utilise le build partagé télécharge l'artefact, sans
-échouer s'il manque, et demande pour sa pile le port API du build quand il est libre. Il restaure
-toujours le cache Next, même à côté d'un build téléchargé : un build refusé se
-reconstruit à chaud. Le runner applique ensuite la règle de [`prebuilt-build.ts`](../../scripts/tester-army/prebuilt-build.ts) :
+échouer s'il manque, et demande pour sa pile le port API du build quand il est libre. Si le téléchargement échoue ou n’a pas lieu, il restaure le cache Turbopack.
+Si le téléchargement aboutit puis que la validation échoue, il recompile à froid.
+Les serveurs de développement propres aux parcours ChatGPT, profil et laboratoire utilisent aussi
+Turbopack. Chacun peut décharger ses modules compilés sur disque quand la mémoire se remplit.
+Son dossier est supprimé à la fin du fichier de parcours. Le runner applique la règle de [`prebuilt-build.ts`](../../scripts/tester-army/prebuilt-build.ts) :
 - mêmes révision, empreinte du diff et entrées que le checkout (`buildSourceEvidence`) ;
 - build réussi avec les commandes enregistrées, sources stables pendant le build ;
 - mêmes origine et clé anon que la pile du shard (la clé par son empreinte) ;

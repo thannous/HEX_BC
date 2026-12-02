@@ -347,16 +347,16 @@ jobs:
         with:
           path: ~/.supabase/cache/stack
           key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
-      # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
+      # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
         if: steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Build the production application once for this run
         id: build
         if: steps.need.outputs.build == 'true'
@@ -505,17 +505,15 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      # Next's webpack cache of the Army build (.build/tester-army/next/cache, outside
-      # the build fingerprint of build-local.mjs): the latest one main saved,
-      # restored even beside a downloaded build, so that a shard whose runner
-      # refuses it builds warm. the full campaign saves it on a push to main.
+      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
+        if: steps.prebuilt.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       # Its own limit, under the job's 45 minutes (issue #715): a step stopped at
       # its limit fails (the job stays red and army-critical reports it), and the
       # steps below still run, which a job stopped at its limit does not
@@ -728,15 +726,15 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      # Restore only, even beside a downloaded build (a refused one builds warm):
-      # the full campaign saves it on a push to main.
+      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
+        if: steps.prebuilt.outcome != 'success'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .build/tester-army/next/cache
-          key: army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
-            army-next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Run native database and TesterArmy takeoff journeys
         id: journeys
         env:

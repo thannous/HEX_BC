@@ -78,7 +78,8 @@ process.stdin.on('end', async () => {
   try {
     const bytes = Buffer.concat(chunks);
     if (bytes.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex'))) validateOle(bytes);
-    const WordExtractor = require(process.argv[1]);
+    // Resolve the traced package in this Node process; bundler module IDs belong to the parent.
+    const WordExtractor = require('word-extractor');
     const doc = await new WordExtractor().extract(bytes);
     const text = [doc.getBody(), doc.getHeaders({includeFooters:false}), doc.getFooters(),
       doc.getFootnotes(), doc.getEndnotes(), doc.getTextboxes()].filter(Boolean).join('\n').trim();

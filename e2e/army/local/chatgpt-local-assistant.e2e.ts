@@ -1406,6 +1406,8 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     const write = async (question: string) => {
       const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
       await field.fill(question);
+      // The card can show its corrected lines while the previous reply is still streaming.
+      await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
       await field.press("Enter");
     };
     const card = screen.getByRole("form", "Brouillon de demande de matériel", { exact: true });
