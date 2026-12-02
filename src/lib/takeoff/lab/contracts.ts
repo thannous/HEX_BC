@@ -271,7 +271,7 @@ export type LabVectorPage = {
   page: number;
   mode: "layers" | "colours" | "raster";
   size_pt: [number, number];
-  scale: { status: "verified" | "format" | "calibrated" | "unverified"; reason: string | null; denominator: number | null; cartouche: string | null;
+  scale: { status: "verified" | "format" | "calibrated" | "unverified" | "zoned"; reason: string | null; denominator: number | null; cartouche: string | null;
     cotes: number; consistent_cotes: number };
   detection: number | null;
   groups: LabVectorGroup[];

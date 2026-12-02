@@ -49,7 +49,7 @@ export async function saveTakeoffCalibrationCheck(jobId: string, pageId: string,
   }
 
   const result = calibrationCheckOf(input, { size: reading.size_pt, denominator: reading.scale.denominator ?? calibration.denominator,
-    referenceSpan: calibration.reference_span_pt, zoneRequired: calibration.multiple_scales !== false });
+    referenceSpan: calibration.reference_span_pt, zoneRequired: calibration.multiple_scales !== false, zones: reading.scale.zones });
   if ("error" in result) throw new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId,
     message: result.error, retryable: false });
 

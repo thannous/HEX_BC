@@ -102,6 +102,19 @@ est une constante nommée et versionnée dans le code.
    - Statut de la page :
      - **vérifiée** : au moins une cote cohérente (un intervalle de barre en est
        une), aucune incohérente ;
+     - **par zone** (règle 5) : un détail titré dans un cadre rectangulaire fermé
+       peut porter une échelle différente du cartouche. Chaque vue doit avoir sa
+       propre échelle libellée et au moins une cote cohérente, toutes les cotes
+       de cette vue devant s’accorder. Une vue sans cote ou dont une cote
+       contredit le libellé ne produit aucune longueur. Deux échelles sans
+       cadre identifiable laissent la feuille ambiguë. La lecture conserve
+       pour chaque vue son échelle, son cadre en points PDF et ses cotes.
+       Les extrémités des axes sauvegardés sont en mètres à l’échelle de leur
+       vue. Un tracé qui entre dans le cadre ou en ressort reste à reprendre :
+       le lecteur permet de le repérer sur le PDF, et ses mètres sont exclus
+       du total. Pour vérifier manuellement une seconde cote, le rectangle de
+       contrôle doit rester entièrement dans une seule vue. Les contours des
+       pièces restent en attente sur ces planches ;
      - **format** : aucune cote, et le format du cartouche est celui de la page ;
      - **calibrée** : la page a une calibration (`conventions.calibration` de la
        préparation confirmée, qui nomme ce plan et cette page : son fichier du jeu de

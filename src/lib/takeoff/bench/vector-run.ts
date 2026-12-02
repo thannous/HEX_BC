@@ -493,7 +493,7 @@ export async function runVectorBench(input: {
           });
           items.push(...symbolItems);
           rulePages.push({ document: document.id, lot: document.lot, page, ...pageLocation(document, page),
-            scale: { status: reading.scale.status, reason: reading.scale.reason }, denominator: reading.scale.denominator,
+            scale: { status: reading.scale.status, reason: reading.scale.reason, zones: reading.scale.zones }, denominator: reading.scale.denominator,
             anchors: benchPageAnchors(extraction, reading) });
           let fallback: number | null = null;
           if (reading.mode === "raster" && input.rasterFallback) {

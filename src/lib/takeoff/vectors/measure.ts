@@ -124,6 +124,7 @@ const ANGLE_STEP = (0.5 * Math.PI) / 180;
 const ANGLE_SPAN = (3 * Math.PI) / 180;
 
 export type NetworkRun = {
+  scale_zone?: number;
   reviewExtent?: true;
   network: NetworkCode | null;
   candidates: NetworkCode[];
@@ -142,6 +143,7 @@ export type NetworkRun = {
 };
 
 export type MeasuredNetwork = {
+  scale_zone?: number;
   reviewExtent?: true;
   network: NetworkCode;
   material: MaterialCode | null;
@@ -173,8 +175,8 @@ function isDark(color: string) {
   return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
 }
 
-/** Diagram frames: dark closed rectangles holding network strokes and almost no background. */
-export function findDiagramFrames(model: PageModel, classes: readonly GroupClass[]): Box[] {
+/** Dark closed drawing frames of usable size, excluding the outlines of pipes. */
+export function drawingFrames(model: PageModel, classes: readonly GroupClass[], forScale = false): Box[] {
   const { extraction, groupOf, groups } = model;
   const pageArea = extraction.width * extraction.height;
   const frames: Box[] = [];
@@ -192,8 +194,13 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
     }
     const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
     const area = (box.x1 - box.x0) * (box.y1 - box.y0);
-    if (area < 0.003 * pageArea || area > 0.4 * pageArea) continue;
+    if (area < 0.003 * pageArea || area > (forScale ? 0.95 : 0.4) * pageArea) continue;
     if (Math.min(box.x1 - box.x0, box.y1 - box.y0) < 10 * BAND_MAX_PT) continue;
+    // A diagonal joining opposite corners outlines a bow tie, not a scale region.
+    if (forScale && xs.some((x, i) => {
+      const next = (i + 1) % xs.length;
+      return Math.abs(x - xs[next]) > 0.5 && Math.abs(ys[i] - ys[next]) > 0.5;
+    })) continue;
     const corners = new Set<number>();
     const atCorners = xs.every((x, index) => {
       const left = Math.abs(x - box.x0) < 0.5, right = Math.abs(x - box.x1) < 0.5;
@@ -204,7 +211,14 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
     });
     if (atCorners && corners.size === 4 && !frames.some((frame) => Math.abs(frame.x0 - box.x0) < 1 && Math.abs(frame.y0 - box.y0) < 1 && Math.abs(frame.x1 - box.x1) < 1 && Math.abs(frame.y1 - box.y1) < 1)) frames.push(box);
   }
+  return frames;
+}
+
+/** Diagram frames: dark closed rectangles holding network strokes and almost no background. */
+export function findDiagramFrames(model: PageModel, classes: readonly GroupClass[]): Box[] {
+  const frames = drawingFrames(model, classes);
   if (frames.length === 0) return [];
+  const { groups } = model;
   const network = frames.map(() => 0), background = frames.map(() => 0);
   model.segments.forEach((segment, id) => {
     const groupIndex = model.segmentGroup[id];

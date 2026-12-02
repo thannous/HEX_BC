@@ -1819,6 +1819,12 @@ describe("scale, rooms and boxes", () => {
   }
   const square = (x: number, y: number, size: number) => [x, y, x + size, y, x + size, y + size, x, y + size];
 
+  it("keeps a model-only floor area unverified on a zoned sheet", () => {
+    const surface = { ...room("floor", square(0, 0, 4), 16, 16, "Bureau sol net"), geometry: null };
+    const { results } = evaluateTakeoffRules({ pages: [page("job-z1#1", { scale: { status: "zoned", reason: null } })], lines: [surface] });
+    expect(rule(results, "floor", "area_printed")).toMatchObject({ status: "fail", details: { cause: "scale_unverified" } });
+  });
+
   it("compares the original net floor measurement at 1%, even after pricing with the printed quantity", () => {
     const { results } = evaluateTakeoffRules({ pages: [page("job-z1#1")], lines: [
       room("near", square(0, 0, 4), 16, 16.1, "Bureau sol net"), room("far", square(10, 0, 4), 16, 18.5, "Bureau sol net"),

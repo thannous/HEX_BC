@@ -233,7 +233,7 @@ export async function planCalibrationReview(input: { supabase: ServiceClient; te
   const affected = new Set<string>();
   for (const line of evaluated?.lines ?? []) {
     if (denominator === undefined || line.job_id !== jobId || line.page_key !== pageId) continue;
-    const applies = calibrationCheckApplies(line, input.check, denominator);
+    const applies = calibrationCheckApplies(line, input.check, denominator, scale.zones);
     if (applies === null) {
       return { unresolved: line.geometry?.bounds_m ? "outline_limit" : "missing_outline" } as const;
     }
@@ -404,7 +404,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       page_key: stored?.page ?? appliedGeometry?.page ?? ruleLinePage(item, candidates),
       ambiguousCalibrationSource: !stored && !appliedGeometry && ruleLinePage(item, candidates, true) === null,
       calibrationSurface: appliedGeometry ? { geometry: appliedGeometry.geometry, deductions: appliedGeometry.deductions } : undefined,
-      geometry: stored ? { segments_m: stored.geometry.segments_m, polygon_m: stored.geometry.polygon_m, holes_m: stored.geometry.holes_m ?? null,
+      geometry: stored ? { scale_zone: stored.geometry.scale_zone, segments_m: stored.geometry.segments_m, polygon_m: stored.geometry.polygon_m, holes_m: stored.geometry.holes_m ?? null,
         calibration_outline_m: stored.geometry.calibration_outline_m, bounds_m: stored.geometry.bounds_m,
         length_m: stored.geometry.length_m, area_m2: stored.geometry.area_m2 } : null,
     };
