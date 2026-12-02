@@ -20,6 +20,7 @@ import {
 
 const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
 const LABEL = "Vanne d’isolement";
+const ANNEX_MISSING = { ...MANUAL, page: 7 };
 type Envelope<T> = { data: T; error?: { message?: string } };
 type Point = { x: number; y: number };
 
@@ -70,7 +71,7 @@ describe("Recherche de symboles par exemple", () => {
         plans: [
           { name, revision: digital ? "B" : "C", pdf, measures: { [LABEL]: { quantity: 9, page: 2 } } },
           ...(annex && older ? [
-            { name: annex, revision: "B", pdf: await symbolSearchPdf("vector", ANNEX_ORACLE), measures: { [LABEL]: { quantity: 9, page: 2 } } },
+            { name: annex, revision: "B", pdf: await symbolSearchPdf("vector", [...ANNEX_ORACLE, ANNEX_MISSING]), measures: { [LABEL]: { quantity: 9, page: 2 } } },
             { name: older, revision: "A", pdf: await symbolSearchPdf("vector", [{ ...FALSE_POSITIVE, x: 325 }]), measures: { [LABEL]: { quantity: 9, page: 2 } } },
           ] : []),
         ],
@@ -120,8 +121,10 @@ describe("Recherche de symboles par exemple", () => {
 
       await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
       await drawRectangle(EXAMPLE);
-      await screen.getByRole("button", "Exclure une zone de légende", { exact: true }).click();
-      await drawRectangle(LEGEND_COPY);
+      if (digital) {
+        await screen.getByRole("button", "Exclure une zone de légende", { exact: true }).click();
+        await drawRectangle(LEGEND_COPY);
+      }
       await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
       await expect(report).toBeVisible({ timeout: 60_000 });
       const readSearch = async () => {
@@ -144,9 +147,40 @@ describe("Recherche de symboles par exemple", () => {
       expect((await readResponse(plan.answerId, OUTSIDE.page)).status).toBe(404);
 
       const initialPages = [await read(plan.answerId, 2), await read(plan.answerId, 7)];
-      const marks = initialPages.flatMap(({ page, marks }) => marks.map((mark) => ({ ...mark, page })));
-      expect(marks.every((mark) => mark.state === "proposed" && mark.proposals.length === 1)).toBe(true);
-      expect(marks.filter((mark) => mark.page === 2 && [EXAMPLE, LEGEND_COPY].some((point) => distance(mark, point) <= 8))).toHaveLength(0);
+      const measured = initialPages.flatMap(({ page, marks }) => marks.map((mark) => ({ ...mark, page })));
+      const legend = measured.filter((mark) => mark.page === 2 && distance(mark, LEGEND_COPY) <= 8);
+      expect(legend).toHaveLength(digital ? 0 : 1);
+      expect(measured.every((mark) => mark.state === "proposed" && mark.proposals.length === 1)).toBe(true);
+      expect(measured.filter((mark) => mark.page === 2 && distance(mark, EXAMPLE) <= 8)).toHaveLength(0);
+      if (!digital) {
+        const nearby = { x: LEGEND_COPY.x + 10, y: LEGEND_COPY.y + 10 };
+        await screen.getByRole("button", "Ajouter un repère", { exact: true }).click();
+        const location = await screenPoint(nearby);
+        await browser.mouse.move(location.x, location.y);
+        await browser.mouse.down();
+        await browser.mouse.up();
+        await screen.getByRole("button", "Enregistrer (1)", { exact: true }).click();
+        await expect.poll(async () => (await read(plan.answerId, 2)).marks.some((mark) => mark.origin === "manual" && distance(mark, nearby) < 3)).toBe(true);
+        await screen.getByRole("button", "Exclure une zone de légende", { exact: true }).click();
+        await drawRectangle(LEGEND_COPY);
+        await expect(screen.getByText("2 repères dans les zones de légende", { exact: true })).toBeVisible();
+        await screen.getByRole("button", "Écarter les repères de la légende", { exact: true }).click();
+        const exclusion = screen.getByRole("alertdialog");
+        await exclusion.getByRole("button", "Annuler", { exact: true }).click();
+        expect((await read(plan.answerId, 2, "&etats=removed")).marks).toHaveLength(0);
+        await screen.getByRole("button", "Écarter les repères de la légende", { exact: true }).click();
+        await exclusion.getByRole("button", "Écarter avec le motif Légende ou détail", { exact: true }).click();
+        await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
+        await expect.poll(async () => (await read(plan.answerId, 2, "&etats=removed")).marks
+          .filter(({ reasonCode }) => reasonCode === "legend_or_detail").length).toBe(2);
+        const removedLegend = (await read(plan.answerId, 2, "&etats=removed")).marks;
+        expect(removedLegend.map(({ markId }) => markId)).toContain(legend[0].markId);
+        expect(removedLegend.some((mark) => mark.origin === "manual" && distance(mark, nearby) < 3)).toBe(true);
+        await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
+        await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });
+        expect((await readSearch()).report.exclusions).toHaveLength(1);
+      }
+      const marks = measured.filter((mark) => !legend.includes(mark));
       if (!digital) expect(marks.some((mark) => mark.page === 7 && mark.proposals[0].method === "symbol_keypoints")).toBe(true);
       const expected = new Set(oracle);
       const falsePositives: typeof marks = [];
@@ -223,8 +257,10 @@ describe("Recherche de symboles par exemple", () => {
       const mainPages = ui.locator(`[data-plan="${plan.fileId}"]`);
       await mainPages.getByRole("button", /Page 7 · /).click();
       await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
-      await verifyPage(plan.answerId, 7, 1);
-      await expect(summary).toHaveText("4 u");
+      if (!annex) {
+        await verifyPage(plan.answerId, 7, 1);
+        await expect(summary).toHaveText("4 u");
+      }
 
       if (annex && older) {
         const additional = search.report.plans.find((entry) => entry.planName === annex)!;
@@ -232,15 +268,43 @@ describe("Recherche de symboles par exemple", () => {
         expect(replaced.pages.map(({ status }) => status)).toEqual(["revision", "revision"]);
         expect((await read(replaced.answerId, 2)).marks).toHaveLength(0);
         const annexPages = ui.locator(`[data-plan="${additional.fileId}"]`);
-        await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
+        await app.open(`${detail.replace(/page=2$/, "page=7")}&postePlan=${plan.planKey}`);
+        await waitForHydration(browser);
+        const guided = screen.getByRole("region", "Revue guidée des symboles");
+        await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
+        await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
+        await expect(guided).toContainText("Enregistrez les décisions pour passer au plan suivant.");
+        expect((await read(plan.answerId, 7)).marks[0].state).toBe("proposed");
+        await guided.getByRole("button", "Vérifier cette page", { exact: true }).click();
+        await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
+        await expect.poll(async () => (await read(plan.answerId, 7)).summary.pages.find(({ page }) => page === 7)?.state).toBe("verified");
+        await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
         await expect(screen.getByRole("img", `${annex}, page 2`, { exact: true })).toBeVisible();
         const annexPage = await read(additional.answerId, 2);
         expect(annexPage.marks.map((mark) => distance(mark, ANNEX_ORACLE[0]))[0]).toBeLessThan(8);
-        await verifyPage(additional.answerId, 2, 1);
-        await annexPages.getByRole("button", /Page 7 · 0 détections/).click();
+        await expect(ui.locator('[data-testid="symbol-review-current"]')).toHaveAttribute("data-mark", annexPage.marks[0].markId);
+        await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? "")).toBe("Retenir ce candidat");
+        await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
         await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
-        await verifyPage(additional.answerId, 7, 0);
-        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toContainText("5");
+        await guided.getByRole("button", "Quitter la revue guidée", { exact: true }).click();
+        await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
+        await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
+        await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
+        await expect.poll(async () => (await read(additional.answerId, 2)).summary.pages.find(({ page }) => page === 2)?.state).toBe("verified");
+        const priority = report.getByRole("region", "Feuilles à contrôler en priorité");
+        await priority.getByRole("button", /Page 7 · 0 détections/).click();
+        await expect(screen.getByRole("img", `${annex}, page 7`, { exact: true })).toBeVisible();
+        await priority.getByRole("button", "Ajouter un repère manquant", { exact: true }).click();
+        const location = await screenPoint(ANNEX_MISSING);
+        await browser.mouse.move(location.x, location.y);
+        await browser.mouse.down();
+        await browser.mouse.up();
+        await expect(grid).toContainText("Ajouté par vous");
+        await grid.press("p");
+        await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
+        await expect.poll(async () => (await read(additional.answerId, 7)).marks.some((mark) =>
+          mark.origin === "manual" && mark.state === "retained" && distance(mark, ANNEX_MISSING) < 3)).toBe(true);
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 6");
         await app.open(`${detail}&postePlan=${plan.planKey}`);
         await waitForHydration(browser);
         await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
@@ -257,15 +321,15 @@ describe("Recherche de symboles par exemple", () => {
       await expect(summary).toHaveText("4 u");
       const saved = await read(plan.answerId, 2);
       const removed = await read(plan.answerId, 2, "&etats=removed");
-      expect(saved.summary).toMatchObject({ retained: 4, proposed: 0, removed: 1, verifiedPages: 2, quantity: 4 });
-      expect(removed.marks.map(({ markId }) => markId)).toEqual([falsePositives[0].markId]);
+      expect(saved.summary).toMatchObject({ retained: 4, proposed: 0, removed: digital ? 1 : 3, verifiedPages: 2, quantity: 4 });
+      expect(removed.marks.filter(({ reasonCode }) => reasonCode === "not_this_item").map(({ markId }) => markId)).toEqual([falsePositives[0].markId]);
       const restored = saved.marks.find(({ origin }) => origin === "manual");
       expect(restored && distance(restored, MANUAL)).toBeLessThan(3);
-      const expectedCount = oracle.length + (annex ? ANNEX_ORACLE.length : 0);
+      const expectedCount = oracle.length + (annex ? ANNEX_ORACLE.length + 1 : 0);
       const final = await app.screenshot(`symbole-${mode}-verifie`);
       if (annex && older) {
         const previous = await readSearch();
-        expect(previous).toMatchObject({ stale: false, verifiedTotal: 5 });
+        expect(previous).toMatchObject({ stale: false, verifiedTotal: 6 });
         const old = fixture.plans.find((entry) => entry.name === older)!;
         const showPreviousScope = async (lastTotal: number) => {
           await app.open(detail);
@@ -290,9 +354,9 @@ describe("Recherche de symboles par exemple", () => {
         await showPreviousScope(4);
         await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
         await expect(ui.locator('[data-testid="symbol-search-stale"]')).toHaveCount(0, { timeout: 60_000 });
-        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 4");
+        await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 5");
         const narrowed = await readSearch();
-        expect(narrowed).toMatchObject({ stale: false, verifiedTotal: 4, added: 0 });
+        expect(narrowed).toMatchObject({ stale: false, verifiedTotal: 5, added: 0 });
         expect(narrowed.report.plans.find(({ fileId }) => fileId === mainPlan.fileId)?.pages.map(({ page, status }) => [page, status]))
           .toEqual([[2, "vector"], [7, "outside"]]);
 
@@ -322,7 +386,7 @@ describe("Recherche de symboles par exemple", () => {
           await querySql(`delete from public.plan_files where id = '${newRevision.id}' and tenant_id = '${owner.tenantId}';`);
           expect((await storage.remove([newRevision.path])).error).toBeNull();
         }
-        expect(await readSearch()).toMatchObject({ stale: false, verifiedTotal: 4 });
+        expect(await readSearch()).toMatchObject({ stale: false, verifiedTotal: 5 });
 
         // Select a new plan whose pages have yet to be read for this item.
         const unreadName = "Nouveau-zonage-indice-D.pdf";
@@ -351,9 +415,10 @@ describe("Recherche de symboles par exemple", () => {
       }
       await recordEvidence(army, `SYMBOLE-${mode}`, {
         plan: name, digest: mainPlan.digest, format: digital ? "PDF vectoriel fictif" : "Scan de test fabriqué, images JPEG, sans couche vectorielle ou texte",
-        expected: expectedCount, correctProposals: expectedCount - missing.length, missed: missing.length, falsePositives: falsePositives.length,
-        corrected: saved.summary.quantity! + (annex ? 1 : 0), searchMs: search.report.elapsedMs,
-        ...(annex && { changedScope: { pageSelection: "ancien total signalé", newVerifiedTotal: 4, revisionSelection: "ancien total signalé", liveRevision: "ancien total sans modification de la préparation", unreadPlan: "pages 2 et 7 signalées", sameAnswer: true } }),
+        expected: expectedCount, correctProposals: expectedCount - missing.length - (annex ? 1 : 0),
+        missed: missing.length + (annex ? 1 : 0), falsePositives: falsePositives.length + legend.length,
+        corrected: saved.summary.quantity! + (annex ? 2 : 0), searchMs: search.report.elapsedMs,
+        ...(annex && { changedScope: { pageSelection: "ancien total signalé", newVerifiedTotal: 5, revisionSelection: "ancien total signalé", liveRevision: "ancien total sans modification de la préparation", unreadPlan: "pages 2 et 7 signalées", sameAnswer: true } }),
         coverage: search.report.plans.map(({ planName, revision, pages }) => ({ planName, revision, pages })), final,
       });
     });
@@ -434,7 +499,7 @@ describe("Recherche de symboles par exemple", () => {
     const pixels = await previewInk(browser, lookalike.markId);
     await row(lookalike.markId).getByRole("button", /Voir sur le plan/).click();
     await expect(row(lookalike.markId)).toHaveAttribute("aria-selected", "true");
-    const alignment = () => browser.evaluate(({ frame, id, point, size }) => {
+    const alignment = (markId = lookalike.markId, oracle: Point = REVIEW_LOOKALIKE) => browser.evaluate(({ frame, id, point, size }) => {
       const viewport = document.querySelector(frame)!.getBoundingClientRect();
       const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
       const outline = document.querySelector(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)?.getBoundingClientRect();
@@ -442,38 +507,57 @@ describe("Recherche de symboles par exemple", () => {
       const x = outline.left + outline.width / 2, y = outline.top + outline.height / 2;
       return { centre: Math.hypot(x - (viewport.left + viewport.width / 2), y - (viewport.top + viewport.height / 2)),
         drawing: Math.hypot((x - sheet.left) / sheet.width * size.width - point.x, (y - sheet.top) / sheet.height * size.height - point.y) };
-    }, { frame, id: lookalike.markId, point: REVIEW_LOOKALIKE, size: SYMBOL_SHEET });
+    }, { frame, id: markId, point: oracle, size: SYMBOL_SHEET });
     await expect.poll(async () => Math.max((await alignment()).centre, (await alignment()).drawing)).toBeLessThan(8);
     const located = await alignment();
     const reviewed = await app.screenshot("symbole-revue-sosie-localise");
 
-    await row(lookalike.markId).getByRole("button", /Retirer le repère/).click();
-    const dialog = screen.getByRole("dialog");
-    await dialog.getByRole("radio", "Pas ce poste").click();
-    await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
-    await row(equipment[0].markId).getByRole("button", /Retenir le repère/).click();
-    await expect(retained).toHaveText("1");
-    const openSheet = async (page: number) => {
+    const guided = screen.getByRole("region", "Revue guidée des symboles");
+    const current = ui.locator('[data-testid="symbol-review-current"]');
+    await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
+    const seen = new Set<string>();
+    let guidedPosition: Awaited<ReturnType<typeof alignment>> | undefined;
+    while (seen.size < proposals.length) {
+      await expect.poll(async () => {
+        const id = await current.getAttribute("data-mark");
+        return !!id && !seen.has(id);
+      }).toBe(true);
+      const id = (await current.getAttribute("data-mark"))!;
+      seen.add(id);
+      const match = proposals.find(({ markId }) => markId === id)!;
+      await expect(screen.getByRole("img", `${name}, page ${match.page}`, { exact: true })).toBeVisible();
+      await expect(ui.locator(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)).toBeVisible();
+      if (match.page === 7 && !guidedPosition) {
+        const point = REVIEW_EQUIPMENT.find((at) => at.page === 7 && distance(match, at) < 8)!;
+        await expect.poll(async () => Math.max((await alignment(id, point)).centre, (await alignment(id, point)).drawing)).toBeLessThan(8);
+        guidedPosition = await alignment(id, point);
+        await app.screenshot("symbole-revue-guidee-feuille-suivante");
+      }
+      if (id === lookalike.markId) {
+        await guided.getByRole("button", "Retirer ce candidat", { exact: true }).click();
+        const dialog = screen.getByRole("dialog");
+        await dialog.getByRole("radio", "Pas ce poste").click();
+        await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
+      } else {
+        await guided.getByRole("button", "Retenir ce candidat", { exact: true }).click();
+      }
+    }
+    await expect(current).toHaveText("Revue des candidats terminée");
+    expect(seen).toEqual(new Set(proposals.map(({ markId }) => markId)));
+    expect((await readMarks(2)).summary.retained).toBe(0);
+    await expect(retained).toHaveText("10");
+    const guidedReview = await app.screenshot("symbole-revue-guidee-terminee");
+    for (const page of [2, 7]) {
       await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
       await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
-    };
-    await openSheet(7);
-    await expect(excerpts).toHaveCount(proposals.filter(({ page }) => page === 7).length);
-    await expect.poll(async () => (await previewInk(browser, equipment.find(({ page }) => page === 7)!.markId)).dark).toBeGreaterThan(10);
-    await openSheet(2);
-    await expect(row(equipment[0].markId)).toContainText("Retenu");
-    await expect(row(lookalike.markId)).toHaveCount(0);
-    expect((await readMarks(2)).summary.retained).toBe(0);
-
-    for (const page of [2, 7]) {
-      if (page === 7) await openSheet(page);
-      const remaining = equipment.filter((mark) => mark.page === page && mark !== equipment[0]);
-      for (const candidate of remaining) await row(candidate.markId).getByRole("button", /Retenir le repère/).click();
       await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
-      await screen.getByRole("button", `Enregistrer (${remaining.length + (page === 2 ? 3 : 1)})`, { exact: true }).click();
+      await screen.getByRole("button", `Enregistrer (${page === 2 ? proposals.length + 1 : 1})`, { exact: true }).click();
       await expect.poll(async () => (await readMarks(page)).summary.pages.find((entry) => entry.page === page)?.state).toBe("verified");
     }
     await expect(total).toHaveText("10 u");
+    await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
+    await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });
+    await expect(guided.getByRole("button", "Revoir les candidats", { exact: true })).toBeVisible();
     await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
     await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${plan.planKey}(?:&|#|$)`));
     await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
@@ -514,7 +598,7 @@ describe("Recherche de symboles par exemple", () => {
       expectedEquipment: REVIEW_EQUIPMENT.length, locationOracle: REVIEW_EQUIPMENT, proposed: proposals.length,
       trueEquipmentProposed: equipment.length, falsePositives: proposals.length - equipment.length,
       lookalike: REVIEW_LOOKALIKE, legend: REVIEW_LEGEND, illustrationCounted: false, exampleCountedOnce: true,
-      pixels, located, retained: saved.summary.retained, confirmed: item!.retained!.quantity,
-      afterRerun: (await readSearch()).added, searchMs: search.report.elapsedMs, sheets: plan.pages, screenshots: [reviewed, confirmed] });
+      pixels, located, guidedPosition, retained: saved.summary.retained, confirmed: item!.retained!.quantity,
+      afterRerun: (await readSearch()).added, searchMs: search.report.elapsedMs, sheets: plan.pages, screenshots: [reviewed, guidedReview, confirmed] });
   });
 });

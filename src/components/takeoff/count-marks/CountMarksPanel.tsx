@@ -6,6 +6,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolCandidate } from "@/components/takeoff/count-marks/CountSymbolCandidate";
+import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
+import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
@@ -555,6 +557,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
   const symbolReview = Boolean(useCountSymbolSearch()?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
+  const guiding = Boolean(useCountSymbolReviewQueue()?.queue?.length) && tab === "list";
   const refusal = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -587,6 +590,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panelOpen}
       className="flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface" data-testid="reperes-panneau">
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
+      <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
       {marks.status === "refused" ? (
         <p ref={refusal} tabIndex={-1} className="px-3 py-2 text-sm text-danger" data-testid="reperes-refus">
           Les repères de ce poste ne vous sont pas accessibles.
@@ -622,6 +626,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
               <Button size="xs" variant={tab === "history" ? "outline" : "ghost"} role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Historique</Button>
             </div>
           </header>
+          <CountSymbolLegendReview key={`${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           <CountSummary marks={marks} sent={sent} symbolReview={symbolReview} confirmationHref={confirmationHref} />
           {loaded.view.coverage && <p className="px-3 py-1.5 text-xs">{describeMarkCoverage(loaded.view.coverage)}</p>}
           {!marks.canEdit && loaded.view.edit.reason ? (
@@ -636,7 +641,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
               <Button size="xs" variant="ghost" onClick={marks.dismissNotice}>Fermer</Button>
             </p>
           ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          {!guiding ? <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === "list" ? (
               <>
                 <CountSymbolSearchSummary />
@@ -651,7 +656,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null }: { sen
                 {withRemoved ? <RemovedList marks={marks} /> : null}
               </>
             ) : <CountMarksHistory markNumbers={numbers} />}
-          </div>
+          </div> : null}
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
           <p className="shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}` : "↑ ↓ repère · Début Fin"}
