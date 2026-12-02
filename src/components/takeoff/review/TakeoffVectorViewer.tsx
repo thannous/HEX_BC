@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
+import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
+import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -340,7 +342,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   }, [reading, pageId]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
-  const canEditSurface = editDeductions && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
+  const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
+  const traceAvailable = !capture && !editor.draft && !editor.pending && !planWarning && plan.painted && !!plan.contentHash;
+  const tracing = trace.active && traceAvailable && !trace.pending;
+  const canEditSurface = editDeductions && !trace.active && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
   useSurfaceProposalTools(canEditSurface && page && selectedSurface && page.surface_sheet ? {
     id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
@@ -393,8 +398,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return { ...entry, reading: { ...entry.reading, scale: { ...currentScale,
         calibration: { ...currentCalibration, checks: [...(currentCalibration.checks ?? []), check] } } } };
     }) });
+    // Every saved dimension changes the server-side page revision, including a successful zoned check.
+    setReadRevision(revision => revision + 1);
     if (!check.comparison.consistent || check.replaces_check_id) {
-      setReadRevision(revision => revision + 1);
       setError("");
       try {
         await onCalibrationSaved();
@@ -445,21 +451,24 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const start = drag.current;
     if (!start) return;
     const next = { x: event.clientX - start.x, y: event.clientY - start.y };
-    if (pointing && !start.moved && Math.hypot(next.x - offset.x, next.y - offset.y) < 4) return;
+    if ((pointing || tracing) && !start.moved && Math.hypot(next.x - offset.x, next.y - offset.y) < 4) return;
     start.moved = true;
     changeView(view => ({ ...view, offset: next }));
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     drag.current = null;
-    if (!pointing || !start || start.moved) return;
+    if (!start || start.moved) return;
+    if (!tracing && !pointing) return;
     const target = event.currentTarget;
     const rect = target.getBoundingClientRect();
     const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
-    if (point) capturePoint(point);
+    if (!point) return;
+    if (tracing) trace.point(point, (event.pointerType === "touch" ? 12 : 6) / scale);
+    else capturePoint(point);
   };
   const onPointKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (!pointing || !base) return;
+    if ((!pointing && !tracing) || !base) return;
     const target = event.currentTarget;
     const point = keyboardPoint ?? pagePoint(target.clientWidth / 2, target.clientHeight / 2) ?? { x: base.width / 2, y: base.height / 2 };
     const motion = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
@@ -467,7 +476,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       event.preventDefault();
       event.stopPropagation();
       if (!motion) {
-        capturePoint(point);
+        if (tracing) trace.point(point, 6 / scale);
+        else capturePoint(point);
         return;
       }
       const step = event.shiftKey ? 10 : 1;
@@ -548,8 +558,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
               : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
             : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
         ) : null}
+        {page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
+          start={() => { trace.start(); setKeyboardPoint(null); }}
+          validate={() => { if (traceAvailable && plan.contentHash) void trace.save(plan.contentHash); }} />}
         {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
-          canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || editor.draft !== null || editor.pending
+          canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
             || !plan.contentHash || !plan.painted}
           onStart={startCapture} onChange={setCapture} onSave={saveCalibration} />}
         {decisions ? (
@@ -567,6 +580,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n’afficher que ce réseau">
               {/* One handler: React fires onClick and onChange for the same click, so Alt is read from the change's click. */}
               <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
+                disabled={trace.active}
                 onChange={(event) => toggle(entry.name, (event.nativeEvent as MouseEvent).altKey === true)} />
               <span aria-hidden className="inline-block size-3 rounded-sm" style={{ background: entry.color }} />
               <span className="font-medium">{entry.name}</span>
@@ -578,7 +592,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         {surfaces.length > 0 ? (
           <div role="group" aria-label="Surfaces" className="flex flex-col gap-1">
             <label className="flex items-center gap-2 text-sm" title="Alt-clic : n’afficher que les surfaces">
-              <input type="checkbox" checked={!hidden.has(SURFACES)} aria-label="Afficher les surfaces"
+              <input type="checkbox" checked={!hidden.has(SURFACES)} disabled={trace.active} aria-label="Afficher les surfaces"
                 onChange={(event) => toggle(SURFACES, (event.nativeEvent as MouseEvent).altKey === true)} />
               <span aria-hidden className="inline-block size-3 rounded-sm border-2" style={{ borderColor: SURFACE_COLOR }} />
               <span className="font-medium">{SURFACES} ({surfaces.length})</span>
@@ -601,16 +615,17 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} locate={(surface, zone) => {
             editor.clear();
             setCapture(null);
+            trace.cancel();
             locateZone(surface, zone);
             onLocateSurface?.(surface.itemId);
           }} />}
           {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
         </div>
-        <div ref={frame} tabIndex={capture ? 0 : -1} role={capture ? "group" : undefined}
-          aria-label={capture ? "Pointage de la cote sur le plan" : undefined}
-          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || drawMode ? "cursor-crosshair" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
+        <div ref={frame} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
+          aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
+          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : "cursor-grab"} overflow-hidden rounded-md border border-border-subtle bg-surface-subtle`}
           onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-          onPointerLeave={() => { drag.current = null; }}
+          onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
           onClick={(event) => {
             if (!drawMode || !canEditSurface) return;
             const point = pointAt(event);
@@ -665,6 +680,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                       </g>
                     );
                   })}
+                <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
                 <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
                 {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
                   x2={referenceLine[1].x * scale} y2={referenceLine[1].y * scale}
@@ -676,7 +692,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                 })}
                 {points.map((point, index) => <circle key={index} cx={point.x * scale} cy={point.y * scale} r={4}
                   fill="var(--color-info)" stroke="var(--color-surface)" />)}
-                {pointing && keyboardPoint && <circle cx={keyboardPoint.x * scale} cy={keyboardPoint.y * scale} r={6}
+                {(pointing || tracing) && keyboardPoint && <circle cx={keyboardPoint.x * scale} cy={keyboardPoint.y * scale} r={6}
                   fill="none" stroke="var(--color-info)" strokeWidth={2} />}
               </svg>
             ) : null}

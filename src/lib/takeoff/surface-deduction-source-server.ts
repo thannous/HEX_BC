@@ -5,14 +5,17 @@ import type { AuthenticatedTakeoffContext, TakeoffJobDetailRow } from "@/lib/tak
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 
-/** Match the job's write scope while serving read-only report links to its other readers. */
-export async function mayEditSurfaceDeductions(context: AuthenticatedTakeoffContext, job: TakeoffJobDetailRow) {
-  if (job.status !== "completed" || job.level !== "C" || !job.plan_set_id) return false;
-  if (context.tenantRole !== "admin" && context.tenantRole !== "engineer") return false;
-  const { data, error } = await context.supabase.from("estimate_projects").select("user_id")
+/** A linked estimate extends surface editing. Saving a pipe route still requires ownership or an administrator. */
+export async function getVectorReviewPermissions(context: AuthenticatedTakeoffContext, job: TakeoffJobDetailRow) {
+  const denied = { canEditSurface: false, canValidatePipeTrace: false };
+  if (job.status !== "completed" || job.level !== "C" || !job.plan_set_id) return denied;
+  if (context.tenantRole !== "admin" && context.tenantRole !== "engineer") return denied;
+  const { data: project, error } = await context.supabase.from("estimate_projects").select("user_id")
     .eq("tenant_id", context.tenantId).eq("id", job.project_id).eq("is_archived", false).maybeSingle();
-  if (error) throw mapSupabaseError(error, "Impossible de vérifier les droits sur cette surface.");
-  return Boolean(data && (context.tenantRole === "admin" || job.estimate_version_id || data.user_id === context.userId));
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier les droits sur cette feuille.");
+  if (!project) return denied;
+  const canValidatePipeTrace = context.tenantRole === "admin" || project.user_id === context.userId;
+  return { canEditSurface: canValidatePipeTrace || Boolean(job.estimate_version_id), canValidatePipeTrace };
 }
 
 export async function readSurfaceDeductionSources(context: AuthenticatedTakeoffContext, job: TakeoffJobDetailRow) {

@@ -175,7 +175,7 @@ async function listMatchingJobs(
       }
     );
 
-    const { data, error } = await (query as ReturnType<typeof supabase.from>)
+    const { data, error } = await query
       .order("created_at" as never, { ascending: false })
       .order("id" as never, { ascending: false })
       .range(offset as never, end as never);

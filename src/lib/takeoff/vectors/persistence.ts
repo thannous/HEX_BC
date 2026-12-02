@@ -134,6 +134,7 @@ export const VectorPageRecordSchema = z.object({
     .max(VECTOR_PAGE_LIMITS.surfaces),
   /** Groups the review must still decide on the whole page (classify.ts groupsToReview); absent from rows of before it. */
   to_review: count.optional(),
+  scope_review_networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length).optional(),
   decisions: VectorPageDecisionsSchema.optional(),
 }).strict();
 export type VectorPageRecord = z.infer<typeof VectorPageRecordSchema>;
@@ -230,6 +231,7 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
     })),
     groups_total: reading.groups.length,
     to_review: reading.counts.to_review,
+    ...(reading.networks?.scopeReviewNetworks && { scope_review_networks: reading.networks.scopeReviewNetworks }),
     labels: reading.networks ? {
       blocks: reading.networks.labels.blocks, attached: reading.networks.labels.attached,
       superposed: reading.networks.labels.superposed, incomplete: reading.networks.labels.incomplete,
