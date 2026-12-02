@@ -3022,7 +3022,7 @@ npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-
 
 ### Mesures à la version 1
 
-Mesures du 2 décembre 2026 sur la lecture de `main` (TI-755 et TI-760 compris), par
+Mesures du 2 décembre 2026 sur la lecture de `main` (TI-751, TI-755 et TI-760 compris), par
 mots-clés seuls, sans appel de modèle ni dépense : les
 pages que la lecture vectorielle ne lit pas reprennent les sorties d'un passage enregistré
 (`--baseline`). Le jeu de développement privé n'est pas dans le dépôt : seuls ses effectifs
@@ -3050,17 +3050,19 @@ absente de la vérité.
 
 | Jeu | Référence | Plans | Clés | Haute confiance sans la règle (erreurs) | Haute confiance avec la règle (erreurs) | Erreurs silencieuses avec la règle, IC 95 % | Clés justes qui gardent « élevée » |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| fictif, graine 747 | générateur | 10 | 36 | 26 (2) | 23 (0) sur 9 plans | 0,0 à 14,8 % | 23 sur 24 |
+| fictif, graine 747 | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
 | développement privé | relevé au trait | 1 | 2 | 1 (1) | 0 (0) sur 0 plan | – | 0 sur 0 |
-| contrôle, autre graine | générateur | 10 | 36 | 26 (2) | 23 (0) sur 9 plans | 0,0 à 14,8 % | 23 sur 24 |
+| contrôle, autre graine | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
 
-Depuis le gel, la lecture de `main` lit une planche de plus du jeu fictif (la légende dont
-l'échantillon précède le libellé, TI-755) : trois clés justes, sans doute, qui s'ajoutent
-aux 23. La liste des doutes n'a pas changé ; au gel, la règle laissait 20 clés à haute
-confiance sur 8 planches, sans erreur.
+Depuis le gel, la lecture de `main` a changé deux fois sur le jeu fictif. Elle lit une
+planche de plus (la légende dont l'échantillon précède le libellé, TI-755) : trois clés
+justes, sans doute. Et elle mesure une fois la conduite dessinée par son contour (TI-751) :
+la clé de `d-plan-73` est devenue juste et ne porte plus `PARALLEL_TWIN_RUNS`, qui reste
+retenu pour l'erreur du plan réel. La liste des doutes n'a pas changé ; au gel, la règle
+laissait 20 clés à haute confiance sur 8 planches, sans erreur.
 
 - **Zéro erreur silencieuse** sur les clés jugées au trait ou au générateur, avec la règle.
-- **Couverture restante** : sur le jeu fictif, 23 des 24 clés justes gardent « élevée » ;
+- **Couverture restante** : sur le jeu fictif, 24 des 25 clés justes gardent « élevée » ;
   la clé perdue porte `NETWORK_PARTLY_UNSIZED`. Sur les quatre plans réels dont la lecture
   vectorielle mesure des longueurs (trois hors réserve, un de la réserve v1 passée au
   développement), aucune longueur ne garde « élevée » : chacune porte au moins un doute
@@ -3068,8 +3070,8 @@ confiance sur 8 planches, sans erreur.
   vectorielle ne propose donc aujourd'hui aucune longueur à haute confiance.
 
 L'intervalle est exact (Clopper–Pearson) et traite les clés comme indépendantes. Elles ne
-le sont pas : les 23 clés viennent de 9 planches. Zéro erreur sur 23 clés ne permet pas de
-dire que moins de 1 % des clés à haute confiance sont fausses ; la borne haute est 14,8 %.
+le sont pas : les 24 clés viennent de 9 planches. Zéro erreur sur 24 clés ne permet pas de
+dire que moins de 1 % des clés à haute confiance sont fausses ; la borne haute est 14,2 %.
 
 **Le contrôle après le gel.** La règle a été figée, puis un tirage du générateur avec une
 autre graine a été lu une seule fois, sans retouche : 20 clés à haute confiance sur 8
