@@ -108,6 +108,32 @@ type LegendRow<T> = {
 /** Where a legend draws a row's sample: after its text (« EF ——— »), or before it (« ——— Eau froide (EF) »). */
 type SampleSide = "after" | "before";
 
+type PlacedLegendText = { text: VectorText; sign: number; cu: number; start: number; end: number; h: number };
+
+/** Recover a name and a scope status split into adjacent PDF text fragments before their sample. */
+function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null) {
+  const labels: (PlacedLegendText & { value: T })[] = [];
+  for (const tail of placed) {
+    if (nonProjectOf(tail.text.str)?.network !== null && !/^(?:DEPOSER|CONSERVER)\.?$/.test(normalizeToken(tail.text.str).trim())) continue;
+    const preceding = placed.filter((entry) => entry.sign === tail.sign && entry.end <= tail.start
+      && entry.end > tail.start - 40 * tail.h && Math.abs(entry.cu - tail.cu) <= 0.6 * tail.h)
+      .sort((left, right) => right.end - left.end);
+    let start = tail.start;
+    let phrase = tail.text.str;
+    for (const entry of preceding) {
+      if (entry.end > start) continue;
+      if (start - entry.end > tail.h) break;
+      phrase = `${entry.text.str} ${phrase}`;
+      start = entry.start;
+      if (!nonProjectOf(phrase)?.network) continue;
+      const value = codeOf(phrase);
+      if (value !== null) labels.push({ ...entry, end: tail.end, value });
+      break;
+    }
+  }
+  return labels;
+}
+
 /**
  * The rows of a legend along one axis (0: the sheet's horizontal along page x, 1: along page y): every text that
  * `codeOf` reads as a code, with the colours of its samples (none black, grey or near-white), drawn on its row after
@@ -117,15 +143,19 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
   const { extraction, segments, segmentGroup, segmentNearWhite, groups } = model;
   // Rows are read in the sheet's frame (along its horizontal, up across it), reversed for a code that reads the other way.
   const sheet = textFrame((axis * Math.PI) / 2);
-  const codes = extraction.texts.flatMap((text) => {
-    const value = codeOf(text.str);
+  const placed = extraction.texts.flatMap((text): PlacedLegendText[] => {
     const quarter = quarterOf(text.angle);
-    if (value === null || quarter === null || quarter % 2 !== axis || text.height <= 0) return [];
+    if (quarter === null || quarter % 2 !== axis || text.height <= 0) return [];
     const sign = quarter === axis ? 1 : -1;
     const start = sign * sheet.along(text.x, text.y);
     // In the code's frame: its row's centre line half a height above its baseline, its end one width along it.
-    return [{ text, value, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
+    return [{ text, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
+  const codes = placed.flatMap((entry) => {
+    const value = codeOf(entry.text.str);
+    return value === null ? [] : [{ ...entry, value }];
+  });
+  if (side === "after") codes.push(...splitStatusLabels(placed, codeOf));
   if (codes.length === 0) return [];
   // The other texts of a code's row, in its frame.
   const rowTexts = (code: (typeof codes)[number]) => extraction.texts
@@ -136,14 +166,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     if (side === "after") {
       const following = rowTexts(code).map((text) => ({ text, start: code.sign * sheet.along(text.x, text.y) }))
         .filter(({ start }) => start > code.end && start < code.end + 40 * code.h).sort((a, b) => a.start - b.start);
-      const fragments: string[] = [];
-      let end = Infinity;
-      for (const { text, start } of following) {
-        if (start - end > code.h) break;
-        fragments.push(text.str);
-        end = start + text.width;
-      }
-      return { from: code.end, to: following[0]?.start ?? code.end + 40 * code.h, description: fragments.join(" ") };
+      return { from: code.end, to: following[0]?.start ?? code.end + 40 * code.h, following };
     }
     const ends = rowTexts(code).map((text) => Math.max(code.sign * sheet.along(text.x, text.y),
       code.sign * sheet.along(text.x + text.width * Math.cos(text.angle), text.y + text.width * Math.sin(text.angle))));
@@ -179,17 +202,31 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       sample.last = Math.max(sample.last, last);
     }
   });
-  const rows: LegendRow<T>[] = [];
-  for (const [index, code] of codes.entries()) {
+  // Prefer a complete split label when it has its own sample. Keep the original label if it alone has a sample.
+  const rowStarts = new Map<VectorText, number>();
+  codes.forEach((code, index) => {
     const sample = samples[index];
-    if (sample.styles.size === 0 || sample.last - sample.first > LEGEND_SAMPLE_MAX_HEIGHTS * code.h) continue;
+    if (sample.styles.size > 0 && sample.last - sample.first <= LEGEND_SAMPLE_MAX_HEIGHTS * code.h) rowStarts.set(code.text, index);
+  });
+  const rows: LegendRow<T>[] = [];
+  for (const index of rowStarts.values()) {
+    const code = codes[index];
+    const sample = samples[index];
+    const fragments: string[] = [];
+    let end = Infinity;
+    // Text with its own sample starts a new column. Nearby status fragments belong to this row.
+    for (const { text, start } of windows[index].following ?? []) {
+      if (rowStarts.has(text) || start - end > code.h) break;
+      fragments.push(text.str);
+      end = start + text.width;
+    }
     const box = { ...sample.box };
     // The top of the code's glyphs at its start: they rise along (sin, −cos) of its frame.
     extendBox(box, code.text.x + code.sign * sheet.sin * code.h, code.text.y - code.sign * sheet.cos * code.h);
     // A sample before its text: the box reaches the end of the text's baseline, past the sample.
     if (side === "before") extendBox(box, code.text.x + code.sign * sheet.cos * code.text.width, code.text.y + code.sign * sheet.sin * code.text.width);
     const strokes = [...sample.styles.values()];
-    rows.push({ text: code.text, value: code.value, description: windows[index].description, strokes,
+    rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
       colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
       sign: code.sign, start: code.start, centre: code.cu, height: code.h });
   }
