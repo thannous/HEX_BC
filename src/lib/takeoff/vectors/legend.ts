@@ -1,9 +1,9 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isGrey, isNearWhite, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { emptyBox, extendBox, textFrame, type Box } from "@/lib/takeoff/vectors/geometry";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
+import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
 // text that is a network code alone (« ECS », « EU/EV », « EG VC »),
@@ -33,15 +33,15 @@ import { airDuctOfLegendCode, networkOfLegendCode, networkOfLegendText } from "@
 //   counts only beside another row of its reading starting on the same column
 //   (within one text height along the row, at most 8 heights across): a name or
 //   a code after a short run of pipe on the plan is no legend row.
-// - A colour drawn in the samples of one network is that network's. A colour
-//   drawn for two networks is shared: when one network contains the others
-//   (EUV contains EU and EV; CHW contains CHW-S and CHW-R…), the colour is that
-//   network's, otherwise it stays « à revoir » with its candidates, which the
-//   labels may decide per run of pipe.
+// - Version 5 (TI-754, TI-756): keep the PDF dash pattern of each sample. If
+//   two networks share a colour, resolve by the pattern, leaving ambiguities
+//   to the labels. Ignore sample width and dash phase. Rows marked existing,
+//   retained or to be removed keep their strokes for review. A tint or shade
+//   can inherit a network only when drawn along strokes of the named colour.
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 4;
+export const LEGEND_RULE_VERSION = 5;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -80,27 +80,68 @@ function readingAxis(texts: readonly VectorText[]) {
   return characters[1] > characters[0] ? 1 : 0;
 }
 
-export type LegendEntry = { text: string; network: NetworkCode; colors: string[]; box: Box; sampleLength_pt: number };
+type LegendStroke = { color: string; dashPattern: string | null };
+type NonProjectStroke = LegendStroke & { network: NetworkCode };
+export type LegendEntry = { text: string; network: NetworkCode; colors: string[]; strokes: LegendStroke[]; box: Box; sampleLength_pt: number };
 export type LegendColor = { color: string; network: NetworkCode | null; candidates: NetworkCode[] };
-export type PageLegend = { version: number; entries: LegendEntry[]; colors: LegendColor[]; boxes: Box[] };
+export type PageLegend = { version: number; entries: LegendEntry[]; colors: LegendColor[]; nonProject: NonProjectStroke[]; boxes: Box[] };
+
+function dashPattern(dash: string | null) {
+  return dash?.split("@", 1)[0] ?? null;
+}
 
 export function readLegend(model: PageModel): PageLegend {
   // The legend along each page axis, its samples after or before its texts; the reading with more entries is the
   // sheet's. On a tie, samples after their texts (TI-662) first, then the characters' axis.
   const preferred = readingAxis(model.extraction.texts);
   const readings = (["after", "before"] as const).flatMap((side) => [readLegendAlong(model, preferred, side), readLegendAlong(model, 1 - preferred, side)]);
-  return readings.reduce((best, reading) => (reading.entries.length > best.entries.length ? reading : best));
+  return readings.reduce((best, reading) => (reading.rows > best.rows ? reading : best)).legend;
 }
 
 /** A row of a legend: a code text, what it names, and the colours drawn on its row after it (or before it). */
 type LegendRow<T> = {
-  text: VectorText; value: T; colors: string[]; box: Box; sampleLength_pt: number;
+  text: VectorText; value: T; description?: string; colors: string[]; strokes: LegendStroke[]; box: Box; sampleLength_pt: number;
   /** In the text's own frame: its reading direction along the sheet's axis, its start along its row, its row's centre line across it, its height. */
   sign: number; start: number; centre: number; height: number;
 };
 
 /** Where a legend draws a row's sample: after its text (« EF ——— »), or before it (« ——— Eau froide (EF) »). */
 type SampleSide = "after" | "before";
+
+type PlacedLegendText = { text: VectorText; sign: number; cu: number; start: number; end: number; h: number };
+type PlacedLegendLabel<T> = PlacedLegendText & { value: T; continuation?: readonly PlacedLegendText[] };
+
+function adjacentText(left: PlacedLegendText, right: PlacedLegendText, height: number) {
+  const gap = right.start - left.end;
+  return gap >= 0 && gap <= height;
+}
+
+/** Recover a name and a scope status split into adjacent PDF text fragments before their sample. */
+function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text: string) => T | null) {
+  const labels: PlacedLegendLabel<T>[] = [];
+  for (const marker of placed) {
+    const token = normalizeToken(marker.text.str).trim();
+    const hasStatus = token.search(NON_PROJECT_STATUS) >= 0 || /^(?:DEPOSER|CONSERVER)\.?$/.test(token);
+    if (!hasStatus || nonProjectOf(marker.text.str)?.network) continue;
+    const row = placed.filter((entry) => entry.sign === marker.sign && Math.abs(entry.start - marker.start) <= 40 * marker.h
+      && Math.abs(entry.cu - marker.cu) <= 0.6 * marker.h).sort((left, right) => left.start - right.start);
+    const at = row.indexOf(marker);
+    let first = at, last = at;
+    while (first > 0 && adjacentText(row[first - 1], row[first], marker.h)) first--;
+    while (last + 1 < row.length && adjacentText(row[last], row[last + 1], marker.h)) last++;
+    for (let from = at; from >= first; from--) {
+      for (let to = at; to <= last; to++) {
+        if (from === to) continue;
+        const continuation = row.slice(from + 1, to + 1);
+        const phrase = [row[from], ...continuation].map(({ text }) => text.str).join(" ");
+        if (!nonProjectOf(phrase)?.network) continue;
+        const value = codeOf(phrase);
+        if (value !== null) labels.push({ ...row[from], end: row[to].end, value, continuation });
+      }
+    }
+  }
+  return labels;
+}
 
 /**
  * The rows of a legend along one axis (0: the sheet's horizontal along page x, 1: along page y): every text that
@@ -111,15 +152,19 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
   const { extraction, segments, segmentGroup, segmentNearWhite, groups } = model;
   // Rows are read in the sheet's frame (along its horizontal, up across it), reversed for a code that reads the other way.
   const sheet = textFrame((axis * Math.PI) / 2);
-  const codes = extraction.texts.flatMap((text) => {
-    const value = codeOf(text.str);
+  const placed = extraction.texts.flatMap((text): PlacedLegendText[] => {
     const quarter = quarterOf(text.angle);
-    if (value === null || quarter === null || quarter % 2 !== axis || text.height <= 0) return [];
+    if (quarter === null || quarter % 2 !== axis || text.height <= 0) return [];
     const sign = quarter === axis ? 1 : -1;
     const start = sign * sheet.along(text.x, text.y);
     // In the code's frame: its row's centre line half a height above its baseline, its end one width along it.
-    return [{ text, value, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
+    return [{ text, sign, cu: sign * sheet.up(text.x, text.y) + text.height / 2, start, end: start + text.width, h: text.height }];
   });
+  const codes: PlacedLegendLabel<T>[] = placed.flatMap((entry) => {
+    const value = codeOf(entry.text.str);
+    return value === null ? [] : [{ ...entry, value }];
+  });
+  codes.push(...splitStatusLabels(placed, codeOf));
   if (codes.length === 0) return [];
   // The other texts of a code's row, in its frame.
   const rowTexts = (code: (typeof codes)[number]) => extraction.texts
@@ -128,14 +173,15 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
   // Before its text, they start after the end of the previous text on that row, within 40 heights.
   const windows = codes.map((code) => {
     if (side === "after") {
-      return { from: code.end, to: Math.min(code.end + 40 * code.h, ...rowTexts(code)
-        .filter((text) => code.sign * sheet.along(text.x, text.y) > code.end).map((text) => code.sign * sheet.along(text.x, text.y))) };
+      const following = rowTexts(code).map((text) => ({ text, start: code.sign * sheet.along(text.x, text.y) }))
+        .filter(({ start }) => start > code.end && start < code.end + 40 * code.h).sort((a, b) => a.start - b.start);
+      return { from: code.end, to: following[0]?.start ?? code.end + 40 * code.h, following };
     }
     const ends = rowTexts(code).map((text) => Math.max(code.sign * sheet.along(text.x, text.y),
       code.sign * sheet.along(text.x + text.width * Math.cos(text.angle), text.y + text.width * Math.sin(text.angle))));
     return { from: Math.max(code.start - 40 * code.h, ...ends.filter((end) => end <= code.start)), to: code.start };
   });
-  const samples = codes.map(() => ({ colors: new Set<string>(), box: emptyBox(), first: Infinity, last: -Infinity }));
+  const samples = codes.map(() => ({ styles: new Map<number, LegendStroke>(), box: emptyBox(), first: Infinity, last: -Infinity }));
   segments.forEach((segment, id) => {
     const top = Math.min(segment.y0, segment.y1), bottom = Math.max(segment.y0, segment.y1);
     const left = Math.min(segment.x0, segment.x1), right = Math.max(segment.x0, segment.x1);
@@ -157,23 +203,45 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
       const own = groups[segmentGroup[id]].colors.filter((color) => !isNearWhite(color));
       if (own.length !== 1 || isGrey(own[0])) continue;
       const sample = samples[index];
-      sample.colors.add(own[0]);
+      const style = model.segmentStyle[id];
+      if (!sample.styles.has(style)) sample.styles.set(style, { color: own[0], dashPattern: dashPattern(extraction.groups[style].dash) });
       extendBox(sample.box, left, top);
       extendBox(sample.box, right, bottom);
       sample.first = Math.min(sample.first, first);
       sample.last = Math.max(sample.last, last);
     }
   });
-  const rows: LegendRow<T>[] = [];
-  for (const [index, code] of codes.entries()) {
+  // Prefer a complete split label when it has its own sample. Keep the original label if it alone has a sample.
+  const rowStarts = new Map<VectorText, number>();
+  codes.forEach((code, index) => {
     const sample = samples[index];
-    if (sample.colors.size === 0 || sample.last - sample.first > LEGEND_SAMPLE_MAX_HEIGHTS * code.h) continue;
+    if (sample.styles.size > 0 && sample.last - sample.first <= LEGEND_SAMPLE_MAX_HEIGHTS * code.h) rowStarts.set(code.text, index);
+  });
+  const continuations = new Set([...rowStarts.values()].flatMap((index) => codes[index].continuation?.map(({ text }) => text) ?? []));
+  const rows: LegendRow<T>[] = [];
+  for (const index of rowStarts.values()) {
+    const code = codes[index];
+    if (continuations.has(code.text)) continue;
+    const sample = samples[index];
+    const fragments: string[] = [];
+    let end = Infinity;
+    // Text with its own sample starts a new column. Nearby status fragments belong to this row.
+    for (const { text, start } of windows[index].following ?? []) {
+      if (rowStarts.has(text) || start - end > code.h) break;
+      fragments.push(text.str);
+      end = start + text.width;
+    }
     const box = { ...sample.box };
     // The top of the code's glyphs at its start: they rise along (sin, −cos) of its frame.
     extendBox(box, code.text.x + code.sign * sheet.sin * code.h, code.text.y - code.sign * sheet.cos * code.h);
     // A sample before its text: the box reaches the end of the text's baseline, past the sample.
-    if (side === "before") extendBox(box, code.text.x + code.sign * sheet.cos * code.text.width, code.text.y + code.sign * sheet.sin * code.text.width);
-    rows.push({ text: code.text, value: code.value, colors: [...sample.colors].sort(), box, sampleLength_pt: Math.max(0, sample.last - sample.first),
+    if (side === "before") {
+      const width = code.end - code.start;
+      extendBox(box, code.text.x + code.sign * sheet.cos * width, code.text.y + code.sign * sheet.sin * width);
+    }
+    const strokes = [...sample.styles.values()];
+    rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
+      colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
       sign: code.sign, start: code.start, centre: code.cu, height: code.h });
   }
   return rows;
@@ -188,7 +256,7 @@ const LEGEND_COLUMN_GAP_HEIGHTS = 8;
  * another row of the layout starting on the same column (within one text height along the row), on another row at
  * most 8 heights away: a network name or code after a short run of pipe on the plan is no legend.
  */
-function columnRows(rows: readonly LegendRow<NetworkCode>[], side: SampleSide) {
+function columnRows<T>(rows: readonly LegendRow<T>[], side: SampleSide) {
   return rows.filter((row) => (side === "after" && networkOfLegendCode(row.text.str) !== null) || rows.some((other) => {
     const height = Math.max(row.height, other.height), across = Math.abs(other.centre - row.centre);
     return other !== row && other.sign === row.sign && Math.abs(other.start - row.start) <= height
@@ -196,19 +264,51 @@ function columnRows(rows: readonly LegendRow<NetworkCode>[], side: SampleSide) {
   }));
 }
 
+const NON_PROJECT_STATUS = /\b(?:EXIST(?:ANT(?:E)?S?)?|CONSERVE(?:E)?S?|A\s+(?:DEPOSER|CONSERVER))\b\.?/g;
+
+/** A non-project status alone, or with a network. Unrelated or ambiguous text gives no status. */
+function nonProjectOf(text: string): { network: NetworkCode | null } | null {
+  const normalized = normalizeToken(text).trim();
+  const stripped = normalized.replace(NON_PROJECT_STATUS, "");
+  if (stripped === normalized) return null;
+  const name = stripped.replace(/\(\s*\)/g, "").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "");
+  if (name.length === 0) return { network: null };
+  const network = networkOfLegendText(name);
+  return network === null ? null : { network };
+}
+
+function legendValue(text: string): { network: NetworkCode; nonProject: boolean } | null {
+  const nonProject = nonProjectOf(text);
+  const network = nonProject?.network ?? networkOfLegendText(text);
+  return network === null ? null : { network, nonProject: nonProject !== null };
+}
+
+function legendColor(color: string, networks: readonly NetworkCode[]): LegendColor {
+  return { color, network: commonNetwork(networks), candidates: [...new Set(networks)].sort() };
+}
+
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
-function readLegendAlong(model: PageModel, axis: number, side: SampleSide): PageLegend {
-  const entries: LegendEntry[] = columnRows(legendRowsAlong(model, axis, networkOfLegendText, side), side).map((row) => ({
-    text: row.text.str.trim(), network: row.value, colors: row.colors, box: row.box, sampleLength_pt: row.sampleLength_pt,
-  }));
+function readLegendAlong(model: PageModel, axis: number, side: SampleSide): { rows: number; legend: PageLegend } {
+  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side), side);
+  const entries: LegendEntry[] = [];
+  const nonProject: NonProjectStroke[] = [];
+  for (const row of rows) {
+    const { network } = row.value;
+    const status = row.description ? nonProjectOf(row.description) : null;
+    if (row.value.nonProject || (status && (status.network === null || status.network === network))) {
+      nonProject.push(...row.strokes.map((stroke) => ({ ...stroke, network })));
+    } else {
+      entries.push({ text: row.text.str.trim(), network, colors: row.colors, strokes: row.strokes,
+        box: row.box, sampleLength_pt: row.sampleLength_pt });
+    }
+  }
   const byColor = new Map<string, NetworkCode[]>();
   for (const entry of entries) {
     for (const color of entry.colors) byColor.set(color, [...(byColor.get(color) ?? []), entry.network]);
   }
-  const colors = [...byColor.entries()].map(([color, networks]) => ({
-    color, network: commonNetwork(networks), candidates: [...new Set(networks)].sort(),
-  })).sort((left, right) => (left.color < right.color ? -1 : 1));
-  return { version: LEGEND_RULE_VERSION, entries, colors, boxes: legendBoxes(entries, axis) };
+  const colors = [...byColor.entries()].map(([color, networks]) => legendColor(color, networks))
+    .sort((left, right) => (left.color < right.color ? -1 : 1));
+  return { rows: rows.length, legend: { version: LEGEND_RULE_VERSION, entries, colors, nonProject, boxes: legendBoxes(rows, axis) } };
 }
 
 /** The air-duct rows of a page's legend (TI-704): their codes and the colours of their samples, sorted. */
@@ -229,7 +329,7 @@ export function readAirDuctLegend(model: PageModel): AirDuctLegend {
 }
 
 /** Entries close to each other form one legend box (2 text heights around: a row's thickness, across the sheet's axis). */
-function legendBoxes(entries: readonly LegendEntry[], axis: number): Box[] {
+function legendBoxes(entries: readonly { box: Box }[], axis: number): Box[] {
   const boxes: Box[] = [];
   for (const entry of entries) {
     const margin = Math.max(4, axis === 0 ? entry.box.y1 - entry.box.y0 : entry.box.x1 - entry.box.x0);
@@ -280,20 +380,195 @@ export function isTintOrShade(color: string, base: string) {
   return isTint(color, base) || (shade.t >= 0.1 && shade.t <= 0.6 && shade.residual <= TINT_TOLERANCE);
 }
 
-/**
- * The legend colour a stroke colour is drawn in: the colour itself, or a tint
- * (mixed with white, 10 to 85 %) or shade (mixed with black, 10 to 60 %) of
- * it, as drawing tools render a pipe's outline and 3D shading. A colour close
- * to the tints of two networks takes their common network, else stays « à
- * revoir » with both as candidates. Grey and near-white colours never match.
- */
-export function matchLegendColor(legend: PageLegend, color: string): LegendColor | null {
+export type LegendReviewReason = "non_project" | "detached_tint";
+type LegendMatch = LegendColor & { review?: LegendReviewReason };
+
+function heldLegendMatch(color: string, review: LegendReviewReason, networks: readonly NetworkCode[]): LegendMatch {
+  return { ...legendColor(color, networks), network: null, review };
+}
+
+function exactLegendMatch(legend: PageLegend, group: GroupStats): LegendMatch | null {
+  if (group.layer !== null || group.hidden || group.nearWhite || group.grey) return null;
+  const { color } = group.key;
+  const pattern = dashPattern(group.dash);
   const exact = legend.colors.find((entry) => entry.color === color);
-  if (exact) return exact;
-  const rgb = parseHexColor(color);
-  if (!rgb || isNearWhite(color) || isGrey(color)) return null;
-  const matches = legend.colors.filter((entry) => isTintOrShade(color, entry.color));
-  if (matches.length === 0) return null;
-  const candidates = [...new Set(matches.flatMap((entry) => entry.candidates))].sort();
-  return { color, network: commonNetwork(matches.flatMap((entry) => (entry.network ? [entry.network] : entry.candidates))), candidates };
+  const excluded = legend.nonProject.filter((stroke) => stroke.color === color);
+  if (exact?.candidates.length === 1 && excluded.length === 0) return exact;
+  const networks = legend.entries.filter((entry) => entry.strokes.some((stroke) => stroke.color === color && stroke.dashPattern === pattern))
+    .map((entry) => entry.network);
+  const excludedPattern = excluded.filter((stroke) => stroke.dashPattern === pattern);
+  if (excludedPattern.length > 0) {
+    return heldLegendMatch(color, "non_project", [...networks, ...excludedPattern.map(({ network }) => network)]);
+  }
+  if (networks.length > 0) return legendColor(color, networks);
+  if (excluded.length > 0) {
+    return heldLegendMatch(color, "non_project", [...(exact?.candidates ?? []), ...excluded.map(({ network }) => network)]);
+  }
+  return exact ? { ...exact, network: null } : null;
+}
+
+const TINT_BAND_GAP_PT = 2.5;
+const TINT_BAND_ANGLE = 3 * Math.PI / 180;
+const TINT_JOIN_PT = 1;
+const TINT_STRAIGHTNESS_PT = 0.05;
+
+type Interval = [from: number, to: number];
+
+/** Portion of the witness projected onto a tinted segment, within the band from end to end. */
+function bandOverlap(axis: Segment, witness: Segment, length: number): Interval | null {
+  const cos = (axis.x1 - axis.x0) / length, sin = (axis.y1 - axis.y0) / length;
+  const x0 = witness.x0 - axis.x0, y0 = witness.y0 - axis.y0;
+  const x1 = witness.x1 - axis.x0, y1 = witness.y1 - axis.y0;
+  const a = x0 * cos + y0 * sin, b = x1 * cos + y1 * sin;
+  const lo = Math.max(0, Math.min(a, b)), hi = Math.min(length, Math.max(a, b));
+  if (hi <= lo) return null;
+  const offset = y0 * cos - x0 * sin;
+  const slope = ((y1 * cos - x1 * sin) - offset) / (b - a);
+  const reach = (along: number) => Math.abs(offset + (along - a) * slope);
+  return reach(lo) <= TINT_BAND_GAP_PT && reach(hi) <= TINT_BAND_GAP_PT ? [lo, hi] : null;
+}
+
+/** All along the segment, allowing short joins and differences at mitred ends. */
+function coversTint(length: number, intervals: Interval[]) {
+  let end = 0, covered = 0;
+  for (const [lo, hi] of intervals.sort((a, b) => a[0] - b[0])) {
+    if (hi <= end) continue;
+    if (lo - end > (end === 0 ? TINT_BAND_GAP_PT : TINT_JOIN_PT)) return false;
+    covered += hi - Math.max(lo, end);
+    end = hi;
+  }
+  return length - end <= TINT_BAND_GAP_PT && covered >= Math.max(0.75 * length, length - 2 * TINT_BAND_GAP_PT);
+}
+
+type InkWitness = { segment: Segment; match: LegendMatch; angle: number };
+
+/** A straight chain has the same coverage whether the PDF prints it in one piece or subdivides it. */
+function* tintPathParts(segments: readonly Segment[], first: number, end: number): Generator<Segment> {
+  let span: Segment | null = null;
+  let ux = 0, uy = 0;
+  for (let id = first; id < end; id += 1) {
+    const segment = segments[id];
+    const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    if (span && dx * ux + dy * uy > 0
+      && Math.abs((segment.y1 - span.y0) * ux - (segment.x1 - span.x0) * uy) <= TINT_STRAIGHTNESS_PT) {
+      span.x1 = segment.x1;
+      span.y1 = segment.y1;
+      continue;
+    }
+    if (span) yield span;
+    span = { ...segment };
+    ux = dx / length;
+    uy = dy / length;
+  }
+  if (span) yield span;
+}
+
+function overlapsTint(segment: Segment, length: number, bases: ReadonlySet<string>, baseStrokes: readonly InkWitness[], index: SegmentIndex) {
+  const angle = orientation(segment);
+  const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
+  const nearby = new Set<number>();
+  const chunks = Math.ceil(length / index.cell);
+  const reach = length / (2 * chunks) + TINT_BAND_GAP_PT;
+  for (let chunk = 0; chunk < chunks; chunk += 1) {
+    const along = (chunk + 0.5) / chunks;
+    const point = { x: segment.x0 + along * dx, y: segment.y0 + along * dy };
+    for (const other of index.near(point, reach)) nearby.add(other);
+  }
+
+  const evidence = new Map<string, { intervals: Interval[]; matches: Set<LegendMatch> }>();
+  const close = new Set<string>();
+  const midpoint = { x: segment.x0 + dx / 2, y: segment.y0 + dy / 2 };
+  for (const local of nearby) {
+    const other = baseStrokes[local];
+    const { color } = other.match;
+    if (!bases.has(color)) continue;
+    if (length <= TINT_BAND_GAP_PT && distanceToSegment(midpoint, other.segment) <= TINT_BAND_GAP_PT) close.add(color);
+    if (orientationGap(angle, other.angle) > TINT_BAND_ANGLE) continue;
+    const overlap = bandOverlap(segment, other.segment, length);
+    if (!overlap) continue;
+    const family = evidence.get(color) ?? { intervals: [], matches: new Set<LegendMatch>() };
+    family.intervals.push(overlap);
+    family.matches.add(other.match);
+    evidence.set(color, family);
+  }
+  return { evidence, close };
+}
+
+/** Exact samples first. A group can inherit a tint only where its strokes follow the named ink outside the legend. */
+export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<LegendMatch | null> {
+  const exact = model.groups.map((group) => exactLegendMatch(legend, group));
+  const projectColors = new Map(legend.colors.map(({ color, candidates }) => [color, candidates]));
+  const sampleColors = [...new Set([...projectColors.keys(), ...legend.nonProject.map(({ color }) => color)])];
+  const pending = new Map<number, { bases: Set<string>; matches: Set<LegendMatch> }>();
+  model.groups.forEach((group, id) => {
+    if (exact[id] || group.layer !== null || group.hidden || group.nearWhite || group.grey) return;
+    const bases = sampleColors.filter((color) => isTintOrShade(group.key.color, color));
+    if (bases.length === 0) return;
+    pending.set(id, { bases: new Set(bases), matches: new Set() });
+    const networks = bases.flatMap((color) => projectColors.get(color) ?? []);
+    if (networks.length > 0) exact[id] = heldLegendMatch(group.key.color, "detached_tint", networks);
+  });
+  if (pending.size === 0) return exact;
+
+  const baseColors = new Set([...pending.values()].flatMap(({ bases }) => [...bases]));
+  const baseStrokes = model.segments.flatMap((segment, id) => {
+    const match = exact[model.segmentGroup[id]];
+    if (!match || match.review === "detached_tint" || !baseColors.has(match.color) || model.segmentNearWhite[id]) return [];
+    const midpoint = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
+    return legend.boxes.some((box) => boxContains(box, midpoint)) ? [] : [{ segment, match, angle: orientation(segment) }];
+  });
+  if (baseStrokes.length === 0) return exact;
+  const index = new SegmentIndex(baseStrokes.map(({ segment }) => segment), model.extraction.width);
+  model.extraction.paths.forEach((path, pathId) => {
+    const pendingGroup = pending.get(model.groupOf[path.group]);
+    const first = model.pathSegment[pathId];
+    if (!pendingGroup || pendingGroup.bases.size === 0 || first < 0) return;
+    const { bases, matches } = pendingGroup;
+    const coverage = new Map<string, { length: number; matches: Set<LegendMatch> }>();
+    let pathLength = 0;
+    for (const segment of tintPathParts(model.segments, first, first + path.count - 1)) {
+      if (bases.size === 0) break;
+      const midpoint = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
+      if (legend.boxes.some((box) => boxContains(box, midpoint))) continue;
+      const length = Math.hypot(segment.x1 - segment.x0, segment.y1 - segment.y0);
+      pathLength += length;
+      const { evidence, close } = overlapsTint(segment, length, bases, baseStrokes, index);
+      for (const base of bases) {
+        const parallel = evidence.get(base);
+        if (parallel && coversTint(length, parallel.intervals)) {
+          const covered = coverage.get(base) ?? { length: 0, matches: new Set<LegendMatch>() };
+          covered.length += length;
+          for (const match of parallel.matches) covered.matches.add(match);
+          coverage.set(base, covered);
+        } else if (!close.has(base)) {
+          bases.delete(base);
+        }
+      }
+    }
+    // Near ink alone allows two local caps, not a series of unsupported segments along the path.
+    for (const base of bases) {
+      const covered = coverage.get(base);
+      if (pathLength - (covered?.length ?? 0) > 2 * TINT_BAND_GAP_PT) {
+        bases.delete(base);
+        continue;
+      }
+      if (!covered || covered.length <= TINT_BAND_GAP_PT) continue;
+      for (const match of covered.matches) matches.add(match);
+    }
+  });
+
+  for (const [id, { bases, matches }] of pending) {
+    const supporting = [...matches].filter((match) => bases.has(match.color));
+    if (supporting.length === 0) continue;
+    if (supporting.some((base) => base.review === "non_project")) {
+      exact[id] = heldLegendMatch(model.groups[id].key.color, "non_project", supporting.flatMap(({ candidates }) => candidates));
+      continue;
+    }
+    const networks = supporting.flatMap((match) => match.network ? [match.network] : match.candidates);
+    const match = legendColor(model.groups[id].key.color, networks);
+    exact[id] = supporting.some((base) => base.network === null) ? { ...match, network: null } : match;
+  }
+  return exact;
 }

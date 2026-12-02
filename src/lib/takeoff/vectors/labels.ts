@@ -1,5 +1,5 @@
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { angleGap, boxArea, emptyBox, extendBox, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
+import { angleGap, boxArea, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, type Box, type Point, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
 import { parsePipeLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // Pipe labels of a page (TI-662 step 4). Text lines of one label (same angle
@@ -27,6 +27,18 @@ export type LabelBlock = {
   /** Physical end of an unlisted fluid's leader and the page groups it actually touches. */
   unlistedTarget?: { tip: Point; groups: number[] };
 };
+
+/** Strokes close enough and parallel to the label to be an inline inscription. */
+export function inlineLabelStrokes(block: LabelBlock, index: SegmentIndex) {
+  const reach = 2.5 * block.height;
+  const angle = ((block.angle % Math.PI) + Math.PI) % Math.PI;
+  return index.near(block.centre, reach).flatMap((id) => {
+    const segment = index.segments[id];
+    if (orientationGap(orientation(segment), angle) > Math.PI / 18) return [];
+    const distance = distanceToSegment(block.centre, segment);
+    return distance <= reach ? [{ id, distance }] : [];
+  });
+}
 
 function glyphBox(text: VectorText): Box {
   const c = Math.cos(text.angle), s = Math.sin(text.angle);

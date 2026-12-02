@@ -32,7 +32,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
 // 19 (TI-753): a dimensioned detail frame measures its own paths independently of the main view.
 // 20: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
-export const VECTOR_READING_VERSION = 20;
+// 21 (TI-754, TI-756): legend rule 5 with PDF dash patterns and restrained tint inheritance.
+export const VECTOR_READING_VERSION = 21;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -82,7 +83,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   const mode = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const index = new SegmentIndex(model.segments, Math.max(extraction.width, 1));
   const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
-  const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], boxes: [] };
+  const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
