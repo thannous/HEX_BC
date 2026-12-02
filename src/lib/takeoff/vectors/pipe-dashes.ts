@@ -14,6 +14,9 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 //   (the joints of a curve's chords are no blanks) and no wider than BLANK_MAX_PT.
 // - A dash is followed, beyond each of its ends, by the nearest dash whose ends lie within ALIGN_PT of its line and
 //   that has its own ends within ALIGN_PT of the other's line.
+// - A series lies on one line: the ends of all its dashes lie within ALIGN_PT of the line from the start of its first
+//   dash to the end of its last, and its run follows that line. Where the dashes leave it (a curve), the series ends,
+//   and the dashes beyond start another.
 // - A series is MIN_DASHES dashes at least, its blanks within REGULAR of its first blank, its dashes INK times its
 //   blanks on average. A blank that breaks that pitch ends the series: what lies beyond it is another pipe. The
 //   dashes need not be equal: a drawing tool cuts the pattern at the ends of a line and fits it to each segment.
@@ -23,7 +26,8 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 //   outlines of HW-S): within a band's width of another series (the two dashed edges of a band); inside a run or by
 //   its edge, within the gap across which a band takes a stroke (its centre line, its tint, one of its edges); or
 //   within a band's width of a run, with a third related line beyond either of them, within a band's width too (the
-//   dashed edges of an insulation on both sides of its pipe, a centre line between a pipe's two edges). A single
+//   dashed edges of an insulation on both sides of its pipe, a centre line between a pipe's two edges): only along
+//   the stretch the three share, the third line lying beyond at both ends of it. A single
 //   line of dashes beside a pipe, further out, is a pipe of its own: a return beside its supply, even when they
 //   share a colour and only their labels tell their networks apart.
 // The runs read are those left by the first banding pass, after repeated strokes (pipe-strokes.ts): dashes on both
@@ -134,7 +138,7 @@ function related(left: Run, right: Run) {
  * Whether a series of dashes (`dashed`, one of `pipes`, indexed by `index`; `series` holds the indexes of the series)
  * draws another pipe. Along half its length at least, it runs within `band` (beyond their half width) of a series of
  * a related network, or of a related pipe that it lies within `edge` of (inside it or by its edge, where a band takes
- * a stroke), or with a third related line beyond either of them, within `band` too.
+ * a stroke), or with a third related line beyond either of them, within `band` too, along the stretch the three share.
  */
 function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<number>, index: SegmentIndex, { band, edge }: { band: number; edge: number }) {
   const near = new Set<number>();

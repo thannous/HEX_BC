@@ -43,10 +43,11 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 //   its strokes (a loop of single-line pipe);
 // - dashes drawn one by one (three runs or more of up to 20 pt, of one pen and network, on one line end to end,
 //   blanks of 1 to 10 pt and regular, dashes 1.5 times longer) are one run from the first dash to the last, blanks
-//   included (TI-752, pipe-dashes.ts); a blank that breaks their pitch ends the pipe. Along half their length, beside
-//   another such series, inside a run of their network or within BAND_GAP_PT of its edge, or beside such a run with
-//   a third line of the network beyond either, they draw that pipe (a band's edges, a tint, a centre line, an
-//   insulation's edges) and stay as drawn; alone beside a pipe, further out, they are a pipe;
+//   included (TI-752, pipe-dashes.ts); a blank that breaks their pitch, or a dash off the line from the first dash to
+//   the last (a curve), ends the pipe. Along half their length, beside another such series, inside a run of their
+//   network or within BAND_GAP_PT of its edge, or beside such a run with a third line of the network beyond either
+//   along the stretch the three share, they draw that pipe (a band's edges, a tint, a centre line, an insulation's
+//   edges) and stay as drawn; alone beside a pipe, further out, they are a pipe;
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
