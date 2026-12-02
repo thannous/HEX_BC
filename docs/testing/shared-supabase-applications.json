@@ -1528,6 +1528,20 @@
         "The catalog confirms row level security on the private review table and the presence of the private scope view. Anonymous and authenticated clients have no direct read or write grant on the table. Both review functions are executable by the authenticated role and inaccessible to the anonymous role.",
         "The security advisor returned the same four findings before and after application. None names an object introduced by this migration."
       ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff calibration check replacement (#893)",
+      "migrations": [
+        "20261202141828_takeoff_calibration_check_replacement"
+      ],
+      "checks": [
+        "PR https://github.com/thannous/HEX_BC/pull/893 merged as 4ed5c8d4fedcf554960cdeb3a458b0693e84f151. Its SQL matches the main manifest. The shared project reported ACTIVE_HEALTHY before and after the application.",
+        "Preflight found 507 migration records. The two existing function bodies matched their earlier migrations, all referenced helpers and relations were present, and the target migration and calibration revision column were absent.",
+        "The single application recorded version 20261202163623. Supabase stored 8059 bytes in one statement with SHA-256 cd8096f21454fcf17a0d27b457a8de3a37917ed5aeb90262b6b6b6497fc0cf78. The history grew from 507 to 508 entries and retained all earlier version and name pairs.",
+        "The catalog contains the nullable calibration_check_head text column with the expected format constraint. Both function bodies match the merged SQL. Their signatures, search paths and effective execution grants are unchanged, and both use SECURITY INVOKER. RLS and the page policy are unchanged.",
+        "The read-only version stamp returned the expected result for an empty scope. The security advisor returned the same 4 findings before and after application, with zero findings for the affected functions or table."
+      ]
     }
   ]
 }
