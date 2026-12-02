@@ -157,21 +157,15 @@ export function buildEstimateDraftLockPath(
 
 const draftLeaseRequestsInFlight = new Map<string, number>();
 
-const draftLeasesGrantedWhileLeaving = new Set<string>();
-
-let hasDocumentStartedLeaving = false;
+// The editor can load after beforeunload and still obtain a lease before pagehide.
+// Keep grants until the document explicitly releases them or is discarded.
+const unreleasedDraftLeases = new Set<string>();
 
 if (typeof window !== "undefined") {
-  window.addEventListener("beforeunload", () => {
-    hasDocumentStartedLeaving = true;
-  });
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) hasDocumentStartedLeaving = false;
-  });
   window.addEventListener("pagehide", (event) => {
     // A page kept in the back/forward cache may come back and still uses its lease.
     if (event.persisted) return;
-    const released = [...new Set([...draftLeasesGrantedWhileLeaving, ...draftLeaseRequestsInFlight.keys()])];
+    const released = new Set([...unreleasedDraftLeases, ...draftLeaseRequestsInFlight.keys()]);
     for (const versionId of released) {
       void releaseEstimateDraftLock(versionId, { keepalive: true }).catch(() => undefined);
     }
@@ -202,8 +196,7 @@ async function requestDraftLease<T extends { acquired: boolean }>(
     const remaining = (draftLeaseRequestsInFlight.get(versionId) ?? 1) - 1;
     if (remaining > 0) draftLeaseRequestsInFlight.set(versionId, remaining);
     else draftLeaseRequestsInFlight.delete(versionId);
-    if (granted === false) draftLeasesGrantedWhileLeaving.delete(versionId);
-    else if (hasDocumentStartedLeaving) draftLeasesGrantedWhileLeaving.add(versionId);
+    if (typeof window !== "undefined" && granted !== false) unreleasedDraftLeases.add(versionId);
   }
 }
 
@@ -231,7 +224,7 @@ export async function releaseEstimateDraftLock(
   versionId: string,
   options: ReleaseEstimateDraftLockOptions = {}
 ): Promise<ReleaseEstimateDraftLockResult> {
-  if (!options.sessionId) draftLeasesGrantedWhileLeaving.delete(versionId);
+  if (!options.sessionId) unreleasedDraftLeases.delete(versionId);
   try {
     const payload = await requestJson<unknown>(
       buildEstimateDraftLockPath(versionId, { force: options.force }),

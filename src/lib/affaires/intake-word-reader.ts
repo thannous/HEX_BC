@@ -33,7 +33,7 @@ export async function readWordText(bytes: ArrayBuffer): Promise<{ text: string; 
       throw new WordReadError(/chiffr/i.test(message) ? "WORD_PROTECTED" : /budget|depasse|decompression|ratio/i.test(message) ? "WORD_LIMIT" : "WORD_INVALID");
     }
   }
-  const child = spawn(process.execPath, ["--max-old-space-size=128", "-e", WORD_READER_PROGRAM, require.resolve("word-extractor")], {
+  const child = spawn(process.execPath, ["--max-old-space-size=128", "-e", WORD_READER_PROGRAM], {
     stdio: ["pipe", "pipe", "ignore"], env: { PATH: process.env.PATH ?? "", NODE_ENV: process.env.NODE_ENV ?? "development" },
   });
   return new Promise((resolve, reject) => {

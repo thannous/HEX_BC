@@ -12,6 +12,7 @@ import { LAB_DATASET_LAYOUT } from "@/lib/takeoff/lab/contracts";
 import { apiRequest } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
+import { isAbsorbedClientAbort } from "./chatgpt-local-journey-support";
 import { createLocalChatGptOwner, prepareChatGptServerWorkspace } from "./chatgpt-server-support";
 import { labFictionalApiKey } from "./lab-fictional-key";
 import { holdLabHistoryUntilLaunch, labSessionCookies, launchLabRun, rawLabRequest, type LabRawRequest } from "./takeoff-lab-support";
@@ -62,7 +63,9 @@ function rawRequest(input: LabRawRequest) {
 }
 
 async function readTransport() {
-  return (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+  return (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((entry) => !isAbsorbedClientAbort(entry));
 }
 
 async function storedRuns() {
