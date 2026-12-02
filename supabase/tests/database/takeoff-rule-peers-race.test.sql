@@ -127,6 +127,112 @@ select is((select array_agg(quantity::text || ':' || rules_stale::text order by 
   where id in ('9f100000-0000-4000-8000-000000000400', '9f100000-0000-4000-8000-000000000401', '9f100000-0000-4000-8000-000000000402')),
   array['5.000:true', '2.000:true', '3.000:true'], 'both quantities are saved, and every line of the version waits for the server');
 
+-- TI-759: the two sessions saw a one-metre duplicate. A writes it while B is queued with its old evaluation.
+select is(extensions.dblink_exec('peers_setup', $computed$
+update public.takeoff_items item set rules_stale = false, rules_stale_at = null, rules_evaluated_at = '2026-12-01',
+  rule_results = jsonb_build_array(jsonb_build_object('rule', 'zone_overlap', 'status', 'fail',
+    'code', 'ZONE_OVERLAP_DUPLICATE', 'version', 101, 'acceptable', true, 'reason', 'Doublon fictif',
+    'details', jsonb_build_object('overlap_m', 1, 'duplicate_revision_independent', true,
+      'reduction_revision_stamp', (select public.read_takeoff_rule_revision_inputs(job.tenant_id, job.project_id) ->> 'stamp'
+        from public.takeoff_jobs job where job.id = item.job_id and job.tenant_id = item.tenant_id),
+      'reduction_target', jsonb_build_object('reason', 'duplicate',
+      'partner_item_id', case right(item.id::text, 3) when '401' then '9f100000-0000-4000-8000-000000000402'
+        else '9f100000-0000-4000-8000-000000000401' end, 'geometry_key', repeat('a',64)))))
+where item.id in ('9f100000-0000-4000-8000-000000000401', '9f100000-0000-4000-8000-000000000402')
+$computed$), 'UPDATE 2', 'both duplicate offers are displayed');
+update peers_race_saves s set query = format($save$select count(*)::integer from public.update_takeoff_item_for_review(
+  %L, %L, %L, %L, jsonb_build_object('quantity', %s, 'quantity_reductions', %L::jsonb), %L)$save$,
+  item.tenant_id, item.job_id, item.id, item.updated_at, item.quantity - 1,
+  item.rule_results #> '{0,details,reduction_target}', item.rules_evaluated_at)
+from public.takeoff_items item where item.id = (case s.label when 'a' then '9f100000-0000-4000-8000-000000000401'
+  else '9f100000-0000-4000-8000-000000000402' end)::uuid;
+select is(extensions.dblink_exec('peers_a', 'begin'), 'BEGIN', 'the first guided withdrawal starts a transaction');
+select is((select x.saved from extensions.dblink('peers_a', (select query from peers_race_saves where label = 'a')) as x(saved integer)),
+  1, 'the first guided withdrawal is written but not committed');
+select is(extensions.dblink_send_query('peers_b', (select query from peers_race_saves where label = 'b')),
+  1, 'the opposite guided withdrawal starts concurrently');
+do $$
+declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
+begin
+  while not pg_temp.waits_for_version_lock('peers_b') and clock_timestamp() < deadline loop
+    perform pg_sleep(0.01);
+  end loop;
+end;
+$$;
+select ok(pg_temp.waits_for_version_lock('peers_b'), 'the opposite withdrawal waits on the rule lock');
+select is(extensions.dblink_exec('peers_a', 'commit'), 'COMMIT', 'the first withdrawal commits');
+select is((select x.saved from extensions.dblink_get_result('peers_b') as x(saved integer)), 0,
+  'the pre-commit evaluation is rejected on the opposite line after the lock');
+select is((select count(*) from extensions.dblink_get_result('peers_b') as x(saved integer)), 0::bigint, 'the second session finished');
+select is((select array_agg(quantity::text || ':' || jsonb_array_length(quantity_reductions) order by id)
+  from public.takeoff_items where id in ('9f100000-0000-4000-8000-000000000401', '9f100000-0000-4000-8000-000000000402')),
+  array['1.000:1', '3.000:0'], 'the shared metre is withdrawn once with one persisted decision');
+select is((select x.saved from extensions.dblink('peers_a', (select query from peers_race_saves where label = 'a')) as x(saved integer)),
+  0, 'a retry on the winning line does not append another deduction');
+select is(extensions.dblink_exec('peers_setup', $restore$update public.takeoff_items set quantity = 2
+  where id = '9f100000-0000-4000-8000-000000000401'$restore$), 'UPDATE 1', 'restore the review quantity for the apply race below');
+
+-- A dossier decision needs no takeoff lock and leaves both displayed row tokens unchanged.
+select is(extensions.dblink_exec('peers_setup', $setup$
+insert into public.takeoff_preparations(tenant_id, project_id, revision, draft, updated_by)
+select tenant_id, id, 1, '{"retained_fixture":"A"}', user_id from public.estimate_projects
+where id = '9f100000-0000-4000-8000-000000000010';
+insert into public.takeoff_results(id, tenant_id, job_id)
+select '9f100000-0000-4000-8000-000000000501', tenant_id, id from public.takeoff_jobs
+where id = '9f100000-0000-4000-8000-000000000301';
+insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, source_page, reading, schema_version)
+select '9f100000-0000-4000-8000-000000000502', tenant_id, job_id, id, 1, '{}', 1 from public.takeoff_results
+where id = '9f100000-0000-4000-8000-000000000501';
+update public.takeoff_items item set rules_stale = false, rules_stale_at = null, rules_evaluated_at = '2026-12-02',
+  rule_results = jsonb_build_array(jsonb_build_object('rule', 'zone_coverage', 'status', 'fail',
+    'code', 'ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN', 'version', 101, 'acceptable', true, 'reason', 'Détail fictif A',
+    'details', jsonb_build_object('uncovered_m', 1,
+      'reduction_revision_stamp', public.read_takeoff_rule_revision_inputs(job.tenant_id, job.project_id) ->> 'stamp',
+      'reduction_target', jsonb_build_object('reason', 'coverage',
+        'detail_page_id', '9f100000-0000-4000-8000-000000000502', 'geometry_key', repeat('a',64)))))
+from public.takeoff_jobs job where item.id = '9f100000-0000-4000-8000-000000000401'
+  and job.id = item.job_id and job.tenant_id = item.tenant_id
+$setup$), 'UPDATE 1', 'the old coverage offer has a server fingerprint');
+update peers_race_saves s set query = format($save$select count(*)::integer from public.update_takeoff_item_for_review(
+  %L, %L, %L, %L, jsonb_build_object('quantity', %s, 'quantity_reductions', %L::jsonb), %L)$save$,
+  item.tenant_id, item.job_id, item.id, item.updated_at, item.quantity - 1,
+  item.rule_results #> '{0,details,reduction_target}', item.rules_evaluated_at)
+from public.takeoff_items item where s.label = 'a' and item.id = '9f100000-0000-4000-8000-000000000401';
+
+select is(extensions.dblink_exec('peers_setup', 'begin'), 'BEGIN', 'the dossier edit starts first');
+select is(extensions.dblink_exec('peers_setup', $retain$update public.takeoff_preparations
+  set revision = 2, draft = '{"retained_fixture":"B"}' where project_id = '9f100000-0000-4000-8000-000000000010'$retain$),
+  'UPDATE 1', 'the retained B is still uncommitted');
+-- Roll back the click to replay the same offer in the opposite order below.
+select is(extensions.dblink_exec('peers_a', 'begin; set local statement_timeout = ''3s'''), 'SET', 'the click starts while B is uncommitted');
+select is((select x.saved from extensions.dblink('peers_a', (select query from peers_race_saves where label = 'a')) as x(saved integer)),
+  1, 'the overlapping click can take effect before the dossier edit');
+select is(extensions.dblink_exec('peers_a', 'rollback'), 'ROLLBACK', 'restore the offer for the opposite order');
+
+select is(extensions.dblink_exec('peers_hold', 'begin'), 'BEGIN', 'hold the review lock while the stale click starts');
+select is((select count(*) from extensions.dblink('peers_hold', $hold$
+  select 1 from pg_advisory_xact_lock(hashtextextended('takeoff-rules:9f100000-0000-4000-8000-000000000101',0))$hold$) as x(held int)),
+  1::bigint, 'the version review lock is held');
+select is(extensions.dblink_send_query('peers_a', (select query from peers_race_saves where label = 'a')),
+  1, 'the stale click takes its initial statement snapshot before B commits');
+do $$
+declare deadline timestamptz := clock_timestamp() + interval '5 seconds';
+begin
+  while not pg_temp.waits_for_version_lock('peers_a') and clock_timestamp() < deadline loop
+    perform pg_sleep(0.01);
+  end loop;
+end;
+$$;
+select ok(pg_temp.waits_for_version_lock('peers_a'), 'the click is waiting before it can check the dossier');
+select is(extensions.dblink_exec('peers_setup', 'commit'), 'COMMIT', 'B is committed without a rule recomputation');
+select is(extensions.dblink_exec('peers_hold', 'rollback'), 'ROLLBACK', 'the click can check the latest dossier');
+select is((select x.saved from extensions.dblink_get_result('peers_a') as x(saved int)), 0,
+  'the click sees committed B even though its statement started before the commit');
+select is((select count(*) from extensions.dblink_get_result('peers_a') as x(saved int)), 0::bigint, 'the stale click finished');
+select is((select array[quantity::text, quantity_reductions::text, rules_stale::text] from public.takeoff_items
+  where id = '9f100000-0000-4000-8000-000000000401'), array['2.000','[]','false'],
+  'the stale click changed neither quantity, deductions nor the rule tokens');
+
 -- A save of a Z1 line while the Z2 job of the version is being applied --------------------------------------
 select is(extensions.dblink_exec('peers_setup', $computed$update public.takeoff_items set rules_stale = false
   where job_id in ('9f100000-0000-4000-8000-000000000301', '9f100000-0000-4000-8000-000000000302')$computed$), 'UPDATE 3',

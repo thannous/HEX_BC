@@ -29,7 +29,9 @@ import {
   type ItemDetailDocumentState,
   type ItemDetailPlanResolution,
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { TAKEOFF_TOOL_NOT_FOUND, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
+import {
+  READING_ITEM_STATE, TAKEOFF_TOOL_GESTURES, TAKEOFF_TOOL_NOT_FOUND, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolActions, type TakeoffToolPrefill, type TakeoffToolViews,
+} from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -72,7 +74,14 @@ import { itemTableAddressParams, readItemTableAddress, withItemTableParams } fro
  */
 
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
-export type ItemDetailGestureRequest = { quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string };
+export type ItemDetailGestureRequest = {
+  quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
+  /**
+   * Asked by another part of the page (the assistant's card, its written or spoken tools, WebMCP), never by a key or a
+   * button of the detail: the values the confirmation starts with, which the dialog checks.
+   */
+  prefill?: TakeoffToolPrefill;
+};
 
 /**
  * What the detail shows, for the page that confirms its gestures: the item and its reading (`key`), the item's line as
@@ -111,6 +120,8 @@ type Props = {
   onMeasureChanged?: (itemId: string, uncertain?: boolean) => void;
   /** Told what the detail shows each time it changes (another item, reading, line read again or right). */
   onShown?: (shown: ItemDetailShown | null) => void;
+  /** One of the page's confirmations is open, or its decision is being saved. */
+  confirming?: boolean;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -159,7 +170,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false }: Props) {
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
     const initial = new ItemDetailQueue();
@@ -469,6 +480,25 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     }
     onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
+  // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
+  const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
+  latestActions.current = {
+    move: (step) => void move(step),
+    evidence() {
+      setPanels((value) => ({ ...value, evidence: true }));
+      setFocusEvidence(true);
+    },
+    prepare(requested, prefill) {
+      if (!line || !onGesture || confirming || !offer(requested).offered) return false;
+      onGesture({ gesture: requested, line, initial: null, key, prefill: prefill ?? {} });
+      return true;
+    },
+  };
+  const toolActions = useMemo<TakeoffToolActions>(() => ({
+    move: (step) => latestActions.current.move(step),
+    prepare: (requested, prefill) => latestActions.current.prepare(requested, prefill),
+    evidence: () => latestActions.current.evidence(),
+  }), []);
 
   // The journal of the item shown: a refusal of one of its reads withdraws the detail while that item is shown; a
   // refusal of the member's right, while this screen is the one that read it, whatever item is shown now.
@@ -597,13 +627,28 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const toolPlanName = choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null;
   const documentKey = itemDetailPlanPdfSource(view)?.key ?? null;
   const toolPlanIdentity = useToolPlanIdentity(itemId, key, opening.page, documentKey);
+  // Its place in the list: under the gap filter, the items read again since that left it are counted as the table would.
+  const gaps = useMemo(() => readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review",
+    [tableQuery]);
+  const settled = gaps ? Object.entries(fresh).filter(([id, entry]) => queue.find(id) && !entry?.line?.gap?.requiresReview).length : 0;
+  const queueIndex = position && !hideItem ? position.index : null;
+  const queueTotal = analysis ? navigationTotal : position?.total ?? 0;
+  const toolQueue = useMemo(() => (queueIndex === null ? null : { index: queueIndex, total: queueTotal, gaps, settled }),
+    [queueIndex, queueTotal, gaps, settled]);
+  const canDecide = canReview && Boolean(onGesture);
+  // An entry whose outcome is unknown: the item is named, none of its quantities is, until it is read again.
+  const unknownState = unconfirmed[itemId] ? `${UNKNOWN_ITEM_STATE} · ${unconfirmed[itemId] === "reading" ? READING_ITEM_STATE : "Poste à relire"}` : null;
   const toolView = useMemo<TakeoffToolViews["detail"] | null>(() => {
+    if (unknownState) return { query: tableQuery, error: unknownState };
     if (toolError) return { query: tableQuery, error: toolError };
     if (!line || offeredKey === null) return null;
+    const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested));
     return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
-      decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage } };
-  }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage]);
-  useTakeoffToolView("detail", hideItem || unconfirmed[itemId] ? null : toolView);
+      decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage },
+      queue: toolQueue, canDecide, offered, confirming, actions: toolActions };
+  }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
+    toolQueue, canDecide, confirming, toolActions, unknownState]);
+  useTakeoffToolView("detail", hideItem ? null : toolView);
 
   return (
     <div className={cn("flex min-h-[36rem] flex-col rounded-lg border border-border bg-surface-subtle",

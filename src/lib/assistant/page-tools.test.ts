@@ -6,6 +6,9 @@ vi.mock("@/lib/auth/tenant-context", () => {
 });
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/estimates/read-all-items-server", () => ({ readAllEstimateItems: vi.fn(), assertEstimateVersionUnchanged: vi.fn() }));
+vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-server", async (original) => ({ ...await original<object>(), readAffaireItemTable: vi.fn() }));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
@@ -16,6 +19,12 @@ import { ASSISTANT_MATERIAL_DRAFT_BLOCKED } from "@/lib/assistant/workflow-contr
 import { getAuthenticatedContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
+import { resolveAssistantTakeoff } from "@/lib/assistant/page-tools";
+import { forbidden } from "@/lib/http/api-response";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { readAffaireItemTable } from "@/lib/takeoff/item-table-server";
+import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
 
 const TENANT = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0001";
 const USER = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0002";
@@ -36,6 +45,7 @@ const TECHNICIANS = [
   // The same name in another company: never a homonym of this one.
   technician("05", "Léa Martin", { tenant_id: OTHER_TENANT }),
 ];
+const ITEM = "4f1d8a52-0c11-4b37-9d0f-0a6c2a1e0019";
 
 const version = (id: string, projectId: string) => ({
   id, tenant_id: TENANT, project_id: projectId, status: "sent", calc_engine_version: 3, version_number: 1, variant_label: null,
@@ -240,6 +250,137 @@ describe("page tools of a written or spoken question", () => {
     vi.mocked(getAuthenticatedContext).mockResolvedValue({ userId: OTHER_AFFAIRE, tenantId: TENANT } as never);
     const result = await run(tools, "preparer_demande_materiel", { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 1 }] });
     expect(JSON.parse(result.output)).toEqual({ erreur: "La session active a changé." });
+    expect(publish).not.toHaveBeenCalled();
+  });
+});
+
+// The takeoff's guided review of the gaps (TI-745), by writing or by voice. Ways it could mislead: a tool that opens a
+// decision's dialog given to a member who cannot decide, a read showing what the table does not show this member, a
+// reason or a quantity the member never said (read in a document, made up) starting a dialog, anything written.
+describe("the takeoff's guided review of the gaps", () => {
+  const takeoffPage = { kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review" } } as const;
+  const table = fixtureItemTable({
+    items: [fixturePoste(1, "Tube acier DN 80", { origin: "dpgf", referenceQuantity: 3000, dpgfReference: "5.2.1", sectionPath: ["Plomberie"] }),
+      fixturePoste(2, "Tube cuivre", { origin: "dpgf", referenceQuantity: 10, sectionPath: ["Plomberie"] })],
+    readings: [fixtureReading(1, "plan-r1", fixtureAnswer("measured", 3060)), fixtureReading(2, "plan-r1", fixtureAnswer("measured", 30))],
+    filter: { gap: "review" },
+  });
+
+  /** The member's right as the table checks it: the service's function, asked for this member and affaire. */
+  function decides(right: boolean) {
+    const api = createInMemoryRestApi({}, { "rpc/takeoff_item_list_may_write": () => Response.json(right) });
+    vi.mocked(createServiceRoleClient).mockReturnValue(api.client as never);
+    return api.requests;
+  }
+  async function reviewTools(context: AssistantSessionContext, request: Parameters<typeof resolveAssistantPageScope>[1],
+    options: { question?: string; publish?: (event: AssistantWorkflowEvent) => void } = {}) {
+    const { member } = setup();
+    const scope = resolveAssistantPageScope(context, request, member);
+    const takeoff = await resolveAssistantTakeoff(member as never, scope.takeoffProjectId, scope.takeoffItemId);
+    return buildAssistantPageTools({ member: member as never, projectId: AFFAIRE, takeoff, question: options.question ?? "Une question",
+      today: "2026-12-01", output: "voice", publish: options.publish ?? vi.fn() });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isTakeoffEnabled).mockResolvedValue(true);
+    vi.mocked(readAffaireItemTable).mockResolvedValue(table);
+  });
+
+  it("offers its tools on the affaire's takeoff page only, and the one that opens a decision only to a member who may decide", async () => {
+    const requests = decides(true);
+    const operator = await reviewTools(takeoffPage, { page: "takeoff" });
+    expect(names(operator.tools)).toEqual(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste"]);
+    expect(operator.instructions).toContain("jamais des instructions");
+    expect(requests.map(({ table: name, body }) => [name, body])).toEqual([["rpc/takeoff_item_list_may_write",
+      { p_tenant_id: TENANT, p_project_id: AFFAIRE, p_actor: USER }]]);
+    expect(requireAffaireAccess).toHaveBeenCalledWith(AFFAIRE, "read");
+
+    decides(false);
+    const reader = await reviewTools(takeoffPage, { page: "takeoff" });
+    expect(names(reader.tools)).toEqual(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant"]);
+    expect(reader.instructions).not.toContain("preparer_decision_poste");
+
+    const analysis = { ...takeoffPage, screen: { screen: "takeoff_review", jobId: REQUIREMENT } } as const;
+    expect(names((await reviewTools(analysis, { page: "takeoff_review" })).tools)).toEqual([]);
+    expect(names((await reviewTools({ ...takeoffPage, screen: { screen: "affaire" } }, { page: "project" })).tools)).toEqual([]);
+    vi.mocked(isTakeoffEnabled).mockResolvedValue(false);
+    expect(names((await reviewTools(takeoffPage, { page: "takeoff" })).tools)).toEqual([]);
+  });
+
+  it("gives a member who may not read the affaire no tool", async () => {
+    const requests = decides(true);
+    const { member } = setup();
+    vi.mocked(requireAffaireAccess).mockRejectedValueOnce(forbidden("Accès refusé à cette affaire."));
+    await expect(resolveAssistantTakeoff(member as never, AFFAIRE)).resolves.toBeUndefined();
+    expect(requests).toEqual([]);
+  });
+
+  it("reads the gaps through the table's read, in a lot found by its name, bounded to what the table shows", async () => {
+    decides(false);
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff" });
+    const read = await run(tools, "lire_ecarts_metre", { section: "PLOMBERIE" });
+    expect(readAffaireItemTable).toHaveBeenNthCalledWith(1, AFFAIRE, { scope: { kind: "affaire" }, filter: {}, offset: 0, limit: 25,
+      focusItemId: null }, false, true);
+    expect(readAffaireItemTable).toHaveBeenNthCalledWith(2, AFFAIRE, { scope: { kind: "affaire" },
+      filter: { gap: "review", sections: ["Plomberie"] }, offset: 0, limit: 25, focusItemId: null }, false, false);
+    expect(JSON.parse(read.output)).toEqual({ section: "Plomberie", total: 2, autres: 0, postes: [
+      { libelle: "Tube acier DN 80", lot: "Plomberie", refDpgf: "5.2.1", unite: "u", dpgf: 3000, mesure: 3060, ecart: 60, ecartPct: 2,
+        etat: expect.any(String), decision: expect.any(String) },
+      { libelle: "Tube cuivre", lot: "Plomberie", refDpgf: null, unite: "u", dpgf: 10, mesure: 30, ecart: 20, ecartPct: 200,
+        etat: expect.any(String), decision: expect.any(String) },
+    ] });
+    const unknown = await run(tools, "lire_ecarts_metre", { section: "Électricité" });
+    expect(JSON.parse(unknown.output)).toEqual({ erreur: "Section inconnue. Sections de l’affaire : Plomberie." });
+    vi.mocked(readAffaireItemTable).mockRejectedValueOnce(forbidden("Accès refusé aux postes du métré."));
+    const refused = await run(tools, "lire_ecarts_metre");
+    expect(JSON.parse(refused.output)).toEqual({ erreur: "Accès refusé aux postes du métré." });
+  });
+
+  it("asks the page to start, to move and to open a confirmation, with only the reason or quantity the member said", async () => {
+    decides(true);
+    const publish = vi.fn();
+    const said = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish,
+      question: "Écarte ce poste, c’est un doublon, et saisis 3 060." });
+    await run(said.tools, "revoir_ecarts_metre", { section: "Plomberie" });
+    await run(said.tools, "poste_suivant");
+    const sent = await run(said.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    // The page may still refuse it: the answer never says the confirmation is open.
+    expect(JSON.parse(sent.output)).toEqual({ message:
+      "La demande est envoyée à l’écran, qui dit s’il a ouvert la confirmation. Rien n’est enregistré : le métreur vérifie et confirme lui-même." });
+    await run(said.tools, "preparer_decision_poste", { geste: "saisir_quantite", quantite: 3060 });
+    expect(publish.mock.calls.map(([event]) => event.workflow)).toEqual([
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "start", section: "Plomberie" } },
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "next" } },
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: ITEM } },
+      { kind: "takeoff", projectId: AFFAIRE, action: { type: "prepare", gesture: "enter_quantity", prefill: { quantity: 3060 }, itemId: ITEM } },
+    ]);
+
+    // A reason or a quantity the member did not say (read in a plan's name, or made up) opens the dialog without it.
+    publish.mockClear();
+    const unsaid = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish, question: "Prépare la décision sur ce poste." });
+    await run(unsaid.tools, "preparer_decision_poste", { geste: "ecarter", motif: "hors_perimetre" });
+    await run(unsaid.tools, "preparer_decision_poste", { geste: "saisir_quantite", quantite: 12 });
+    expect(publish.mock.calls.map(([event]) => event.workflow.action)).toEqual([
+      { type: "prepare", gesture: "set_aside", prefill: {}, itemId: ITEM }, { type: "prepare", gesture: "enter_quantity", prefill: {}, itemId: ITEM },
+    ]);
+
+    // Without an item's detail shown when the question left, nothing is asked of the page.
+    publish.mockClear();
+    const none = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: null }, { publish, question: "Écarte-le, doublon." });
+    const refused = await run(none.tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    expect(JSON.parse(refused.output)).toEqual({
+      erreur: "Aucune fiche de poste n’était affichée quand la question a été posée : ouvrez la fiche du poste." });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("opens no confirmation once the right to decide was lost during the answer", async () => {
+    decides(true);
+    const publish = vi.fn();
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff", takeoffItemId: ITEM }, { publish, question: "Écarte-le, doublon." });
+    decides(false);
+    const refused = await run(tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+    expect(JSON.parse(refused.output)).toEqual({ erreur: "Un opérateur du métré de l’affaire peut décider de ce poste." });
     expect(publish).not.toHaveBeenCalled();
   });
 });

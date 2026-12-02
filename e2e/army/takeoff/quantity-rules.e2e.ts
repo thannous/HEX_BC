@@ -61,7 +61,8 @@ async function readItems(ui: WorkerUi, jobId: string) {
 async function patchItems(ui: WorkerUi, jobId: string, items: Array<{ item: Item; fields: Record<string, unknown> }>) {
   const patched = await apiRequest<{ ok: boolean; data: { results: Array<{ item_id: string; success: boolean; item?: Item; error?: string }> } }>(
     ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`,
-    { items: items.map(({ item, fields }) => ({ item_id: item.id, updated_at: item.updated_at, fields })) });
+    { items: items.map(({ item, fields }) => ({ item_id: item.id, updated_at: item.updated_at, fields,
+      ...(fields.reduction_target ? { expected_rules_evaluated_at: item.rules_evaluated_at } : {}) })) });
   expect([patched.status, patched.body.ok]).toEqual([200, true]);
   expect(patched.body.data.results.map((result) => [result.item_id, result.success, result.error ?? null]))
     .toEqual(items.map(({ item }) => [item.id, true, null]));
@@ -154,15 +155,20 @@ armyTest("TKR01 a run drawn on two zone plans warns with its reason and can be c
     // A second session still shows Z2 before Z1's decision. Its guided reduction must not deduct the same metre.
     const z2BeforeDecision = (await readItems(ui, jobs.Z2)).find((item) => item.id === lines.Z2.ef.id) as Item;
     // The user settles it: the Z1 line loses the shared length (5.00 → 4.00 m). Both lines are settled.
-    const corrected = (await patchItems(ui, jobs.Z1, [{ item: duplicate, fields: { quantity: ZONE_PLANS.zones.Z1.length_m - ZONE_PLANS.overlap_m } }]))
-      .get(duplicate.id) as Item;
-    expect(corrected).toMatchObject({ quantity: 4, rules_stale: false });
+    const reductionTarget = reason?.details?.reduction_target;
+    expect(reductionTarget).toMatchObject({ reason: "duplicate", partner_item_id: lines.Z2.ef.id });
+    const corrected = (await patchItems(ui, jobs.Z1, [{ item: duplicate, fields: {
+      quantity: ZONE_PLANS.zones.Z1.length_m - ZONE_PLANS.overlap_m, reduction_target: reductionTarget,
+    } }])).get(duplicate.id) as Item;
+    expect(corrected).toMatchObject({ quantity: 4, rules_stale: false, quantity_reductions: [{ ...reductionTarget, removed_mm: 1000 }] });
     expect(zoneCode(corrected)).toBe("ZONE_OVERLAP_RESOLVED");
 
+    const staleTarget = z2BeforeDecision.rule_results?.find((rule) => rule.rule === "zone_overlap")?.details?.reduction_target;
+    expect(staleTarget).toMatchObject({ reason: "duplicate", partner_item_id: duplicate.id });
     const staleDecision = await apiRequest<{ ok: boolean; data: { results: Array<{ success: boolean }> } }>(ui.browser,
       "PATCH", `/api/takeoff/jobs/${jobs.Z2}/items`, { items: [{ item_id: z2BeforeDecision.id,
         updated_at: z2BeforeDecision.updated_at, expected_rules_evaluated_at: z2BeforeDecision.rules_evaluated_at,
-        fields: { quantity: 2 } }] });
+        fields: { quantity: 2, reduction_target: staleTarget } }] });
     expect([staleDecision.status, staleDecision.body.data.results[0]?.success]).toEqual([200, false]);
     expect((await readItems(ui, jobs.Z2)).find((item) => item.id === z2BeforeDecision.id)?.quantity).toBe(3);
 
@@ -205,7 +211,7 @@ armyTest("TKR01 a run drawn on two zone plans warns with its reason and can be c
 
 // TI-664 L5c: the same two zone plans, settled in the targeted review (tool layout) by keyboard: the duplicate is
 // listed with its reason (1.00 m counted twice, the Z2 line), the application stays closed, the user removes the
-// shared metre from the Z1 line by direct entry, the decision holds after a reload, both jobs apply through the
+// shared metre from the Z1 line using the guided button, the decision holds after a reload, both jobs apply through the
 // wizard and the estimate counts the metre once. The providers' stub lines are settled in the UI too: excluded with
 // a reason (E) on Z1, accepted (V) on Z2. Since TI-682 (D11) the application refuses a measured run beside a length
 // the model read on the same page: the stub pipe names no network, nothing proves it is another run (TKQ03 asserts
@@ -305,10 +311,8 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
     }
     await recordEvidence(ui.army, "TKR02-blocked-in-review", { ids, jobs, reason: await decision.textContent(), screenshots });
 
-    // Settled by direct entry: 4 then Enter on the Z1 line (5.00 → 4.00 m); the answer carries the rule state of the
-    // job's lines (the Z1 job only: the Z2 line is read by its own review).
-    await ui.browser.keyboard.press("4");
-    await expect(decision.getByLabel("Quantité", { exact: true })).toHaveValue("4");
+    // Activate the displayed reduction by keyboard (5.00 → 4.00 m).
+    await decision.getByRole("button", /^Retirer 1,00 m/).focus();
     const corrected = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z1}/items`);
     await ui.browser.keyboard.press("Enter");
     const answer = await corrected;
@@ -877,11 +881,12 @@ async function seedOverviewDetailJobReader(ui: WorkerUi, journey: string, tag: s
   return { ids, target, client, stub, readPlan };
 }
 
-armyTest("TKR09 the overview review settles coverage against the enlarged plan and sends the shared length once", options,
+for (const [journey, coverageFirst] of [["TKR09", false], ["TKR12", true]] as const) {
+  armyTest(`${journey} the overview removes ${coverageFirst ? "coverage first" : "the duplicate first"} and sends 43 m`, options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     const { designation, expected, sheets } = OVERVIEW_DETAIL_PLANS;
-    const { ids, target, client, stub, readPlan } = await seedOverviewDetailJobReader(ui, "TKR09", "D14", "Ensemble et détail fictifs");
+    const { ids, target, client, stub, readPlan } = await seedOverviewDetailJobReader(ui, journey, journey, "Ensemble et détail fictifs");
 
     async function includePlan(sheet: keyof typeof sheets, length: number) {
       const { job, items } = await readPlan(sheets[sheet].fileName, await readTi699Pdf(sheet));
@@ -916,18 +921,31 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
     });
     const uncovered = original.rule_results?.find((rule) => rule.rule === "zone_coverage");
     expect(uncovered).toMatchObject({ code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", acceptable: true,
-      details: { uncovered_m: expected.uncovered_m, owed_m: expected.shared_m } });
+      details: { uncovered_m: expected.uncovered_m, reduction_target: { reason: "coverage", geometry_key: expect.stringMatching(/^[0-9a-f]{64}$/) } } });
     expect(uncovered?.reason).toContain("Z2");
 
     expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
     const targeted = ({ job, itemId }: typeof overview) =>
       `/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${itemId}`;
     await browser.setViewport({ width: 1440, height: 900 });
-    await app.open(targeted(overview));
     const review = screen.getByRole("region", "Décision sur la ligne", { exact: true });
+    if (coverageFirst) {
+      const historicalDetail = (await patchItems(ui, detail.job, [{ item: await readMeasured(detail), fields: { quantity: 31 } }])).get(detail.itemId)!;
+      expect(historicalDetail).toMatchObject({ quantity: 31, quantity_reductions: [] });
+      const historicalOverview = await readMeasured(overview);
+      expect(historicalOverview).toMatchObject({ quantity: expected.overview_m, quantity_reductions: [], rules_stale: false });
+      expect(zoneCode(historicalOverview)).toBe("ZONE_OVERLAP_DUPLICATE");
+      await app.open(targeted(overview));
+      const overlap = review.getByRole("region", "Doublon entre zones", { exact: true });
+      await expect(overlap).toContainText("36,00 m");
+      await expect(overlap.getByRole("button", /^Retirer/)).toHaveCount(0);
+      await recordEvidence(army, `${journey}-historical-partner`, { historicalOverview, historicalDetail });
+      await patchItems(ui, detail.job, [{ item: historicalDetail, fields: { quantity: expected.detail_m } }]);
+    }
+    await app.open(targeted(overview));
     const coverage = review.getByRole("region", "Couverture des plans agrandis", { exact: true });
     await expect(coverage).toContainText("3,00 m");
-    await expect(coverage.getByRole("button", /^Retirer/)).toHaveCount(0);
+    await expect(coverage.getByRole("button", /^Retirer 3,00 m/)).toBeEnabled();
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeEnabled();
 
     async function reduce(button: ReturnType<typeof review.getByRole>, quantity: number) {
@@ -938,23 +956,40 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
       expect(item).toMatchObject({ quantity, rules_stale: false });
       return item;
     }
-    const withoutOverlap = await reduce(review.getByRole("button", /^Retirer 36,00 m/), expected.overview_m - expected.shared_m);
-    expect(zoneCode(withoutOverlap)).toBe("ZONE_OVERLAP_RESOLVED");
-    const reduced = await reduce(coverage.getByRole("button", /^Retirer 3,00 m/), expected.overview_after_removal_m);
-    expect(reduced.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_RESOLVED");
-    await recordEvidence(army, "TKR09-coverage-reduced", { ids, overview, detail, uncovered, reduced });
+    const overlapButton = review.getByRole("button", /^Retirer 36,00 m/);
+    const coverageButton = coverage.getByRole("button", /^Retirer 3,00 m/);
+    const duplicateTarget = original.rule_results?.find((rule) => rule.rule === "zone_overlap")?.details?.reduction_target;
+    const coverageTarget = uncovered?.details?.reduction_target;
+    expect(duplicateTarget).toMatchObject({ reason: "duplicate", partner_item_id: detail.itemId });
+    const duplicateDecision = { ...duplicateTarget, removed_mm: expected.shared_m * 1000 };
+    const coverageDecision = { ...coverageTarget, removed_mm: expected.uncovered_m * 1000 };
+    const first = await reduce(coverageFirst ? coverageButton : overlapButton,
+      expected.overview_m - (coverageFirst ? expected.uncovered_m : expected.shared_m));
+    expect(first.quantity_reductions).toEqual([coverageFirst ? coverageDecision : duplicateDecision]);
+    expect(zoneCode(first)).toBe(coverageFirst ? "ZONE_OVERLAP_DUPLICATE" : "ZONE_OVERLAP_RESOLVED");
+    expect(first.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code)
+      .toBe(coverageFirst ? "ZONE_COVERAGE_RESOLVED" : "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN");
 
-    // Revisit the other review decision on the same PDF: the 3 m exist and were omitted from the enlarged sheet.
-    await patchItems(ui, overview.job, [{ item: reduced, fields: { quantity: withoutOverlap.quantity } }]);
-    await app.open(targeted(overview));
-    await expect(coverage).toContainText("3,00 m");
-    const accepted = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/items`);
-    await browser.keyboard.press("v");
-    expect((await accepted).status).toBe(200);
-    const verified = await readMeasured(overview);
-    expect(verified).toMatchObject({ is_verified: true, quantity: withoutOverlap.quantity });
-    expect(verified.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN");
-    await recordEvidence(army, "TKR09-coverage-accepted", { ids, overview, verified });
+    if (!coverageFirst) {
+      // The other decision is still available: keep the 3 m if they exist and the detail omitted them.
+      const accepted = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/items`);
+      await browser.keyboard.press("v");
+      expect((await accepted).status).toBe(200);
+      const verified = await readMeasured(overview);
+      expect(verified).toMatchObject({ is_verified: true, quantity: first.quantity, quantity_reductions: [duplicateDecision] });
+      expect(verified.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN");
+      await recordEvidence(army, `${journey}-coverage-accepted`, { ids, overview, verified });
+      await patchItems(ui, overview.job, [{ item: verified, fields: { is_verified: false } }]);
+    }
+
+    await browser.reload();
+    await expect(coverageFirst ? overlapButton : coverageButton).toBeEnabled();
+    await expect(coverageFirst ? coverageButton : overlapButton).toHaveCount(0);
+    const reduced = await reduce(coverageFirst ? overlapButton : coverageButton, expected.overview_after_removal_m);
+    expect(reduced.quantity_reductions).toEqual(coverageFirst ? [coverageDecision, duplicateDecision] : [duplicateDecision, coverageDecision]);
+    expect(zoneCode(reduced)).toBe("ZONE_OVERLAP_RESOLVED");
+    expect(reduced.rule_results?.find((rule) => rule.rule === "zone_coverage")?.code).toBe("ZONE_COVERAGE_RESOLVED");
+    await recordEvidence(army, `${journey}-both-reductions`, { ids, overview, detail, uncovered, reduced });
 
     for (const plan of [overview, detail]) {
       await app.open(targeted(plan));
@@ -977,10 +1012,11 @@ armyTest("TKR09 the overview review settles coverage against the enlarged plan a
     const estimate = await readEstimate(browser, ids.versionId);
     const appliedRuns = estimate.items.filter((item) => item.source_job_id === overview.job || item.source_job_id === detail.job);
     expect(appliedRuns.map((item) => [item.source_job_id, item.title, Number(item.quantity)]).sort())
-      .toEqual([[overview.job, designation, expected.overview_m - expected.shared_m], [detail.job, designation, expected.detail_m]].sort());
-    expect(appliedRuns.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(expected.estimate_after_acceptance_m);
-    await recordEvidence(army, "TKR09-counted-once", { ids, overview, detail, appliedRuns });
+      .toEqual([[overview.job, designation, expected.overview_after_removal_m], [detail.job, designation, expected.detail_m]].sort());
+    expect(appliedRuns.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(expected.estimate_after_removal_m);
+    await recordEvidence(army, `${journey}-counted-once`, { ids, overview, detail, appliedRuns });
   });
+}
 
 armyTest("TKR10 review names linked details with an unreadable scale and still applies the overview", options,
   async ({ app, screen, browser, army }) => {
@@ -1049,12 +1085,16 @@ armyTest("TKR10 review names linked details with an unreadable scale and still a
     await recordEvidence(army, "TKR10-detail-scale", { ids, overview: overview.job, appliedRuns, warnings: context.body.data.detail_scale_warnings });
   });
 
-armyTest("TKR11 successive detail replacements reopen the verified line and name the read and retained indices", options,
+for (const journey of ["TKR11", "TKR13"] as const) {
+  const pendingWithdrawal = journey === "TKR13";
+  const title = pendingWithdrawal ? "a pending withdrawal is refused after another reviewer replaces its detail"
+    : "successive detail replacements reopen the verified line and name the read and retained indices";
+  armyTest(`${journey} ${title}`, options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
     const owner = await signUpWorkerOwner(ui, "REV");
-    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-TKR11`, title: "Indices de feuilles fictives" }, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-${journey}`, title: "Indices de feuilles fictives" }, army);
     const { client, tenantId } = await localTakeoffWorkerClient(army, ids.versionId, owner.email, owner.password);
     const planSetId = randomUUID();
     expect((await client.from("plan_sets").insert({ id: planSetId, tenant_id: tenantId, project_id: ids.projectId, name: "Feuilles fictives" })).error).toBeNull();
@@ -1114,8 +1154,18 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     expect(before.rule_results?.find((rule) => rule.rule === "zone_coverage")).toMatchObject({
       code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", details: { uncovered_m: OVERVIEW_DETAIL_PLANS.expected.uncovered_m },
     });
-    await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
-    expect((await readOverview()).is_verified).toBe(true);
+    const targeted = `/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${before.id}`;
+    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+    const coverage = screen.getByRole("region", "Couverture des plans agrandis", { exact: true });
+    const removeThree = coverage.getByRole("button", /^Retirer 3,00 m/);
+    if (pendingWithdrawal) {
+      await app.open(targeted);
+      await expect(removeThree).toBeEnabled();
+      expect(await readOverview()).toMatchObject({ quantity: 46, quantity_reductions: [], is_verified: false });
+    } else {
+      await patchItems(ui, job, [{ item: before, fields: { is_verified: true } }]);
+      expect((await readOverview()).is_verified).toBe(true);
+    }
 
     const { source: intermediate } = await addSheet("detail", "E", bytes);
     const { source: retained } = await addSheet("detail", "F", bytes);
@@ -1131,8 +1181,31 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
     expect((await client.from("takeoff_preparations").update({ draft: latest, revision: 2, confirmed_snapshot: replaced, confirmed_at: replacedAt })
       .eq("tenant_id", tenantId).eq("project_id", ids.projectId)).error).toBeNull();
 
-    const recomputed = await apiRequest<{ data: { pending: boolean } }>(browser, "POST", `/api/takeoff/jobs/${job}/rules/recompute`);
-    expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+    if (pendingWithdrawal) {
+      // The first reviewer still sees D while a colleague has just retained F.
+      const saving = browser.waitForResponse(`**/api/takeoff/jobs/${job}/items`);
+      await removeThree.click();
+      const saved = await saving;
+      expect(saved.status).toBe(200);
+      const { data } = await saved.json<Envelope<{ results: Array<{ item_id: string; success: boolean; error?: string }> }>>();
+      expect(data.results).toEqual([expect.objectContaining({ item_id: before.id, success: false,
+        error: expect.stringMatching(/conflit de concurrence|rechargez la revue/i) })]);
+      const preserved = await readOverview();
+      expect(preserved).toMatchObject({ quantity: 46, quantity_reductions: [] });
+      await recordEvidence(army, `${journey}-stale-reduction`, { revisionShown: "D", retainedRevision: "F",
+        result: data.results[0], quantity: preserved.quantity, reductions: preserved.quantity_reductions });
+
+      await expect(removeThree).toHaveCount(0);
+      const refresh = browser.waitForResponse(`**/api/takeoff/jobs/${job}/rules/recompute`);
+      await screen.getByRole("button", "Recalculer les règles", { exact: true }).click();
+      const response = await refresh;
+      expect(response.status).toBe(200);
+      expect((await response.json<Envelope<{ pending: boolean }>>()).data.pending).toBe(false);
+    } else {
+      const recomputed = await apiRequest<Envelope<{ pending: boolean }>>(browser, "POST", `/api/takeoff/jobs/${job}/rules/recompute`);
+      expect([recomputed.status, recomputed.body.data.pending]).toEqual([200, false]);
+      await app.open(targeted);
+    }
     const after = await readOverview();
     const warning = after.rule_results?.find((rule) => rule.rule === "plan_revision");
     expect(after).toMatchObject({ is_verified: false, rules_stale: false });
@@ -1143,12 +1216,11 @@ armyTest("TKR11 successive detail replacements reopen the verified line and name
       other: expect.objectContaining({ document_id: retained.document_id, revision: "F" }),
     })]);
     expect(after.rule_results?.find((rule) => rule.rule === "zone_coverage")).toBeUndefined();
-    expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
-    await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${job}/review/targeted?versionId=${ids.versionId}&line=${after.id}`);
     const decision = screen.getByRole("region", "Décision sur la ligne", { exact: true });
     await expect(decision).toContainText("le détail ne peut faire foi");
     await expect(decision).toContainText(`« ${detail.document_name} » (indice D)`);
     await expect(decision).toContainText(`« ${retained.document_name} » (indice F)`);
     await expect(decision).not.toContainText(intermediate.document_name);
-    await recordEvidence(army, "TKR11-detail-replaced", { ids, job, verifiedLine: before.id, warning });
+    await recordEvidence(army, `${journey}-detail-replaced`, { ids, job, line: before.id, previouslyVerified: !pendingWithdrawal, warning });
   });
+}

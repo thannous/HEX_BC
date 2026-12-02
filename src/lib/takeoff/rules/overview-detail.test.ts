@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { OVERVIEW_DETAIL_PLANS, type OverviewDetailSheet } from "@/lib/takeoff/bench/fictional-plans/overview-detail";
-import { zoneCoverageGuidance } from "@/lib/takeoff/targeted-review";
+import type { QuantityReduction } from "@/lib/takeoff/quantity-reductions";
+import { zoneCoverageGuidance, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
+import { planRevisionSelection, type PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
 import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { readTakeoffVectorPages } from "@/lib/takeoff/vectors/worker-server";
 import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
@@ -28,16 +30,17 @@ describe("D14 on two separately scaled fictional PDFs", () => {
   let detail: RuleLine;
   let reviewItem: Parameters<typeof zoneCoverageGuidance>[0];
 
+  async function readSheet(sheet: OverviewDetailSheet, jobId: string = sheet, fileName: string = sheets[sheet].fileName) {
+    const bytes = Uint8Array.from(await readTi699Pdf(sheet)).buffer;
+    const document = { kind: "job_upload", job_id: jobId } as const;
+    const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
+      originalPdfSources: [{ fileName, bytes, pages: [1], document }] });
+    expect(outcomes.map((outcome) => outcome.error)).toEqual([null]);
+    return buildTakeoffVectorPersistence(outcomes, []);
+  }
+
   beforeAll(async () => {
-    const documents = await Promise.all((["overview", "detail"] as const).map(async (sheet: OverviewDetailSheet) => {
-      const { fileName } = sheets[sheet];
-      const bytes = Uint8Array.from(await readTi699Pdf(sheet)).buffer;
-      const document = { kind: "job_upload", job_id: sheet } as const;
-      const outcomes = await readTakeoffVectorPages({ fileName, mimeType: "application/pdf", bytes,
-        originalPdfSources: [{ fileName, bytes, pages: [1], document }] });
-      expect(outcomes.map((outcome) => outcome.error)).toEqual([null]);
-      return { sheet, ...buildTakeoffVectorPersistence(outcomes, []) };
-    }));
+    const documents = await Promise.all((["overview", "detail"] as const).map(async (sheet) => ({ sheet, ...await readSheet(sheet) })));
     for (const [order, measured] of documents.entries()) {
       const { sheet, pages: [page], items, geometries } = measured;
       pages.push({ key: page.id, job_id: sheet, order, ...page.reading.location, scale: page.reading.scale,
@@ -94,25 +97,6 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     expect(coverage?.reason).toContain("Z2");
   });
 
-  it("keeps the ordinary overlap and names a replaced detail instead of giving it priority", () => {
-    const revision = { issue: "replaced" as const,
-      read: { document_id: "detail-a", document_name: "Détail A.pdf", revision: "A", version: "a" },
-      other: { document_id: "detail-b", document_name: "Détail B.pdf", revision: "B", version: "b" } };
-    const { results } = evaluateTakeoffRules({ lines, pages: pages.map((page) => page.job_id === "detail"
-      ? { ...page, revisionIssues: [revision] } : page) });
-    for (const line of [overview, detail]) {
-      const rules = results.get(line.id) ?? [];
-      const warning = rules.find((entry) => entry.rule === "plan_revision");
-      expect(warning?.reason).toContain("le détail ne peut faire foi");
-      expect(warning?.reason).toContain("« Détail A.pdf » (indice A)");
-      expect(warning?.reason).toContain("« Détail B.pdf » (indice B)");
-      expect(rules.find((entry) => entry.rule === "zone_coverage")).toBeUndefined();
-      const overlap = rules.find((entry) => entry.rule === "zone_overlap");
-      expect(overlap?.code).toBe("ZONE_OVERLAP_DUPLICATE");
-      expect(overlap?.details?.partners?.[0]?.plan).toBeUndefined();
-    }
-  });
-
   it("keeps a sample three centimetres outside the detail from activating coverage for the whole network", () => {
     const sample = lines.find((line) => line.designation !== designation)!;
     const walls = pages.find((page) => page.job_id === "detail")!.anchors!.lines;
@@ -160,6 +144,395 @@ describe("D14 on two separately scaled fictional PDFs", () => {
     expect(guidance).toMatchObject({ uncovered_m: runs.missing.length_m, reduce_to: expected.overview_after_removal_m, whole: false });
     expect(evaluateOverview(expected.overview_after_removal_m).find((rule) => rule.rule === "zone_coverage")?.code)
       .toBe("ZONE_COVERAGE_RESOLVED");
+  });
+
+  function evaluateStored(quantity: number, reductions: readonly QuantityReduction[], partners = lines,
+    { geometry = overview.geometry, reviewPages = pages } = {}) {
+    const { results } = evaluateTakeoffRules({ pages: reviewPages, lines: partners.map((line) => line.id === overview.id
+      ? { ...line, quantity, quantity_reductions: reductions, geometry } : { ...line, quantity_reductions: line.quantity_reductions ?? [] }) });
+    const rules = results.get(overview.id) ?? [];
+    const item = { ...reviewItem, quantity, quantity_reductions: reductions, rule_results: rules, rules_stale: false };
+    return { results, item, overlap: rules.find((rule) => rule.rule === "zone_overlap"), coverage: rules.find((rule) => rule.rule === "zone_coverage") };
+  }
+
+  it("reviews the new detail without repeating its predecessor's coverage withdrawal or blocking the separate duplicate", async () => {
+    const detailA = { document_id: "detail-a", document_name: "Détail A.pdf", logical_document_id: "detail", revision: "A",
+      content_hash: "a".repeat(64), source_version: "a" } satisfies PlanRevisionSource;
+    const detailB = { ...detailA, document_id: "detail-b", document_name: "Détail B.pdf", revision: "B",
+      content_hash: "b".repeat(64), source_version: "b" };
+    const fingerprint = ({ document_id, content_hash }: typeof detailA) => ({ document_id, content_hash });
+    const selection = planRevisionSelection([detailA, detailB], [{ left: fingerprint(detailA), right: fingerprint(detailB), choice: "right" }]);
+
+    const initial = evaluateStored(46, []);
+    const initialCoverage = zoneCoverageGuidance(initial.item);
+    const targetA = initialCoverage?.reduction_target;
+    if (targetA?.reason !== "coverage" || initialCoverage?.reduce_to == null) throw new Error("Missing initial coverage withdrawal");
+    expect(targetA.detail_page_id).toBe(detail.page_key);
+    const quantity = initialCoverage.reduce_to;
+    expect(quantity).toBe(43);
+    const saved: QuantityReduction[] = JSON.parse(JSON.stringify([{ ...targetA, removed_mm: 3000 }]));
+    const afterA = evaluateStored(quantity, saved);
+    expect(afterA.coverage?.code).toBe("ZONE_COVERAGE_RESOLVED");
+    expect(zoneOverlapGuidance(afterA.item)).toMatchObject({ overlap_m: 36, reduce_to: 7 });
+
+    const [overviewPage, detailPage] = pages;
+    const stale = evaluateStored(quantity, saved, lines, { reviewPages: [overviewPage, { ...detailPage, revisionIssues: selection(detailA) }] });
+    for (const line of [overview, detail]) {
+      const rules = stale.results.get(line.id) ?? [];
+      const warning = rules.find((entry) => entry.rule === "plan_revision");
+      expect(warning).toMatchObject({ status: "fail", code: "PLAN_REVISION_CONFLICT" });
+      expect(warning?.reason).toContain("le détail ne peut faire foi");
+      expect(warning?.reason).toContain("« Détail A.pdf » (indice A) est remplacé par « Détail B.pdf » (indice B)");
+      const overlap = rules.find((entry) => entry.rule === "zone_overlap");
+      expect(overlap).toMatchObject({ code: "ZONE_OVERLAP_DUPLICATE", details: { overlap_m: 36 } });
+      expect(overlap?.details?.partners?.[0]?.plan).toBeUndefined();
+    }
+    expect(stale.coverage).toBeUndefined();
+    expect(zoneCoverageGuidance(stale.item)).toBeNull();
+    expect(zoneOverlapGuidance(stale.item)).toMatchObject({ overlap_m: 36, reduce_to: 7,
+      reduction_target: { reason: "duplicate", partner_item_id: detail.id } });
+
+    // Re-read the same fictional axes using fresh page and line IDs for the retained revision.
+    const reread = await readSheet("detail", detailB.document_id, detailB.document_name);
+    const [pageB] = reread.pages;
+    const itemB = reread.items.find((item) => item.designation === designation)!;
+    const geometryB = reread.geometries.find((row) => row.takeoff_item_id === itemB.id)!.geometry;
+    expect(geometryB.segments_m).toEqual(detail.geometry?.segments_m);
+    const partnerB: RuleLine = { ...detail, id: itemB.id, job_id: detailB.document_id, page_key: pageB.id,
+      quantity: itemB.quantity, geometry: geometryB, inputs: readRuleInputs(itemB.metadata) };
+    const reviewPages = [overviewPage, { ...detailPage, key: pageB.id, job_id: partnerB.job_id,
+      anchors: PageAnchorsSchema.parse(pageB.rule_anchors), revisionIssues: selection(detailB) }];
+    const partners = [overview, partnerB];
+    const fresh = evaluateStored(46, [], partners, { reviewPages });
+    expect(zoneCoverageGuidance(fresh.item)).toMatchObject({ reduce_to: 43,
+      reduction_target: { reason: "coverage", detail_page_id: pageB.id } });
+
+    const current = evaluateStored(quantity, saved, partners, { reviewPages });
+    expect(current.item.rule_results.find((rule) => rule.rule === "plan_revision")).toBeUndefined();
+    expect(current.coverage).toMatchObject({ code: COVERAGE, status: "fail", details: { uncovered_m: 3 } });
+    expect(zoneCoverageGuidance(current.item)).toMatchObject({ uncovered_m: 3, reduce_to: null, whole: false });
+    expect(current.coverage?.details?.reduction_target).toBeUndefined();
+
+    expect(current.overlap).toMatchObject({ code: "ZONE_OVERLAP_DUPLICATE", status: "fail", details: { overlap_m: 36,
+      partners: [expect.objectContaining({ item_id: partnerB.id, plan: "enlarged" })] } });
+    const duplicate = zoneOverlapGuidance(current.item);
+    expect(duplicate).toMatchObject({ reduce_to: 7, remove_line: false, reduction_target: { reason: "duplicate", partner_item_id: partnerB.id } });
+    if (duplicate?.reduction_target?.reason !== "duplicate" || duplicate.reduce_to == null) throw new Error("Missing duplicate withdrawal for B");
+    const afterDuplicate = evaluateStored(duplicate.reduce_to, [...saved, { ...duplicate.reduction_target, removed_mm: 36000 }], partners, { reviewPages });
+    expect(afterDuplicate.overlap?.code).toBe("ZONE_OVERLAP_RESOLVED");
+    expect(afterDuplicate.coverage).toMatchObject({ code: COVERAGE, status: "fail", details: { uncovered_m: 3 } });
+    expect(zoneCoverageGuidance(afterDuplicate.item)).toMatchObject({ reduce_to: null, whole: false });
+    expect(duplicate.reduce_to + partnerB.quantity).toBe(43);
+  });
+
+  it.each(["coverage", "duplicate"] as const)("keeps the other warning open with %s removed first", (firstReason) => {
+    const initial = evaluateStored(overview.quantity, []);
+    const duplicateTarget = initial.overlap?.details?.reduction_target;
+    const coverageTarget = initial.coverage?.details?.reduction_target;
+    expect(duplicateTarget).toMatchObject({ reason: "duplicate", partner_item_id: detail.id });
+    expect(coverageTarget).toMatchObject({ reason: "coverage", detail_page_id: detail.page_key });
+    if (!duplicateTarget || !coverageTarget) throw new Error("Missing initial reduction targets");
+    const duplicate = { ...duplicateTarget, removed_mm: expected.shared_m * 1000 };
+    const coverage = { ...coverageTarget, removed_mm: expected.uncovered_m * 1000 };
+    const first = firstReason === "coverage" ? coverage : duplicate;
+    const second = firstReason === "coverage" ? duplicate : coverage;
+    const quantityAfterWithdrawal = ({ item }: ReturnType<typeof evaluateStored>, target: QuantityReduction) => {
+      const next = target.reason === "coverage" ? zoneCoverageGuidance(item) : zoneOverlapGuidance(item);
+      if (next?.reduce_to == null) throw new Error(`Missing guided withdrawal for ${target.reason}`);
+      return next.reduce_to;
+    };
+    const afterFirst = quantityAfterWithdrawal(initial, first);
+    expect(afterFirst).toBe(firstReason === "coverage" ? 43 : 10);
+    const partial = evaluateStored(afterFirst, [first]);
+    expect([partial.overlap?.status, partial.coverage?.status]).toEqual(firstReason === "coverage" ? ["fail", "pass"] : ["pass", "fail"]);
+    expect((firstReason === "coverage" ? partial.overlap : partial.coverage)?.details?.reduction_target)
+      .toEqual(firstReason === "coverage" ? duplicateTarget : coverageTarget);
+    const final = quantityAfterWithdrawal(partial, second);
+    expect([final, final + detail.quantity]).toEqual([7, 43]);
+    const reloaded = evaluateStored(final, JSON.parse(JSON.stringify([first, second])), [...lines].reverse());
+    expect([reloaded.overlap?.code, reloaded.coverage?.code]).toEqual(["ZONE_OVERLAP_RESOLVED", "ZONE_COVERAGE_RESOLVED"]);
+  });
+
+  function peerOverviews(detailStart = 6) {
+    const detailEnd = detailStart + 4;
+    const walls: PageAnchors["lines"] = [
+      [detailStart, 4, detailEnd, 4], [detailEnd, 4, detailEnd, 8],
+      [detailEnd, 8, detailStart, 8], [detailStart, 8, detailStart, 4],
+      ...Array.from({ length: 20 }, (_, index): PageAnchors["lines"][number] => {
+        const y = 4.1 + index * 0.15;
+        return [detailStart + 0.5, y, detailEnd - 0.5, y];
+      }),
+    ];
+    const inputs = overview.inputs!;
+    const reads = [[0, 15, 5], [5, 20, 5], [detailStart, detailEnd, 7]];
+    const reviewPages: RulePage[] = reads.map((_, order) => {
+      const shift = order * 20;
+      const key = `9f100000-0000-4000-8000-00000000054${order}`;
+      return { key, job_id: key, order, level, zone: `Z${order + 1}`, scale: null, denominator: order === 2 ? 50 : 100,
+        anchors: { version: 1, texts: [["Réserve", detailStart + 1 + shift, 5], ["Bureau", detailStart + 2 + shift, 7]],
+          lines: walls.map(([x0, y0, x1, y1]) => [x0 + shift, y0, x1 + shift, y1]) } };
+    });
+    const readings: RuleLine[] = reads.map(([start, end, y], index) => {
+      const shift = index * 20;
+      const quantity = end - start;
+      return { ...overview, id: `9f100000-0000-4000-8000-00000000055${index}`, job_id: reviewPages[index].job_id,
+        page_key: reviewPages[index].key, quantity, quantity_reductions: [], inputs: { ...inputs, model_quantity: quantity },
+        geometry: { segments_m: [[start + shift, y, end + shift, y]], length_m: quantity, polygon_m: null, area_m2: null } };
+    });
+    const [left, right, enlarged] = readings;
+    function review(pair = [left, right], { detailIssues, detailLines = [enlarged], pages = reviewPages }: {
+      detailIssues?: RulePage["revisionIssues"]; detailLines?: RuleLine[]; pages?: RulePage[];
+    } = {}) {
+      const { results } = evaluateTakeoffRules({
+        pages: pages.map((page) => page.key === enlarged.page_key ? { ...page, revisionIssues: detailIssues } : page),
+        lines: [...pair, ...detailLines],
+      });
+      return [...pair].sort((a, b) => a.id.localeCompare(b.id)).map((line) => {
+        const { id } = line;
+        const rules = results.get(id) ?? [];
+        const item = { ...reviewItem, quantity: line.quantity, metadata: { rule_inputs: line.inputs },
+          quantity_reductions: line.quantity_reductions, rule_results: rules, rules_stale: false };
+        return { overlap: zoneOverlapGuidance(item), coverage: zoneCoverageGuidance(item),
+          coverageCode: rules.find((rule) => rule.rule === "zone_coverage")?.code,
+          revisionCode: rules.find((rule) => rule.rule === "plan_revision")?.code };
+      });
+    }
+    return { left, right, enlarged, review, reviewPages };
+  }
+
+  function withdraw(line: RuleLine, guidance: ReturnType<typeof zoneOverlapGuidance> | ReturnType<typeof zoneCoverageGuidance>): RuleLine {
+    if (!guidance?.reduction_target || guidance.reduce_to == null) throw new Error("Missing guided withdrawal");
+    return { ...line, quantity: guidance.reduce_to, quantity_reductions: [...(line.quantity_reductions ?? []), {
+      ...guidance.reduction_target, removed_mm: Math.round((line.quantity - guidance.reduce_to) * 1000),
+    }] };
+  }
+
+  it("keeps the 10 m peer duplicate for review after either overview removes the shared 4 m for coverage", () => {
+    const { left, right, review } = peerOverviews();
+    const initial = review();
+    for (const { overlap, coverage } of initial) {
+      expect(overlap).toMatchObject({ kind: "pair", overlap_m: 10, reduce_to: 5 });
+      expect(coverage).toMatchObject({ uncovered_m: 4, reduce_to: 11 });
+    }
+
+    const shortened = withdraw(left, initial[0].coverage);
+    const afterFirst = review([right, shortened]);
+    expect(afterFirst[0].coverageCode).toBe("ZONE_COVERAGE_RESOLVED");
+    expect(afterFirst[1].coverage).toMatchObject({ uncovered_m: 4, reduce_to: 11 });
+    for (const { overlap } of afterFirst) {
+      expect(overlap).toMatchObject({ kind: "pair", overlap_m: 10, reduce_to: null, remove_line: false, reduction_uncertain: true });
+      expect(overlap?.reduction_target).toBeUndefined();
+    }
+
+    const both = withdraw(right, afterFirst[1].coverage);
+    expect(shortened.quantity + both.quantity).toBe(22);
+    for (const { overlap, coverageCode } of review([shortened, both])) {
+      expect(coverageCode).toBe("ZONE_COVERAGE_RESOLVED");
+      expect(overlap).toMatchObject({ kind: "pair", reduce_to: null, reduction_uncertain: true });
+    }
+  });
+
+  it.each(["page", "reading"] as const)("keeps both sides of the duplicate for review when the detail's %s disappears", (missing) => {
+    const { left, right, enlarged, review, reviewPages } = peerOverviews();
+    const [initial] = review();
+    const covered = withdraw(left, initial.coverage);
+    expect(covered.quantity).toBe(11);
+    const pages = missing === "page" ? reviewPages.filter((page) => page.key !== enlarged.page_key) : reviewPages;
+    for (const { overlap, coverageCode } of review([covered, right], { pages, detailLines: [] })) {
+      expect(coverageCode).toBeUndefined();
+      expect(overlap).toMatchObject({ kind: "pair", overlap_m: 10, reduce_to: null, remove_line: false, reduction_uncertain: true });
+      expect(overlap?.reduction_target).toBeUndefined();
+    }
+  });
+
+  it("keeps a disjoint historical coverage debit when another detail adds uncovered metres to the duplicate", () => {
+    const { left, right, enlarged, review, reviewPages } = peerOverviews(0);
+    const [initial] = review();
+    const covered = withdraw(left, initial.coverage);
+    const original = reviewPages[2];
+    const extraId = "9f100000-0000-4000-8000-000000000549";
+    // Keep the 20 registration strokes and use the network bounds on this open plan.
+    const extraPage = { ...original, key: extraId, job_id: extraId, order: 3,
+      anchors: { ...original.anchors!, lines: original.anchors!.lines.slice(4) } };
+    const extraLine: RuleLine = { ...enlarged, id: "9f100000-0000-4000-8000-000000000559", job_id: extraId, page_key: extraId,
+      quantity: 8, inputs: { ...enlarged.inputs!, model_quantity: 8 }, geometry: { ...enlarged.geometry!, length_m: 8,
+        segments_m: [[46, 4, 50, 4], [46, 7, 50, 7]] } };
+    const [current] = review([covered, right], { pages: [...reviewPages, extraPage], detailLines: [enlarged, extraLine] });
+    expect(current.coverage).toMatchObject({ uncovered_m: 8, reduce_to: null, whole: false });
+    expect(current.overlap).toMatchObject({ overlap_m: 10, reduce_to: 1, reduction_target: initial.overlap?.reduction_target });
+  });
+
+  it.each(["missing", "moved"] as const)("keeps coverage for review when its historical duplicate partner is %s", (change) => {
+    const { left, right, review } = peerOverviews();
+    const [initial] = review();
+    const shortened = withdraw(left, initial.overlap);
+    expect(shortened.quantity).toBe(5);
+    const moved: RuleLine = { ...right, geometry: { ...right.geometry!, segments_m: [[30, 5, 45, 5]] } };
+    const partners = change === "moved" ? [moved] : [];
+    const [fresh] = review([left, ...partners]);
+    expect(fresh.coverage?.reduction_target).toEqual(initial.coverage?.reduction_target);
+    if (change === "moved") {
+      expect(fresh.overlap).toMatchObject({ overlap_m: 5, reduction_target: { partner_item_id: right.id } });
+      expect(fresh.overlap?.reduction_target?.geometry_key).not.toBe(initial.overlap?.reduction_target?.geometry_key);
+    }
+    const [{ coverage }] = review([shortened, ...partners]);
+    expect(coverage).toMatchObject({ uncovered_m: 4, reduce_to: null, whole: false });
+    expect(coverage?.reduction_target).toBeUndefined();
+  });
+
+  it("keeps coverage for review when an identical disjoint duplicate has a different partner ID", () => {
+    const { left, right, review } = peerOverviews(0);
+    const [initial] = review();
+    const shortened = withdraw(left, initial.overlap);
+    expect(review([shortened, right])[0].coverage).toMatchObject({ uncovered_m: 4, reduce_to: 1 });
+    const replacement = { ...right, id: "9f100000-0000-4000-8000-000000000559" };
+    const [fresh] = review([left, replacement]);
+    expect(fresh.overlap?.reduction_target).toMatchObject({ partner_item_id: replacement.id,
+      geometry_key: initial.overlap?.reduction_target?.geometry_key });
+    const [{ coverage }] = review([shortened, replacement]);
+    expect(coverage).toMatchObject({ uncovered_m: 4, reduce_to: null, whole: false });
+    expect(coverage?.reduction_target).toBeUndefined();
+  });
+
+  it("retains 16 m when the duplicate is removed first and only the partner removes coverage", () => {
+    const { left, right, review } = peerOverviews();
+    const [, initial] = review();
+    const shortened = withdraw(right, initial.overlap);
+    expect(shortened.quantity).toBe(5);
+    const [partner, sameLine] = review([left, shortened]);
+    expect(sameLine.overlap?.kind).toBe("resolved");
+    expect(sameLine.coverage).toMatchObject({ uncovered_m: 4, reduce_to: null, whole: false });
+    expect(sameLine.coverage?.reduction_target).toBeUndefined();
+    expect(partner.coverage).toMatchObject({ uncovered_m: 4, reduce_to: 11 });
+
+    const covered = withdraw(left, partner.coverage);
+    expect(shortened.quantity + covered.quantity).toBe(16);
+    const afterBoth = review([covered, shortened]);
+    expect(afterBoth.map(({ overlap }) => overlap?.kind)).toEqual(["resolved", "resolved"]);
+    expect(afterBoth[0].coverageCode).toBe("ZONE_COVERAGE_RESOLVED");
+    expect(afterBoth[1].coverage).toMatchObject({ uncovered_m: 4, reduce_to: null });
+  });
+
+  it("leaves a recorded 12 m subtotal for review when both withdrawals used the same metres", () => {
+    const { left, right, review } = peerOverviews();
+    const [first, second] = review();
+    const duplicate = withdraw(left, first.overlap);
+    const coverage = withdraw(left, first.coverage);
+    const shortened = { ...coverage, quantity: 1, quantity_reductions: [...coverage.quantity_reductions!, ...duplicate.quantity_reductions!] };
+    const other = withdraw(right, second.coverage);
+    expect(shortened.quantity + other.quantity).toBe(12);
+    const reloaded = review([shortened, other]);
+    expect(reloaded.map(({ overlap, coverageCode }) => [overlap?.kind, overlap?.reduce_to, coverageCode])).toEqual([
+      ["pair", null, "ZONE_COVERAGE_RESOLVED"], ["pair", null, "ZONE_COVERAGE_RESOLVED"],
+    ]);
+  });
+
+  it("keeps a peer duplicate for review when the detail charged for its shared 4 m is superseded", () => {
+    const { left, right, review } = peerOverviews();
+    const [initial] = review();
+    const covered = withdraw(left, initial.coverage);
+    const oldDetail = { document_id: "old-detail", document_name: "Détail A.pdf", revision: "A", version: "a" };
+    const reread = review([covered, right], { detailIssues: [{ issue: "replaced", read: oldDetail,
+      other: { ...oldDetail, document_id: "new-detail", document_name: "Détail B.pdf", revision: "B", version: "b" } }] });
+    for (const { overlap, coverageCode, revisionCode } of reread) {
+      expect(revisionCode).toBe("PLAN_REVISION_CONFLICT");
+      expect(coverageCode).toBeUndefined();
+      expect(overlap).toMatchObject({ kind: "pair", reduce_to: null, reduction_uncertain: true });
+    }
+  });
+
+  it.each([{ start: 0, contact: "disjoint" }, { start: 1, contact: "touching at a point" }])(
+    "keeps both peer withdrawals when the stretches are $contact", ({ start }) => {
+      const { left, right, review } = peerOverviews(start);
+      const [initial] = review();
+      expect(initial.coverage).toMatchObject({ uncovered_m: 4, reduce_to: 11 });
+      const covered = withdraw(left, initial.coverage);
+      const afterCoverage = review([covered, right]);
+      expect(afterCoverage[0].coverageCode).toBe("ZONE_COVERAGE_RESOLVED");
+      expect(afterCoverage[0].overlap).toMatchObject({ overlap_m: 10, reduce_to: 1 });
+      expect(afterCoverage[1].overlap).toMatchObject({ overlap_m: 10, reduce_to: 5 });
+      const final = withdraw(covered, afterCoverage[0].overlap);
+      expect(final.quantity + right.quantity).toBe(16);
+      expect(review([final, right]).map(({ overlap }) => overlap?.kind)).toEqual(["resolved", "resolved"]);
+
+      const duplicated = withdraw(left, initial.overlap);
+      const [{ coverage }] = review([duplicated, right]);
+      expect(coverage).toMatchObject({ uncovered_m: 4, reduce_to: 1 });
+      const reverse = withdraw(duplicated, coverage);
+      expect(reverse.quantity + right.quantity).toBe(16);
+      expect(review([reverse, right])[0].coverageCode).toBe("ZONE_COVERAGE_RESOLVED");
+    });
+
+  it("keeps an unattributed historical quantity and does not offer a second withdrawal", () => {
+    const historical = evaluateStored(expected.overview_after_removal_m, []);
+    expect([historical.overlap?.status, historical.coverage?.status]).toEqual(["fail", "fail"]);
+    expect([historical.overlap?.details?.reduction_target, historical.coverage?.details?.reduction_target]).toEqual([undefined, undefined]);
+  });
+
+  it.each([false, true])("keeps the duplicate open with a historically shortened partner (enlarged=%s)", (enlarged) => {
+    const historicalDetail = { ...detail, quantity: 31, quantity_reductions: [] };
+    const currentOverview = { ...overview, quantity_reductions: [] };
+    const reviewPages = enlarged ? pages : pages.map((page) => page.key === detail.page_key ? { ...page, denominator: 100 } : page);
+    const { results } = evaluateTakeoffRules({ pages: reviewPages, lines: [currentOverview, historicalDetail] });
+
+    for (const [line, quantity] of [[currentOverview, 46], [historicalDetail, 31]] as const) {
+      const rule = results.get(line.id)?.find((entry) => entry.rule === "zone_overlap");
+      expect(rule).toMatchObject({ code: "ZONE_OVERLAP_DUPLICATE", status: "fail", details: { overlap_m: 36 } });
+      expect(rule?.details?.reduction_target).toBeUndefined();
+      expect(zoneOverlapGuidance({ ...reviewItem, quantity: line.quantity, metadata: { rule_inputs: line.inputs }, quantity_reductions: [], rules_stale: false,
+        rule_results: rule ? [rule] : [] })).toMatchObject({ kind: "pair", reduce_to: null, remove_line: false });
+      expect(line.quantity).toBe(quantity);
+    }
+  });
+
+  it("keeps an old partner withdrawal off the current shared geometry", () => {
+    const oldWithdrawal: QuantityReduction = { reason: "duplicate", partner_item_id: overview.id, geometry_key: "a".repeat(64), removed_mm: 5000 };
+    const { overlap } = evaluateStored(overview.quantity, [], [overview, { ...detail, quantity: 31, quantity_reductions: [oldWithdrawal] }]);
+    expect(overlap).toMatchObject({ status: "fail", details: { overlap_m: expected.shared_m, duplicate_reduction_uncertain: true } });
+    expect(overlap?.details?.reduction_target).toBeUndefined();
+  });
+
+  it("blocks another debit when a reduced detail joins a second overview reading", () => {
+    const target = evaluateStored(overview.quantity, []).overlap?.details?.reduction_target;
+    if (target?.reason !== "duplicate") throw new Error("Missing initial duplicate target");
+    const detailWithdrawal = { ...target, partner_item_id: overview.id, removed_mm: 5000 };
+    const secondOverview = { ...overview, id: "9f100000-0000-4000-8000-000000000532" };
+    const { overlap } = evaluateStored(overview.quantity, [], [overview, secondOverview,
+      { ...detail, quantity: 31, quantity_reductions: [detailWithdrawal] }]);
+    expect(overlap).toMatchObject({ status: "fail", details: { overlap_m: expected.shared_m, duplicate_reduction_uncertain: true } });
+    expect(overlap?.details?.reduction_target).toBeUndefined();
+  });
+
+  it("keeps the old duplicate reduction off a replacement partner and the old coverage off a moved run of equal length", () => {
+    const initial = evaluateStored(overview.quantity, []);
+    const duplicate = initial.overlap?.details?.reduction_target;
+    const coverage = initial.coverage?.details?.reduction_target;
+    if (!duplicate || !coverage) throw new Error("Missing initial reduction targets");
+    const replacement = { ...detail, id: "9f100000-0000-4000-8000-000000000531" };
+    const partners = lines.map((line) => line.id === detail.id ? replacement : line);
+    const geometry = overview.geometry!;
+    // Move the absent horizontal branch along its own axis. Its length stays constant, and the same page still misses it.
+    const branchY = pointsToMetres(OVERVIEW_DETAIL_PLANS.pageSize_pt[1] - sheets.overview.offset[1], sheets.overview.denominator) - runs.missing.from[1];
+    const branch = geometry.segments_m.find(([, y0, , y1]) => Math.abs(y0 - branchY) < 0.001 && Math.abs(y1 - branchY) < 0.001);
+    if (!branch) throw new Error("Missing the fictional absent branch");
+    const shifted: RuleLine["geometry"] = { ...geometry, segments_m: geometry.segments_m.map((segment) => segment === branch
+      ? [branch[0] + 0.1, branch[1], branch[2] + 0.1, branch[3]] : segment) };
+    const reread = evaluateStored(46, [], lines, { geometry: shifted });
+    expect(reread.coverage?.details?.reduction_target).toMatchObject({ reason: "coverage", detail_page_id: detail.page_key });
+    expect(reread.coverage?.details?.reduction_target?.geometry_key).not.toBe(coverage.geometry_key);
+    expect(reread.overlap?.details?.reduction_target).toEqual(duplicate);
+    const moved = evaluateStored(43, [{ ...coverage, removed_mm: 3000 }], lines, { geometry: shifted });
+    expect(moved.coverage).toMatchObject({ status: "fail", details: { uncovered_m: 3 } });
+    expect(zoneCoverageGuidance(moved.item)).toMatchObject({ reduce_to: null, whole: false });
+    expect(zoneOverlapGuidance(moved.item)).toMatchObject({ overlap_m: 36, reduce_to: null, remove_line: false, reduction_uncertain: true });
+    expect(moved.overlap?.details?.reduction_target).toBeUndefined();
+
+    const changed = evaluateStored(expected.overview_after_removal_m, [
+      { ...duplicate, removed_mm: expected.shared_m * 1000 }, { ...coverage, removed_mm: expected.uncovered_m * 1000 },
+    ], partners, { geometry: shifted });
+    expect(changed.overlap).toMatchObject({ status: "fail", details: { overlap_m: expected.shared_m } });
+    expect(zoneOverlapGuidance(changed.item)).toMatchObject({ reduce_to: null, remove_line: false });
+    expect(changed.coverage).toMatchObject({ status: "fail", details: { uncovered_m: expected.uncovered_m } });
   });
 });
 

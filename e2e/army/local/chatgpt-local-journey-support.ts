@@ -169,6 +169,11 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
         TAKEOFF_LAB_DATASET_DIR: labDatasetDir, TAKEOFF_LAB_OUTPUT_DIR: labOutputDir,
         // The assistant (ASSIST01) exists only where it is switched on, beside the linked ChatGPT plan.
         MERGEONE_ASSISTANT: "1",
+        // The takeoff page's WebMCP tools (ASSIST09), beside the assistant's guided review of the gaps. On this server it
+        // changes the takeoff page only: its tools are declared to a browser that offers WebMCP (none of the other journeys
+        // installs it there), and its items route answers `includeDpgfReference`, which only those tools ask for. The
+        // assistant without WebMCP is checked by the takeoff layout's and TakeoffPageTools' tests.
+        MERGEONE_WEBMCP: "1",
         // The CCTP card's suggestion (ASSIST08) reaches the same fictional Decisions provider, never a real one.
         ...(!liveProbe ? { MERGEONE_OPENAI_DECISIONS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_ASSISTANT_CCTP_DECISIONS: "1",
           OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl } : {}) },

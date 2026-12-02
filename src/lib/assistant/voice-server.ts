@@ -18,7 +18,9 @@ import { AssistantDocumentLedger } from "./document-citations";
 import { ASSISTANT_MAX_TOOL_CALLS, AssistantToolError, AssistantToolResult, runAssistantLoop, type AssistantTool } from "./loop";
 import { assertAssistantRequest, createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "./model";
 import { assistantPageInfo, assistantPageTool, type AssistantPage } from "./page-context";
-import { buildAssistantPageTools, resolveAssistantPageScope, runForMember, type AssistantPageSelection } from "./page-tools";
+import {
+  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, runForMember, type AssistantPageSelection,
+} from "./page-tools";
 import { ASSISTANT_CEILING_MESSAGE } from "./request-settings";
 import { assistantScreenSchema, buildAssistantInstructions } from "./prompt";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "./session-context";
@@ -94,7 +96,8 @@ async function prepareVoiceScope(scope: Scope, member: Member, readThread: boole
 type Owner = Pick<Member, "userId" | "tenantId">;
 
 type VoiceSelection = AssistantPageSelection & { revision: number };
-type VoiceSession = { id: string; runtime: ReturnType<typeof createVoiceRuntime>; selection?: VoiceSelection };
+type VoiceTakeoffItem = { itemId: string | null; revision: number };
+type VoiceSession = { id: string; runtime: ReturnType<typeof createVoiceRuntime>; selection?: VoiceSelection; takeoffItem?: VoiceTakeoffItem };
 const state = globalThis as typeof globalThis & { mergeOneVoiceSessions?: Map<string, VoiceSession> };
 // Local Next can load route handlers in separate bundles of the same process.
 const sessions = state.mergeOneVoiceSessions ??= new Map();
@@ -119,11 +122,12 @@ function prepareVoiceAnswer(options: {
   selection?: VoiceSelection;
   materialProjectId?: string;
   materialBlocked?: AssistantMaterialDraftBlocked;
+  takeoffProjectId?: string;
 }): Parameters<typeof createVoiceRuntime>[0]["answer"] {
-  const { member, scope, access, prepared, page, pageSummary, selection, materialProjectId, materialBlocked } = options;
+  const { member, scope, access, prepared, page, pageSummary, selection, materialProjectId, materialBlocked, takeoffProjectId } = options;
   const owner = { userId: member.userId, tenantId: member.tenantId };
   let reads = 0;
-  return async (question, spokenHistory, sessionSignal, publish, lineId) => {
+  return async (question, spokenHistory, sessionSignal, publish, lineId, takeoffItemId) => {
     if (reads >= VOICE_MAX_CALLS) return "La limite de lectures de cette session est atteinte.";
     const documents = new AssistantDocumentLedger();
     const tools = prepared.tools.map((definition): AssistantTool => ({
@@ -138,8 +142,10 @@ function prepareVoiceAnswer(options: {
         return boundVoiceOutput(await tool.run(args, signal));
       }),
     }));
-    // The selection is read when the question is asked: the line the member had selected while speaking.
-    const pageTools = buildAssistantPageTools({
+    // The selection is read when the question is asked: the line the member had selected while speaking; the right to
+    // decide on the takeoff's items, too.
+    const takeoff = await resolveAssistantTakeoff(member, takeoffProjectId, takeoffItemId ?? null);
+    const pageTools = buildAssistantPageTools({ takeoff,
       member, projectId: prepared.projectId, selection: selection && { versionId: selection.versionId, lineId: lineId ?? null },
       readLine: tools.find(({ name }) => name === "lire_ligne_devis"), materialProjectId, materialBlocked, question, today: parisToday(), output: "voice",
       bound: boundVoiceOutput, publish,
@@ -193,8 +199,9 @@ export async function startAssistantVoice(
   const pageScope = resolveAssistantPageScope(scope.kind === "page" ? scope.context : {
     kind: "project", projectId: scope.projectId, screen: scope.screen,
   }, input, member);
-  const { page, materialProjectId, materialBlocked } = pageScope;
+  const { page, materialProjectId, materialBlocked, takeoffProjectId } = pageScope;
   const selection: VoiceSelection | undefined = pageScope.selection && { ...pageScope.selection, revision: 0 };
+  const takeoffItem: VoiceTakeoffItem | undefined = takeoffProjectId ? { itemId: pageScope.takeoffItemId ?? null, revision: 0 } : undefined;
   const pageInfo = page ? assistantPageInfo(page) : null;
   const pageSummary = pageInfo
     ? `Page actuelle dans MergeOne : « ${pageInfo.page} ». ${pageInfo.description ?? ""}`.trimEnd()
@@ -253,9 +260,11 @@ export async function startAssistantVoice(
   const runtime = createVoiceRuntime({
     live, deadline, reservationExpiresAt: lease.expiresAt, release, saveExpiry: lease.setExpiry,
     getSelectedLineId: selection ? () => selection.lineId : undefined,
-    answer: prepareVoiceAnswer({ member, scope, access, prepared, history, page, pageSummary, selection, materialProjectId, materialBlocked }),
+    getTakeoffItemId: takeoffItem ? () => takeoffItem.itemId : undefined,
+    answer: prepareVoiceAnswer({ member, scope, access, prepared, history, page, pageSummary, selection, materialProjectId, materialBlocked,
+      takeoffProjectId }),
   });
-  sessions.set(key, { id, runtime, selection });
+  sessions.set(key, { id, runtime, selection, takeoffItem });
   try {
     await runtime.start();
   } catch {
@@ -278,6 +287,15 @@ export function findAssistantVoice(id: string, member: Member) {
 export function updateAssistantVoiceSelection(input: z.infer<typeof voiceSelectionUpdateSchema>, member: Member) {
   const session = sessions.get(ownerKey(member));
   if (session?.id !== input.id || session.runtime.isClosing()) throw notFound("Session vocale introuvable.");
+  if ("takeoffItemId" in input) {
+    const item = session.takeoffItem;
+    if (!item) throw conflict("Cette page n’est pas celle de la session vocale.");
+    if (input.revision > item.revision) {
+      item.itemId = input.takeoffItemId;
+      item.revision = input.revision;
+    }
+    return;
+  }
   const selection = session.selection;
   if (!selection || selection.versionId !== input.versionId) throw conflict("Ce devis n’est pas celui de la session vocale.");
   if (input.revision > selection.revision) {

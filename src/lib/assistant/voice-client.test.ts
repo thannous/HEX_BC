@@ -203,6 +203,29 @@ it("updates the selected row on the existing connection before resuming the micr
   fixture.stop();
 });
 
+it("sends the takeoff item shown at the start and each item shown next, the microphone off meanwhile", async () => {
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  let resolvePatch: (response: Response) => void = () => {};
+  const fixture = await connection(undefined, {
+    input: { ...input, takeoffItemId: first },
+    patch: vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { resolvePatch = resolve; }))
+      .mockResolvedValue(Response.json({ ok: true })),
+  });
+  fixture.selectTakeoffItem?.(second);
+  expect(fixture.track.enabled).toBe(false);
+  resolvePatch(Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.track.enabled).toBe(true);
+  fixture.selectTakeoffItem?.(null);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fixture.fetch.mock.calls.map(([, request]) => [request.method, JSON.parse(String(request.body))])).toMatchObject([
+    ["POST", { takeoffItemId: first }],
+    ["PATCH", { id: "fixture-session", takeoffItemId: second, revision: 1 }],
+    ["PATCH", { id: "fixture-session", takeoffItemId: null, revision: 2 }],
+  ]);
+  fixture.stop();
+});
+
 it("accepts a trusted workflow once even when the display stream repeats it", async () => {
   const showWorkflow = vi.fn(() => false);
   const fixture = await connection(undefined, { showWorkflow });

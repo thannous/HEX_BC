@@ -70,7 +70,12 @@ tableur ou DWG, fonctionner sur le site hébergé.
     que ce contrôle n'a pas répondu, ou quand il n'a pas pu être lu (réseau,
     erreur du serveur) : un clic le relit alors et affiche la carte ou le
     message d'erreur dans le fil ; absente hors brouillon et pour un membre à
-    qui le contrôle est refusé (403, 404).
+    qui le contrôle est refusé (403, 404) ;
+  - « N écarts du métré à vérifier », sur la page Métrés d'une affaire : elle
+    lance la [revue guidée des écarts](#revue-guidée-des-écarts-du-métré). Son
+    compteur est ce que la page montre déjà (le tableau filtré sur les écarts,
+    ou la liste de la fiche ouverte depuis ce filtre) ; sans compteur tant que
+    la page ne les a pas lus : l'ouverture de la chatbox ne lit rien.
   Les questions suggérées d'un fil d'affaire prennent le même style.
 - **Carte de calcul d'une ligne** : « Expliquer ce calcul » ajoute au fil la
   demande et une carte rendue par l'application à partir de la lecture du
@@ -115,6 +120,8 @@ tableur ou DWG, fonctionner sur le site hébergé.
   rien.
 - **Carte d'une exigence à arbitrer** : voir
   [Arbitrer une exigence du CCTP](#arbitrer-une-exigence-du-cctp).
+- **Carte d'un poste du métré** : voir
+  [Revue guidée des écarts du métré](#revue-guidée-des-écarts-du-métré).
 - **Un seul fil.** La réponse écrite de la voix s'ajoute au fil comme une
   réponse de l'assistant, une fois, et ses lectures s'affichent comme celles
   d'une réponse écrite. Dans la conversation de la page, elle suit le sort des
@@ -230,9 +237,13 @@ tableur ou DWG, fonctionner sur le site hébergé.
 | `lire_brief_registre` | Le brief de l'affaire et les 25 dernières entrées de son registre (questions, hypothèses, pièces manquantes, avec gravité, statut et pièce source) |
 | `lire_ligne_selectionnee` | Outil de page, quand un devis est ouvert : le calcul enregistré de la ligne sélectionnée, celle que nomme la puce, par `lire_ligne_devis` dans l'affaire de la conversation. Sans une seule ligne sélectionnée, il répond « Sélectionnez une seule ligne dans le devis. » |
 | `revoir_exigences_cctp` | Outil de page, quand un devis est ouvert : les exigences du CCTP encore à arbitrer pour ce devis (traitement « Non arbitré », avec ou sans lien), 10 par page, une fois le devis trouvé dans l'affaire de la conversation. La revue s'ouvre à l'écran ; la première citation seulement si le membre le demande. L'outil n'arbitre rien |
+| `lire_ecarts_metre` | Outil de page, sur la page Métrés de l'affaire de la conversation, module Métré activé : les écarts DPGF encore à vérifier tels que le tableau des postes les montre à ce membre (sa lecture et ses droits, sa limite de 1 000 postes) : leur nombre, et pour les dix premiers leur lot, la référence et la quantité DPGF, le mesuré, l'écart et l'état ; `section` limite la lecture à un lot. Ne change pas l'écran |
+| `revoir_ecarts_metre` | Outil de page, aux mêmes conditions : la page filtre les écarts à vérifier (de l'affaire, ou du lot nommé) et ouvre la fiche du premier poste ; la carte du poste s'affiche dans la chatbox. Ne décide rien |
+| `poste_suivant` | Outil de page, aux mêmes conditions : le « Suivant » de la fiche ouverte |
+| `preparer_decision_poste` | Outil de page, aux mêmes conditions, pour un membre qui peut décider des postes (le droit du tableau, revérifié à l'appel) : ouvre sur la fiche la confirmation d'« Accepter le mesuré », d'« Écarter » ou de « Saisir une quantité ». Un motif ou une quantité ne la préremplit que si le membre l'a dit dans sa question. N'enregistre rien |
 | `preparer_demande_materiel` | Outil de page, sur la page d'une affaire ou de ses demandes de matériel, pour un membre qui peut écrire une demande (administrateur, ingénieur) : n'enregistre rien. Après avoir vérifié son droit d'écrire sur l'affaire, il lit les techniciens que le membre voit et ouvre le brouillon modifiable d'une nouvelle demande, un par réponse, avec une ligne par article demandé. Voir [Demande de matériel dictée](#demande-de-matériel-dictée) |
 
-Les trois outils de page valent pour une question écrite, dans la conversation
+Les outils de page valent pour une question écrite, dans la conversation
 de la page comme dans un fil d'affaire, et pour la voix, avec les mêmes
 conditions. Le serveur ne croit pas la page sur parole : il vérifie la ligne
 dans le devis de la conversation, le devis dans son affaire et le droit
@@ -488,6 +499,81 @@ La suggestion reste désactivée par défaut et réservée au poste local. Avant
 activation hors du poste local, il reste à mesurer sous charge le coût du calcul
 des compteurs et de la purge, y compris les soldes à zéro. L’activation relève
 du propriétaire du produit.
+
+## Revue guidée des écarts du métré
+
+Sur la page Métrés d'une affaire, la revue des écarts entre la DPGF et le
+mesuré (un écart strictement supérieur à 1 % de la référence du poste) part de
+la chatbox : la pastille « N écarts du métré à vérifier », une question écrite
+ou la voix (`revoir_ecarts_metre`, pour l'affaire ou un lot). La page filtre ces
+écarts et ouvre la fiche du premier poste. La chatbox affiche sa carte,
+dessinée par l'application à partir de ce que la page montre, **sans appel IA
+ni requête de plus** :
+
+- en-tête : le libellé du poste, son lot et « Poste à vérifier 4 / 17 », sa
+  place dans la liste de la fiche ;
+- corps : la quantité DPGF, la quantité mesurée et l'écart (valeur et
+  pourcentage), tels que la fiche les affiche, l'état et la décision du poste,
+  le plan et la page de la preuve, et « Ouvrir la preuve », le geste « Entrée »
+  de la fiche. Tant que la fiche vérifie la décision, l'écart n'est pas affiché
+  et son message l'est. Un poste en « État inconnu » n'a aucune quantité ;
+- pied : « Accepter le mesuré », « Écarter… », « Saisir une quantité », chacun
+  seulement si la fiche l'offre sur ce poste, et « Poste suivant → ». Un membre
+  qui ne peut pas décider voit la carte sans ces trois boutons. Au dernier
+  poste, la carte dit qu'il n'en reste aucun.
+
+Les boutons ouvrent la confirmation existante de la fiche, et rien d'autre :
+le métreur y confirme lui-même, par un clic ou la touche Entrée, avec les
+vérifications, les révisions du poste et les droits de la fiche. Un poste
+modifié entre-temps est refusé comme dans la fiche (« Rien n'a été appliqué :
+le poste a changé… »), et la carte suit le poste relu. « Poste suivant » est le
+« Suivant » de la fiche. La carte suit la page : une décision prise, un filtre
+changé ou un autre poste ouvert est ce qu'elle montre ensuite, et la pastille
+décompte les postes de la liste relus après une décision qui n'ont plus
+d'écart à vérifier.
+
+À l'écrit et à la voix, `preparer_decision_poste` ouvre la même confirmation
+préremplie : « Écarter » avec un motif de la liste du dialogue, « Saisir une
+quantité » avec une quantité entière. Le motif ou la quantité ne part vers la
+page que si le membre l'a dit dans sa question : une valeur que le membre n'a
+pas dite ne remplit rien. Un motif nié juste avant ses mots (« ce n'est pas un
+doublon ») n'est pas un motif dit. Une quantité n'est reprise que si la question
+dit cet entier : « 1 200 » ou « 1200 » préremplissent 1200 ; « 12,5 », « 12.5 »,
+« 1 200,5 » et « -5 » ne préremplissent rien. Une valeur hors de la liste du
+dialogue ou non entière est ignorée : le dialogue s'ouvre vide.
+
+Limites : la règle compare la valeur proposée aux mots de la question, sans en
+comprendre le sens. Un entier que la question contient pour une autre raison (un
+numéro de lot), une borne d'une plage (« 12 à 15 »), une partie d'une date
+(« le 12/03 ») ou un des deux nombres d'une phrase (« 1 200 mais pas 1 300 »)
+peuvent préremplir une quantité que le membre ne voulait pas ; une négation
+éloignée du motif (« je ne pense pas que ce soit un doublon ») ou d'une autre
+forme (« ce n'est plus un doublon ») peut présélectionner un motif nié. C'est
+pourquoi le dialogue ne confirme jamais rien seul : le métreur voit la valeur
+avant de confirmer. **La voix ne confirme aucun dialogue** et aucun outil ne coche les
+vérifications de « Retenir cette mesure ».
+
+La demande porte le poste dont la fiche était affichée quand le membre a posé
+sa question (à l'écrit avec la question, à la voix par la page, qui tient la
+session au courant du poste affiché). Si un autre poste est affiché quand la
+demande arrive, la page n'ouvre rien et la carte le dit. Tant qu'une
+confirmation est ouverte ou qu'une décision s'enregistre, la page refuse toute
+nouvelle préparation et tout « Poste suivant » venu de l'assistant ou de
+WebMCP : le métreur confirme ou ferme d'abord. Un dialogue ouvert par
+l'assistant donne le focus à son titre, jamais à un champ ni à un bouton qui
+confirme : une touche Entrée tapée pour la chatbox ne décide rien.
+
+Au-delà de 1 000 postes, la page refuse déjà la lecture des écarts et demande
+de choisir une section : la carte reprend ce message. La carte vit en mémoire
+le temps de la page, dans la conversation où la revue a été lancée, pour le
+membre et l'entreprise ouverts ; elle n'est ni gardée dans l'onglet ni envoyée
+au modèle. Hors de la page Métrés (la revue d'une analyse, une analyse
+antérieure), il n'y a ni pastille ni carte. Les outils WebMCP de la page sont
+décrits dans [Outils de navigateur du métré](../domaines/webmcp-metre.md).
+
+Hors périmètre : lancer une nouvelle mesure, envoyer le métré au devis, la
+revue ciblée d'une analyse, confirmer un dialogue à la voix, un recadrage de la
+preuve sur le poste.
 
 ## Pièces du dossier
 
@@ -746,7 +832,12 @@ contrôle d'envoi par Web MCP ; `ASSIST08` prouve la carte d'une
 exigence à arbitrer avec Decisions simulé : la suggestion et sa probabilité,
 des preuves envoyées sans prix, la revue ouverte avec le traitement et la
 ligne présélectionnés, l'arbitrage par les gestes de la revue et la liste
-relue au retour sur le devis ; `ASSIST04` prouve la liste des pièces, la
+relue au retour sur le devis ; `ASSIST09` prouve la revue guidée des écarts
+du métré : la pastille qui ouvre la fiche du premier poste et sa carte
+« 1 / 2 », « Écarter… » qui ouvre le dialogue de la fiche, une question écrite
+qui l'ouvre avec le motif dit, la confirmation du métreur, le compteur qui
+baisse, « Poste suivant », puis `poste_suivant` et `preparer_decision_poste`
+par Web MCP sans écriture ; `ASSIST04` prouve la liste des pièces, la
 lecture d'une plage de pages d'un PDF fictif envoyé comme donnée, une citation
 de page qui ouvre l'aperçu, une citation de page non lue rendue en texte, et le
 refus d'une pièce d'une autre affaire. Ils ne prouvent pas la qualité des

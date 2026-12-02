@@ -1,3 +1,4 @@
+import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { verificationJustificationReadSchema } from "@/lib/takeoff/rules/verification";
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS as TAKEOFF_RESPONSE_LEVELS } from "@/lib/takeoff/enums";
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
@@ -150,6 +151,7 @@ export const TAKEOFF_ITEMS_SELECT = [
   "quantity_entered_by",
   "quantity_entry_category",
   "quantity_entry_note",
+  "quantity_reductions",
 ].join(", ");
 
 export const jsonRecordSchema = z.record(z.string(), z.unknown());
@@ -318,6 +320,7 @@ const takeoffJobItemSchema: z.ZodType<TakeoffJobItem> = z.object({
   quantity_entered_by: z.string().uuid().nullable().optional(),
   quantity_entry_category: z.string().nullable().optional(),
   quantity_entry_note: z.string().nullable().optional(),
+  quantity_reductions: quantityReductionsSchema.optional(),
 }) as z.ZodType<TakeoffJobItem>;
 
 export type TakeoffJobDetailRow = {
@@ -392,6 +395,7 @@ export type TakeoffItemRow = {
   quantity_entered_by?: string | null;
   quantity_entry_category?: string | null;
   quantity_entry_note?: string | null;
+  quantity_reductions?: unknown;
 };
 
 export type AuthenticatedTakeoffContext = Awaited<

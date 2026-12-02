@@ -36,6 +36,7 @@ export type VoiceStart = {
   selectedLineId?: string | null;
   materialDraftOnPage?: boolean;
   materialDraftBlocked?: "open" | "pending";
+  takeoffItemId?: string | null;
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };
@@ -46,9 +47,11 @@ export function voiceEstimateVersion(scope: VoiceScope) {
     : { kind: "project", projectId: scope.projectId, screen: scope.screen }, undefined).versionId;
 }
 
-export const voiceSelectionUpdateSchema = z.strictObject({
-  id: z.uuid(), versionId: z.uuid(), lineId: z.uuid().nullable(), revision: z.number().int().positive(),
-});
+export const voiceSelectionUpdateSchema = z.union([
+  z.strictObject({ id: z.uuid(), versionId: z.uuid(), lineId: z.uuid().nullable(), revision: z.number().int().positive() }),
+  /** The item whose detail the takeoff page shows, for the guided review of the gaps. */
+  z.strictObject({ id: z.uuid(), takeoffItemId: z.uuid().nullable(), revision: z.number().int().positive() }),
+]);
 
 export type VoiceSessionAnswer = { id: string; sdp: string; source: AiBillingSource };
 export type VoiceTermination = { status: "closed" | "unconfirmed"; message?: string };

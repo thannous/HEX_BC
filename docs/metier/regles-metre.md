@@ -2081,11 +2081,11 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
 
 - Une page est le **plan agrandi** d'une autre quand son échelle est au moins 1,5 fois plus fine (1/50 à côté de 1/100 ou de 1/200), les deux échelles étant lues. Deux pages de même échelle, ou dont une échelle n'est pas lue, ne sont jamais un détail et son plan d'ensemble.
 - Une ligne **cède** quand toutes les lignes incluses qui la dessinent aussi sont sur des plans agrandis de sa page. La correction lui revient :
-  - elle échoue en `ZONE_OVERLAP_DUPLICATE` tant que sa propre réduction ne retire pas ce que les plans agrandis dessinent d'elle (l'union des tronçons couverts), à 1 cm près, ou qu'elle n'est pas exclue ;
-  - elle n'entre dans aucun groupe : un plan d'ensemble au-dessus de deux zones se règle par sa réduction, et les deux zones gardent leur propre paire à leur limite ;
+  - elle échoue en `ZONE_OVERLAP_DUPLICATE` tant que les tronçons communs restent comptés ; un retrait guidé demande un partenaire identifié ;
+  - elle n'entre dans aucun groupe, et les lignes des deux zones gardent leur propre paire à leur limite ;
   - le partenaire porte `plan: "enlarged"`, et la raison dit que le plan agrandi fait foi.
 - La ligne du plan agrandi échoue avec elle tant que la copie n'est pas retirée (un doublon détecté ne se règle jamais tout seul, et « Accepter » ne lève que la ligne vérifiée). Son partenaire porte `plan: "overview"` ; la raison dit que la longueur se retire de la ligne du plan d'ensemble, et la revue ciblée ne lui propose ni réduction ni retrait. Une ligne en échec ne nomme que ce qui reste ouvert : ses partenaires de même rang, et les lignes du plan d'ensemble qui n'ont pas encore retiré leur copie.
-- **Deux lignes seules** (une ligne du plan d'ensemble dont l'unique copie est une ligne du plan agrandi sans autre copie) se règlent comme toute paire : la réduction de l'une ou de l'autre retire la longueur commune. Une ligne de détail réduite avant d'être appliquée compte donc toujours. Au-delà, seules les réductions de la ligne qui cède comptent : celles des plans agrandis peuvent régler leurs propres paires, et une réduction ne dit jamais où elle retire.
+- **Deux lignes seules** (une ligne du plan d'ensemble dont l'unique copie est une ligne du plan agrandi sans autre copie) se règlent comme toute paire : un retrait ciblé de l'une ou de l'autre règle la longueur commune. Le recalcul relit aussi la cible d'une ligne déjà appliquée. Avec plusieurs partenaires du plan agrandi, la revue garde l'avertissement et laisse l'opérateur vérifier ou exclure la ligne.
 - Une copie lue autrement suit la même règle : la lecture du plan agrandi fait foi, et chaque ligne s'accepte (V) si ce sont deux tuyaux distincts.
 - **Ne cède pas** :
   - une ligne d'un job appliqué (jamais appelée à changer) : la paire reste réglée par la ligne du job courant, comme avec toute ligne figée ;
@@ -2097,7 +2097,7 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
 **Résolution**
 
 - Deux lignes partenaires forment une paire ; les lignes incluses reliées par des paires forment un groupe. Le résultat ne dépend jamais de l'ordre des pages ni de celui des lignes.
-- Une réduction (longueur mesurée − quantité) dit combien une ligne a retiré, jamais où.
+- Un retrait guidé enregistre le motif, la ligne partenaire et le tracé commun. Si la quantité de l’une des lignes a déjà été réduite sans cible, ou si un retrait vise un autre partenaire ou tracé, la revue conserve les quantités et l’avertissement. Elle suspend les actions guidées de retrait de longueur et de ligne pour ce doublon.
 - **Paire isolée** (un groupe de deux lignes) : réglée quand les réductions des deux lignes, chacune au plus la longueur commune, la retirent, à 1 cm près par ligne réduite (les quantités sont arrondies au centimètre).
   - Chaque paire garde son propre minimum : un partenaire au 1/200 ne relève pas celui d'une paire au 1/50.
   - **Ligne figée** (job appliqué) : jamais appelée à changer. Non réduite, elle laisse la correction à la ligne du job courant, et la raison le dit ; réduite avant d'être appliquée, sa réduction compte. Deux lignes figées se jugent de même : un reste entre elles reste visible.
@@ -2116,9 +2116,8 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
   - deux copies lues autrement sur deux pages sans repère commun ne sont pas signalées ;
   - une copie mal lue qui prend exactement la lecture d'un tuyau voisin (à moins de 5 cm, dessiné sur les deux pages) passe pour ce voisin : elle n'est pas signalée ;
   - une ligne dont le réseau n'est pas lu n'est comparée à aucune autre : sa copie n'est pas signalée ;
-  - plans agrandis : le contrôle de couverture de D14 est une règle à part (voir « Couverture des plans agrandis par le plan d’ensemble »). L’échelle sert telle qu’elle est lue, même non vérifiée. La réduction d’une ligne qui cède à plusieurs lignes n’est pas localisée (réduite pour une autre raison, elle règle aussi ses copies). Une ligne exclue dont le retour ôterait à une autre le droit de céder est montrée contre les lignes telles qu’elles sont.
+  - le contrôle de couverture des plans agrandis est décrit dans « Couverture des plans agrandis par le plan d’ensemble ». Une exclusion montre les conséquences d’une réintégration de la ligne sur ses partenaires.
   - une sous-comptabilisation (un tronçon retiré de ses deux copies) n'est pas signalée ;
-  - dans une paire, la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa paire ;
   - un groupe ne se règle que par exclusion ou V, même quand une correction était juste.
 
 **Zones non recalées** : deux lignes qui pourraient être un même tronçon, sur deux
@@ -2173,28 +2172,21 @@ niveau.
   - `ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN` : il reste une longueur non dessinée. La raison nomme le ou les plans agrandis et la longueur ; `details.uncovered_m` porte ce qui reste à régler ;
   - `ZONE_COVERAGE_RESOLVED` : la réduction de la ligne a retiré cette longueur.
 - **Règlement** (rien ne se règle tout seul) :
-  - **réduction** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. Une réduction ne dit jamais où elle retire : elle paie d'abord ce que les doublons de la ligne lui demandent, puis la couverture, à 1 cm près (2 cm quand la réduction d'une autre ligne a réglé une part du doublon, comme pour la paire). Une ligne de 15 m dont 6 m sont en double et 4 m non dessinés est réglée à 5 m ; à 9 m son doublon est réglé et la couverture échoue encore. Ce que les doublons demandent à la ligne :
-    - ligne qui cède : ce que les plans agrandis dessinent d'elle, moins ce que son unique partenaire sans autre copie a déjà retiré ;
-    - sa copie sur un plan d'ensemble qui lui cède : rien, sauf quand elles sont deux lignes seules (la paire se règle alors par l'une ou l'autre réduction : la ligne doit ce que le plan d'ensemble n'a pas retiré, et ce qu'elle a retiré pour la paire ne paie pas la couverture) ;
-    - paire isolée de même rang : la longueur commune moins ce que l'autre ligne a retiré (une paire Z1/Z2 déjà réglée par Z2 ne demande rien à Z1) ;
-    - groupe de trois lignes ou plus, qu'aucune réduction ne règle : tout ce que le groupe dessine de la ligne ;
-    - « ce que l'autre ligne a retiré » est sa réduction au-delà de son propre tronçon non dessiné, qu'elle paie d'abord : deux lignes d'une paire ne comptent jamais chacune toute la réduction de l'autre. Une paire de 6 m dont chaque ligne a 4 m non dessinés demande 14 m retirés en tout ; à 10 m, les deux lignes échouent encore pour 4 m.
-  - `details.owed_m` : ce que les doublons demandent encore à la réduction de la ligne (absent quand rien) ;
+  - **retrait guidé** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. La décision enregistre le détail et le tracé absent. Elle règle cette couverture à 1 cm près. Les retraits du doublon et du tronçon absent sont disponibles dans les deux ordres quand les deux tracés sont identifiés et disjoints. Un point de contact seul laisse les deux gestes disponibles. Si une même longueur risque d’être retirée deux fois, le tronçon reste en revue. Cela vaut aussi lorsqu’un ancien tracé a changé ou a disparu et que son emplacement reste incertain. Une ligne de 15 m avec 6 m communs et 4 m absents passe à 9 m si le doublon est retiré en premier, à 11 m si la couverture est retirée en premier, puis à 5 m après le second retrait.
   - **« Accepter » (V)**, quand le tronçon existe et manque au plan agrandi : le plan d'ensemble est alors la seule source de ce tronçon ;
   - **exclusion** : une ligne exclue ne bloque jamais.
   - C'est un avertissement de quantité (TI-681) : il ne bloque pas l'application, et V ne demande pas de motif.
-- **Ce qu'un V accepte** : les plans agrandis nommés et la longueur non dessinée, au millimètre (`details.quantity_context_key`, lue par `takeoff_rule_failure_keys`). Un autre plan agrandi ou une autre longueur non dessinée (plus longue ou plus courte) est un nouvel échec, qui retire la vérification ; les doublons de la ligne n'entrent pas dans cette identité.
+- **Ce qu'un V accepte** : le détail et le tracé absent quand le détail est unique, ou les plans agrandis nommés et la longueur non dessinée au millimètre (`details.quantity_context_key`, lue par `takeoff_rule_failure_keys`). Un changement de cible est un nouvel échec, qui retire la vérification ; les doublons de la ligne n'entrent pas dans cette identité.
 - **Changement de version** : au recalcul, un avertissement qui persiste avec la version 201 rouvre la vérification des lignes des métrés non appliqués qui l'avaient accepté dans la version 101.
-- **Deux échecs sur une ligne** : `zone_overlap` et `zone_coverage` sont deux règles, donc deux résultats. Une ligne du plan d'ensemble peut porter un doublon et un tronçon non dessiné ; la revue ciblée demande de régler le doublon d'abord.
-- **Revue ciblée** : la section « Couverture des plans agrandis » donne la longueur non dessinée encore comptée et propose « Retirer X m » quand aucun doublon ouvert ne demande encore de réduction à la ligne (`owed_m`) ; sinon elle renvoie au doublon. Un doublon ouvert qui se retire d'une autre ligne (la copie d'un plan d'ensemble qui cède) n'empêche pas la réduction. Quand rien ne resterait de la ligne, elle dit de l'exclure. V reste celui de la ligne : sur une ligne qui porte aussi un doublon, il accepte les deux échecs.
+- **Deux échecs sur une ligne** : `zone_overlap` et `zone_coverage` sont deux règles, donc deux résultats. Une ligne du plan d'ensemble peut porter un doublon et un tronçon non dessiné ; la revue ciblée propose chaque retrait dont la cible est identifiée.
+- **Revue ciblée** : la section « Couverture des plans agrandis » donne la longueur non dessinée encore comptée et propose « Retirer X m » lorsque le détail et le tracé absent identifient le retrait. Quand rien ne resterait de la ligne, elle dit de l'exclure. V reste celui de la ligne : sur une ligne qui porte aussi un doublon, il accepte les deux échecs.
 - **Limites connues** :
   - lorsque les repères ne donnent pas de contour exploitable, le rectangle historique peut encore couvrir le creux d'une zone en L ou être étendu par un trait isolé ; les longueurs ainsi signalées à tort peuvent être acceptées par V ;
   - avec ce même repli, si le détail ne dessine qu'un tronçon du réseau, une copie à plus de 5 cm peut échapper aux deux règles ;
   - une interruption du tracé du plan agrandi d'au moins le minimum (un appareil dessiné à l'échelle, 45 cm au 1/100) laisse cette longueur non dessinée : la ligne s'accepte par V ;
   - un plan agrandi dont la lecture n'a retenu aucune ligne d'un réseau n'a pas de périmètre pour lui : ce qu'il a entièrement manqué n'est pas signalé ;
   - une ligne dont le réseau n'est pas lu n'est pas contrôlée ;
-  - la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa couverture. La réduction d'une ligne partenaire paie d'abord son propre tronçon non dessiné, même accepté par V : la ligne doit alors plus qu'il ne faut à leur paire (elle s'accepte par V). Exclure la copie du plan agrandi libère la réduction que la ligne avait faite pour ce doublon : elle règle alors la couverture sans autre geste ;
-  - un métré historique dépourvu de référence à une version de feuille suit la comparaison géométrique existante. L’échelle sert telle qu’elle est lue.
+  - si la version historique de la feuille est inconnue, la présence d’une révision concurrente suspend la priorité du détail. Sans concurrent, la comparaison géométrique reste disponible.
   - sur les deux feuilles fictives TI-699 au 1/100 et au 1/50, la règle signale les 3 m absents du détail, sur 46 m lus dans l'ensemble et 36 m dans le détail. Avec le rectangle, elle en signalait 10 m (dont 4 m dans le creux du L et 3 m ajoutés par l'étendue vers la légende). La mesure sur un couple réel reste à faire.
 - **Base de données** : `takeoff_item_rule_blocked` tient ce code pour un avertissement de quantité depuis la migration `20261111233221_takeoff_zone_coverage_warning.sql`. Sans elle, le code est inconnu de la garde de la base, qui bloque l'application de la ligne tant qu'elle n'est pas vérifiée ou exclue, alors que l'application la tient pour un avertissement : la migration s'applique avant le déploiement du code.
 
@@ -2819,8 +2811,8 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
     la longueur mesurée) ; sinon la ligne s'accepte (V) une fois vérifiée.
 - **Couverture des plans agrandis** : la section donne la longueur encore comptée que le
   plan agrandi ne dessine pas. « Retirer 4,00 m » ramène la ligne à sa quantité moins cette
-  longueur ; tant qu'un doublon ouvert demande encore une réduction à la ligne, elle n'est
-  pas proposée et la section demande de régler d'abord le doublon. Quand rien ne resterait
+  longueur lorsque le détail est identifié. Le choix reste disponible même avec un doublon
+  ouvert. Quand rien ne resterait
   de la ligne, la section dit de l'exclure. V accepte la ligne quand le tronçon existe et
   manque au plan agrandi.
 - **Règles à recalculer** (un recalcul sauté ou en échec) : la raison reste affichée, mais
@@ -2833,9 +2825,13 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   l'appliquent aux lignes qu'elles ne sont pas en train de modifier, et seulement depuis la
   réponse la plus récente : une ligne partenaire réglée ou devenue « à recalculer » le montre
   sans rechargement.
-- **Limite connue** : deux sessions qui tranchent une même paire en même temps (deux onglets,
-  deux utilisateurs) peuvent retirer deux fois la longueur commune ; c'est la
-  sous-comptabilisation déjà signalée plus haut, que les règles ne détectent pas.
+- **Enregistrement du retrait guidé** : la quantité et sa cible sont enregistrées ensemble.
+  Si une autre session a tranché depuis l'affichage, la demande périmée est refusée.
+  Si le détail retenu a changé, le métré conserve la quantité et l’historique.
+  Dans la revue ciblée, « Recalculer les règles » affiche l’indice retenu.
+  Les deux vues proposent aussi ce bouton pour un ancien avertissement de doublon ou de couverture enregistré sans cible.
+  Une nouvelle saisie manuelle qui change la quantité remplace les retraits actifs.
+  Le journal conserve les décisions antérieures.
 - **Écran d'envoi** : le garde y laisse de côté les lignes que l'aperçu à jour
   saute (`skip`) ou replie dans un ouvrage (`apply_assembly`), comme le serveur ; sans
   aperçu à jour, il garde toutes les lignes retenues (sens sûr). Le panneau des lignes

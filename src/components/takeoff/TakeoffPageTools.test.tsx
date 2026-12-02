@@ -10,8 +10,12 @@ import {
 } from "@/lib/takeoff/item-table.test-fixtures";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
+import { AssistantDockContext } from "@/components/assistant/dock-context";
+
 import { TakeoffPageTools } from "./TakeoffPageTools";
-import { type TakeoffToolViews, useTakeoffToolView } from "./takeoff-tool-view";
+import {
+  type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,
+} from "./takeoff-tool-view";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -24,6 +28,9 @@ vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: vi.fn(), fetc
 const base = `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff`;
 const filterTool = "filtrer_ecarts_metre";
 const detailTool = "ouvrir_preuve_ecart";
+const nextTool = "poste_suivant";
+const prepareTool = "preparer_decision_poste";
+const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -62,6 +69,10 @@ const overview = () => ({ ...fixture, hasDpgfReference: true });
 const query = () => new URLSearchParams(window.location.search).toString();
 const item = { ...fixture, line: lavabo };
 const filtered = () => ({ total: 1, lines: [{ line: lavabo }] });
+/** What a detail publishes besides its line: its place in the list, the member's right and its actions. */
+const detailFacts = () => ({ queue: null as TakeoffToolQueue | null, canDecide: false, confirming: false, offered: [] as readonly TakeoffToolGesture[],
+  actions: { move: vi.fn<TakeoffToolActions["move"]>(), prepare: vi.fn<TakeoffToolActions["prepare"]>(() => false),
+    evidence: vi.fn<TakeoffToolActions["evidence"]>() } });
 
 beforeEach(() => {
   window.history.replaceState(null, "", base);
@@ -80,7 +91,7 @@ afterEach(() => {
 async function mountTools() {
   const context = fakeModelContext();
   const view = render(page());
-  await waitFor(() => expect([...context.tools.keys()]).toEqual([filterTool, detailTool]));
+  await waitFor(() => expect([...context.tools.keys()]).toEqual(ALL_TOOLS));
   return { ...context, ...view };
 }
 
@@ -92,7 +103,7 @@ describe("Outils WebMCP du métré", () => {
     const { rerender, unmount } = render(page(null, false));
     expect(model.registerTool).not.toHaveBeenCalled();
     rerender(page());
-    await waitFor(() => expect(model.registerTool).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(model.registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length));
     for (const tool of model.tools.values()) {
       expect(tool.annotations).toEqual({ untrustedContentHint: true });
       expect(tool.description.length).toBeLessThanOrEqual(500);
@@ -102,9 +113,24 @@ describe("Outils WebMCP du métré", () => {
     expect(model.tools.size).toBe(0);
     window.history.pushState(null, "", base);
     rerender(page());
-    await waitFor(() => expect(model.tools.size).toBe(2));
+    await waitFor(() => expect(model.tools.size).toBe(ALL_TOOLS.length));
     unmount();
     expect(model.tools.size).toBe(0);
+  });
+
+  // TI-745 : la revue guidée de l’assistant lit les vues de la page sans WebMCP.
+  it("donne à l’assistant seul les vues de la page et sa revue, sans déclarer d’outil WebMCP", async () => {
+    const model = fakeModelContext();
+    const registerTakeoffReview = vi.fn<(value: { controller: { store: { read(): Partial<TakeoffToolViews> } } }) => () => void>(
+      () => () => undefined);
+    const detail = { ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf",
+      planIdentity: { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: null }, decision: { shown: true as const } };
+    render(<AssistantDockContext.Provider value={{ registerTakeoffReview } as never}>
+      {page(<Screen detail={detail} />, false)}
+    </AssistantDockContext.Provider>);
+    await waitFor(() => expect(registerTakeoffReview).toHaveBeenCalled());
+    expect(registerTakeoffReview.mock.calls[0]![0].controller.store.read().detail).toMatchObject({ line: { itemId: lavabo.itemId } });
+    expect(model.registerTool).not.toHaveBeenCalled();
   });
 
   it("retrouve une section sans accents ni casse et rend les faits de la page après son affichage", async () => {
@@ -119,7 +145,7 @@ describe("Outils WebMCP du métré", () => {
     rerender(page(<Screen table={{ query: query(), page: filtered() }} />));
     await call;
     expect(result).toHaveBeenCalledWith({ section: "Plomberie", total: 1, lignes: [{ ...expected, plan: true }], autres: 0 });
-    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length);
   });
 
   it("renvoie les refus de section, d’absence de référence et de périmètre trop grand", async () => {
@@ -204,7 +230,7 @@ describe("Outils WebMCP du métré", () => {
     };
     const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
     const decision = { shown: true } as const;
-    const detail = { query: query(), line, planName: "sanitaires.pdf", planIdentity: identity, decision };
+    const detail = { ...detailFacts(), query: query(), line, planName: "sanitaires.pdf", planIdentity: identity, decision };
     const plan = { query: query(), name: "sanitaires.pdf", identity, painted: false, unavailable: null };
     rerender(page(<Screen detail={detail} plan={plan} />));
     expect(reply).not.toHaveBeenCalled();
@@ -217,7 +243,7 @@ describe("Outils WebMCP du métré", () => {
       ...expected, retenu: 2, ecart: 1, ecartPct: 100, refDpgf: "3.1.2", ...(outcome === "unavailable" ? { plan: null, planIndisponible: message }
         : { plan: { nom: "sanitaires.pdf", page: 2, affiche: outcome === "painted" } }),
     });
-    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length);
   });
 
   it("masque l’unité et les quantités d’une ligne que le tableau relit", async () => {
@@ -247,7 +273,7 @@ describe("Outils WebMCP du métré", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
     const line = { ...lavabo, retained: { quantity: 2, unit: "u", source: "entered" as const, partial: false } };
-    const detail = { query: query(), line, planName: "sanitaires.pdf", planIdentity: identity,
+    const detail = { ...detailFacts(), query: query(), line, planName: "sanitaires.pdf", planIdentity: identity,
       decision: { shown: false as const, pending, message } };
     const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
     await act(async () => rerender(page(<Screen detail={detail} plan={plan} />)));
@@ -268,7 +294,7 @@ describe("Outils WebMCP du métré", () => {
     const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
-    const baseDetail = { query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity };
+    const baseDetail = { ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity };
     const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
     await act(async () => rerender(page(<Screen plan={plan} detail={{ ...baseDetail, decision: {
       shown: false, pending: true, message: "Vérification de la décision sur cette mesure…",
@@ -287,7 +313,7 @@ describe("Outils WebMCP du métré", () => {
     const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
-    const detail = { query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity,
+    const detail = { ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity,
       decision: { shown: true as const } };
     const stalePlan = { query: query(), name: "ancien.pdf", painted: false, unavailable: "Ancien PDF indisponible",
       identity: { itemId: fixtureItemId(2), planRequest: "ancien-plan", page: 1, documentKey: "pdf-a" } };
@@ -305,5 +331,89 @@ describe("Outils WebMCP du métré", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     act(() => unmount());
     await expect(call).resolves.toEqual({ erreur: "La consultation a été interrompue." });
+  });
+});
+
+// The guided review of the gaps (TI-745): the two tools act on the detail shown through what it published, as its
+// « Suivant » and its keys do. Ways it could mislead: a decision written, a confirmation opened for a member who cannot
+// decide or for a gesture the detail does not offer, a move past the last item.
+describe("Outils WebMCP de la revue guidée des écarts", () => {
+  const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+  const shownDetail = (overrides: Partial<Pick<ReturnType<typeof detailFacts>, "canDecide" | "offered" | "queue" | "confirming"> & { line: typeof lavabo }> = {}) => ({
+    ...detailFacts(), query: query(), line: lavabo, planName: "sanitaires.pdf", planIdentity: identity,
+    decision: { shown: true as const }, queue: { index: 0, total: 2, gaps: true, settled: 0 }, ...overrides,
+  });
+  beforeEach(() => window.history.replaceState(null, "", `${base}?posteGap=review&poste=${lavabo.itemId}`));
+
+  it("poste_suivant actionne le « Suivant » de la fiche et rend le poste affiché ensuite", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const detail = shownDetail();
+    rerender(page(<Screen detail={detail} />));
+    const reply = vi.fn();
+    const call = executeTool(nextTool, {}).then(reply);
+    expect(detail.actions.move).toHaveBeenCalledWith(1);
+    expect(reply).not.toHaveBeenCalled();
+    const dalle = { ...lavabo, itemId: fixtureItemId(2), label: "Dalle" };
+    rerender(page(<Screen detail={shownDetail({ line: dalle, queue: { index: 1, total: 2, gaps: true, settled: 0 } })} />));
+    await call;
+    expect(reply).toHaveBeenCalledWith({ libelle: "Dalle", position: 2, total: 2 });
+  });
+
+  it("poste_suivant refuse sans fiche affichée, au dernier poste et avec un paramètre", async () => {
+    const { executeTool, rerender } = await mountTools();
+    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: "Ouvrez la fiche d’un poste de la revue des écarts." });
+    const last = shownDetail({ queue: { index: 1, total: 2, gaps: true, settled: 0 } });
+    rerender(page(<Screen detail={last} />));
+    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: "Aucun autre poste à vérifier dans cette liste." });
+    await expect(executeTool(nextTool, { poste: lavabo.itemId })).resolves.toEqual({ erreur: "Cet outil ne prend aucun paramètre." });
+    expect(last.actions.move).not.toHaveBeenCalled();
+  });
+
+  it("preparer_decision_poste ouvre la confirmation de la fiche préremplie, sans rien écrire", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const detail = shownDetail({ canDecide: true, offered: ["set_aside", "enter_quantity"] });
+    detail.actions.prepare.mockReturnValue(true);
+    rerender(page(<Screen detail={detail} />));
+    await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({
+      message: "La confirmation « Écarter » est ouverte à l’écran : le métreur vérifie et confirme lui-même." });
+    expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", { reason: "duplicate" });
+    await executeTool(prepareTool, { geste: "saisir_quantite", quantite: 12 });
+    expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 12 });
+    // A reason goes only with « Écarter », a quantity only with « Saisir une quantité ».
+    await executeTool(prepareTool, { geste: "ecarter", quantite: 12 });
+    expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", {});
+    await expect(executeTool(prepareTool, { geste: "accepter_mesure" })).resolves.toEqual({
+      erreur: "« Accepter le mesuré » ne s’applique pas à ce poste." });
+    for (const input of [{ geste: "saisir_quantite", quantite: 2.5 }, { geste: "ecarter", motif: "hors lot" }, { geste: "retenir" }, {}]) {
+      await expect(executeTool(prepareTool, input)).resolves.toEqual({
+        erreur: "Indiquez un geste de la liste, et seulement le motif ou la quantité qui lui correspond." });
+    }
+    expect(detail.actions.prepare).toHaveBeenCalledTimes(3);
+    expect(fetchItemTable).not.toHaveBeenCalled();
+  });
+
+  it("n’ouvre ni ne déplace rien pendant une confirmation ouverte ou en cours d’enregistrement", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const confirming = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
+    const detail = shownDetail({ canDecide: true, offered: ["set_aside"], confirming: true });
+    rerender(page(<Screen detail={detail} />));
+    await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({ erreur: confirming });
+    await expect(executeTool(nextTool, {})).resolves.toEqual({ erreur: confirming });
+    // Any other window of the page that holds the keyboard counts too.
+    const other = shownDetail({ canDecide: true, offered: ["set_aside"] });
+    rerender(page(<><Screen detail={other} /><div role="dialog" aria-modal="true">Retenir cette mesure</div></>));
+    await expect(executeTool(prepareTool, { geste: "ecarter" })).resolves.toEqual({ erreur: confirming });
+    expect(detail.actions.prepare).not.toHaveBeenCalled();
+    expect(detail.actions.move).not.toHaveBeenCalled();
+    expect(other.actions.prepare).not.toHaveBeenCalled();
+  });
+
+  it("preparer_decision_poste n’ouvre rien pour un membre qui ne peut pas décider", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const detail = shownDetail({ canDecide: false, offered: [] });
+    rerender(page(<Screen detail={detail} />));
+    await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({
+      erreur: "Un opérateur du métré de l’affaire peut décider de ce poste." });
+    expect(detail.actions.prepare).not.toHaveBeenCalled();
   });
 });
