@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,9 +13,9 @@ import type { UseVirtualListOptions } from "@/hooks/useVirtualList";
 // The paste preview mounts only a window of rows from 50 rows up. These tests
 // drive that window directly (the virtualizer is mocked, as in
 // useEstimateDndVirtualization.test.ts): which rows are in the DOM, the spacer
-// rows around them, the table semantics a screen reader reads, the focused row
-// pin, and the small-paste DOM that legacy-clipboard-parity reads cell by cell.
-// The real virtualizer runs in PastePreviewRowsTable.virtual.test.tsx.
+// rows around them, the table semantics a screen reader reads, and the
+// small-paste DOM that legacy-clipboard-parity reads cell by cell. Keyboard
+// focus runs against the real virtualizer in PastePreviewRowsTable.virtual.test.tsx.
 
 const mockUseVirtualList = vi.fn();
 vi.mock("@/hooks/useVirtualList", () => ({
@@ -87,7 +87,6 @@ function renderTable(rows: PastePreviewRow[], props: Partial<TableProps> = {}) {
   const view = render(
     <div>
       <PastePreviewRowsTable {...tableProps} />
-      <button type="button">Après le tableau</button>
     </div>
   );
   return { ...view, onToggleRow, tableProps };
@@ -211,20 +210,6 @@ describe("PastePreviewRowsTable", () => {
       .toEqual(Array.from({ length: 10 }, (_, offset) => String(1002 + offset)));
     expect(rows.map((row) => row.getAttribute("data-index")))
       .toEqual(Array.from({ length: 10 }, (_, offset) => String(1000 + offset)));
-  });
-
-  it("pins the row that holds focus, and releases it only when focus leaves the rows", () => {
-    renderTable(makeRows(2161));
-    const getPinnedIndex = lastInput().getPinnedIndex!;
-    expect(getPinnedIndex()).toBeNull();
-    const checkbox = screen.getByLabelText("Inclure la ligne 5");
-    act(() => checkbox.focus());
-    expect(getPinnedIndex()).toBe(3);
-    // A window blur has no related target: the row keeps its pin.
-    fireEvent.focusOut(checkbox, { relatedTarget: null });
-    expect(getPinnedIndex()).toBe(3);
-    act(() => screen.getByRole("button", { name: "Après le tableau" }).focus());
-    expect(getPinnedIndex()).toBeNull();
   });
 
   it("toggles a row far from the top with its own id", () => {
