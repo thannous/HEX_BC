@@ -1,8 +1,9 @@
-import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { axisNeighbours, distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
-import { printedElbows, printedLabelRails } from "@/lib/takeoff/vectors/pipe-label-geometry";
+import { elbowRailMatch, printedLabelRails } from "@/lib/takeoff/vectors/pipe-label-geometry";
+import { passesProfile } from "@/lib/takeoff/vectors/pipe-profile";
 import type { RawSegment, Run } from "@/lib/takeoff/vectors/measure";
 
 type Spec = LabelBlock["label"];
@@ -74,10 +75,25 @@ export function railCallouts(raw: readonly RawSegment[], labels: readonly LabelB
 /** Attach a specification to measured or original ink. A jacket rail may belong to two touching pipes. */
 export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width: number) {
   const rails = printedLabelRails(runs, width);
-  const elbows = printedElbows(rails);
+  const sameCorner = elbowRailMatch(rails);
   const index = rails.length ? new SegmentIndex([...axes.segments, ...rails.map(rail => rail.segment)], width) : axes;
   type Candidate = { id: number; distance: number };
   type Accepts = (id: number, style?: number) => boolean;
+  let junctions: number[][] | undefined;
+  const connectedTo = (start: number, accepts: Accepts) => {
+    // Leader tips require contact at the axes. Touching insulation alone cannot connect two pipes.
+    junctions ??= axisNeighbours(axes, INK_TOLERANCE);
+    const connected = new Set([start]);
+    for (const id of connected) {
+      for (const next of junctions[id]) {
+        if (connected.has(next) || !accepts(next)) continue;
+        const pipe = runs[next];
+        if (networksJoin(runs[id].network, pipe.network) && networksJoin(runs[start].network, pipe.network)
+          && passesProfile(runs[id].profileWidth, pipe.profileWidth) && passesProfile(runs[start].profileWidth, pipe.profileWidth)) connected.add(next);
+      }
+    }
+    return connected;
+  };
   const closest = (points: readonly Point[], near: (point: Point) => Candidate[], accepts: Accepts) => {
     type Hit = Candidate & { at: Point };
     const hits: Hit[] = [];
@@ -95,7 +111,7 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
           bestRail = rail;
           shared = false;
         } else if (id !== best.id && (rail || bestRail) && Math.abs(distance - best.distance) <= 1e-7
-          && !elbows.sameCorner(bestRail, rail, at, distance)) {
+          && !sameCorner(bestRail, rail, at, distance)) {
           shared = true;
         }
       }
@@ -107,9 +123,18 @@ export function runLabelTargets(runs: readonly Run[], axes: SegmentIndex, width:
     if (!hits.length) return sharedTip ? "shared" as const : null;
     const nearest = hits.reduce((a, b) => a.distance <= b.distance ? a : b);
     // Two comparably precise tips on disconnected jackets do not identify a unique pipe.
-    const competing = hits.some(hit => hit.id !== nearest.id && hit.distance <= nearest.distance + INK_TOLERANCE
-      && (runs[hit.id].labelRails?.length || runs[nearest.id].labelRails?.length) && !elbows.samePipe(nearest.id, hit.id));
-    return competing ? "shared" as const : nearest;
+    const others = hits.filter(hit => hit.id !== nearest.id && hit.distance <= nearest.distance + INK_TOLERANCE
+      && (runs[hit.id].labelRails?.length || runs[nearest.id].labelRails?.length));
+    if (!others.length) return [nearest];
+    const connected = connectedTo(nearest.id, accepts);
+    if (others.some(hit => !connected.has(hit.id))) return "shared" as const;
+    // Keep every explicitly named arm. Another label on one of them may contradict this one.
+    const distinct = new Map([[nearest.id, nearest]]);
+    for (const hit of others) {
+      const previous = distinct.get(hit.id);
+      if (!previous || hit.distance < previous.distance) distinct.set(hit.id, hit);
+    }
+    return [...distinct.values()];
   };
   return {
     leader: (tips: readonly Point[], reach: number, accepts: Accepts) => closest(tips, at =>

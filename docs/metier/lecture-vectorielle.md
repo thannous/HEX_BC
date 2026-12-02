@@ -480,7 +480,10 @@ est une constante nommée et versionnée dans le code.
        du lecteur (8 pt), et une cible à égale distance de deux conduites reste ambiguë.
        Un libellé sans flèche peut désigner la paroi ou l’enveloppe imprimée la
        plus proche, à une distance maximale de 2,5 hauteurs de texte et un angle maximal de 10°.
-       Une rive partagée laisse le diamètre à vérifier.
+       Une rive partagée laisse le diamètre à vérifier. Quand deux flèches d’un même
+       libellé désignent des rives propres, le lecteur vérifie le raccord aux axes,
+       y compris au piquage. Deux conduites disjointes ou un simple croisement
+       gardent leur diamètre à relire.
        Au coude, la flèche peut viser le coin extérieur où se rejoignent les deux rives
        imprimées de la même gaine. La longueur suit les deux branches de l’axe.
        La largeur du tube sert à reconnaître les raccordements. Son enveloppe

@@ -246,3 +246,21 @@ export function circularOrder<T extends { theta: number }>(items: T[]): T[] {
   }
   return [...sorted.slice(start), ...sorted.slice(0, start).map((item) => ({ ...item, theta: item.theta + Math.PI }))];
 }
+
+/** Axes joined at an endpoint, including a branch ending on the body of another run. */
+export function axisNeighbours(index: SegmentIndex, tolerance: number, widthOf: (id: number) => number = () => 0) {
+  const neighbours = index.segments.map(() => [] as number[]);
+  index.segments.forEach((segment, id) => {
+    const width = widthOf(id);
+    for (const end of [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }]) {
+      for (const other of index.near(end, tolerance + Math.max(width, 1))) {
+        if (other === id || neighbours[id].includes(other)) continue;
+        if (distanceToSegment(end, index.segments[other]) <= tolerance + Math.max(width, widthOf(other)) / 2) {
+          neighbours[id].push(other);
+          neighbours[other].push(id);
+        }
+      }
+    }
+  });
+  return neighbours;
+}

@@ -5,6 +5,7 @@ import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } f
 import { isGrey, isPaleColor, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
   SegmentIndex,
+  axisNeighbours,
   boxContains,
   circularOrder,
   distanceToSegment,
@@ -23,7 +24,7 @@ import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStro
 import { commonNetwork, isTintOrShade, networksJoin, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { hasPipeSpecification, railCallouts, runLabelTargets, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
-import { locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
+import { INK_TOLERANCE, locateInsulatedStrokes, resolveMonochromeBands, straightPathIds, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { tubeWidth, passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -505,7 +506,7 @@ function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width
 }
 
 /** A leader followed from a label: its tip, its strokes and, from a classified page's index, their extraction styles. */
-type LeaderTrace = { tip: Point; segments: readonly Segment[]; styles?: ReadonlySet<number> };
+type LeaderTrace = { tip: Point; subpathJoins?: Point[]; segments: readonly Segment[]; styles?: ReadonlySet<number> };
 
 function nextLeaderLeg({ index, paths }: LeaderIndex, id: number, step: number, tip: Point, visited: readonly Segment[]) {
   const neighbour = id + step;
@@ -553,8 +554,11 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       let tip = end, currentId = id, step = endIndex === 0 ? -1 : 1;
       const segments = [segment];
       const ids = [id];
+      const subpathJoins: Point[] = [];
       let leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
       while (leg && segments.length <= 5) {
+        if (scope === "size" && leaders.paths &&
+          (leg.id !== currentId + step || !leaders.paths.joins.has(Math.min(currentId, leg.id)))) subpathJoins.push(tip);
         currentId = leg.id;
         ids.push(currentId);
         step = leg.step;
@@ -566,7 +570,7 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       if (leaders.paths && leg) continue; // Exploring only part of a leader does not establish its tip.
       if (leaders.paths && currentId === id && inBox[endIndex]) continue;
       const paths = leaders.paths;
-      traces.push(paths ? { tip, segments, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
+      traces.push(paths ? { tip, segments, subpathJoins, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
     }
   }
   return traces;
@@ -831,23 +835,34 @@ function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readon
   const segments = runs.map(runSegment);
   const index = new SegmentIndex(segments, width);
   const targets = runLabelTargets(runs, index, width);
+  let textIndex: SegmentIndex | undefined;
+  const atOtherLabel = (tip: Point, block: LabelBlock) => {
+    textIndex ??= new SegmentIndex(labels.map(({ box }) => box), width);
+    return textIndex.near(tip, 0).some(id => labels[id] !== block && labels[id].lines.some(box => boxContains(box, tip)));
+  };
   const attached = runs.map(() => [] as Attachment[]);
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;
     if (block.label.network === null && !target) continue;
-    const tips = target ? [target.tip] : traceLeaderTips(block, leaders, "size").map(({ tip }) => tip);
     const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
       && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network);
-    const best = targets.leader(tips, LEADER_REACH_PT, accepts)
+    const tips = target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {
+      // Two separately printed arrows can meet on the pipe. Following the second arrow backwards
+      // ends inside its label. Only their join on actual pipe ink can then identify the target.
+      if (!subpathJoins?.length || !atOtherLabel(tip, block)) return [tip];
+      return subpathJoins.filter(join => targets.leader([join], INK_TOLERANCE, accepts) !== null);
+    });
+    const hits = targets.leader(tips, LEADER_REACH_PT, accepts)
       ?? (!leadersOnly && !target ? targets.inline(block, accepts) : null);
-    if (!best || best === "shared") continue;
+    if (!hits || hits === "shared") continue;
     count += 1;
-    const run = runs[best.id];
-    const at = best.at;
-    const ambiguousLeader = tips.some(tip => !boxContains(block.box, tip) && Math.hypot(tip.x - at.x, tip.y - at.y) > 2.5 * block.height);
-    attached[best.id].push({ block, t: at.x * run.u.x + at.y * run.u.y, ambiguousLeader });
+    for (const { id, at } of hits) {
+      const run = runs[id];
+      const ambiguousLeader = tips.some(tip => !boxContains(block.box, tip) && Math.hypot(tip.x - at.x, tip.y - at.y) > 2.5 * block.height);
+      attached[id].push({ block, t: at.x * run.u.x + at.y * run.u.y, ambiguousLeader });
+    }
   }
   return { labels: attached, count };
 }
@@ -1019,18 +1034,7 @@ export function measureNetworks(input: {
       if (block.label.dn !== null && block.label.network !== null) labelled.get(id)?.networks.push(block.label.network);
     }
   });
-  const neighbours = result.map(() => [] as number[]);
-  result.forEach((run, id) => {
-    for (const end of [{ x: run.segment.x0, y: run.segment.y0 }, { x: run.segment.x1, y: run.segment.y1 }]) {
-      for (const other of runIndex.near(end, JOIN_PT + Math.max(run.width_pt, 1))) {
-        if (other === id || neighbours[id].includes(other)) continue;
-        if (distanceToSegment(end, segments[other]) <= JOIN_PT + Math.max(run.width_pt, result[other].width_pt) / 2) {
-          neighbours[id].push(other);
-          neighbours[other].push(id);
-        }
-      }
-    }
-  });
+  const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt);
   // Shared colours: the network of the labels of the component, among its candidates.
   const component = result.map(() => -1);
   let components = 0;

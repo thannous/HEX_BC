@@ -731,6 +731,31 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     ]);
   });
 
+  function insulatedTee() {
+    const branch = insulatedSection(300, 500, 250, 2, 11.5).map(stroke => {
+      const [y0, x0, y1, x1] = stroke.points;
+      return { ...stroke, points: [x0, y0, x1, y1] };
+    });
+    return [...insulatedSection(100, 400, 300, 2, 11.5), ...branch];
+  }
+
+  it("keeps a size printed on both the main and the connected branch of an insulated tee", () => {
+    const label = text("EF - cuivre DN 108", 155, 385, 7);
+    const reading = read(page([...LEGEND, { texts: [label], strokes: [
+      ...insulatedTee(),
+      line(BLACK, 170, 383, 150, 288.5), line(BLACK, 200, 383, 261.5, 400),
+    ] }]));
+    expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
+  });
+
+  it("keeps conflicting sizes at the same tip on the tee branch for review", () => {
+    const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 173, 369, 7), text("EF - cuivre DN 22", 331, 425, 7)],
+      strokes: [...insulatedTee(),
+        line(BLACK, 185, 367, 175, 288.5), line(BLACK, 219, 367, 261.5, 386), line(BLACK, 343, 423, 261.5, 386)] }]));
+    const runs = reading.networks!.runs.toSorted((a, b) => a.length_pt - b.length_pt);
+    expect(runs.map(run => [run.dn, run.attached, run.length_pt])).toEqual([[null, "conflict", 200], [108, "label", 300]]);
+  });
+
   it("holds the diameter for review when one label points to two disconnected insulated pipes", () => {
     const label = text("EF - cuivre DN 108", 154, 365, 7);
     const reading = read(page([...LEGEND, { texts: [label], strokes: [
