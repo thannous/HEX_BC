@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { getUserContext } from "@/lib/auth/server";
-import { fetchAffaireHubSummary, fetchAffaireProjectBasic } from "@/lib/affaires/server";
+import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -48,9 +48,9 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   }
 
   if (query.revue === "affaire") {
-    const summary = await fetchAffaireHubSummary(projectId, { liveV3Margin: false }).catch(notFoundOrRethrow);
-    return <AffaireQuantityReview projectId={projectId} name={summary.project.name}
-      acceptedCents={summary.acceptedVersion?.totalHtCents ?? null} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
+    const header = await fetchAffaireQuantityReviewHeader(projectId).catch(notFoundOrRethrow);
+    return <AffaireQuantityReview projectId={projectId} name={header.name}
+      acceptedAmount={header.acceptedAmount} viewerKey={`${tenantId}:${profile?.id ?? ""}`} />;
   }
 
   const search = new URLSearchParams();

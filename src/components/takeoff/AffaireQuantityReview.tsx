@@ -8,14 +8,13 @@ import useSWR from "swr";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatEUR } from "@/lib/money";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import styles from "./AtelierTypography.module.css";
 import { TakeoffVectorViewer } from "./review/TakeoffVectorViewer";
 
-export function AffaireQuantityReview({ projectId, name, acceptedCents, viewerKey }: {
-  projectId: string; name: string; acceptedCents: number | null; viewerKey: string;
+export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerKey }: {
+  projectId: string; name: string; acceptedAmount: string | null; viewerKey: string;
 }) {
   const params = useSearchParams();
   const address = readItemTableAddress(params, "poste");
@@ -35,7 +34,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedCents, viewerKe
   useEffect(() => {
     if (workshop) heading.current?.focus();
     else if (selectedId) opener.current?.focus();
-  }, [workshop, selectedId]);
+  }, [workshop, selectedId, reading?.answer?.answerId, page]);
 
   function navigate(values: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
@@ -66,7 +65,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedCents, viewerKe
         <Button variant="outline" aria-expanded={!postsCollapsed} aria-controls="atelier-postes" onClick={() => setPostsCollapsed(!postsCollapsed)}>
           {postsCollapsed ? "Afficher les postes" : "Masquer les postes"}
         </Button><Button variant="outline" aria-expanded={!toolsCollapsed} onClick={() => setToolsCollapsed(!toolsCollapsed)}>{toolsCollapsed ? "Afficher les outils" : "Masquer les outils"}</Button><Button variant="outline" onClick={back}>Revenir à la revue de l’affaire</Button></div>
-        : acceptedCents !== null && <p>Montant validé <strong>{formatEUR(acceptedCents)} HT</strong></p>}
+        : acceptedAmount !== null && <p>Montant validé <strong>{acceptedAmount} HT</strong></p>}
     </header>
     {error ? <p role="alert">Impossible de lire les postes de cette affaire.</p> : !data ? <p role="status">Chargement des postes…</p> : workshop
       ? reading?.answer && observation ? <div className={styles.workspace} data-posts-hidden={postsCollapsed || undefined}>
