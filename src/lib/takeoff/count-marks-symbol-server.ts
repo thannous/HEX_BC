@@ -138,7 +138,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   if (!detail.canReview) throw forbidden("Votre rôle ne permet pas de proposer des repères sur ce poste.");
   if (!isTakeoffCountUnit(detail.line.expectedUnit)) throw badRequest("Ce poste doit être compté en pièces.");
   const current = currentSymbolSelection(preparation);
-  const searchAnswers = detail.line.readings.flatMap(({ answer, planName, sent, planKey }) => answer ? [{ ...answer, planName, sent, planKey }] : []);
+  const searchAnswers = detail.line.readings.flatMap(({ answer, planName, sent }) => answer ? [{ ...answer, planName, sent }] : []);
   const anchor = searchAnswers.find(({ answerId }) => answerId === command.example.answerId);
   if (!anchor || anchor.sent) throw conflict(SCOPE_CHANGED);
 
@@ -194,9 +194,21 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
 
   const reportedAnswers = new Set(entries.map(({ plan }) => plan.answerId));
   const omittedAnswers = searchAnswers.filter(({ answerId }) => !reportedAnswers.has(answerId));
-  const omittedPlanKeys = new Set(omittedAnswers.map(({ planKey }) => planKey));
+  // The key of a dossier reading can name its intake piece, not the actual plan file it read.
+  const omittedFiles = new Map<string, Set<string>>();
+  for (let offset = 0; offset < omittedAnswers.length; offset += 100) {
+    const omittedIds = omittedAnswers.slice(offset, offset + 100).map(({ answerId }) => answerId);
+    const omitted = await supabase.from("takeoff_item_answers").select("plan_file_id, plan_content_sha256")
+      .eq("tenant_id", tenantId).eq("project_id", projectId).eq("item_id", command.itemId).eq("comparison_only", false).in("id", omittedIds);
+    if (omitted.error) throw mapSupabaseError(omitted.error, FAILURE);
+    for (const { plan_file_id, plan_content_sha256 } of omitted.data ?? []) {
+      const hashes = omittedFiles.get(plan_file_id) ?? new Set<string>();
+      hashes.add(plan_content_sha256);
+      omittedFiles.set(plan_file_id, hashes);
+    }
+  }
   const unreadSources = [...current.sources.values()].filter((saved) => saved.active
-    && !omittedPlanKeys.has(saved.document_id) && !omittedPlanKeys.has(saved.logical_document_id ?? "")
+    && !(saved.content_hash ? omittedFiles.get(saved.document_id)?.has(saved.content_hash.toLowerCase()) : omittedFiles.has(saved.document_id))
     && !retainedRevision(saved).some(({ issue }) => issue === "replaced")
     && !entries.some(({ plan, prepared }) => plan.fileId === saved.document_id && prepared));
   const unreadPlans = unreadSources.slice(0, SYMBOL_SEARCH_LIMITS.plans).map((source) => {
