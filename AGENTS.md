@@ -1,8 +1,8 @@
 # MergeOne
 
-MergeOne aide le chiffreur à passer rapidement des pièces de l’affaire à un
-devis HT qu’il peut expliquer, en reliant les quantités proposées à leurs
-sources et en lui laissant la décision finale.
+MergeOne relie le lecteur de plans, le moteur de métré, l’assistant IA via
+WebMCP et l’éditeur de devis pour que le chiffreur puisse établir rapidement
+un prix HT, retrouver la source des quantités et valider celles qu’il retient.
 
 An analysis request ends with findings. Deliver changes through a reviewed PR
 with all required checks green and confirm its merge into protected `main`.
