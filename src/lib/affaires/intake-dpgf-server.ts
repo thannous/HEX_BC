@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { ApiError, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { AFFAIRE_INTAKE_BUCKET, AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -76,7 +77,7 @@ export async function getAffaireIntakeDpgfDownload(projectId: string, documentId
     fileName: document.file_name,
     mimeType: document.mime_type,
     sizeBytes: document.size_bytes,
-    downloadUrl: signed.signedUrl,
+    downloadUrl: await browserStorageUrl(signed.signedUrl),
   };
 }
 

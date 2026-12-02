@@ -1,3 +1,4 @@
+import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import { notFound, redirect } from "next/navigation";
 
 import { CommercialEstimateDocument } from "@/components/estimate-document/CommercialEstimateDocument";
@@ -44,7 +45,7 @@ export default async function PortalPage({ params }: PortalPageProps) {
         totalHtCents={totalHtCents} totalTtcCents={totalTtcCents} vatReverseCharge={vatReverseCharge}
         currency={currency} expiresAt={capability.expires_at} status={status} />
       <p>
-        <a href={download.signedUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-blue underline">
+        <a href={await browserStorageUrl(download.signedUrl)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-blue underline">
           Télécharger le PDF original du devis
         </a>
       </p>

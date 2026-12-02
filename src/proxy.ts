@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { READ_ONLY_REQUEST_HEADER } from "@/lib/auth/read-only-request";
-import { getSupabasePublicEnv } from "@/lib/supabase/public-env";
+import { getSupabasePublicEnv, getSupabaseCookieOptions } from "@/lib/supabase/public-env";
 
 function applySessionResponse(from: NextResponse, to: NextResponse) {
   for (const cookie of from.cookies.getAll()) {
@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookieOptions: { secure: process.env.NODE_ENV === "production" },
+    cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll();
