@@ -1,5 +1,6 @@
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
-  MM_PER_POINT, SegmentIndex, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
+  MM_PER_POINT, SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 
@@ -50,7 +51,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 4;
+export const SCALE_RULE_VERSION = 5;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -72,11 +73,26 @@ export type Cote = {
   consistent: boolean;
 };
 
-export type ScaleStatus = "verified" | "format" | "calibrated" | "unverified";
+export type ScaleStatus = "verified" | "format" | "calibrated" | "unverified" | "zoned";
+
+/** Paper coordinates are pdf.js page points after its rotation. The main view is outside all detail frames. */
+export type ScaleZone = {
+  title: string;
+  bounds_pt: { x0: number; y0: number; x1: number; y1: number } | null;
+  denominator: number;
+  status: "verified" | "no_dimension" | "dimension_mismatch";
+  /** Networks present on paper whose length could not be established in this view. */
+  unmeasured_networks?: NetworkCode[];
+  cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
+};
+export const SCALE_ZONE_LIMIT = 12;
+export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
   | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | null;
 
 export type PageScale = {
+  zones?: ScaleZone[];
+  crossings?: { paths: number; networks: NetworkCode[]; segments_pt: Segment[] };
   rule_version: number;
   status: ScaleStatus;
   reason: ScaleReason;
@@ -86,7 +102,7 @@ export type PageScale = {
   candidates: number[];
   format: { cartouche: string | null; cartouche_mm: [number, number] | null; page_mm: [number, number]; matches: boolean | null };
   cotes: Cote[];
-  calibration: { denominator: number; source: string; reference_span_pt?: number; multiple_scales: boolean } | null;
+  calibration: { denominator: number; source: string; reference_span_pt?: number; reference_line?: [Point, Point]; multiple_scales: boolean } | null;
 };
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
@@ -104,7 +120,7 @@ function near(label: VectorText, value: VectorText) {
   return below || after;
 }
 
-function cartoucheScale(texts: readonly VectorText[]) {
+export function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
   const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]) })));
   const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
@@ -179,7 +195,9 @@ export function sameDimensionLine([a, b]: readonly [Point, Point], [c, d]: reado
   const length = dimensionSpan([a, b]);
   if (length === 0) return false;
   const ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
-  if ([c, d].some(p => Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux) > 1)) return false;
+  // Allow for small pointing errors on a fitted PDF page without changing the length tolerance.
+  const pointingTolerancePt = 3;
+  if ([c, d].some(p => Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux) > pointingTolerancePt)) return false;
   const [from, to] = [c, d].map(p => (p.x - a.x) * ux + (p.y - a.y) * uy).sort((left, right) => left - right);
   return Math.min(length, to) - Math.max(0, from) > Math.min(1, length / 2);
 }
@@ -374,19 +392,19 @@ export function readPageScale(input: {
   const base = { rule_version: SCALE_RULE_VERSION, cartouche: scale, candidates, format: formatInfo, calibration: null };
   const primary = input.calibration;
   if (primary) {
+    const reference: [Point, Point] | null = "from" in primary ? [primary.from, primary.to] : null;
+    const pageBox = { x0: 0, y0: 0, x1: input.width, y1: input.height };
     const denominator = calibrationDenominator(primary);
-    if (Number.isFinite(denominator) && denominator > 0) {
-      const reference: [Point, Point] | null = "from" in primary ? [primary.from, primary.to] : null;
+    if (Number.isFinite(denominator) && denominator > 0 && (!reference || reference.every(point => boxContains(pageBox, point)))) {
       const span = reference ? dimensionSpan(reference) : ("span_pt" in primary ? primary.span_pt : undefined);
-      // The form stores the span in paper units, without its endpoints. A cote of that same span could be the
-      // reference itself. Leave it for explicit verification on the plan. A multi-scale sheet needs a drawn zone.
+      // Older preparations only keep a distance. An equal cote could still be the original one.
       const referenceMetres = "reference_m" in primary ? primary.reference_m : undefined;
       const independent: DimensionFilter = (ends, expected) => reference ? !sameDimensionLine(reference, ends)
         : (span === undefined || Math.abs(dimensionSpan(ends) - span) > Math.max(1, dimensionTolerance(span, 0))) &&
           (referenceMetres === undefined || Math.abs(expected - referenceMetres) > dimensionTolerance(referenceMetres, 0));
       const cotes = findCotes(input.texts, input.index, denominator, independent, true);
       const calibration = { denominator: Number(denominator.toPrecision(14)), source: primary.source,
-        ...(span === undefined ? {} : { reference_span_pt: span }), multiple_scales: multipleScales };
+        ...(span === undefined ? {} : { reference_span_pt: span }), ...(reference ? { reference_line: reference } : {}), multiple_scales: multipleScales };
       return !multipleScales && cotes.some(cote => !cote.consistent)
         ? { ...base, status: "unverified", reason: "dimension_mismatch", denominator: null, cotes, calibration }
         : { ...base, status: "calibrated", reason: null, denominator, cotes, calibration };

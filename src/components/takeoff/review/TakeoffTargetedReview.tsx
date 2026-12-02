@@ -1060,6 +1060,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 <p className="mt-0.5 text-[11px] text-muted-foreground">{alternative ? "Lecture non retenue au devis." : failure.acceptable
                   ? acceptanceReasonRule(failure) ? "Accepter (V) exige un motif." : "Accepter (V) lève cet échec."
                   : failure.code === "DN_NETWORK_MATERIAL_BLOCKED" ? "Bloqué : V ne lève pas cet échec. Forçage administrateur uniquement."
+                    : failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED" ? "Surface à situer sur le plan pour retenir la quantité."
                     : "À saisir : accepter (V) ne lève pas cet échec."}</p>
               </li>
             ))}

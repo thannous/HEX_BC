@@ -38,7 +38,7 @@ export const pipeTraceReceiptSchema = z.strictObject({
   plan_file_id: z.uuid(),
   source_page: z.number().int().positive(),
   source_name: z.string(),
-  scale: z.strictObject({ status: z.enum(["verified", "calibrated"]), denominator: z.number().positive() }),
+  scale: z.strictObject({ status: z.enum(["verified", "calibrated"]), denominator: z.number().positive(), zone: z.string().max(120).optional() }),
   source_index: z.string().nullable(),
   source_sha256: hash,
   revision: hash,

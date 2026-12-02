@@ -6,7 +6,7 @@ type Line = [number, number, number, number];
 export type PipeTraceItem = {
   takeoff_item_id: string;
   pipe_trace_excluded?: boolean;
-  geometry: Pick<VectorItemGeometry, "kind" | "network" | "material" | "dn" | "segments_m">;
+  geometry: Pick<VectorItemGeometry, "kind" | "network" | "material" | "dn" | "segments_m" | "scale_zone">;
 };
 export type PipeTraceSegment = {
   id: string;
@@ -26,7 +26,7 @@ export type PipeTrace = {
   appliedChoices: Record<string, string>;
 };
 /** First persisted reader version that separates an explicitly retained existing pipe from measured axes. */
-export const PIPE_TRACE_SCOPE_READING_VERSION = 19;
+export const PIPE_TRACE_SCOPE_READING_VERSION = 20;
 export const PIPE_TRACE_STOP = "stop";
 const networkCodes = new Set<string>(NETWORK_CODES);
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;

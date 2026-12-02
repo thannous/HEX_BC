@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import type { PipeTraceReview } from "./usePipeTrace";
 import { PIPE_TRACE_STOP, type PipeTraceSegment } from "@/lib/takeoff/vectors/pipe-trace";
@@ -77,7 +78,7 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
         return <li key={receipt.id} className="break-words rounded border border-border p-2 text-xs">
           <strong>{receipt.network} · {metres(receipt.length_m)}</strong><br />
           {(!sheet.retained || !sheet.scale_usable || receipt.revision !== sheet.revision) && <>Parcours antérieur · à revérifier<br /></>}
-          {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}<br />
+          {receipt.source_name} · Révision {receipt.source_index ?? "sans indice (PDF " + receipt.source_sha256.slice(0, 10) + ")"} · page {receipt.source_page} · 1/{formatDenominator(receipt.scale.denominator)}{receipt.scale.zone && " · " + receipt.scale.zone}<br />
           {start && <>Repère de départ · {repere(start)}<br /></>}{receipt.reason}
         </li>;
       })}</ul>
@@ -89,8 +90,10 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, valid
   </section>;
 }
 
-export function PipeTraceHighlight({ review, toScreen }: {review: PipeTraceReview; toScreen: (metres: number) => number}) {
+export function PipeTraceHighlight({ review, pixelsPerPoint }: {review: PipeTraceReview; pixelsPerPoint: number}) {
   if (!review.route) return null;
+  const ratio = pixelsPerPoint / pointsToMetres(1, review.route.scale.denominator);
+  const toScreen = (metres: number) => metres * ratio;
   return <g pointerEvents="none" aria-hidden="true">
     {review.route.segments.map(axis => {
       const [x1, y1, x2, y2] = axis.segment_m.map(toScreen);

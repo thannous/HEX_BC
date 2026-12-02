@@ -40,7 +40,7 @@ import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 const RESULTS_MIN = 320;
 const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
 const SCALE_LABELS: Record<LabVectorPage["scale"]["status"], string> = {
-  verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée",
+  verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone",
 };
 const SOURCE_LABELS: Record<LabVectorClassSource, string> = CLASS_SOURCE_LABELS;
 

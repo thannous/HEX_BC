@@ -80,6 +80,10 @@ un fichier suivi et un manifeste cohérent. Il refuse les migrations de la base
 et celles qu'un fichier `docs/testing/shared-supabase-*` enregistre comme
 appliquées : aujourd'hui [l'index des applications partagées](../docs/testing/shared-supabase-applications.json).
 Il réécrit les références et relance les contrôles ; relire son diff avant commit.
+Lors d’un push de branche, le hook compare les migrations à la branche
+principale suivie et vérifie aussi l’index des applications partagées du dernier
+commit publié. Une migration de PR déjà poussée peut ainsi être réhorodatée
+tant qu’elle est en attente d’application et de fusion.
 En cas de conflit du manifeste, conserver tous les hashes appliqués et compléter
 les nouvelles entrées avec `supabase:manifest:add`.
 

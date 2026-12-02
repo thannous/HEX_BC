@@ -10,9 +10,8 @@ import {
   pipeTraceHistorySchema,
   pipeTraceReceiptSchema,
 } from "@/lib/takeoff/pipe-trace-contracts";
-import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
+import { createPagePipeTraceIndex, pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
-import { createPipeTraceIndex } from "@/lib/takeoff/vectors/pipe-trace";
 import { getTakeoffVectorReading, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
 
 const missing = () =>
@@ -116,7 +115,7 @@ export async function savePipeTrace(rawJobId: string, rawPageId: string, input: 
     sheet.source_sha256 !== command.source_sha256
   )
     throw stale();
-  const trace = createPipeTraceIndex(page.items).trace(command.seed_id, command.choices);
+  const trace = createPagePipeTraceIndex(page.items, page.reading.scale).trace(command.seed_id, command.choices);
   if (
     !trace ||
     !trace.segments.length ||
@@ -131,6 +130,7 @@ export async function savePipeTrace(rawJobId: string, rawPageId: string, input: 
     !pipeTraceScaleUsable(
       page.reading.scale,
       trace.segments.map((s) => s.segment_m),
+      trace.zoneIndex,
     )
   )
     throw conflict("Le parcours sort de la zone dont l’échelle est vérifiée.");
@@ -141,7 +141,7 @@ export async function savePipeTrace(rawJobId: string, rawPageId: string, input: 
     plan_file_id: page.plan_file_id,
     source_page: page.source_page,
     source_name: sheet.name,
-    scale: { status: page.reading.scale.status, denominator: page.reading.scale.denominator },
+    scale: trace.scale,
     source_index: sheet.index,
     source_sha256: sheet.source_sha256,
     revision: sheet.revision,

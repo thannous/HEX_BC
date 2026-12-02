@@ -7,6 +7,8 @@ const jobId = "fe0cd4c2-4817-46bc-85ca-922040e382d7";
 const pageId = "44eb5dfe-8cd2-44d7-9328-9893996b8ebd";
 const hash = "a".repeat(64);
 const hidden = new Set<string>();
+const pointsPerMetre = 72 * 1000 / (25.4 * 50);
+const pick = { x: 2 * pointsPerMetre, y: pointsPerMetre };
 const [page] = takeoffVectorReadingResponseSchema.parse({
   job_id: jobId, source_download_url: null, pages: [{ id: pageId, plan_file_id: "7fc921aa-62b9-4e29-9264-c9bc561ca484",
     source_page: 1, source_file_name: "Atelier B", pipe_trace_sheet: { name: "Atelier", index: "B", source_sha256: hash,
@@ -30,7 +32,7 @@ it("preserves the new draft when a validation returns after leaving and reopenin
   const other = { ...page, id: "51713b99-ad74-437d-ad96-e68038980bb1" };
   const { result, rerender } = renderHook(({ selected }) => usePipeTrace(jobId, selected, hidden), { initialProps: { selected: page } });
   act(() => result.current.start());
-  act(() => result.current.point(2, 1, 0.1));
+  act(() => result.current.point(pick, 0.1 * pointsPerMetre));
   act(() => result.current.reason("Premier parcours"));
   let writing!: Promise<void>;
   act(() => { writing = result.current.save(async () => hash); });
@@ -38,7 +40,7 @@ it("preserves the new draft when a validation returns after leaving and reopenin
   rerender({ selected: other });
   rerender({ selected: page });
   act(() => result.current.start());
-  act(() => result.current.point(2, 1, 0.1));
+  act(() => result.current.point(pick, 0.1 * pointsPerMetre));
   act(() => result.current.reason("Nouveau parcours"));
   await act(async () => { failed(Response.json({ ok: false, error: { message: "Ancienne lecture" } }, { status: 409 })); await writing; });
   expect(result.current.draft?.reason).toBe("Nouveau parcours");

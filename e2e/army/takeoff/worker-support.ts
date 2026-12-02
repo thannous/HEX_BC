@@ -14,7 +14,7 @@ import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from
 import { signUpDedicatedOwner, type DedicatedOwner } from "../local/dedicated-owner";
 import { localTakeoffFixture, localTakeoffWorkerClient } from "./fixtures";
 import { localClient } from "./native-ui";
-import { buildVectorPlanPdf } from "./vector-plan-fixture";
+import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd } from "./vector-plan-fixture";
 
 export type WorkerUi = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 export type WorkerResult = {
@@ -210,10 +210,11 @@ export async function launchWorkerPdf(ui: WorkerUi) {
 }
 
 // TI-662: a level C job on a fictional vector plan (vector-plan-fixture.ts) uploaded through the plans UI, under its own owner.
-export async function launchWorkerVectorPlan(ui: WorkerUi) {
+export async function launchWorkerVectorPlan(ui: WorkerUi, fixture?: { bytes: Uint8Array; journey: string }) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const owner = await signUpWorkerOwner(ui, "VPL");
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-TKW08`, title: "Plan vectoriel" }, ui.army);
+  const journey = fixture?.journey ?? "TKW08";
+  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel" }, ui.army);
   expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans vectoriels`);
   // « R+1 » is the name the user sees and the worker reads the level from; plan_files.file_name keeps the
@@ -223,7 +224,7 @@ export async function launchWorkerVectorPlan(ui: WorkerUi) {
   const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", ui.army.runPrefix);
   await mkdir(directory, { recursive: true });
   const filePath = path.join(directory, fileName);
-  const bytes = await buildVectorPlanPdf();
+  const bytes = fixture?.bytes ?? await buildVectorPlanPdf();
   await writeFile(filePath, bytes);
   await ui.screen.getByRole("heading", plans.name, { exact: true }).click();
   const [uploaded] = await Promise.all([
@@ -252,7 +253,7 @@ export async function launchWorkerVectorPlan(ui: WorkerUi) {
   const jobId = await seedJob();
   const [job] = await ownedTakeoffJobs(ui.browser, ids).list();
   expect(job).toMatchObject({ id: jobId, estimate_version_id: ids.versionId, status: "pending", level: "C", source_file_name: fileName });
-  await recordEvidence(ui.army, "TKW08-vector-plan-created", { ids, planSetId: plans.id, file, job, tenantId, owner: owner.userId,
+  await recordEvidence(ui.army, journey + "-vector-plan-created", { ids, planSetId: plans.id, file, job, tenantId, owner: owner.userId,
     boundary: "Fictional vector PDF uploaded through the plans UI by the journey's dedicated owner; its pending level C jobs are seeded on the owned stack." });
   return { ids, jobId, fileName, tenantId, planSetId: plans.id, planFileId: file.id, seedJob, owner };
 }
@@ -280,10 +281,14 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
     content_hash: hash, pages: [1], active: true, confirmed: true, plan_set_id: null, file_path: null,
     page_count: calibrationDimensions ? 2 : null,
     logical_document_id: null, source_updated_at: null, mime_type: "application/pdf", page_triage: null }];
+  const [reference] = CALIBRATION_DIMENSIONS;
+  const referenceEnd = calibrationDimensionEnd(reference);
   preparation.conventions = { unit: "m", measurement_basis: "calibrated", purchase: null, confirmed: true,
     calibration: { document_id: `upload:${hash}`, page: 1,
       reference_length: calibrationDimensions ? 4.8768 : 5, reference_unit: "m",
-      measured_span: calibrationDimensions ? 97.536 : 100, measured_span_unit: "paper_mm" } };
+      ...(calibrationDimensions ? { measured_span: referenceEnd - reference.x, measured_span_unit: "pdf_points",
+        reference_line: { points: [{ x: reference.x, y: reference.y }, { x: referenceEnd, y: reference.y }], source_sha256: hash } }
+        : { measured_span: 100, measured_span_unit: "paper_mm" }) } };
   preparation.destination = { ...preparation.destination, kind: "estimate_review", reviewer: "Réviseur ARMY", confirmed: true };
   preparation.processing = { level: "C", provider: "auto" };
   const confirmedAt = new Date().toISOString();

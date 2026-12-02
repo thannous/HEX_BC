@@ -1276,6 +1276,20 @@
       ]
     },
     {
+      "id": "estimate-price-gaps",
+      "note": "Écarts de prix unitaires de vente entre postes identiques du même devis et conservation du motif (PRX03).",
+      "paths": [
+        "src/lib/estimates/price-gaps.ts",
+        "src/lib/estimates/price-gap-actions.ts",
+        "src/lib/estimates/section-paths.ts",
+        "src/components/estimates/components/EstimatePriceGapsDialog.tsx",
+        "supabase/migrations/*_estimate_price_gap_reviews.sql"
+      ],
+      "journeys": [
+        "e2e/army/local/engine-v3-price-reuse.e2e.ts"
+      ]
+    },
+    {
       "id": "material-request-photo-analysis",
       "note": "Analyse IA des photos et comparaison de devis d'une demande de matériel : la photo lue sur le forfait ChatGPT devient des lignes en brouillon et le devis fournisseur est comparé sans modifier les lignes (parcours MRIA01 et MRIA02 de chatgpt-local-assistant.e2e.ts, fournisseur en fixture).",
       "paths": [
@@ -1403,6 +1417,18 @@
       "journeys": [
         "e2e/army/critical/affaires-legacy-identifiers.e2e.ts"
       ]
+    },
+    {
+      "id": "takeoff-local-scales",
+      "paths": [
+        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,calibration-check,calibration-check-server}.ts",
+        "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf",
+        "e2e/fixtures/sample-plan.pdf",
+        "e2e/army/takeoff/worker-support.ts",
+        "e2e/army/takeoff/local-scale.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/local-scale.e2e.ts"]
     },
     {
       "id": "takeoff-quantity-rules",

@@ -447,6 +447,14 @@ describe("readPageScale calibration", () => {
       status: "format", denominator: 50, calibration: null,
     });
   });
+
+  it("ignores a purported reference beyond the page the worker measured", () => {
+    const page = sheet();
+    const from = { x: 1, y: 200 }, to = { x: 100000, y: 200 };
+    expect(read(page, { page: 1, from, to, distance_m: 5, source: "user" })).toMatchObject({
+      status: "unverified", denominator: null, calibration: null,
+    });
+  });
 });
 
 describe("cote span and sheet numbers", () => {

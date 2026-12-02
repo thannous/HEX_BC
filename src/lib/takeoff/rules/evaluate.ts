@@ -77,7 +77,7 @@ import {
   hasOtherDuplicateReduction, hasUnattributedReduction, reductionDetails, stretchesOverlap, stretchKey,
 } from "@/lib/takeoff/rules/guided-reductions";
 import { isTakeoffAreaUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
-import { calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
+import { activeCalibrationChecks, calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { byText } from "@/lib/text/compare";
 
 // Runs the fixed rules on the lines of one estimate version (TI-664): every
@@ -130,7 +130,8 @@ export type RulePage = {
   level: string | null;
   zone: string | null;
   /** The page's vector scale (TI-662), or null when no vector reading of the page exists. */
-  scale: { status: "verified" | "format" | "calibrated" | "unverified"; reason: string | null;
+  scale: { status: "verified" | "format" | "calibrated" | "unverified" | "zoned"; reason: string | null;
+    zones?: readonly { denominator: number; status: string }[];
     calibration?: { denominator: number; checks?: readonly CalibrationCheck[] } | null } | null;
   /** Its scale denominator, when measurable: the band of its drawing sets the smallest duplicate (minCommonLength). */
   denominator?: number | null;
@@ -164,7 +165,7 @@ export type RuleLine = {
   /** Vector geometry in page metres (TI-662); a filled room's holes (TI-677): what its floor leaves out inside its polygon. */
   ambiguousCalibrationSource?: boolean;
   calibrationSurface?: { geometry: VectorItemGeometry; deductions: readonly SurfaceZone[] };
-  geometry: { segments_m: readonly Centreline[]; polygon_m: readonly number[] | null; holes_m?: ReadonlyArray<readonly number[]> | null;
+  geometry: { scale_zone?: number; segments_m: readonly Centreline[]; polygon_m: readonly number[] | null; holes_m?: ReadonlyArray<readonly number[]> | null;
     calibration_outline_m?: readonly number[]; bounds_m?: Perimeter; length_m: number | null; area_m2: number | null } | null;
 };
 
@@ -323,12 +324,21 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
 }
 
 /** True for a dependent line and null when its saved floor cannot be located in the check's zone. */
-export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number): boolean | null {
-  if (line.ambiguousCalibrationSource) return false;
+export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number,
+  zones?: readonly { denominator: number }[]): boolean | null {
+  const unit = scoredUnit(line.unit);
+  const area = isTakeoffAreaUnit(line.unit) || unit === "m2";
+  if (line.ambiguousCalibrationSource || line.inputs?.kind === "count" ||
+      (!area && !isTakeoffLengthUnit(line.unit) && unit !== "ml")) return false;
   if (check.zone === null) return true;
   const linked = line.calibrationSurface;
+  if (area && !linked && !line.geometry) return null;
   const measured = linked ? netSurfaceTouchesCalibrationZone(linked.geometry, linked.deductions, check.zone, denominator) : null;
-  return measured ?? checkTouchesGeometry(linked?.geometry ?? line.geometry, check.zone, denominator);
+  if (measured !== null) return measured;
+  const geometry = linked?.geometry ?? line.geometry;
+  const local = geometry?.scale_zone;
+  const lineDenominator = local === undefined ? denominator : zones?.[local]?.denominator;
+  return lineDenominator === undefined ? null : checkTouchesGeometry(geometry, check.zone, lineDenominator);
 }
 
 function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRuleResult | null {
@@ -339,11 +349,12 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   const usesScale = calibration ? isTakeoffLengthUnit(line.unit) || isTakeoffAreaUnit(line.unit) || unit === "ml" || unit === "m2"
     : unit === "ml" || unit === "m2";
   if (!usesScale || (calibration && line.ambiguousCalibrationSource)) return null;
-  const checks = calibration?.checks?.filter(check => !check.comparison.consistent &&
-    calibrationCheckApplies(line, check, calibration.denominator) === true) ?? [];
+  const checks = calibration ? activeCalibrationChecks(calibration.checks).filter(check => !check.comparison.consistent)
+    .map(check => ({ id: check.id, applies: calibrationCheckApplies(line, check, calibration.denominator, scale.zones) })) : [];
+  const definite = checks.filter(check => check.applies === true);
   const pageMismatch = scale.status === "unverified" && scale.reason === "dimension_mismatch";
-  if (checks.length > 0) {
-    const key = createHash("sha256").update(checks.map(check => check.id).sort().join("|")).digest("hex");
+  if (definite.length > 0) {
+    const key = createHash("sha256").update(definite.map(check => check.id).sort().join("|")).digest("hex");
     return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
       "Une seconde cote contredit la calibration utilisée pour cette mesure.",
       { scale_reason: "dimension_mismatch", scale_source: "calibration", quantity_context_key: key });
@@ -354,7 +365,17 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
         : "Une cote de la page contredit l’échelle du cartouche : longueurs et surfaces de cette page ne sont pas fiables.",
       { scale_reason: scale.reason, ...(calibration ? { scale_source: "calibration" as const } : {}) });
   }
+  if (checks.some(check => check.applies === null)) {
+    return result("scale_dimension", "fail", "SCALE_DIMENSION_SCOPE_UNLOCATED",
+      "Le contour manque ou est incomplet. Situez cette surface par rapport à la zone où la cote est hors tolérance avant de retenir la quantité.",
+      { scale_reason: "dimension_mismatch", scale_source: "calibration" }, false);
+  }
   if (!line.inputs) return null;
+  if (scale.status === "zoned") {
+    const zone = line.geometry?.scale_zone === undefined ? undefined : scale.zones?.[line.geometry.scale_zone];
+    return zone?.status === "verified" ? result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
+      "Une cote vérifie l’échelle de la zone contenant ce tracé.", { scale_reason: null }) : null;
+  }
   return result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
     calibration ? "Aucune cote de contrôle applicable ne contredit la calibration." : "Aucune cote ne contredit l’échelle du cartouche.",
     { scale_reason: scale.reason });
@@ -384,7 +405,7 @@ function areaPrinted(line: RuleLine, inputs: TakeoffRuleInputs, context: AreaQua
   if (printedBasis !== expectedBasis || expectedBasis !== "net_floor") return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
     "La surface imprimée et le contour mesuré ne portent pas sur la même base : SHAB et sol net ne sont pas interchangeables.",
     { ...details, cause: "basis_mismatch" });
-  if (!page?.scale || page.scale.status === "unverified") return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
+  if (!page?.scale || page.scale.status === "unverified" || page.scale.status === "zoned") return result("area_printed", "fail", "AREA_PRINTED_MISMATCH",
     "Échelle non vérifiée : confirmez la mesure avant de comparer les surfaces.", { ...details, cause: "scale_unverified" });
   const policy = context?.policy;
   const text = `${squareMetres(measured)} mesurés pour ${squareMetres(printed)} imprimés dans ${roomLabel(inputs)} (${percent(deviation)}).`;
@@ -515,6 +536,7 @@ function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<string, Rul
   const registrations: LevelRegistration[] = [];
   const eligible = lines.filter((line): line is ZoneLine => (line.inputs?.kind === "network" || line.inputs?.kind === "insulation")
     && line.inputs.network !== null && line.page_key !== null && (line.geometry?.segments_m.length ?? 0) > 0
+    && pages.get(line.page_key)?.scale?.status !== "zoned"
     && (pages.get(line.page_key)?.level ?? null) !== null);
   const levels = new Map<string, ZoneLine[]>();
   for (const line of eligible) {

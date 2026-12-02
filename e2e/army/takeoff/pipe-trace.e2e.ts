@@ -4,7 +4,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 import { countOwnedReceipts, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
-import { pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
+import { pipeFixture, PIPE_SHEET, zonedPipeFixture } from "./pipe-trace-fixture";
 import { VECTOR_PLAN } from "./vector-plan-fixture";
 
 const map = 'svg[aria-label="Géométrie mesurée"]';
@@ -137,4 +137,73 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
       pageId: sheet.pageId, sourceHash: plan.digest, branches_m: [first, second], validated: saved, insulation_m: 9,
       unchangedEstimateLine: quote.line, screenshots: [branchView, confirmed] });
   });
+
+  test("TI-763 conserve le chemin ECS du détail agrandi à son échelle après zoom et rechargement", {
+    session: "army", tags: ["critical", "local"], trace: "off", timeout: 180_000,
+  }, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "TRZONE" });
+    const sheet = await zonedPipeFixture();
+    const label = "Support de tuyauterie";
+    const name = "P-202-indice-B.pdf";
+    const affaire = await seedItemSendAffaire(owner, { name: army.runPrefix + "-VUES", labels: [label],
+      plans: [{ name, revision: "B", pdf: sheet.pdf, measures: {}, vectorSurfaces: sheet.vectors }] });
+    (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: affaire.planSetId, projectId: affaire.projectId });
+    const plan = affaire.plans[0];
+    const href = `/dashboard/affaires/${affaire.projectId}/takeoff/${plan.jobId}/review/targeted`;
+    const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
+    const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
+    await app.open(href);
+    await waitForHydration(browser);
+    await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
+    await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
+    await panel.getByRole("button", "Suivre cette conduite").click();
+    const click = await browser.evaluate(selector => {
+      const svg = document.querySelector<SVGSVGElement>(selector)!;
+      const frame = [...svg.querySelectorAll("rect")].find(r => r.querySelector("title")?.textContent?.includes("1/50"));
+      if (!frame) throw new Error("Cadre du détail absent.");
+      const box = frame.getBBox();
+      const pipes = [...svg.querySelectorAll<SVGLineElement>('g[data-network="ECS"] line')];
+      const line = pipes.filter(l => {
+        const p = l.getPointAtLength(l.getTotalLength() / 2);
+        return p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height;
+      }).sort((a, b) => b.getTotalLength() - a.getTotalLength())[0];
+      if (!line) throw new Error("Axe ECS absent du détail.");
+      line.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const matrix = line.getScreenCTM();
+      if (!matrix) throw new Error("Détail hors écran.");
+      const point = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(matrix);
+      return { x: point.x, y: point.y };
+    }, map);
+    await browser.mouse.move(click.x, click.y);
+    await browser.mouse.down();
+    await browser.mouse.up();
+    // Cold and hot water are both near the click. The operator chooses the hot-water axis.
+    await panel.getByRole("button", /^Axe \d+ · ECS ·/).click();
+    await expect(panel).toContainText("6,55 m");
+    // The independently dimensioned PDF draws 131 mm of hot water in its 1:50 detail.
+    const highlighted = await browser.evaluate(({ selector, paperWidth }) => {
+      const lines = [...document.querySelectorAll<SVGLineElement>(selector)];
+      const svg = lines[0]?.ownerSVGElement;
+      return svg ? lines.reduce((n, l) => n + l.getTotalLength(), 0) * paperWidth / svg.width.baseVal.value * 25.4 / 72 : null;
+    }, { selector: selected, paperWidth: sheet.vectors[0].reading.size_pt[0] });
+    expect(highlighted).toBeCloseTo(131, 0);
+    await panel.getByLabel("Motif", { exact: true }).fill("Axe ECS contrôlé dans le détail A");
+    await panel.getByRole("button", "Valider le parcours").click();
+    const historyPanel = viewer.getByRole("region", "Parcours validés");
+    await expect(historyPanel).toContainText("6,55 m");
+    await app.open(href);
+    await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 · DÉTAIL A");
+    const history = await apiRequest<{data: {receipts: PipeTraceReceipt[]}}>(browser, "GET",
+      `/api/takeoff/jobs/${plan.jobId}/vector-pages/${sheet.pageId}/pipe-traces`);
+    expect(history.status).toBe(200);
+    expect(history.body.data.receipts).toHaveLength(1);
+    const [receipt] = history.body.data.receipts;
+    expect(receipt).toMatchObject({ page_id: sheet.pageId, source_name: name, source_index: "B", source_page: 2,
+      network: "ECS", scale: { status: "verified", zone: "DÉTAIL A", denominator: 50 } });
+    expect(receipt.length_m).toBeCloseTo(6.55, 3);
+    await recordEvidence(army, "TI-763-suivi-detail", { highlight_mm: highlighted, receipt,
+      screenshot: await app.screenshot("suivi-detail-agrandi") });
+  });
+
 });

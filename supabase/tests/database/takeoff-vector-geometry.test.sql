@@ -207,6 +207,24 @@ select is(pg_temp.replay_pipe_intent('{}')->>'id', (select id::text from public.
 select throws_ok($$ select pg_temp.replay_pipe_intent('{"tee":"stop"}') $$,'23505','TAKEOFF_PIPE_TRACE_INTENT_CONFLICT',
   'replay with an extra branch conflicts even after a new reading');
 
+-- Both scales are printed on the same page. A stored axis identifies its view independently of its metre coordinates.
+update public.takeoff_vector_pages set reading='{"reading_version":20,"scale":{"status":"zoned","zones":[
+  {"title":"Ensemble","status":"verified","denominator":100},{"title":"Détail","status":"verified","denominator":50}]}}'
+where id=pg_temp.vector_id(805);
+update public.takeoff_item_geometries set geometry='{"kind":"network","scale_zone":1}' where takeoff_item_id=pg_temp.vector_id(810);
+update public.takeoff_item_geometries set geometry='{"kind":"network","scale_zone":0}' where takeoff_item_id=pg_temp.vector_id(811);
+create function pg_temp.save_detail_pipe(intent_id integer, axis integer) returns jsonb language sql as $$
+  select public.save_takeoff_pipe_trace(pg_temp.vector_id(101),pg_temp.vector_id(803),pg_temp.vector_id(805),pg_temp.vector_id(1),pg_temp.vector_id(intent_id),
+    public.takeoff_pipe_trace_stamp(pg_temp.vector_id(101),pg_temp.vector_id(803),pg_temp.vector_id(805)),
+    jsonb_build_object('page_id',pg_temp.vector_id(805),'plan_file_id',pg_temp.vector_id(802),'source_page',1,
+      'source_sha256','fictional-plan','reason','Détail contrôlé','scale',jsonb_build_object('status','verified','zone','Détail','denominator',50),
+      'network','ECS','length_m',6.55,'segments',jsonb_build_array(jsonb_build_object('itemId',pg_temp.vector_id(axis)))));
+$$;
+select is(pg_temp.save_detail_pipe(891,810) #>> '{scale,zone}','Détail','a route on the verified detail keeps its own scale');
+select is(pg_temp.save_detail_pipe(892,811),null::jsonb,'an overview axis cannot seal a detail receipt');
+update public.takeoff_vector_pages set reading=jsonb_set(reading,'{scale,zones,1,status}','"dimension_mismatch"') where id=pg_temp.vector_id(805);
+select is(pg_temp.save_detail_pipe(893,810),null::jsonb,'a contradicted detail cannot seal a receipt');
+
 -- The same engineer can see another company, but must select it to read its proof.
 update public.tenant_memberships set is_default=false where user_id=pg_temp.vector_id(1);
 insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values(pg_temp.vector_id(102),pg_temp.vector_id(1),'admin',true);

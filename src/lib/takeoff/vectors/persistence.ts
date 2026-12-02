@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { CALIBRATION_CHECK_LIMIT, calibrationCheckSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
-import { dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
+import { CALIBRATION_CHECK_HISTORY_LIMIT, calibrationCheckSchema, calibrationLineSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
+import { CROSSING_PREVIEW_LIMIT, SCALE_ZONE_LIMIT, dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
 import { NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
@@ -95,7 +95,17 @@ export const VectorPageRecordSchema = z.object({
   rotate: z.number().int(),
   location: z.object({ zone: text(16).nullable(), level: text(16).nullable(), source: z.enum(["page_triage", "file_name"]).nullable() }).strict(),
   scale: z.object({
-    status: z.enum(["verified", "format", "calibrated", "unverified"]),
+    rule_version: z.number().int().positive().optional(),
+    status: z.enum(["verified", "format", "calibrated", "unverified", "zoned"]),
+    zones: z.array(z.object({
+      title: text(120), bounds_pt: z.object({ x0: finite, y0: finite, x1: finite, y1: finite }).strict().nullable(),
+      denominator: finite.positive(), status: z.enum(["verified", "no_dimension", "dimension_mismatch"]),
+      unmeasured_networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length).optional(),
+      cotes: z.array(storedCoteSchema).max(VECTOR_PAGE_LIMITS.cotes),
+    }).strict()).max(SCALE_ZONE_LIMIT).optional(),
+    crossings: z.object({ paths: count, networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length),
+      segments_pt: z.array(z.object({ x0: finite, y0: finite, x1: finite, y1: finite }).strict()).max(CROSSING_PREVIEW_LIMIT),
+    }).strict().optional(),
     reason: text(64).nullable(),
     denominator: finite.positive().nullable(),
     cartouche: z.object({ denominator: finite.positive(), text: text(120), labelled: z.boolean() }).strict().nullable(),
@@ -105,8 +115,9 @@ export const VectorPageRecordSchema = z.object({
       denominator: finite.positive(),
       source: text(500),
       reference_span_pt: finite.positive().optional(),
+      reference_line: calibrationLineSchema.optional(),
       multiple_scales: z.boolean().optional(),
-      checks: z.array(calibrationCheckSchema).max(CALIBRATION_CHECK_LIMIT).optional(),
+      checks: z.array(calibrationCheckSchema).max(CALIBRATION_CHECK_HISTORY_LIMIT).optional(),
     }).strict().nullable(),
   }).strict(),
   legend: z.array(z.enum(NETWORK_CODES)).max(VECTOR_PAGE_LIMITS.codes),
@@ -137,6 +148,8 @@ export const VectorItemGeometrySchema = z.object({
   zone: text(16).nullable(),
   level: text(16).nullable(),
   groups: z.array(text(120)).max(64),
+  /** For a zoned sheet, metres are from the same paper origin at this zone’s own denominator. */
+  scale_zone: count.max(SCALE_ZONE_LIMIT - 1).optional(),
   /** Centreline segments x0, y0, x1, y1 in metres from the page's top-left corner. */
   segments_m: z.array(z.tuple([finite, finite, finite, finite])).max(VECTOR_GEOMETRY_LIMITS.segments),
   /** Room polygon, x, y pairs in metres. */
@@ -191,7 +204,11 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
     schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, reading_version: reading.version, mode: reading.mode, size_pt: reading.size_pt,
     rotate: reading.rotate, location,
     scale: {
-      status: reading.scale.status, reason: cutOrNull(reading.scale.reason, 64), denominator: reading.scale.denominator,
+      rule_version: reading.scale.rule_version, status: reading.scale.status, reason: cutOrNull(reading.scale.reason, 64), denominator: reading.scale.denominator,
+      ...(reading.scale.zones && { zones: reading.scale.zones.map(zone => ({ ...zone,
+        cotes: [...zone.cotes].sort((a, b) => Number(a.consistent) - Number(b.consistent)).slice(0, VECTOR_PAGE_LIMITS.cotes)
+          .map(cote => ({ ...cote, text: cutToCodeUnits(cote.text, 40) })) })) }),
+      ...(reading.scale.crossings && { crossings: reading.scale.crossings }),
       // Texts are cut to their bounds: a long scale note never fails the page (the extraction keeps up to 500 characters).
       cartouche: reading.scale.cartouche === null ? null : { ...reading.scale.cartouche, text: cutToCodeUnits(reading.scale.cartouche.text, 120) },
       format: { cartouche: cutOrNull(reading.scale.format.cartouche, 40), page_mm: reading.scale.format.page_mm, matches: reading.scale.format.matches },
@@ -285,11 +302,8 @@ function partOf(index: number, count: number) {
  * over VECTOR_GEOMETRY_LIMITS.segments centrelines is several items (lengthParts).
  */
 export function vectorItemRecords(reading: VectorPageReading, location: VectorPageRecord["location"]): VectorItemRecord[] {
-  const denominator = reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
-  if (denominator === null || reading.mode === "raster") return [];
-  const metres = (value: number) => pointsToGeometryMetres(value, denominator);
-  const segmentOf = ({ segment }: NetworkRun) => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)] as [number, number, number, number];
-  const scale = `1/${round(denominator, 2)} (${reading.scale.status})`;
+  const pageDenominator = reading.scale.zones || reading.scale.reason === "ambiguous_scale" ? null : reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
+  if (reading.mode === "raster" || (pageDenominator === null && !reading.scale.zones)) return [];
   // The groups the length comes from: a model's proposal under its accepted confidence is not measured (isMeasuredNetwork), never named.
   // A model's groups first (Decisions, the local plan's), the least sure first: past the 64 named, the review still reads how the class was given.
   const decisionsFirst = (group: VectorPageReading["groups"][number]) => (isModelSource(group.source) ? group.confidence ?? 0 : 2);
@@ -300,6 +314,13 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   const records: VectorItemRecord[] = [];
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
+    const zone = total.scale_zone === undefined ? undefined : reading.scale.zones?.[total.scale_zone];
+    const denominator = zone?.denominator ?? pageDenominator;
+    if (denominator === null || (zone && zone.status !== "verified")) continue;
+    const metres = (value: number) => pointsToGeometryMetres(value, denominator);
+    const segmentOf = ({ segment }: NetworkRun): [number, number, number, number] =>
+      [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)];
+    const scale = zone ? `1/${denominator} · ${zone.title}` : `1/${round(denominator, 2)} (${reading.scale.status})`;
     const runs = totalRuns(reading.networks?.runs ?? [], total);
     // The doubts and confidence of vectorItems (items.ts), on every part of a split length and on its insulation.
     const doubts = vectorTotalDoubts(reading, total);
@@ -309,7 +330,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     // A reading of before the notation was kept has none to carry: its sizes stay « DN n », read either way.
     const notation = total.notation === undefined ? {} : { notation: total.notation };
     const code = total.network === "EUV" ? "EU/EV" : total.network;
-    const base = { network: total.network, material: total.material, dn: total.dn, zone: location.zone, level: location.level,
+    const base = { ...(zone && { scale_zone: total.scale_zone }), network: total.network, material: total.material, dn: total.dn, zone: location.zone, level: location.level,
       groups: groupsOf(total.network), polygon_m: null, area_m2: null, transform: null };
     const pipes = lengthParts(runs, total.length_m, denominator);
     pipes.forEach((part, index) => {
@@ -340,6 +361,9 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       }));
     }
   }
+  if (pageDenominator === null) return records;
+  const metres = (value: number) => pointsToGeometryMetres(value, pageDenominator);
+  const scale = `1/${round(pageDenominator, 2)} (${reading.scale.status})`;
   // The rooms vectorItems measures (items.ts): the polygon area, never the printed surface, on the same page frame;
   // the rooms the page record keeps (VECTOR_PAGE_LIMITS.surfaces), never more.
   let calibrationOutlinePointsLeft = 4 * CALIBRATION_OUTLINE_POINTS;

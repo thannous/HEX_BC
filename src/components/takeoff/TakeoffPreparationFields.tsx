@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 
+import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier
 import { orderTakeoffPreparationQuestions } from "@/lib/takeoff/preparation-assistance";
 import { changeTakeoffObjective, formatTakeoffObjectives, getTakeoffObjectives, getUnresolvedRevisionReading,
   TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
   plan_set_id?: string | null;
@@ -75,6 +77,7 @@ function OptionalNumber({ label, value, onChange, min = 0 }: { label: string; va
 
 export function TakeoffPreparationFields({ draft, onChange, step, projectId, availableSources, effectiveSources = draft.sources, orderedQuestionIds = [], showOptions = true, estimateVersionId = null, analysisOnly = false }: Props) {
   const id = useId();
+  const [pointingCalibration, setPointingCalibration] = useState(false);
   const changeSource = (documentId: string, patch: Partial<TakeoffPreparation["sources"][number]>) => {
     onChange({ ...draft, sources: draft.sources.map((source) => source.document_id === documentId ? reconcileTakeoffPageTriageStatuses({
       ...source, ...patch, ...(patch.pages ? { pages_before_deduplication: undefined } : {}), confirmed: false,
@@ -89,6 +92,15 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
   };
 
   const changeCalibration = (patch: Partial<NonNullable<TakeoffPreparation["conventions"]["calibration"]>>) => changeConventions({ calibration: { document_id: null, page: null, reference_length: null, reference_unit: null, measured_span: null, measured_span_unit: null, ...draft.conventions.calibration, ...patch } });
+  const calibration = draft.conventions.calibration;
+  const pinnedSource = draft.sources.find(source => source.active && source.kind === "plan" && source.document_id === calibration?.document_id);
+  const calibrationPage = calibration?.page;
+  const canPointCalibration = pinnedSource && !pinnedSource.document_id.startsWith("upload:") &&
+    typeof calibrationPage === "number" && Number.isInteger(calibrationPage) && calibrationPage > 0;
+  const changeCalibrationSource = (patch: { document_id: string | null } | { page: number | null }) => {
+    setPointingCalibration(false);
+    changeCalibration({ ...patch, ...(calibration?.reference_line ? { reference_line: undefined, measured_span: null, measured_span_unit: null } : {}) });
+  };
 
   const availableIds = new Set(availableSources.map((source) => source.document_id));
   // A piece the dossier no longer holds (or a file uploaded for an earlier launch) can leave the preparation; the
@@ -233,15 +245,27 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       </NativeSelect></label>
     </div>}
     {draft.conventions.measurement_basis === "calibrated" && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Calibration du plan</legend>
-      <label htmlFor={`${id}-calibration-source`} className="block space-y-1 text-sm"><span>Plan de calibration</span><NativeSelect id={`${id}-calibration-source`} value={draft.conventions.calibration?.document_id ?? ""} onChange={(event) => changeCalibration({ document_id: event.target.value || null })}><option value="">Choisir une pièce active</option>{draft.sources.filter((source) => source.active && source.kind === "plan").map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}</NativeSelect></label>
+      <label htmlFor={`${id}-calibration-source`} className="block space-y-1 text-sm"><span>Plan de calibration</span><NativeSelect id={`${id}-calibration-source`} value={calibration?.document_id ?? ""} onChange={(event) => changeCalibrationSource({ document_id: event.target.value || null })}><option value="">Choisir une pièce active</option>{draft.sources.filter((source) => source.active && source.kind === "plan").map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}</NativeSelect></label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <OptionalNumber label="Page de calibration" min={1} value={draft.conventions.calibration?.page ?? null} onChange={(value) => changeCalibration({ page: value })} />
+        <OptionalNumber label="Page de calibration" min={1} value={calibration?.page ?? null} onChange={(value) => changeCalibrationSource({ page: value })} />
         <OptionalNumber label="Longueur de référence" value={draft.conventions.calibration?.reference_length ?? null} onChange={(value) => changeCalibration({ reference_length: value })} />
         <label className="block space-y-1 text-sm"><span>Unité de la référence</span><NativeSelect value={draft.conventions.calibration?.reference_unit ?? ""} onChange={(event) => changeCalibration({ reference_unit: event.target.value as "m" | "cm" | "mm" || null })}><option value="">À préciser</option><option value="m">Mètres</option><option value="cm">Centimètres</option><option value="mm">Millimètres</option></NativeSelect></label>
-        <label className="block space-y-1 text-sm"><span>Unité de portée sur le plan</span><NativeSelect value={draft.conventions.calibration?.measured_span_unit ?? ""} onChange={(event) => changeCalibration({ measured_span_unit: event.target.value as "pdf_points" | "paper_mm" || null })}><option value="">À préciser</option><option value="pdf_points">Points PDF du document original</option><option value="paper_mm">Millimètres sur le plan à 100 %</option></NativeSelect></label>
-        <OptionalNumber label={`Portée mesurée sur le plan${draft.conventions.calibration?.measured_span_unit === "pdf_points" ? " (points PDF)" : draft.conventions.calibration?.measured_span_unit === "paper_mm" ? " (mm à 100 %)" : ""}`} value={draft.conventions.calibration?.measured_span ?? null} onChange={(value) => changeCalibration({ measured_span: value })} />
+        {!calibration?.reference_line && <>
+          <label className="block space-y-1 text-sm"><span>Unité de portée sur le plan</span><NativeSelect value={calibration?.measured_span_unit ?? ""} onChange={(event) => changeCalibration({ measured_span_unit: event.target.value as "pdf_points" | "paper_mm" || null })}><option value="">À préciser</option><option value="pdf_points">Points PDF du document original</option><option value="paper_mm">Millimètres sur le plan à 100 %</option></NativeSelect></label>
+          <OptionalNumber label={`Portée mesurée sur le plan${calibration?.measured_span_unit === "pdf_points" ? " (points PDF)" : calibration?.measured_span_unit === "paper_mm" ? " (mm à 100 %)" : ""}`} value={calibration?.measured_span ?? null} onChange={(value) => changeCalibration({ measured_span: value })} />
+        </>}
       </div>
-      <p className="text-xs text-muted-foreground">La référence couvre une page et sa révision. Mesurez la portée sur le PDF original. Vous pourrez contrôler la calibration sur une seconde cote dans le lecteur de la revue.</p>
+      {calibration?.reference_line && <p role="status" className="text-xs">Première cote pointée sur cette révision. Portée de {Number(calibration.measured_span).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} points PDF.</p>}
+      {canPointCalibration && !pointingCalibration && <Button type="button" size="sm" variant="outline" onClick={() => setPointingCalibration(true)}>
+        {calibration?.reference_line ? "Modifier le pointage de la première cote" : "Pointer la première cote"}
+      </Button>}
+      {canPointCalibration && pointingCalibration && <TakeoffCalibrationReferencePicker key={`${pinnedSource.document_id}:${calibrationPage}:${pinnedSource.content_hash}`}
+        projectId={projectId} documentId={pinnedSource.document_id} page={calibrationPage}
+        onUse={reference_line => {
+          changeCalibration({ reference_line, measured_span: dimensionSpan(reference_line.points), measured_span_unit: "pdf_points" });
+          setPointingCalibration(false);
+        }} onClose={() => setPointingCalibration(false)} />}
+      <p className="text-xs text-muted-foreground">Pointez la première cote sur le PDF pour l’identifier dans le lecteur de la revue. La calibration s’applique à cette page et à sa révision.</p>
     </fieldset>}
     {objectives.includes("prepare_purchase") && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Conventions d&apos;achat</legend>
       <label className="block space-y-1 text-sm"><span>Déductions</span><Input value={draft.conventions.purchase?.deductions ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: event.target.value, waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: draft.conventions.purchase?.rounding ?? "", packaging: draft.conventions.purchase?.packaging ?? "" } })} /></label>

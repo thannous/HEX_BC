@@ -9,6 +9,7 @@ import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/ta
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
+import { DETAIL_TITLE, measureAtLocalScales } from "@/lib/takeoff/vectors/scale-regions";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -29,8 +30,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 16 (TI-751): a pipe drawn as a closed outline over its fill is measured once, on its axis (measure rule 12).
 // 17 (TI-752): dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (measure rule 13).
 // 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
-// 19: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
-export const VECTOR_READING_VERSION = 19;
+// 19 (TI-753): a dimensioned detail frame measures its own paths independently of the main view.
+// 20: an explicitly retained original pipe is excluded before aggregation (measure rule 15).
+export const VECTOR_READING_VERSION = 20;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -79,7 +81,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   const model = buildPageModel(extraction);
   const mode = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const index = new SegmentIndex(model.segments, Math.max(extraction.width, 1));
-  const scale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
+  const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
@@ -93,8 +95,15 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const measurementDenominator = scale.denominator ?? scale.calibration?.denominator ?? null;
-  const networks = mode === "raster" ? null : measureNetworks({
+  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legendBoxes: legend.boxes, labels });
+  // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
+  const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
+    (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
+  const scale: PageScale = local?.scale ?? (unboundedDetail
+    ? { ...pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null }
+    : pageScale);
+  const measurementDenominator = local || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
+  const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
     model, classes, legendBoxes: legend.boxes, labels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.

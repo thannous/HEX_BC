@@ -70,9 +70,11 @@ export function vectorItems(reading: VectorPageReading, sourceFile: string): Tak
 export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: string): { items: TakeoffItem[]; doubts: ConfidenceDoubtCode[][] } {
   const items: TakeoffItem[] = [];
   const doubts: ConfidenceDoubtCode[][] = [];
-  const scale = reading.scale.denominator === null ? null : `1/${round(reading.scale.denominator, 2)} (${reading.scale.status})`;
+  const pageScale = reading.scale.denominator === null ? null : `1/${round(reading.scale.denominator, 2)} (${reading.scale.status})`;
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
+    const zone = total.scale_zone === undefined ? undefined : reading.scale.zones?.[total.scale_zone];
+    const scale = zone ? `1/${zone.denominator} · ${zone.title}` : pageScale;
     const code = NETWORKS[total.network].aliases[0];
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
     const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : vectorNetworkDesignation(total.network, total.material, size);
@@ -97,7 +99,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0) continue;
     doubts.push([]);
     items.push({
-      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, scale),
+      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface)!, unit: "m2", ...surfaceWording(surface, pageScale),
       source_page: reading.page, source_file: sourceFile, confidence: VECTOR_ITEM_CONFIDENCE.labelled,
     });
   }

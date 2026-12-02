@@ -55,7 +55,7 @@ export const TAKEOFF_RULE_CODES = {
     fail: ["ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN"],
   },
   plan_revision: { pass: [], fail: ["PLAN_REVISION_CONFLICT"] },
-  scale_dimension: { pass: ["SCALE_DIMENSION_CONSISTENT"], fail: ["SCALE_DIMENSION_MISMATCH"] },
+  scale_dimension: { pass: ["SCALE_DIMENSION_CONSISTENT"], fail: ["SCALE_DIMENSION_MISMATCH", "SCALE_DIMENSION_SCOPE_UNLOCATED"] },
   area_printed: { pass: ["AREA_PRINTED_CONSISTENT"], fail: ["AREA_PRINTED_MISMATCH"] },
   room_overlap: { pass: ["ROOM_OVERLAP_NONE"], fail: ["ROOM_OVERLAP"] },
   closed_box: { pass: ["CLOSED_BOX_NONE"], fail: ["CLOSED_BOX_LABEL", "CLOSED_BOX_SHAPE"] },

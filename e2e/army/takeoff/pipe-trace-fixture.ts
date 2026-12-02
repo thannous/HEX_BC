@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
@@ -47,8 +48,8 @@ async function buildPipeSheet() {
 }
 
 /** Seed the normal worker output obtained from the PDF that the user opens, including its duplicate insulation geometry. */
-export async function pipeFixture() {
-  const pdf = await buildPipeSheet();
+export async function pipeFixture(source?: Buffer) {
+  const pdf = source ?? await buildPipeSheet();
   const result = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", `
     import { readFileSync } from "node:fs";
     import { extractVectorPage } from "./src/lib/takeoff/vectors/extraction.ts";
@@ -64,4 +65,13 @@ export async function pipeFixture() {
   const { reading, items } = JSON.parse(output.slice("ARMY_PIPE ".length)) as { reading: VectorPageRecord; items: VectorItemRecord[] };
   const pageId = randomUUID();
   return { pdf, pageId, vectors: items.map(record => ({ pageId, page: PIPE_SHEET.page, vectorId: randomUUID(), reading, record })) };
+}
+/** Keep the detail on the retained page in the nine-page dossier prepared by the journey. */
+export async function zonedPipeFixture() {
+  const original = await PDFDocument.load(await readFile("docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf"));
+  const doc = await PDFDocument.create();
+  const [detail] = await doc.copyPages(original, [0]);
+  const { width, height } = detail.getSize();
+  for (let page = 1; page <= 9; page++) doc.addPage(page === PIPE_SHEET.page ? detail : [width, height]);
+  return pipeFixture(Buffer.from(await doc.save()));
 }

@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { pipeTraceHistorySchema, pipeTraceValidationSchema, type PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
-import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
-import { createPipeTraceIndex, type PipeTraceSegment } from "@/lib/takeoff/vectors/pipe-trace";
+import { createPagePipeTraceIndex, pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
+import type { PipeTraceSegment } from "@/lib/takeoff/vectors/pipe-trace";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 type Page = TakeoffVectorReadingResponse["pages"][number];
@@ -66,10 +66,10 @@ export function usePipeTrace(jobId: string, page: Page | null, hidden: ReadonlyS
   const retry = useRef<{ payload: string; intent: string } | null>(null);
   const inFlight = useRef(new Set<string>());
   const canValidate = sheet?.retained && sheet.scale_usable && sheet.can_validate;
-  const index = useMemo(() => active && page ? createPipeTraceIndex(page.items) : null, [active, page]);
+  const index = useMemo(() => active && page ? createPagePipeTraceIndex(page.items, page.reading.scale) : null, [active, page]);
   const route = useMemo(() => draft?.seed && index ? index.trace(draft.seed, Object.fromEntries(draft.choices)) : null, [index, draft?.seed, draft?.choices]);
   const scaleCoversRoute = useMemo(() => Boolean(route && page &&
-    pipeTraceScaleUsable(page.reading.scale, route.segments.map(segment => segment.segment_m))), [page, route]);
+    pipeTraceScaleUsable(page.reading.scale, route.segments.map(segment => segment.segment_m), route.zoneIndex)), [page, route]);
   const history = usePipeTraceHistory(path, key, reload);
   const receipts = history.receipts;
   const saved = stored.key === key ? stored.saved : null;
@@ -77,9 +77,9 @@ export function usePipeTrace(jobId: string, page: Page | null, hidden: ReadonlyS
     current.key === key && current.draft && !current.pending ? { ...current, draft: fn(current.draft), error: "" } : current);
   const select = (id: string) => update(current => ({ ...current, seed: id, candidates: [], choices: [], hint: "" }));
   const choose = (junction: string, option: string) => update(current => ({ ...current, choices: [...current.choices, [junction, option]], hint: "" }));
-  function point(x: number, y: number, tolerance: number) {
+  function point(pointPt: { x: number; y: number }, tolerancePt: number) {
     if (!index || !draft || stored.pending) return;
-    const hits = index.hitTest({ x, y }, tolerance).filter(segment => !hidden.has(segment.network));
+    const hits = index.hitTest(pointPt, tolerancePt).filter(segment => !hidden.has(segment.network));
     if (draft.seed) {
       const options = route?.junctions.flatMap(junction => junction.options.filter(option => hits.some(hit => hit.id === option.id))
         .map(option => ({ junction, option }))) ?? [];

@@ -13,8 +13,8 @@ it("requires a rereading only for unsized old geometry sharing a group with size
     row("isolated", null, ["green"]),
     row("other", null, ["blue"], "ECS"),
   ];
-  expect([...ambiguousOldTraceItems(rows, 18)]).toEqual(["ambiguous"]);
-  expect([...ambiguousOldTraceItems(rows, 19)]).toEqual([]);
+  expect([...ambiguousOldTraceItems(rows, 19)]).toEqual(["ambiguous"]);
+  expect([...ambiguousOldTraceItems(rows, 20)]).toEqual([]);
 });
 it("excludes a retained review extent while preserving an unsized, otherwise unmarked pipe", () => {
   const geometry = { kind: "network", dn: null, groups: ["blue"] };

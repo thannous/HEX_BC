@@ -93,6 +93,7 @@ export function pipeTraceSheet(
     const geometry = row.geometry as {
       kind: string;
       segments_m: unknown;
+      scale_zone?: number;
       material: unknown;
       dn: unknown;
       network: unknown;
@@ -106,6 +107,7 @@ export function pipeTraceSheet(
           geometry.material,
           geometry.dn,
           geometry.segments_m,
+          ...(geometry.scale_zone === undefined ? [] : [geometry.scale_zone]),
         ]),
       );
   }

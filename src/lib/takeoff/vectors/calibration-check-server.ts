@@ -11,7 +11,8 @@ import { planCalibrationReview } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
 import {
-  CALIBRATION_CHECK_LIMIT, calibrationCheckOf, saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema,
+  activeCalibrationChecks, CALIBRATION_CHECK_HISTORY_LIMIT, CALIBRATION_CHECK_LIMIT, calibrationCheckOf,
+  saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema, type CalibrationCheck,
 } from "@/lib/takeoff/vectors/calibration-check";
 import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 
@@ -21,7 +22,7 @@ export async function saveTakeoffCalibrationCheck(jobId: string, pageId: string,
   const context = await getAuthenticatedTakeoffContext();
   const { supabase, tenantId, tenantRole, userId } = context;
   assertTakeoffOperatorActionRole(tenantRole);
-  const { source_sha256, ...input } = parseWithSchema(saveCalibrationCheckInputSchema, body, "Cote de contrôle invalide.");
+  const { source_sha256, ...requested } = parseWithSchema(saveCalibrationCheckInputSchema, body, "Cote de contrôle invalide.");
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase, tenantId, jobId });
   const conflict = (message: string) => new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, jobId, message, retryable: false });
   if (job.status !== "completed") throw conflict("Ce métré doit être terminé et encore ouvert à la revue.");
@@ -48,27 +49,30 @@ export async function saveTakeoffCalibrationCheck(jobId: string, pageId: string,
     throw conflict("La feuille affichée doit correspondre à la révision utilisée pour la calibration.");
   }
 
-  const result = calibrationCheckOf(input, { size: reading.size_pt, denominator: reading.scale.denominator ?? calibration.denominator,
-    referenceSpan: calibration.reference_span_pt, zoneRequired: calibration.multiple_scales !== false });
-  if ("error" in result) throw new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId,
-    message: result.error, retryable: false });
-
+  const input = { ...requested, calibration_line: calibration.reference_line ?? requested.calibration_line };
   const id = createHash("sha256").update(JSON.stringify([pageId, input])).digest("hex");
   const checks = calibration.checks ?? [];
   const previous = checks.find(check => check.id === id);
   if (previous) return { check: previous, reopened: 0 };
-  if (checks.length >= CALIBRATION_CHECK_LIMIT) throw conflict("Le nombre maximal de contrôles de cette feuille est atteint.");
-  const check = { id, ...input, comparison: result.comparison };
-  const writer = createServiceRoleClient();
-  const review = check.comparison.consistent ? { stamp: null, writes: [] } : await planCalibrationReview({
-    supabase: writer, jobId, tenantId, projectId: job.project_id, versionId: job.estimate_version_id, pageId, check,
-    scale: { ...reading.scale, calibration: { ...calibration, checks: [...checks, check] } },
-  });
-  if ("unresolved" in review) {
-    throw conflict(review.unresolved === "outline_limit"
-      ? "Écart hors tolérance. Le contour d’une surface dépasse la limite de lecture. Son rattachement à cette zone reste indéterminé."
-      : "Écart hors tolérance. Le contour d’une surface manque dans cette lecture. Relancez l’analyse de cette révision pour situer la surface.");
+  const result = calibrationCheckOf(input, { size: reading.size_pt, denominator: reading.scale.denominator ?? calibration.denominator,
+    referenceLine: calibration.reference_line, referenceSpan: calibration.reference_span_pt,
+    zoneRequired: calibration.multiple_scales !== false, zones: reading.scale.zones });
+  if ("error" in result) throw new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId,
+    message: result.error, retryable: false });
+
+  const active = activeCalibrationChecks(checks);
+  const replaced = active.find(check => check.id === input.replaces_check_id);
+  if (input.replaces_check_id && !replaced) throw conflict("Ce contrôle a changé. Rechargez la feuille avant de le remplacer.");
+  if (checks.length >= CALIBRATION_CHECK_HISTORY_LIMIT || (!replaced && active.length >= CALIBRATION_CHECK_LIMIT)) {
+    throw conflict("Le nombre maximal de contrôles ou de corrections de cette feuille est atteint.");
   }
+  const draft: CalibrationCheck = { id, ...input, comparison: result.comparison };
+  const writer = createServiceRoleClient();
+  const review = draft.comparison.consistent && !replaced ? { stamp: null, writes: [], unlocatedSurfaces: 0 } : await planCalibrationReview({
+    supabase: writer, jobId, tenantId, projectId: job.project_id, versionId: job.estimate_version_id, pageId, check: draft, replaced,
+    scale: { ...reading.scale, calibration: { ...calibration, checks: [...checks, draft] } },
+  });
+  const check = { ...draft, ...(review.unlocatedSurfaces > 0 ? { unlocated_surfaces: review.unlocatedSurfaces } : {}) };
   const saved = await writer.rpc("save_takeoff_calibration_check", {
     p_tenant_id: tenantId, p_job_id: jobId, p_project_id: job.project_id, p_version_id: job.estimate_version_id, p_page_id: pageId,
     p_actor_id: userId, p_expected_scale: reading.scale, p_check: check, p_stamp: review.stamp, p_items: review.writes,

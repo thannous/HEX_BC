@@ -59,6 +59,7 @@ type EstimateEditorCommandBarProps = {
   onOpenGeneratedOuvrageDialog?: () => void;
   onExpandAllSections?: () => void;
   onCollapseAllSections?: () => void;
+  onOpenPriceGaps?: () => void;
   priceOutline?: MissingPriceOutlineProps;
   onOpenSettings?: () => void;
   columnPreset: ColumnPreset;
@@ -183,6 +184,7 @@ export function EstimateEditorCommandBar({
   onOpenGeneratedOuvrageDialog,
   onExpandAllSections,
   onCollapseAllSections,
+  onOpenPriceGaps,
   priceOutline,
   onOpenSettings,
   columnPreset,
@@ -227,9 +229,8 @@ export function EstimateEditorCommandBar({
     close: controlsClose,
     setContainerRef: controlsContainerRef,
   } = usePopover();
-  // « Contrôles » n'a de contenu qu'avec la finalisation ou le mode Expert (qualité, traitements groupés).
   const hasControlsPanel =
-    Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) || !isSimplifiedMode;
+    Boolean(onOpenPriceGaps) || Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) || !isSimplifiedMode;
 
   const commandButton = (
     <Button
@@ -271,6 +272,7 @@ export function EstimateEditorCommandBar({
           aria-label="Outils de consultation du chiffrage"
         >
           {searchInput}
+          {onOpenPriceGaps && <Button variant="ghost" onClick={onOpenPriceGaps}>Écarts de prix</Button>}
           {onOpenSettings ? (
             <Button
               type="button"
@@ -462,6 +464,8 @@ export function EstimateEditorCommandBar({
                 aria-label="Contrôles du chiffrage"
                 className={cn(RIGHT_PANEL_CLASS, SECTION_STACK_CLASS)}
               >
+                {onOpenPriceGaps && <PanelAction label="Écarts de prix" testId="estimate-price-gap-control" disabled={false}
+                  onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
                 {onToggleFinalizationPanel ? (
                   <section aria-labelledby="estimate-display-finalization-title">
                     <div className="flex items-start justify-between gap-3">

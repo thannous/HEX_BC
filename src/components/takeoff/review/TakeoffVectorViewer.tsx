@@ -19,7 +19,8 @@ import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
-import { calibrationZone, saveCalibrationCheckResultSchema, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
+import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
+  type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
@@ -50,7 +51,7 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 // « Ajuster » fits the page shown again.
 
 const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
-const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée" };
+const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone" };
 const SURFACES = "Surfaces";
 const SURFACE_COLOR = "var(--color-info)";
 
@@ -147,6 +148,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
   const [error, setError] = useState("");
   const [pageId, setPageId] = useState<string | null>(null);
+  const [crossingsOnPage, setCrossingsOnPage] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   /** Each page's view, by page id, kept across page changes; a page that is not in it is shown fitted. */
   const [views, setViews] = useState<ReadonlyMap<string, View>>(() => new Map());
@@ -311,7 +313,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const drawMode = editor.draft?.mode === "find" || editor.draft?.mode === "trace";
   const pageScale = page?.reading.scale;
   const calibration = pageScale?.calibration;
-  const geometryDenominator = pageScale?.denominator ?? calibration?.denominator;
+  const geometryDenominator = pageScale?.status === "zoned" || pageScale?.reason === "ambiguous_scale" ? null : pageScale?.denominator ?? calibration?.denominator;
   useLayoutEffect(() => {
     const viewport = frame.current;
     if (!location || pageId !== location.pageId || !base || !viewport || !geometryDenominator || !frameWidth) return;
@@ -357,7 +359,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
-  const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned).length && plan.painted);
+  const referenceLine = calibration?.reference_line;
+  const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned, Boolean(referenceLine)).length && plan.painted);
   const setCapture = (next: ScaleCapture | null) => {
     setKeyboardPoint(null);
     setCaptureDraft(next && pageId ? { ...next, pageId } : null);
@@ -370,9 +373,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const visible = screenPointToVisible({ x, y }, base, { scale, offset });
     return visible ? { x: visible.x * base.width, y: visible.y * base.height } : null;
   };
-  const startCapture = () => {
-    setCapture({ points: [], zoned: calibration?.multiple_scales !== false });
-    frame.current?.focus({ preventScroll: true });
+  const startCapture = (check?: CalibrationCheck) => {
+    if (check) {
+      setCapture({ points: [...(check.zone ?? []), ...(referenceLine ? [] : check.calibration_line), ...check.check_line],
+        zoned: check.zone !== null, replacing: check.id });
+    } else {
+      setCapture({ points: [], zoned: calibration?.multiple_scales !== false });
+      frame.current?.focus({ preventScroll: true });
+    }
   };
   const saveCalibration = async (input: CalibrationCheckInput) => {
     if (!page || !plan.contentHash || !onCalibrationSaved) throw new Error("Affichez la feuille d’origine pour enregistrer son contrôle.");
@@ -392,7 +400,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     }) });
     // Every saved dimension changes the server-side page revision, including a successful zoned check.
     setReadRevision(revision => revision + 1);
-    if (!check.comparison.consistent) {
+    if (!check.comparison.consistent || check.replaces_check_id) {
       setError("");
       try {
         await onCalibrationSaved();
@@ -451,16 +459,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const start = drag.current;
     drag.current = null;
     if (!start || start.moved) return;
-    if (tracing && pixelsPerMetre > 0) {
-      const point = pointAt(event);
-      if (point) trace.point(point[0], point[1], (event.pointerType === "touch" ? 12 : 6) / pixelsPerMetre);
-      return;
-    }
-    if (!pointing) return;
+    if (!tracing && !pointing) return;
     const target = event.currentTarget;
     const rect = target.getBoundingClientRect();
     const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
-    if (point) capturePoint(point);
+    if (!point) return;
+    if (tracing) trace.point(point, (event.pointerType === "touch" ? 12 : 6) / scale);
+    else capturePoint(point);
   };
   const onPointKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if ((!pointing && !tracing) || !base) return;
@@ -471,9 +476,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       event.preventDefault();
       event.stopPropagation();
       if (!motion) {
-        if (tracing && geometryDenominator && pixelsPerMetre > 0) {
-          trace.point(pointsToMetres(point.x, geometryDenominator), pointsToMetres(point.y, geometryDenominator), 6 / pixelsPerMetre);
-        } else capturePoint(point);
+        if (tracing) trace.point(point, 6 / scale);
+        else capturePoint(point);
         return;
       }
       const step = event.shiftKey ? 10 : 1;
@@ -491,7 +495,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const points = capture?.points ?? [];
   const zone = capture?.zoned && points[0] && points[1] ? calibrationZone([points[0], points[1]]) : null;
   const dimensionPoints = capture?.zoned ? points.slice(2) : points;
-  const wholePageContradiction = calibration?.checks?.some(check => check.zone === null && !check.comparison.consistent);
+  const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
   const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
@@ -535,9 +539,23 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           </Badge>
           {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
         </div>
+        {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
+          {pageScale.zones.map((part, i) => <p key={i}>
+            <strong>{part.title} · 1/{formatDenominator(part.denominator)}</strong>{" · "}
+            {part.status === "verified" ? `cote vérifiée (${part.cotes[0]?.value_m.toLocaleString("fr-FR")} m)`
+              : part.status === "dimension_mismatch" ? "cote contradictoire, longueurs écartées" : "cote manquante, longueurs écartées"}
+          </p>)}
+          {pageScale.crossings && pageScale.crossings.paths > 0 && <>
+            <p className="text-warning">{pageScale.crossings.paths === 1 ? "1 tracé traverse" : `${pageScale.crossings.paths} tracés traversent`} une limite d’échelle.
+              {" "}Longueur écartée du total. Reprenez chaque portion dans sa propre zone.</p>
+            <Button size="sm" variant="outline" aria-pressed={crossingsOnPage === pageId}
+              onClick={() => setCrossingsOnPage(crossingsOnPage === pageId ? null : pageId)}>Repérer les traversées sur le plan</Button>
+          </>}
+        </section>}
         {scaleStatus === "unverified" ? (
           <p className="text-xs text-warning">{calibration
-            ? "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
+            ? pageScale?.reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
+              : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
             : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
         ) : null}
         {page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
@@ -618,6 +636,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
             {base ? (
               <svg aria-label="Géométrie mesurée" role="img" className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+                {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
+                  width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
+                  fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
+                {crossingsOnPage === pageId && pageScale?.crossings?.segments_pt.map((line, i) =>
+                  <line key={i} data-scale-crossing="" x1={line.x0 * scale} y1={line.y0 * scale} x2={line.x1 * scale} y2={line.y1 * scale}
+                    stroke="var(--color-warning)" strokeWidth={4} strokeDasharray="6 3"><title>Traversée à reprendre</title></line>)}
                 {zone && <rect x={zone.x0 * scale} y={zone.y0 * scale} width={(zone.x1 - zone.x0) * scale} height={(zone.y1 - zone.y0) * scale}
                   fill="var(--color-info)" fillOpacity={0.08} stroke="var(--color-info)" strokeDasharray="6 3" />}
                 {surfaces.map((item) => {
@@ -643,17 +667,24 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                 })}
                 {(page?.items ?? []).filter((item) => item.geometry.kind === "network" && !hidden.has(networkLabel(item)))
                   // A focused line is drawn last, over the others.
-                  .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => (
-                  <g key={item.takeoff_item_id} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
-                    stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
-                    strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
-                    {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
-                      <line key={index} x1={toScreen(x0)} y1={toScreen(y0)} x2={toScreen(x1)} y2={toScreen(y1)} />
-                    ))}
-                  </g>
-                ))}
-                <PipeTraceHighlight review={trace} toScreen={toScreen} />
+                  .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => {
+                    const localScale = item.geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[item.geometry.scale_zone];
+                    const position = localScale ? (metres: number) => metres * scale / pointsToMetres(1, localScale.denominator) : toScreen;
+                    return (
+                      <g key={item.takeoff_item_id} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
+                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
+                        strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
+                        {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
+                          <line key={index} x1={position(x0)} y1={position(y0)} x2={position(x1)} y2={position(y1)} />
+                        ))}
+                      </g>
+                    );
+                  })}
+                <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
                 <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
+                {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
+                  x2={referenceLine[1].x * scale} y2={referenceLine[1].y * scale}
+                  stroke="var(--color-info)" strokeWidth={3} strokeDasharray="4 2" />}
                 {[0, 2].map(start => {
                   const from = dimensionPoints[start], to = dimensionPoints[start + 1];
                   return from && to ? <line key={start} x1={from.x * scale} y1={from.y * scale} x2={to.x * scale} y2={to.y * scale}
