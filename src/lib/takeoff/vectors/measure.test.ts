@@ -700,11 +700,14 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(axes.map(run => [run.segment.y0, run.dn, run.length_pt])).toEqual([[300, null, 200], [323, 22, 200]]);
   });
 
-  it("keeps the size on a printed outside corner of a mitred insulated elbow", () => {
+  it.each([
+    { corner: "outside", x: 411.5, y: 288.5 },
+    { corner: "inside", x: 388.5, y: 311.5 },
+  ])("keeps the size on the printed $corner corner of a mitred insulated elbow", ({ x, y }) => {
     const strokes = [[-11.5, 0.22], [-2, 0.35], [0, 0.45], [2, 0.35], [11.5, 0.22]].map(([dy, width]) => ({
       color: BLUE, width, points: [100, 300 + dy, 400 - dy, 300 + dy, 400 - dy, 500],
     }));
-    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x: 411.5, y: 288.5 })]));
+    const reading = read(page([...LEGEND, { strokes }, leaderLabel("EF - cuivre DN 108", 435, 220, { x, y })]));
     expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[108, "cuivre", 500]]);
   });
 

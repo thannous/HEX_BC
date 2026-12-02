@@ -14,6 +14,29 @@ function near(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y) <= INK_TOLERANCE;
 }
 
+/** An outer mitre proves which two measured runs turn together. Their inner rails can
+ * also meet, without overhanging either axis. An exact tie there still identifies one tube. */
+export function elbowRailMatch(rails: readonly Rail[]) {
+  const turns = new Map<number, Set<number>>();
+  for (const { id, peer } of rails) {
+    if (peer === undefined) continue;
+    const adjacent = turns.get(id) ?? new Set<number>();
+    adjacent.add(peer);
+    turns.set(id, adjacent);
+  }
+  return (left: Rail | undefined, right: Rail | undefined, previous: Point, at: Point, distance: number) => {
+    if (!left || !right) return false;
+    if (left.peer === right.id && right.peer === left.id) return true;
+    if (left.style !== right.style || !turns.get(left.id)?.has(right.id) || !near(previous, at)) return false;
+    for (const end of [0, 1] as const) {
+      const corner = endpoint(left.segment, end);
+      if (Math.hypot(at.x - corner.x, at.y - corner.y) > distance + INK_TOLERANCE) continue;
+      if (near(corner, endpoint(right.segment, 0)) || near(corner, endpoint(right.segment, 1))) return true;
+    }
+    return false;
+  };
+}
+
 /** A straight support stops at the measured axis end. At a mitre, two original rails actually
  * meet beyond that station. Keep their ink for labels only when both the corner and the axis joint agree. */
 export function printedLabelRails(runs: readonly Run[], width: number) {
