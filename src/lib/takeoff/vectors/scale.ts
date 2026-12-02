@@ -81,6 +81,8 @@ export type ScaleZone = {
   bounds_pt: { x0: number; y0: number; x1: number; y1: number } | null;
   denominator: number;
   status: "verified" | "no_dimension" | "dimension_mismatch";
+  /** Networks present on paper whose length could not be established in this view. */
+  unmeasured_networks?: NetworkCode[];
   cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
 };
 export const SCALE_ZONE_LIMIT = 12;

@@ -106,7 +106,9 @@ est une constante nommée et versionnée dans le code.
        peut porter une échelle différente du cartouche. Chaque vue doit avoir sa
        propre échelle libellée et au moins une cote cohérente, toutes les cotes
        de cette vue devant s’accorder. Une vue sans cote ou dont une cote
-       contredit le libellé ne produit aucune longueur. Deux échelles sans
+       contredit le libellé ne produit aucune longueur. Si le même réseau est
+       mesuré ailleurs sur la feuille, son sous-total reste en revue et ne
+       remplace pas automatiquement une quantité de la feuille entière. Deux échelles sans
        cadre identifiable laissent la feuille ambiguë. La lecture conserve
        pour chaque vue son échelle, son cadre en points PDF et ses cotes.
        Les extrémités des axes sauvegardés sont en mètres à l’échelle de leur

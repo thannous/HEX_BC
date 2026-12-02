@@ -141489,6 +141489,45 @@
                                       "dimension_mismatch"
                                     ]
                                   },
+                                  "unmeasured_networks": {
+                                    "maxItems": 30,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "EF",
+                                        "EFA",
+                                        "ECS",
+                                        "RECS",
+                                        "EU",
+                                        "EV",
+                                        "EUV",
+                                        "EUG",
+                                        "EP",
+                                        "CS",
+                                        "COND",
+                                        "VP",
+                                        "GAZ",
+                                        "RIA",
+                                        "SPK",
+                                        "CHW",
+                                        "CHW-S",
+                                        "CHW-R",
+                                        "HW",
+                                        "HW-S",
+                                        "HW-R",
+                                        "GLY",
+                                        "GLY-S",
+                                        "GLY-R",
+                                        "HRC",
+                                        "HRC-S",
+                                        "HRC-R",
+                                        "CW",
+                                        "CW-S",
+                                        "CW-R"
+                                      ]
+                                    }
+                                  },
                                   "cotes": {
                                     "maxItems": 50,
                                     "type": "array",

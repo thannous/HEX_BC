@@ -63,6 +63,10 @@ export function buildTakeoffVectorPersistence(
       schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION,
       rule_anchors: withRules ? ruleAnchors : null,
     });
+    if (outcome.items.length === 0) continue;
+    // Source selection compares quantities for the whole sheet. A verified subtotal can still omit the same family elsewhere.
+    const incompleteNetworks = [...new Set([...(reading.scale.crossings?.networks ?? []),
+      ...(reading.scale.zones ?? []).flatMap(zone => zone.unmeasured_networks ?? [])])];
     for (const record of outcome.items) {
       // The transaction inserts the measurements and their geometry under the same IDs.
       const id = randomUUID();
@@ -71,7 +75,7 @@ export function buildTakeoffVectorPersistence(
         ? reading.scale.status === "verified" || reading.scale.status === "calibrated"
         : reading.scale.zones?.[record.geometry.scale_zone]?.status === "verified";
       const network = record.geometry.network;
-      const partial = network !== null && reading.scale.crossings?.networks.some(other => relatedNetworks(network, other));
+      const partial = network !== null && incompleteNetworks.some(other => relatedNetworks(network, other));
       const exploitable = !partial && !record.reviewExtent && checkedScale
         && reading.mode !== "raster" && reading.to_review === 0
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);

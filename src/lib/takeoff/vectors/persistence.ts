@@ -100,6 +100,7 @@ export const VectorPageRecordSchema = z.object({
     zones: z.array(z.object({
       title: text(120), bounds_pt: z.object({ x0: finite, y0: finite, x1: finite, y1: finite }).strict().nullable(),
       denominator: finite.positive(), status: z.enum(["verified", "no_dimension", "dimension_mismatch"]),
+      unmeasured_networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length).optional(),
       cotes: z.array(storedCoteSchema).max(VECTOR_PAGE_LIMITS.cotes),
     }).strict()).max(SCALE_ZONE_LIMIT).optional(),
     crossings: z.object({ paths: count, networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length),

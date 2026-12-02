@@ -83,8 +83,11 @@ export function measureAtLocalScales(input: {
   });
   const result = zones.map((zone, i) => {
     const localModel = buildPageModel({ ...model.extraction, paths: paths[i] });
-    const measured = measureNetworks({ model: localModel, classes, legendBoxes: input.legendBoxes,
+    const measured = measureNetworks({ model: localModel, classes, legendBoxes: input.legendBoxes, viewFrame: zone.bounds_pt,
       labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null });
+    if (zone.status !== "verified") {
+      zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];
+    }
     for (const run of measured.runs) run.scale_zone = i;
     for (const total of measured.totals) total.scale_zone = i;
     return measured;

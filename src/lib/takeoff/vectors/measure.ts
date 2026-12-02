@@ -175,6 +175,10 @@ function isDark(color: string) {
   return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
 }
 
+function sameFrame(a: Box, b: Box) {
+  return Math.abs(a.x0 - b.x0) < 1 && Math.abs(a.y0 - b.y0) < 1 && Math.abs(a.x1 - b.x1) < 1 && Math.abs(a.y1 - b.y1) < 1;
+}
+
 /** Dark closed drawing frames of usable size, excluding the outlines of pipes. */
 export function drawingFrames(model: PageModel, classes: readonly GroupClass[], forScale = false): Box[] {
   const { extraction, groupOf, groups } = model;
@@ -209,14 +213,14 @@ export function drawingFrames(model: PageModel, classes: readonly GroupClass[], 
       corners.add((right ? 1 : 0) + (bottom ? 2 : 0));
       return true;
     });
-    if (atCorners && corners.size === 4 && !frames.some((frame) => Math.abs(frame.x0 - box.x0) < 1 && Math.abs(frame.y0 - box.y0) < 1 && Math.abs(frame.x1 - box.x1) < 1 && Math.abs(frame.y1 - box.y1) < 1)) frames.push(box);
+    if (atCorners && corners.size === 4 && !frames.some(frame => sameFrame(frame, box))) frames.push(box);
   }
   return frames;
 }
 
 /** Diagram frames: dark closed rectangles holding network strokes and almost no background. */
-export function findDiagramFrames(model: PageModel, classes: readonly GroupClass[]): Box[] {
-  const frames = drawingFrames(model, classes);
+export function findDiagramFrames(model: PageModel, classes: readonly GroupClass[], viewFrame?: Box | null): Box[] {
+  const frames = drawingFrames(model, classes).filter(frame => !viewFrame || !sameFrame(frame, viewFrame));
   if (frames.length === 0) return [];
   const { groups } = model;
   const network = frames.map(() => 0), background = frames.map(() => 0);
@@ -928,9 +932,10 @@ export function measureNetworks(input: {
   legendBoxes: readonly Box[];
   labels: readonly LabelBlock[];
   denominator: number | null;
+  viewFrame?: Box | null;
 }): NetworkMeasure {
   const { model, classes } = input;
-  const frames = findDiagramFrames(model, classes);
+  const frames = findDiagramFrames(model, classes, input.viewFrame);
   const excludedBoxes = [...input.legendBoxes, ...frames];
   const read: number[] = [];
   let excluded = 0;

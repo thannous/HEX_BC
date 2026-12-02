@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, expect, it } from "vitest";
 import { calibrationCheckOf, type CalibrationCheckInput } from "./calibration-check";
+import { boxContains } from "./geometry";
 import { extractVectorPage, type VectorPageExtraction } from "./extraction";
 import { vectorItemRecords, vectorPageRecord } from "./persistence";
 import { readVectorPage } from "./pipeline";
@@ -43,6 +44,65 @@ it("withholds only the detail when its independent dimension disagrees", () => {
   expect(vectorPageRecord(reading, location).scale.zones?.[1]).toMatchObject({
     status: "dimension_mismatch", cotes: [{ value_m: 3, measured_m: 4, consistent: false }],
   });
+});
+
+it("keeps a whole-sheet quantity available when its matching detail has an inconsistent dimension", () => {
+  const detail = readVectorPage(sheet).scale.zones?.[1].bounds_pt;
+  if (!detail) throw new Error("Missing detail frame on d-plan-75");
+  const raw = { ...sheet,
+    // Keep EU only in the overview, to check that an unrelated family can still be selected.
+    paths: sheet.paths.filter(path => sheet.groups[path.group].color !== "#8c5a2e" ||
+      !boxContains(detail, { x: sheet.points[path.start * 2], y: sheet.points[path.start * 2 + 1] })),
+    texts: sheet.texts.filter(t => t.str !== "EU - PVC DN 40").map(t => ({ ...t,
+    str: t.str === "4,00" ? "3,00" : t.str.replace("EF - cuivre DN 16", "EF - cuivre DN 22"),
+  })) };
+  const preliminary = readVectorPage(raw);
+  const background = new Map(preliminary.groups.filter(g => !g.class && !g.candidates.length).map(g => [g.id, "fond" as const]));
+  const reading = readVectorPage(raw, { correspondences: background });
+  const document = { kind: "job_upload" as const, job_id: "9f000000-0000-4000-8000-000000000001" };
+  const fileName = "PF-05.pdf";
+  const wholeSheet = { id: "whole-sheet", designation: "EF cuivre DN 22", unit: "ml", quantity: 53.2,
+    source_file_name: fileName, source_page: 1, metadata: { source_document: document }, is_excluded: false, exclusion_reason: null };
+  const stored = buildTakeoffVectorPersistence([{ document, fileName, page: 1, record: vectorPageRecord(reading, location),
+    items: vectorItemRecords(reading, location), error: null, anchors: null }], [wholeSheet], { arrivalPolicy: true });
+  expect(stored.items.find(item => item.designation === wholeSheet.designation)).toMatchObject({
+    quantity: 45, metadata: { quantity_source: { exploitable: false }, arrival_evidence: false },
+  });
+  expect(stored.choices.some(choice => choice.id === wholeSheet.id && choice.excluded)).toBe(false);
+  expect(stored.items.find(item => item.designation === "EU PVC DN 100")?.metadata.quantity_source).toMatchObject({ exploitable: true });
+});
+
+it.each([false, true])("measures eleven pipes in a verified detail with no walls (nested diagram: %s)", nested => {
+  const box = readVectorPage(sheet).scale.zones?.[1].bounds_pt;
+  const cote = sheet.texts.find(t => t.str === "4,00");
+  if (!box || !cote) throw new Error("Missing detail and dimension on d-plan-75");
+  const start = (p: VectorPageExtraction["paths"][number], i = 0) =>
+    ({ x: sheet.points[(p.start + i) * 2], y: sheet.points[(p.start + i) * 2 + 1] });
+  const frame = sheet.paths.find(p => p.count === 5 && Math.abs(start(p).x - box.x0) < 0.2 && Math.abs(start(p).y - box.y1) < 0.2);
+  if (!frame) throw new Error("Missing printed frame");
+  const paths = sheet.paths.filter(p => p === frame || Array.from({ length: p.count }, (_, i) => start(p, i)).some(point => !boxContains(box, point)));
+  const texts = sheet.texts.filter(t => !boxContains(box, t) || t.str.startsWith("DÉTAIL A"));
+  const points = Array.from(sheet.points);
+  const ink = (group: number, vertices: number[], closed = false) => {
+    paths.push({ start: points.length / 2, count: vertices.length / 2, group, closed });
+    points.push(...vertices);
+  };
+  const left = 945, baseline = 657, span = 1000 * 72 / (50 * 25.4);
+  ink(frame.group, [left, baseline, left + span, baseline]);
+  for (const x of [left, left + span]) ink(frame.group, [x - 3, baseline + 3, x + 3, baseline - 3]);
+  texts.push({ ...cote, str: "1,00", x: left + (span - cote.width) / 2, y: baseline - 2 });
+  const blue = sheet.groups.findIndex(g => g.color === "#2176d2");
+  for (let i = 0; i < 11; i++) ink(blue, [915, 305 + 20 * i, 1115, 305 + 20 * i]);
+  if (nested) {
+    ink(frame.group, [925, 550, 1015, 550, 1015, 635, 925, 635, 925, 550], true);
+    ink(sheet.groups.findIndex(g => g.color === "#d93a2b"), [934, 594, 1000, 594]);
+  }
+  const reading = readVectorPage({ ...sheet, paths, texts, points: new Float32Array(points) });
+  expect(reading.scale.zones?.[1].status).toBe("verified");
+  const runs = reading.networks?.runs.filter(run => run.scale_zone === 1) ?? [];
+  expect(runs.filter(run => run.network === "EF")).toHaveLength(11);
+  expect(reading.networks?.totals.find(t => t.scale_zone === 1 && t.network === "EF")?.length_m).toBe(38.806);
+  expect(runs.some(run => run.network === "ECS")).toBe(false);
 });
 
 it("withholds metres when two explicit scales cannot be assigned to views, even with a preparation ruler", () => {
