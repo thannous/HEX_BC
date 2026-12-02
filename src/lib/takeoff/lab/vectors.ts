@@ -267,7 +267,7 @@ export async function readLabVectorPage(input: { document: LabDocument; page: nu
     detection: reading.detection,
     groups,
     segments: { total: geometry.total, shown: geometry.drawn, cap: LAB_VECTOR_MAX_SEGMENTS, capped: geometry.drawn < geometry.total },
-    networks: (reading.networks?.totals ?? []).map((total) => ({ network: total.network, material: total.material, dn: total.dn, runs: total.runs,
+    networks: (reading.networks?.totals ?? []).filter(total => !total.reviewExtent).map((total) => ({ network: total.network, material: total.material, dn: total.dn, runs: total.runs,
       length_pt: round(total.length_pt, 1), length_m: total.length_m === null ? null : round(total.length_m, 2) })),
     surfaces: reading.surfaces.map((surface) => ({ room: surface.room, printed_m2: surface.printed_m2, polygon_m2: surface.polygon_m2, deviation: surface.deviation })),
     run: run ? { id: run.id, campaign: run.campaign, created_at: run.created_at, answers: decisions.size,

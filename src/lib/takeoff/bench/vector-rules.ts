@@ -1,3 +1,4 @@
+import { totalRuns } from "@/lib/takeoff/vectors/doubts";
 import { isClassified } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
@@ -34,8 +35,7 @@ export function vectorItemRuleData(reading: VectorPageReading): BenchRuleData[] 
   const data: BenchRuleData[] = [];
   for (const total of reading.networks?.totals ?? []) {
     if (total.length_m === null || total.length_m < 0.01) continue;
-    const runs = (reading.networks?.runs ?? []).filter((run) => run.network === total.network && run.material === total.material
-      && run.dn === total.dn && (run.notation ?? null) === (total.notation ?? null));
+    const runs = totalRuns(reading.networks?.runs ?? [], total);
     const segments = (insulated: boolean) => runs.filter((run) => !insulated || run.insulated)
       .map(({ segment }): Centreline => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)]);
     const quantity = round(total.length_m, 2);

@@ -4,7 +4,9 @@ import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import { LAB_VECTOR_TASK_ID, type LabRun } from "@/lib/takeoff/lab/contracts";
 import type { LabDocument } from "@/lib/takeoff/lab/dataset";
 import { findLabTask } from "@/lib/takeoff/lab/tasks";
-import { decisionsOfLabRun, runVectorGroupsConfig } from "@/lib/takeoff/lab/vectors";
+import { decisionsOfLabRun, readLabVectorPage, runVectorGroupsConfig } from "@/lib/takeoff/lab/vectors";
+import * as pipeline from "@/lib/takeoff/vectors/pipeline";
+import type { MeasuredNetwork } from "@/lib/takeoff/vectors/measure";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath } from "@/lib/takeoff/vectors/extraction";
 import type { GroupDecisionsDecide, GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
 import type { GroupImage } from "@/lib/takeoff/vectors/group-evidence-render-server";
@@ -94,6 +96,21 @@ function configure(options: { render: GroupDecisionsRender; decide: GroupDecisio
     remainingTokens: 1_000_000, extract: async () => extraction, render: options.render, decide: options.decide,
   });
 }
+
+it("reports only measured pipe in the lab total when the reader holds a fragment for review", async () => {
+  const extraction = page(1, true);
+  const reading = pipeline.readVectorPage(extraction);
+  const pipe: MeasuredNetwork = { network: "EU", material: null, dn: null, runs: 1,
+    length_pt: 100, length_m: 2, insulated_pt: 0, insulated_m: null };
+  const networks = { ...reading.networks!, totals: [pipe, { ...pipe, length_pt: 20, length_m: 0.4, reviewExtent: true as const }] };
+  const spy = vi.spyOn(pipeline, "readVectorPage").mockReturnValueOnce({ ...reading, networks });
+  try {
+    const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
+    expect(result.networks.map(row => row.length_m)).toEqual([2]);
+  } finally {
+    spy.mockRestore();
+  }
+});
 
 describe("lab « classe de calque » configuration (vectors.ts runVectorGroupsConfig)", () => {
   it("gives the time its calls took, not the sum of calls that ran together (TI-704)", async () => {

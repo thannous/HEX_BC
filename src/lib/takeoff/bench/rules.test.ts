@@ -161,6 +161,20 @@ describe("rules in the vector pipeline", () => {
       .not.toThrow();
   });
 
+  it("assigns each extent only its own centreline when a review fragment has the same network and size", () => {
+    const reading = readVectorPage(zonePlan(0), { correspondences: new Map([[RED_ID, "EF"]]), correspondenceSource: "document" });
+    const networks = reading.networks!;
+    const run = { ...networks.runs[0], dn: null, material: null, insulated: false };
+    const total = { ...networks.totals[0], dn: null, material: null, insulated_m: null };
+    const networkData = vectorItemRuleData({ ...reading, surfaces: [], networks: { ...networks, runs: [
+      { ...run, segment: { x0: 0, y0: 0, x1: 40, y1: 0 } },
+      { ...run, reviewExtent: true, segment: { x0: 100, y0: 0, x1: 120, y1: 0 } },
+    ], totals: [total, { ...total, reviewExtent: true }] } });
+    expect(networkData.map(row => row.geometry?.segments_m)).toEqual([
+      [[0, 0, 0.7056, 0]], [[1.7639, 0, 2.1167, 0]],
+    ]);
+  });
+
   it("gives the rules exactly the items the bench scores, in their order", () => {
     const reading = readVectorPage(zonePlan(0), { correspondences: new Map([[RED_ID, "EF"]]), correspondenceSource: "document" });
     const items = vectorItems(reading, "a-plan-01");

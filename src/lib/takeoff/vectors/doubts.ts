@@ -38,9 +38,9 @@ export const TWIN_MIN_OFFSET_PT = 0.05;
 const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 
 /** The runs a total counts, as vectorItems and vectorItemRecords select them. */
-export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation">) {
+export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent">) {
   return runs.filter((run) => run.network === total.network && run.material === total.material && run.dn === total.dn
-    && (run.notation ?? null) === (total.notation ?? null));
+    && run.reviewExtent === total.reviewExtent && (run.notation ?? null) === (total.notation ?? null));
 }
 
 /** The same network, one the parent of the other, or two members of one parent (PARENT_NETWORK). */
