@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect } from "e2e";
 import { apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
@@ -73,11 +74,15 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   const retained = completed.items.filter(item => !item.is_excluded);
   expect(retained).toHaveLength(1);
   expect(retained[0]).toMatchObject({ designation: network.designation, quantity: network.length_m });
-  const renamed = await apiRequest(ui.browser, "PATCH", `/api/estimates/${ids.versionId}/items`,
-    { id: target.id, title: "Référence de prix fictive" });
-  expect([renamed.status, renamed.status === 200 ? null : renamed.body]).toEqual([200, null]);
+  const priced = await readEstimate(ui.browser, ids.versionId);
+  const renamed = await apiRequest<{ ok: boolean; data: { committed: boolean } }>(ui.browser, "POST", `/api/estimates/${ids.versionId}/batch`, {
+    operation_key: randomUUID(), operations: [{ op: "update", id: target.id, data: { title: "Référence de prix fictive" } }],
+  }, { "if-match": priced.version.updated_at });
+  expect([renamed.status, renamed.body.ok]).toEqual([200, true]);
+  expect(renamed.body.data.committed).toBe(true);
   const alternatives = await client.from("takeoff_items").select("id,metadata,is_excluded,updated_at").eq("job_id", jobId);
   expect(alternatives.error).toBeNull();
+  expect(alternatives.data!.find(item => item.id === retained[0].id)?.metadata).toMatchObject({ arrival_priced_line_id: target.id });
   const model = alternatives.data!.find(item => !item.metadata?.vector)!;
   expect(model.is_excluded).toBe(true);
   const includedTwice = await apiRequest(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
