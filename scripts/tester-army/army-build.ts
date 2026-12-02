@@ -62,7 +62,7 @@ async function main() {
     console.log(`TesterArmy build: built in ${Math.round((Date.now() - startedAt) / 1000)} s (${summary.manifest})`);
     return packagePrebuiltBuild({
       root, out, buildManifestPath: path.join(root, summary.manifest), anonKey: status.anonKey,
-      artifact: { name: PREBUILT_ARTIFACT, runId: process.env.GITHUB_RUN_ID ?? "local", runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? "1" },
+      artifact: { name: process.env.ARMY_BUILD_ARTIFACT ?? PREBUILT_ARTIFACT, runId: process.env.GITHUB_RUN_ID ?? "local", runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? "1" },
       forbidden: [status.serviceRoleKey, recoverySecret],
     });
   }, { log: console.log });

@@ -2,8 +2,9 @@ import { expect, type Locator } from "e2e";
 
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate,
-  recordEvidence, waitForAutoSave, type ArmyItem, type ArmyState, type OwnedEstimate,
+  recordEvidence, type ArmyItem, type ArmyState, type OwnedEstimate,
 } from "./fixtures";
+import { waitForAutoSave } from "./wait-for-auto-save";
 import { expectStoredTotals, reconcileStoredTotals, type StoredTotals } from "./version-totals-support";
 import { ownedEstimateContext } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner, type DedicatedOwner } from "../local/dedicated-owner";

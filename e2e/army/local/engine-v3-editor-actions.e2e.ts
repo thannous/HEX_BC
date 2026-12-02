@@ -5,9 +5,10 @@ import { expect } from "e2e";
 import { editorDocumentDraftStorageKey } from "../../../src/lib/estimates/editor-document-drafts";
 
 import {
-  apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload, saveLineEditsWithShortcut, waitForAutoSave,
+  apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload, saveLineEditsWithShortcut,
   type ArmyEstimate, type ArmyItem, type ArmyState,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import * as XLSX from "xlsx";
 
 import { generatePdf, printText, readWorkbookRows, type WorkbookRow } from "./engine-v3-emission-support";

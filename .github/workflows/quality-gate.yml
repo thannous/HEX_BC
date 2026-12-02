@@ -55,7 +55,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
 
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -137,6 +137,27 @@ jobs:
           path: node_modules
           key: ${{ steps.node_modules_cache.outputs.cache-primary-key }}
 
+  vitest-plan:
+    name: Select Vitest suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      node: ${{ steps.plan.outputs.node }}
+      jsdom: ${{ steps.plan.outputs.jsdom }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select affected suites before scheduling runners
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-vitest-plan.mjs
+
   typecheck:
     name: Typecheck
     runs-on: ubuntu-24.04
@@ -158,7 +179,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
 
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -178,6 +199,7 @@ jobs:
         run: "true"
 
   tests:
+    needs: vitest-plan
     name: Tests jsdom
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -207,7 +229,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
 
       - name: Install dependencies
         if: steps.jsdom_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -230,14 +252,11 @@ jobs:
         id: jsdom
         if: steps.jsdom_proof.outputs.reused != 'true'
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+          SUITE_MODE: ${{ needs.vitest-plan.outputs.jsdom }}
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-jsdom-compile
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" ]] \
-            && git rev-parse --verify --quiet 'HEAD^1' > /dev/null \
-            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|vitest\.critical\.config\.ts|tsconfig\.json|src/test/vitest\.setup\.ts)$'; then
+          if [[ "$SUITE_MODE" == "changed" ]]; then
             npm run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests
           else
             npm run test:ci:jsdom
@@ -261,13 +280,14 @@ jobs:
         run: "true"
 
   node-tests:
+    needs: vitest-plan
     name: Tests Node (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.vitest-plan.outputs.node || '[1,2]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -295,7 +315,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
 
       - name: Install dependencies
         if: steps.node_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -319,24 +339,16 @@ jobs:
         id: node_tests
         if: steps.node_proof.outputs.reused != 'true'
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-          SHARD_INDEX: ${{ matrix.shard }}
+          MERGEONE_SEPARATE_CRITICAL_COVERAGE: "1"
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-node-compile
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" ]] \
-            && git rev-parse --verify --quiet 'HEAD^1' > /dev/null \
-            && ! git diff --name-only 'HEAD^1' HEAD | grep -Eq '^(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig\.json|docs/testing/tester-army-ci\.md|docs/testing/shared-supabase-applications\.json)$|^(\.github/workflows/|scripts/|docs/test-fixtures/|\.githooks/|config/|tools/)'; then
-            if [[ "$SHARD_INDEX" == "1" ]]; then
-              status=0
-              npm run test:ci:node -- --changed HEAD^1 --passWithNoTests || status=$?
-              npm run test:ci:node -- src/test/ci-guardrails.test.ts || status=$?
-              exit "$status"
-            else
-              echo "Lean PR mode: affected Node tests and ci-guardrails run on shard 1."
-            fi
+          if [[ "$SHARD" == "1/1" ]]; then
+            status=0
+            npm run test:ci:node -- --changed HEAD^1 --passWithNoTests || status=$?
+            npm run test:ci:node -- src/test/ci-guardrails.test.ts || status=$?
+            exit "$status"
           else
             npm run test:ci:node -- --shard="$SHARD"
           fi
@@ -382,7 +394,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tools/**') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
 
       - name: Install dependencies
         if: steps.build_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'

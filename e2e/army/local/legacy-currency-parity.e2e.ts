@@ -2,8 +2,9 @@ import { expect } from "e2e";
 
 import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate,
-  recordEvidence, saveLineEditsWithShortcut, setLineCoreValues, waitForAutoSave,
+  recordEvidence, saveLineEditsWithShortcut, setLineCoreValues,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import { switchToExpertMode, waitForDraftLease } from "./engine-v3-editor-support";
 

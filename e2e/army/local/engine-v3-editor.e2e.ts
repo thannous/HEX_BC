@@ -1,9 +1,10 @@
 import { expect } from "e2e";
 
 import {
-  apiRequest, armyTest, recordEvidence, saveLineEditsWithShortcut, waitForAutoSave,
+  apiRequest, armyTest, recordEvidence, saveLineEditsWithShortcut,
   type ArmyEstimate, type ArmyState,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import {
   BANNER, addGridLine, apiProjection, checkpoint, clickSaveSettings, eur, fillCell, grid, inputValue, lineView,
   normalized, openLineStateControl, openSettings, openV3Editor, pause, prepareV3Draft, readConsistent, releaseOfferForPreselection, seedLines,

@@ -13,8 +13,8 @@ import {
   createEstimateViaWizard,
   createLineViaApi,
   ownEstimate,
-  waitForAutoSave,
 } from "../critical/fixtures";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { sdkResultsRoot } from "./sdk-results";
 
 type LocalProduct = {
