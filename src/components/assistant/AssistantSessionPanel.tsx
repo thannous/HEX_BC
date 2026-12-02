@@ -62,7 +62,7 @@ const SEND_READ_FAILED = "Le contrôle d’envoi n’a pas pu être lu.";
  */
 type CardEntry = {
   /** The conversation it was asked in: the card and its question stay there. */
-  id: string; pathname: string; contextKey: string; after: string | null; versionId: string;
+  id: string; pathname: string; conversation: CardConversation; after: string | null; versionId: string;
 } & (
   | { kind: "line"; lineId: string; result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string } }
   | { kind: "send"; result: null | { ok: true; reading: SendBlockersReading } | { ok: false; message: string } }
@@ -72,7 +72,15 @@ type CardEntry = {
  * only, after the message it followed. Asking again replaces it instead of stacking a second one; its place and its
  * suggestions stay in the panel's CCTP memory.
  */
-type CctpEntry = { id: string; pathname: string; contextKey: string; after: string | null; versionId: string; memoryKey: string };
+type CctpEntry = { id: string; pathname: string; conversation: CardConversation; after: string | null; versionId: string; memoryKey: string };
+
+/**
+ * The conversation a card is drawn in: the page's or general help's. On the estimate editor the page's conversation
+ * is named first by the route's estimate, then by the affaire the editor registers once it has read the estimate; a
+ * card asked in between stays in it instead of vanishing when the editor registers.
+ */
+type CardConversation = "page" | "help";
+const cardConversation = (context: AssistantSessionContext): CardConversation => context.kind === "help" ? "help" : "page";
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -132,9 +140,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   /** The card being read, with the page and conversation it was asked in: one reading at a time there. */
-  const explaining = useRef<{ id: string; pathname: string; contextKey: string } | null>(null);
+  const explaining = useRef<{ id: string; pathname: string; conversation: CardConversation } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
+  const conversation = cardConversation(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
     .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
   const directWorkbookFilter = context.kind === "workbook" && isZeroReliabilityCriterion(input);
@@ -329,12 +338,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     const line = interaction?.selection;
     // One reading at a time per page and conversation: each one reads the whole draft through the engine.
     const running = explaining.current;
-    if (!line?.lineId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
+    if (!line?.lineId || (running && running.pathname === pathname && running.conversation === conversation)) return;
     const entry: CardEntry & { kind: "line" } = {
-      kind: "line", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId,
+      kind: "line", id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId: line.versionId,
       lineId: line.lineId, result: null,
     };
-    explaining.current = { id: entry.id, pathname, contextKey };
+    explaining.current = { id: entry.id, pathname, conversation };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readSelectedEstimateLineFromPage({ userId, tenantId }, line.versionId, line.lineId)
       .catch(() => ({ ok: false as const, message: READ_FAILED }));
@@ -347,11 +356,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   async function readSendBlockers() {
     const versionId = interaction?.estimateTools?.versionId;
     const running = explaining.current;
-    if (!versionId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
+    if (!versionId || (running && running.pathname === pathname && running.conversation === conversation)) return;
     const entry: CardEntry & { kind: "send" } = {
-      kind: "send", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId, result: null,
+      kind: "send", id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId, result: null,
     };
-    explaining.current = { id: entry.id, pathname, contextKey };
+    explaining.current = { id: entry.id, pathname, conversation };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readEstimateSendBlockersFromPage({ userId, tenantId }, versionId)
       .catch(() => ({ ok: false as const, message: SEND_READ_FAILED }));
@@ -372,7 +381,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     const memoryKey = cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId);
     const memory = cctpMemories.take(memoryKey, () => createCctpCardMemory(memoryKey, { userId, tenantId }, cctpRead.versionId, cctpRead.report));
     memory.refresh(cctpRead.report);
-    setCctpCard({ id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: cctpRead.versionId, memoryKey });
+    setCctpCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId: cctpRead.versionId, memoryKey });
   }
 
   function runAction(kind: AssistantActionChip["kind"]) {
@@ -423,11 +432,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         askCctp={canAsk && textSettings ? () => void runTurn(`Que dit le CCTP sur « ${detail.designation} » ?`, textSettings, undefined, true) : null} />
     ) }];
   };
-  const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
+  const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.conversation === conversation);
   const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
   const cctpMemory = cctpCard ? cctpMemories.get(cctpCard.memoryKey) : undefined;
-  const shownCctp = cctpCard?.pathname === pathname && cctpCard.contextKey === contextKey && cctpCard.versionId === contextVersion
+  const shownCctp = cctpCard?.pathname === pathname && cctpCard.conversation === conversation && cctpCard.versionId === contextVersion
     && cctpMemory ? cctpCard : null;
   const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && cctpMemory && placed(shownCctp.after) ? [{
     key: shownCctp.id, assistant: true, node: (
