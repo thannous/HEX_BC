@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
-  authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), materialAccess: vi.fn(),
+  authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/conversation", async (original) => ({ ...await original<object>(), resolveAssistantAccess: mocks.access }));
 vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), createAssistantModel: mocks.model }));
 vi.mock("@/lib/assistant/session-tools", () => ({ prepareSessionTools: mocks.session }));
 vi.mock("@/lib/assistant/workflow-server", () => ({
-  readAssistantCctpReview: mocks.readCctp, requireAssistantMaterialAccess: mocks.materialAccess,
+  readAssistantCctpReview: mocks.readCctp, prepareAssistantMaterialDraft: mocks.prepareMaterial,
 }));
 
 import type { AssistantModelRequest } from "@/lib/assistant/loop";
@@ -48,7 +48,6 @@ beforeEach(() => {
   mocks.authenticate.mockResolvedValue(member);
   mocks.access.mockResolvedValue({ source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: null } });
   mocks.readCctp.mockResolvedValue(report);
-  mocks.materialAccess.mockResolvedValue({});
   mocks.session.mockImplementation(async (context: { kind: string }) => context.kind === "materials"
     ? { tools: [], instructions: "Règles de la page." }
     : { projectId, instructions: "Règles de l’affaire.", tools: [{
@@ -89,18 +88,19 @@ it("opens the CCTP review read for the open estimate of the conversation's affai
   expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: { content: "1 exigence sans lien.", status: "complete" } });
 });
 
-it("stages one material draft whose source is the member's question, not the model's text", async () => {
-  const content = "Prépare une demande de 12 coudes DN 50.";
-  script = { call: ["preparer_demande_materiel", {
-    intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte choisi par le modèle",
-  }], answer: ({ message }) => String(message) };
+it("stages one material draft checked against the member's question, never against the model's words", async () => {
+  const content = "Prépare une demande de 12 coudes DN 50 et 6 vannes.";
+  const draft = {
+    lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", check: { quantity: "found", dimension: "found" } }],
+    urgent: false, neededOn: null, technicianId: null, technicianName: null,
+  };
+  mocks.prepareMaterial.mockResolvedValue({ draft });
+  const args = { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] };
+  script = { call: ["preparer_demande_materiel", args], answer: ({ message }) => String(message) };
   const sent = await events(await ask({ content, context: { kind: "materials", projectId }, page: "materials", materialDraftOnPage: true }));
   expect(offered).toEqual(["preparer_demande_materiel"]);
-  expect(mocks.materialAccess).toHaveBeenCalledExactlyOnceWith(projectId, member);
-  expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{
-    kind: "material", projectId,
-    fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: content },
-  }]);
+  expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, content);
+  expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{ kind: "material", projectId, draft }]);
 });
 
 it("reads the line the composer's chip names, and asks for one when the page has none selected", async () => {

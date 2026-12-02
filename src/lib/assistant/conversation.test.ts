@@ -9,7 +9,7 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
 }));
 vi.mock("@/lib/ai/request-settings-server", () => ({ resolveAiRequest: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
-vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), requireAssistantMaterialAccess: vi.fn() }));
+vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), prepareAssistantMaterialDraft: vi.fn() }));
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -21,7 +21,7 @@ import { buildAssistantTools } from "@/lib/assistant/tools";
 import { createAssistantModel } from "@/lib/assistant/model";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import { appendAssistantMessage, readAssistantThread, type AssistantMessage } from "@/lib/assistant/threads-server";
-import { readAssistantCctpReview, requireAssistantMaterialAccess } from "@/lib/assistant/workflow-server";
+import { prepareAssistantMaterialDraft, readAssistantCctpReview } from "@/lib/assistant/workflow-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 
 const context = { userId: "user-1", tenantId: "tenant-1" };
@@ -347,7 +347,6 @@ describe("page tools in an affaire conversation", () => {
     vi.mocked(readAssistantThread).mockResolvedValue({ context: member, project, thread, messages: [] } as never);
     vi.mocked(getAuthenticatedContext).mockResolvedValue(member as never);
     vi.mocked(readAssistantCctpReview).mockResolvedValue(report);
-    vi.mocked(requireAssistantMaterialAccess).mockResolvedValue({} as never);
   });
   /** The model calls `name` once, then answers with what the tool returned. */
   function modelCalling(name: string, args: unknown, answer: (output: Record<string, unknown>) => string) {
@@ -375,18 +374,21 @@ describe("page tools in an affaire conversation", () => {
     expect(JSON.stringify(savedAnswer())).not.toContain("Calfeutrement fictif");
   });
 
-  it("stages a material draft from the affaire's page with the member's question as its source, kept out of the saved answer", async () => {
+  it("stages a material draft from the affaire's page, checked against the member's question and kept out of the saved answer", async () => {
     const question = "Prépare une demande de 12 coudes DN 50.";
-    modelCalling("preparer_demande_materiel", {
-      intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte choisi par le modèle",
-    }, () => "Le brouillon est à vérifier à l’écran.");
+    const draft = {
+      lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", check: { quantity: "found", dimension: "found" } } as const],
+      urgent: false, neededOn: null, technicianId: null, technicianName: null,
+    };
+    vi.mocked(prepareAssistantMaterialDraft).mockResolvedValue({ draft });
+    const args = { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] };
+    modelCalling("preparer_demande_materiel", args, () => "Le brouillon est à vérifier à l’écran.");
     const events = await reply(await prepareAssistantReply("thread-1", {
       content: question, screen: { screen: "affaire" }, page: "project", materialDraftOnPage: true,
     }));
-    expect(requireAssistantMaterialAccess).toHaveBeenCalledExactlyOnceWith(project.id, member);
+    expect(prepareAssistantMaterialDraft).toHaveBeenCalledExactlyOnceWith(member, project.id, args, question);
     expect(events.filter(({ type }) => type === "workflow").map((event) => (event as { workflow: unknown }).workflow)).toEqual([{
-      kind: "material", projectId: project.id,
-      fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: question },
+      kind: "material", projectId: project.id, draft,
     }]);
     expect(savedAnswer()).toMatchObject({ content: "Le brouillon est à vérifier à l’écran." });
     expect(JSON.stringify(savedAnswer())).not.toContain("DN 50");

@@ -35,6 +35,7 @@ export type VoiceStart = {
   page?: AssistantPage;
   selectedLineId?: string | null;
   materialDraftOnPage?: boolean;
+  materialDraftBlocked?: "open" | "pending";
   history: VoiceHistory;
   aiSettings: z.infer<typeof assistantTurnSettingsSchema>;
 };

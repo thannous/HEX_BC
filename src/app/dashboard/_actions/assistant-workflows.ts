@@ -9,15 +9,17 @@ import { estimateLineDetail } from "@/lib/assistant/estimate-reading";
 import { loadEstimateReading, resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError, isUserFacingRefusal } from "@/lib/assistant/loop";
 import { assertAssistantRequest } from "@/lib/assistant/model";
+import { buildAssistantPageTools } from "@/lib/assistant/page-tools";
 import { readEstimateSendBlockers } from "@/lib/assistant/send-blockers-server";
 import {
-  assistantCctpReviewTool, assistantMaterialDraftTool, assistantMaterialSubmitSchema, prepareAssistantMaterialFields,
+  assistantCctpReviewTool, assistantMaterialDraftTool, assistantMaterialSubmitSchema, type AssistantMaterialProposal,
 } from "@/lib/assistant/workflow-contract";
 import {
   AssistantMaterialSaveUnconfirmed, assertWorkflowOwner, persistAssistantMaterialDraft, readAssistantCctpReview, requireAssistantMaterialAccess,
   type AssistantWorkflowOwner,
 } from "@/lib/assistant/workflow-server";
 import { listTenantTechnicians } from "@/lib/material-requests/server-shared";
+import { parisToday } from "@/lib/purchase-orders/lifecycle";
 
 async function workflowAction<T>(owner: AssistantWorkflowOwner, run: (member: AuthenticatedTenantContext) => Promise<T>) {
   try {
@@ -66,11 +68,20 @@ export async function suggestAssistantCctpFromPage(owner: AssistantWorkflowOwner
     suggestAssistantCctpTreatment(member, z.uuid().parse(versionId), z.uuid().parse(requirementId)));
 }
 
+/**
+ * WebMCP's preparer_demande_materiel, through the same page tool as the written and spoken assistant. The server knows
+ * no words of the request here, so every proposed figure stays to check.
+ */
 export async function prepareAssistantMaterialFromPage(owner: AssistantWorkflowOwner, projectId: string, input: unknown) {
-  return workflowAction(owner, async (member) => {
-    const proposal = prepareAssistantMaterialFields(assistantMaterialDraftTool.input.parse(input));
-    if (proposal.fields) await requireAssistantMaterialAccess(z.uuid().parse(projectId), member);
-    return proposal;
+  return workflowAction(owner, async (member): Promise<{ draft: AssistantMaterialProposal } | { message: string }> => {
+    let draft: AssistantMaterialProposal | undefined;
+    const { tools } = buildAssistantPageTools({
+      member, materialProjectId: z.uuid().parse(projectId), question: "", today: parisToday(), output: "text",
+      publish: ({ workflow }) => { if (workflow.kind === "material") draft = workflow.draft; },
+    });
+    const tool = tools.find(({ name }) => name === assistantMaterialDraftTool.name);
+    const result = await tool?.run(assistantMaterialDraftTool.input.parse(input), new AbortController().signal) as { message: string };
+    return draft ? { draft } : { message: result.message };
   });
 }
 
