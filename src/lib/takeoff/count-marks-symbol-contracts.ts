@@ -66,5 +66,8 @@ export const symbolSearchResultSchema = z.strictObject({
 });
 export type SymbolSearchResult = z.infer<typeof symbolSearchResultSchema>;
 
-export const symbolSearchResponseSchema = symbolSearchResultSchema.extend({ stale: z.boolean(), verifiedTotal: z.number().int().nonnegative().nullable() });
+export const symbolSearchResponseSchema = symbolSearchResultSchema.extend({
+  stale: z.boolean().nullable().describe("La recherche porte sur une ancienne sélection. Null si le membre ne peut pas confirmer le périmètre."),
+  verifiedTotal: z.number().int().nonnegative().nullable(),
+});
 export type SymbolSearchResponse = z.infer<typeof symbolSearchResponseSchema>;

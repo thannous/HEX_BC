@@ -290,9 +290,12 @@ describe("Recherche de symboles par exemple", () => {
         };
 
         // An unresolved revision in the dossier is enough to age the count, before the saved selection changes.
+        const preparationRevision = () => querySql(`select revision from public.takeoff_preparations where project_id = '${fixture.projectId}';`);
+        const initialPreparation = await preparationRevision();
         const newRevision = await filePlan("P-101-indice-C.pdf", 280);
         try {
           await showPreviousScope(4);
+          expect(await preparationRevision()).toEqual(initialPreparation);
           expect((await readSearch()).report.scopeKey).toBe(narrowed.report.scopeKey);
         } finally {
           await querySql(`delete from public.plan_files where id = '${newRevision.id}' and tenant_id = '${owner.tenantId}';`);

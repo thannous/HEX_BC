@@ -79,8 +79,8 @@ export function CountSymbolSearchScope({ projectId, itemId, source, readings, on
   const answerId = marks?.answer?.answerId;
   const page = marks?.page;
   const current = answerId && page ? { answerId, page } : null;
-  const confirmed = outside ? Boolean(current && samePage(confirmedOutside, current))
-    : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed;
+  const confirmed = last?.stale !== null && (outside ? Boolean(current && samePage(confirmedOutside, current))
+    : loadedSearch !== undefined && loadedSearch === last && !marks?.reloading && !marks?.readFailed);
   const selection = draft ?? result?.report ?? EMPTY;
   const selecting = mode && samePage(source, mode) && marks?.mode.kind === "idle" ? mode.kind : null;
   const canRun = !busy && !selecting && !marks?.saving && !marks?.draft?.entries.length
@@ -248,6 +248,8 @@ export function CountSymbolSearchSummary() {
     <section className="space-y-1 border-b border-border px-3 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
       {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
         Recherche précédente · la sélection des feuilles ou des révisions a changé.
+      </p> : state.result.stale === null ? <p role="status" className="text-muted-foreground">
+        Le périmètre de cette recherche reste à confirmer.
       </p> : null}
       <p role="status" className="font-medium">
         {added === 1 ? "1 nouveau repère proposé" : `${added} nouveaux repères proposés`}

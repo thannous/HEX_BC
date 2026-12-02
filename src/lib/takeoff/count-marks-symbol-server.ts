@@ -128,6 +128,12 @@ async function currentSearchPlans(access: AffaireAccess, plans: readonly Plan[],
 }
 
 async function currentSearchResult(access: AffaireAccess, result: SymbolSearchResult, preparation: PreparationRecordRow | null) {
+  // Other readers can consult attested plans but may not see a competing index just filed in the dossier.
+  const { data: fullVisibility, error } = await access.context.supabase.rpc("can_access_takeoff_project", {
+    p_project_id: access.project.id, p_tenant_id: access.context.tenantId,
+  });
+  if (error) throw mapSupabaseError(error, FAILURE);
+  if (fullVisibility !== true) return { ...result, stale: null, verifiedTotal: null };
   const stale = result.report.scopeKey !== currentSymbolSelection(preparation).scopeKey
     || !await currentSearchPlans(access, result.report.plans, preparation);
   return { ...result, stale, verifiedTotal: stale ? null : await verifiedSearchTotal(access, result) };

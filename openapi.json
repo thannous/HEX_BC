@@ -50950,7 +50950,11 @@
                         }
                       },
                       "stale": {
-                        "type": "boolean"
+                        "description": "La recherche porte sur une ancienne sélection. Null si le membre ne peut pas confirmer le périmètre.",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       },
                       "verifiedTotal": {
                         "anyOf": [
@@ -52456,7 +52460,11 @@
                     }
                   },
                   "stale": {
-                    "type": "boolean"
+                    "description": "La recherche porte sur une ancienne sélection. Null si le membre ne peut pas confirmer le périmètre.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "verifiedTotal": {
                     "anyOf": [
@@ -52940,7 +52948,11 @@
                 }
               },
               "stale": {
-                "type": "boolean"
+                "description": "La recherche porte sur une ancienne sélection. Null si le membre ne peut pas confirmer le périmètre.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               },
               "verifiedTotal": {
                 "anyOf": [
