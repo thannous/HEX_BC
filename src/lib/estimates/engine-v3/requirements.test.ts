@@ -87,6 +87,18 @@ describe("§5.3 unit price at the cent (A4)", () => {
     expect(line.gross_ht_cents).toBe(11186);
   });
 
+  it.each([
+    [4000, 50520, 10104],
+    [5000, 56520, 11304],
+    [5001, 56526, 11305],
+  ])("prices five hours at %i cents per hour with the editor's FO and MO coefficients", (rate, ht, tax) => {
+    const estimate = computeEstimateV3Breakdown(v3Input([v3Line(1, {
+      unit_price_ht_cents: 20000, fo_provision: "1.02", h_mo_per_unit: 5, labor_rate_cents: rate, tax_rate_bp: 2000,
+    })], { sale_coefficient_fo: "1.30", sale_coefficient_mo: "1.20" }));
+    expect(estimate.lines[0].pu_ht_cents).toBe(ht);
+    expect(estimate.totals).toMatchObject({ total_ht_cents: ht, total_tax_cents: tax, total_ttc_cents: ht + tax });
+  });
+
   it("T-CAP: an amount above 2 147 483 647 c raises ESTIMATE_AMOUNT_OVERFLOW, never clamps", () => {
     const error = thrown(() =>
       computeEstimateV3Breakdown(supplyLineInput(1, 2_000_000_000, "1.6"))

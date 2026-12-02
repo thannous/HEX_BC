@@ -168,8 +168,12 @@ export function PastePreviewRowsTable({
   measurementKey,
 }: Readonly<PastePreviewRowsTableProps>) {
   const virtualize = rows.length >= PASTE_PREVIEW_VIRTUALIZE_FROM_ROWS;
-  const focusedIndexRef = useRef<number | null>(null);
-  const getPinnedIndex = useCallback(() => focusedIndexRef.current, []);
+  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  // Tab and Shift+Tab use DOM order, even before the next scroll event updates the window.
+  const getPinnedIndexes = useCallback(
+    () => focusedIndex === null ? null : [focusedIndex - 1, focusedIndex, focusedIndex + 1],
+    [focusedIndex]
+  );
   const theadRef = useRef<HTMLTableSectionElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -208,7 +212,7 @@ export function PastePreviewRowsTable({
     // End and a scrollbar drag to the bottom must show the last row whole,
     // although the rows mounted there can be taller than their estimate.
     anchorTo: "end",
-    getPinnedIndex,
+    getPinnedIndex: getPinnedIndexes,
   });
 
   // A mapping change can turn hundreds of rows valid or invalid and change
@@ -224,13 +228,13 @@ export function PastePreviewRowsTable({
   const handleFocus = useCallback((event: FocusEvent<HTMLTableSectionElement>) => {
     const row = event.target instanceof Element ? event.target.closest("tr[data-index]") : null;
     const index = row ? Number(row.getAttribute("data-index")) : Number.NaN;
-    focusedIndexRef.current = Number.isInteger(index) ? index : null;
+    setFocusedIndex(Number.isInteger(index) ? index : null);
   }, []);
   const handleBlur = useCallback((event: FocusEvent<HTMLTableSectionElement>) => {
     // A window blur has no related target: keep the row so focus can return to it.
     const next = event.relatedTarget;
     if (next instanceof Element && !event.currentTarget.contains(next)) {
-      focusedIndexRef.current = null;
+      setFocusedIndex(null);
     }
   }, []);
 
@@ -326,7 +330,7 @@ export function PastePreviewRowsTable({
             <th>Raisons invalides</th>
           </tr>
         </thead>
-        <tbody onFocus={handleFocus} onBlur={handleBlur}>
+        <tbody onFocus={isVirtualized ? handleFocus : undefined} onBlur={isVirtualized ? handleBlur : undefined}>
           {body}
         </tbody>
       </table>
