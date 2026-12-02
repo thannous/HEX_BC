@@ -13,6 +13,7 @@ import {
   evaluateMainProof,
   REPOSITORY,
   scanModuleSpecifiers,
+  SCOPES,
 } from "../../scripts/ci-main-proof.mjs";
 
 const tempDirs: string[] = [];
@@ -388,5 +389,18 @@ describe("ci-main-proof cryptographic reuse", () => {
       root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
     }).digest;
     expect(nodeAfter).not.toBe(nodeBefore);
+  });
+
+  it.each(Object.keys(SCOPES))("reads the %s proof from steps its workflow really names", (scopeName) => {
+    const scope = SCOPES[scopeName as keyof typeof SCOPES];
+    const lines = fs.readFileSync(path.join(process.cwd(), scope.workflowPath), "utf8").split("\n");
+    const stepLine = (name: string) => lines.findIndex((line) => line.trim() === `- name: ${name}`);
+    const marker = lines.findIndex((line) => line.trim().startsWith(`- name: ${scope.markerPrefix} \${{ steps.`));
+    expect(marker).toBeGreaterThan(-1);
+    for (const checkStep of scope.checkSteps) {
+      const index = stepLine(checkStep);
+      expect(index, `${scope.workflowPath} has no step named "${checkStep}"`).toBeGreaterThan(-1);
+      expect(index).toBeLessThan(marker);
+    }
   });
 });
