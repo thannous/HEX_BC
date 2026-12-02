@@ -24,6 +24,8 @@
 
 .list {
   display: grid;
+  /* The tallest notification sets the height of every row. */
+  grid-auto-rows: 1fr;
   gap: var(--space-6);
 }
 
@@ -163,6 +165,8 @@
 
   .row {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    align-items: start;
     padding: var(--space-4);
   }
 
