@@ -616,6 +616,43 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(lengths(reading)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
   });
 
+  it("reads a filled outline 300 pt long and 2 pt wide inside an insulation outline 6 pt wide as one pipe of 300 pt", () => {
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 6), outline(100, 400, 300, 2)] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
+  });
+
+  it("reads a sleeve 8 pt wide holding two outlines 2 pt wide as those two pipes, not as one", () => {
+    // Sleeve from y 296 to 304, pipes from 297 to 299 and from 301 to 303: each pipe takes the sleeve edge beside it.
+    // The sleeve's closing edges stay short runs, as an unfilled outline's do.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 8), outline(100, 400, 298, 2), outline(100, 400, 302, 2)] }]));
+    expect(lengths(reading).filter((length) => length > 100)).toEqual([expect.closeTo(300, 2), expect.closeTo(300, 2)]);
+  });
+
+  it("counts once the open lines of the network drawn just outside the sides of an outline", () => {
+    // An outline from y 299 to 301 between two insulation lines at y 298 and y 302: one pipe of 300 pt.
+    const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 2), line(BLUE, 100, 298, 400, 298), line(BLUE, 100, 302, 400, 302)] }]));
+    expect(lengths(reading)).toEqual([expect.closeTo(300, 2)]);
+  });
+
+  describe("a reducer drawn as one filled outline, 2 pt wide from x 120 to 320, then 4 pt wide to x 470, with its core", () => {
+    const reducer = (color: string) => [
+      { color, closed: true, filled: true, points: [120, 299, 320, 299, 320, 298, 470, 298, 470, 302, 320, 302, 320, 301, 120, 301, 120, 299] },
+      line(color, 120, 300, 470, 300),
+    ];
+
+    it("measures it once along its axis: 350 pt", () => {
+      const reading = read(page([...LEGEND, { strokes: reducer(BLUE) }]));
+      expect(metres(reading, "EF")).toBeCloseTo(pointsToMetres(350, 50), 2);
+    });
+
+    it("keeps a size labelled on the narrow section off the wide one", () => {
+      const reading = read(page([...LEGEND, { strokes: reducer(ORANGE) }, leaderLabel("EU - PVC DN 32", 130, 260, { x: 160, y: 300 })]));
+      const sizes = reading.networks!.totals.filter((total) => total.network === "EU").map(({ dn, length_pt }) => [dn, length_pt]);
+      expect(sizes).toEqual(expect.arrayContaining([[32, expect.closeTo(200, 2)], [null, expect.closeTo(150, 2)]]));
+      expect(sizes).toHaveLength(2);
+    });
+  });
+
   it("measures once an outline drawn twice over itself", () => {
     // The same filled and stroked rectangle repeated in one network and layer: one pipe of 300 pt.
     const reading = read(page([...LEGEND, { strokes: [outline(100, 400, 300, 2), outline(100, 400, 300, 2)] }]));
