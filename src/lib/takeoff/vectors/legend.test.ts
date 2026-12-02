@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+
+import { classifyByKeywords } from "@/lib/takeoff/vectors/classify";
+import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { readLegend } from "@/lib/takeoff/vectors/legend";
+import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
+
+// The legend rows of version 4 (TI-755): a row whose sample comes before its
+// text, and a text naming its network in full, with or without its code in
+// brackets, are read; a description after a code-first row leaves the sample to
+// its code; a name or a code after a short run of pipe on the plan is no legend
+// row; a text naming two networks gives its colour none.
+// The rows of a code alone followed by its sample stay measure.test.ts's. Every
+// page, colour and text is fictional (generic French trade words only).
+
+const BLUE = "#0000ff";
+const ORANGE = "#ff8000";
+const RED = "#ff0000";
+const GREEN = "#00a000";
+const CYAN = "#00ffff";
+
+type Stroke = { color: string; points: readonly [number, number, number, number] };
+type Part = { texts: VectorText[]; strokes: Stroke[] };
+
+/** A horizontal 8 pt text; (x, y) is its baseline start, its width 0.55 height per character. */
+function text(str: string, x: number, y: number): VectorText {
+  return { str, x, y, width: Math.round(0.55 * 8 * str.length * 100) / 100, height: 8, angle: 0 };
+}
+
+function stroke(color: string, x0: number, y0: number, x1: number, y1: number): Stroke {
+  return { color, points: [x0, y0, x1, y1] };
+}
+
+/** One A3 page without layers, as the extraction gives it: a group per colour. */
+function page(parts: readonly Part[]): VectorPageExtraction {
+  const groups: VectorGroupKey[] = [];
+  const paths: VectorPath[] = [];
+  const coordinates: number[] = [];
+  for (const { color, points } of parts.flatMap((part) => part.strokes)) {
+    let group = groups.findIndex((key) => key.color === color);
+    if (group < 0) group = groups.push({ layer: null, color, width: 0.5, dash: null }) - 1;
+    paths.push({ group, start: coordinates.length / 2, count: 2, closed: false });
+    coordinates.push(...points);
+  }
+  return {
+    page: 1, pages: 1, width: 1190.55, height: 841.89, userUnit: 1, rotate: 0, layers: [],
+    groups, texts: parts.flatMap((part) => part.texts), paths, points: Float32Array.from(coordinates),
+    counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 },
+    memory: { max_rss_kb: 0, heap_used_mb: 0 },
+  };
+}
+
+/** A row drawn sample first: a 40 pt sample, then its text 8 pt after it; rows 24 pt apart, columns 200 pt apart. */
+function sampleFirst(label: string, row: number, color: string, column = 0): Part {
+  const x0 = 40 + 200 * column, y = 60 + 24 * row;
+  return { texts: [text(label, x0 + 48, y)], strokes: [stroke(color, x0, y - 4, x0 + 40, y - 4)] };
+}
+
+/** A row drawn code first: the code, its 40 pt sample, then what the code means. */
+function codeFirst(code: string, description: string, row: number, color: string): Part {
+  const y = 60 + 24 * row;
+  return { texts: [text(code, 40, y), text(description, 110, y)], strokes: [stroke(color, 60, y - 4, 100, y - 4)] };
+}
+
+const legendOf = (parts: readonly Part[]) => readLegend(buildPageModel(page(parts)));
+
+describe("legend rows whose sample comes before the text, or whose text names the network in full (TI-755)", () => {
+  it("reads a sample before its text, the network named in full with or without its code in brackets", () => {
+    const legend = legendOf([
+      sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eaux usées et eaux vannes", 1, ORANGE), sampleFirst("Retour eau glacée", 2, CYAN),
+    ]);
+    expect(legend.entries.map((entry) => [entry.text, entry.network, entry.colors])).toEqual([
+      ["Eau froide (EF)", "EF", [BLUE]], ["Eaux usées et eaux vannes", "EUV", [ORANGE]], ["Retour eau glacée", "CHW-R", [CYAN]],
+    ]);
+    // The entry's box runs from the start of its sample to the end of its text: the sample is no pipe.
+    const [first] = legend.entries;
+    expect([first.box.x0, first.box.x1]).toEqual([40, 88 + text("Eau froide (EF)", 0, 0).width]);
+  });
+
+  it("names a network by its words in full, never by a name with a word left over, an ambiguous one or two networks", () => {
+    const read = (texts: readonly string[]) => Object.fromEntries(texts.map((value) => [value, networkOfLegendText(value)]));
+    expect(read([
+      "EAU FROIDE", "Eaux usées grasses", "Bouclage d’eau chaude", "Eau glacée aller", "Départ chauffage", "Eau froide (EF)", "Alimentation (EF)",
+      "Eau glacée (EG-R)", "Eaux usées (EU/EV)",
+    ])).toEqual({
+      "EAU FROIDE": "EF", "Eaux usées grasses": "EUG", "Bouclage d’eau chaude": "RECS", "Eau glacée aller": "CHW-S", "Départ chauffage": "HW-S",
+      "Eau froide (EF)": "EF", "Alimentation (EF)": "EF", "Eau glacée (EG-R)": "CHW-R", "Eaux usées (EU/EV)": "EUV",
+    });
+    expect(read(["Eau froide existante", "Eau chaude", "Retour eau froide", "Eau froide et eau chaude sanitaire", "Eau froide (PVC)"])).toEqual({
+      "Eau froide existante": null, "Eau chaude": null, "Retour eau froide": null, "Eau froide et eau chaude sanitaire": null, "Eau froide (PVC)": null,
+    });
+  });
+
+  it("leaves the colour of a row naming two networks « à revoir »", () => {
+    const parts = [
+      sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eau chaude sanitaire (EF)", 1, RED), sampleFirst("Eaux usées (EU)", 2, ORANGE),
+      { texts: [], strokes: [stroke(RED, 100, 400, 500, 400)] },
+    ];
+    const model = buildPageModel(page(parts));
+    const legend = readLegend(model);
+    expect(legend.entries.map((entry) => entry.network)).toEqual(["EF", "EU"]);
+    expect(legend.colors.map((entry) => entry.color)).toEqual([BLUE, ORANGE]);
+    expect(classifyByKeywords(model, legend)[model.groups.findIndex((group) => group.key.color === RED)].class).toBeNull();
+  });
+
+  it("keeps a code-first legend read by its codes, never by the descriptions after their samples", () => {
+    const legend = legendOf([codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("EU", "Eaux usées", 1, ORANGE)]);
+    expect(legend.entries.map((entry) => [entry.text, entry.network, entry.colors])).toEqual([["EF", "EF", [BLUE]], ["EU", "EU", [ORANGE]]]);
+  });
+
+  it("gives each column of a sample-first legend its own sample, never the previous column's", () => {
+    const legend = legendOf([
+      sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eaux usées (EU)", 0, ORANGE, 1),
+      sampleFirst("Eau chaude sanitaire (ECS)", 1, RED), sampleFirst("Eaux pluviales (EP)", 1, GREEN, 1),
+    ]);
+    expect(legend.colors.map((entry) => [entry.color, entry.candidates])).toEqual([
+      [BLUE, ["EF"]], [GREEN, ["EP"]], [RED, ["ECS"]], [ORANGE, ["EU"]],
+    ]);
+  });
+
+  it("reads no legend row from a name or a code after a short run of pipe on the plan, alone on its column", () => {
+    // Plan labels after a 30 pt stub of their pipe, each alone on its row; the two « Eau froide » share a column 25 heights apart.
+    const after = legendOf([
+      { texts: [text("Eau froide", 336, 404), text("Eau froide", 336, 604), text("EU", 736, 504)],
+        strokes: [stroke(BLUE, 300, 400, 330, 400), stroke(BLUE, 300, 600, 330, 600), stroke(ORANGE, 700, 500, 730, 500)] },
+    ]);
+    // A plan label before a 30 pt stub of its pipe.
+    const before = legendOf([{ texts: [text("Eau chaude sanitaire", 300, 404)], strokes: [stroke(RED, 395, 400, 425, 400)] }]);
+    expect([after.entries, after.boxes, before.entries, before.boxes]).toEqual([[], [], [], []]);
+  });
+});

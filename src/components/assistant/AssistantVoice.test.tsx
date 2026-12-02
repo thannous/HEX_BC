@@ -7,7 +7,11 @@ import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, createVoiceDisplay, IDLE_VOICE } from "@/lib/assistant/voice-client";
 import type { VoiceStart } from "@/lib/assistant/voice-contract";
 
+import { createTakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import { createTakeoffToolViewStore } from "@/components/takeoff/takeoff-tool-view";
+
 import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
+import { AssistantInteractionContext } from "./interaction-context";
 
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
@@ -233,3 +237,68 @@ it("never shows a stopped session again when its page comes back", async () => {
   expect(screen.getByRole("button", { name: "Arrêter la voix" })).toBeVisible();
 });
 
+
+// TI-745: on the takeoff page the voice carries the item whose detail is shown, at the start and on each move, so that a
+// spoken « écarte-le » opens the confirmation on that item only.
+it("sends the takeoff item shown when the voice starts, and each item shown next", async () => {
+  const user = userEvent.setup();
+  const projectId = "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0100";
+  const [first, second] = ["8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0101", "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0102"];
+  window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/takeoff?poste=${first}`);
+  const store = createTakeoffToolViewStore();
+  const takeoffReview = createTakeoffReviewController(projectId, { push: vi.fn(), replace: vi.fn() }, store);
+  const show = (itemId: string) => act(() => {
+    window.history.replaceState(null, "", `/dashboard/affaires/${projectId}/takeoff?poste=${itemId}`);
+    store.publish("detail", { query: `poste=${itemId}`, line: { itemId } as never, planName: null,
+      planIdentity: { itemId, planRequest: "r", page: 1, documentKey: null }, decision: { shown: true }, queue: null, canDecide: true,
+      confirming: false, offered: [], actions: { move: vi.fn(), prepare: vi.fn(() => false), evidence: vi.fn() } });
+  });
+  const selectTakeoffItem = vi.fn();
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop, selectLine: vi.fn(), selectTakeoffItem };
+  });
+  show(first);
+  render(<AssistantInteractionContext.Provider value={{ selection: null, materialDraftOnPage: false, showWorkflow: () => true, takeoffReview }}>
+    <Conversation options={withKey} />
+  </AssistantInteractionContext.Provider>);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(vi.mocked(connectAssistantVoice).mock.calls[0]![0]).toMatchObject({ takeoffItemId: first });
+  show(second);
+  expect(selectTakeoffItem).toHaveBeenLastCalledWith(second);
+});
+
+// TI-744 (corrections): the page's material draft, as the voice follows it while the session runs.
+it("sends the page's material draft when the voice starts, and each change the page tells of", async () => {
+  const user = userEvent.setup();
+  const followMaterial = vi.fn();
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop, selectLine: vi.fn(), followMaterial };
+  });
+  const view = (productType: string) => ({ id: "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0200", lines: [{ id: 0, productType }] });
+  let page: { blocked?: "open" | "pending"; draft?: ReturnType<typeof view> } = { blocked: "open", draft: view("Coude") };
+  const listeners = new Set<() => void>();
+  const tell = (next: typeof page) => act(() => {
+    page = next;
+    listeners.forEach((listener) => listener());
+  });
+  render(<AssistantInteractionContext.Provider value={{
+    selection: null, materialDraftOnPage: true, showWorkflow: () => true,
+    materialDraftBlocked: () => page.blocked, materialDraftView: () => page.draft,
+    subscribeMaterialDraft: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  }}>
+    <Conversation options={withKey} />
+  </AssistantInteractionContext.Provider>);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  expect(vi.mocked(connectAssistantVoice).mock.calls[0]![0]).toMatchObject({
+    materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view("Coude"),
+  });
+  followMaterial.mockClear();
+  tell({ blocked: "open", draft: view("Vanne") });
+  tell({ blocked: "pending", draft: view("Vanne") });
+  tell({ blocked: undefined, draft: undefined });
+  expect(followMaterial.mock.calls).toEqual([
+    [{ blocked: "open", draft: view("Vanne") }], [{ blocked: "pending", draft: null }], [{ blocked: null, draft: null }],
+  ]);
+});

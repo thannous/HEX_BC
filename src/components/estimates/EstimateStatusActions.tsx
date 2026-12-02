@@ -22,6 +22,7 @@ import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-sessio
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { hasEstimateEditorMutationSession } from "@/lib/estimates/editor-mutations";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
+import type { SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { SendIcon } from "lucide-react";
 
@@ -44,6 +45,7 @@ type EstimateStatusActionsProps = {
   projectName?: string;
   /** The affaire, for the register's blockers. */
   projectId?: string | null;
+  sendBlockerLines?: readonly SendBlockerLine[];
   clientEmail?: string;
   emailDispatchProblem?: EstimateEmailDispatchProblem | null;
 };
@@ -70,6 +72,7 @@ export function EstimateStatusActions({
   updatedAt,
   projectName,
   projectId = null,
+  sendBlockerLines = [],
   clientEmail,
   emailDispatchProblem = null,
 }: EstimateStatusActionsProps) {
@@ -393,7 +396,7 @@ export function EstimateStatusActions({
               versionId={versionId}
               versionStatus={currentStatus}
               projectId={projectId}
-              editHref={`/dashboard/estimates/${versionId}/edit`}
+              lines={sendBlockerLines}
               onPdfReady={handlePdfReady}
             />
           </AlertDescription>

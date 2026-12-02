@@ -8,6 +8,7 @@ import {
   type TakeoffJobItem,
 } from "@/lib/takeoff/types";
 
+import { quantityReductionTargetSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { quantityEntryError, quantityEntryNote, quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
 import { pruneJustification, verificationError, verificationJustificationSchema } from "@/lib/takeoff/rules/verification";
 
@@ -26,6 +27,7 @@ const takeoffItemPatchFieldSchema = z
     evidence: z.string().trim().min(1).max(2000).nullable().optional(),
     // TI-686 D12: the quantity typed is attested with what it rests on; `quantity_entered` is no longer a field.
     quantity_entry: quantityEntrySchema.optional(),
+    reduction_target: quantityReductionTargetSchema.optional(),
   })
   .strict()
   .refine(
@@ -49,7 +51,11 @@ export const takeoffItemBatchPatchSchema = z
         })
       )
       .min(1, "Au moins un item est requis.")
-      .max(TAKEOFF_ITEM_BATCH_MAX, `Maximum ${TAKEOFF_ITEM_BATCH_MAX} items par batch.`),
+      .max(TAKEOFF_ITEM_BATCH_MAX, `Maximum ${TAKEOFF_ITEM_BATCH_MAX} items par batch.`)
+      .refine((items) => items.every(({ fields, expected_rules_evaluated_at }) => !fields.reduction_target
+        || (fields.quantity !== undefined && expected_rules_evaluated_at !== undefined
+          && Object.keys(fields).every((key) => ["quantity", "quantity_entry", "reduction_target"].includes(key)))),
+      { message: "Un retrait guidé demande la quantité et le calcul affiché." }),
   })
   .strict();
 
@@ -58,7 +64,7 @@ export const TAKEOFF_ITEM_CONCURRENCY_ERROR =
 
 type TakeoffItemPatchCurrent = Pick<
   TakeoffJobItem,
-  Exclude<keyof TakeoffItemPatchField, "quantity_entry"> | "updated_at"
+  Exclude<keyof TakeoffItemPatchField, "quantity_entry" | "reduction_target"> | "updated_at"
 > & Pick<TakeoffJobItem, "rule_results" | "rules_stale" | "rules_evaluated_at" | "quantity_entered_by" | "quantity_entry_category">;
 
 /**
@@ -75,8 +81,9 @@ function changesRuleInput(currentItem: TakeoffItemPatchCurrent, fields: TakeoffI
       || (currentItem.quantity_entry_category ?? null) !== fields.quantity_entry.category));
 }
 
-export type TakeoffItemPatchUpdate = Omit<TakeoffItemPatchField, "quantity_entry"> & {
+export type TakeoffItemPatchUpdate = Omit<TakeoffItemPatchField, "quantity_entry" | "reduction_target"> & {
   updated_at: string;
+  quantity_reductions?: QuantityReductionTarget;
   verified_at?: string | null;
   verified_by?: string | null;
   quantity_entered_at?: string;
@@ -145,6 +152,8 @@ export function prepareTakeoffItemPatch(input: {
 
   // Each change is journaled by the database in the save's transaction (audit_takeoff_item_decisions, TI-677 PR D).
   const updatePayload: TakeoffItemPatchUpdate = { updated_at: input.updatedAt };
+
+  if (fields.reduction_target) updatePayload.quantity_reductions = fields.reduction_target;
 
   for (const field of ["designation", "quantity", "unit", "source_page"] as const) {
     const next = fields[field];

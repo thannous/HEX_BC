@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
+import { fictionalSendPlanPdf, seedItemSendAffaire } from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -8,6 +9,7 @@ import { afterAll, beforeAll, test } from "@e2e-dev/web";
 import { expect, secrets } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import type { CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
 
 
 import {
@@ -25,6 +27,7 @@ import {
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
 import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { querySql } from "./engine-v3-support";
 
 // Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
 // Each chatgpt-local-intake-* journey file starts its own server.
@@ -56,6 +59,71 @@ beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-activit
 beforeAll(() => compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-launch-panel"));
 
 afterAll(() => server.stop(fixtureStore));
+
+type Envelope<T> = { ok: boolean; data: T };
+type LocalClient = Awaited<ReturnType<typeof localChatGptClient>>["client"];
+
+/**
+ * A classified fictional CCTP of two pages for the owned affaire, kept as the estimate's verified reference copy, and
+ * a writer of its requirements, each cited on page 2. A requirement is created « Non arbitré ».
+ */
+async function provisionCctpReference(browser: Parameters<typeof apiRequest>[0], client: LocalClient, userId: string,
+  projectId: string, versionId: string, prefix: string) {
+  const project = await client.from("estimate_projects").select("tenant_id")
+    .eq("id", projectId).eq("name", prefix).eq("user_id", userId).single();
+  expect(project.error).toBeNull();
+  const tenantId = project.data!.tenant_id;
+  const fileName = "CCTP-assistant.pdf";
+  const uploadId = randomUUID(), documentId = randomUUID();
+  const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName });
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("ARMY - CCTP fictif");
+  pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
+  const bytes = await pdf.save();
+  const scope = { project_id: projectId, tenant_id: tenantId, created_by: userId };
+  const upload = await client.from("affaire_intake_uploads").insert({
+    ...scope, id: uploadId, status: "ready", completed_at: new Date().toISOString(),
+  });
+  expect(upload.error).toBeNull();
+  const document = await client.from("affaire_intake_documents").insert({
+    ...scope, id: documentId, upload_id: uploadId, storage_path: storagePath, file_name: fileName,
+    mime_type: "application/pdf", size_bytes: bytes.length, upload_status: "uploaded",
+    classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
+    classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+  });
+  expect(document.error).toBeNull();
+  const stored = await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" });
+  expect(stored.error).toBeNull();
+
+  const sourcePath = `/api/estimates/${versionId}/source-review`;
+  const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
+    documentId, expectedRevision: 0, preparationKey: randomUUID(),
+  });
+  expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
+  const copy = prepared.body.data.copy;
+  const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
+    copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
+    reason: "Copie du CCTP fictif de recette.",
+  });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+
+  const requirement = async (prescription: string, options: { id?: string; line?: string; wholeProject?: boolean } = {}) => {
+    const requirementId = options.id ?? randomUUID();
+    const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
+      operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
+      payload: {
+        prescription, expectedService: prescription,
+        scope: { mode: options.wholeProject ? "whole_project" : "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
+        completeness: "partial", completenessReason: null,
+        citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
+        links: options.line ? [{ id: randomUUID(), kind: "line", itemId: options.line, justification: "Repris dans la ligne du devis." }] : [],
+      },
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    return requirementId;
+  };
+  return { copy, fileName, requirement, tenantId };
+}
 
 // The AI reading of a material request's photo: the office asks, the photo it sees (turned or not) reaches the member's
 // plan as stored, and what the model read becomes draft lines through the routes of the lines, added or, on the
@@ -746,7 +814,6 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const run = (window as Window & { __assistantWorkflowTool?: (name: string, input: object) => Promise<object> }).__assistantWorkflowTool;
     return JSON.stringify(await run?.(args.name, args.input) ?? null);
   }, JSON.stringify({ name, input })));
-  type Envelope<T> = { ok: boolean; data: T };
   const prefix = `ARMY-assistant-parcours-${Date.now()}`;
   const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
@@ -757,61 +824,10 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   const second = await createLineViaApi(browser, versionId, "Repère ARMY", { description: "u", quantity: 2, unit_price_ht_cents: 2000 });
 
   // Give the owned affaire a classified fictional CCTP. The assistant journey starts once the dossier exists.
-  const project = await client.from("estimate_projects").select("tenant_id")
-    .eq("id", projectId).eq("name", prefix).eq("user_id", userId).single();
-  expect(project.error).toBeNull();
-  const tenantId = project.data!.tenant_id;
-  const fileName = "CCTP-assistant.pdf";
-  const uploadId = randomUUID(), documentId = randomUUID();
-  const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName });
-  const pdf = await PDFDocument.create();
-  pdf.addPage().drawText("ARMY - CCTP fictif");
-  pdf.addPage().drawText("ARMY - Calfeutrer les reservations");
-  const bytes = await pdf.save();
-  const scope = { project_id: projectId, tenant_id: tenantId, created_by: userId };
-  const upload = await client.from("affaire_intake_uploads").insert({
-    ...scope, id: uploadId, status: "ready", completed_at: new Date().toISOString(),
-  });
-  expect(upload.error).toBeNull();
-  const document = await client.from("affaire_intake_documents").insert({
-    ...scope, id: documentId, upload_id: uploadId, storage_path: storagePath, file_name: fileName,
-    mime_type: "application/pdf", size_bytes: bytes.length, upload_status: "uploaded",
-    classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
-    classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
-  });
-  expect(document.error).toBeNull();
-  const stored = await client.storage.from("affaire-intake").upload(storagePath, bytes, { contentType: "application/pdf" });
-  expect(stored.error).toBeNull();
-
-  const sourcePath = `/api/estimates/${versionId}/source-review`;
-  const prepared = await apiRequest<Envelope<{ copy: { copyId: string; sha256: string } }>>(browser, "POST", sourcePath + "/copies", {
-    documentId, expectedRevision: 0, preparationKey: randomUUID(),
-  });
-  expect(prepared.status, JSON.stringify(prepared.body)).toBe(201);
-  const copy = prepared.body.data.copy;
-  const confirmed = await apiRequest(browser, "POST", sourcePath + "/reference", {
-    copyId: copy.copyId, expectedRevision: 0, idempotencyKey: randomUUID(), reviewedSha256: copy.sha256,
-    reason: "Copie du CCTP fictif de recette.",
-  });
-  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
-
-  const coverage = async (prescription: string, linked: boolean) => {
-    const requirementId = randomUUID();
-    const saved = await apiRequest(browser, "POST", sourcePath + "/requirements", {
-      operation: "create", requirementId, operationKey: randomUUID(), expectedRevision: 0, expectedReferenceRevision: 1,
-      payload: {
-        prescription, expectedService: prescription,
-        scope: { mode: "unspecified", zoneId: null, networkId: null, dpgfLotId: null },
-        completeness: "partial", completenessReason: null,
-        citations: [{ id: randomUUID(), copyId: copy.copyId, page: 2, folio: "CVC-01", excerpt: "Calfeutrer les réservations." }],
-        links: linked ? [{ id: randomUUID(), kind: "line", itemId: first.id, justification: "Repris dans la ligne du devis." }] : [],
-      },
-    });
-    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
-    return requirementId;
-  };
-  const unlinked = await coverage("Calfeutrement ARMY", false);
-  await coverage("Support déjà lié ARMY", true);
+  const { copy, requirement } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
+  const unlinked = await requirement("Calfeutrement ARMY");
+  // Linked to a line but never arbitrated: still to arbitrate (TI-743).
+  const linkedOnly = await requirement("Support déjà lié ARMY", { line: first.id });
 
   await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
   const lineTool = () => call("lire_ligne_selectionnee");
@@ -834,13 +850,15 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   expect(blockers.bloquants.find(({ libelle }) => libelle === "PDF absent")?.porte_sur).toBe("devis entier");
   const beforeReview = await readEstimate(browser, versionId);
   const report = await call("revoir_exigences_cctp", { ouvrirPremiere: true });
-  expect(report).toMatchObject({
-    items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: { copyId: copy.copyId, page: 2 } }],
-    nextAfterId: null, aperçu_affiché: true,
+  const cited = { copyId: copy.copyId, page: 2, excerpt: "Calfeutrer les réservations.", fileName: "CCTP-assistant.pdf" };
+  expect(report).toEqual({
+    items: [{ id: unlinked, prescription: "Calfeutrement ARMY", citation: cited },
+      { id: linkedOnly, prescription: "Support déjà lié ARMY", citation: cited }].sort((a, b) => a.id < b.id ? -1 : 1),
+    nextAfterId: null, canDecide: true, aperçu_affiché: true,
   });
   const sheet = screen.getByRole("dialog", "Revue du CCTP", { exact: true });
   await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-  await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
+  await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toBeVisible();
   const pdfFrame = browser.locator('iframe[title="CCTP-assistant.pdf · page PDF 2"]');
   await expect(pdfFrame).toHaveAttribute("src", /^blob:.*#page=2$/, DEV_SERVER_WORK);
   const unchanged = await readEstimate(browser, versionId);
@@ -860,32 +878,67 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
   const name = "preparer_demande_materiel";
   await expect.poll(() => call(name, { intention: "correction" }), DEV_SERVER_WORK).toMatchObject({ clarification: expect.any(String) });
-  const dialog = screen.getByRole("dialog", "Brouillon de demande de matériel", { exact: true });
-  await expect(dialog).toHaveCount(0);
+  // TI-744: the draft is a card of the chatbox, which it opens.
+  const card = screen.getByRole("form", "Brouillon de demande de matériel", { exact: true });
+  await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
+  const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
+  // With the card open, the chatbox keeps its header and its whole composer on screen and clickable, the send button of
+  // its row included: what sits at their centre is them, not the application bar above nor the edge of the screen.
+  // Names what is not reachable; empty when all are. A disabled button takes no pointer: what sits at its centre is then
+  // the chatbox element holding it, which still proves nothing else covers it.
+  const reachable = () => browser.evaluate(() => ["Réduire l’assistant", "Votre message à l’assistant", "Envoyer"].filter((label) => {
+    const shown = Array.from(window.document.querySelectorAll(`#mergeone-assistant [aria-label="${label}"]`))
+      .filter((element) => element.getBoundingClientRect().width > 0);
+    return !shown.some((target) => {
+      const box = target.getBoundingClientRect();
+      const hit = window.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!hit) return false;
+      if (hit === target || target.contains(hit)) return true;
+      return getComputedStyle(target).pointerEvents === "none" && hit.contains(target) && Boolean(hit.closest("#mergeone-assistant"));
+    });
+  }));
+  const listScrollsInCard = () => browser.evaluate(() => {
+    const list = window.document.querySelector('#mergeone-assistant [role="log"] ol[aria-label="Lignes de la demande"]');
+    return list ? list.scrollHeight > list.clientHeight : false;
+  });
   const dictation = {
-    intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50",
-    neededOn: "2026-12-03", sourceText: "Douze coudes DN 50 pour jeudi",
+    intention: "nouvelle_demande", neededOn: "2026-12-03",
+    lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50" }],
   };
+  expect(await call(name, { ...dictation, lines: Array.from({ length: 51 }, () => dictation.lines[0]) }))
+    .toEqual({ erreur: "Les informations de la demande de matériel sont invalides." });
+  await expect(card).toHaveCount(0);
   expect(await call(name, dictation)).toMatchObject({ message: expect.stringContaining("brouillon") });
-  await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12");
-  await dialog.getByRole("button", "Annuler", { exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // WebMCP brings no words the server can check: its figures stay to check.
+  await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude, à vérifier", DEV_SERVER_WORK);
+  await card.getByRole("button", "Abandonner", { exact: true }).click();
+  await expect(card).toHaveCount(0);
   expect(await requests()).toEqual([]);
 
   await call(name, dictation);
-  await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
-  await dialog.getByLabel("Quantité", { exact: true }).fill("14");
-  await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+  await card.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
+  await line(1).click();
+  // The quantity the member types is theirs; the size proposed still waits for their check.
+  await card.getByLabel("Quantité", { exact: true }).fill("14");
+  await expect(card.getByRole("button", "Marquer la quantité vérifiée", { exact: true })).toHaveCount(0);
+  const save = card.getByRole("button", "Enregistrer le brouillon", { exact: true });
+  await expect(save).toBeDisabled();
+  await card.getByRole("button", "Marquer la dimension vérifiée", { exact: true }).click();
   expect(await requests()).toEqual([]);
-  await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+  await save.click();
+  const saved = screen.getByRole("link", "Ouvrir la demande", { exact: true });
+  await expect(saved).toBeVisible(DEV_SERVER_WORK);
   await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
   const [{ id: requestId }] = await requests();
+  await expect(saved).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
   const persisted = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
   expect(persisted.status).toBe(200);
   expect(persisted.body.data).toMatchObject({
-    request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, source_text: null },
-    lines: [{ quantity: 14, dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
+    request: {
+      project_id: projectId, technician_id: technician.body.data.item.id, needed_on: dictation.neededOn, is_urgent: false, source_text: null,
+    },
+    lines: [{ position: 1, quantity: 14, unit: "pièce", dimension: "DN 50", product_type: "Coude", status: "draft", original_text: null }],
   });
   // The request's page keeps its original's dialog mounted while closed: Ctrl+J still opens the chatbox there.
   await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
@@ -919,31 +972,109 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     await write(lineQuestion);
     await expect(conversation).toContainText(new RegExp(`La ligne ${second.title} vaut [^.]*40,00`), DEV_SERVER_WORK);
 
-    await write("ASSIST07-CCTP Que reste-t-il à couvrir du CCTP ?");
+    await write("ASSIST07-CCTP Que reste-t-il à arbitrer dans le CCTP ?");
     await expect(sheet.getByText("Calfeutrement ARMY", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toHaveCount(0);
-    await expect(conversation).toContainText("1 exigence sans lien : Calfeutrement ARMY.", DEV_SERVER_WORK);
+    await expect(sheet.getByText("Support déjà lié ARMY", { exact: true })).toBeVisible();
+    await expect(conversation).toContainText("2 exigences à arbitrer : ", DEV_SERVER_WORK);
     const writtenReview = await app.screenshot("assistant-written-cctp-review");
     await sheet.getByRole("button", "Fermer", { exact: true }).click();
 
     await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    const materialQuestion = "ASSIST07-MATERIEL Prépare une nouvelle demande de 12 coudes DN 50 pour le 3 décembre.";
+    // TI-744: a request of three articles, read by the model into three lines. « six » is written in words, so the
+    // second line waits for the member's check; the technician named is the one prefilled.
+    const technicianName = prefix + " Alex";
+    const materialQuestion = `ASSIST07-MATERIEL Prépare une nouvelle demande : 12 coudes cuivre 42, six vannes DN 50 et 30 m de tube 42×1,5 pour le 3 décembre, urgent, pour ${technicianName}.`;
     await write(materialQuestion);
-    await expect(dialog.getByLabel("Quantité", { exact: true })).toHaveValue("12", DEV_SERVER_WORK);
-    await expect(dialog.getByLabel("Dimension", { exact: true })).toHaveValue("DN 50");
+    await expect(line(2)).toHaveAttribute("aria-label", "Ligne 2 : Vanne à sphère, à vérifier", DEV_SERVER_WORK);
+    await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude cuivre");
+    await expect(line(3)).toHaveAttribute("aria-label", "Ligne 3 : Tube cuivre");
+    await expect(card.getByLabel("Technicien", { exact: true })).toHaveValue(technician.body.data.item.id, DEV_SERVER_WORK);
+    await expect(card.getByLabel("Nécessaire le", { exact: true })).toHaveValue("2026-12-03");
+    await expect(card.getByLabel("Urgent", { exact: true })).toHaveValue("oui");
+    await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
+    // The card is drawn in the conversation, after four questions and their answers.
+    await expect(browser.locator('#mergeone-assistant [role="log"] form[aria-label="Brouillon de demande de matériel"]')).toHaveCount(1);
+    await expect.poll(reachable).toEqual([]);
+    await app.screenshot("assistant-material-draft-three-lines-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(reachable).toEqual([]);
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-draft-three-lines-390");
+    await browser.setViewport({ width: 1280, height: 800 });
     expect(await requests()).toHaveLength(1);
-    await dialog.getByLabel("Technicien", { exact: true }).selectOption({ value: technician.body.data.item.id });
-    await dialog.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await line(2).click();
+    await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+    await expect(line(2)).toBeFocused();
+    await card.getByLabel("Quantité", { exact: true }).fill("8");
+    await card.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await expect(screen.getByText("La demande et ses 3 lignes sont enregistrées en brouillon.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(2);
     const writtenId = (await requests()).find(({ id }) => id !== requestId)!.id;
     const written = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${writtenId}`);
     expect(written.status).toBe(200);
     expect(written.body.data).toMatchObject({
-      request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: "2026-12-03" },
-      lines: [{ quantity: 12, dimension: "DN 50", product_type: "Coude", status: "draft" }],
+      request: { project_id: projectId, technician_id: technician.body.data.item.id, needed_on: "2026-12-03", is_urgent: true, source_text: null },
+      lines: [
+        { position: 1, quantity: 12, unit: "u", dimension: "42", product_type: "Coude cuivre", status: "draft" },
+        { position: 2, quantity: 8, unit: "u", dimension: "DN 50", product_type: "Vanne à sphère", status: "draft" },
+        { position: 3, quantity: 30, unit: "m", dimension: "42×1,5", product_type: "Tube cuivre", status: "draft" },
+      ],
     });
+    const opened = screen.getByRole("link", "Ouvrir la demande", { exact: true });
+    await expect(opened).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel/${writtenId}`);
+
+    // A saved request leaves room for the next one. Fifty lines, after the whole conversation: the list scrolls in the
+    // card, the chatbox keeps its header and composer, the page never scrolls sideways.
+    expect(await call(name, { ...dictation, lines: Array.from({ length: 50 }, (_, index) => ({ ...dictation.lines[0], quantity: index + 1 })) }))
+      .toMatchObject({ message: expect.stringContaining("brouillon") });
+    await expect(line(50)).toHaveCount(1, DEV_SERVER_WORK);
+    await expect.poll(reachable).toEqual([]);
+    expect(await listScrollsInCard()).toBe(true);
+    await app.screenshot("assistant-material-draft-50-lines-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(reachable).toEqual([]);
+    expect(await listScrollsInCard()).toBe(true);
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-draft-50-lines-390");
+    await card.getByRole("button", "Abandonner", { exact: true }).click();
+    await expect(card).toHaveCount(0);
+    await browser.setViewport({ width: 1280, height: 800 });
+
+    // A save whose answer was lost, then a reload: the tab still holds its confirmation, and its card of recovery is
+    // there on its own, with its gestures and no way to leave it unresolved. Nothing is sent without a gesture.
+    const savedBefore = (await requests()).length;
+    const affaire = await client.from("estimate_projects").select("tenant_id").eq("id", projectId).single();
+    expect(affaire.error).toBeNull();
+    await browser.evaluate((value) => {
+      const { key, attempt } = JSON.parse(String(value)) as { key: string; attempt: object };
+      window.sessionStorage.setItem(key, JSON.stringify(attempt));
+      return null;
+    }, JSON.stringify({ key: `assistant-material-draft:${affaire.data!.tenant_id}:${userId}:${projectId}`, attempt: {
+      id: randomUUID(), projectId, technicianId: null, neededOn: null, urgent: false,
+      lines: [{ productType: "Manchon ARMY", quantity: 4, unit: "u", dimension: null }],
+    } }));
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    for (const gesture of ["Retrouver la demande", "Réessayer l’enregistrement", "Abandonner l’enregistrement"]) {
+      await expect(card.getByRole("button", gesture, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    }
+    await expect(card.getByRole("button", "Fermer", { exact: true })).toHaveCount(0);
+    await card.getByRole("button", "Abandonner l’enregistrement", { exact: true }).click();
+    await expect(card).toHaveCount(0);
+    expect((await requests()).length).toBe(savedBefore);
+
+    // The request it opened shows its three lines, its technician, its date and its urgency.
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${writtenId}`);
+    // The request's summary list; its fields section bears the same name.
+    const details = browser.locator('dl[aria-label="Informations de la demande"]');
+    await expect(screen.getByLabel("Type, ligne 3", { exact: true })).toHaveValue("Tube cuivre", DEV_SERVER_WORK);
+    await expect(screen.getByLabel("Type, ligne 2", { exact: true })).toHaveValue("Vanne à sphère");
+    await expect(screen.getByLabel("Type, ligne 1", { exact: true })).toHaveValue("Coude cuivre");
+    await expect(screen.getByLabel("Quantité, ligne 2", { exact: true })).toHaveValue("8");
+    await expect(details).toContainText(technicianName);
+    await expect(details).toContainText("03/12/2026 · Urgent");
 
     // What reached the provider: each page's own page tools, nothing that writes.
     const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
@@ -968,4 +1099,416 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
   await recordEvidence(army, "assistant-webmcp-workflows", {
     projectId, versionId, selected: [first.id, second.id], report, request: persisted.body.data.request, lines: persisted.body.data.lines,
   });
+});
+
+// TI-743: from the estimate's chatbox, the chip counts the CCTP requirements still to arbitrate and draws them as a
+// card with the suggestion of the fictional Decisions provider. Its button opens the coverage review on that
+// requirement with the treatment and line preselected; the member links, verifies, prepares and confirms there with
+// the review's own controls. Back on the estimate, one requirement is left. No amount of the estimate changes.
+if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP treatment and the review arbitrates it with the existing gestures", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  const prefix = `ARMY-assistant-cctp-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client, userId } = await localClient();
+  const { projectId, versionId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Arbitrage CCTP" }, army);
+  const calorifuge = await createLineViaApi(browser, versionId, "Calorifuge ECS DN 50 ARMY", { description: "m", quantity: 40, unit_price_ht_cents: 3250 });
+  await createLineViaApi(browser, versionId, "Tube cuivre ARMY", { description: "m", quantity: 25, unit_price_ht_cents: 1875 });
+  const { requirement, tenantId } = await provisionCctpReference(browser, client, userId, projectId, versionId, prefix);
+  // The card goes through the requirements in the order of their identity: the calorifuge first.
+  const [firstId, secondId] = [randomUUID(), randomUUID()].sort();
+  await requirement("Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", { id: firstId, wholeProject: true });
+  await requirement("Repérage des réseaux ARMY.", { id: secondId });
+  const before = await readEstimate(browser, versionId);
+
+  const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+  const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+  const openChatbox = async () => {
+    await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    await assistant.getByRole("tab", "Ce devis", { exact: true }).click(DEV_SERVER_WORK);
+  };
+  await openChatbox();
+  await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const card = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
+  await expect(card.getByText("« Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3. »", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(card.getByRole("button", "CCTP-assistant.pdf, p. 2", { exact: true })).toBeVisible();
+  const meter = card.getByRole("status", { name: "Traitement suggéré" });
+  // French percentages carry a no-break space.
+  await expect(meter.getByText(/^Chiffré · ligne « Calorifuge ECS DN 50 ARMY »/)).toBeVisible(DEV_SERVER_WORK);
+  await expect(meter.getByText(/^86\s%$/)).toBeVisible();
+  const cardShot = await app.screenshot("assistant-cctp-card");
+
+  // One Decisions call for the requirement shown: its prescription, its excerpt and the line titles, no price.
+  const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+    .filter((entry) => entry.task === "cctp-arbitrage");
+  expect(sent).toHaveLength(1);
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  if (![tenantId, userId, versionId].every((id) => uuid.test(id))) throw new Error("Invalid owned CCTP fixture identity.");
+  const [reservationJson] = await querySql(`SELECT coalesce(json_agg(json_build_object(
+    'reserved', reserved_tokens, 'consumed', consumed_tokens, 'settled', settled_at IS NOT NULL)), '[]'::json)
+    FROM private.decisions_budget_reservations
+    WHERE tenant_id = '${tenantId}' AND user_id = '${userId}' AND scope_id = '${versionId}' AND usage_key = 'assistant_cctp';`);
+  const reservations: unknown = JSON.parse(reservationJson);
+  expect(reservations).toEqual([{ reserved: 6_000, consumed: 1, settled: true }]);
+  expect(sent[0].questionNames).toEqual(["traitement", "ligne"]);
+  const evidence = sent[0].evidence as { exigence: unknown; lignes: { designation: string }[] };
+  expect(evidence.exigence).toEqual({ prescription: "Calorifuge des réseaux ECS ARMY : épaisseur 30 mm, classe 3.", extrait: "Calfeutrer les réservations." });
+  expect(evidence.lignes.map(({ designation }) => designation).sort()).toEqual(["Calorifuge ECS DN 50 ARMY", "Tube cuivre ARMY"]);
+  const keys = JSON.stringify(evidence).match(/"[^"]+":/g) ?? [];
+  expect(keys.filter((key) => /prix|price|montant|amount|total|quantit|heure|hour/i.test(key))).toEqual([]);
+  expect(JSON.stringify(evidence)).not.toMatch(/3250|1875|32,50|18,75/);
+
+  // « Autre traitement » opens the review without a preselection; there, the chip draws the page's own card, whose
+  // « Arbitrer dans la revue » preselects on the page already mounted.
+  await card.getByRole("link", "Autre traitement", { exact: true }).click();
+  await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
+    .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}`);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("unresolved", DEV_SERVER_WORK);
+  await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const reviewCard = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 2" });
+  await expect(reviewCard.getByRole("status", { name: "Traitement suggéré" }).getByText(/^Chiffré · ligne/)).toBeVisible(DEV_SERVER_WORK);
+  await reviewCard.getByRole("link", "Arbitrer dans la revue", { exact: true }).click();
+  await expect.poll(() => browser.evaluate(() => location.pathname + location.search), DEV_SERVER_WORK)
+    .toBe(`/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${firstId}&treatment=priced&targetKind=line&targetId=${calorifuge.id}`);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
+  const proposal = screen.getByRole("region", "Cible proposée", { exact: true });
+  await expect(proposal.getByText("Calorifuge ECS DN 50 ARMY", { exact: true })).toBeVisible();
+  const sourcePath = `/api/estimates/${versionId}/source-review/requirements`;
+  const selected = async () => {
+    const read = await apiRequest<Envelope<CoverageWorkspace>>(browser, "GET", `${sourcePath}?requirementId=${firstId}`);
+    expect(read.status).toBe(200);
+    return read.body.data.selectedRequirement!;
+  };
+  expect((await selected()).links).toEqual([]);
+
+  // The review's own gestures: the link and its justification, the completeness, the citation, the preview, the confirmation.
+  await screen.getByLabel("Justification du lien", { exact: true }).fill("La ligne de calorifuge porte l’épaisseur demandée.");
+  await proposal.getByRole("button", "Lier cette cible", { exact: true }).click();
+  await screen.getByLabel("Prestation entièrement traitée", { exact: true }).check();
+  await screen.getByLabel("Motif de complétude", { exact: true }).fill("Le calorifuge des réseaux ECS est entièrement chiffré.");
+  await screen.getByRole("button", "Enregistrer les modifications", { exact: true }).click();
+  await expect.poll(async () => (await selected()).links.map((link) => link.kind === "line" ? link.itemId : null), DEV_SERVER_WORK).toEqual([calorifuge.id]);
+  const [citation] = (await selected()).citations;
+  await screen.getByTestId(`coverage-citation-${citation.id}`).getByRole("button", "Consulter le passage", { exact: true }).click(DEV_SERVER_WORK);
+  const consultation = screen.getByRole("region", "Consultation du passage cité", { exact: true });
+  await consultation.getByLabel("J’ai vérifié ce passage dans cette copie", { exact: true }).check(DEV_SERVER_WORK);
+  await consultation.getByRole("button", "Vérifier la citation", { exact: true }).click();
+  await expect.poll(async () => Boolean((await selected()).citations[0].verification), DEV_SERVER_WORK).toBe(true);
+  await expect(screen.getByLabel("Traitement", { exact: true })).toHaveValue("priced", DEV_SERVER_WORK);
+  await screen.getByRole("button", "Préparer la décision", { exact: true }).click(DEV_SERVER_WORK);
+  await screen.getByLabel("Motif de décision", { exact: true }).fill("Chiffré par la ligne de calorifuge du devis.");
+  await screen.getByLabel("J’ai examiné les faits et le traitement proposé", { exact: true }).check(DEV_SERVER_WORK);
+  await screen.getByRole("button", "Confirmer le traitement", { exact: true }).click();
+  await expect.poll(async () => (await selected()).treatment, DEV_SERVER_WORK).toBe("priced");
+
+  // Back on the estimate, the list is read again: one requirement is left, and the card shows it.
+  await openChatbox();
+  await assistant.getByRole("button", "1 exigence CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
+  const next = conversation.getByRole("article", { name: "Exigence à arbitrer 1 / 1" });
+  await expect(next.getByText("« Repérage des réseaux ARMY. »", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await expect(next.getByText("Aucune autre exigence à arbitrer.", { exact: true })).toBeVisible();
+  const after = await readEstimate(browser, versionId);
+  expect(after.version.total_ht_cents).toBe(before.version.total_ht_cents);
+  expect(after.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]))
+    .toEqual(before.items.map(({ id, line_total_ht_cents }) => [id, line_total_ht_cents]));
+  await recordEvidence(army, "assistant-cctp-arbitration", {
+    projectId, versionId, requirements: [firstId, secondId], decided: await selected(), decisionsCalls: sent.length, reservations,
+    provider: "fixture", liveModel: false, screenshot: cardShot,
+  });
+});
+
+// TI-745: on the affaire's takeoff page, the chip starts the guided review of the gaps (no model call): the page filters
+// the gaps to verify and opens the first item's detail, the card shows it « 1 / 2 ». The card's « Écarter… » opens the
+// detail's own dialog; a written request opens it with the reason it said, and the member confirms there. The chip's
+// count goes down, « Poste suivant » moves the detail, and the page's WebMCP tools act on the same detail without writing.
+// Fictional affaire, plan and quantities; the provider is the fixture.
+if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du métré part de la chatbox et laisse le métreur confirmer dans la fiche", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  await browser.addInitScript(() => {
+    type Tool = { name: string; execute(input: object, context: { signal: AbortSignal }): Promise<object> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => { if (tools.get(tool.name) === tool) tools.delete(tool.name); }, { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__takeoffReviewTool", {
+      value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
+    });
+  });
+  const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
+    const args = JSON.parse(String(serialized)) as { name: string; input: object };
+    const run = (window as Window & { __takeoffReviewTool?: (name: string, input: object) => Promise<object> }).__takeoffReviewTool;
+    return JSON.stringify(await run?.(args.name, args.input) ?? null);
+  }, JSON.stringify({ name, input })));
+  const prefix = `ARMY-assistant-ecarts-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client, userId } = await localClient();
+  const tenant = await client.rpc("current_tenant_id");
+  expect(tenant.error).toBeNull();
+  const [lavabo, douche, dalle] = ["Lavabo ARMY", "Douche ARMY", "Dalle ARMY"];
+  // Two gaps above 1 % (Lavabo 1 → 3, Dalle 1 → 3), one within it (Douche 100 → 100,5).
+  const seeded = await seedItemSendAffaire({ tenantId: String(tenant.data), userId, email: fixtureEmail, uiMode: "simplified" }, {
+    name: prefix, labels: [lavabo, douche, dalle], dpgfLabels: [lavabo, douche, dalle],
+    referenceQuantities: { [lavabo]: 1, [douche]: 100, [dalle]: 1 },
+    sectionPaths: { [lavabo]: ["Plomberie"], [douche]: ["Plomberie"], [dalle]: ["Gros œuvre"] },
+    plans: [{ name: "sanitaires.pdf", pdf: await fictionalSendPlanPdf("Plan sanitaire"),
+      measures: { [lavabo]: { quantity: 3, page: 2 }, [douche]: { quantity: 100.5, page: 2 }, [dalle]: { quantity: 3, page: 7 } } }],
+  });
+  const decision = async (label: string) => {
+    const read = await apiRequest<Envelope<{ line: { decision: string } }>>(browser, "GET",
+      `/api/affaires/${seeded.projectId}/takeoff/items/${seeded.items[label]}`);
+    expect(read.status).toBe(200);
+    return read.body.data.line.decision;
+  };
+
+  // An item measured and not decided yet: what no gesture of the review may change without the member.
+  const undecided = await decision(lavabo);
+  expect(await decision(dalle)).toBe(undecided);
+  // The plan is linked before the chatbox opens: its AI options are read then.
+  if (!await preparePlanFixture()) throw new Error("ASSIST09 requires its own temporary ChatGPT fixture for its written request.");
+  try {
+    // The detail gives up on its plan after 10 s: none of its reads may wait for a compile (chatgpt-server-support.ts).
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
+    await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    // On an affaire's page the chatbox opens on its threads: the review lives in the page's conversation.
+    await assistant.getByRole("tab", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
+    const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
+    // Nothing is read for the chip: no count until the page shows the gaps.
+    await actions.getByRole("button", "Écarts du métré à vérifier", { exact: true }).click(DEV_SERVER_WORK);
+    const first = assistant.getByRole("article", "Poste à vérifier 1 / 2", { exact: true });
+    await expect(first.getByRole("heading", lavabo, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(actions.getByRole("button", "2 écarts du métré à vérifier", { exact: true })).toBeVisible();
+    await expect(screen.getByTestId("poste-detail")).toBeVisible(DEV_SERVER_WORK);
+    const address = new URL(await browser.url()).searchParams;
+    expect([address.get("poste"), address.get("posteGap")]).toEqual([seeded.items[lavabo], "review"]);
+    const opened = await app.screenshot("assistant-takeoff-review-card");
+    // At 390 px the card stays inside the chatbox: its thread never scrolls sideways, and the open chatbox does not widen
+    // the page (the item's detail underneath is measured folded too).
+    const measure = () => browser.evaluate(() => {
+      const thread = document.querySelector<HTMLElement>('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+      const wide = [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1 && !element.closest("#mergeone-assistant"))
+        .slice(0, 6).map((element) => `${element.tagName.toLowerCase()}${element.dataset.testid ? `[${element.dataset.testid}]` : ""}`
+          + ` ${Math.round(element.getBoundingClientRect().right)}`);
+      return { document: document.documentElement.scrollWidth, viewport: window.innerWidth,
+        thread: thread && !thread.closest("[hidden]") ? { scroll: thread.scrollWidth, visible: thread.clientWidth } : null, wide };
+    });
+    await ui.browser.setViewport({ width: 390, height: 844 });
+    // The detail's plan drawn, as the member sees it (its sheet sets the page's width, with or without the chatbox).
+    await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => { const { thread } = await measure(); return thread && thread.scroll <= thread.visible; }).toBe(true);
+    const open = await measure();
+    await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();
+    const folded = await measure();
+    await recordEvidence(army, "assistant-takeoff-review-390", { open, folded, screenshot: await app.screenshot("assistant-takeoff-review-card-390") });
+    expect(open.document).toBe(folded.document);
+    await ui.browser.setViewport({ width: 1280, height: 800 });
+    await screen.getByTestId("assistant-toggle").click();
+    await expect(first.getByRole("heading", lavabo, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+
+    // The card's « Écarter… » opens the detail's dialog with no reason chosen: nothing is decided for the member.
+    const setAside = screen.getByRole("dialog", "Écarter la sélection", { exact: true });
+    await first.getByRole("button", "Écarter…", { exact: true }).click();
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).not.toBeChecked(DEV_SERVER_WORK);
+    await setAside.getByRole("button", "Annuler", { exact: true }).click();
+    await expect(setAside).toBeHidden();
+
+    // A written request opens it with the reason the member said; the member confirms in the dialog.
+    const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+    await field.fill("ASSIST09-ECARTER Écarte ce poste, c’est un doublon.");
+    // The page's conversation is ready to send once its AI options are read.
+    await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
+    await field.press("Enter");
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    // Opened by the assistant, the dialog gives the keyboard to its title: an Enter meant for the chatbox decides nothing.
+    await expect(setAside.getByRole("heading", "Écarter la sélection", { exact: true })).toBeFocused();
+    await ui.browser.keyboard.press("Enter");
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
+    expect(await decision(lavabo)).toBe(undecided);
+    // While it is open, no other preparation replaces it and nothing moves the detail.
+    const confirming = { erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord." };
+    expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toEqual(confirming);
+    expect(await call("poste_suivant")).toEqual(confirming);
+    await expect(setAside.getByRole("radio", "Doublon", { exact: true })).toBeChecked();
+    await setAside.getByRole("button", "Écarter 1 poste", { exact: true }).click();
+    await expect(screen.getByTestId("poste-detail-decision")).toHaveText("Poste écarté.", DEV_SERVER_WORK);
+    expect(await decision(lavabo)).toBe("set_aside");
+    await expect(actions.getByRole("button", "1 écart du métré à vérifier", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const sent = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-takeoff-review");
+    expect(sent.map(({ step }) => step)).toEqual([0, 1]);
+
+    // « Poste suivant » is the detail's « Suivant »: the last item says none is left.
+    await assistant.getByRole("button", "Poste suivant →", { exact: true }).click();
+    const last = assistant.getByRole("article", "Poste à vérifier 2 / 2", { exact: true });
+    await expect(last.getByRole("heading", dalle, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(last.getByText("Aucun autre poste à vérifier.", { exact: true })).toBeVisible();
+    expect(new URL(await browser.url()).searchParams.get("poste")).toBe(seeded.items[dalle]);
+
+    // The page's WebMCP tools act on the same detail and write nothing.
+    expect(await call("poste_suivant")).toEqual({ erreur: "Aucun autre poste à vérifier dans cette liste." });
+    expect(await call("preparer_decision_poste", { geste: "ecarter", motif: "erreur_lecture" })).toMatchObject({ message: expect.any(String) });
+    await expect(setAside.getByRole("radio", "Erreur de lecture", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+    await expect(setAside.getByRole("heading", "Écarter la sélection", { exact: true })).toBeFocused();
+    await ui.browser.keyboard.press("Enter");
+    await expect(setAside.getByRole("radio", "Erreur de lecture", { exact: true })).toBeChecked();
+    await setAside.getByRole("button", "Annuler", { exact: true }).click();
+    expect(await decision(dalle)).toBe(undecided);
+    expect(await decision(douche)).toBe(undecided);
+    await recordEvidence(army, "assistant-takeoff-review", {
+      projectId: seeded.projectId, items: seeded.items, provider: "fixture", liveModel: false, screenshot: opened,
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// TI-744: written corrections of the open material draft. The model reads the draft's ranks and articles, then sends one
+// correction by rank; the card changes only the lines aimed at and says what changed. An ambiguous correction changes
+// nothing, a quantity written in words waits for the member's check, and the request saved keeps the corrected lines.
+if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the open material draft line by line and the saved request keeps them", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  const prefix = `ARMY-assistant-corrections-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { projectId } = await createEstimateViaWizard(ui, { projectName: prefix, title: "Corrections assistant" }, army);
+  const technicianName = prefix + " Alex";
+  const technician = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/material-request-technicians", { name: technicianName });
+  expect(technician.status, JSON.stringify(technician.body)).toBe(201);
+  const base = `/api/affaires/${projectId}/material-requests`;
+  const requests = async () => {
+    const result = await apiRequest<Envelope<{ items: { id: string }[] }>>(browser, "GET", base);
+    expect(result.status).toBe(200);
+    return result.body.data.items;
+  };
+
+  if (!await preparePlanFixture()) throw new Error("ASSIST10 requires its own temporary ChatGPT fixture for its written questions.");
+  try {
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel`);
+    await expect(screen.getByText("Aucune demande de matériel", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+    const write = async (question: string) => {
+      const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
+      await field.fill(question);
+      await field.press("Enter");
+    };
+    const card = screen.getByRole("form", "Brouillon de demande de matériel", { exact: true });
+    const line = (number: number) => card.getByRole("button", new RegExp(`^Ligne ${number} :`));
+    const inCard = (selector: string) => browser.locator(`form[aria-label="Brouillon de demande de matériel"] ${selector}`);
+    const report = inCard("[data-correction-report]");
+    /** Each line's name as a screen reader hears it, in order, and its quantity, once the card shows that many lines. */
+    const shows = async (expected: Array<[string, string]>) => {
+      await expect(inCard("[data-row-summary]")).toHaveCount(expected.length, DEV_SERVER_WORK);
+      for (const [index, [label, quantity]] of expected.entries()) {
+        await expect(line(index + 1)).toHaveAttribute("aria-label", `Ligne ${index + 1} : ${label}`, DEV_SERVER_WORK);
+        await expect(line(index + 1)).toContainText(quantity);
+      }
+    };
+    const sent = "La demande de correction est envoyée à l’écran, qui dit s’il l’a prise";
+    const answers = () => conversation.getByText(sent, { exact: false });
+
+    await write(`ASSIST10-MATERIEL Prépare une nouvelle demande : 12 coudes cuivre 42, 30 m de tube 42×1,5 et 6 vannes DN 50, pour ${technicianName}.`);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "30"], ["Vanne à sphère", "6"]]);
+    await expect(card.getByLabel("Technicien", { exact: true })).toHaveValue(technician.body.data.item.id, DEV_SERVER_WORK);
+
+    // « La deuxième, c'est 8 » changes the tube's quantity, struck beside the new one, written in figures: not to check.
+    await write("ASSIST10-CORRIGER La deuxième, c’est 8.");
+    await expect(report).toHaveText("Correction appliquée — ligne 2 : quantité 8.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre, modifiée", "8"], ["Vanne à sphère", "6"]]);
+    // The tube is the draft's second line from the start: its identity on the card is 1.
+    await expect(inCard('[data-row-summary="1"] s')).toHaveText("30");
+    await expect(answers()).toHaveCount(1, DEV_SERVER_WORK);
+    await app.screenshot("assistant-material-correction-modified-1280");
+
+    await write("ASSIST10-AJOUTER Ajoute 4 tés cuivre 42.");
+    await expect(report).toHaveText("Correction appliquée — ligne ajoutée : Té cuivre.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Vanne à sphère", "6"], ["Té cuivre, ajoutée", "4"]]);
+
+    await write("ASSIST10-RETIRER Retire les vannes.");
+    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.", DEV_SERVER_WORK);
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(answers()).toHaveCount(3, DEV_SERVER_WORK);
+
+    // « C'est 12 » names no line among three: the server sends nothing to the card and the answer asks which one.
+    await write("ASSIST10-AMBIGU C’est 12.");
+    await expect(conversation).toContainText("Rien n’a été corrigé.", DEV_SERVER_WORK);
+    await expect(conversation).toContainText("Le brouillon compte 3 lignes");
+    await shows([["Coude cuivre", "12"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(report).toHaveText("Correction appliquée — ligne 3 retirée : Vanne à sphère.");
+
+    // « quinze » is written in words: the elbows' quantity changes but waits for the member's check before any save.
+    await write("ASSIST10-LETTRES Le premier, c’est quinze.");
+    await expect(report).toContainText("Correction appliquée — ligne 1 : quantité 15.", DEV_SERVER_WORK);
+    await expect(report).toContainText("à vérifier");
+    await shows([["Coude cuivre, à vérifier, modifiée", "15"], ["Tube cuivre", "8"], ["Té cuivre", "4"]]);
+    await expect(card.getByRole("button", "Enregistrer le brouillon", { exact: true })).toBeDisabled();
+    await expect(answers()).toHaveCount(4, DEV_SERVER_WORK);
+    const corrected = await app.screenshot("assistant-material-correction-to-check-1280");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(() => browser.evaluate(() => window.document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await app.screenshot("assistant-material-correction-to-check-390");
+    await browser.setViewport({ width: 1280, height: 800 });
+    expect(await requests()).toEqual([]);
+
+    await line(1).click();
+    await card.getByRole("button", "Marquer la quantité vérifiée", { exact: true }).click();
+    await expect(line(1)).toHaveAttribute("aria-label", "Ligne 1 : Coude cuivre, modifiée");
+    await card.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
+    await expect(screen.getByText("La demande et ses 3 lignes sont enregistrées en brouillon.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
+    const [{ id: requestId }] = await requests();
+    // The list behind the chatbox reads its requests again: the new one is there without a reload.
+    await expect(browser.locator(`ul[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
+      .toHaveCount(1, DEV_SERVER_WORK);
+    const saved = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toMatchObject({
+      request: { project_id: projectId, technician_id: technician.body.data.item.id, source_text: null },
+      lines: [
+        { position: 1, quantity: 15, unit: "u", dimension: "42", product_type: "Coude cuivre", status: "draft" },
+        { position: 2, quantity: 8, unit: "m", dimension: "42×1,5", product_type: "Tube cuivre", status: "draft" },
+        { position: 3, quantity: 4, unit: "u", dimension: "42", product_type: "Té cuivre", status: "draft" },
+      ],
+    });
+    expect(saved.body.data.lines).toHaveLength(3);
+
+    // The request it opens shows the corrected lines.
+    await ui.app.open(`/dashboard/affaires/${projectId}/demandes-materiel/${requestId}`);
+    await expect(screen.getByLabel("Type, ligne 3", { exact: true })).toHaveValue("Té cuivre", DEV_SERVER_WORK);
+    await expect(screen.getByLabel("Quantité, ligne 3", { exact: true })).toHaveValue("4");
+    await expect(screen.getByLabel("Quantité, ligne 2", { exact: true })).toHaveValue("8");
+    await expect(screen.getByLabel("Quantité, ligne 1", { exact: true })).toHaveValue("15");
+
+    // What reached the provider: the correction tools only once a draft was open, each question read the draft first.
+    const entries = (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+      .filter((entry) => entry.task === "assistant-material-correction");
+    const correctionTools = ["preparer_demande_materiel", "lire_brouillon_materiel", "corriger_demande_materiel"];
+    expect(entries.filter(({ step }) => step === 0).map(({ question, tools }) => [question, correctionTools.filter((name) => (tools as string[]).includes(name))]))
+      .toEqual([
+        ["ASSIST10-MATERIEL", ["preparer_demande_materiel"]],
+        ...["CORRIGER", "AJOUTER", "RETIRER", "AMBIGU", "LETTRES"].map((step) => [`ASSIST10-${step}`, correctionTools]),
+      ]);
+    await recordEvidence(army, "assistant-material-corrections", {
+      projectId, requestId, lines: saved.body.data.lines, providerRequests: entries.length, provider: "fixture", liveModel: false, screenshot: corrected,
+    });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
 });

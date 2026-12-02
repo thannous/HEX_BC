@@ -33,7 +33,7 @@ import { isTakeoffApiError, TakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
-import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
+import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemReviewCommand, type ItemReviewResult } from "@/lib/takeoff/item-table-contracts";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
@@ -64,11 +64,33 @@ type Pending = {
   scopeKey: string;
   value: { quantity: number; unit: string } | null;
   initial: string;
+  /** The reason « Écarter » starts with, when one of its own was asked for. */
+  reason: ItemSetAsideReason | null;
+  /**
+   * Opened by another part of the page, at a moment the member did not choose: the dialog gives the keyboard to its
+   * title, never to a field or a button, so that a key meant for the chatbox confirms nothing.
+   */
+  byTools: boolean;
 };
 
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
 const newIntent = () => crypto.randomUUID();
+
+/**
+ * The start of « Saisir une quantité »: the digit typed, else a whole quantity asked by another part of the page (the
+ * assistant's card). Anything else is ignored: the field starts empty and nothing is ever sent before the confirmation.
+ */
+export function entryInitialText(typed: string | null, prefill: unknown) {
+  if (typed) return typed;
+  return Number.isSafeInteger(prefill) && (prefill as number) > 0 && (prefill as number) <= ENTRY_PREFILL_MAX ? String(prefill) : "";
+}
+const ENTRY_PREFILL_MAX = 999_999_999;
+
+/** A reason of « Écarter » asked by another part of the page: kept only when the dialog offers it. */
+export function setAsideInitialReason(prefill: unknown): ItemSetAsideReason | null {
+  return ITEM_SET_ASIDE_REASONS.find((reason) => reason === prefill) ?? null;
+}
 
 function parseDecimal(text: string) {
   const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
@@ -82,9 +104,10 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ line, initial, onClose, onConfirm }: {
-  line: ItemDetailLine; initial: string; onClose: () => void; onConfirm: (value: { quantity: number; unit: string }) => void;
+function EntryValueDialog({ line, initial, focusTitle, onClose, onConfirm }: {
+  line: ItemDetailLine; initial: string; focusTitle: boolean; onClose: () => void; onConfirm: (value: { quantity: number; unit: string }) => void;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
   const quantityId = useId();
   const unitId = useId();
   const [quantity, setQuantity] = useState(initial);
@@ -94,9 +117,9 @@ function EntryValueDialog({ line, initial, onClose, onConfirm }: {
   const confirm = () => { if (complete) onConfirm({ quantity: value!, unit: unit.trim() }); };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" initialFocus={focusTitle ? title : undefined}>
         <DialogHeader>
-          <DialogTitle>Saisir une quantité</DialogTitle>
+          <DialogTitle ref={title} tabIndex={focusTitle ? -1 : undefined} className="outline-none">Saisir une quantité</DialogTitle>
           <DialogDescription>« {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.</DialogDescription>
         </DialogHeader>
         <div
@@ -111,7 +134,7 @@ function EntryValueDialog({ line, initial, onClose, onConfirm }: {
         >
           <Field className="flex-1">
             <FieldLabel htmlFor={quantityId}>Quantité</FieldLabel>
-            <Input id={quantityId} inputMode="decimal" autoFocus value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+            <Input id={quantityId} inputMode="decimal" autoFocus={!focusTitle} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
           </Field>
           <Field className="w-24">
             <FieldLabel htmlFor={unitId}>Unité</FieldLabel>
@@ -220,6 +243,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   /** The confirmations whose command is under way: each waits for its own answer. */
   const [inFlight, setInFlight] = useState<readonly Pending[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const choiceTitle = useRef<HTMLHeadingElement>(null);
+  /** Commands under way, an inclusion (no confirmation) included. */
+  const [saving, setSaving] = useState(0);
 
   // The line whose « Détail » opened this detail: the browser's back gives it the keyboard again (ItemDetailOpenerFocus).
   // « Revenir aux postes » names the item last shown itself, and forgets it.
@@ -235,8 +261,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
 
   /** Sends a command from what is shown; `own`, the confirmation it was confirmed in (none for an inclusion). */
   const runCommand = async (command: ItemReviewCommand, done: string, own: Pending | null) => {
+    if (command.gesture === "accept_measured" && command.quantity_choice?.source === "verified_count" && shown?.countScope !== "current") return;
     // Addressed to what is shown now: this member, this scope, this item and reading.
     const completion = begin({ screen: screenKey, item: shown?.key ?? null });
+    setSaving((count) => count + 1);
     if (own) setInFlight((current) => [...current, own]);
     try {
       const result = await sendItemReviewCommand(projectId, command);
@@ -250,6 +278,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         ? { tone: "danger", text: "Rien n’a été appliqué : le poste a changé depuis son affichage. Il est relu : vérifiez-le, puis décidez de nouveau." }
         : { tone: "danger", text: isTakeoffApiError(caught) ? caught.message : "Impossible d’enregistrer la décision sur le poste." });
     } finally {
+      setSaving((count) => count - 1);
       if (own) setInFlight((current) => current.filter((entry) => entry !== own));
       // Its own confirmation only: what the member opened or typed since, on another item, stays.
       if (own) setPending((current) => (current === own ? null : current));
@@ -275,7 +304,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       return;
     }
     setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null,
-      initial: request.initial ?? "" });
+      initial: request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "",
+      reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
+      byTools: request.prefill !== undefined });
   };
 
   if (refusal) {
@@ -331,29 +362,32 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
+        confirming={pending !== null || saving > 0}
         analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
         openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
-          <DialogContent><DialogHeader><DialogTitle>Quantité de ce poste sur le plan</DialogTitle></DialogHeader>
-            <ItemQuantityChoiceButtons options={active.line.quantityOptions} disabled={busy} onChoose={(choice) => void runCommand({
+          <DialogContent initialFocus={active.byTools ? choiceTitle : undefined}><DialogHeader>
+            <DialogTitle ref={choiceTitle} tabIndex={active.byTools ? -1 : undefined} className="outline-none">Quantité de ce poste sur le plan</DialogTitle>
+          </DialogHeader>
+            <ItemQuantityChoiceButtons options={active.line.quantityOptions} disabled={busy} countScope={shown?.countScope} onChoose={(choice) => void runCommand({
               ...base(active.line, active.intentKey), gesture: "accept_measured", quantity_choice: choice }, "accepté", pending)} />
           </DialogContent>
         </Dialog>
       ) : active?.gesture === "accept_measured" ? (
-        <AcceptMeasuredDialog scopeLabel={scopeLabel} busy={busy} total={1} eligible={1} onClose={close}
+        <AcceptMeasuredDialog scopeLabel={scopeLabel} busy={busy} total={1} eligible={1} focusTitle={active.byTools} onClose={close}
           onConfirm={() => void runCommand({ ...base(active.line, active.intentKey), gesture: "accept_measured" }, "accepté", pending)} />
       ) : null}
       {active?.gesture === "set_aside" ? (
         <SetAsideDialog scopeLabel={scopeLabel} busy={busy} total={1} eligible={1} answers={active.line.targets.answers.length}
-          onClose={close}
+          initialReason={active.reason} focusTitle={active.byTools} onClose={close}
           onConfirm={(reason: ItemSetAsideReason, note: string | null) => void runCommand({ ...base(active.line, active.intentKey),
             gesture: "set_aside", reason, ...(note ? { note } : {}) }, "écarté", pending)} />
       ) : null}
       {active?.gesture === "enter_quantity" && !active.value ? (
-        <EntryValueDialog line={active.line} initial={active.initial} onClose={close}
+        <EntryValueDialog line={active.line} initial={active.initial} focusTitle={active.byTools} onClose={close}
           onConfirm={(value) => setPending({ ...pending!, value })} />
       ) : null}
       {active?.gesture === "enter_quantity" && active.value ? (

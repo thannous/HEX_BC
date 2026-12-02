@@ -1385,6 +1385,136 @@
         "The installed body of public.affaire_supply_cost_with_forecast(uuid) matches the merged SQL. It returns jsonb, is STABLE and SECURITY DEFINER, and has an empty search_path. Authenticated and service_role can execute it. PUBLIC and anon have no EXECUTE privilege.",
         "Security advisors reported one additional warning for authenticated access to the new SECURITY DEFINER function. The other three check groups retained their previous counts. The shared checks inspected metadata. Functional and tenant-isolation tests ran on an owned stack."
       ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Assistant CCTP requirements awaiting arbitration (#840) · 1 December 2026",
+      "migrations": [
+        "20261201192055_assistant_cctp_requirements_to_arbitrate"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/840 passed all six required checks and merged as d9cb73e14ec3f9cbbb19172f5b32cea83abbd191. The shared production project was ACTIVE_HEALTHY. The 22:15:09 UTC preflight found 494 history entries and no match for the target version, name or function. The access helpers and all 24 referenced columns across five relations matched the expected signatures and types.",
+        "One apply_migration call used the exact merged SQL under the name assistant_cctp_requirements_to_arbitrate. The shared database recorded 20261201221608 at 2026-12-01T22:16:08Z. Its single 3,704-byte statement matches the file and manifest SHA-256 efdee61ccde368086330434b50cb528698282a129defdbfee72ec1408a4e115a. History grew from 494 to 495 entries and the SHA-256 fingerprint of the 494 prior version and name pairs remained d035fafb33039658d68692e60b22ab12703a0074e44d91a26cc567f16d34e6df.",
+        "The new public.read_assistant_cctp_requirements_to_arbitrate(uuid, uuid, integer) is the only function with that name. Its body matches the merged SQL. It is owned by postgres, returns jsonb, and is STABLE and SECURITY DEFINER with an empty search_path. Effective EXECUTE is granted to authenticated and denied to PUBLIC, anon and service_role. The prior read_assistant_unlinked_cctp_requirements definition and privileges are unchanged.",
+        "A read-only SQL call without a session returned SQLSTATE 42501 (SOURCE_COVERAGE_ACCESS_DENIED) and no data. Security advisors retained all 175 prior findings and added one authenticated_security_definer_function_executable warning for the new function. The project remained ACTIVE_HEALTHY.",
+        "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection for reserved roles. The CCTP migration is independent of it."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Decisions durable budget (#859) · 2 December 2026",
+      "migrations": [
+        "20261201234223_decisions_durable_budget"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/859 passed all six required checks and merged as b0a7e2e513447d211d53befe5f16e8a2e6b6b12f. The 00:46:03 UTC preflight found 496 history entries with no target match by name or version and no target objects. It verified the immediate, non-partial membership key, all three upstream deletion cascades, the column types used to resolve the active tenant, and the read committed default.",
+        "One apply_migration call used the exact 6,870-byte merged SQL, including its explicit transaction. Supabase recorded version 20261202004627 at 2026-12-02T00:46:27Z. The single stored statement matches the file and manifest SHA-256 a07975dd3b0d974f0edb8cf4a7278a44f5aa89deb30c9b5267fd3cb657728c10. History grew from 496 to 497 entries, and the prior version/name fingerprint remained 40d698a171ed8652dd1bdd8931357140704d4bbfadd544fde2d6fcd7be6b3a08.",
+        "The new private.decisions_budget_reservations table is empty, with the expected nine columns, seven constraints and three indexes, including the primary key index and the composite membership foreign key with ON DELETE CASCADE. RLS is enabled with zero policies. PUBLIC, anon, authenticated and service_role have no table or column privileges. The production PostgREST schema list was unavailable through the connector. Catalog checks confirmed that anon and authenticated lack USAGE on private.",
+        "The three functions each have one signature. Their body hashes match the merged SQL, they belong to postgres, and all have an empty search_path. The private helper is SECURITY INVOKER and denies execution to all API roles. Both public functions are SECURITY DEFINER and allow execution to service_role among the API roles. PUBLIC, anon and authenticated have no EXECUTE privilege. No new function was invoked.",
+        "Supabase retained all 176 earlier security findings and added one rls_enabled_no_policy notice for private.decisions_budget_reservations. The shared project remained ACTIVE_HEALTHY.",
+        "The separate 20261201083015_postgrest_schema_cache_load_timeout migration remains absent after its earlier SQLSTATE 42501 rejection. The Decisions migration is independent of it. The takeoff revision warning migration was already recorded as 20261201232306 and its stored SQL matches its manifest hash."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff symbol example search and report visibility (#862)",
+      "migrations": [
+        "20261202003953_takeoff_symbol_example_search",
+        "20261202013008_takeoff_symbol_search_read_visibility"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/862 passed all six required checks and merged as 8ab0f09c7328ea583554a50a25d26839626db690. Both SQL files matched the manifest in protected main.",
+        "The ACTIVE_HEALTHY target had 498 history entries, including the preceding assistant migration. The two symbol-search entries, their functions and their index were absent. All seven takeoff count relations used by the migration had row-level security enabled.",
+        "The shared database recorded the first migration as 20261202020552. Its single 15,112-byte SQL entry matches the file and manifest SHA-256 40a4365e4d01ab34ef2101639104e87dd2459e8df91b33c5d18cf5d584b8d2c4.",
+        "The shared database recorded the visibility migration as 20261202020602. Its single 967-byte SQL entry matches the file and manifest SHA-256 e7f5fa812411ad579aacdf2258b8245c909be7044090bdfc0e761060c545c75f.",
+        "History grew from 498 to 500 entries. The SHA-256 of the 498 earlier version and name pairs remained e8ac8cb9af8eae58cd2bfc81247e3941482e77b9801239c2ee53966e72bdfad4.",
+        "The report index is valid and ready. The read RPC grants EXECUTE to authenticated among the API roles and filters unread plan names using the dossier access helper. The save RPC grants EXECUTE to service_role among the API roles. Both deny PUBLIC and anon. The private save helper denies direct execution to the three API roles. All three functions have an empty search_path, and the seven relations kept row-level security.",
+        "The project remained ACTIVE_HEALTHY and contained zero symbol search reports before and after the migration checks. Security advisors kept all 177 prior findings and added one authenticated_security_definer_function_executable warning for the new authenticated read RPC. The functional and tenant-isolation checks ran on an owned stack."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Assistant material requests with multiple lines (TI-744, #867) · 2 December 2026",
+      "migrations": [
+        "20261202000104_assistant_material_request_lines"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/867 passed all six required checks and merged as 4938745f972ec3ccef0e001a2f59e7997f377b0e. The 01:58:29 UTC preflight found 497 history entries and no match for the target version, name or function. The four referenced tables and two helper functions matched the expected types and signatures. Row security was enabled and forced on both write tables, and all eight policies matched the repository. The unique request-position index and four line triggers were present and enabled where applicable.",
+        "One apply_migration call used the exact 6,362-byte merged SQL. Supabase recorded version 20261202020535 at 2026-12-02T02:05:35Z. The single stored statement matches the file and manifest SHA-256 1506244e5f37823987cb42b723fff6f9d52b2a2a471dcfa5ac87b721ebd5c9af.",
+        "The original 497 version and name pairs retained SHA-256 20d04f5fc631de038177a87c4ada9bd6e0d0da4ecd207a4d4cbbae864260e75c. The final history contained 500 entries, including one for this application and two concurrent Takeoff entries at 20261202020552 and 20261202020602. The SQL hashes for both concurrent entries match their files in main.",
+        "The only save_assistant_material_request function has the expected signature and body, belongs to postgres, and is SECURITY INVOKER with an empty search_path. Effective EXECUTE is granted to authenticated and denied to PUBLIC, anon and service_role. The old draft function, table metadata, policies, indexes and line triggers matched the preflight. The request and line counts were unchanged. The new function was never invoked.",
+        "Supabase security advisors retained all 177 prior findings and added one authenticated_security_definer_function_executable warning for the concurrent Takeoff function public.read_takeoff_symbol_search. The new material request function had no finding. The shared project remained ACTIVE_HEALTHY.",
+        "The only unapplied migration in the refreshed main inventory was 20261201083015_postgrest_schema_cache_load_timeout, previously rejected with SQLSTATE 42501. Two historical migrations are represented by 11 separately recorded SQL fragments."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff calibration check against a second dimension (#876)",
+      "migrations": [
+        "20261202020748_takeoff_calibration_check"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/876 passed the six required checks and merged as 0d69859d59e46d2ed739b734d8596f42bb19fbf3. The shared project reported ACTIVE_HEALTHY before and after application.",
+        "Preflight found 500 history entries, zero entries matching the target name or repository version, and row-level security enabled on the five checked relations. The existing helper signatures matched their expected forms.",
+        "One apply_migration call used the exact merged SQL. The shared database recorded 20261202023454 at 2026-12-02T02:34:54Z. The single stored statement is 5,485 bytes with SHA-256 ca8c04181b267ebd06af7ea2a770db0583491d4ee23832ffa71a5eec10cad608. The 500 preceding version and name pairs retained their fingerprint.",
+        "The bodies of public.save_takeoff_calibration_check and private.takeoff_item_rule_blocked match the merged SQL. Both use SECURITY INVOKER with search_path set to pg_catalog, pg_temp. The three checked API roles grant effective EXECUTE only to service_role. PUBLIC is denied.",
+        "Security advisors showed 178 findings before and after application and reported none for either checked function. The shared checks inspected catalog and history metadata. The functional calibration scenario ran on an owned stack."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Métré · révision retenue des feuilles (TI-758, PR #858)",
+      "migrations": [
+        "20261201215227_takeoff_plan_revision_warning"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/858 a passé les six contrôles requis et a été fusionnée dans main au commit a17a57f6c1e22703d34ba323de4fa738bc2f4058.",
+        "La base partagée a enregistré le SQL fusionné en un seul bloc sous la version 20261201232306. Les 15241 octets relus ont l’empreinte SHA-256 bbfbb192e8aff2ab6fed91bee8243780da9e7d1124453acb19d7deb026051e65 du manifeste. L’historique est passé de 495 à 496 entrées et toutes les versions antérieures ont été retrouvées.",
+        "Les cinq fonctions de suivi des révisions ont le corps du SQL fusionné. Le rôle service_role peut les appeler et authenticated ne possède pas EXECUTE. Les signatures et les privilèges vérifiés avant application sont préservés.",
+        "Les advisors de sécurité présentent la même répartition avant et après la migration, avec 176 constats dans quatre catégories."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Métré · cibles et motifs des retraits guidés (TI-759, PR #879)",
+      "migrations": [
+        "20261202020952_takeoff_quantity_reductions"
+      ],
+      "checks": [
+        "La PR https://github.com/thannous/HEX_BC/pull/879 a passé les six contrôles requis et a été fusionnée dans main au commit 5307031bb311e0b94f1bf84b31f19c334a911ed2.",
+        "La base partagée a enregistré le SQL fusionné en un seul bloc sous la version 20261202030925. Les 23237 octets relus ont l’empreinte SHA-256 3461a5bc864850060ac28357d3fdd371272872511b758c83985ce962b707a17a du manifeste. L’historique est passé de 501 à 502 entrées et toutes les versions antérieures ont été retrouvées.",
+        "La colonne quantity_reductions est de type jsonb, obligatoire avec un tableau vide par défaut. Les deux déclencheurs de réduction et de contrôle de révision sont actifs. Les corps de 7 fonctions concordent avec le SQL fusionné. La RPC de lecture de la révision est réservée au rôle de service. Les privilèges effectifs des deux variantes de mise à jour et de la lecture des lignes à appliquer correspondent à ceux relevés avant application.",
+        "Les advisors de sécurité présentent les mêmes 178 constats avant et après application, comparés par catégorie, détail et métadonnées de l’objet."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Takeoff surface deductions on the retained plan revision (#882)",
+      "migrations": [
+        "20261202024257_takeoff_surface_deductions"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/882 passed all six required checks and merged as b7b7441e8f34b3d550949fd7c1e2589fb1249ea1. Its tree matches the tested head bc9a97a745e255151ea932a122f7eb721362f918.",
+        "The shared project reported ACTIVE_HEALTHY before and after application. The calibration and guided reduction migrations were already present. The surface deduction migration, its column and both RPCs were absent at preflight.",
+        "One apply_migration call used the exact 4,589-byte SQL from main. The shared database recorded 20261202033226 at 2026-12-02T03:32:26Z. Its one stored statement has the SHA-256 from the merged file and manifest, 0ed1a058e7a893879e440ed7eb6b8f2cf261bc5ffdc230c0eff14d9c0de48a06.",
+        "History grew from 502 to 503 entries. The earlier version and name pairs retained SHA-256 0e750f50790ed1449356bb5ec0097cc2904d24498ffd3ae75a1f7dc7bc8ef0bc.",
+        "The nullable jsonb column is present with its size and shape constraint. Row-level security and the existing geometry policy are unchanged. Both RPCs have the reviewed signatures and body hashes, use SECURITY INVOKER with an empty search_path, and grant EXECUTE to service_role among the API roles. PUBLIC, anon and authenticated are denied.",
+        "Security advisors returned the same 178 findings by identity and severity. None relates to the geometry table or the two new RPCs. The functional scenarios ran on an owned stack."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Approved takeoff net surface in the quote (#884)",
+      "migrations": [
+        "20261202024849_takeoff_surface_net_contribution"
+      ],
+      "checks": [
+        "Reviewed PR https://github.com/thannous/HEX_BC/pull/884 passed all six required checks and merged as 157f668cbe4ec1e0baa9d4d0cf03112dac12b24e. The examined SQL matches the reviewed head and the main manifest. The shared project reported ACTIVE_HEALTHY before and after application.",
+        "Preflight found 503 migration entries and no match for the new name or repository version. The calibrated deduction writer was installed with ten arguments and the expected execution rights. The shared database already recorded the surface deductions and the guided linear reductions.",
+        "One apply_migration call used the exact SQL. The shared database recorded 20261202034753 at 2026-12-02T03:47:53Z. Its one stored statement has 19,908 bytes and SHA-256 781b4a2e6691f131529894bbeee3d100892fdcdcdf44e33f86fe7e80bada6e0a. The 503 prior history entries retained the same fingerprint.",
+        "All five installed function bodies match the SQL. The existing functions retained their signatures, security modes and execution grants. PUBLIC, anon, authenticated and service_role are denied direct execution of the new private helper. The eight checked relations retained their RLS state and ACLs.",
+        "Security advisors showed the same 178 findings before and after application after excluding observation timestamps. None targets a function installed by this migration. Catalog and history checks ran on the shared project. The quote and plan journeys ran on an owned local stack."
+      ]
     }
   ]
 }

@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { OpenAiDecisionAnswer } from "@/lib/ai/decisions";
 import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { applyDecisions, classifyByKeywords, DECISIONS_ACCEPTED_MARGIN, groupsToReview, isClassified, isMeasuredNetwork } from "@/lib/takeoff/vectors/classify";
+import { isPaleColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import {
   decisionsAnswerOf, GROUP_DECISIONS_DEVELOPER, GROUP_DECISIONS_PROMPT_VERSION, groupQuestions, groupQuestionText, readGroupAnswers, selectDecisionCandidates,
 } from "@/lib/takeoff/vectors/group-decisions";
 import {
-  buildGroupEvidence, groupAnswerChoices, groupJson, isPaleColor, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
+  buildGroupEvidence, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
 } from "@/lib/takeoff/vectors/group-evidence";
 import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendImages } from "@/lib/takeoff/vectors/group-evidence-images";
 import {

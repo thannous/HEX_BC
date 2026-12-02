@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountSymbolCandidate } from "@/components/takeoff/count-marks/CountSymbolCandidate";
+import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -40,6 +43,7 @@ import {
   draftCountPreview,
   draftEntryAsksWord,
   isDraftMarkId,
+  symbolSearchProposal,
   type CountMarkDraftEntry,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
@@ -76,22 +80,34 @@ function entryLabel(entry: CountMarkDraftEntry, numbers: Record<string, number>)
   }
 }
 
-function CountSummary({ marks, sent }: { marks: CountMarksContextValue; sent: boolean }) {
+function CountSummary({ marks, sent, symbolReview, confirmationHref }: { marks: CountMarksContextValue; sent: boolean;
+  symbolReview: boolean; confirmationHref: string | null }) {
+  const symbolSearch = useCountSymbolSearch();
+  const historicalCount = symbolSearch?.historicalCounts.includes(marks.answer?.answerId ?? "");
   const summary = marks.summary;
   if (!summary) return null;
+  const unconfirmed = symbolSearch?.checkingScope && !historicalCount && (summary.quantity !== null || summary.state === "no_mark_retained");
   const unit = summary.unit ?? "";
   const preview = marks.draft?.entries.length ? draftCountPreview(summary, marks.draft,
     new Map(marks.shown.flatMap((mark) => (mark.mark ? [[mark.markId, mark.mark.state] as const] : [])))) : null;
   return (
     <div className="flex flex-col gap-1 border-b border-border px-3 py-2 text-xs" data-testid="reperes-decompte">
-      <dl className="grid grid-cols-3 gap-2">
+      <dl className={cn("grid gap-2", symbolReview ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         <div>
-          <dt className="text-muted-foreground">Proposés</dt>
+          <dt className="text-muted-foreground">{symbolReview && preview ? "À décider" : "Proposés"}</dt>
           <dd className="font-mono text-sm tabular-nums text-foreground" data-testid="reperes-proposes">
-            {summary.proposed + summary.toAttribute}
-            {summary.toAttribute ? <span className="ml-1 font-sans text-xs text-muted-foreground">dont {summary.toAttribute} à attribuer</span> : null}
+            {symbolReview && preview ? preview.proposed : summary.proposed + summary.toAttribute}
+            {summary.toAttribute && !(symbolReview && preview) ? <span className="ml-1 font-sans text-xs text-muted-foreground">dont {summary.toAttribute} à attribuer</span> : null}
           </dd>
         </div>
+        {symbolReview ? (
+          <div>
+            <dt className="text-muted-foreground">{preview ? "Retenus après enregistrement" : "Retenus sur ce plan"}</dt>
+            <dd className="font-mono text-sm tabular-nums text-foreground" data-testid="symbol-review-retained">
+              {preview?.retained ?? summary.retained}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt className="text-muted-foreground">Relus</dt>
           <dd className="font-mono text-sm tabular-nums text-foreground" data-testid="reperes-relus">
@@ -102,22 +118,31 @@ function CountSummary({ marks, sent }: { marks: CountMarksContextValue; sent: bo
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Quantité comptée</dt>
+          <dt className="text-muted-foreground">{historicalCount ? "Quantité de l’ancien périmètre" : "Quantité comptée"}</dt>
           <dd className="font-mono text-sm tabular-nums text-foreground" data-testid="reperes-quantite">
-            {summary.quantity === null ? "—" : `${summary.quantity}${unit ? ` ${unit}` : ""}`}
+            {unconfirmed || summary.quantity === null ? "—" : `${summary.quantity}${unit ? ` ${unit}` : ""}`}
           </dd>
         </div>
       </dl>
       <p className="font-medium text-foreground" data-testid="reperes-etat">
-        {takeoffCountMarkSummaryLabel(summary)}
+        {unconfirmed ? "Périmètre du comptage à confirmer"
+          : historicalCount && summary.state === "verified" ? "Repères vérifiés sur l’ancien périmètre" : takeoffCountMarkSummaryLabel(summary)}
         {summary.retained === 0 && summary.removed > 0 && summary.state !== "no_mark_retained" ? " · Aucun repère retenu" : ""}
       </p>
-      <p className="text-muted-foreground">
-        {summary.counted && sent ? "Les repères corrigés changent le comptage du plan. Confirmez la correction pour modifier ce devis." : summary.counted
-          ? "Le comptage vérifié peut être retenu pour le devis à l’acceptation du poste sur ce plan."
-          : "Ces repères localisent les objets sur le plan."}
-      </p>
-      {preview ? (
+      {confirmationHref && symbolReview && marks.canEdit && summary.quantity !== null && !preview && !unconfirmed && !historicalCount ? (
+        <Link href={confirmationHref} className={cn(buttonVariants({ size: "xs", variant: "outline" }), "w-fit")}>
+          Confirmer le comptage du poste sur ce plan
+        </Link>
+      ) : (
+        <p className="text-muted-foreground">
+          {unconfirmed ? "Relisez les repères pour confirmer les feuilles et les révisions retenues."
+            : historicalCount ? "La recherche sur les feuilles retenues donne le comptage du périmètre actuel."
+            : summary.counted && sent ? "Les repères corrigés changent le comptage du plan. Confirmez la correction pour modifier ce devis." : summary.counted
+            ? "Le comptage vérifié peut être retenu pour le devis à l’acceptation du poste sur ce plan."
+            : "Ces repères localisent les objets sur le plan."}
+        </p>
+      )}
+      {preview && !symbolReview ? (
         <p className="text-foreground-secondary" data-testid="reperes-apres">
           Après enregistrement : {preview.retained ? plural(preview.retained, "repère retenu", "repères retenus") : "aucun repère retenu"}
           {preview.proposed ? `, ${plural(preview.proposed, "à décider", "à décider")}` : ""}.
@@ -338,11 +363,13 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
   const [chosenPage, setChosenPage] = useState(0);
   const listPage = activeIndex >= 0 ? Math.floor(activeIndex / LIST_PAGE) : Math.min(chosenPage, Math.max(0, Math.ceil(listed.length / LIST_PAGE) - 1));
   const rows = listed.slice(listPage * LIST_PAGE, (listPage + 1) * LIST_PAGE);
+  const hasSymbols = rows.some(({ mark }) => symbolSearchProposal(mark));
   const pages = Math.max(1, Math.ceil(listed.length / LIST_PAGE));
   const names = marks.loaded?.view.names ?? {};
   const viewerId = marks.loaded?.view.viewerId ?? null;
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTableElement>) => {
+    if (event.target instanceof Element && event.target.closest("button")) return;
     const action = countMarksListKey({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey,
       shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing },
     isItemDetailFieldTarget(event.target) && event.target !== event.currentTarget);
@@ -379,6 +406,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
           <thead>
             <tr role="row">
               <th role="columnheader" scope="col">N°</th>
+              {hasSymbols ? <th role="columnheader" scope="col">Dessin et revue</th> : null}
               <th role="columnheader" scope="col">État</th>
               <th role="columnheader" scope="col">Origine</th>
               <th role="columnheader" scope="col">Position</th>
@@ -389,6 +417,9 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
           <tbody>
             {rows.length ? rows.map((mark) => {
               const others = mark.mark?.others ?? [];
+              const proposal = symbolSearchProposal(mark.mark);
+              const name = `repère ${numbers[mark.markId]}`;
+              const canRetain = mark.state === "proposed" || mark.state === "to_attribute" || mark.state === "pending";
               const decision = mark.mark && mark.mark.decidedAt ? [reasonLabel(mark.mark.reasonCode), mark.mark.reasonText,
                 mark.mark.decidedBy ? (mark.mark.decidedBy === viewerId ? "par vous" : `par ${names[mark.mark.decidedBy] ?? "un membre"}`) : null,
                 dateFormat.format(new Date(mark.mark.decidedAt))].filter(Boolean).join(" · ") : "";
@@ -398,12 +429,33 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                   className={cn("cursor-pointer", mark.markId === marks.activeId && "bg-primary/10")}
                   onClick={() => { marks.select(mark.markId); grid.current?.focus({ preventScroll: true }); }}>
                   <td role="gridcell" className="font-mono tabular-nums">{numbers[mark.markId]}</td>
+                  {hasSymbols ? <td role="gridcell" className="py-0.5">
+                    {proposal ? (
+                      <div className="flex items-center gap-1">
+                        <CountSymbolCandidate markId={mark.markId} proposal={proposal} name={name} />
+                        {marks.canEdit ? (
+                          <div className="flex flex-col gap-1">
+                            <Button size="xs" variant="outline" aria-disabled={!canRetain} onClick={(event) => {
+                              event.stopPropagation();
+                              if (canRetain) marks.decide("retain", mark.markId);
+                            }}>Retenir<span className="sr-only"> le {name}</span></Button>
+                            <Button size="xs" variant="ghost" onClick={(event) => {
+                              event.stopPropagation();
+                              marks.openDialog("remove", mark.markId);
+                            }}>Retirer<span className="sr-only"> le {name}</span></Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </td> : null}
                   <td role="gridcell">
                     {COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}
                     {mark.unsaved ? <span className="ml-1 text-primary">(non enregistré)</span> : null}
                     {mark.mark?.possibleDuplicates.length ? <span className="ml-1 font-medium text-foreground">· doublon possible</span> : null}
                   </td>
-                  <td role="gridcell">{mark.mark ? countMarkOriginLabel(mark.mark, names, viewerId) : "Ajouté par vous"}</td>
+                  <td role="gridcell" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
+                    {mark.mark ? countMarkOriginLabel(mark.mark, names, viewerId) : "Ajouté par vous"}
+                  </td>
                   <td role="gridcell" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
                   <td role="gridcell">{decision}</td>
                   <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td>
@@ -433,17 +485,19 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
   const restoring = new Set((marks.draft?.entries ?? []).filter((entry) => entry.gesture.op === "restore").map((entry) => entry.markId));
   return (
     <ul aria-label="Repères retirés" className="divide-y divide-border-subtle text-xs" data-testid="reperes-retires">
-      {removed.marks.map((mark) => (
-        <li key={mark.markId} className="flex items-center justify-between gap-2 px-3 py-1">
-          <span>
+      {removed.marks.map((mark) => {
+        const proposal = symbolSearchProposal(mark);
+        return <li key={mark.markId} className="flex items-center justify-between gap-2 px-3 py-1">
+          {proposal ? <CountSymbolCandidate markId={mark.markId} proposal={proposal} name={`repère retiré, ${countMarkPlace(mark)}`} /> : null}
+          <span className="flex-1">
             {countMarkPlace(mark)} · {reasonLabel(mark.reasonCode) ?? "Retiré"}{mark.reasonText ? ` — ${mark.reasonText}` : ""}
             {restoring.has(mark.markId) ? <span className="ml-1 text-primary">(rétabli, non enregistré)</span> : null}
           </span>
           {marks.canEdit && !restoring.has(mark.markId) ? (
             <Button size="xs" variant="outline" onClick={() => marks.decide("restore", mark.markId)}>Rétablir</Button>
           ) : null}
-        </li>
-      ))}
+        </li>;
+      })}
       {/* The next lot follows the cursor, never a count: a lot is read once, and the last removed mark stays reachable. */}
       {removed.nextAfter || removed.total > removed.marks.length ? (
         <li className="flex items-center gap-2 px-3 py-1 text-muted-foreground">
@@ -456,28 +510,36 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
   );
 }
 
-function DraftBar({ marks, numbers, bar, onSave }: { marks: CountMarksContextValue; numbers: Record<string, number>;
-  bar: RefObject<HTMLDivElement | null>; onSave: () => void }) {
+function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksContextValue; numbers: Record<string, number>;
+  bar: RefObject<HTMLDivElement | null>; onSave: () => void; compact: boolean }) {
   const entries = marks.draft?.entries ?? [];
   if (!entries.length) return null;
+  const pending = plural(entries.length, "modification non enregistrée", "modifications non enregistrées");
+  const changes = (
+    <ul className={cn("flex flex-col gap-1", compact && "max-h-20 overflow-y-auto")}>
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex flex-wrap items-center gap-2">
+          <span>{entryLabel(entry, numbers)}</span>
+          {marks.inFlight.has(entry.id) ? <span className="text-muted-foreground">en cours d’enregistrement</span> : null}
+          {marks.staleEntries.has(entry.id) ? <span className="text-danger">à revoir : ce repère a changé</span> : null}
+          {marks.askWords && draftEntryAsksWord(entry) ? (
+            <Button size="xs" variant="outline" onClick={() => marks.giveDistinct(entry.id)}>Objet distinct</Button>
+          ) : null}
+          <Button size="xs" variant="ghost" disabled={marks.inFlight.has(entry.id)} onClick={() => marks.withoutEntry(entry.id)}>
+            Annuler ce geste
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div ref={bar} className="flex flex-col gap-1 border-t border-border bg-surface px-3 py-2 text-xs" data-testid="reperes-session">
-      <p className="font-medium text-foreground">{plural(entries.length, "modification non enregistrée", "modifications non enregistrées")}</p>
-      <ul className="flex flex-col gap-1">
-        {entries.map((entry) => (
-          <li key={entry.id} className="flex flex-wrap items-center gap-2">
-            <span>{entryLabel(entry, numbers)}</span>
-            {marks.inFlight.has(entry.id) ? <span className="text-muted-foreground">en cours d’enregistrement</span> : null}
-            {marks.staleEntries.has(entry.id) ? <span className="text-danger">à revoir : ce repère a changé</span> : null}
-            {marks.askWords && draftEntryAsksWord(entry) ? (
-              <Button size="xs" variant="outline" onClick={() => marks.giveDistinct(entry.id)}>Objet distinct</Button>
-            ) : null}
-            <Button size="xs" variant="ghost" disabled={marks.inFlight.has(entry.id)} onClick={() => marks.withoutEntry(entry.id)}>
-              Annuler ce geste
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {compact ? (
+        <details>
+          <summary className="min-h-6 cursor-pointer py-1 font-medium text-foreground">{pending}</summary>
+          {changes}
+        </details>
+      ) : <><p className="font-medium text-foreground">{pending}</p>{changes}</>}
       <div className="flex gap-2">
         <Button size="xs" disabled={!marks.canEdit || marks.saving} onClick={onSave}>
           {marks.saving ? <Spinner aria-label="Enregistrement" className="mr-1 size-3" /> : null}Enregistrer ({entries.length})
@@ -488,8 +550,9 @@ function DraftBar({ marks, numbers, bar, onSave }: { marks: CountMarksContextVal
   );
 }
 
-export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
+export function CountMarksPanel({ sent = false, confirmationHref = null }: { sent?: boolean; confirmationHref?: string | null } = {}) {
   const marks = useCountMarks();
+  const symbolReview = Boolean(useCountSymbolSearch()?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
   const refusal = useRef<HTMLParagraphElement>(null);
@@ -529,10 +592,13 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
           Les repères de ce poste ne vous sont pas accessibles.
         </p>
       ) : marks.status === "outside" ? (
+        <div className="overflow-y-auto">
         <p className="px-3 py-2 text-xs text-muted-foreground">
           La page {marks.page} n’a pas été lue pour ce poste : elle n’a pas de repères.
           {marks.answer?.scopePages.length ? ` Pages lues : ${marks.answer.scopePages.join(", ")}.` : ""}
         </p>
+        <CountSymbolSearchSummary />
+        </div>
       ) : marks.status === "error" ? (
         <div className="px-3 py-2"><Alert variant="danger">Les repères de ce poste n’ont pas pu être lus.</Alert></div>
       ) : marks.status === "changing" ? (
@@ -556,7 +622,7 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
               <Button size="xs" variant={tab === "history" ? "outline" : "ghost"} role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>Historique</Button>
             </div>
           </header>
-          <CountSummary marks={marks} sent={sent} />
+          <CountSummary marks={marks} sent={sent} symbolReview={symbolReview} confirmationHref={confirmationHref} />
           {loaded.view.coverage && <p className="px-3 py-1.5 text-xs">{describeMarkCoverage(loaded.view.coverage)}</p>}
           {!marks.canEdit && loaded.view.edit.reason ? (
             <p className="border-b border-border bg-surface-subtle px-3 py-1.5 text-xs text-foreground-secondary" data-testid="reperes-lecture-seule">
@@ -573,6 +639,7 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === "list" ? (
               <>
+                <CountSymbolSearchSummary />
                 <MarksList marks={marks} numbers={numbers} />
                 <label className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
                   <input type="checkbox" checked={withRemoved} onChange={(event) => {
@@ -585,7 +652,7 @@ export function CountMarksPanel({sent = false}: {sent?: boolean} = {}) {
               </>
             ) : <CountMarksHistory markNumbers={numbers} />}
           </div>
-          <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} />
+          <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
           <p className="shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}` : "↑ ↓ repère · Début Fin"}
           </p>

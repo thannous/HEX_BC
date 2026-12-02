@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +30,7 @@ vi.mock("@/lib/supabase/client", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }) }));
 
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
+import { announceMaterialRequestsChanged } from "@/lib/material-requests/changed";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const REQUEST_ID = "22222222-2222-4222-8222-222222222222";
@@ -194,6 +195,18 @@ describe("MaterialRequestsList", () => {
       ["Bons de commande faits"],
       [],
     ]);
+  });
+
+  it("reads the list again when a request of this affaire is saved from the assistant's chatbox, and only then (TI-744)", async () => {
+    let saved: MaterialRequestSummary[] = [];
+    mockApi({ [`GET ${BASE}`]: () => list({ items: saved }) });
+    render(<MaterialRequestsList projectId={PROJECT_ID} />);
+    expect(await screen.findByText(/Aucune demande/)).toBeInTheDocument();
+    saved = [summary({ line_count: 3 })];
+    act(() => announceMaterialRequestsChanged("77777777-7777-4777-8777-777777777777"));
+    act(() => announceMaterialRequestsChanged(PROJECT_ID));
+    expect(await screen.findByRole("link", { name: /Demande du 10\/11\/2026/ })).toHaveAttribute("href", REQUEST_HREF);
+    expect(calls.filter(({ method, path }) => method === "GET" && path === BASE)).toHaveLength(2);
   });
 
   it("gives a way forward when the affaire has no request yet (1)", async () => {

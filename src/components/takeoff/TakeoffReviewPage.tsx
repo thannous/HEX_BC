@@ -1095,7 +1095,7 @@ export default function TakeoffReviewPage({
           }
           actions={
             <>
-              <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)}
+              <TakeoffRulesRecovery jobId={jobId} items={items}
                 beginRevision={nextPatchSequence}
                 getRevision={() => patchSequence.current.sent}
                 disabled={!canEdit || hasAlreadyBeenApplied || hasDirtyOrSaving}
@@ -1158,7 +1158,14 @@ export default function TakeoffReviewPage({
         <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.
       </p>}
 
-      {jobLevel === "C" && <LazyTakeoffVectorViewer jobId={jobId} planSetId={jobPlanSetId} attestedPlan={!versionId} />}
+      {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} attestedPlan={!versionId}
+        editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={items}
+        calibrationDisabled={hasDirtyOrSaving}
+        onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
+          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const fresh = new Map(detail.items.data.map(item => [item.id, item]));
+          setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
+        } : undefined} />}
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
       {jobLevel === "C" && (
         <ConfidenceHeader globalConfidence={globalConfidence} items={items} />

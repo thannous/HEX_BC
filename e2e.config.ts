@@ -17,6 +17,7 @@ assertInstalledDependencies();
 const critical = process.env.E2E_ARMY_SUITE === "critical";
 const full = critical && process.env.E2E_ARMY_CRITICAL_SELECTION === "full";
 const localBusiness = critical && /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+const nativeWebMcp = localBusiness && process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
 const coverage = process.env.E2E_ARMY_SUITE === "coverage";
 const performance = process.env.E2E_ARMY_SUITE === "performance";
 const tests = critical
@@ -102,6 +103,7 @@ const app = {
     ],
     env: {
       E2E_ARMY: "1",
+      ...(nativeWebMcp ? { MERGEONE_WEBMCP: "1" } : {}),
       ...(localBusiness && process.env.E2E_ARMY_LOCAL_RECOVERY_SECRET
         ? { CRON_SECRET: process.env.E2E_ARMY_LOCAL_RECOVERY_SECRET }
         : {}),
@@ -144,7 +146,7 @@ export default {
   targets: [
     {
       name: "chromium-desktop",
-      engine: web({ browser: "chromium", viewport: { width: 1280, height: 800 } }),
+      engine: web({ browser: "chromium", webmcp: nativeWebMcp, viewport: { width: 1280, height: 800 } }),
       app,
     },
     {

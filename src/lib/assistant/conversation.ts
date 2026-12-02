@@ -11,7 +11,9 @@ import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
 import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
 import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
-import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
+import {
+  buildAssistantPageTools, resolveAssistantPageScope, resolveAssistantTakeoff, toolForMember, type AssistantWorkflowEvent,
+} from "@/lib/assistant/page-tools";
 import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
 import type { AssistantSourceLink } from "@/lib/assistant/session-context";
@@ -80,7 +82,10 @@ export async function prepareAssistantReply(threadId: string, payload: unknown, 
   });
   return {
     context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access,
-    page: { page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage },
+    page: {
+      page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage,
+      materialDraftBlocked: input.materialDraftBlocked, materialDraft: input.materialDraft, takeoffItemId: input.takeoffItemId,
+    },
   };
 }
 
@@ -217,8 +222,10 @@ export async function runAssistantReply(prepared: Prepared, emit: (event: Assist
       ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
       : null;
     const today = parisToday();
+    const takeoff = await resolveAssistantTakeoff(context, pageScope?.takeoffProjectId, pageScope?.takeoffItemId);
     const pageTools = buildAssistantPageTools({
       member: context, projectId: project.id, selection: pageScope?.selection, materialProjectId: pageScope?.materialProjectId,
+      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft, takeoff,
       readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
       publish: emit,
     });

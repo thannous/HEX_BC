@@ -6,7 +6,7 @@ import { createVoiceRuntime, voiceDeadline } from "./voice-runtime";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function fixture() {
+function fixture(page: Pick<Parameters<typeof createVoiceRuntime>[0], "getMaterial"> = {}) {
   const release = vi.fn(async () => {});
   const saveExpiry = vi.fn(async () => {});
   const send = vi.fn<(event: LiveEvent) => void>();
@@ -21,7 +21,7 @@ function fixture() {
   const reservationExpiresAt = Date.now() + 900_000;
   const runtime = createVoiceRuntime({
     live: { sessionId: "live_fixture", sdp: "v=0 answer", expiresAt: null, attach },
-    deadline: voiceDeadline(), reservationExpiresAt, release, saveExpiry, answer,
+    deadline: voiceDeadline(), reservationExpiresAt, release, saveExpiry, answer, ...page,
   });
   return { ...runtime, reservationExpiresAt, release, saveExpiry, send, answer, close, attach,
     event: (value: LiveEvent) => event(value), disconnect: () => disconnect() };
@@ -121,7 +121,22 @@ it("never bills the same fragment again when the transcript arrives out of order
   await vi.advanceTimersByTimeAsync(500);
   runtime.event({ type: "session.delegation.created", delegation: { target: "client", id: "second" }, offset_ms: 1_000 });
   await vi.advanceTimersByTimeAsync(500);
-  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("Compare la V3 à la V4 ?", expect.any(Array), expect.any(AbortSignal), expect.any(Function), undefined);
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("Compare la V3 à la V4 ?", expect.any(Array), expect.any(AbortSignal), expect.any(Function), undefined, undefined, undefined);
+  runtime.event(closed);
+});
+
+it("answers with the material draft the page showed when the member spoke, not the one it shows once the words arrive", async () => {
+  const shown = { blocked: "open" as const, draft: { id: "6d1f0000-0000-4000-8000-0000000000c1", lines: [{ id: 0, productType: "Coude" }, { id: 1, productType: "Vanne" }] } };
+  let material: NonNullable<ReturnType<NonNullable<Parameters<typeof createVoiceRuntime>[0]["getMaterial"]>>> = shown;
+  const runtime = fixture({ getMaterial: () => material });
+  await runtime.start();
+  runtime.event({ type: "session.input_transcript.delta", delta: "La deuxième, c’est 8.", end_ms: 800 });
+  runtime.event({ type: "session.delegation.created", delegation: { target: "client", id: "correction" }, offset_ms: 900 });
+  // The member removes the second line by hand while the last words of the question are awaited.
+  material = { blocked: "open", draft: { ...shown.draft, lines: [shown.draft.lines[0]] } };
+  await vi.advanceTimersByTimeAsync(500);
+  expect(runtime.answer).toHaveBeenCalledExactlyOnceWith("La deuxième, c’est 8.", expect.any(Array), expect.any(AbortSignal),
+    expect.any(Function), undefined, undefined, shown);
   runtime.event(closed);
 });
 

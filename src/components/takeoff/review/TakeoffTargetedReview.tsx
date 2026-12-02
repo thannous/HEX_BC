@@ -1,5 +1,6 @@
 "use client";
 
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
@@ -7,7 +8,7 @@ import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Target } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
@@ -27,7 +28,7 @@ import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -39,7 +40,9 @@ import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiEr
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
 import { APPLY_GUARD_REASON_LABELS, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
-import { quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
+import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { TAKEOFF_RULE_LABELS, ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
 import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
@@ -154,6 +157,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [items, setItems] = useState<TakeoffJobItem[]>([]);
   const answerId = searchParams.get("reponse");
   const contribution = searchParams.get("contribution");
+  const returnVersion = searchParams.get("devis");
+  const postSurfaceId = searchParams.get("surfacePoste");
   const retainedLine = contribution ? items.find(item => item.id === contribution) : null;
   const retention = useSWR(answerId && retainedLine ? ["targeted-measure", viewerKey, projectId, answerId, retainedLine.updated_at] : null,
     () => fetchMeasureReview(projectId, answerId!), { shouldRetryOnError: false });
@@ -171,13 +176,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The filters and the line in focus live in the address (TI-701): a reload or a shared link shows the same lines.
   // Written in place, so the review is not navigated again; read once, the page holds them.
   const [filters, setFilters] = useState<TargetedReviewFilters>(() => readTargetedReviewFilters(new URLSearchParams(searchParams.toString())));
-  const updateFilters = useCallback((next: TargetedReviewFilters) => {
-    setFilters(next);
-    replaceAddress((params) => writeTargetedReviewFilters(params, next));
-  }, []);
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("line"));
+  const filtersWithResolvedFocus = useRef<TargetedReviewFilters | null>(filters);
+  const addressedLine = searchParams.get("surface") ?? searchParams.get("line");
+  const [selectedId, setSelectedId] = useState<string | null>(addressedLine);
+  const [focusRevision, setFocusRevision] = useState(0);
   // A line opened on purpose (its link, a partner, a post): listed while in focus, even when the filters drop it.
-  const [pinnedId, setPinnedId] = useState<string | null>(searchParams.get("line"));
+  const [pinnedId, setPinnedId] = useState<string | null>(addressedLine);
   // Where the line in focus was last seen in the list: its index and the line that followed it (or preceded it, last).
   const [position, setPosition] = useState<{ index: number; nextId: string | null }>({ index: 0, nextId: null });
   const [exclusion, setExclusion] = useState<{ itemId: string; reason: string; key: number; expectedEvaluation?: string | null } | null>(null);
@@ -186,7 +190,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // comes back with its new results.
   const [justification, setJustification] = useState<{ itemId: string } | null>(null);
   // A quantity to enter waiting for what it rests on (TI-686 D12): saved only with its category.
-  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null } | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -239,7 +243,24 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const reviewContext = useTakeoffReviewContext(jobId, items);
   const importantIds = useMemo(() => importantReviewItemIds(reviewContext.context), [reviewContext.context]);
   const contextChangedIds = useMemo(() => sendContextChangedItemIds(reviewContext.context?.send_context), [reviewContext.context]);
-  const review = useMemo(() => targetedReviewLines(items, threshold, level, importantIds), [items, level, threshold, importantIds]);
+  const scaleWarnings = useMemo(() => {
+    const byId = new Map(items.map(item => [item.id, item]));
+    const byItem = new Map<string, DetailScaleWarning["details"]>();
+    for (const { overview, details } of reviewContext.context?.detail_scale_warnings ?? []) {
+      for (const detail of details) {
+        for (const id of detail.item_ids) {
+          const item = byId.get(id);
+          if (!item || item.is_excluded || item.source_page !== overview.page || isTakeoffCountUnit(item.unit)) continue;
+          const warnings = byItem.get(id) ?? [];
+          warnings.push(detail);
+          byItem.set(id, warnings);
+        }
+      }
+    }
+    return byItem;
+  }, [items, reviewContext.context]);
+  const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()]),
+    [items, level, threshold, importantIds, scaleWarnings]);
   const counts = useMemo(() => ({
     all: review.lines.length,
     uncertain: review.lines.filter((line) => line.tier === "uncertain").length,
@@ -280,19 +301,37 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ?? visible[Math.min(position.index, visible.length - 1)]?.item.id ?? null;
     if (next !== selectedId) setSelectedId(next);
   }
-  // It stays in view, and in the address once the focus rests (keys held down write it once): reloaded, the review
-  // opens on it.
+  // Keep the focused line in view when the job loads or the user moves the selection.
   useEffect(() => {
     if (selectedId) document.getElementById(`targeted-line-${selectedId}`)?.scrollIntoView?.({ block: "nearest" });
-    if (!job) return;
-    const pathname = window.location.pathname;
-    const timer = window.setTimeout(() => replaceAddress((params) => {
-      if (selectedId) params.set("line", selectedId);
-      else params.delete("line");
-      return params;
-    }, pathname), 300);
-    return () => window.clearTimeout(timer);
   }, [job, selectedId]);
+  // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
+  useLayoutEffect(() => {
+    const filtersChanged = filters !== filtersWithResolvedFocus.current;
+    if (!job || pricingPending) {
+      // Keep the incoming line until the loaded rows determine focus.
+      if (filtersChanged) {
+        replaceAddress((params) => writeTargetedReviewFilters(params, filters));
+        filtersWithResolvedFocus.current = null;
+      }
+      return;
+    }
+    const pathname = window.location.pathname;
+    const writeAddress = () => replaceAddress((params) => {
+      const next = filtersChanged ? writeTargetedReviewFilters(params, filters) : params;
+      if (selectedId) next.set("line", selectedId);
+      else next.delete("line");
+      return next;
+    }, pathname);
+    if (filtersChanged) {
+      filtersWithResolvedFocus.current = filters;
+      writeAddress();
+      return;
+    }
+    // Holding down an arrow key writes only the final line.
+    const timer = window.setTimeout(writeAddress, 300);
+    return () => window.clearTimeout(timer);
+  }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
   const current: Line | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
@@ -330,6 +369,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         previous.map((line) => (result?.success && line.id === result.item_id ? result.item : line)), response.rule_states));
       }
       if (!result?.success) {
+        if (fields.reduction_target) {
+          // A different retained sheet can invalidate this action while its saved rule still looks current.
+          setItems((previous) => previous.map((line) => line.id === item.id ? { ...line, rules_stale: true } : line));
+        }
         setLineErrors((previous) => ({ ...previous, [item.id]: result?.error ?? "Enregistrement refusé." }));
       } else {
         toast.success({ title: done, durationMs: 2000 });
@@ -409,10 +452,31 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     void decide(current.item, { is_excluded: false, exclusion_reason: null }, "Ligne incluse");
   }, [busy, current, decide, readOnly]);
 
+  function chooseReviewLine(itemId: string) {
+    setSelectedId(itemId);
+    setFocusRevision((revision) => revision + 1);
+    replaceAddress((params) => {
+      if (params.has("surface") && params.get("surface") !== itemId) {
+        params.delete("surface");
+        params.delete("zoneDeduite");
+        params.set("line", itemId);
+      }
+      return params;
+    });
+  }
+
+  function focusPlanItem(itemId: string, fromDeduction = false) {
+    entryFocus.current = null;
+    setDraft(null);
+    if (fromDeduction) setSelectedId(itemId);
+    else chooseReviewLine(itemId);
+    setPinnedId(itemId);
+  }
+
   const move = (delta: number) => {
     if (visible.length === 0) return;
     const index = selectedIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, selectedIndex + delta));
-    setSelectedId(visible[index].item.id);
+    chooseReviewLine(visible[index].item.id);
     setDraft(null);
   };
 
@@ -550,12 +614,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         {retainedLine.is_verified && returnRow?.needs_justification && !readOnly &&
           <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
             if (await decide(retainedLine, { is_verified: false }, "Ligne rouverte pour justification", retainedLine.rules_evaluated_at ?? null)) {
-              setSelectedId(retainedLine.id); setPinnedId(retainedLine.id);
+              chooseReviewLine(retainedLine.id); setPinnedId(retainedLine.id);
             }
           }}>Rouvrir la contribution pour la justifier à nouveau</Button>}
         {lineErrors[retainedLine.id] && current?.item.id !== retainedLine.id && <p role="alert">{lineErrors[retainedLine.id]}</p>}
         <Link className="block underline" href={takeoffItemDetailHref({ projectId, jobId, itemId: returnReview.item_id,
-          planKey: returnReview.plan_id, answerId: returnReview.answer_id, versionId })}>Revenir au poste</Link>
+          planKey: returnReview.plan_id, page: returnRow?.page, answerId: returnReview.answer_id, versionId: returnVersion ?? versionId })}>Revenir au poste</Link>
       </div>}
       {job ? (
         <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied} className="mx-4 mt-2"
@@ -563,12 +627,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ) : null}
       <TakeoffSendContextNotice context={reviewContext.context?.send_context} items={items} className="mx-4 mt-2" />
       <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error} hasDestination={versionId !== null}
-        onFocusItem={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); }} />
+        onFocusItem={focusPlanItem} />
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
-      <TakeoffRulesRecovery jobId={jobId} pending={items.some((item) => item.rules_stale)} disabled={readOnly || busy}
+      <TakeoffRulesRecovery jobId={jobId} items={items} disabled={readOnly || busy}
         beginRevision={() => ++mutationRevision.current}
         getRevision={() => mutationRevision.current}
-        onRefreshed={(detail) => { setItems(detail.items.data); setDpgfRead((value) => value + 1); }} />
+        onRefreshed={(detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); }} />
 
       <div className="flex min-h-0 flex-1 max-xl:flex-none max-xl:flex-col">
         {leftOpen ? (
@@ -578,7 +642,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               <IconButton label="Replier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => { setLeftOpen(false); rootRef.current?.focus(); }} />
             </div>
             <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={updateFilters} />
+              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
             {keptLine ? (
               <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs text-foreground-secondary">
                 {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
@@ -604,7 +668,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 return (
                   <li key={line.item.id} id={`targeted-line-${line.item.id}`} role="option" aria-selected={selected}
                     className={cn("cursor-pointer px-3 py-2 text-xs", selected ? "bg-primary/10" : "hover:bg-surface-subtle")}
-                    onClick={() => { setSelectedId(line.item.id); setDraft(null); focusList(); }}>
+                    onClick={() => { chooseReviewLine(line.item.id); setDraft(null); focusList(); }}>
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground" title={line.item.designation}>{line.item.designation}</span>
@@ -613,7 +677,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                           {contextChangedIds.has(line.item.id) ? <Badge size="sm" variant="warning" className="mr-1">{SEND_CONTEXT_CHANGED_LABEL}</Badge> : null}
                           {first ? TAKEOFF_RULE_LABELS[first.rule]
                             : hypothesis ? "Hypothèse non présélectionnée"
-                            : line.tier === "uncertain" ? "Confiance moyenne"
+                            : line.tier === "uncertain" ? (scaleWarnings.has(line.item.id) ? "Échelle du plan de détail" : "Confiance moyenne")
                               : line.reasons.map((reason) => APPLY_GUARD_REASON_LABELS[reason]).join(" · ")}
                           {line.rule_failures.length > 1 ? ` + ${line.rule_failures.length - 1}` : ""}
                         </span>
@@ -663,7 +727,21 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           </div>
           <div className="min-h-0 flex-1">
             {level === "C" ? (
-              <LazyTakeoffVectorViewer jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId} fill />
+              <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
+                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
+                surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
+                  surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
+                } : undefined}
+                reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
+                surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)}
+                fill
+                calibrationDisabled={busy}
+                onCalibrationSaved={!readOnly ? async () => {
+                  const detail = await fetchTakeoffJobWithAllItems(jobId);
+                  mutationRevision.current += 1;
+                  setItems(detail.items.data);
+                  setDpgfRead(value => value + 1);
+                } : undefined} />
             ) : (
               <p className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground max-xl:py-6">
                 {job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null}
@@ -696,6 +774,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               </div>
               {current ? (
                 <LineDecision key={current.item.id} fromMeasure={!!answerId && !!contribution} line={current} level={level} guidance={guidance} acceptance={acceptance}
+                  detailScaleWarnings={scaleWarnings.get(current.item.id)}
                   busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={lineErrors[current.item.id] ?? null} jobId={jobId}
                   draft={draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
                   onDraft={(text) => setDraft({ itemId: current.item.id, text })}
@@ -706,17 +785,17 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
                   onAccept={() => { accept(); focusList(); }}
                   onInclude={() => { include(); focusList(); }}
-                  onReduce={(to) => {
+                  onReduce={(to, reductionTarget) => {
                     // A reduced quantity to enter is entered too: with what it rests on (TI-686 D12).
                     if (hasToEnter(current.item)) {
                       setPendingEntry({ itemId: current.item.id, quantity: to, done: "Longueur retirée",
-                        expectedEvaluation: current.item.rules_evaluated_at ?? null });
+                        expectedEvaluation: current.item.rules_evaluated_at ?? null, reductionTarget });
                       return;
                     }
                     focusList();
-                    void decide(current.item, { quantity: to }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
+                    void decide(current.item, { quantity: to, reduction_target: reductionTarget }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
                   }}
-                  onSelectPartner={(itemId) => { entryFocus.current = null; setDraft(null); setSelectedId(itemId); setPinnedId(itemId); focusList(); }}
+                  onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
                   partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
                   partnerHref={targetedHref} />
               ) : (
@@ -750,7 +829,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           onClose={() => { setPendingEntry(null); requestFocusList(); }}
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
-            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value,
+            void decide(enteredItem, { quantity: pendingEntry.quantity, quantity_entry: value, reduction_target: pendingEntry.reductionTarget,
               ...(isUndecidedHypothesis(enteredItem) ? { is_excluded: false, exclusion_reason: null } : {}) }, pendingEntry.done,
               pendingEntry.expectedEvaluation);
             setPendingEntry(null);
@@ -789,6 +868,7 @@ type LineDecisionProps = {
   level: string | null;
   guidance: ZoneOverlapGuidance | null;
   acceptance: ReturnType<typeof acceptanceOf> | null;
+  detailScaleWarnings?: DetailScaleWarning["details"];
   busy: boolean;
   readOnly: boolean;
   showSourceEvidence: boolean;
@@ -807,13 +887,13 @@ type LineDecisionProps = {
   onAccept: () => void;
   /** Includes an hypothesis that arrived excluded (TI-682 D11). */
   onInclude: () => void;
-  onReduce: (quantity: number) => void;
+  onReduce: (quantity: number, target: QuantityReductionTarget) => void;
   onSelectPartner: (itemId: string) => void;
   partnerListed: (itemId: string) => boolean;
   partnerHref: (jobId: string, itemId: string) => string;
 };
 
-function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, readOnly, showSourceEvidence, error, jobId, draft, quantityRef, onDraft, onCancelEntry,
+function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailScaleWarnings, busy, readOnly, showSourceEvidence, error, jobId, draft, quantityRef, onDraft, onCancelEntry,
   onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce, onSelectPartner, partnerListed, partnerHref }: Readonly<LineDecisionProps>) {
   const { item } = line;
   const toEnter = line.rule_failures.some((failure) => failure.rule === "non_observable") || hasToEnter(item);
@@ -823,6 +903,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
   // A reading not retained is excluded: nothing of it is counted, so no coverage is asked of it.
   const coverage = alternative ? null : zoneCoverageGuidance(item);
   const disabled = busy || readOnly;
+  const confidence = lineConfidence(item);
+  // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
+  const confidenceReasons = confidence.reasons.filter((reason) => !line.rule_failures.some((failure) => failure.reason === reason));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3 text-sm max-xl:wrap-anywhere">
@@ -830,10 +913,15 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
           <h2 className="text-base font-semibold text-foreground">{item.designation}</h2>
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
-            <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[quantityConfidence(item.confidence, (item.rule_results ?? []).filter(rule => rule.status === "fail").map(rule => rule.reason))]}</span>
+            <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[confidence.level]}</span>
             {item.source_page !== null ? <span>· p. {item.source_page}</span> : null}
             {item.is_verified ? <Badge size="sm" variant="info">Acceptée</Badge> : null}
           </p>
+          {confidenceReasons.length > 0 ? (
+            <ul aria-label="Raisons du niveau de confiance" className="list-disc space-y-0.5 pl-5 text-xs text-foreground-secondary">
+              {confidenceReasons.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          ) : null}
           {showSourceEvidence && item.evidence ? <p className="text-xs text-foreground-secondary">{item.evidence}</p> : null}
         </div>
 
@@ -875,9 +963,22 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
 
         <section aria-label="Raisons" className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Raisons</h3>
+          {detailScaleWarnings?.length ? (
+            <Alert variant="warning">
+              <AlertTitle>Échelle du plan de détail</AlertTitle>
+              <ul className="mt-1 space-y-1 break-words">
+                {detailScaleWarnings.map(({ file_name, page, reason }) => (
+                  <li key={JSON.stringify([file_name, page, reason])}>
+                    {file_name} (p. {page}) · {reason === "no_scale" ? "Échelle manquante" : "Échelle ambiguë (plusieurs échelles lues)"}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1">Vous pouvez poursuivre la revue et appliquer le métré au devis.</p>
+            </Alert>
+          ) : null}
           {hypothesis || alternative ? (
             <p className="text-foreground-secondary">{item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null}</p>
-          ) : line.tier === "uncertain" ? (
+          ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
             <p className="text-foreground-secondary">Confiance moyenne : contrôlez la ligne, puis acceptez-la (V) ou corrigez-la.</p>
           ) : null}
           {otherReasons.map((reason) => (
@@ -913,7 +1014,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
             ) : (
               <p className="text-foreground-secondary">
                 {guidance.kind === "candidate" ? "Longueur commune à comparer" : guidance.kind !== "pair" ? "Longueur dessinée par les autres lignes"
-                  : guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
+                  : guidance.reduction_uncertain || guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
                 <span className="font-mono font-semibold tabular-nums text-foreground">{metres(guidance.overlap_m ?? 0)}</span>
               </p>
             )}
@@ -924,15 +1025,15 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
                   : "Corrigez ou excluez la ligne mal lue ; si ce sont deux tuyaux, acceptez (V) une fois vérifié."}
               </p>
             ) : null}
-            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
+            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && !guidance.reduction_uncertain && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
               <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. La longueur
+                Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
                 commune se retire de cette ligne, pas de celle du plan agrandi.
               </p>
             ) : null}
             {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "overview") ? (
               <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre à indice cohérent : la correction revient à la
+                Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre : la correction revient à la
                 ligne du plan d’ensemble.
               </p>
             ) : null}
@@ -963,7 +1064,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
                 ))}
               </ul>
             ) : null}
-            {guidance.kind === "group" ? (
+            {guidance.reduction_uncertain ? (
+              <p className="text-xs text-foreground-secondary">Vérifiez les quantités des lignes concernées : une réduction enregistrée peut déjà couvrir cette longueur.</p>
+            ) : guidance.kind === "group" ? (
               <p className="text-xs text-foreground-secondary">
                 Groupe de {guidance.group_size} lignes : une correction de quantité ne règle pas un groupe. Chaque ligne se tranche :
                 {guidance.remove_line
@@ -972,8 +1075,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              {guidance.reduce_to !== null ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to as number)}>
+              {guidance.reduce_to !== null && guidance.reduction_target ? (
+                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to!, guidance.reduction_target!)}>
                   Retirer {metres(guidance.overlap_m ?? 0)} (→ {quantityText(guidance.reduce_to)} {item.unit})
                 </Button>
               ) : null}
@@ -997,11 +1100,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, busy, re
             <p className="text-xs text-foreground-secondary">
               Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette
               longueur si le tronçon n’existe pas ; acceptez (V) la ligne s’il existe et manque au plan agrandi.
-              {coverage.duplicate_open ? " Réglez d’abord le doublon : une réduction le retire en premier." : ""}
-              {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
+                {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
             </p>
-            {coverage.reduce_to !== null ? (
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to as number)}>
+            {coverage.reduce_to !== null && coverage.reduction_target ? (
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to!, coverage.reduction_target!)}>
                 Retirer {metres(coverage.uncovered_m)} (→ {quantityText(coverage.reduce_to)} {item.unit})
               </Button>
             ) : null}

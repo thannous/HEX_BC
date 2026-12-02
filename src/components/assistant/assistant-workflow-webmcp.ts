@@ -4,11 +4,13 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 
 import {
-  prepareAssistantMaterialFromPage, readAssistantCctpFromPage, readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage,
+  correctAssistantMaterialFromPage, prepareAssistantMaterialFromPage, readAssistantCctpFromPage, readEstimateSendBlockersFromPage,
+  readSelectedEstimateLineFromPage,
 } from "@/app/dashboard/_actions/assistant-workflows";
 import { sendBlockersPageTool, sendBlockersToolOutput } from "@/lib/assistant/send-blockers";
 import {
-  assistantCctpReviewTool, assistantMaterialDraftTool, selectedEstimateLineTool, type AssistantWorkflow,
+  assistantCctpReviewTool, assistantMaterialCorrectionTool, assistantMaterialDraftReadTool, assistantMaterialDraftTool, selectedEstimateLineTool,
+  type AssistantMaterialDraftView, type AssistantWorkflow,
 } from "@/lib/assistant/workflow-contract";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -16,7 +18,7 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import type { EstimateSelection } from "./dock-context";
 
 export function useAssistantWorkflowWebMcpTools({
-  enabled, pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, selection, showWorkflow,
+  enabled, pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, selection, showWorkflow, materialDraftView,
 }: {
   enabled: boolean;
   pathname: string;
@@ -27,6 +29,8 @@ export function useAssistantWorkflowWebMcpTools({
   materialProjectId?: string;
   selection: EstimateSelection | null;
   showWorkflow(workflow: AssistantWorkflow): boolean;
+  /** The open draft the card shows, given only while one may be corrected: its tools exist only then (TI-744). */
+  materialDraftView?: () => AssistantMaterialDraftView | undefined;
 }) {
   const selected = useRef(selection);
   useLayoutEffect(() => { selected.current = selection; }, [selection]);
@@ -93,14 +97,46 @@ export function useAssistantWorkflowWebMcpTools({
         const result = await prepareAssistantMaterialFromPage(owner, materialProjectId, args.data);
         if (!active(signal)) return stale;
         if (!result.ok) return { erreur: result.message };
-        if (!result.data.fields) return { clarification: result.data.message };
-        return showWorkflow({ kind: "material", projectId: materialProjectId, fields: result.data.fields })
+        if (!("draft" in result.data)) return { clarification: result.data.message };
+        return showWorkflow({ kind: "material", projectId: materialProjectId, draft: result.data.draft })
           ? { message: "Vérifiez et confirmez le brouillon de matériel à l’écran." }
-          : { message: "Un brouillon de matériel attend déjà une décision à l’écran." };
+          : { message: "Un brouillon ou un enregistrement précédent de demande de matériel attend déjà une décision à l’écran : rien n’a été ouvert." };
+      },
+    });
+    // An agent on the page reads and corrects the draft shown when it calls: the page applies all or nothing, and says why.
+    if (materialProjectId && materialDraftView) tools.push({
+      name: assistantMaterialDraftReadTool.name,
+      description: assistantMaterialDraftReadTool.description.replace("en posant la question", "à l’appel"),
+      inputSchema: z.toJSONSchema(assistantMaterialDraftReadTool.input),
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      async execute(input, { signal }) {
+        if (!active(signal)) return stale;
+        const draft = materialDraftView();
+        if (!assistantMaterialDraftReadTool.input.safeParse(input).success || !draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n’est ouvert." };
+        return { lignes: draft.lines.map(({ productType }, index) => ({ rang: index + 1, article: productType || null })) };
+      },
+    }, {
+      name: assistantMaterialCorrectionTool.name,
+      description: assistantMaterialCorrectionTool.description + " Agit sur le brouillon affiché à l’appel ; chaque quantité ou dimension reste à vérifier.",
+      inputSchema: z.toJSONSchema(assistantMaterialCorrectionTool.input),
+      annotations: { untrustedContentHint: true },
+      async execute(input, { signal }) {
+        if (!active(signal)) return stale;
+        const args = assistantMaterialCorrectionTool.input.safeParse(input);
+        const draft = materialDraftView();
+        if (!args.success) return { erreur: "La correction du brouillon de matériel est invalide." };
+        if (!draft) return { erreur: "Aucun brouillon de demande de matériel modifiable n’est ouvert." };
+        const result = await correctAssistantMaterialFromPage(owner, materialProjectId, draft, args.data);
+        if (!active(signal)) return stale;
+        if (!result.ok) return { erreur: result.message };
+        if (!("correction" in result.data)) return { clarification: result.data.message };
+        return showWorkflow({ kind: "material_correction", projectId: materialProjectId, ...result.data.correction })
+          ? { message: "La correction est appliquée au brouillon à l’écran. Rien n’est enregistré." }
+          : { message: "La correction n’a pas été appliquée : le brouillon dit pourquoi." };
       },
     });
     return tools;
-  }, [pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, showWorkflow]);
+  }, [pathname, userId, tenantId, versionId, canSelectLine, materialProjectId, showWorkflow, materialDraftView]);
 
   useWebMcpTools(enabled && tools.length > 0, tools);
 }

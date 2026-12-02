@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect } from "react";
 
+import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
 export const TAKEOFF_TOOL_NOT_FOUND = "Ce poste est introuvable dans la liste de l’affaire.";
@@ -14,26 +15,73 @@ export type TakeoffToolPlanIdentity = { itemId: string; planRequest: string; pag
 export type TakeoffToolRow = { line: ItemTableResponseLine } | { itemId: string; label: string; etat: string };
 export type TakeoffToolDecision = { shown: true } | { shown: false; pending: boolean; message: string };
 
+/** The gestures of the item's detail that open one of its confirmations: none of them writes before the member confirms. */
+export const TAKEOFF_TOOL_GESTURES = ["accept_measured", "set_aside", "enter_quantity"] as const;
+export type TakeoffToolGesture = (typeof TAKEOFF_TOOL_GESTURES)[number];
+/** A value a confirmation starts with: the dialog ignores one it does not offer (a reason off its list, a quantity not whole). */
+export type TakeoffToolPrefill = { reason?: ItemSetAsideReason; quantity?: number };
+
+/**
+ * Where the detail stands in its list, the frozen filtered queue of the table: the item's place (from 0) and the list's
+ * length. Under the gap filter, `settled` counts the items of the list read again since (after a decision) that no longer
+ * carry a gap to verify, as the table's next read would leave them out.
+ */
+export type TakeoffToolQueue = { index: number; total: number; gaps: boolean; settled: number };
+
+/** What the detail lets another part of the page do on what it shows: the same moves and confirmations as its keys. */
+export type TakeoffToolActions = {
+  /** The detail's « Suivant » (1) or « Précédent » (-1) in its list. */
+  move(step: 1 | -1): void;
+  /** Opens the confirmation of a gesture offered on the item shown, with its prefill; false when it is not offered. */
+  prepare(gesture: TakeoffToolGesture, prefill?: TakeoffToolPrefill): boolean;
+  /** The detail's « Entrée » on its list: the evidence panel shown, its heading given the keyboard. */
+  evidence(): void;
+};
+
+/**
+ * A guided review of the gaps started on the page: its run, what it could not open (`message`), and the refusal of its
+ * last move or confirmation asked (`notice`).
+ */
+export type TakeoffToolReview = { id: string; opening: boolean; message: string | null; notice: string | null };
+
 export type TakeoffToolViews = {
   table: { query: string } & ({ page: { total: number; lines: TakeoffToolRow[] } } | { error: unknown });
   detail: { query: string } & ({
     line: ItemTableResponseLine; planName: string | null; planIdentity: TakeoffToolPlanIdentity; decision: TakeoffToolDecision;
+    queue: TakeoffToolQueue | null;
+    /** The member may decide here, and the gestures of TAKEOFF_TOOL_GESTURES the detail offers on the item now. */
+    canDecide: boolean; offered: readonly TakeoffToolGesture[];
+    /** A confirmation of the page is open or its decision is being saved: nothing else is opened nor moved meanwhile. */
+    confirming: boolean;
+    actions: TakeoffToolActions;
   } | { error: string });
   plan: { query: string; identity: TakeoffToolPlanIdentity; name: string | null; painted: boolean; unavailable: string | null };
+  review: TakeoffToolReview;
 };
 
+/**
+ * What the screens of the takeoff page show, published by each of them for the page's tools (WebMCP, the assistant's
+ * card). A view is replaced, never changed in place: a reader holds a snapshot that does not move under it.
+ */
 export function createTakeoffToolViewStore() {
   const changes = new EventTarget();
-  const views: Partial<TakeoffToolViews> = {};
+  let views: Readonly<Partial<TakeoffToolViews>> = {};
+  const changed = () => changes.dispatchEvent(new Event("change"));
   return {
     read: () => views,
+    subscribe(listener: () => void) {
+      changes.addEventListener("change", listener);
+      return () => changes.removeEventListener("change", listener);
+    },
     publish<K extends keyof TakeoffToolViews>(key: K, view: TakeoffToolViews[K]) {
-      views[key] = view;
-      changes.dispatchEvent(new Event("change"));
+      views = { ...views, [key]: view };
+      changed();
       return () => {
         if (views[key] !== view) return;
-        delete views[key];
-        changes.dispatchEvent(new Event("change"));
+        const rest = { ...views };
+        delete rest[key];
+        views = rest;
+        changed();
       };
     },
     // Subscribe until the rendered screen matches, the call is cancelled, or its deadline expires.
@@ -42,21 +90,22 @@ export function createTakeoffToolViewStore() {
         const check = () => {
           const value = signal.aborted ? undefined : read();
           if (value === undefined && !signal.aborted) return;
-          changes.removeEventListener("change", changed);
+          changes.removeEventListener("change", onChange);
           signal.removeEventListener("abort", check);
           resolve(value);
         };
         // A detail and its plan publish separately during the same React commit.
-        const changed = () => queueMicrotask(check);
-        changes.addEventListener("change", changed);
+        const onChange = () => queueMicrotask(check);
+        changes.addEventListener("change", onChange);
         signal.addEventListener("abort", check, { once: true });
         check();
       });
     },
   };
 }
+export type TakeoffToolViewStore = ReturnType<typeof createTakeoffToolViewStore>;
 
-export const TakeoffToolViewContext = createContext<ReturnType<typeof createTakeoffToolViewStore> | null>(null);
+export const TakeoffToolViewContext = createContext<TakeoffToolViewStore | null>(null);
 
 export function useTakeoffToolView<K extends keyof TakeoffToolViews>(key: K, view: TakeoffToolViews[K] | null) {
   const store = useContext(TakeoffToolViewContext);

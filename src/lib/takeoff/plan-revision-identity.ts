@@ -85,7 +85,7 @@ export function getDeclaredPlanReference(source: PlanIdentitySource) {
     : source.declared_logical_document_id;
 }
 
-function samePlan(left: PlanIdentitySource, right: PlanIdentitySource) {
+export function isSamePlanIdentity(left: PlanIdentitySource, right: PlanIdentitySource) {
   const leftReference = getDeclaredPlanReference(left);
   const rightReference = getDeclaredPlanReference(right);
   if (leftReference && rightReference) {
@@ -110,7 +110,7 @@ export function validPlanRevisionDecisions(sources: readonly PlanIdentitySource[
   return decisions.filter(({ left, right }) => {
     const a = byId.get(left.document_id);
     const b = byId.get(right.document_id);
-    return a && b && a !== b && matches(a, left) && matches(b, right) && samePlan(a, b);
+    return a && b && a !== b && matches(a, left) && matches(b, right) && isSamePlanIdentity(a, b);
   });
 }
 
@@ -144,7 +144,7 @@ export function findPlanRevisionConflicts<T extends PlanIdentitySource>(sources:
   const conflicts: [T, T][] = [];
   for (const [index, left] of retained.entries()) {
     for (const right of retained.slice(index + 1)) {
-      if (!left.content_hash || !right.content_hash || left.content_hash === right.content_hash || !samePlan(left, right)) continue;
+      if (!left.content_hash || !right.content_hash || left.content_hash === right.content_hash || !isSamePlanIdentity(left, right)) continue;
       if (decisions.some((decision) => (matches(left, decision.left) && matches(right, decision.right)) || (matches(right, decision.left) && matches(left, decision.right)))) continue;
       conflicts.push([left, right]);
     }

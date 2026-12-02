@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage } from "@/app/dashboard/_actions/assistant-workflows";
@@ -27,9 +27,13 @@ import {
   assistantFileName, assistantFileType,
 } from "@/lib/assistant/session-files";
 import { cn } from "@/lib/utils";
+import { AssistantCctpCard } from "./AssistantCctpCard";
+import { cctpCardMemoryKey, createCctpCardMemories, createCctpCardMemory } from "./cctp-card-memory";
 import { AssistantActionChips, AssistantContextChip } from "./AssistantChips";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
+import { AssistantTakeoffReviewCard } from "./AssistantTakeoffReviewCard";
+import { useTakeoffReviewState } from "./takeoff-review-state";
 import { AnswerText } from "./AssistantPanel";
 import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
@@ -60,11 +64,27 @@ const SEND_READ_FAILED = "Le contrôle d’envoi n’a pas pu être lu.";
  */
 type CardEntry = {
   /** The conversation it was asked in: the card and its question stay there. */
-  id: string; pathname: string; contextKey: string; after: string | null; versionId: string;
+  id: string; pathname: string; conversation: CardConversation; after: string | null; versionId: string;
 } & (
   | { kind: "line"; lineId: string; result: null | { ok: true; detail: EstimateLineDetail } | { ok: false; message: string } }
   | { kind: "send"; result: null | { ok: true; reading: SendBlockersReading } | { ok: false; message: string } }
 );
+/**
+ * The CCTP requirements to arbitrate, asked from the page's action: one card per page and conversation, in memory
+ * only, after the message it followed. Asking again replaces it instead of stacking a second one; its place and its
+ * suggestions stay in the panel's CCTP memory.
+ */
+type CctpEntry = { id: string; pathname: string; conversation: CardConversation; after: string | null; versionId: string; memoryKey: string };
+
+/**
+ * The conversation a card is drawn in: the page's or general help's. On the estimate editor the page's conversation
+ * is named first by the route's estimate, then by the affaire the editor registers once it has read the estimate; a
+ * card asked in between stays in it instead of vanishing when the editor registers.
+ */
+type CardConversation = "page" | "help";
+const cardConversation = (context: AssistantSessionContext): CardConversation => context.kind === "help" ? "help" : "page";
+/** The takeoff page's guided review of the gaps: one card per page, after the message it followed; the page's views fill it. */
+type TakeoffEntry = { id: string; pathname: string; conversation: CardConversation; after: string | null };
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -110,6 +130,10 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const ready = Boolean(textSettings && !shared?.pending);
   const [messages, setMessages] = useState<Message[]>([]);
   const [entries, setEntries] = useState<CardEntry[]>([]);
+  const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
+  const [takeoffCard, setTakeoffCard] = useState<TakeoffEntry | null>(null);
+  /** What the CCTP card of each estimate page showed: kept across its redraws, never stored in the tab. */
+  const [cctpMemories] = useState(createCctpCardMemories);
   const [restored, setRestored] = useState(false);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -121,9 +145,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   /** The card being read, with the page and conversation it was asked in: one reading at a time there. */
-  const explaining = useRef<{ id: string; pathname: string; contextKey: string } | null>(null);
+  const explaining = useRef<{ id: string; pathname: string; conversation: CardConversation } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const registerCardSlot = interaction?.materialCardSlot;
+  const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.("page", element), [registerCardSlot]);
   const contextKey = JSON.stringify(context);
+  const conversation = cardConversation(context);
   const history = messages.filter(({ text, contextKey: previous, interrupted, voice: spoken }) => previous === contextKey && !interrupted && !spoken && text.trim())
     .slice(-ASSISTANT_HISTORY_LIMIT).map(({ role, text }) => ({ role, content: text.trim().slice(0, ASSISTANT_HISTORY_MESSAGE_LIMIT) }));
   const directWorkbookFilter = context.kind === "workbook" && isZeroReliabilityCriterion(input);
@@ -140,10 +167,13 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setMessages(readMessages(storageKey));
     // A card belongs to its member and company: another account starts without them.
     setEntries([]);
+    setCctpCard(null);
+    setTakeoffCard(null);
+    cctpMemories.clear();
     explaining.current = null;
     setRestored(true);
     return () => controller.current?.abort();
-  }, [storageKey]);
+  }, [storageKey, cctpMemories]);
   useEffect(() => {
     if (!restored) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES))); } catch { /* Keep the conversation in memory. */ }
@@ -151,11 +181,13 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   // A card belongs to its page: leaving the page drops it, and a reading whose card is gone no longer holds the chip.
   useEffect(() => {
     setEntries((current) => current.filter((entry) => entry.pathname === pathname));
+    setCctpCard((current) => current?.pathname === pathname ? current : null);
+    setTakeoffCard((current) => current?.pathname === pathname ? current : null);
     if (explaining.current && explaining.current.pathname !== pathname) explaining.current = null;
   }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [visible, messages, entries, pending, voice.active, voice.activities]);
+  }, [visible, messages, entries, cctpCard, takeoffCard, pending, voice.active, voice.activities]);
   useEffect(() => {
     if (visible) inputRef.current?.focus({ preventScroll: true });
   }, [visible]);
@@ -257,7 +289,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, context: turnContext, history: toolSignal ? [] : history, userId, tenantId,
           ...(toolSignal ? { webMcp: true } : {}),
-          ...(toolSignal ? {} : pageRequest),
+          ...(toolSignal ? {} : { ...pageRequest, ...materialBlocked() }),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -315,12 +347,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     const line = interaction?.selection;
     // One reading at a time per page and conversation: each one reads the whole draft through the engine.
     const running = explaining.current;
-    if (!line?.lineId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
+    if (!line?.lineId || (running && running.pathname === pathname && running.conversation === conversation)) return;
     const entry: CardEntry & { kind: "line" } = {
-      kind: "line", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId: line.versionId,
+      kind: "line", id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId: line.versionId,
       lineId: line.lineId, result: null,
     };
-    explaining.current = { id: entry.id, pathname, contextKey };
+    explaining.current = { id: entry.id, pathname, conversation };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readSelectedEstimateLineFromPage({ userId, tenantId }, line.versionId, line.lineId)
       .catch(() => ({ ok: false as const, message: READ_FAILED }));
@@ -333,11 +365,11 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   async function readSendBlockers() {
     const versionId = interaction?.estimateTools?.versionId;
     const running = explaining.current;
-    if (!versionId || (running && running.pathname === pathname && running.contextKey === contextKey)) return;
+    if (!versionId || (running && running.pathname === pathname && running.conversation === conversation)) return;
     const entry: CardEntry & { kind: "send" } = {
-      kind: "send", id: crypto.randomUUID(), pathname, contextKey, after: messages.at(-1)?.id ?? null, versionId, result: null,
+      kind: "send", id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId, result: null,
     };
-    explaining.current = { id: entry.id, pathname, contextKey };
+    explaining.current = { id: entry.id, pathname, conversation };
     setEntries((current) => [...current.filter((item) => item.pathname === pathname), entry]);
     const read = await readEstimateSendBlockersFromPage({ userId, tenantId }, versionId)
       .catch(() => ({ ok: false as const, message: SEND_READ_FAILED }));
@@ -346,11 +378,40 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries((current) => current.map((item) => item.id === entry.id ? { ...entry, result } : item));
   }
 
+  // The page reads the list again (coming back, after an arbitrage): the card's memory follows it.
+  const cctpRead = interaction?.cctp;
+  useEffect(() => {
+    if (cctpRead) cctpMemories.get(cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId))?.refresh(cctpRead.report);
+  }, [cctpRead, cctpMemories, userId, tenantId, pathname]);
+
+  /** The requirements the page already read, drawn as a card: no model call. */
+  function showCctpCard() {
+    if (!cctpRead?.report.items.length) return;
+    const memoryKey = cctpCardMemoryKey({ userId, tenantId }, pathname, cctpRead.versionId);
+    const memory = cctpMemories.take(memoryKey, () => createCctpCardMemory(memoryKey, { userId, tenantId }, cctpRead.versionId, cctpRead.report));
+    memory.refresh(cctpRead.report);
+    setCctpCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null, versionId: cctpRead.versionId, memoryKey });
+  }
+
+  // A review started on the takeoff page (its chip, a written or spoken request) draws its card after the last message.
+  const takeoff = interaction?.takeoffReview ?? null;
+  const takeoffState = useTakeoffReviewState(takeoff);
+  const seenReview = useRef(takeoffState.reviewId);
+  const showTakeoffCard = useEffectEvent(() => {
+    setTakeoffCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null });
+  });
+  useEffect(() => {
+    if (!takeoffState.reviewId || takeoffState.reviewId === seenReview.current) return;
+    seenReview.current = takeoffState.reviewId;
+    showTakeoffCard();
+  }, [takeoffState.reviewId]);
+
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
+    else if (kind === "takeoff_review") void takeoff?.start();
     else if (kind === "missing_prices") interaction?.estimateTools?.showMissingPrices();
     else if (kind === "send_blockers") void readSendBlockers();
-    else interaction?.cctp?.open();
+    else showCctpCard();
   }
 
   const help = context.kind === "help";
@@ -363,13 +424,21 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     page: assistantPageForPath(pathname),
     ...(contextVersion ? { selectedLineId: selected?.lineId ?? null } : {}),
     ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+    ...(takeoff ? { takeoffItemId: takeoffState.itemId } : {}),
+  };
+  /** Why this page would refuse a new material draft, and the open draft a correction aims at, read when the question leaves. */
+  const materialBlocked = () => {
+    const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
+    const draft = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
+    return { ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(draft ? { materialDraft: draft } : {}) };
   };
   const tools = interaction?.estimateTools ?? null;
   const chips = help ? [] : assistantActionChips({
     explainable: Boolean(selected),
     missingPrices: tools?.missingPrices ?? null,
-    cctp: interaction?.cctp ?? null,
+    cctp: interaction?.cctp ? { count: interaction.cctp.report.items.length, more: interaction.cctp.report.nextAfterId !== null } : null,
     sendBlockers: tools?.sendBlockers ?? null,
+    takeoffGaps: takeoff ? { count: takeoffState.gaps } : null,
   });
   const chip = assistantContextChip({ help, line: selected?.label, page: assistantPageForPath(pathname) });
   const canAsk = ready && !pending && !voice.active && Boolean(textSettings);
@@ -394,10 +463,23 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         askCctp={canAsk && textSettings ? () => void runTurn(`Que dit le CCTP sur « ${detail.designation} » ?`, textSettings, undefined, true) : null} />
     ) }];
   };
-  const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.contextKey === contextKey);
+  const shownEntries = entries.filter((entry) => entry.pathname === pathname && entry.conversation === conversation);
   const reading = shownEntries.find((entry) => entry.result === null);
   const shownIds = new Set(messages.map(({ id }) => id));
-  const items: Item[] = shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems);
+  const cctpMemory = cctpCard ? cctpMemories.get(cctpCard.memoryKey) : undefined;
+  const shownCctp = cctpCard?.pathname === pathname && cctpCard.conversation === conversation && cctpCard.versionId === contextVersion
+    && cctpMemory ? cctpCard : null;
+  const cctpItems = (placed: (after: string | null) => boolean): Item[] => shownCctp && cctpMemory && placed(shownCctp.after) ? [{
+    key: shownCctp.id, assistant: true, node: (
+      <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} memory={cctpMemory}
+        openReview={(report, focus) => interaction?.showWorkflow({ kind: "cctp", versionId: shownCctp.versionId, report, openFirst: false, focus })} />
+    ),
+  }] : [];
+  const shownTakeoff = takeoff && takeoffCard?.pathname === pathname && takeoffCard.conversation === conversation ? takeoffCard : null;
+  const takeoffItems = (placed: (after: string | null) => boolean): Item[] => shownTakeoff && placed(shownTakeoff.after)
+    ? [{ key: shownTakeoff.id, assistant: true, node: <AssistantTakeoffReviewCard controller={takeoff!} /> }] : [];
+  const items: Item[] = [...shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems),
+    ...cctpItems((after) => after === null || !shownIds.has(after)), ...takeoffItems((after) => after === null || !shownIds.has(after))];
   for (const message of messages) {
     items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
       <div className={userBubble}>
@@ -430,7 +512,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         {message.interrupted ? <p className="text-xs text-muted-foreground">Réponse interrompue</p> : null}
       </div>
     ) });
-    items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems));
+    items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems), ...cctpItems((after) => after === message.id),
+      ...takeoffItems((after) => after === message.id));
   }
   // While the voice speaks, the conversation keeps only its latest answer or card.
   const lastAnswer = [...items].reverse().find((item) => item.assistant);
@@ -509,9 +592,9 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   return (
     <div ref={root} hidden={!visible} className="min-w-0">
       {voice.media}
-      <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length}
+      <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length && !interaction?.materialCardOpen}
         className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2.5 overflow-y-auto px-[14px] pb-1 pt-3 text-[13px] leading-[1.45] text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
-          !shown.length && !pending && !voice.activities.length && "py-0")}
+          !shown.length && !pending && !voice.activities.length && !interaction?.materialCardOpen && "py-0")}
         aria-label="Conversation" role="log">
         {shown.map((item) => <div key={item.key} className="flex min-w-0 flex-col">{item.node}</div>)}
         {pending && !voice.active ? <div className="space-y-2" aria-live="off">
@@ -521,6 +604,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         {voice.activities.length ? <ul className="space-y-0.5 text-xs text-muted-foreground">
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
+        <div ref={materialCardSlot} className="empty:hidden" />
       </div>
       {voice.active ? null : <AssistantActionChips chips={chips} onAction={runAction} busy={reading ? (reading.kind === "line" ? "explain" : "send_blockers") : null} />}
       {voice.bar}

@@ -2,13 +2,14 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import { confidenceMetadata } from "@/lib/takeoff/confidence-doubts";
 import { withUndecidedHypothesesAsAlternatives } from "@/lib/takeoff/hypothesis";
 import { selectQuantitySources, type QuantitySourceItem } from "@/lib/takeoff/quantity-source-selection";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
-import { boundPageAnchors } from "@/lib/takeoff/rules/registration";
+import { boundPageAnchors, RULE_ANCHORS_MAX_BYTES } from "@/lib/takeoff/rules/registration";
 import { VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 import { VECTOR_PERSISTENCE_SCHEMA_VERSION } from "@/lib/takeoff/vectors/persistence";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
@@ -35,6 +36,10 @@ export function buildTakeoffVectorPersistence(
     const reading = outcome.record;
     if (!reading) continue;
     const pageId = randomUUID();
+    // The metre registration reader expects top-level metres. PDF points have their own envelope.
+    const ruleAnchors = outcome.anchors ? boundPageAnchors(outcome.anchors)
+      : outcome.paperAnchors ? { paper: boundPageAnchors(outcome.paperAnchors, RULE_ANCHORS_MAX_BYTES - '{"paper": }'.length) }
+        : null;
     pages.push({
       id: pageId,
       plan_file_id: outcome.document.kind === "plan_file" ? outcome.document.plan_file_id : null,
@@ -42,7 +47,7 @@ export function buildTakeoffVectorPersistence(
       source_page: outcome.page,
       reading,
       schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION,
-      rule_anchors: withRules && outcome.anchors ? boundPageAnchors(outcome.anchors) : null,
+      rule_anchors: withRules ? ruleAnchors : null,
     });
     for (const record of outcome.items) {
       // The transaction inserts the measurements and their geometry under the same IDs.
@@ -63,6 +68,8 @@ export function buildTakeoffVectorPersistence(
           category: record.item.category,
           source_document: outcome.document,
           vector: { schema_version: VECTOR_PERSISTENCE_SCHEMA_VERSION, kind: record.geometry.kind, key: id },
+          // Every doubt of the line, retained or not, under the rule version that computed them (TI-749).
+          confidence: confidenceMetadata(record.doubts),
           quantity_source: {
             version: 1, origin: "vector", location: reading.location,
             exploitable: !record.reviewExtent && (reading.scale.status === "verified" || reading.scale.status === "calibrated")

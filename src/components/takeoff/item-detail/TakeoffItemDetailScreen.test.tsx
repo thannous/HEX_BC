@@ -71,11 +71,12 @@ import {
   fixtureMeasureReview, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
 import { fixtureItemTable } from "@/lib/takeoff/item-table.test-fixtures";
-import type { ItemEntryView, ItemReadingInput } from "@/lib/takeoff/item-table";
+import type { ItemEntryView, ItemReadingInput, ItemTablePoste } from "@/lib/takeoff/item-table";
+import { createTakeoffToolViewStore, TakeoffToolViewContext, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 
-type Scenario = { readings: ItemReadingInput[]; canReview: boolean; entries?: ItemEntryView[] };
+type Scenario = { readings: ItemReadingInput[]; canReview: boolean; entries?: ItemEntryView[]; items?: ItemTablePoste[] };
 let scenario: Scenario = { readings: DETAIL_READINGS, canReview: true };
-const tableOf = (request: Partial<ItemTableAddress> = {}) => fixtureItemTable({ items: DETAIL_ITEMS, readings: scenario.readings,
+const tableOf = (request: Partial<ItemTableAddress> = {}) => fixtureItemTable({ items: scenario.items ?? DETAIL_ITEMS, readings: scenario.readings,
   entries: scenario.entries, plans: DETAIL_PLANS, canReview: scenario.canReview, limit: 50, scope: request.scope, filter: request.filter,
   offset: request.offset, focusItemId: request.focusItemId ?? null });
 
@@ -918,4 +919,242 @@ it("withholds the former entry and F2 when rereading an uncertain withdrawal fai
   expect(screen.queryByText("Retirer la saisie de l’affaire")).toBeNull();
   expect(send).toHaveBeenCalledOnce();
   send.mockRestore();
+});
+
+// The assistant's guided review of the gaps (TI-745): the card asks the detail to move or to open one of its own
+// confirmations, filled. Ways it could mislead: a confirmation sent without the member, a prefill the dialog does not offer
+// applied, a member who cannot decide given a way to open one, a place in the list that does not follow the decisions.
+describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
+  function openWithViews(item: string, plan: string | null, job: string | null, table = TABLE) {
+    const views = createTakeoffToolViewStore();
+    const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: item, planKey: plan, jobId: job, from: table });
+    const url = new URL(href, "https://app.test");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: ({ children }) => (
+      <FreshCache><TakeoffToolViewContext.Provider value={views}>{children}</TakeoffToolViewContext.Provider></FreshCache>) });
+    return views;
+  }
+  const shown = (views: ReturnType<typeof createTakeoffToolViewStore>) => {
+    const detail = views.read().detail;
+    if (!detail || !("line" in detail)) throw new Error("No item shown");
+    return detail as Extract<TakeoffToolViews["detail"], { line: unknown }>;
+  };
+
+  it("publishes its place in the list and opens « Écarter » with the reason asked, sending nothing before the member confirms", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    // The table's filter here keeps the measured and not found items: three of the five.
+    expect(shown(views)).toMatchObject({ queue: { index: 0, total: 3, gaps: false, settled: 0 }, canDecide: true });
+    expect(shown(views).offered).toContain("set_aside");
+    expect(shown(views).offered).not.toContain("enter_quantity");
+    // A gesture the detail does not offer on this item opens nothing.
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("enter_quantity", { quantity: 4 }); });
+    expect(opened).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(dialog().getByRole("radio", { name: "Doublon" })).toBeChecked();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+    await settle();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(1);
+    expect(client.sendItemReviewCommand).toHaveBeenLastCalledWith(DETAIL_PROJECT, expect.objectContaining({
+      gesture: "set_aside", reason: "duplicate", scope: { kind: "affaire" } }));
+  });
+
+  // Review of TI-745 (written before the fix): « Écarter » opened by the assistant with its reason took the focus on the
+  // checked reason, so that an Enter the member typed for the chatbox set the item aside.
+  it("gives the keyboard to the title of a confirmation it opens, so that an Enter meant elsewhere confirms nothing", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Écarter la sélection" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
+    cleanup();
+
+    const entry = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(entry).actions.prepare("enter_quantity", { quantity: 12 }); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Saisir une quantité" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(dialog().getByRole("heading", { name: "Saisir une quantité" })).toBeVisible();
+    cleanup();
+
+    const accept = openWithViews(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    act(() => { shown(accept).actions.prepare("accept_measured"); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Accepter les postes mesurés sans anomalie" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  // Review of TI-745 (written before the fix): a second preparation reactivated the button of a decision being saved
+  // (a second command), or left the first reason checked while the assistant announced the second one.
+  it("opens nothing over a confirmation that is open, and nothing while its decision is being saved", async () => {
+    const saved = Promise.withResolvers<{ outcome: string; applied: never[]; skipped: never[] }>();
+    client.sendItemReviewCommand.mockReturnValue(saved.promise);
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    await waitFor(() => expect(shown(views).confirming).toBe(true));
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "reading_error" }); });
+    expect(opened).toBe(false);
+    expect(dialog().getByRole("radio", { name: "Doublon" })).toBeChecked();
+    fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+    await settle();
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(opened).toBe(false);
+    expect(dialog().getByRole("button", { name: "Écarter 1 poste" })).toBeDisabled();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(1);
+    await act(async () => saved.resolve({ outcome: "applied", applied: [], skipped: [] }));
+    await settle();
+    expect(shown(views).confirming).toBe(false);
+  });
+
+  it("opens nothing while an inclusion, sent without a confirmation, is being saved", async () => {
+    scenario.entries = [{ itemId: ITEMS.basin, scope: "affaire", planKey: null, revision: 1, quantity: 2, unit: "u", category: "hypothesis",
+      note: "une hypothèse", included: false, actorId: JOB_RDC, at: "2026-11-22T09:00:00Z", previous: null }];
+    client.sendItemReviewCommand.mockReturnValue(new Promise(() => undefined));
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "i" });
+    await settle();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ gesture: "include_entry" }));
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(opened).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shown(views).confirming).toBe(true);
+  });
+
+  // Second check of TI-745 (written before the test): the dialog choosing the quantity of a counted item, opened by the
+  // assistant, gave the keyboard to its first button; an Enter meant for the chatbox would retain that quantity.
+  it("gives the title of the quantity choice of a counted item the keyboard when the assistant opens it, not when the member does", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    scenario.readings = DETAIL_READINGS.map((reading) => reading.itemId === ITEMS.homonym && reading.planKey === PLAN_R1
+      ? { ...reading, verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 2, unit: "u", pages: [3] } } : reading);
+    const views = openWithViews(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    expect(shown(views).line.quantityOptions).toBeDefined();
+    act(() => { shown(views).actions.prepare("accept_measured"); });
+    const title = () => dialog().getByRole("heading", { name: "Quantité de ce poste sur le plan" });
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "v" });
+    await waitFor(() => expect(title()).toBeVisible());
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole("dialog")).getAllByRole("button")
+      .find((button) => !button.hasAttribute("disabled"))));
+  });
+
+  it("keeps the focus of a confirmation the member opened in the detail", async () => {
+    openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "e" });
+    await waitFor(() => expect(dialog().getByRole("heading", { name: "Écarter la sélection" })).toBeVisible());
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getAllByRole("radio")[0]));
+  });
+
+  it("ignores a reason « Écarter » does not offer: the dialog opens with none chosen", async () => {
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "hors_lot" as never }); });
+    expect(dialog().getAllByRole("radio").filter((radio) => (radio as HTMLInputElement).checked)).toEqual([]);
+    expect(dialog().getByRole("button", { name: "Écarter 1 poste" })).toBeDisabled();
+  });
+
+  it.each([
+    { quantity: 12, field: "12" },
+    { quantity: 2.5, field: "" },
+    { quantity: -3, field: "" },
+    { quantity: Number.NaN, field: "" },
+  ])("starts « Saisir une quantité » with $quantity only when it is a whole quantity", async ({ quantity, field }) => {
+    const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("enter_quantity", { quantity }); });
+    expect(dialog().getByLabelText("Quantité")).toHaveValue(field);
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("moves to the next item of its list as its « Suivant »", async () => {
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => shown(views).actions.move(1));
+    await settle();
+    expect(shown(views).line.itemId).toBe(ITEMS.notFound);
+    expect(shown(views).queue).toMatchObject({ index: 1, total: 3 });
+  });
+
+  // Test plan of TI-745: the card follows the detail's own moves too (its arrows, a click in its list), not only its own
+  // « Poste suivant ».
+  it("publishes each item the detail's own keys or list open, so that the card follows them", async () => {
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1, total: 3 } });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowUp" });
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.basin }, queue: { index: 0, total: 3 } });
+    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[1]!);
+    await settle();
+    expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1 } });
+  });
+
+  it("gives a member who cannot decide no gesture to open", async () => {
+    scenario.canReview = false;
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    expect(shown(views)).toMatchObject({ canDecide: false, offered: [] });
+    let opened = true;
+    act(() => { opened = shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    expect(opened).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("publishes an item whose entry has an unknown outcome without any of its quantities", async () => {
+    scenario.entries = [{ itemId: ITEMS.notFound, scope: "affaire", planKey: null, quantity: 4, unit: "u", category: "site_survey",
+      actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true }];
+    const send = vi.spyOn(itemClient, "sendEntryScope").mockRejectedValueOnce(new TypeError("response lost"));
+    const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.click(evidence().getByRole("button", { name: "Retirer la saisie de l’affaire" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Retirer" }));
+    await dialog().findByRole("alert");
+    client.fetchItemLine.mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
+    await screen.findByRole("button", { name: "Relire le poste" });
+    expect(views.read().detail).toEqual({ query: expect.any(String), error: "État inconnu · Poste à relire" });
+    send.mockRestore();
+  });
+
+  it("counts an item set aside as settled in the gap list, its place unchanged", async () => {
+    scenario.items = DETAIL_ITEMS.map((item) => item.id === ITEMS.basin ? { ...item, referenceQuantity: 1, origin: "dpgf" as const }
+      : item.id === ITEMS.homonym ? { ...item, referenceQuantity: 10, origin: "dpgf" as const } : item);
+    client.sendItemReviewCommand.mockImplementation(async (_project: string, command: { targets: Array<{ itemId: string }> }) => {
+      const itemId = command.targets[0]!.itemId;
+      scenario = { ...scenario, readings: scenario.readings.map((reading) => reading.itemId === itemId && reading.answer
+        ? { ...reading, decisionRevision: reading.decisionRevision + 1, decision: { kind: "set_aside" as const, revision: reading.decisionRevision + 1,
+          reason: "duplicate" as const, note: null, actorId: reading.answer.jobId, at: "2026-11-22T09:00:00.000Z" } } : reading) };
+      return { outcome: "applied", applied: [{ itemId, label: "x", answers: 1 }], skipped: [] };
+    });
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC, "posteGap=review");
+    await settle();
+    expect(shown(views).queue).toEqual({ index: 0, total: 2, gaps: true, settled: 0 });
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+    await settle();
+    expect(shown(views).queue).toEqual({ index: 0, total: 2, gaps: true, settled: 1 });
+  });
 });

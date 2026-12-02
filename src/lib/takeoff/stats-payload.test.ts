@@ -471,6 +471,15 @@ const EXPECTED_EMPTY = {
         canBlock: false,
       },
       {
+        rule: "plan_revision",
+        label: "Indices des plans",
+        failedLines: 0,
+        forcedLines: 0,
+        falsePositiveLines: 0,
+        falsePositiveRate: null,
+        canBlock: false,
+      },
+      {
         rule: "scale_dimension",
         label: "Échelle et cotes",
         failedLines: 0,
@@ -755,6 +764,15 @@ const EXPECTED_SINGLE = {
       {
         rule: "zone_coverage",
         label: "Couverture des plans agrandis",
+        failedLines: 0,
+        forcedLines: 0,
+        falsePositiveLines: 0,
+        falsePositiveRate: null,
+        canBlock: false,
+      },
+      {
+        rule: "plan_revision",
+        label: "Indices des plans",
         failedLines: 0,
         forcedLines: 0,
         falsePositiveLines: 0,
@@ -1083,6 +1101,15 @@ const EXPECTED_MULTI = {
       {
         rule: "zone_coverage",
         label: "Couverture des plans agrandis",
+        failedLines: 0,
+        forcedLines: 0,
+        falsePositiveLines: 0,
+        falsePositiveRate: null,
+        canBlock: false,
+      },
+      {
+        rule: "plan_revision",
+        label: "Indices des plans",
         failedLines: 0,
         forcedLines: 0,
         falsePositiveLines: 0,
@@ -1685,6 +1712,15 @@ const EXPECTED_LISTS = {
       {
         rule: "zone_coverage",
         label: "Couverture des plans agrandis",
+        failedLines: 0,
+        forcedLines: 0,
+        falsePositiveLines: 0,
+        falsePositiveRate: null,
+        canBlock: false,
+      },
+      {
+        rule: "plan_revision",
+        label: "Indices des plans",
         failedLines: 0,
         forcedLines: 0,
         falsePositiveLines: 0,

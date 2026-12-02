@@ -23,8 +23,13 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 11 (TI-683): runs and totals keep the notation their labels print a size in.
 // 12: physical fluids outside the nomenclature are recognised before a document assigns an estimate network.
 // 13 (TI-750): a graduated scale bar checks the page scale (scale rule 3) instead of failing it.
-// 14: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
-export const VECTOR_READING_VERSION = 14;
+// 14 (TI-760): a leader trace ending on its own ink loses a tie to one that does not; a label's vote also goes to every
+// non-pale group of the landing stroke's tint family its tip reaches alike, unless another family is reached as near.
+// 15 (TI-755): a legend row may draw its sample before its text and name its network in full (legend rule 4).
+// 16 (TI-751): a pipe drawn as a closed outline over its fill is measured once, on its axis (measure rule 12).
+// 17 (TI-752): dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (measure rule 13).
+// 18: distinguish pipe up to a fitting face from terminal and fitting traces held for review.
+export const VECTOR_READING_VERSION = 18;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -86,11 +91,13 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
+  // Keep the measurements derived from a contradicted calibration as proposals for review.
+  const measurementDenominator = scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : measureNetworks({
-    model, classes, legendBoxes: legend.boxes, labels, denominator: scale.denominator,
+    model, classes, legendBoxes: legend.boxes, labels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.
-  const surfaces = readRoomSurfaces(extraction, scale.denominator, mode === "raster" ? undefined : { model, classes });
+  const surfaces = readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
   const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
     id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,

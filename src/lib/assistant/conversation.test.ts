@@ -9,7 +9,8 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
 }));
 vi.mock("@/lib/ai/request-settings-server", () => ({ resolveAiRequest: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
-vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), requireAssistantMaterialAccess: vi.fn() }));
+vi.mock("@/lib/assistant/workflow-server", () => ({ readAssistantCctpReview: vi.fn(), prepareAssistantMaterialDraft: vi.fn() }));
+vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: vi.fn(), readAssistantTakeoffGaps: vi.fn() }));
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -21,8 +22,9 @@ import { buildAssistantTools } from "@/lib/assistant/tools";
 import { createAssistantModel } from "@/lib/assistant/model";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import { appendAssistantMessage, readAssistantThread, type AssistantMessage } from "@/lib/assistant/threads-server";
-import { readAssistantCctpReview, requireAssistantMaterialAccess } from "@/lib/assistant/workflow-server";
+import { prepareAssistantMaterialDraft, readAssistantCctpReview } from "@/lib/assistant/workflow-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readAssistantTakeoffRight } from "@/lib/assistant/takeoff-review-server";
 
 const context = { userId: "user-1", tenantId: "tenant-1" };
 const project = { id: "project-1", name: "Chaufferie", reference: null, client_name: null };
@@ -335,7 +337,7 @@ describe("page tools in an affaire conversation", () => {
   const VERSION = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0001";
   const LINE = "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0002";
   const member = { ...context, tenantRole: "engineer", supabase: {} };
-  const report = { items: [{ id: "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0003", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null };
+  const report = { items: [{ id: "5a0d1c7e-2b9f-4e61-8c3a-7d4e2f1b0003", prescription: "Calfeutrement fictif", citation: null }], nextAfterId: null, canDecide: true };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -347,7 +349,6 @@ describe("page tools in an affaire conversation", () => {
     vi.mocked(readAssistantThread).mockResolvedValue({ context: member, project, thread, messages: [] } as never);
     vi.mocked(getAuthenticatedContext).mockResolvedValue(member as never);
     vi.mocked(readAssistantCctpReview).mockResolvedValue(report);
-    vi.mocked(requireAssistantMaterialAccess).mockResolvedValue({} as never);
   });
   /** The model calls `name` once, then answers with what the tool returned. */
   function modelCalling(name: string, args: unknown, answer: (output: Record<string, unknown>) => string) {
@@ -375,18 +376,21 @@ describe("page tools in an affaire conversation", () => {
     expect(JSON.stringify(savedAnswer())).not.toContain("Calfeutrement fictif");
   });
 
-  it("stages a material draft from the affaire's page with the member's question as its source, kept out of the saved answer", async () => {
+  it("stages a material draft from the affaire's page, checked against the member's question and kept out of the saved answer", async () => {
     const question = "Prépare une demande de 12 coudes DN 50.";
-    modelCalling("preparer_demande_materiel", {
-      intention: "nouvelle_demande", productType: "Coude", quantity: 12, dimension: "DN 50", sourceText: "Texte choisi par le modèle",
-    }, () => "Le brouillon est à vérifier à l’écran.");
+    const draft = {
+      lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", check: { quantity: "found", dimension: "found" } } as const],
+      urgent: false, neededOn: null, technicianId: null, technicianName: null,
+    };
+    vi.mocked(prepareAssistantMaterialDraft).mockResolvedValue({ draft });
+    const args = { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] };
+    modelCalling("preparer_demande_materiel", args, () => "Le brouillon est à vérifier à l’écran.");
     const events = await reply(await prepareAssistantReply("thread-1", {
       content: question, screen: { screen: "affaire" }, page: "project", materialDraftOnPage: true,
     }));
-    expect(requireAssistantMaterialAccess).toHaveBeenCalledExactlyOnceWith(project.id, member);
+    expect(prepareAssistantMaterialDraft).toHaveBeenCalledExactlyOnceWith(member, project.id, args, question);
     expect(events.filter(({ type }) => type === "workflow").map((event) => (event as { workflow: unknown }).workflow)).toEqual([{
-      kind: "material", projectId: project.id,
-      fields: { productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", neededOn: null, sourceText: question },
+      kind: "material", projectId: project.id, draft,
     }]);
     expect(savedAnswer()).toMatchObject({ content: "Le brouillon est à vérifier à l’écran." });
     expect(JSON.stringify(savedAnswer())).not.toContain("DN 50");
@@ -406,6 +410,21 @@ describe("page tools in an affaire conversation", () => {
     expect(instructions).toContain("Date du jour : 2026-12-02.");
     expect(instructions).toContain("La date à Paris est 2026-12-02");
     expect(instructions).not.toContain("2026-12-01");
+  });
+
+  // TI-745: an affaire's thread asked from the takeoff page has the guided review's tools, and a preparation names the
+  // item the page showed when the question was asked.
+  it("asks the takeoff page to open a confirmation on the item it showed, from an affaire's thread", async () => {
+    const item = "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0001";
+    vi.mocked(readAssistantTakeoffRight).mockResolvedValue(true);
+    modelCalling("preparer_decision_poste", { geste: "ecarter", motif: "doublon" }, (output) => String(output.message ?? output.erreur));
+    const events = await reply(await prepareAssistantReply("thread-1", {
+      content: "Écarte-le, c’est un doublon.", screen: { screen: "takeoff_review" }, page: "takeoff", takeoffItemId: item,
+    }));
+    expect(events.filter((event) => event.type === "workflow").map((event) => (event as { workflow: unknown }).workflow)).toEqual([{
+      kind: "takeoff", projectId: expect.any(String),
+      action: { type: "prepare", gesture: "set_aside", prefill: { reason: "duplicate" }, itemId: item },
+    }]);
   });
 
   it("reads the line selected in the estimate on screen when the question says « cette ligne »", async () => {

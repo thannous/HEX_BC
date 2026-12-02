@@ -52,6 +52,7 @@
     ]
   ],
   "aloneInShard": [
+    "e2e/army/local/chatgpt-local-assistant.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts"
   ],

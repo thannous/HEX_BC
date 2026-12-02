@@ -167,9 +167,10 @@ export async function prepareChatGptServerWorkspace() {
  * "intake-dpgf" is only needed by the dossier spreadsheet import journey.
  * "takeoff-activity" warms the browser reads that start when the decisions journeys and LOCAL07 open the activity center.
  * "takeoff-launch-panel" warms the dashboard's deferred poll and the dev error bundle before LOCAL01.
+ * "takeoff-item-detail" warms the reads of an item's detail opened from the takeoff page (ASSIST09).
  */
 export type ChatGptCompileWave = "profile" | "journeys" | "intake" | "intake-dpgf" | "takeoff-activity" | "takeoff-launch-panel"
-  | "material-request-original" | (typeof TAKEOFF_JOURNEY_WAVES)[number];
+  | "takeoff-item-detail" | "material-request-original" | (typeof TAKEOFF_JOURNEY_WAVES)[number];
 
 /**
  * In the order Next compiles them when they are asked together (run 43073132489): the pages with the estimate
@@ -179,6 +180,33 @@ export type ChatGptCompileWave = "profile" | "journeys" | "intake" | "intake-dpg
 export const TAKEOFF_JOURNEY_WAVES = ["takeoff-editor", "takeoff-jobs", "takeoff-review"] as const;
 
 type CompileRequest = { path: string; method?: "OPTIONS"; anonymous?: boolean; expected: number[] };
+
+/**
+ * Whether a compile-wave request needs a signed-in Supabase session cookie.
+ * Anonymous requests and OPTIONS probes on `/api/...` routes bypass session cookies:
+ * `src/proxy.ts` skips Auth claims verification when no cookies are sent and only redirects
+ * `/dashboard...`, while Next answers `/api/...` OPTIONS from compiled exports (204 Allow)
+ * without running any handler.
+ */
+export function compileRequestNeedsAuth(request: CompileRequest): boolean {
+  return !request.anonymous && !(request.method === "OPTIONS" && request.path.startsWith("/api/"));
+}
+
+/**
+ * Entries already compiled and verified on each ephemeral local server origin.
+ * Because `E2E_ARMY_DEV_SERVER_ID` sets `onDemandEntries.maxInactiveAge` to 24 h (`next.config.ts`),
+ * routes warmed by an earlier wave (e.g. `journeys`) stay compiled for subsequent waves (e.g. `takeoff-editor`).
+ */
+const warmedCompileRoutes = new Map<string, Set<string>>();
+
+/** Clears tracked warmed routes (all origins, or a specific origin). */
+export function clearWarmedChatGptRoutes(origin?: string) {
+  if (origin === undefined) {
+    warmedCompileRoutes.clear();
+    return;
+  }
+  warmedCompileRoutes.delete(new URL(origin).origin);
+}
 
 export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest[] {
   const absent = "00000000-0000-4000-8000-000000000001";
@@ -257,6 +285,21 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
     return [page(`/dashboard/affaires/${absent}/takeoff/${absent}/review?versionId=${absent}`),
       ...["compare", "dpgf-compare", "review-context"].map(name => route(`/api/takeoff/jobs/${absent}/${name}`))];
   }
+  if (wave === "takeoff-item-detail") {
+    // The takeoff page and the item's detail ASSIST09 opens from the chatbox (local Next trace). The detail sends its
+    // history, count marks, measure and plan reads together, and every one of them waits for any compile still running:
+    // locally, the history route alone compiled for 1.8 s while the plan answered in 127 ms. The plan read gives up after
+    // 10 s and is not retried (READ_TIMEOUT_MS, item-detail-client.ts): in CI, where each compile took 2.5 to 5.8 s, the
+    // compiles after the detail opened ended 10.4 and 10.6 s later, the plan, its marks and its measure showed their read
+    // errors, and the plan never appeared at 390 px (PR 887, both attempts). Compiled before the page opens, none waits.
+    const project = `/api/affaires/${absent}/takeoff`;
+    return [
+      "/api/takeoff/activity-center/marker", "/api/takeoff/activity-center/analysis-settings", `${project}/items/finds`,
+      `${project}/items/${absent}`, `${project}/items/${absent}/history`, `${project}/item-detail/plan`,
+      `${project}/count-marks`, `${project}/items/measures/${absent}`, `${project}/items/remeasure`,
+      `/api/takeoff/jobs/${absent}/vector-plans/${absent}`, `${project}/items/review`, "/api/assistant/session/messages",
+    ].map(route);
+  }
   if (wave === "takeoff-activity") {
     // ASSIST02 opens the preparation dialog over the activity center. Compiling its background reads can
     // queue the preparation action behind webpack before it can populate the dialog (run 45689030934; LOCAL07, #723).
@@ -280,26 +323,38 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
 export async function compileChatGptRoutes(origin: string, email: string, wave: ChatGptCompileWave) {
   const app = new URL(origin);
   if (app.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(app.hostname)) throw new Error("Local ChatGPT server required.");
+  const warmed = warmedCompileRoutes.get(app.origin) ?? new Set<string>();
+  const pending = chatGptCompileRequests(wave).filter(request => !warmed.has(`${request.method ?? "GET"} ${request.path}`));
+  const needsAuth = pending.some(compileRequestNeedsAuth);
   const cookies = new Map<string, string>();
   const started = Date.now();
   const requests: Array<{ method: string; path: string; status: number | null; elapsedMs: number }> = [];
-  const client = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    cookies: { getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
-      setAll: values => { for (const { name, value } of values) cookies.set(name, value); } },
-  });
+  const client = needsAuth
+    ? createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        cookies: { getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
+          setAll: values => { for (const { name, value } of values) cookies.set(name, value); } },
+      })
+    : null;
+  let signedIn = false;
   try {
-    const login = await client.auth.signInWithPassword({ email, password: process.env.E2E_LOGIN_PASSWORD! });
-    if (login.error) throw new Error("ChatGPT readiness login failed.");
+    if (client) {
+      const login = await client.auth.signInWithPassword({ email, password: process.env.E2E_LOGIN_PASSWORD! });
+      if (login.error) throw new Error("ChatGPT readiness login failed.");
+      signedIn = true;
+    }
     // Under the 90 s of the hook, so that a slow compile fails here, by name and with its timings kept.
     const boundMs = 80_000;
     const signal = AbortSignal.timeout(boundMs);
     const compile = async (request: CompileRequest) => {
       const requestStarted = Date.now();
       const method = request.method ?? "GET";
+      const key = `${method} ${request.path}`;
       let status: number | null = null;
       try {
         const response = await fetch(new URL(request.path, origin), { method, redirect: "manual", signal,
-          headers: request.anonymous ? {} : { cookie: [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; ") } });
+          headers: compileRequestNeedsAuth(request)
+            ? { cookie: [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; ") }
+            : {} });
         status = response.status;
         if (!request.expected.includes(response.status)) {
           throw new Error(`ChatGPT readiness failed for ${method} ${request.path}: ${response.status}.`);
@@ -314,6 +369,11 @@ export async function compileChatGptRoutes(origin: string, email: string, wave: 
         } else {
           await response.text();
         }
+        if (!warmedCompileRoutes.has(app.origin)) {
+          if (warmedCompileRoutes.size >= 64) warmedCompileRoutes.clear();
+          warmedCompileRoutes.set(app.origin, warmed);
+        }
+        warmed.add(key);
       } catch (error) {
         // The bound rejects with a bare "The operation was aborted due to timeout": name the wave and the entry.
         if (signal.aborted && error === signal.reason) {
@@ -327,7 +387,7 @@ export async function compileChatGptRoutes(origin: string, email: string, wave: 
     };
     // Submit the wave's entries together: Next coalesces pending entries and serializes its Webpack compiler.
     // Barriers inside a wave create extra cold builds.
-    for (const result of await Promise.allSettled(chatGptCompileRequests(wave).map(compile))) {
+    for (const result of await Promise.allSettled(pending.map(compile))) {
       if (result.status === "rejected") throw result.reason;
     }
   } finally {
@@ -338,7 +398,7 @@ export async function compileChatGptRoutes(origin: string, email: string, wave: 
       await writeFile(path.join(artifacts, `chatgpt-readiness-${app.port}-${wave}.json`),
         JSON.stringify({ wave, elapsedMs: Date.now() - started, requests }));
     } finally {
-      await client.auth.signOut({ scope: "local" });
+      if (client && signedIn) await client.auth.signOut({ scope: "local" });
     }
   }
 }

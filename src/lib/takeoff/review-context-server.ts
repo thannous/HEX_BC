@@ -13,6 +13,7 @@ import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { quantitySourceComparison } from "@/lib/takeoff/quantity-review-policy";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readDetailScaleWarnings } from "@/lib/takeoff/detail-scale-review-server";
 
 /**
  * Lot 3: what the send of an analysis of one plan compared that changed since (public.read_takeoff_send_drift, service
@@ -31,10 +32,15 @@ async function readSendContextDrift(tenantId: string, projectId: string | null |
 export async function getTakeoffReviewContext(jobId: string) {
   const detail = await getTakeoffJobDetails(jobId, { items_limit: 1, items_offset: 0 });
   const auth = await getAuthenticatedTakeoffContext();
+  const detailScaleWarnings = await readDetailScaleWarnings(auth, detail.job).catch(() => {
+    console.error("takeoff.review.detail_scale_unavailable", { job_id: detail.job.id });
+    return [];
+  });
+  const scaleContext = detailScaleWarnings.length ? { detail_scale_warnings: detailScaleWarnings } : {};
   const versionId = detail.job.estimate_version_id;
   if (versionId === null) {
     return takeoffReviewContextResponseSchema.parse({ version_id: null, posts: [], unlinked_item_ids: [], item_pricing: [],
-      send_context: null });
+      send_context: null, ...scaleContext });
   }
   const sendContext = await readSendContextDrift(auth.tenantId, detail.job.project_id, jobId);
   const context = await loadTakeoffDpgfComparisonContext({ jobId, versionId, auth });
@@ -47,7 +53,7 @@ export async function getTakeoffReviewContext(jobId: string) {
   // A historical sealed version is never recalculated at today's catalogue or labor rates.
   if (version.status !== "draft") {
     return takeoffReviewContextResponseSchema.parse({ version_id: versionId, posts: [], unlinked_item_ids: [], item_pricing: [],
-      send_context: sendContext });
+      send_context: sendContext, ...scaleContext });
   }
   const [items, project] = await Promise.all([
     readAllEstimateItems({ supabase: auth.supabase, tenantId: auth.tenantId, versionId }),
@@ -98,7 +104,7 @@ export async function getTakeoffReviewContext(jobId: string) {
   await assertEstimateVersionUnchanged({ supabase: auth.supabase, version });
   const linked = new Set(matches.flatMap(match => match.item_ids));
   const included = new Set(context.takeoffItems.filter(item => !item.is_excluded).map(item => item.id));
-  return takeoffReviewContextResponseSchema.parse({ version_id: versionId, send_context: sendContext,
+  return takeoffReviewContextResponseSchema.parse({ version_id: versionId, send_context: sendContext, ...scaleContext,
     unlinked_item_ids: context.takeoffItems.filter(item => !item.is_excluded && !linked.has(item.id)).map(item => item.id),
     item_pricing: buildTakeoffItemPricing(items, unitPrices, matches).filter(entry => included.has(entry.item_id)),
     posts: buildFinancialReviewPosts(items, amounts, matches, new Map(context.takeoffItems.flatMap(item => {

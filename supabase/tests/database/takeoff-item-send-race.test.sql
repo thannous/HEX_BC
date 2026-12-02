@@ -1271,8 +1271,13 @@ select is(extensions.dblink_exec('race_setup', 'begin'), 'BEGIN', 'a session hol
 select is((select x.held from extensions.dblink('race_setup', pg_temp.hold_affaire_sql(20)) as x(held integer)), 1,
   'holding it');
 select is(extensions.dblink_send_query('race_b', pg_temp.send_sql(827, '20-late')), 1, 'the second reading''s send is confirmed');
-select ok(pg_temp.waits_for('race_b', 'race_setup'), 'the send waits for the affaire');
-select pg_sleep(3);
+select ok(case when pg_temp.waits_for('race_b', 'race_setup') then (
+  select activity.query_start < lease.expires_at
+  from pg_stat_activity activity join race_pids session on session.pid = activity.pid
+  cross join public.draft_locks lease
+  where session.label = 'race_b' and activity.state = 'active' and lease.version_id = pg_temp.f(730)
+) else false end, 'the send starts with a valid lease and waits for the affaire');
+select pg_sleep_until((select expires_at from public.draft_locks where version_id = pg_temp.f(730)));
 select is(extensions.dblink_exec('race_setup', 'commit'), 'COMMIT', 'the affaire released after the lease ended');
 select ok(pg_temp.answered('race_b'), 'the send answers');
 select is((select count(*)::integer from extensions.dblink_get_result('race_b', false) as x(answer text)), 0, 'it writes nothing');

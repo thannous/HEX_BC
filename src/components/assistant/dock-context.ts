@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
+import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 
 export type AssistantScope = { projectId: string; screen: AssistantScreen };
 /** The selected line of the estimate editor, with its designation for the composer's context chip. */
@@ -26,6 +27,8 @@ export type EstimateTools = {
 };
 export type RegisteredEstimateTools = EstimateTools & { pathname: string };
 export type Registration = { pathname: string; scope: AssistantScope };
+/** The guided review of the gaps of the takeoff page shown (TI-745): its views and its moves. */
+export type RegisteredTakeoffReview = { pathname: string; controller: TakeoffReviewController };
 export type WorkbookStatus = {
   running: boolean;
   result: boolean;
@@ -40,6 +43,8 @@ type DockContext = {
   setEstimateSelection?(value: RegisteredEstimateSelection): void;
   /** Declares the editor's tools for its page; the returned function withdraws them. */
   registerEstimateTools?(value: RegisteredEstimateTools): () => void;
+  /** Declares the takeoff page's guided review; the returned function withdraws it. */
+  registerTakeoffReview?(value: RegisteredTakeoffReview): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
   setHeaderTarget(value: HTMLDivElement | null): void;

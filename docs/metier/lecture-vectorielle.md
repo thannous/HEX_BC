@@ -22,6 +22,17 @@ est une constante nommée et versionnée dans le code.
        leur calque ;
      - les textes, avec leur position.
    - Les surfaces seulement remplies et les tracés de détourage ne sont pas mesurés.
+     Un trait fermé tracé sur son propre remplissage est marqué comme tel (TI-751) :
+     la même peinture le remplit et le trace, ou un remplissage seul imprimé avant lui
+     (ni masqué, ni à opacité nulle ; un motif compte) a la même emprise, à 0,05 pt
+     près. Un remplissage que son détourage cache, même en partie, n'est pas une
+     preuve : seul compte celui que le détourage montre en entier. Les 20 000
+     derniers remplissages seuls sont retenus. Un trait coupé en morceaux ouverts
+     par un détourage n'est ni fermé ni marqué. Limites : un remplissage blanc qui
+     masque, ou une autre forme de même emprise, compte comme le remplissage du
+     trait ; une peinture qui remplit et trace compte comme remplie même quand sa
+     règle de remplissage annule le remplissage de ses contours (le même rectangle
+     deux fois en pair-impair).
    - Seule la page visible (sa CropBox) est lue. Ce que le dessin porte au-delà n'est pas
      imprimé : un trait qui passe le bord est coupé au bord, un trait ou un texte tout
      entier au-delà (un cartouche rogné) n'est pas lu.
@@ -98,8 +109,14 @@ est une constante nommée et versionnée dans le code.
        au banc, `truth/groups/<id>.json`) ;
      - **non vérifiée** : pas d'échelle, échelle ambiguë, cote incohérente, ou aucune
        cote alors que le format diffère. La raison est donnée.
-   - Une page non vérifiée ne donne ni longueur ni surface. Les comptages restent
-     possibles.
+   - Une page sans échelle exploitable ne donne ni longueur ni surface. Si une
+     seconde cote contredit une calibration, les propositions calculées à
+     cette échelle restent visibles. Le chiffreur doit les revoir et justifier
+     les quantités retenues. Les comptages restent possibles. Pour une zone,
+     le contrôle utilise le contour conservé, y compris lorsqu’il est trop
+     détaillé pour être affiché. Si la lecture ne permet pas de décider si une
+     surface recouvre cette zone, le lecteur signale le contour manquant avant
+     d’enregistrer la contradiction.
 4. **Classement** ([`classify.ts`](../../src/lib/takeoff/vectors/classify.ts),
    [`vocabulary.ts`](../../src/lib/takeoff/vectors/vocabulary.ts),
    [`legend.ts`](../../src/lib/takeoff/vectors/legend.ts)). Mots-clés d'abord :
@@ -108,10 +125,44 @@ est une constante nommée et versionnée dans le code.
      le départ ou le retour. TEXTE, COTE, MUR et CLOISON donnent les autres classes.
      MENUISERIE, PORTE ou FENÊTRE ne donnent pas de classe : ces calques ferment seulement
      les pièces remplies entre les murs (étape 6) ;
-   - **légende** : un code seul, éventuellement avec son sens (« CHW-S », « EG-R »), avec
-     les tracés dessinés sur sa ligne avant le texte suivant de cette ligne (échantillon
-     de 25 hauteurs de texte au plus), donne la couleur du réseau. Chaque partie du code
-     est un code réseau ou un sens : « EU - PVC » est un libellé, pas une légende.
+   - **légende** (règle version 4) : un code seul, éventuellement avec son sens
+     (« CHW-S », « EG-R »), avec les tracés dessinés sur sa ligne avant le texte suivant
+     de cette ligne (échantillon de 25 hauteurs de texte au plus), donne la couleur du
+     réseau. Chaque partie du code est un code réseau ou un sens : « EU - PVC » est un
+     libellé, pas une légende.
+     - Le texte d'une ligne peut aussi nommer le réseau en toutes lettres (« Eau
+       froide », « Retour eau glacée »), ou le décrire avant son code entre
+       parenthèses (« Eau froide (EF) »). Le nom est comparé au texte entier, sans
+       accents ni casse, sans apostrophes ni « d' », « de », « des », « l' », « les » ;
+       le nom le plus long l'emporte (« eaux usées grasses » n'est pas « eaux usées »).
+       Un mot de trop et le texte ne nomme rien (« Eau froide existante »). « Eau
+       chaude » seule ne nomme rien : sanitaire ou chauffage. Un réseau à départ et
+       retour prend « aller », « départ » ou « retour », avant ou après son nom.
+     - Le code entre parenthèses est un code de légende. Une description qui ne nomme
+       aucun réseau prend celui du code (« Alimentation (EF) »). Une description qui
+       en nomme un doit nommer celui du code ; EU avec EV donne EUV, et un sens
+       précise son réseau (« Eau glacée (EG-R) » donne CHW-R).
+     - Noms reconnus, au singulier comme au pluriel pour « eau usée », « eau vanne »,
+       « eau pluviale », « colonne sèche », « ventilation primaire », « robinet
+       d'incendie armé » et « sprinkler » : eau froide, eau froide sanitaire, eau froide
+       adoucie, eau adoucie, eau chaude sanitaire, bouclage (d')eau chaude (sanitaire),
+       bouclage ECS, retour (d')eau chaude sanitaire, retour ECS, eaux usées, eaux
+       vannes, eaux usées grasses, eaux grasses, eaux pluviales, colonne sèche,
+       condensats, ventilation primaire, gaz, gaz naturel, robinet d'incendie armé,
+       sprinkler, eau glacée, eau chaude de chauffage, chauffage, eau glycolée.
+     - Un texte qui nomme deux réseaux (« Eau froide et eau chaude sanitaire », « Eau
+       chaude sanitaire (EF) ») ne fait pas d'entrée : sa couleur reste « à revoir ».
+     - L'échantillon peut aussi précéder le texte : il finit avant le début du texte,
+       à 40 hauteurs au plus, après la fin du texte précédent de la ligne. Le cadre de
+       l'entrée couvre l'échantillon et le texte.
+     - Une légende est lue échantillons après les textes et échantillons avant, le
+       long des deux axes. La lecture qui donne le plus d'entrées est retenue ; à
+       égalité, celle des échantillons après, puis l'axe de la plupart des textes. Une
+       légende « code, échantillon, description » se lit donc par ses codes.
+     - Hors « code seul suivi de son échantillon », une ligne ne compte qu'à côté d'une
+       autre ligne de la même lecture qui commence dans la même colonne (à une hauteur
+       de texte près le long de la ligne, à 8 hauteurs au plus en travers). Un nom ou un
+       code écrit après un court tronçon de tuyau du plan n'est pas une légende.
      - La légende se lit dans le sens de la feuille. Elle est lue le long des deux axes
        de la page, et l'axe qui donne le plus d'entrées est retenu (à égalité, celui de
        la plupart des textes). Une page tournée (/Rotate 90, 180 ou 270), ou dessinée
@@ -128,6 +179,21 @@ est une constante nommée et versionnée dans le code.
      moins 2 libellés, d'accord à 80 %, dont la ligne de rappel finit sur elle.
      Une conduite déjà identifiée peut recevoir les rappels de sa propre étiquette,
      même si une couleur voisine reste à classer.
+     - Le lecteur suit tous les traits sombres qui partent du cadre du libellé. Un tracé
+       dont l'extrémité tombe d'abord sur un trait de son propre style cède le libellé à un
+       autre tracé qui finit aussi près, à 0,1 point près : ce sont les arêtes d'un symbole
+       sombre posé contre le libellé, qui finissent sur ses autres arêtes aussi près que le
+       vrai rappel sur son tuyau (TI-760). Plus proche que tout autre tracé, il garde le
+       libellé, sans vote : un tracé plus lointain, souvent le trait d'un autre tuyau parti
+       près du libellé, ne le reprend pas. Un rappel noir qui finit sur un tuyau sombre
+       garde son libellé.
+     - Le libellé vote aussi pour chaque couleur de la famille du trait atteint (même
+       calque, teinte ou ombre) que l'extrémité touche aussi près, à 0,1 point près : le
+       contour et le fond d'un tuyau sont dessinés l'un sur l'autre, et au coude les deux
+       directions se touchent. Jamais pour une teinte pâle par ce biais : ce qu'une teinte
+       claire désigne attend la réponse du client. Une teinte pâle où finit le rappel
+       garde son vote, comme avant. Si un trait d'une autre famille est touché aussi
+       près, seul le trait atteint vote.
      - Un rappel qui nomme un fluide hors nomenclature et son diamètre laisse le groupe
        en relecture. Le lecteur reconnaît « eau mitigée » et « E-M. ». Il conserve aussi
        un code en capitales suivi d’un séparateur, d’un matériau reconnu et d’un diamètre.
@@ -325,6 +391,50 @@ est une constante nommée et versionnée dans le code.
        tant qu'ils sont à moins de 2,5 pt l'un de l'autre, dans une bande de 7 pt au
        plus : un trait parallèle ailleurs sur la feuille ne coupe jamais une bande ;
      - intervalles fusionnés au-delà des trous de 1 pt au plus ;
+     - un tuyau exporté en polygone rempli puis tracé sur son bord (TI-751) : le
+       remplissage n'est pas un trait, rien ne relie donc ses deux rives. Seul un
+       contour fermé tracé sur son propre remplissage est lu ainsi : la même
+       peinture le remplit et le trace, ou un remplissage seul imprimé avant lui a
+       la même emprise, à 0,05 pt près. Une boucle étroite de tuyau tracée d'un seul
+       trait fermé, sans remplissage, a la même forme et garde ses traits. Les bords
+       d'un contour rempli qui se font face à travers son intérieur, parallèles, à
+       7 pt au plus l'un de l'autre et côte à côte sur deux fois cette distance au
+       moins, sont les deux rives d'une seule bande, même à plus de 2,5 pt. La bande
+       finit à mi-chemin de ses deux rives là où elles s'arrêtent ensemble (bout
+       carré, coude à onglet jusqu'à l'angle droit) : là où son axe finit ou tourne.
+       Les bords qui ferment le contour tombent alors en travers du bout de la
+       bande, où la mesure écarte un tronçon de 14 pt au plus comme un embout. Un
+       trait du même réseau couché entre les deux rives et le long d'elles (l'axe
+       ou l'âme du tuyau) appartient à la bande, à toute distance des rives. Comme
+       toute bande, elle prend aussi les traits du réseau couchés le long d'elle
+       juste hors de ses rives (un bord retracé, une seconde ligne de contour, une
+       teinte) : à 2,5 pt au plus d'une rive ou d'un trait déjà pris, le tout dans
+       7 pt de large, sauf un trait qu'une autre bande contient ou qu'une autre
+       bande sépare d'elle. Une bande dont la largeur tient dans celle d'une autre,
+       à 0,05 pt près, et qui la recouvre ou la touche en long est le même tuyau :
+       un contour tracé deux fois, un contour dont les deux rives sont coupées à
+       des endroits différents, un contour de calorifuge autour de son tuyau, les
+       deux tronçons d'une réduction (chacun garde sa largeur pour le diamètre).
+       Deux contours dont les largeurs ne se recouvrent qu'en partie restent deux
+       tuyaux. Si un contour contient entre ses rives deux tuyaux ou plus (deux
+       contours dont aucun ne tient dans l'autre, ou des traits à plus de 2,5 pt
+       de ces contours et l'un de l'autre), c'est un fourreau : ses bords
+       redeviennent des traits ordinaires, que les tuyaux voisins prennent comme
+       tout trait le long d'eux. Restent aussi deux tuyaux : deux bords qui se
+       font face par l'extérieur du contour, ou avec un autre de ses bords entre
+       eux en un point quelconque de leur recouvrement (l'aller et le retour d'une
+       bande repliée, les deux jambes d'un H reliées par une traverse), et deux
+       traits simples à plus de 2,5 pt l'un de l'autre sans trait entre eux. Un
+       contour plus large qu'une bande, plus court que deux fois sa largeur (un
+       carré) ou de plus de 400 arêtes garde ses traits. Limites : les bords du
+       demi-tour d'une bande repliée comptent comme du tuyau (une épingle aux
+       branches à 6 pt d'axe en axe lit 617 pt pour un axe de 611) ; un coude plus
+       aigu que l'angle droit n'est pas coupé (un virage de 135° d'une bande de
+       3 pt lit 407 pt pour 400) ; un té ou une croix dessinés d'un seul polygone
+       perdent une demi-largeur de bande par branche, la branche s'arrêtant au
+       bord de la barre (498 pt lus pour 500) ; les bords qui ferment un fourreau
+       restent de courts tronçons, comme avant.
+       Voir [les bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts).
      - une paire de rives en tirets qui encadre un axe du même tuyau compte une
        seule fois sur leur longueur commune. Les prolongements comptent sur leur
        propre axe. Les calques distincts et les flèches qui désignent deux
@@ -339,6 +449,81 @@ est une constante nommée et versionnée dans le code.
        Les fragments hors de ces faces restent consultables à part et exclus de
        la sélection automatique. Un rapprochement ambigu conserve la lecture
        ordinaire pour contrôle ;
+     - un tuyau en trait interrompu exporté tiret par tiret (TI-752) : chaque tiret
+       est un tronçon, et ses blancs, plus longs que 1 pt, sortent de la longueur et
+       arrêtent le DN au tiret qui porte le libellé. Au moins trois tronçons de 20 pt
+       au plus, chacun d'une seule plume, de la même plume (couleur, épaisseur,
+       calque) et du même réseau, alignés bout à bout à 0,5 pt près, séparés par des
+       blancs de plus de 1 pt et de 10 pt au plus, égaux au premier à 20 % près (ou
+       0,5 pt), et dont les tirets font en moyenne au moins 1,5 fois les blancs, sont
+       un seul tuyau : il va du début du premier tiret à la fin du dernier, blancs
+       compris, et le DN d'un libellé posé sur un tiret vaut pour tous. Tous ses
+       tirets tiennent à 0,5 pt près sur la droite qui va du début du premier à la
+       fin du dernier, et le tuyau suit cette droite : là où la file de tirets s'en
+       écarte (une courbe), le tuyau finit et la suite en commence un autre. Les
+       tirets n'ont pas à être égaux : un trait mixte (un long tiret, un point) est réuni
+       aussi. Un blanc qui rompt le pas finit le tuyau : ce qui suit en est un autre.
+       Ne s'y joignent pas : deux traits isolés, des traits plus longs qu'un tiret,
+       les cordes d'une courbe, des marques de deux plumes, des tirets aussi longs que
+       leurs blancs (le bord d'une zone), des tirets d'un autre réseau ou d'un autre
+       calque ; un trait de fond n'est jamais mesuré. Une suite de tirets reste en
+       tirets, sans faire un tuyau de plus, quand elle longe sur la moitié de sa
+       longueur au moins un trait de son réseau (ou de son parent ou membre, ou de la
+       même couleur partagée par plusieurs réseaux) : une autre suite à 7 pt au plus
+       (les deux rives en tirets d'une bande) ; un tronçon de plus de 20 pt dont elle
+       est à 2,5 pt au plus au-delà de la demi-largeur, l'écart où une bande prend un
+       trait (son axe, sa teinte, une rive que la bande n'a pas prise) ; ou un tronçon
+       de plus de 20 pt à 7 pt au plus au-delà de sa demi-largeur, quand un troisième
+       trait du réseau longe, à 7 pt au plus, ce tronçon de l'autre côté ou la suite
+       de l'autre côté (les rives en tirets d'un calorifuge de part et d'autre du
+       tuyau, l'axe entre les deux bords d'un tuyau) ; ce troisième trait ne compte
+       que là où il longe les deux, aux deux bouts de la partie que les trois
+       partagent, et seule cette partie compte pour la moitié de la longueur : un
+       trait qui commence après le dernier tiret, ou qui s'écarte en biais, ne retient
+       pas un retour en tirets, qui reste un tuyau. Seule à côté d'un tuyau, plus
+       loin, elle est un tuyau : un retour en tirets le long de son départ l'est aussi
+       quand une couleur partagée (ECS et CS) ne les distingue que par leurs libellés.
+       Limites : un angle qui tombe dans un blanc arrête le tuyau et le DN, et le
+       blanc est perdu (un L de 20 et 10 tirets lit 265,5 pt en DN 22 puis 130,5 pt
+       sans DN pour un axe de 400,5) ; une jambe de deux tirets (une baïonnette)
+       n'est pas réunie et le DN ne passe pas au-delà (130,5 pt sans DN après une
+       baïonnette de 22,5 pt) ; un tuyau du même réseau qui touche un tiret en son
+       milieu le fait écarter comme un embout : le tuyau est coupé là, ce tiret et
+       ses deux blancs sont perdus et la partie au-delà reste sans DN (103,5 pt en
+       DN 22, puis 144 pt sans DN, pour 265,5) ; des tirets de plus de 20 pt ou des
+       blancs de plus de 10 pt sur la feuille (7 mm et 3,5 mm sur le papier) ne sont
+       pas réunis (ni les tirets de 12,7 mm du trait interrompu ordinaire des outils
+       de dessin, ni ceux d'un trait d'axe), et deux segments bout à bout dont les
+       tirets d'extrémité se touchent font un tiret deux fois plus long, qui peut
+       passer 20 pt (deux segments en tirets de 12 pt lisent 120 pt en DN 22, un
+       tiret de 24 pt et 120 pt sans DN pour un axe de 276) ; des tirets en courbe
+       serrée ne sont pas réunis (un quart de cercle de 150 pt de rayon lit 153 pt pour
+       235,6) ; sur une courbe douce, ils sont réunis par morceaux droits dont les
+       tirets tiennent à 0,5 pt de leur corde, et le blanc entre deux morceaux est
+       perdu (40 tirets sur un cercle de 1000 pt de rayon lisent 8 tronçons de 63 pt,
+       503,9 pt pour un axe de 535,5) ; des rives de calorifuge en tirets plus loin de
+       l'axe que la largeur d'une bande sont réunies et comptées (à 8 pt de part et
+       d'autre d'un tuyau de 300 pt, 885 pt lus, contre 696 avant TI-752) ; une ligne
+       de tirets inclinée de quelques degrés sur la direction de sa classe peut ne pas
+       être réunie (à 2,8° parmi des traits de la même plume de 0 à 2,4°, 179,8 pt
+       lus pour 265,5) ; un tuyau en tirets le long d'un tuyau de son réseau ou de sa
+       couleur reste en tirets dès qu'un troisième trait de ce réseau longe l'un ou
+       l'autre de l'autre côté, à 7 pt au plus, sur la moitié de sa longueur (un
+       retour entre son départ et un autre tuyau rouge, à 5 pt de chacun, lit 180 pt
+       pour 265,5) ; deux tuyaux en tirets du même réseau ou d'une même couleur
+       partagée, à 7 pt au plus l'un de l'autre, restent tous deux en tirets (à 5 pt,
+       20 tirets chacun, libellés DN 22 et DN 16 : 9 pt lus dans chaque DN, 342 pt sans
+       DN ; à 8 pt, 265,5 pt dans chacun), de même qu'un tuyau caché en tirets entre
+       les rives en tirets de son calorifuge (à 4 pt de part et d'autre : 9 pt en
+       DN 22, 531 pt sans DN) ; un contour en tirets tracé de la plume d'un tuyau
+       (un appareil caché, une zone) où finit un tuyau de ce réseau a ses côtés
+       réunis, et le DN du tuyau en fait tout le tour, comme d'un contour plein de
+       cette plume (un rectangle de 130,5 × 63 pt au bout d'un tuyau de 300 pt en
+       DN 22 : 687 pt lus en DN 22, contre 327 pt sans la règle) ; de deux rives en
+       tirets d'une même bande dont l'une couvre moins de la moitié de l'autre, la
+       plus longue est comptée comme un tuyau (20 et 9 tirets à 4 pt : 346,5 pt lus
+       pour 265,5).
+       Voir [les tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts).
      - si deux contours s’écartent durablement de chaque côté d’un raccord,
        la mesure s’arrête à la face du changement de diamètre. Un coude ou un
        té ne suffit pas à transmettre le diamètre à la sortie du raccord.
@@ -491,6 +676,14 @@ est une constante nommée et versionnée dans le code.
    Les items d'un métré restent dans ce que sa revue lit (5 000 géométries, 200 000
    axes ou côtés de polygone) : une page qui dépasserait garde sa lecture sans ses items,
    et la raison est journalisée. Une page garde au plus les 300 pièces de sa lecture.
+9. **Confiance des lignes** (TI-749, [`doubts.ts`](../../src/lib/takeoff/vectors/doubts.ts)).
+   Chaque total porte ses doutes : diamètre ou matériau non lu, réseau en partie sans
+   diamètre, longueur faite de morceaux, tronçons jumeaux, couleur partagée non attribuée,
+   et d'autres que la règle ne retient pas. Une longueur et son calorifuge valent 0,9 sans
+   doute retenu, 0,5 avec ; une pièce vaut 0,9. Les doutes s'enregistrent sur la ligne
+   (`metadata.confidence`). La règle, ses seuils et le compte du banc sont dans
+   [les règles fixes du métré](regles-metre.md), section « Confiance élevée fondée sur les
+   erreurs observées ».
 
 ## Decisions dans le métré
 

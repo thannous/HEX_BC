@@ -1,5 +1,5 @@
 import {
-  MM_PER_POINT, SegmentIndex, distanceToSegment, orientation, orientationGap, segmentLength, textCentre, textFrame, type Segment,
+  MM_PER_POINT, SegmentIndex, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 
@@ -41,16 +41,16 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 //   number by a hatch is no cote: its numbers stay cote candidates, as do a
 //   single number on a tick and numbers on ticks without a zero. A bar never
 //   hides a cote.
-// - Status: « calibrated » with a page calibration (conventions.calibration
-//   lifts the block); otherwise « unverified » without cartouche scale, with
+// - Status: « calibrated » with a page calibration unless a separate cote
+//   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
 //   least one consistent cote; without cote, « format » when the cartouche
 //   format is the page's, « unverified » when it differs or is unknown (a cote
-//   is then mandatory). Lengths and areas are given only when measurable;
-//   counts always.
+//   is then mandatory). A contradicted calibration keeps the proposed
+//   measurements for review. Counts do not depend on the scale.
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
-export const SCALE_RULE_VERSION = 3;
+export const SCALE_RULE_VERSION = 4;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -59,7 +59,7 @@ const DENOMINATORS = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 2
 const ISO_FORMATS: Record<string, [number, number]> = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
 
 export type PageCalibration =
-  | { page: number; denominator: number; source: string }
+  | { page: number; denominator: number; source: string; span_pt?: number; reference_m?: number }
   | { page: number; from: { x: number; y: number }; to: { x: number; y: number }; distance_m: number; source: string };
 
 export type Cote = {
@@ -67,6 +67,7 @@ export type Cote = {
   value_m: number;
   measured_m: number;
   deviation: number;
+  delta_m?: number;
   tolerance: number;
   consistent: boolean;
 };
@@ -85,7 +86,7 @@ export type PageScale = {
   candidates: number[];
   format: { cartouche: string | null; cartouche_mm: [number, number] | null; page_mm: [number, number]; matches: boolean | null };
   cotes: Cote[];
-  calibration: { denominator: number; source: string } | null;
+  calibration: { denominator: number; source: string; reference_span_pt?: number; multiple_scales: boolean } | null;
 };
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
@@ -105,26 +106,31 @@ function near(label: VectorText, value: VectorText) {
 
 function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
-  const values = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].flatMap((match) => {
-    const denominator = Number(match[1]);
-    return DENOMINATORS.has(denominator) ? [{ text, denominator }] : [];
-  }));
+  const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]) })));
+  const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
   const labels = texts.filter((text) => LABEL_PATTERN.test(text.str));
-  const labelled = values.filter(({ text }) => LABEL_PATTERN.test(text.str) || labels.some((label) => label !== text && near(label, text)));
+  const marked = new Set(scales.filter(({ text, denominator }) => denominator > 0 &&
+    (LABEL_PATTERN.test(text.str) || labels.some(label => label !== text && near(label, text)))));
+  const labelled = values.filter(entry => marked.has(entry));
   const distinct = (entries: typeof values) => [...new Set(entries.map((entry) => entry.denominator))];
   const candidates = distinct(values).sort((a, b) => a - b);
+  const visibleScales = new Set([...marked].map(entry => entry.denominator));
+  for (const { text, denominator } of values) {
+    if (denominator >= 10 && !SHEET_NUMBER.test(text.str)) visibleScales.add(denominator);
+  }
+  const multipleScales = visibleScales.size > 1;
   if (labelled.length > 0) {
     const found = distinct(labelled);
-    return found.length === 1 ? { scale: { denominator: found[0], text: labelled[0].text.str, labelled: true }, ambiguous: false, candidates }
-      : { scale: null, ambiguous: true, candidates };
+    return found.length === 1 ? { scale: { denominator: found[0], text: labelled[0].text.str, labelled: true }, ambiguous: false, candidates, multipleScales }
+      : { scale: null, ambiguous: true, candidates, multipleScales };
   }
   // Unlabelled, only a drawing scale (1/10 and above) outside a sheet number (« Page 1/2 », « Planche 1/5 »).
   const unlabelled = distinct(values.filter(({ text, denominator }) => denominator >= 10 && !SHEET_NUMBER.test(text.str)));
   if (unlabelled.length === 1) {
     const entry = values.find((value) => value.denominator === unlabelled[0]) as (typeof values)[number];
-    return { scale: { denominator: unlabelled[0], text: entry.text.str, labelled: false }, ambiguous: false, candidates };
+    return { scale: { denominator: unlabelled[0], text: entry.text.str, labelled: false }, ambiguous: false, candidates, multipleScales };
   }
-  return { scale: null, ambiguous: unlabelled.length > 1, candidates };
+  return { scale: null, ambiguous: unlabelled.length > 1, candidates, multipleScales };
 }
 
 function cartoucheFormat(texts: readonly VectorText[]): { text: string; mm: [number, number] } | null {
@@ -146,19 +152,49 @@ function formatMatches(cartouche: [number, number], page: [number, number]) {
   return (close(page[0], w) && close(page[1], h)) || (close(page[0], h) && close(page[1], w));
 }
 
-type Unit = "m" | "cm" | "mm";
-const METRES_PER_UNIT: Record<Unit, number> = { m: 1, cm: 0.01, mm: 0.001 };
-type PrintedNumber = { value: number; decimals: number; unit: Unit | null };
+export type LengthUnit = "m" | "cm" | "mm";
+const METRES_PER_UNIT: Record<LengthUnit, number> = { m: 1, cm: 0.01, mm: 0.001 };
+export const toLengthMetres = (value: number, unit: LengthUnit) => value * METRES_PER_UNIT[unit];
+
+export function dimensionTolerance(value: number, roundingUnit: number) {
+  return Math.max(COTE_RELATIVE_TOLERANCE * value, roundingUnit / 2);
+}
+
+export function compareDimension(text: string, value: number, measured: number, roundingUnit: number, detail = false): Cote {
+  const tolerance = dimensionTolerance(value, roundingUnit);
+  const delta = measured - value;
+  const deviation = Math.abs(delta);
+  return { text, value_m: value, measured_m: Math.round(measured * 1e4) / 1e4,
+    ...(detail ? { delta_m: delta } : {}),
+    deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4,
+    consistent: deviation <= tolerance + 1e-9 };
+}
+
+export function dimensionSpan([from, to]: readonly [Point, Point]) {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+/** A reused span cannot confirm itself, even when only part of it is used. */
+export function sameDimensionLine([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]) {
+  const length = dimensionSpan([a, b]);
+  if (length === 0) return false;
+  const ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+  if ([c, d].some(p => Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux) > 1)) return false;
+  const [from, to] = [c, d].map(p => (p.x - a.x) * ux + (p.y - a.y) * uy).sort((left, right) => left - right);
+  return Math.min(length, to) - Math.max(0, from) > Math.min(1, length / 2);
+}
+
+type PrintedNumber = { value: number; decimals: number; unit: LengthUnit | null };
 
 function readNumber(text: string): PrintedNumber | null {
   const match = /^\s*(\d{1,6})(?:[.,](\d{1,3}))?\s*(mm|cm|m)?\s*$/i.exec(text);
   if (!match) return null;
   const decimals = match[2]?.length ?? 0;
-  return { value: Number(`${match[1]}${decimals ? `.${match[2]}` : ""}`), decimals, unit: (match[3]?.toLowerCase() as Unit | undefined) ?? null };
+  return { value: Number(`${match[1]}${decimals ? `.${match[2]}` : ""}`), decimals, unit: (match[3]?.toLowerCase() as LengthUnit | undefined) ?? null };
 }
 
 /** Metres per unit of a printed number: its own unit, else `fallback` (a scale bar's), else metres with decimals and millimetres without. */
-function metresPerUnit(number: PrintedNumber, fallback: Unit | null = null) {
+function metresPerUnit(number: PrintedNumber, fallback: LengthUnit | null = null) {
   return METRES_PER_UNIT[number.unit ?? fallback ?? (number.decimals > 0 ? "m" : "mm")];
 }
 
@@ -244,6 +280,12 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
   return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
 }
 
+type DimensionFilter = (ends: [Point, Point], expectedMetres: number) => boolean;
+const allDimensions: DimensionFilter = () => true;
+const pointAlong = (line: Segment, t: number) => ({
+  x: line.x0 + t * (line.x1 - line.x0), y: line.y0 + t * (line.y1 - line.y0),
+});
+
 /**
  * A scale bar as cotes: each graduation against its interval from the bar's
  * zero (its smallest graduation), within COTE_RELATIVE_TOLERANCE (a bar's
@@ -251,31 +293,31 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): Map<Segme
  * the one unit the bar prints (« 0 1 2 5 m »). A bar whose every interval is
  * implausible as a cote is not read: no cote.
  */
-function barCotes(line: Segment, graduations: readonly Graduation[], denominator: number): Cote[] {
+function barCotes(line: Segment, graduations: readonly Graduation[], denominator: number, include: DimensionFilter, detailed: boolean) {
   const units = [...new Set(graduations.flatMap((graduation) => (graduation.number.unit ? [graduation.number.unit] : [])))];
   const marks = graduations.map((graduation) => ({ ...graduation,
     value_m: graduation.number.value * metresPerUnit(graduation.number, units.length === 1 ? units[0] : null) }))
     .sort((left, right) => left.value_m - right.value_m);
   // A second zero (a text extracted twice, a « 0,00 » on each side of the line) checks nothing.
   const [zero, ...rest] = marks.filter((mark, rank) => rank === 0 || mark.value_m > marks[0].value_m);
-  const sheetMm = segmentLength(line) * MM_PER_POINT;
   const cotes = rest.map((mark) => {
     const value = mark.value_m - zero.value_m;
-    const measured = (Math.abs(mark.t - zero.t) * sheetMm * denominator) / 1000;
-    const tolerance = COTE_RELATIVE_TOLERANCE * value, deviation = Math.abs(measured - value);
+    const ends: [Point, Point] = [pointAlong(line, zero.t), pointAlong(line, mark.t)];
+    const measured = pointsToMetres(dimensionSpan(ends), denominator);
+    const cote = compareDimension(`${zero.text.str.trim()} – ${mark.text.str.trim()}`, value, measured, 0, detailed);
     return { plausible: measured <= COTE_PLAUSIBLE_RATIO * value && measured * COTE_PLAUSIBLE_RATIO >= value,
-      cote: { text: `${zero.text.str.trim()} – ${mark.text.str.trim()}`, value_m: Math.round(value * 1e6) / 1e6, measured_m: Math.round(measured * 1e4) / 1e4,
-        deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4, consistent: deviation <= tolerance + 1e-9 } };
+      included: include(ends, value), cote: { ...cote, value_m: Math.round(value * 1e6) / 1e6 } };
   });
-  return cotes.some((entry) => entry.plausible) ? cotes.map((entry) => entry.cote) : [];
+  return cotes.some(entry => entry.plausible) ? cotes : [];
 }
 
 /** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
-export function findCotes(texts: readonly VectorText[], index: SegmentIndex, denominator: number): Cote[] {
+export function findCotes(texts: readonly VectorText[], index: SegmentIndex, denominator: number,
+  include: DimensionFilter = allDimensions, detailed = false): Cote[] {
   const cotes: Cote[] = [];
   const segments = index.segments;
   // A bar that is not read gives its numbers back to the cotes.
-  const bars = [...scaleBars(texts, index)].map(([line, graduations]) => ({ graduations, cotes: barCotes(line, graduations, denominator) }))
+  const bars = [...scaleBars(texts, index)].map(([line, graduations]) => ({ graduations, cotes: barCotes(line, graduations, denominator, include, detailed) }))
     .filter((bar) => bar.cotes.length > 0);
   const graduated = new Set(bars.flatMap((bar) => bar.graduations.map((graduation) => graduation.text)));
   for (const text of texts) {
@@ -299,15 +341,15 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
       const t = tickAt(line, other, end);
       return t === null ? [] : [t];
     }).sort((left, right) => (end === 0 ? right - left : left - right))[0]);
-    if (ticks.some((t) => t === undefined)) continue;
-    const measured = (((ticks[1] as number) - (ticks[0] as number)) * segmentLength(line) * MM_PER_POINT * denominator) / 1000;
+    const [start, end] = ticks;
+    if (start === undefined || end === undefined) continue;
+    const span: [Point, Point] = [pointAlong(line, start), pointAlong(line, end)];
+    if (!include(span, parsed.value_m)) continue;
+    const measured = pointsToMetres(dimensionSpan(span), denominator);
     if (measured > COTE_PLAUSIBLE_RATIO * parsed.value_m || measured * COTE_PLAUSIBLE_RATIO < parsed.value_m) continue;
-    const tolerance = Math.max(COTE_RELATIVE_TOLERANCE * parsed.value_m, parsed.unit_m / 2);
-    const deviation = Math.abs(measured - parsed.value_m);
-    cotes.push({ text: text.str.trim(), value_m: parsed.value_m, measured_m: Math.round(measured * 1e4) / 1e4,
-      deviation: Math.round(deviation * 1e4) / 1e4, tolerance: Math.round(tolerance * 1e4) / 1e4, consistent: deviation <= tolerance + 1e-9 });
+    cotes.push(compareDimension(text.str.trim(), parsed.value_m, measured, parsed.unit_m, detailed));
   }
-  for (const bar of bars) cotes.push(...bar.cotes);
+  for (const bar of bars) cotes.push(...bar.cotes.filter(entry => entry.included).map(entry => entry.cote));
   return cotes;
 }
 
@@ -325,17 +367,29 @@ export function readPageScale(input: {
   calibration?: PageCalibration | null;
 }): PageScale {
   const page_mm: [number, number] = [Math.round(input.width * MM_PER_POINT), Math.round(input.height * MM_PER_POINT)];
-  const { scale, ambiguous, candidates } = cartoucheScale(input.texts);
+  const { scale, ambiguous, candidates, multipleScales } = cartoucheScale(input.texts);
   const format = cartoucheFormat(input.texts);
   const formatInfo = { cartouche: format?.text ?? null, cartouche_mm: format?.mm ?? null, page_mm,
     matches: format ? formatMatches(format.mm, page_mm) : null };
   const base = { rule_version: SCALE_RULE_VERSION, cartouche: scale, candidates, format: formatInfo, calibration: null };
-  if (input.calibration) {
-    const denominator = calibrationDenominator(input.calibration);
+  const primary = input.calibration;
+  if (primary) {
+    const denominator = calibrationDenominator(primary);
     if (Number.isFinite(denominator) && denominator > 0) {
-      const cotes = findCotes(input.texts, input.index, denominator);
-      return { ...base, status: "calibrated", reason: null, denominator, cotes,
-        calibration: { denominator: Math.round(denominator * 1000) / 1000, source: input.calibration.source } };
+      const reference: [Point, Point] | null = "from" in primary ? [primary.from, primary.to] : null;
+      const span = reference ? dimensionSpan(reference) : ("span_pt" in primary ? primary.span_pt : undefined);
+      // The form stores the span in paper units, without its endpoints. A cote of that same span could be the
+      // reference itself. Leave it for explicit verification on the plan. A multi-scale sheet needs a drawn zone.
+      const referenceMetres = "reference_m" in primary ? primary.reference_m : undefined;
+      const independent: DimensionFilter = (ends, expected) => reference ? !sameDimensionLine(reference, ends)
+        : (span === undefined || Math.abs(dimensionSpan(ends) - span) > Math.max(1, dimensionTolerance(span, 0))) &&
+          (referenceMetres === undefined || Math.abs(expected - referenceMetres) > dimensionTolerance(referenceMetres, 0));
+      const cotes = findCotes(input.texts, input.index, denominator, independent, true);
+      const calibration = { denominator: Number(denominator.toPrecision(14)), source: primary.source,
+        ...(span === undefined ? {} : { reference_span_pt: span }), multiple_scales: multipleScales };
+      return !multipleScales && cotes.some(cote => !cote.consistent)
+        ? { ...base, status: "unverified", reason: "dimension_mismatch", denominator: null, cotes, calibration }
+        : { ...base, status: "calibrated", reason: null, denominator, cotes, calibration };
     }
   }
   if (!scale) return { ...base, status: "unverified", reason: ambiguous ? "ambiguous_scale" : "no_scale", denominator: null, cotes: [] };

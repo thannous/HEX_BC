@@ -5,8 +5,12 @@ import { evaluateTakeoffRules, type RuleLine, type RulePage } from "@/lib/takeof
 import { ruleInputsFromDesignation, ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
 import type { PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { TakeoffRuleInputs, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
+import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
+import type { SurfaceZone } from "@/lib/takeoff/surface-deduction-contracts";
+import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { geometryWeight, vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
+import { geometryWeight, vectorItemRecords, type VectorItemGeometry } from "@/lib/takeoff/vectors/persistence";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // False rejects of the fixed rules (TI-677, PR B), written before the fixes. Each rejects a right line (the safe
@@ -39,6 +43,71 @@ function page(key: string, overrides: Partial<RulePage> = {}): RulePage {
   return { key, job_id: key.split("#")[0], order: 0, level: "R+1", zone: null, scale: { status: "format", reason: null }, anchors: null,
     denominator: 50, ...overrides };
 }
+
+it("reopens a large surface when a contradictory zone intersects its floor, including when the zone is inside it", () => {
+  const outline = [
+    ...Array.from({ length: 2100 }, (_, index) => [20 + index * 0.2, 20 + (index % 2) * 0.1]).flat(),
+    440, 20, 440, 120, 120, 120, 120, 440, 20, 440, 20, 20,
+  ];
+  const recordSource = readVectorPage({
+    page: 1, pages: 1, width: 600, height: 600, userUnit: 1, rotate: 0,
+    layers: [], groups: [{ layer: null, color: "#000000", width: 0.25, dash: null }],
+    texts: [{ str: "Hall 23 m²", x: 45, y: 80, width: 40, height: 5, angle: 0 }],
+    paths: [{ group: 0, start: 0, count: outline.length / 2, closed: true }], points: Float32Array.from(outline),
+    counts: { operators: 0, strokePaths: 1, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
+  }, { calibration: { page: 1, denominator: 50, source: "fixture" }, clock: () => 0 });
+  const room = vectorItemRecords(recordSource, { zone: null, level: null, source: null })
+    .find((record) => record.room?.label === "Hall")!;
+  const hall = line("hall", { unit: room.item.unit, quantity: room.item.quantity, geometry: room.geometry,
+    inputs: ruleInputsFromVectorRecord(room) });
+  const priced = line("prix", { unit: "m2", quantity: 21, inputs: null, calibrationSurface: { geometry: room.geometry, deductions: [] } });
+  const calibration = { denominator: 50, source: "fixture" };
+  const verdict = (y0: number, y1: number) => {
+    const check: CalibrationCheck = {
+      id: "1".repeat(64), zone: [{ x: 170, y: y0 }, { x: 270, y: y1 }], expected: "2.4384", unit: "m",
+      calibration_line: [{ x: 171, y: y0 + 1 }, { x: 265, y: y0 + 1 }],
+      check_line: [{ x: 171, y: y0 + 2 }, { x: 218, y: y0 + 2 }],
+      comparison: { text: "2,4384 m", value_m: 2.4384, measured_m: 2.5146, consistent: false, tolerance: 0.0488, tolerance_rate: 0.02 },
+    };
+    const { results } = evaluateTakeoffRules({ lines: [hall, priced], pages: [page(hall.page_key!, {
+      scale: { status: "calibrated", reason: null, calibration: { ...calibration, checks: [check] } },
+    })] });
+    return [hall, priced].map(item => rule(results, item.id, "scale_dimension")?.status);
+  };
+  expect(verdict(40, 100)).toEqual(["fail", "fail"]); // The check is fully inside the floor.
+  expect(verdict(100, 160)).toEqual(["fail", "fail"]); // The zone crosses the floor's edge.
+  expect(verdict(120, 230)).toEqual(["pass", undefined]); // The zone only shares a boundary with the floor.
+  expect(verdict(160, 230)).toEqual(["pass", undefined]); // The indentation is outside the floor despite its bounding box.
+});
+
+it("only reopens the net contribution when the control zone counts toward its price", () => {
+  const room: VectorItemGeometry = { schema_version: 1, kind: "surface", network: null, material: null,
+    dn: null, zone: null, level: null, groups: [], segments_m: [], polygon_m: [0, 0, 10, 0, 10, 10, 0, 10],
+    length_m: null, area_m2: 100, transform: null };
+  const deductions: SurfaceZone[] = [
+    { id: "opening", reason: "Trémie", outline: [[2, 2], [4, 2], [4, 6], [2, 6]] },
+    { id: "reserve", reason: "Réservation", outline: [[3, 2], [6, 2], [6, 6], [3, 6]] },
+  ];
+  const pt = (metres: number) => metres / pointsToMetres(1, 50);
+  const check: CalibrationCheck = {
+    id: "1".repeat(64), zone: [{ x: pt(2.5), y: pt(3) }, { x: pt(5.1), y: pt(5) }],
+    calibration_line: [{ x: pt(2.5), y: pt(3) }, { x: pt(4.9384), y: pt(3) }],
+    check_line: [{ x: pt(2.5), y: pt(4) }, { x: pt(5.0146), y: pt(4) }],
+    expected: "2.4384", unit: "m",
+    comparison: { text: "2,4384 m", value_m: 2.4384, measured_m: 2.5146, consistent: false, tolerance: 0.0488, tolerance_rate: 0.02 },
+  };
+  const scale = { status: "calibrated" as const, reason: null, denominator: 50, cartouche: null,
+    format: { cartouche: null, page_mm: [240, 240] as [number, number], matches: null }, cotes: [],
+    calibration: { denominator: 50, source: "fixture", checks: [check] } };
+  const verdict = (zones: SurfaceZone[]) => {
+    const priced = line("prix", { unit: "m2", quantity: 84, inputs: null, calibrationSurface: { geometry: room, deductions: zones } });
+    const { results } = evaluateTakeoffRules({ lines: [priced], pages: [page(priced.page_key!, { scale })] });
+    return [surfaceDeductionScaleUsable(scale, room, zones), rule(results, priced.id, "scale_dimension")?.code];
+  };
+  expect(verdict(deductions)).toEqual([true, undefined]);
+  expect(verdict(deductions.slice(1))).toEqual([false, "SCALE_DIMENSION_MISMATCH"]);
+});
 
 describe("quoted plan text read as the reader reads it", () => {
   it.each([`"EF cuivre 20/22"`, "“EF cuivre 20/22”", "EF cuivre 20/22"])("reads %s as copper 20/22, which the DN rule passes", (designation) => {

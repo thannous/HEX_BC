@@ -2081,23 +2081,23 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
 
 - Une page est le **plan agrandi** d'une autre quand son échelle est au moins 1,5 fois plus fine (1/50 à côté de 1/100 ou de 1/200), les deux échelles étant lues. Deux pages de même échelle, ou dont une échelle n'est pas lue, ne sont jamais un détail et son plan d'ensemble.
 - Une ligne **cède** quand toutes les lignes incluses qui la dessinent aussi sont sur des plans agrandis de sa page. La correction lui revient :
-  - elle échoue en `ZONE_OVERLAP_DUPLICATE` tant que sa propre réduction ne retire pas ce que les plans agrandis dessinent d'elle (l'union des tronçons couverts), à 1 cm près, ou qu'elle n'est pas exclue ;
-  - elle n'entre dans aucun groupe : un plan d'ensemble au-dessus de deux zones se règle par sa réduction, et les deux zones gardent leur propre paire à leur limite ;
+  - elle échoue en `ZONE_OVERLAP_DUPLICATE` tant que les tronçons communs restent comptés ; un retrait guidé demande un partenaire identifié ;
+  - elle n'entre dans aucun groupe, et les lignes des deux zones gardent leur propre paire à leur limite ;
   - le partenaire porte `plan: "enlarged"`, et la raison dit que le plan agrandi fait foi.
 - La ligne du plan agrandi échoue avec elle tant que la copie n'est pas retirée (un doublon détecté ne se règle jamais tout seul, et « Accepter » ne lève que la ligne vérifiée). Son partenaire porte `plan: "overview"` ; la raison dit que la longueur se retire de la ligne du plan d'ensemble, et la revue ciblée ne lui propose ni réduction ni retrait. Une ligne en échec ne nomme que ce qui reste ouvert : ses partenaires de même rang, et les lignes du plan d'ensemble qui n'ont pas encore retiré leur copie.
-- **Deux lignes seules** (une ligne du plan d'ensemble dont l'unique copie est une ligne du plan agrandi sans autre copie) se règlent comme toute paire : la réduction de l'une ou de l'autre retire la longueur commune. Une ligne de détail réduite avant d'être appliquée compte donc toujours. Au-delà, seules les réductions de la ligne qui cède comptent : celles des plans agrandis peuvent régler leurs propres paires, et une réduction ne dit jamais où elle retire.
+- **Deux lignes seules** (une ligne du plan d'ensemble dont l'unique copie est une ligne du plan agrandi sans autre copie) se règlent comme toute paire : un retrait ciblé de l'une ou de l'autre règle la longueur commune. Le recalcul relit aussi la cible d'une ligne déjà appliquée. Avec plusieurs partenaires du plan agrandi, la revue garde l'avertissement et laisse l'opérateur vérifier ou exclure la ligne.
 - Une copie lue autrement suit la même règle : la lecture du plan agrandi fait foi, et chaque ligne s'accepte (V) si ce sont deux tuyaux distincts.
 - **Ne cède pas** :
   - une ligne d'un job appliqué (jamais appelée à changer) : la paire reste réglée par la ligne du job courant, comme avec toute ligne figée ;
   - une ligne qui a aussi une copie sur une page de sa propre échelle, ou sur une page plus grossière : elle se règle comme avant (paire ou groupe). Sur trois échelles (1/200, 1/100, 1/50), la ligne au 1/200 cède aux deux autres, qui gardent entre elles une paire ordinaire ;
   - une ligne en « zones non recalées » : son résultat ne porterait pas le doublon ;
   - une ligne d'une page relue (TI-682, lot D) dont l'autre lecture, incluse, ne cède pas (lecture d'un job appliqué) : les lignes restent un groupe, comme avant.
-- **À indice cohérent** : la règle ne lit pas l'indice des plans (il est tenu par la préparation du métré, qui refuse déjà deux révisions d'un même document). Deux plans d'indices différents sont à trancher par l'utilisateur ; la raison rappelle la condition.
+- **Version retenue par plan** (TI-758) : l’ensemble et le détail doivent chacun être la version retenue de leur propre plan. Deux plans distincts d’indices différents sont compatibles. Le recalcul compare la version lue, conservée dans le métré, aux sources et choix d’indices de l’affaire. Quand une version lue est remplacée, quand le choix reste à faire ou quand son indice est inconnu et qu’une autre version du même plan existe, la revue nomme les documents et leurs indices. Après des remplacements successifs, elle cite les versions encore en lice au bout de la chaîne, même si le fichier lu a disparu du dossier. Les conflits entre versions et les cycles de choix restent à trancher. Le détail ne fait plus foi pour ce couple. Le doublon reste contrôlé sans attribuer la correction à l’ensemble. Un indice inconnu sans autre version du même plan reste compatible. Un nouveau conflit rouvre la vérification d’une ligne déjà acceptée.
 
 **Résolution**
 
 - Deux lignes partenaires forment une paire ; les lignes incluses reliées par des paires forment un groupe. Le résultat ne dépend jamais de l'ordre des pages ni de celui des lignes.
-- Une réduction (longueur mesurée − quantité) dit combien une ligne a retiré, jamais où.
+- Un retrait guidé enregistre le motif, la ligne partenaire et le tracé commun. Si la quantité de l’une des lignes a déjà été réduite sans cible, ou si un retrait vise un autre partenaire ou tracé, la revue conserve les quantités et l’avertissement. Elle suspend les actions guidées de retrait de longueur et de ligne pour ce doublon.
 - **Paire isolée** (un groupe de deux lignes) : réglée quand les réductions des deux lignes, chacune au plus la longueur commune, la retirent, à 1 cm près par ligne réduite (les quantités sont arrondies au centimètre).
   - Chaque paire garde son propre minimum : un partenaire au 1/200 ne relève pas celui d'une paire au 1/50.
   - **Ligne figée** (job appliqué) : jamais appelée à changer. Non réduite, elle laisse la correction à la ligne du job courant, et la raison le dit ; réduite avant d'être appliquée, sa réduction compte. Deux lignes figées se jugent de même : un reste entre elles reste visible.
@@ -2116,9 +2116,8 @@ les pages d'un même niveau, sur tous les jobs de la version, appliqués compris
   - deux copies lues autrement sur deux pages sans repère commun ne sont pas signalées ;
   - une copie mal lue qui prend exactement la lecture d'un tuyau voisin (à moins de 5 cm, dessiné sur les deux pages) passe pour ce voisin : elle n'est pas signalée ;
   - une ligne dont le réseau n'est pas lu n'est comparée à aucune autre : sa copie n'est pas signalée ;
-  - plans agrandis : le contrôle de couverture de D14 est une règle à part (voir « Couverture des plans agrandis par le plan d'ensemble ») ; l'indice des plans n'est pas lu ; l'échelle sert telle qu'elle est lue, même non vérifiée ; la réduction d'une ligne qui cède à plusieurs lignes n'est pas localisée (réduite pour une autre raison, elle règle aussi ses copies) ; une ligne exclue dont le retour ôterait à une autre le droit de céder est montrée contre les lignes telles qu'elles sont ;
+  - le contrôle de couverture des plans agrandis est décrit dans « Couverture des plans agrandis par le plan d’ensemble ». Une exclusion montre les conséquences d’une réintégration de la ligne sur ses partenaires.
   - une sous-comptabilisation (un tronçon retiré de ses deux copies) n'est pas signalée ;
-  - dans une paire, la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa paire ;
   - un groupe ne se règle que par exclusion ou V, même quand une correction était juste.
 
 **Zones non recalées** : deux lignes qui pourraient être un même tronçon, sur deux
@@ -2141,7 +2140,21 @@ version 2, écrite 201 avec celle du recalage). Elle lit les mêmes lignes que
 niveau.
 
 - **Ce qu'elle cherche** : un tronçon que le plan d'ensemble dessine dans le périmètre d'un plan agrandi et que celui-ci ne dessine pas. C'est soit un tronçon que la lecture du plan agrandi a manqué, soit un tracé du plan d'ensemble qui n'existe pas (ou plus) à l'échelle du détail, soit une copie dessinée trop loin de son double pour être un doublon. Avant cette règle, il comptait sans alerte.
-- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. Deux pages de même échelle, une échelle non lue ou deux pages sans repère commun ne donnent aucun résultat.
+- **Plan agrandi** : la définition de `zone_overlap` (échelle au moins 1,5 fois plus fine, les deux échelles lues), sur deux pages du niveau qui partagent un repère. En cas de conflit d’indices, la couverture de ce couple est écartée et l’avertissement `PLAN_REVISION_CONFLICT` donne les versions en revue. Deux pages de même échelle, une échelle non lue ou deux pages sans repère commun ne donnent aucun résultat.
+- **Échelle du détail indisponible (TI-757)** : la revue ciblée nomme la feuille
+  et indique si l’échelle manque ou si plusieurs valeurs empêchent de la choisir.
+  Le rapprochement utilise des libellés communs et un tracé de bâti qui se
+  superpose après agrandissement dans le repère du PDF. Il faut au moins vingt
+  traits concordants et deux libellés uniques sur le bâti. Le niveau sert à
+  sélectionner les pages à comparer. Chaque feuille est identifiée par son
+  document (fichier du jeu de plans ou téléversement du job) et son numéro de
+  page. Un ensemble et son détail peuvent donc figurer dans le même PDF.
+  Le recalage reporte le contour du détail dans le repère de l’ensemble. Si
+  le contour est ouvert, l’emprise se limite au rectangle des traits concordants.
+  La revue signale les tuyaux et les calorifuges dont l’axe parcourt une longueur
+  dans cette emprise. Cet avertissement permet de poursuivre la revue et
+  l’application au devis. Les anciennes lectures dépourvues de ces repères
+  nécessitent une nouvelle lecture de la feuille de détail.
 - **Périmètre** : la règle cherche un contour orthogonal fermé et unique qui contient les traits du bâti utilisés pour le recalage. Elle le découpe en bandes qui conservent les creux du contour. Un trait de réseau à l'extérieur (par exemple un échantillon de légende) n'agrandit pas ce périmètre et ne suffit pas à lui seul à établir que le réseau est dessiné dans le détail.
   - Quand les repères ne permettent pas d'établir ce contour, la règle conserve le rectangle historique des traits de chaque réseau et genre (tuyau ou calorifuge). Dans les deux cas, les lignes exclues restent du tracé visible.
   - Un plan agrandi qui ne montre qu'un réseau ne dit rien des autres : une ligne d'eau chaude n'est pas contrôlée par un détail qui ne dessine que de l'eau froide.
@@ -2159,44 +2172,47 @@ niveau.
   - `ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN` : il reste une longueur non dessinée. La raison nomme le ou les plans agrandis et la longueur ; `details.uncovered_m` porte ce qui reste à régler ;
   - `ZONE_COVERAGE_RESOLVED` : la réduction de la ligne a retiré cette longueur.
 - **Règlement** (rien ne se règle tout seul) :
-  - **réduction** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. Une réduction ne dit jamais où elle retire : elle paie d'abord ce que les doublons de la ligne lui demandent, puis la couverture, à 1 cm près (2 cm quand la réduction d'une autre ligne a réglé une part du doublon, comme pour la paire). Une ligne de 15 m dont 6 m sont en double et 4 m non dessinés est réglée à 5 m ; à 9 m son doublon est réglé et la couverture échoue encore. Ce que les doublons demandent à la ligne :
-    - ligne qui cède : ce que les plans agrandis dessinent d'elle, moins ce que son unique partenaire sans autre copie a déjà retiré ;
-    - sa copie sur un plan d'ensemble qui lui cède : rien, sauf quand elles sont deux lignes seules (la paire se règle alors par l'une ou l'autre réduction : la ligne doit ce que le plan d'ensemble n'a pas retiré, et ce qu'elle a retiré pour la paire ne paie pas la couverture) ;
-    - paire isolée de même rang : la longueur commune moins ce que l'autre ligne a retiré (une paire Z1/Z2 déjà réglée par Z2 ne demande rien à Z1) ;
-    - groupe de trois lignes ou plus, qu'aucune réduction ne règle : tout ce que le groupe dessine de la ligne ;
-    - « ce que l'autre ligne a retiré » est sa réduction au-delà de son propre tronçon non dessiné, qu'elle paie d'abord : deux lignes d'une paire ne comptent jamais chacune toute la réduction de l'autre. Une paire de 6 m dont chaque ligne a 4 m non dessinés demande 14 m retirés en tout ; à 10 m, les deux lignes échouent encore pour 4 m.
-  - `details.owed_m` : ce que les doublons demandent encore à la réduction de la ligne (absent quand rien) ;
+  - **retrait guidé** de la ligne du plan d'ensemble, quand le tronçon n'existe pas. La décision enregistre le détail et le tracé absent. Elle règle cette couverture à 1 cm près. Les retraits du doublon et du tronçon absent sont disponibles dans les deux ordres quand les deux tracés sont identifiés et disjoints. Un point de contact seul laisse les deux gestes disponibles. Si une même longueur risque d’être retirée deux fois, le tronçon reste en revue. Cela vaut aussi lorsqu’un ancien tracé a changé ou a disparu et que son emplacement reste incertain. Une ligne de 15 m avec 6 m communs et 4 m absents passe à 9 m si le doublon est retiré en premier, à 11 m si la couverture est retirée en premier, puis à 5 m après le second retrait.
   - **« Accepter » (V)**, quand le tronçon existe et manque au plan agrandi : le plan d'ensemble est alors la seule source de ce tronçon ;
   - **exclusion** : une ligne exclue ne bloque jamais.
   - C'est un avertissement de quantité (TI-681) : il ne bloque pas l'application, et V ne demande pas de motif.
-- **Ce qu'un V accepte** : les plans agrandis nommés et la longueur non dessinée, au millimètre (`details.quantity_context_key`, lue par `takeoff_rule_failure_keys`). Un autre plan agrandi ou une autre longueur non dessinée (plus longue ou plus courte) est un nouvel échec, qui retire la vérification ; les doublons de la ligne n'entrent pas dans cette identité.
+- **Ce qu'un V accepte** : le détail et le tracé absent quand le détail est unique, ou les plans agrandis nommés et la longueur non dessinée au millimètre (`details.quantity_context_key`, lue par `takeoff_rule_failure_keys`). Un changement de cible est un nouvel échec, qui retire la vérification ; les doublons de la ligne n'entrent pas dans cette identité.
 - **Changement de version** : au recalcul, un avertissement qui persiste avec la version 201 rouvre la vérification des lignes des métrés non appliqués qui l'avaient accepté dans la version 101.
-- **Deux échecs sur une ligne** : `zone_overlap` et `zone_coverage` sont deux règles, donc deux résultats. Une ligne du plan d'ensemble peut porter un doublon et un tronçon non dessiné ; la revue ciblée demande de régler le doublon d'abord.
-- **Revue ciblée** : la section « Couverture des plans agrandis » donne la longueur non dessinée encore comptée et propose « Retirer X m » quand aucun doublon ouvert ne demande encore de réduction à la ligne (`owed_m`) ; sinon elle renvoie au doublon. Un doublon ouvert qui se retire d'une autre ligne (la copie d'un plan d'ensemble qui cède) n'empêche pas la réduction. Quand rien ne resterait de la ligne, elle dit de l'exclure. V reste celui de la ligne : sur une ligne qui porte aussi un doublon, il accepte les deux échecs.
+- **Deux échecs sur une ligne** : `zone_overlap` et `zone_coverage` sont deux règles, donc deux résultats. Une ligne du plan d'ensemble peut porter un doublon et un tronçon non dessiné ; la revue ciblée propose chaque retrait dont la cible est identifiée.
+- **Revue ciblée** : la section « Couverture des plans agrandis » donne la longueur non dessinée encore comptée et propose « Retirer X m » lorsque le détail et le tracé absent identifient le retrait. Quand rien ne resterait de la ligne, elle dit de l'exclure. V reste celui de la ligne : sur une ligne qui porte aussi un doublon, il accepte les deux échecs.
 - **Limites connues** :
   - lorsque les repères ne donnent pas de contour exploitable, le rectangle historique peut encore couvrir le creux d'une zone en L ou être étendu par un trait isolé ; les longueurs ainsi signalées à tort peuvent être acceptées par V ;
   - avec ce même repli, si le détail ne dessine qu'un tronçon du réseau, une copie à plus de 5 cm peut échapper aux deux règles ;
   - une interruption du tracé du plan agrandi d'au moins le minimum (un appareil dessiné à l'échelle, 45 cm au 1/100) laisse cette longueur non dessinée : la ligne s'accepte par V ;
   - un plan agrandi dont la lecture n'a retenu aucune ligne d'un réseau n'a pas de périmètre pour lui : ce qu'il a entièrement manqué n'est pas signalé ;
   - une ligne dont le réseau n'est pas lu n'est pas contrôlée ;
-  - la réduction n'est pas localisée : une ligne réduite pour une autre raison règle aussi sa couverture. La réduction d'une ligne partenaire paie d'abord son propre tronçon non dessiné, même accepté par V : la ligne doit alors plus qu'il ne faut à leur paire (elle s'accepte par V). Exclure la copie du plan agrandi libère la réduction que la ligne avait faite pour ce doublon : elle règle alors la couverture sans autre geste ;
-  - l'indice des plans n'est pas lu ; l'échelle sert telle qu'elle est lue ;
+  - si la version historique de la feuille est inconnue, la présence d’une révision concurrente suspend la priorité du détail. Sans concurrent, la comparaison géométrique reste disponible.
   - sur les deux feuilles fictives TI-699 au 1/100 et au 1/50, la règle signale les 3 m absents du détail, sur 46 m lus dans l'ensemble et 36 m dans le détail. Avec le rectangle, elle en signalait 10 m (dont 4 m dans le creux du L et 3 m ajoutés par l'étendue vers la légende). La mesure sur un couple réel reste à faire.
 - **Base de données** : `takeoff_item_rule_blocked` tient ce code pour un avertissement de quantité depuis la migration `20261111233221_takeoff_zone_coverage_warning.sql`. Sans elle, le code est inconnu de la garde de la base, qui bloque l'application de la ligne tant qu'elle n'est pas vérifiée ou exclue, alors que l'application la tient pour un avertissement : la migration s'applique avant le déploiement du code.
 
-### Échelle du cartouche cohérente avec les cotes
+### Échelle cohérente avec les cotes
 
 Elle reprend le résultat par page de TI-662 (`scale.ts`, tolérance de cote
 `COTE_RELATIVE_TOLERANCE`), sans second seuil.
 
 - Une ligne en ml ou en m² échoue sur une page dont une cote contredit l'échelle (`dimension_mismatch`).
-- La page d'une ligne du modèle est celle de son propre document (`metadata.source_document` : fichier du jeu de plans ou téléversement du job) et de son numéro, jamais celle d'un autre fichier de même nom. Une ligne sans document, ou deux pages encore confondues, prend la page dont l'échelle est contredite s'il y en a une (sens sûr).
-- Les comptages ne sont pas concernés.
+- La page d'une ligne du modèle est celle de son propre document (`metadata.source_document` : fichier du jeu de plans ou téléversement du job) et de son numéro, jamais celle d'un autre fichier de même nom. Si plusieurs documents restent possibles, le contrôle du cartouche conserve son repli historique sur la page contredite. Le contrôle de calibration exige une source non ambiguë.
+- Sur une feuille calibrée à une seule échelle, une cote imprimée indépendante peut
+  contrôler la calibration. Si le lecteur ne peut pas établir l’indépendance,
+  le chiffreur repointe la première cote puis une autre. Le PDF affiché est
+  comparé à l’empreinte de la révision qui a servi au métré. Sur une feuille à
+  plusieurs échelles, le chiffreur délimite la zone commune. Le contrôle y
+  concerne les longueurs et surfaces dont le tracé recoupe cette zone.
+- Le verdict compare la valeur non arrondie à la plus grande des deux
+  tolérances, 2 % de la cote attendue et la moitié de son unité d’arrondi.
+  L’écart signé et la tolérance sont affichés après rechargement. Une
+  contradiction de la calibration rouvre la vérification des lignes
+  concernées, y compris les décisions déjà prises. L’application au devis
+  exige une nouvelle confirmation justifiée. Les comptages restent valides.
 
 **Acceptation (TI-686, D9, règle en version 2).** V exige un motif codé et ce qui a été
-vérifié, de 10 à 500 caractères (clé `scale_dimension` de la justification). Calibrer la
-page règle l'échec pour toutes ses lignes, sans motif. Motifs, provisoires jusqu'à
-l'accord du métier :
+vérifié, de 10 à 500 caractères (clé `scale_dimension` de la justification). Motifs,
+provisoires jusqu'à l'accord du métier :
 
 | Code | Motif |
 |---|---|
@@ -2285,6 +2301,33 @@ le sol de chaque pièce : un hall de 10 × 10 m autour d'un bureau de 2 × 2 m n
 lu en chevauchement. Une pièce dessinée sur le sol du hall, hors du trou, échoue
 toujours. Changement minimal dans le périmètre de TI-662 (`vectors/fill.ts`,
 `surfaces.ts`, `persistence.ts`) : le contour lui-même ne change pas.
+
+### Déduire une zone sur une feuille retenue
+
+Dans le lecteur vectoriel, choisir la page et la surface mesurée du poste.
+« Déduire une zone » propose le plus petit contour fermé lu sous le point choisi.
+On peut tracer le contour à la main, déplacer les sommets et enregistrer un motif.
+Chaque zone est liée à la ligne, à la page d’origine et à la révision attestée.
+Le rapport des surfaces retrouve son contour sur cette page, même si la révision
+est ensuite remplacée. Seule la révision retenue permet une nouvelle correction.
+Le lecteur exige un contour exploitable. Un contour historique au plafond de
+trous peut être incomplet et reste consultable. Les déductions ont leur propre
+limite de taille par métré. À cette limite, on peut encore retirer une zone ou
+réduire la taille d’un contour.
+
+Le moteur conserve la surface brute mesurée, trous d’origine compris dans son
+calcul. Il intersecte chaque déduction avec la surface utile puis calcule leur
+union. Le rapport donne l’aire intérieure et la part ajoutée à l’union pour chaque
+zone dans son ordre d’enregistrement. Corriger ou retirer une zone recalcule
+l’union à partir des contours conservés. Le plan et le rapport lisent le même
+bilan enregistré. La surface nette est mesurée hors pertes d’achat. L’envoi au
+devis suit sa décision de revue habituelle.
+
+Si une seconde cote contredit la calibration, le bilan enregistré de la surface
+touchée reste visible avec la mention « Échelle à revoir · bilan antérieur ».
+Tant que cette calibration est contredite, la zone reste consultable sur le
+plan et les écritures sont bloquées. Un contrôle limité à une zone d’échelle
+laisse les surfaces voisines hors zone modifiables.
 
 ### Baignoires, placards et gaines en boîtes fermées
 
@@ -2768,8 +2811,8 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
     la longueur mesurée) ; sinon la ligne s'accepte (V) une fois vérifiée.
 - **Couverture des plans agrandis** : la section donne la longueur encore comptée que le
   plan agrandi ne dessine pas. « Retirer 4,00 m » ramène la ligne à sa quantité moins cette
-  longueur ; tant qu'un doublon ouvert demande encore une réduction à la ligne, elle n'est
-  pas proposée et la section demande de régler d'abord le doublon. Quand rien ne resterait
+  longueur lorsque le détail est identifié. Le choix reste disponible même avec un doublon
+  ouvert. Quand rien ne resterait
   de la ligne, la section dit de l'exclure. V accepte la ligne quand le tronçon existe et
   manque au plan agrandi.
 - **Règles à recalculer** (un recalcul sauté ou en échec) : la raison reste affichée, mais
@@ -2782,9 +2825,13 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   l'appliquent aux lignes qu'elles ne sont pas en train de modifier, et seulement depuis la
   réponse la plus récente : une ligne partenaire réglée ou devenue « à recalculer » le montre
   sans rechargement.
-- **Limite connue** : deux sessions qui tranchent une même paire en même temps (deux onglets,
-  deux utilisateurs) peuvent retirer deux fois la longueur commune ; c'est la
-  sous-comptabilisation déjà signalée plus haut, que les règles ne détectent pas.
+- **Enregistrement du retrait guidé** : la quantité et sa cible sont enregistrées ensemble.
+  Si une autre session a tranché depuis l'affichage, la demande périmée est refusée.
+  Si le détail retenu a changé, le métré conserve la quantité et l’historique.
+  Dans la revue ciblée, « Recalculer les règles » affiche l’indice retenu.
+  Les deux vues proposent aussi ce bouton pour un ancien avertissement de doublon ou de couverture enregistré sans cible.
+  Une nouvelle saisie manuelle qui change la quantité remplace les retraits actifs.
+  Le journal conserve les décisions antérieures.
 - **Écran d'envoi** : le garde y laisse de côté les lignes que l'aperçu à jour
   saute (`skip`) ou replie dans un ouvrage (`apply_assembly`), comme le serveur ; sans
   aperçu à jour, il garde toutes les lignes retenues (sens sûr). Le panneau des lignes
@@ -2805,11 +2852,293 @@ elle lit toutes les lignes retenues : une ligne que le plan de mapping sautera r
   définition au seuil par défaut (0,5).
 - **Revue de validation** (`ValidationReviewPanel`) : elle n'affiche pas les règles, la
   revue ciblée le fait. Son filtre « Confiance à confirmer » (anciennement « Hypothèses
-  ouvertes », D18f) retient, comme avant, les lignes non vérifiées qui ont une preuve et
-  une confiance sous 0,8 ou aucune. Chaque ligne porte au plus un badge de confiance :
-  « Confiance faible » sous le seuil bas, sinon « Confiance inconnue » sans confiance,
-  sinon « Confiance moyenne », le score à côté ; une ligne qui n'est pas signalée sur sa
-  confiance garde son score pour badge.
+  ouvertes », D18f) retient les lignes non vérifiées qui ont une preuve et dont le niveau
+  n'est pas « élevée », ou qui n'ont pas de confiance. Le niveau est celui de
+  `lineConfidence` (TI-749) : un doute retenu ou une règle en échec le retire, quel que
+  soit le score. Chaque ligne porte au plus un badge de confiance, sans score :
+  « Confiance faible » sous le seuil bas, « Confiance faible · score absent » pour une
+  ligne à confirmer sans confiance, « Confiance inconnue » pour toute autre ligne sans
+  confiance ; sinon son niveau (élevée, moyenne ou faible), le même que dans la grille et
+  le panneau de preuve.
+
+## Confiance élevée fondée sur les erreurs observées (TI-749)
+
+Une longueur lue sur les vecteurs n'est à haute confiance que si aucun doute retenu ne la
+touche. La règle est en version 1 (`CONFIDENCE_RULE_VERSION`).
+
+Avant elle, une ligne vectorielle valait 0,9 dès que son DN et son matériau étaient lus,
+0,5 sinon. Cette constante laissait passer des erreurs à haute confiance. Désormais, une
+longueur et son calorifuge valent 0,9 sans doute retenu, 0,5 avec. Une surface n'a aucun
+doute en version 1 : elle garde 0,9. Le garde d'application et le SQL lisent toujours le
+seul nombre `confidence`, sans changement : la règle n'ajoute aucun blocage. Le banc compte
+une ligne à haute confiance à partir de 0,8 (section « Banc »).
+
+### Les doutes
+
+Le lecteur calcule les doutes de chaque total de la page
+([`vectors/doubts.ts`](../../src/lib/takeoff/vectors/doubts.ts)). Pour un total T (réseau
+n, matériau, DN, notation) :
+
+- ses tronçons sont ceux de mêmes réseau, matériau, DN et notation ; L est leur longueur ;
+- sa famille, ce sont les tronçons d'un réseau apparenté à n : n lui-même, son parent, ses
+  membres, ses frères (`PARENT_NETWORK` : EU et EV de EUV, aller et retour d'un réseau).
+
+« Dépasse » est strict : une part égale au seuil n'est pas un doute.
+
+| Code | Présent quand | Retenu en v1 | Libellé |
+| --- | --- | --- | --- |
+| `DN_NOT_READ` | T n'a pas de DN | oui | Diamètre non lu sur le plan. |
+| `MATERIAL_NOT_READ` | T n'a pas de matériau | oui | Matériau non lu sur le plan. |
+| `NETWORK_PARTLY_UNSIZED` | T a un DN, et les tronçons de sa famille sans DN dépassent 10 % de L | oui | Une partie de ce réseau reste sans diamètre sur la page : cette longueur peut être incomplète. |
+| `LENGTH_IN_FRAGMENTS` | ses tronçons d'au plus 14 pt dépassent 50 % de L | oui | Longueur faite surtout de très courts tronçons : le tracé est peut-être en tirets ou lu par morceaux. |
+| `PARALLEL_TWIN_RUNS` | la longueur jumelle dépasse 10 % de L | oui | Des tronçons parallèles très proches sont comptés chacun : la conduite est peut-être comptée deux fois. |
+| `SHARED_COLOUR_UNRESOLVED` | les tronçons sans réseau dont un candidat est apparenté à n dépassent 10 % de L | oui | Des tracés d’une couleur partagée avec ce réseau ne sont pas attribués : cette longueur peut être incomplète. |
+| `SCALE_NOT_CHECKED` | l'échelle de la page n'est ni vérifiée ni calibrée | non | Échelle non contrôlée par une cote. |
+| `DN_FROM_NEIGHBOUR_ONLY` | T a un DN, et aucun de ses tronçons ne porte son propre libellé | non | Diamètre repris d’un tronçon voisin, sans libellé sur cette conduite. |
+| `DASHED_STROKE` | un groupe mesuré de classe n est tracé avec un motif de tirets du PDF | non | Tracé en tirets. |
+| `LABEL_CONFLICT` | un tronçon de la famille porte des libellés qui se contredisent au même endroit | non | Des libellés se contredisent sur ce réseau. |
+| `CLASS_FROM_MODEL` | un groupe mesuré de classe n tient sa classe d'un modèle | non | Réseau classé par un modèle. |
+
+Longueur jumelle : pour chaque tronçon a de T, le plus long recouvrement le long de a avec
+un autre tronçon de la famille, parallèle à 3° près, dont les deux bouts sont à au plus
+7 pt de la droite de a et à au moins 0,05 pt (pas le même axe). Ces recouvrements, chacun
+borné à la longueur de a, s'additionnent. Deux tronçons de T côte à côte comptent donc
+chacun.
+
+Un doute **retenu** a été vu au moins une fois avec une erreur sur une clé jugée au trait
+ou au générateur. Il retire la haute confiance. Un doute non retenu est calculé, enregistré
+et compté par le banc ; il ne change pas le niveau. La liste des doutes retenus est une
+donnée de la version 1, écrite à un seul endroit (`RETAINED_DOUBTS` de
+[`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts)). La changer, c'est
+passer à la version 2.
+
+Les libellés sont ceux que l'utilisateur lira. Aucun ne contient « illisible », « peu
+lisible » ni « non observable » : la revue rendrait sinon la quantité « faible ».
+
+### Les constantes
+
+- **10 % de L** (`DOUBT_LENGTH_SHARE`) : la tolérance du banc sur les longueurs. Une part
+  plus petite ne peut pas, seule, sortir une clé de sa tolérance.
+- **50 % de L** (`FRAGMENT_SHARE`) : une longueur faite surtout de morceaux. Choix de la
+  version 1.
+- **14 pt** (`FRAGMENT_MAX_PT`) : deux fois `BAND_MAX_PT` (7 pt, la bande la plus large que
+  la mesure lit), soit environ 5 mm de papier. La mesure traite déjà un tronçon aussi
+  court comme un possible embout ou un contour de raccord.
+- **3°** (`TWIN_ANGLE_DEG`) : l'étendue d'une classe d'angle de la mesure.
+- **7 pt et 0,05 pt** : la largeur d'une bande, et l'écart sous lequel deux tronçons sont
+  sur le même axe (`TWIN_MIN_OFFSET_PT`, choix de la version 1).
+
+### Ce que la ligne enregistre
+
+Le worker écrit sur chaque ligne vectorielle
+`metadata.confidence = { rule_version: 1, doubts: [...] }`, avec tous les doutes présents,
+retenus ou non, dans l'ordre du tableau. Une longueur découpée en plusieurs lignes (plus
+de 4 000 axes) et son calorifuge portent les doutes de leur total ; une surface, une liste
+vide.
+
+Pour la lecture, [`confidence-doubts.ts`](../../src/lib/takeoff/confidence-doubts.ts)
+donne :
+
+- `readConfidenceDoubts(metadata)` : `{ rule_version, doubts }`, ou `null` quand l'objet
+  manque ou est mal formé ; un code inconnu est ignoré ;
+- `confidenceReasons(metadata)` : les libellés des doutes retenus de la ligne. Une ligne
+  vectorielle (`metadata.vector`) sans `metadata.confidence` a été lue avant la règle : sa
+  seule raison est « Lecture antérieure à la règle de confiance : relisez le plan pour
+  établir son niveau. » (`RULE_NOT_APPLIED`, jamais écrit par le lecteur). Une surface
+  (`metadata.vector.kind`) fait exception : elle n'a aucun doute en version 1, la relire
+  ne changerait rien, elle n'a donc pas cette raison.
+
+### Ce que les écrans montrent
+
+Un écran qui montre la confiance d'une ligne de métré montre un niveau (Élevée, Moyenne,
+Faible) et ses raisons, jamais un pourcentage ni une barre proportionnelle au score. Dans
+la revue du métré, le niveau et les raisons viennent d'une seule fonction,
+`lineConfidence(item)` de
+[`quantity-review-policy.ts`](../../src/lib/takeoff/quantity-review-policy.ts) :
+
+- **raisons** : celles des règles en échec de la ligne, puis `confidenceReasons(metadata)`,
+  chacune une fois, dans cet ordre ;
+- **niveau** : `quantityConfidence(confidence, raisons)` (cadre TI-681). Faible sous 0,5,
+  sans score, ou quand une raison dit la quantité illisible ou non observable ; moyenne
+  sous 0,8 ou dès qu'il y a une raison ; élevée sinon.
+
+Une ligne vectorielle à 0,5 avec un doute retenu est donc moyenne et liste ses doutes ;
+une longueur ou un calorifuge lu avant la règle (0,9, sans `metadata.confidence`) est
+moyenne, avec la raison « Lecture antérieure à la règle de confiance… » ; une surface lue
+avant la règle garde son niveau ; une ligne d'un modèle se
+lit comme avant, sur son score et ses règles en échec. Le niveau ne bloque rien : aucun
+bouton n'est désactivé, le garde d'application et le SQL ne changent pas.
+
+Une conséquence passe par le nombre, pas par le niveau. Une longueur dont le DN et le
+matériau sont lus mais qui porte un doute retenu, et le calorifuge de toute longueur à 0,5,
+valent maintenant 0,5 au lieu de 0,9. Elles se comportent comme le faisait déjà une
+longueur sans DN ou sans matériau :
+
+- au seuil bas par défaut (0,5), en niveau C et non vérifiées, elles entrent dans les
+  lignes à confirmer du garde (`medium_items` : confiance sous 0,8) : « incertaine » dans
+  la revue ciblée, avertissement « confiance à confirmer » à l'application, réserve « à
+  revoir » à l'envoi. Rien de cela ne bloque l'application ;
+- si un tenant active `TAKEOFF_LOW_CONFIDENCE_THRESHOLD` au-dessus de 0,5, elles passent
+  en plus sous son seuil : anomalie « Confiance faible », sortie de l'acceptation groupée,
+  preuve à confirmer pour retenir la mesure. Au 2 décembre 2026, aucun tenant de
+  production n'a ce drapeau.
+
+Les écrans qui le lisent :
+
+- l'en-tête de confiance du métré (`ConfidenceHeader`) compte les lignes par niveau ; sa
+  confiance globale reste un niveau sans raisons ;
+- la grille de revue (`TakeoffReviewTable`) montre le niveau ; son badge ouvre le panneau
+  de preuve, qui liste les raisons. Son filtre « Confiance » propose Élevée, Moyenne,
+  Faible et Non évaluée, et retient les lignes dont le badge montre ce niveau ;
+- la revue de validation (`ValidationReviewPanel`) lit le même niveau pour son badge et
+  pour son filtre « Confiance à confirmer » ;
+- le panneau de preuve (`EvidencePanel`) et la carte de revue assistée (`ReviewItemCard`)
+  montrent le niveau et la liste des raisons ;
+- la revue ciblée montre le niveau et, à côté, les raisons qui ne sont pas déjà une règle
+  en échec affichée plus bas (les doutes de la lecture).
+
+Une contribution retenue sur un poste (« Retenir cette mesure ») montre « Confiance ·
+faible / moyenne / élevée » (son score et ses contrôles en échec), et le seuil de preuve
+sans chiffre : « Confiance sous le seuil qui demande de vérifier la preuve. » Une
+observation du tableau des postes et du détail d'un poste montre le niveau de son score
+seul (`quantityConfidence(score, [])`) : ces vues ne lisent pas les métadonnées de la
+ligne.
+
+Ces vues, le comparatif DPGF (`takeoff-dpgf-compare-view`) et la couverture du périmètre
+(`scope-coverage.ts`) lisent donc le score, et pour certaines les règles en échec, sans les
+doutes. Une ligne vectorielle relue porte un score qui suit ses doutes : elles montrent le
+même niveau que la revue, sauf pour une règle en échec que le comparatif ne lit pas (écart
+antérieur à cette règle). Une longueur ou un calorifuge lu avant la règle (0,9) y reste
+« élevée » alors que la revue la montre « moyenne » : c'est l'écart connu, il disparaît
+quand le plan est relu.
+
+### Ce que le banc publie
+
+Avec des lignes vectorielles, chaque passe de `takeoff:bench -- --pipeline vector` écrit
+`rules.doubts` dans `report.json`, à côté de `rules.confidence`
+([`bench/doubt-counts.ts`](../../src/lib/takeoff/bench/doubt-counts.ts)) :
+
+- `keys` : une ligne par clé lue ou attendue d'un périmètre noté, avec sa référence, son
+  issue, son niveau sans la règle et avec, l'union des doutes de ses lignes et les plans
+  sur lesquels elles sont lues (`read_on`).
+  - **Référence** : `generator` quand le jeu porte un `generator.json` à sa racine (la
+    vérité vient du générateur, les clés absentes de la vérité sont jugées aussi) ;
+    `measured` quand la clé a une longueur dans `truth/measured` de son plan (jugée contre
+    cette mesure, à la tolérance des longueurs) ; `provisional` quand elle repose sur une
+    convention provisoire (TI-748) ; `devis` sinon, y compris une clé absente de la vérité
+    d'un plan mesuré.
+  - **Issue** : `within`, `out_of_tolerance`, `missed`, `absent_from_truth` (clé inventée
+    ou ligne illisible, chacune sa propre clé), `out_of_score`.
+  - **Niveau** : `high` quand toutes les lignes de la clé le sont après les règles fixes,
+    sinon `uncertain` ou `rejected` selon sa pire ligne ; rien pour une clé sans ligne.
+    « Sans la règle » rend à chaque ligne vectorielle l'ancienne constante.
+- `summary`, par rôle et par référence : les clés par issue, le nombre de plans, les clés à
+  haute confiance sans la règle et avec, et parmi elles les erreurs (hors tolérance ou
+  absentes de la vérité, les erreurs silencieuses), le nombre de plans d'où viennent les
+  clés à haute confiance avec la règle, la couverture (clés justes à haute
+  confiance sans la règle, et celles que la règle y garde), l'intervalle exact de
+  Clopper–Pearson à 95 % des erreurs parmi les clés à haute confiance avec la règle, et
+  par doute les clés qui le portent et celles en erreur. Les clés hors score ne comptent
+  nulle part.
+
+`report.md` publie ces effectifs dans « Doutes et confiance élevée », sans aucune
+longueur. Les clés d'un même plan ne sont pas des preuves indépendantes : la section le dit
+et donne le nombre de plans notés et celui des plans sur lesquels sont lues les clés à
+haute confiance.
+
+Relancer sur le jeu fictif, sans modèle ni dépense
+([plans fictifs](../testing/takeoff-fictional-plans.md)) :
+
+```sh
+npm run takeoff:bench -- --pipeline vector --dataset docs/test-fixtures/takeoff-fictional-plans \
+  --docs all --out <run_path de storage-guard>
+```
+
+### Mesures à la version 1
+
+Mesures du 2 décembre 2026 sur la lecture de `main` (TI-751, TI-755 et TI-760 compris), par
+mots-clés seuls, sans appel de modèle ni dépense : les
+pages que la lecture vectorielle ne lit pas reprennent les sorties d'un passage enregistré
+(`--baseline`). Le jeu de développement privé n'est pas dans le dépôt : seuls ses effectifs
+sont donnés ici, aucune longueur.
+
+**Ce qui fonde la liste.** Le 1er décembre, quand la règle a été figée, 24 clés jugées
+au trait ou au générateur étaient à haute confiance après les règles fixes : 23 du jeu
+fictif (graine 747, 8 planches) et 1 d'un plan réel relevé au trait. Trois étaient
+fausses, chacune ouverte sur sa page :
+
+| Clé | Lu | Attendu | Cause sur la page | Doutes présents |
+| --- | --- | --- | --- | --- |
+| `d-plan-73`, EU PVC DN 100 | 46,37 m | 35,51 m | conduite dessinée par son contour, les deux bords comptés | `PARALLEL_TWIN_RUNS` |
+| `d-plan-74`, ECS cuivre DN 16 | 0,62 m | 34,9 m | tirets dessinés un par un, lus par morceaux ; le reste sans diamètre | `NETWORK_PARTLY_UNSIZED`, `LENGTH_IN_FRAGMENTS` |
+| plan réel, EU/EV PVC DN 40 | loin sous la longueur relevée | relevé au trait | réseau surtout sans diamètre, tracés d'une couleur partagée non attribués | `NETWORK_PARTLY_UNSIZED`, `LENGTH_IN_FRAGMENTS`, `PARALLEL_TWIN_RUNS`, `SHARED_COLOUR_UNRESOLVED` |
+
+`DN_NOT_READ` et `MATERIAL_NOT_READ` reprennent l'ancienne constante : sur le jeu fictif,
+les 2 clés qui les portent sont fausses. Les candidats non retenus : `DASHED_STROKE` (1 clé
+jugée, juste) ; `SCALE_NOT_CHECKED`, `DN_FROM_NEIGHBOUR_ONLY`, `LABEL_CONFLICT` et
+`CLASS_FROM_MODEL` (aucune clé jugée à haute confiance ne les porte).
+
+**Les deux critères.** Une clé est à haute confiance quand toutes ses lignes le sont après
+les règles fixes. Une erreur silencieuse est une clé à haute confiance hors tolérance ou
+absente de la vérité.
+
+| Jeu | Référence | Plans | Clés | Haute confiance sans la règle (erreurs) | Haute confiance avec la règle (erreurs) | Erreurs silencieuses avec la règle, IC 95 % | Clés justes qui gardent « élevée » |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fictif, graine 747 | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
+| développement privé | relevé au trait | 1 | 2 | 1 (1) | 0 (0) sur 0 plan | – | 0 sur 0 |
+| contrôle, autre graine | générateur | 10 | 36 | 26 (1) | 24 (0) sur 9 plans | 0,0 à 14,2 % | 24 sur 25 |
+
+Depuis le gel, la lecture de `main` a changé deux fois sur le jeu fictif. Elle lit une
+planche de plus (la légende dont l'échantillon précède le libellé, TI-755) : trois clés
+justes, sans doute. Et elle mesure une fois la conduite dessinée par son contour (TI-751) :
+la clé de `d-plan-73` est devenue juste et ne porte plus `PARALLEL_TWIN_RUNS`, qui reste
+retenu pour l'erreur du plan réel. La liste des doutes n'a pas changé ; au gel, la règle
+laissait 20 clés à haute confiance sur 8 planches, sans erreur.
+
+- **Zéro erreur silencieuse** sur les clés jugées au trait ou au générateur, avec la règle.
+- **Couverture restante** : sur le jeu fictif, 24 des 25 clés justes gardent « élevée » ;
+  la clé perdue porte `NETWORK_PARTLY_UNSIZED`. Sur les quatre plans réels dont la lecture
+  vectorielle mesure des longueurs (trois hors réserve, un de la réserve v1 passée au
+  développement), aucune longueur ne garde « élevée » : chacune porte au moins un doute
+  retenu, le plus souvent `NETWORK_PARTLY_UNSIZED`. Sur ces plans, la lecture
+  vectorielle ne propose donc aujourd'hui aucune longueur à haute confiance.
+
+L'intervalle est exact (Clopper–Pearson) et traite les clés comme indépendantes. Elles ne
+le sont pas : les 24 clés viennent de 9 planches. Zéro erreur sur 24 clés ne permet pas de
+dire que moins de 1 % des clés à haute confiance sont fausses ; la borne haute est 14,2 %.
+
+**Le contrôle après le gel.** La règle a été figée, puis un tirage du générateur avec une
+autre graine a été lu une seule fois, sans retouche : 20 clés à haute confiance sur 8
+planches, aucune erreur, comme le jeu de développement ce jour-là. Relu sur la lecture de
+`main`, sans toucher à la règle, il donne les effectifs du tableau. Une
+autre graine déplace les conduites dans leurs couloirs et change leurs longueurs, les dix
+cas restent les mêmes : ce contrôle montre que la règle ne tient pas à des coordonnées
+précises, pas qu'elle tient sur une situation jamais dessinée.
+
+**Publié à part, sans effet sur la règle.** Les clés jugées contre le seul devis ne
+disent pas si la lecture ou le périmètre du devis est en cause.
+
+| Jeu de développement privé | Plans | Clés | Haute confiance sans la règle (erreurs) | Haute confiance avec la règle (erreurs) |
+| --- | --- | --- | --- | --- |
+| hors réserve, devis | 5 | 111 | 9 (9) | 4 (4) sur 1 plan |
+| réserve v1 passée au développement, devis | 3 | 43 | 9 (9) | 4 (4) sur 1 plan |
+
+Les 8 clés qui restent à haute confiance sont des comptes du passage enregistré d'un
+modèle (niveau C), sans organe reconnu : elles sortent de la vérité du devis. Aucune clé de ce passage ne
+repose sur la seule convention provisoire (TI-748).
+
+**Limites.**
+
+- **Niveau C** : aucune clé d'un modèle n'est jugée au trait ni au générateur. Son niveau
+  reste le nombre que le modèle déclare ; la règle ne dit rien de lui. Les écrans montrent
+  ce niveau, sans raison tirée de la lecture.
+- **Surfaces** : aucune n'est jugée au trait ni au générateur. Une surface garde 0,9 ;
+  sur le jeu de développement, les règles fixes en retirent déjà la haute confiance.
+- **Calorifuges** : ils suivent les doutes de leur longueur, sans mesure propre.
+- **Une cause vue, pas encore observable** : un compte d'organe qui prend le diamètre de
+  la conduite voisine. La lecture ne le voit pas ; aucun doute ne le porte.
+- Rouvrir « élevée » sur les plans réels demande d'autres plans relevés au trait : un seul
+  l'est aujourd'hui, avec deux clés.
 
 ## Banc
 
@@ -2818,12 +3147,16 @@ et à haute confiance, avant puis après les règles :
 
 - **Rejetée** : dans `blocked_items` ; après les règles, aussi une ligne bloquée par une règle en échec.
 - **Incertaine** : dans `medium_items`.
-- **Haute confiance** : ni l'une ni l'autre, avec une confiance ≥ 0,8.
+- **Haute confiance** : ni l'une ni l'autre, avec une confiance ≥ 0,8. Une ligne
+  vectorielle n'atteint 0,8 que sans doute retenu (section précédente, TI-749).
 
 Elle rend aussi, par rôle, les clés à haute confiance et celles en erreur :
 
 - **Clé à haute confiance** : toutes ses lignes le sont.
 - **Erreur** : clé hors tolérance, ou inventée (tout groupe de faux positifs ; chaque ligne illisible compte comme sa propre clé).
+
+Avec des lignes vectorielles, elle rend aussi le compte des doutes (`rules.doubts`,
+section précédente).
 
 Avec `--baseline`, la lecture niveau C de la baseline est re-notée avec les règles
 lues dans les désignations.

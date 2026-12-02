@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
@@ -33,7 +33,18 @@ import { Textarea } from "@/components/ui/textarea";
  * sent; Enter confirms a complete form, Escape cancels. None of them forces anything.
  */
 
-type Base = { scopeLabel: string; busy: boolean; onClose: () => void };
+type Base = {
+  scopeLabel: string; busy: boolean; onClose: () => void;
+  /** Opened by another part of the page: the title takes the keyboard, so that no key confirms before the member acts. */
+  focusTitle?: boolean;
+};
+
+/** The dialog's start: its own (the first field or button), or its title for a dialog the member did not open. */
+function useStart(focusTitle: boolean) {
+  const title = useRef<HTMLHeadingElement>(null);
+  return { initialFocus: focusTitle ? title : undefined,
+    title: { ref: title, tabIndex: focusTitle ? -1 : undefined, className: "outline-none" } };
+}
 
 /** Enter confirms from a field or a choice (never from a button, which confirms by itself). */
 export function confirmOnEnter(confirm: () => void) {
@@ -44,14 +55,15 @@ export function confirmOnEnter(confirm: () => void) {
   };
 }
 
-export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligible, onConfirm }: Base & {
+export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligible, onConfirm, focusTitle = false }: Base & {
   total: number; eligible: number; onConfirm: () => void;
 }) {
+  const start = useStart(focusTitle);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" initialFocus={start.initialFocus}>
         <DialogHeader>
-          <DialogTitle>Accepter les postes mesurés sans anomalie</DialogTitle>
+          <DialogTitle {...start.title}>Accepter les postes mesurés sans anomalie</DialogTitle>
           <DialogDescription>
             {scopeLabel} · {formatItemCount(eligible, "poste accepté", "postes acceptés")} sur{" "}
             {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Les postes incertains, non trouvés, à
@@ -69,11 +81,14 @@ export function AcceptMeasuredDialog({ scopeLabel, busy, onClose, total, eligibl
   );
 }
 
-export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, answers, onConfirm }: Base & {
+export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, answers, initialReason = null, onConfirm, focusTitle = false }: Base & {
   total: number; eligible: number; answers: number; onConfirm: (reason: ItemSetAsideReason, note: string | null) => void;
+  /** The reason chosen when it opens, among its own (the caller checks it). The member still confirms. */
+  initialReason?: ItemSetAsideReason | null;
 }) {
   const noteId = useId();
-  const [reason, setReason] = useState<ItemSetAsideReason | null>(null);
+  const [reason, setReason] = useState<ItemSetAsideReason | null>(initialReason);
+  const start = useStart(focusTitle);
   const [note, setNote] = useState("");
   const length = noteLength(note);
   const complete = reason !== null && eligible > 0 && length <= ITEM_SET_ASIDE_NOTE.max
@@ -81,9 +96,9 @@ export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, ans
   const confirm = () => { if (complete && !busy) onConfirm(reason!, noteText(note) || null); };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" initialFocus={start.initialFocus}>
         <DialogHeader>
-          <DialogTitle>Écarter la sélection</DialogTitle>
+          <DialogTitle {...start.title}>Écarter la sélection</DialogTitle>
           <DialogDescription>
             {scopeLabel} · {formatItemCount(eligible, "poste", "postes")} et {formatItemCount(answers, "lecture", "lectures")} écartés
             sur {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Le motif est écrit sur chacun ; une

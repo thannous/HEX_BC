@@ -36,6 +36,7 @@ import type {
 } from "@/lib/estimates/structure-drafts-client";
 import type { EstimateSupplierPreselectionReview } from "@/lib/estimates/supplier-preselection";
 import type { EstimateV3SummaryView } from "@/lib/estimates/v3-editor";
+import type { SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import type { SupportedEstimateCurrency } from "@/lib/money";
 import type { AutoSaveStatus } from "@/hooks/useAutoSave";
@@ -116,6 +117,8 @@ export type EstimateEditorAlertsProps = {
   isSendBlockedForCurrentUser: boolean;
   /** The blockers the send gating names, listed with what lifts each (TI-691). */
   sendBlockingFlags?: readonly EstimateSendGatingFlag[];
+  sendBlockerLines?: readonly SendBlockerLine[];
+  onShowLine?: (itemId: string) => boolean;
   versionId?: string | null;
   projectId?: string | null;
   onBeforeGeneratePdf?: () => Promise<boolean>;
@@ -459,6 +462,9 @@ export type VersionZeroDraftDialogProps = {
 };
 
 export type EstimateSendGatingDialogProps = {
+  versionId: string;
+  sendBlockerLines: readonly SendBlockerLine[];
+  onShowLine?: (itemId: string) => boolean;
   isOpen: boolean;
   isSubmitting: boolean;
   phaseLabel: string | null;

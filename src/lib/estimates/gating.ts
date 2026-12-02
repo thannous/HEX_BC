@@ -591,13 +591,14 @@ function mergeFlaggedItemIds(
 }
 
 /** The tenant's business rules on the version, with the fixed discount evidence when the version carries one. */
-async function evaluateSendRules(input: EvaluateEstimateSendGatingInput & { items: GatingItem[] }) {
+async function evaluateSendRules(input: EvaluateEstimateSendGatingInput & { items: GatingItem[] }, reuseItemsForDiscount: boolean) {
   const { supabase, tenantId, version, project, items } = input;
   const fixedDiscountEvidence = version.discount_amount_cents != null && project.user_id &&
     version.tenant_id === tenantId && typeof version.status === "string" && typeof version.updated_at === "string" &&
     typeof version.content_revision === "number"
     ? await loadCanonicalFixedDiscountEvidence({
         supabase, tenantId, projectUserId: project.user_id,
+        ...(reuseItemsForDiscount ? { items } : {}),
         authorizedVersion: { ...version, status: version.status, updated_at: version.updated_at, content_revision: version.content_revision },
       })
     : null;
@@ -908,9 +909,7 @@ function pushRegisterGatingFlags(input: GatingFlagBuckets & {
   });
 }
 
-export async function evaluateEstimateSendGating(
-  input: EvaluateEstimateSendGatingInput
-): Promise<EstimateSendGatingResult> {
+async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseItemsForDiscount: boolean) {
   const { supabase, tenantId, version, project } = input;
   const sources = await loadSendGatingSources(input);
   const { items, stalePriceDays } = sources;
@@ -945,7 +944,7 @@ export async function evaluateEstimateSendGating(
     lineStatuses, pricedLines.itemIdsByFlag, offerLimits.itemIdsByFlag, versionConditions,
   ]);
 
-  const rulesEvaluation = await evaluateSendRules({ ...input, items });
+  const rulesEvaluation = await evaluateSendRules({ ...input, items }, reuseItemsForDiscount);
 
   const blockingFlags: EstimateGatingFlag[] = [];
   const warningFlags: EstimateGatingFlag[] = [];
@@ -966,11 +965,22 @@ export async function evaluateEstimateSendGating(
   pushRuleGatingFlags({ blockingFlags, warningFlags, rulesEvaluation });
   pushRegisterGatingFlags({ blockingFlags, warningFlags, registerSummary: sources.registerSummary, projectId: project.id });
 
-  return {
+  const gating: EstimateSendGatingResult = {
     canSend: blockingFlags.length === 0,
     blockingFlags,
     warningFlags,
     stalePriceDays,
     checkedAt: new Date().toISOString(),
   };
+  return { gating, items };
+}
+
+export async function evaluateEstimateSendGating(input: EvaluateEstimateSendGatingInput): Promise<EstimateSendGatingResult> {
+  const { gating } = await evaluateSendGating(input, false);
+  return gating;
+}
+
+/** Present the lines from the same authorized read that produced the verdict. */
+export function evaluateEstimateSendGatingWithItems(input: EvaluateEstimateSendGatingInput) {
+  return evaluateSendGating(input, true);
 }

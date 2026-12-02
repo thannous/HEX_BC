@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { createSignatureAuditCache } from "./audit-signature-cache.mjs";
+
 // Four attempts in all: after an unreadable registry answer the audit waits 15 s,
 // then 30 s, then 60 s, so a registry that never answers adds at most 105 s.
 export const RETRY_WAITS_MS = [15_000, 30_000, 60_000];
@@ -22,7 +24,54 @@ export function registryFailureCode({ status, stderr }) {
   return null;
 }
 
-export async function runSignatureAudit({ audit, sleep, writeError }) {
+export function parseSignatureAuditArgs(argv) {
+  let fresh = false;
+  const npmArgs = [];
+  for (const arg of argv) {
+    if (arg === "--fresh") {
+      fresh = true;
+    } else {
+      npmArgs.push(arg);
+    }
+  }
+  return { fresh, npmArgs };
+}
+
+/**
+ * @param {{
+ *   audit: (extraArgs: string[]) => { status: number | null; stderr: string };
+ *   sleep: (ms: number) => Promise<void>;
+ *   writeError: (text: string) => void;
+ *   writeOut?: (text: string) => void;
+ *   cache?: {
+ *     canRead?: boolean;
+ *     invalidateOnFailure?: boolean;
+ *     read?: () => { verifiedAt: string } | null;
+ *     write?: () => void;
+ *     clear?: () => void;
+ *   } | null;
+ * }} options
+ */
+export async function runSignatureAudit({
+  audit,
+  sleep,
+  writeError,
+  writeOut = (text) => {
+    process.stdout.write(text);
+  },
+  cache = null,
+}) {
+  if (cache?.canRead) {
+    const hit = cache.read();
+    if (hit) {
+      writeOut(
+        `Signature audit reused for identical lockfile (verified ${hit.verifiedAt}; ` +
+          "pass --fresh or MERGEONE_AUDIT_SIGNATURES_FRESH=1 to re-verify).\n",
+      );
+      return 0;
+    }
+  }
+
   const attempts = RETRY_WAITS_MS.length + 1;
   let result = audit([]);
   if (result.stderr) writeError(result.stderr);
@@ -38,15 +87,21 @@ export async function runSignatureAudit({ audit, sleep, writeError }) {
     result = audit(["--prefer-online"]);
     if (result.stderr) writeError(result.stderr);
   }
-  return result.status ?? 1;
+  const exitCode = result.status ?? 1;
+  if (exitCode === 0) {
+    cache?.write?.();
+  } else if (cache?.invalidateOnFailure) {
+    cache.clear?.();
+  }
+  return exitCode;
 }
 
-function npmAudit(npmCli, extraArgs) {
+function npmAudit(npmCli, npmArgs, extraArgs) {
   const result = spawnSync(
     process.execPath,
     [
       "--import", new URL("./audit-signature-workers.mjs", import.meta.url).href,
-      npmCli, "audit", "signatures", ...process.argv.slice(2), ...extraArgs, "--color=false",
+      npmCli, "audit", "signatures", ...npmArgs, ...extraArgs, "--color=false",
     ],
     { encoding: "utf8", stdio: ["inherit", "inherit", "pipe"] },
   );
@@ -59,9 +114,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!npmCli) {
     throw new Error("Run this check with npm run audit:signatures.");
   }
+  const { fresh, npmArgs } = parseSignatureAuditArgs(process.argv.slice(2));
+  const cache = createSignatureAuditCache({
+    env: process.env,
+    fresh,
+    npmArgs,
+    npmCli,
+    rootDirectory: process.cwd(),
+  });
   process.exitCode = await runSignatureAudit({
-    audit: (extraArgs) => npmAudit(npmCli, extraArgs),
+    audit: (extraArgs) => npmAudit(npmCli, npmArgs, extraArgs),
+    cache,
     sleep: delay,
     writeError: (text) => process.stderr.write(text),
+    writeOut: (text) => process.stdout.write(text),
   });
 }

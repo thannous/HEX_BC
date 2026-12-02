@@ -1,0 +1,39 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { MeasureRetention } from "@/components/takeoff/item-detail/MeasureRetention";
+import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
+
+// TI-749: the retention shows the confidence of each contribution as a level, with its failed controls as reasons,
+// and the proof threshold without a number. Ways it fails: « Confiance · 17 % » and « seuil de 50 % ».
+
+const contribution = (observation: string, confidence: number, failures: string[]): MeasureReview["rows"][number] => ({
+  id: null, observation_id: observation, failures, justification: [], page: 2, evidence: "Repère fictif", quantity: 3, unit: "u",
+  confidence, author: null, needs_justification: false, low_confidence: confidence < 0.5,
+});
+
+const REVIEW: MeasureReview = {
+  answer_id: "66666666-6666-4666-8666-666666666661", item_id: "66666666-6666-4666-8666-666666666662",
+  plan_id: "66666666-6666-4666-8666-666666666663", revision: "b".repeat(64), decision_revision: 0, quantity: 6, unit: "u",
+  expected_unit: "u", reference: 6, gap: null, gap_required: false, previously_retained: false, effective_decision: null,
+  retained: null, reason: null, confidence_threshold: 0.5, rules_required: true, proof_required: true,
+  rows: [
+    contribution("66666666-6666-4666-8666-666666666664", 0.17, []),
+    contribution("66666666-6666-4666-8666-666666666665", 0.9, ["Échelle non contrôlée sur la page."]),
+  ],
+};
+
+afterEach(() => cleanup());
+
+describe("MeasureRetention confidence", () => {
+  it("shows each contribution's level and the proof threshold without a share", () => {
+    render(<MeasureRetention projectId="66666666-6666-4666-8666-666666666666" jobId="66666666-6666-4666-8666-666666666667"
+      label="Compteur fictif" planName="plan-fictif.pdf" review={REVIEW} canReview onRefresh={vi.fn()} onRefused={() => false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retenir cette mesure" }));
+    const dialog = screen.getByRole("dialog", { name: "Retenir cette mesure" });
+    expect(within(dialog).getAllByText(/^Confiance · /).map((entry) => entry.textContent)).toEqual(["Confiance · faible", "Confiance · moyenne"]);
+    expect(within(dialog).getByText("Contrôle en échec · Échelle non contrôlée sur la page.")).toBeVisible();
+    expect(within(dialog).getByText("Confiance sous le seuil qui demande de vérifier la preuve.")).toBeVisible();
+    expect(dialog.textContent).not.toMatch(/%/);
+  });
+});

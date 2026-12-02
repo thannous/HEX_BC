@@ -4,7 +4,7 @@ import type { createOpenAiLiveSession, LiveEvent, LiveSideband } from "@/lib/ai/
 
 import {
   VOICE_MAX_SECONDS, VOICE_SILENCE_MS, voiceCloseUnconfirmed,
-  type VoiceDisplayEvent, type VoiceHistory, type VoiceTermination,
+  type VoiceDisplayEvent, type VoiceHistory, type VoiceMaterialState, type VoiceTermination,
 } from "./voice-contract";
 
 const CLOSE_TIMEOUT_MS = 4_000;
@@ -28,7 +28,12 @@ export function createVoiceRuntime(options: {
   saveExpiry(expiresAt: number): Promise<void>;
   release(): Promise<void>;
   getSelectedLineId?(): string | null;
-  answer(question: string, history: VoiceHistory, signal: AbortSignal, emit: Listener, lineId?: string | null): Promise<string>;
+  /** The item the takeoff page shows (its guided review of the gaps). */
+  getTakeoffItemId?(): string | null;
+  /** The page's material draft (TI-744): why it refuses a new one, and the open draft it shows to correct. */
+  getMaterial?(): VoiceMaterialState;
+  answer(question: string, history: VoiceHistory, signal: AbortSignal, emit: Listener, lineId?: string | null,
+    takeoffItemId?: string | null, material?: VoiceMaterialState): Promise<string>;
 }) {
   const abort = new AbortController();
   const listeners = new Set<Listener>();
@@ -174,7 +179,8 @@ export function createVoiceRuntime(options: {
     } catch { onDisconnect(); }
   }
 
-  async function handleDelegation(id: string, start: number, end: number, lineId?: string | null) {
+  async function handleDelegation(id: string, start: number, end: number, lineId?: string | null, takeoffItemId?: string | null,
+    material?: VoiceMaterialState) {
     try {
       const selected = fragments.filter((fragment) => fragment.end > start && fragment.end <= end)
         .sort((first, second) => first.end - second.end);
@@ -184,7 +190,7 @@ export function createVoiceRuntime(options: {
         return;
       }
       lastQuestionEnd = Math.max(lastQuestionEnd, ...selected.map(({ end }) => end));
-      const text = await options.answer(question, history, abort.signal, emit, lineId);
+      const text = await options.answer(question, history, abort.signal, emit, lineId, takeoffItemId, material);
       if (abort.signal.aborted) return;
       history.push({ role: "user", content: question }, { role: "assistant", content: text });
       if (history.length > 8) history.splice(0, history.length - 8);
@@ -244,8 +250,11 @@ export function createVoiceRuntime(options: {
     const start = lastQuestionEnd;
     // Remember the row even while the last transcript fragments are in flight.
     const lineId = options.getSelectedLineId?.();
+    const takeoffItemId = options.getTakeoffItemId?.();
+    // The draft as the page showed it when the member spoke: a correction aims at it, and the page checks it still does.
+    const material = options.getMaterial?.();
     processing = true;
-    pending = timer(() => { void handleDelegation(id, start, end, lineId); }, TRANSCRIPT_WAIT_MS);
+    pending = timer(() => { void handleDelegation(id, start, end, lineId, takeoffItemId, material); }, TRANSCRIPT_WAIT_MS);
   }
 
   if (options.live.expiresAt) noteExpiry(options.live.expiresAt);

@@ -4,7 +4,9 @@ import {
   type TakeoffBenchmarkFailedCheck,
   type TakeoffBenchmarkThresholds,
 } from "@/lib/takeoff/benchmark";
+import { CONFIDENCE_RULE_VERSION, RETAINED_DOUBTS } from "@/lib/takeoff/confidence-doubts";
 import { DIAMETER_TABLE_VERSION } from "@/lib/takeoff/diameters";
+import { confidenceWithoutRule, passDoubts, renderDoubtsSection, type DoubtJudges, type PassDoubts } from "@/lib/takeoff/bench/doubt-counts";
 import { ITEM_KEY_READER_VERSION, scoredUnit, type ScoredUnit } from "@/lib/takeoff/bench/item-keys";
 import type { BenchPageSelection } from "@/lib/takeoff/bench/pages";
 import {
@@ -165,6 +167,8 @@ export type PassRules = {
   threshold: number;
   documents: Array<{ id: string; lot: string; role: "truth" | "reserve"; before: TierCounts; after: TierCounts; failed: Record<string, number> }>;
   confidence: Record<"main" | "reserve", { before: ConfidenceSummary; after: ConfidenceSummary }>;
+  /** The confidence rule's doubts on the keys (TI-749, doubt-counts.ts), when the run gave its lines their doubts (vector pipeline). */
+  doubts?: PassDoubts;
 };
 
 export type PassReport = {
@@ -375,9 +379,10 @@ function confidenceSummary(scopes: readonly ScopeScore[]): ConfidenceSummary {
  */
 function passRules(read: readonly DocumentRun[], scopes: readonly ScoreScope[], items: ReadonlyMap<string, readonly TakeoffItem[]>,
   readings: ScoreReadings,
-  threshold: number) {
+  threshold: number, judges: DoubtJudges) {
   const before = new Map<string, GuardTier[]>();
   const after = new Map<string, GuardTier[]>();
+  const afterWithoutRule = new Map<string, GuardTier[]>();
   const documents: PassRules["documents"] = [];
   for (const document of read) {
     const results = document.item_rules ?? designationRuleResults(document.items);
@@ -385,12 +390,19 @@ function passRules(read: readonly DocumentRun[], scopes: readonly ScoreScope[], 
     const tiersAfter = guardTiers(document.items, results, threshold);
     before.set(document.id, tiersBefore);
     after.set(document.id, tiersAfter);
+    if (document.item_doubts) afterWithoutRule.set(document.id, guardTiers(confidenceWithoutRule(document.items, document.item_doubts), results, threshold));
+    else afterWithoutRule.set(document.id, tiersAfter);
     documents.push({ id: document.id, lot: document.lot, role: document.role, before: countTiers(tiersBefore), after: countTiers(tiersAfter),
       failed: failedCodes(results) });
   }
   const scoredBefore = scoreScopes(scopes, items, { ...readings, tiers: before });
   const scoredAfter = scoreScopes(scopes, items, { ...readings, tiers: after });
   const byRole = (scored: readonly ScopeScore[], role: "truth" | "reserve") => confidenceSummary(scored.filter((scope) => scope.role === role));
+  // The doubts of a run that gave its lines theirs: its keys scored again with their lines named.
+  const doubts = read.some((document) => document.item_doubts) ? passDoubts({
+    scopes, scored: scoreScopes(scopes, items, { ...readings, itemRefs: true }),
+    doubts: new Map(read.map((document) => [document.id, document.item_doubts])), tiers: after, tiersWithoutRule: afterWithoutRule, judges,
+  }) : null;
   return {
     after: scoredAfter,
     rules: {
@@ -399,6 +411,7 @@ function passRules(read: readonly DocumentRun[], scopes: readonly ScoreScope[], 
         main: { before: byRole(scoredBefore, "truth"), after: byRole(scoredAfter, "truth") },
         reserve: { before: byRole(scoredBefore, "reserve"), after: byRole(scoredAfter, "reserve") },
       },
+      ...(doubts ? { doubts } : {}),
     } satisfies PassRules,
   };
 }
@@ -447,6 +460,8 @@ export function buildBenchReport(input: {
   excludedDocuments?: readonly string[];
   /** Low-confidence threshold of the apply guard the lines are classed with (TI-664); the guard's default otherwise. */
   threshold?: number;
+  /** Who judges the keys of the doubts count (TI-749): the dataset's generator.json, its truth/measured. None: the devis. */
+  judges?: DoubtJudges;
 }): BenchReport {
   const promptVersion = getTakeoffPromptVersion("C");
   const vector = input.pipeline === "vector";
@@ -463,6 +478,9 @@ export function buildBenchReport(input: {
     indicative: INDICATIVE_NOTE,
     takeoff_rules: { version: TAKEOFF_RULES_VERSION, rules: TAKEOFF_RULE_VERSIONS,
       tiers: "rejected: blocked by the apply guard (after the rules: or by a failed rule); uncertain: medium; high: neither, confidence >= 0.8" },
+    confidence_rule: { version: CONFIDENCE_RULE_VERSION, retained: RETAINED_DOUBTS,
+      lines: "a vector length or insulation is at 0.9 only when none of its doubts is retained, 0.5 otherwise; a room at 0.9",
+      doubts: "per pass, rules.doubts: a row per key of the scored scopes, and per reference the keys at high confidence before and after the rule" },
   };
   return {
     schema_version: 1,
@@ -504,7 +522,8 @@ export function buildBenchReport(input: {
         const chunks = new Map(read.map((document) => [document.id, document.item_chunks]));
         const symbolFailures = new Map(read.map((document) => [document.id, document.symbol_read_failures ?? []]));
         // Scored with each line's tier after the rules; the same scopes before them give the « before » counts only.
-        const { after: scores, rules } = passRules(read, input.scopes, items, { failures, symbolFailures, chunks }, input.threshold ?? DEFAULT_LOW_CONFIDENCE_THRESHOLD);
+        const { after: scores, rules } = passRules(read, input.scopes, items, { failures, symbolFailures, chunks }, input.threshold ?? DEFAULT_LOW_CONFIDENCE_THRESHOLD,
+          input.judges ?? { generator: false, measured: [] });
         const byRole = (role: "truth" | "reserve") => summarizeGroup(
           pass.documents.filter((document) => document.role === role), scores.filter((scope) => scope.role === role), floorMs);
         return {
@@ -757,6 +776,7 @@ export function renderBenchReportMarkdown(report: BenchReport) {
           + `preuves localisées ${pass.indicative.localizedProofCoverage}, erreurs à haute confiance ${pass.indicative.highConfidenceErrorRate}`,
         "",
         ...(pass.rules ? rulesSection(pass.rules) : []),
+        ...(pass.rules?.doubts ? renderDoubtsSection(pass.rules.doubts) : []),
         "### Clés",
         "",
         ...pass.scopes.filter((scope) => scope.status === "scored").flatMap(scopeSection),

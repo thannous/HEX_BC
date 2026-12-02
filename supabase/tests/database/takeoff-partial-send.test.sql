@@ -436,6 +436,56 @@ select is(pg_temp.drift(pg_temp.a()) - 'sent_at', jsonb_build_object('changed', 
   'read right after its send, nothing A compared has changed; the lines it sent are named');
 select is(pg_temp.drift(pg_temp.b()), null::jsonb, 'a plan not sent has nothing to compare');
 
+-- TI-758: B is still editable. Give it a vector page and simulate A's receipt with each stamp format.
+-- Capture the results before rolling back the fixtures, then run pgTAP outside the savepoint.
+savepoint vector_peer_receipt;
+insert into public.takeoff_vector_pages (tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page,
+  reading, schema_version)
+select pg_temp.f(10), pg_temp.b(), id, pg_temp.f(102), 'plan-b.pdf', 1, '{}', 1
+from public.takeoff_results where job_id = pg_temp.b();
+select public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.b()) as vector_peer_stamp \gset
+
+set local session_replication_role = replica;
+update public.takeoff_send_receipts set write_plan = jsonb_set(write_plan, '{context,checked,peers,0,stamp}',
+  to_jsonb(split_part(:'vector_peer_stamp', ':', 2))) where job_id = pg_temp.a();
+set local session_replication_role = origin;
+set local role service_role;
+select coalesce(pg_temp.drift(pg_temp.a()) -> 'changes', 'null'::jsonb) as historical_unchanged \gset
+reset role;
+
+savepoint before_peer_edit;
+select pg_temp.sign_in(1);
+set local role authenticated;
+with edited as (update public.takeoff_items set quantity = 3 where id = pg_temp.f(2021) returning quantity)
+select coalesce((select quantity = 3 from edited), false) as peer_edit_saved \gset
+reset role;
+set local role service_role;
+select coalesce(pg_temp.drift(pg_temp.a()) -> 'changes', 'null'::jsonb) as historical_line_changed \gset
+reset role;
+rollback to before_peer_edit;
+
+set local session_replication_role = replica;
+update public.takeoff_send_receipts set write_plan = jsonb_set(write_plan, '{context,checked,peers,0,stamp}',
+  to_jsonb(:'vector_peer_stamp'::text)) where job_id = pg_temp.a();
+set local session_replication_role = origin;
+update public.plan_files set metadata = metadata || '{"revision":"B"}'::jsonb where id = pg_temp.f(102);
+select (split_part(stamp, ':', 1) <> split_part(:'vector_peer_stamp', ':', 1)
+    and split_part(stamp, ':', 2) = split_part(:'vector_peer_stamp', ':', 2)) is true as only_prefix_changed
+from (select public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.b()) as stamp) as current_stamp \gset
+set local role service_role;
+select coalesce(pg_temp.drift(pg_temp.a()) -> 'changes', 'null'::jsonb) as composite_prefix_changed \gset
+reset role;
+rollback to vector_peer_receipt;
+
+select is(:'historical_unchanged'::jsonb, '[]'::jsonb,
+  'an unchanged vector peer does not cause drift on a historical receipt');
+select ok(:'peer_edit_saved'::boolean, 'the engineer can change the quantity of the unsent peer');
+select is(:'historical_line_changed'::jsonb, '[{"reason":"peer_changed","plan_name":"plan-b.pdf"}]'::jsonb,
+  'a historical receipt still reports a change to the vector peer''s line');
+select ok(:'only_prefix_changed'::boolean, 'the revision edit changes only the composite stamp''s prefix');
+select is(:'composite_prefix_changed'::jsonb, '[{"reason":"peer_changed","plan_name":"plan-b.pdf"}]'::jsonb,
+  'a composite receipt reports a change to the vector peer''s revision inputs alone');
+
 -- 6. B, sent to the same draft, adds its part to A's valve line. A is no longer B's peer (sent): it is the destination's.
 create temp table price_before as select unit_price_ht_cents, pricing_status from public.estimate_items
   where version_id = pg_temp.f(705) and title = 'Vanne d''arrêt DN20';

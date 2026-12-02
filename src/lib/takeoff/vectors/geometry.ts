@@ -13,6 +13,11 @@ export function pointsToMetres(points: number, denominator: number) {
   return (points * MM_PER_POINT * denominator) / 1000;
 }
 
+/** Page metres at the precision of persisted vector geometry. */
+export function pointsToGeometryMetres(points: number, denominator: number) {
+  return Math.round(pointsToMetres(points, denominator) * 10_000) / 10_000;
+}
+
 /** Square metres on site for a sheet area in square points at 1/denominator. */
 export function squarePointsToSquareMetres(area: number, denominator: number) {
   const metresPerPoint = (MM_PER_POINT * denominator) / 1000;
@@ -88,6 +93,28 @@ export function boxesOverlap(left: Box, right: Box, margin = 0) {
 
 export function boxArea(box: Box) {
   return Math.max(0, box.x1 - box.x0) * Math.max(0, box.y1 - box.y0);
+}
+
+/** Whether the segment from (px, py) to (qx, qy) enters the open box x0 < x < x1, y0 < y < y1 (Liang-Barsky). */
+export function segmentEntersBox(px: number, py: number, qx: number, qy: number, box: Box) {
+  if (box.x1 <= box.x0 || box.y1 <= box.y0) return false;
+  let t0 = 0, t1 = 1;
+  const dx = qx - px, dy = qy - py;
+  for (const [p, q] of [[-dx, px - box.x0], [dx, box.x1 - px], [-dy, py - box.y0], [dy, box.y1 - py]]) {
+    if (p === 0) {
+      if (q <= 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      t0 = Math.max(t0, r);
+    } else {
+      if (r < t0) return false;
+      t1 = Math.min(t1, r);
+    }
+  }
+  return t0 < t1;
 }
 
 /**

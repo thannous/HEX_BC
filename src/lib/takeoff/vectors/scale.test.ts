@@ -376,6 +376,47 @@ describe("readPageScale status", () => {
 });
 
 describe("readPageScale calibration", () => {
+  it.each([
+    [2.4638, "calibrated", null, 25.4, 1.0417, true],
+    [2.5146, "unverified", "dimension_mismatch", 76.2, 3.125, false],
+  ])("checks another dimension drawn at %s m after calibrating on 16 feet",
+    (measured, status, reason, deltaMm, deltaPercent, consistent) => {
+      const page = sheet();
+      const from = { x: 400, y: 450 };
+      const to = { x: from.x + sheetPoints(4.8768, 50), y: from.y };
+      horizontalCote(page, "4876,8 mm", 4.8768, from);
+      horizontalCote(page, "2438,4 mm", measured, { x: 400, y: 600 });
+      const scale = read(page, { page: 1, from, to, distance_m: 4.8768, source: "user" });
+
+      expect(scale).toMatchObject({ status, reason, cotes: [
+        { text: "2438,4 mm", value_m: 2.4384, measured_m: measured, tolerance: 0.0488, consistent },
+      ] });
+      const [cote] = scale.cotes;
+      expect((cote.measured_m - cote.value_m) * 1000).toBeCloseTo(deltaMm, 4);
+      expect(((cote.measured_m - cote.value_m) / cote.value_m) * 100).toBeCloseTo(deltaPercent, 4);
+    });
+
+  it("keeps a calibration alone when its reference is the only dimension on the page", () => {
+    const page = sheet();
+    const from = { x: 400, y: 450 };
+    const to = { x: from.x + sheetPoints(4.8768, 50), y: from.y };
+    horizontalCote(page, "4876,8 mm", 4.8768, from);
+
+    expect(read(page, { page: 1, from, to, distance_m: 4.8768, source: "user" }))
+      .toMatchObject({ status: "calibrated", cotes: [] });
+  });
+
+  it("does not apply a detail's nonstandard marked scale to the whole calibrated sheet", () => {
+    const page = sheet();
+    cartouche(page, { scale: "1/50" });
+    text(page, "Détail — Échelle 1:60", 300, 450);
+    horizontalCote(page, "5,00", 5, { x: 400, y: 600 }, { denominator: 60 });
+
+    expect(read(page, { page: 1, denominator: 50, span_pt: 100, source: "user" })).toMatchObject({
+      status: "calibrated", reason: null, calibration: { multiple_scales: true },
+    });
+  });
+
   it("lifts an ambiguous cartouche with a denominator calibration", () => {
     const page = sheet();
     text(page, "COUPE A-A - Échelle 1:25", 600, 1500);

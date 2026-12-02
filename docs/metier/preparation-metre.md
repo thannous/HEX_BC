@@ -464,6 +464,13 @@ dans le PDF d'analyse conserve la géométrie. Sa portée ne s'étend pas
 automatiquement aux autres pages ni aux autres plans : retenir sa page ou
 utiliser des cotes fiables pour l'ensemble du périmètre.
 
+Dans la revue, ouvrez le lecteur du plan et choisissez **Vérifier une seconde
+cote**. Repointez les extrémités de la première cote, puis celles d’une autre
+ligne et saisissez la longueur attendue. Si la feuille comporte plusieurs
+échelles, délimitez d’abord la zone commune aux deux cotes. Le contrôle
+enregistre l’écart signé, la tolérance appliquée et le verdict sur la révision
+lue. Une contradiction remet les longueurs et surfaces concernées en revue.
+
 Pour les achats, `waste_percent: null` est inconnu et bloque. La valeur `0` est
 une absence de perte explicitement renseignée. L'application n'invente pas les
 conventions de déduction, d'arrondi ou de conditionnement.

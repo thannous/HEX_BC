@@ -1,5 +1,7 @@
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { ResolvedSize, SizeCandidate } from "@/lib/takeoff/rules/network-diameters";
+import type { PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
 
 // Fixed quantity rules of the takeoff (TI-664, TI-658 pipeline step 6): « the
 // model proposes, fixed rules decide, the user settles what fails ». Each rule
@@ -21,6 +23,7 @@ export const TAKEOFF_RULE_IDS = [
   "dn_network",
   "zone_overlap",
   "zone_coverage",
+  "plan_revision",
   "scale_dimension",
   "area_printed",
   "room_overlap",
@@ -51,6 +54,7 @@ export const TAKEOFF_RULE_CODES = {
     pass: ["ZONE_COVERAGE_COMPLETE", "ZONE_COVERAGE_RESOLVED"],
     fail: ["ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN"],
   },
+  plan_revision: { pass: [], fail: ["PLAN_REVISION_CONFLICT"] },
   scale_dimension: { pass: ["SCALE_DIMENSION_CONSISTENT"], fail: ["SCALE_DIMENSION_MISMATCH"] },
   area_printed: { pass: ["AREA_PRINTED_CONSISTENT"], fail: ["AREA_PRINTED_MISMATCH"] },
   room_overlap: { pass: ["ROOM_OVERLAP_NONE"], fail: ["ROOM_OVERLAP"] },
@@ -92,6 +96,14 @@ export type ZoneOverlapPartner = {
 };
 
 export type TakeoffRuleDetails = {
+  /** Only a single, identified geometry can offer a guided reduction. */
+  reduction_target?: QuantityReductionTarget;
+  /** Server snapshot of the dossier revision inputs used to evaluate a guided reduction. */
+  reduction_revision_stamp?: string;
+  /** The offer is for an isolated pair and stays valid with or without the enlarged plan's priority. */
+  duplicate_revision_independent?: true;
+  /** One side may already have removed this run without attributing it to the current pair. */
+  duplicate_reduction_uncertain?: boolean;
   /** Digest of all failed rule keys of this line when partner identities had to be clipped. */
   failure_keys_sha256?: string;
   network?: NetworkCode | null;
@@ -131,11 +143,13 @@ export type TakeoffRuleDetails = {
   cause?: string;
   model_quantity?: number;
   scale_reason?: string | null;
+  scale_source?: "calibration";
   /**
    * Identity of the full quantity comparison, so a changed partner reopens an earlier acceptance. Coverage (TI-684): the
    * enlarged plans that do not draw the run and its uncovered length, so that a longer run or another plan does too.
    */
   quantity_context_key?: string;
+  plan_revision_issues?: PlanRevisionIssue[];
 };
 
 export type TakeoffRuleResult = {

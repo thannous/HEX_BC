@@ -229,6 +229,12 @@ describe("zoneOverlapGuidance", () => {
     expect(entire).toMatchObject({ stale: true, reduce_to: null, remove_line: false });
   });
 
+  it("only guides whole-line exclusion for a stored quantity after the pair has been checked", () => {
+    const guidance = (uncertain?: boolean) => zoneOverlapGuidance({ ...line({ quantity: 1,
+      rule_results: [duplicate({ overlap_m: 1, partners: [partner()], duplicate_reduction_uncertain: uncertain })] }), quantity_reductions: [] });
+    expect([guidance()?.remove_line, guidance(true)?.remove_line, guidance(false)?.remove_line]).toEqual([false, false, true]);
+  });
+
   it("removes the length counted twice from the measured line when its quantity is above it", () => {
     const measured = { rule_inputs: { version: 1, source: "vector", kind: "network", network: "EF", material: "inox", dn: "DN 22",
       non_observable: null, model_quantity: 10 } };

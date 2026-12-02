@@ -1,7 +1,7 @@
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
-import { isGrey, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { isGrey, isPaleColor, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
   SegmentIndex,
   boxContains,
@@ -18,6 +18,8 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
+import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
+import { closedOutlineBands, outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { passesProfile, recordFirstBores, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
@@ -32,6 +34,22 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 //   across that overlap along, a cluster at most BAND_MAX_PT wide), then in runs (intervals along the
 //   direction merged across gaps up to RUN_GAP_PT): a run's length is the
 //   union of its intervals, so overlapping or duplicated strokes count once;
+// - the edges of a closed outline drawn over its own fill that face each other across its inside are the sides
+//   of one band, however far apart within BAND_MAX_PT, cut where its axis ends or turns (TI-751,
+//   pipe-outlines.ts); the edges closing it then lie across its end, dropped as caps below. The strokes of its
+//   network between its sides and along them are the band's, and so are those just outside its sides, within
+//   BAND_GAP_PT, the whole within BAND_MAX_PT, as for any band. An outline lying within another and meeting it
+//   along (drawn twice, an insulation outline, a reducer's two sections) is the same band; two outlines whose
+//   widths only partly overlap are two. Two pipes inside an outline (inner outlines, or strokes further apart
+//   than BAND_GAP_PT) make it a sleeve: its edges are ordinary strokes. Without a fill, a closed stroke keeps
+//   its strokes (a loop of single-line pipe);
+// - dashes drawn one by one (three runs or more of up to 20 pt, of one pen and network, on one line end to end,
+//   blanks of 1 to 10 pt and regular, dashes 1.5 times longer) are one run from the first dash to the last, blanks
+//   included (TI-752, pipe-dashes.ts); a blank that breaks their pitch, or a dash off the line from the first dash to
+//   the last (a curve), ends the pipe. Along half their length, beside another such series, inside a run of their
+//   network or within BAND_GAP_PT of its edge, or beside such a run with a third line of the network beyond either
+//   along the stretch the three share, they draw that pipe (a band's edges, a tint, a centre line, an insulation's
+//   edges) and stay as drawn; alone beside a pipe, further out, they are a pipe;
 // - a run no longer than 2 × BAND_MAX_PT lying across a longer run of its own
 //   network (centre within its half width plus 1 pt, at 30° or more) is a cap
 //   or a fitting outline, not pipe; a short pipe of another network is kept;
@@ -90,8 +108,10 @@ import { printedSize, type SizeNotation, type VectorClass } from "@/lib/takeoff/
 // network, material, size and notation.
 
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
-// 12: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
-export const MEASURE_RULE_VERSION = 12;
+// 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
+// 13: dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (TI-752).
+// 14: bound a pair of waste branches by their terminal marks and the faces of a mixed-bore fitting.
+export const MEASURE_RULE_VERSION = 14;
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
@@ -144,7 +164,9 @@ export type NetworkMeasure = {
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
 
-export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number };
+export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
+  /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
+  band?: number };
 
 function isDark(color: string) {
   const rgb = parseHexColor(color);
@@ -241,38 +263,45 @@ type Projected = { lo: number; hi: number; offset: number; member: RawSegment };
  * they are within BAND_GAP_PT across and overlap (or touch within RUN_GAP_PT)
  * along; a group wider than BAND_MAX_PT (pipes side by side) is then split by
  * offset within itself only. An unrelated parallel stroke elsewhere on the
- * sheet never moves where a band starts.
+ * sheet never moves where a band starts. A filled outline's band is first taken
+ * apart (pipe-outlines.ts): its sides and the strokes lying between them, at any
+ * distance from a side, are one cluster, with the strokes alongside it as any
+ * band takes them (within BAND_GAP_PT of a side, the whole within BAND_MAX_PT);
+ * an outline within another and meeting it along is the same band, two outlines
+ * whose widths only partly overlap are two. An outline holding two pipes (a
+ * sleeve) is no band: its edges are clustered as any strokes.
  */
 function localClusters(projected: readonly Projected[]): Projected[][] {
-  const parent = projected.map((_, index) => index);
+  const { bands, rest } = outlineBandClusters(projected, { gap: BAND_GAP_PT, width: BAND_MAX_PT });
+  const parent = rest.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   const bins = new Map<number, number[]>();
-  projected.forEach((entry, index) => {
+  rest.forEach((entry, index) => {
     const key = Math.floor(entry.offset / BAND_GAP_PT);
     const list = bins.get(key);
     if (list) list.push(index);
     else bins.set(key, [index]);
   });
   for (const [key, list] of bins) {
-    const pool = [...list, ...(bins.get(key + 1) ?? [])].sort((left, right) => projected[left].lo - projected[right].lo);
+    const pool = [...list, ...(bins.get(key + 1) ?? [])].sort((left, right) => rest[left].lo - rest[right].lo);
     let active: number[] = [];
     for (const index of pool) {
-      const entry = projected[index];
-      active = active.filter((other) => projected[other].hi + RUN_GAP_PT >= entry.lo);
+      const entry = rest[index];
+      active = active.filter((other) => rest[other].hi + RUN_GAP_PT >= entry.lo);
       for (const other of active) {
-        if (Math.abs(projected[other].offset - entry.offset) <= BAND_GAP_PT) parent[find(index)] = find(other);
+        if (Math.abs(rest[other].offset - entry.offset) <= BAND_GAP_PT) parent[find(index)] = find(other);
       }
       active.push(index);
     }
   }
   const components = new Map<number, Projected[]>();
-  projected.forEach((entry, index) => {
+  rest.forEach((entry, index) => {
     const root = find(index);
     const list = components.get(root);
     if (list) list.push(entry);
     else components.set(root, [entry]);
   });
-  const clusters: Projected[][] = [];
+  const clusters: Projected[][] = [...bands];
   for (const component of components.values()) {
     const byOffset = [...component].sort((left, right) => left.offset - right.offset);
     let start = 0;
@@ -425,7 +454,8 @@ export function dropParentDoubles(runs: readonly Run[], width: number): Run[] {
 
 type LeaderIndex = {
   index: SegmentIndex;
-  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[] };
+  /** Per leader segment: its PDF subpath's joins, its extraction style if grey (else -1), and its extraction style. */
+  paths?: { joins: ReadonlySet<number>; neutralStyles: readonly number[]; styles: readonly number[] };
 };
 
 function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width: number,
@@ -433,6 +463,7 @@ function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width
   const segments: Segment[] = [];
   const pathJoins = new Set<number>();
   const neutralStyles: number[] = [];
+  const styles: number[] = [];
   const grey = model.extraction.groups.map((key) => isGrey(key.color));
   const dark = model.extraction.groups.map((key, style) => isDark(key.color) && (!neutralOnly || grey[style]));
   // Match buildPageModel's segment order. A layer may combine source styles;
@@ -448,13 +479,15 @@ function darkLeaderIndex(model: PageModel, classes: readonly GroupClass[], width
     for (let id = start; id < end; id += 1) {
       if (id + 1 < end) pathJoins.add(segments.length);
       neutralStyles.push(grey[path.group] ? path.group : -1);
+      styles.push(path.group);
       segments.push(model.segments[id]);
     }
   }
-  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles } };
+  return { index: new SegmentIndex(segments, width), paths: { joins: pathJoins, neutralStyles, styles } };
 }
 
-type LeaderTrace = { tip: Point; segments: readonly Segment[] };
+/** A leader followed from a label: its tip, its strokes and, from a classified page's index, their extraction styles. */
+type LeaderTrace = { tip: Point; segments: readonly Segment[]; styles?: ReadonlySet<number> };
 
 function nextLeaderLeg({ index, paths }: LeaderIndex, id: number, step: number, tip: Point, visited: readonly Segment[]) {
   const neighbour = id + step;
@@ -501,9 +534,11 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       if (!under && inBox[endIndex]) continue;
       let tip = end, currentId = id, step = endIndex === 0 ? -1 : 1;
       const segments = [segment];
+      const ids = [id];
       let leg = nextLeaderLeg(leaders, currentId, step, tip, segments);
       while (leg && segments.length <= 5) {
         currentId = leg.id;
+        ids.push(currentId);
         step = leg.step;
         const next = leaders.index.segments[currentId];
         tip = step > 0 ? { x: next.x1, y: next.y1 } : { x: next.x0, y: next.y0 };
@@ -512,7 +547,8 @@ function traceLeaderTips(block: LabelBlock, leaders: LeaderIndex, scope: "group"
       }
       if (leaders.paths && leg) continue; // Exploring only part of a leader does not establish its tip.
       if (leaders.paths && currentId === id && inBox[endIndex]) continue;
-      traces.push({ tip, segments });
+      const paths = leaders.paths;
+      traces.push(paths ? { tip, segments, styles: new Set(ids.map((leader) => paths.styles[leader])) } : { tip, segments });
     }
   }
   return traces;
@@ -537,7 +573,50 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
 
 type LeaderHit = LeaderTrace & { id: number; distance: number };
 
-/** The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. */
+/** Strokes this much farther from a leader's tip than the nearest one are reached alike (plot precision). */
+export const TIP_PRECISION_PT = 0.1;
+
+/**
+ * The stroke a label's leaders land on: the nearest pipe ink at the tip of any of its traces, the first read when two
+ * are as near. A trace whose nearest stroke at its tip is its own ink (a stroke of one of its own styles, none nearer)
+ * loses to any other trace landing as near, within TIP_PRECISION_PT (TI-760): the edges of a dark symbol printed
+ * beside a label start in its box and are traced as leaders, then end on the symbol's other edges at 0 pt, as near as
+ * the label's own leader on its pipe, and were read first. Nearer than every other trace, it keeps the label (a dark
+ * stroke takes no vote): a farther trace, often another pipe's stroke starting by the label, never takes it over.
+ * A black leader's ink is never a pipe's.
+ */
+function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly LeaderTrace[]): LeaderHit | null {
+  const landings: Array<{ hit: LeaderHit; own: boolean }> = [];
+  for (const trace of traces) {
+    let nearest: LeaderHit | null = null;
+    let ownInk = Infinity;
+    for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
+      const segment = model.segments[id];
+      // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
+      if (trace.segments.includes(segment)) continue;
+      const distance = distanceToSegment(trace.tip, segment);
+      if (distance > LEADER_REACH_PT) continue;
+      if (trace.styles?.has(model.segmentStyle[id])) ownInk = Math.min(ownInk, distance);
+      if (!nearest || distance < nearest.distance) nearest = { ...trace, id, distance };
+    }
+    if (nearest) landings.push({ hit: nearest, own: ownInk <= nearest.distance });
+  }
+  let first: LeaderHit | null = null;
+  for (const { hit } of landings) if (!first || hit.distance < first.distance) first = hit;
+  if (!first) return null;
+  let best: LeaderHit | null = null;
+  for (const { hit, own } of landings) {
+    if (!own && hit.distance <= first.distance + TIP_PRECISION_PT && (!best || hit.distance < best.distance)) best = hit;
+  }
+  return best ?? first;
+}
+
+/**
+ * The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. For the
+ * label vote, `reached` holds the groups of that tint family (same layer, at an elbow in either direction) the tip
+ * reaches as near as the landing stroke (TIP_PRECISION_PT), and `foreign` those of any other: a band's fill and outlines
+ * are drawn over one another, and which of them a tip lands on is only the order of the drawing.
+ */
 function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHit) {
   const first = model.segmentGroup[hit.id];
   const target = model.groups[first];
@@ -545,6 +624,8 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
   const angle = orientation(model.segments[hit.id]);
   const members = new Set([first]);
   const competing = new Set<number>();
+  const reached = new Set([first]);
+  const foreign = new Set<number>();
   for (const id of candidates.near(hit.tip, BAND_GAP_PT)) {
     const group = model.segmentGroup[id];
     if (group === first || hit.segments.includes(model.segments[id])) continue;
@@ -552,11 +633,14 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
     if (distance > BAND_GAP_PT) continue;
     const otherColor = model.extraction.groups[model.segmentStyle[id]].color;
     const parallel = orientationGap(angle, orientation(model.segments[id])) <= 3 * Math.PI / 180;
-    if (model.groups[group].layer === target.layer && parallel
-      && (otherColor === color || isTintOrShade(otherColor, color) || isTintOrShade(color, otherColor))) members.add(group);
-    else if (distance <= hit.distance + 0.1) competing.add(group); // indistinguishable tips at plot precision
+    const family = model.groups[group].layer === target.layer
+      && (otherColor === color || isTintOrShade(otherColor, color) || isTintOrShade(color, otherColor));
+    const alike = distance <= hit.distance + TIP_PRECISION_PT; // indistinguishable tips at plot precision
+    if (family && parallel) members.add(group);
+    else if (alike) competing.add(group);
+    if (alike) (family ? reached : foreign).add(group);
   }
-  return { members, competing };
+  return { members, competing, reached, foreign };
 }
 
 /**
@@ -598,17 +682,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   labels.forEach((block) => {
     const { network, unlistedFluid } = block.label;
     if (!network && !unlistedFluid) return;
-    let best: LeaderHit | null = null;
     const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
-    for (const trace of neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group")) {
-      for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
-        const segment = model.segments[id];
-        // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
-        if (trace.segments.includes(segment)) continue;
-        const distance = distanceToSegment(trace.tip, segment);
-        if (distance <= LEADER_REACH_PT && (!best || distance < best.distance)) best = { ...trace, id, distance };
-      }
-    }
+    const best = landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"));
     if (!best) return;
     const group = model.segmentGroup[best.id];
     const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;
@@ -634,12 +709,21 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
         printedNetworks.set(member, [...(printedNetworks.get(member) ?? []), network]);
       }
     }
-    // A dark coloured stroke can be a physical target, but does not gain a traditional colour vote.
-    if (model.groups[group].layer !== null || classes[group].class !== null || classes[group].candidates.length > 0
-      || isDark(model.extraction.groups[model.segmentStyle[best.id]].color)) return;
-    const tally = votes.get(group) ?? new Map<NetworkCode, number>();
-    tally.set(network, (tally.get(network) ?? 0) + 1);
-    votes.set(group, tally);
+    // The landing stroke's group takes the label's vote, and so does each other group of its tint family the tip reaches
+    // alike, when no other family's stroke is reached as near (TI-760: which of a band's strokes drawn over one another
+    // a tip lands on is only the order of the drawing); never a pale one (no tint inherits a network, D34). A group a
+    // legend or layer names, one with legend candidates and a dark one take none: a dark coloured stroke can be a
+    // physical target, but does not gain a traditional colour vote.
+    const voters = band && band.foreign.size === 0
+      ? [group, ...[...band.reached].filter((member) => member !== group && !isPaleColor(model.groups[member].key.color))]
+      : [group];
+    for (const member of voters) {
+      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0
+        || isDark(model.groups[member].key.color)) continue;
+      const tally = votes.get(member) ?? new Map<NetworkCode, number>();
+      tally.set(network, (tally.get(network) ?? 0) + 1);
+      votes.set(member, tally);
+    }
   });
   const voted = new Map<number, NetworkCode>();
   for (const [group, tally] of votes) {
@@ -834,7 +918,7 @@ export function measureNetworks(input: {
   const { model, classes } = input;
   const frames = findDiagramFrames(model, classes);
   const excludedBoxes = [...input.legendBoxes, ...frames];
-  const raw: RawSegment[] = [];
+  const read: number[] = [];
   let excluded = 0;
   model.segments.forEach((segment, id) => {
     const entry = classes[model.segmentGroup[id]];
@@ -846,8 +930,15 @@ export function measureNetworks(input: {
       excluded += 1;
       return;
     }
-    if (segmentLength(segment) <= 1e-6) return;
-    raw.push({ segment, network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates, style: model.segmentStyle[id] });
+    if (segmentLength(segment) > 1e-6) read.push(id);
+  });
+  // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
+  const outlines = closedOutlineBands(model, new Set(read), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
+  const raw = read.map((id): RawSegment => {
+    const entry = classes[model.segmentGroup[id]];
+    const side = outlines.get(id);
+    return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
+      style: model.segmentStyle[id], band: side?.band };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -885,7 +976,9 @@ export function measureNetworks(input: {
       || l.insulated !== r.insulated));
   };
   const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
-  const distinct = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
+  const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundle, independentlyLabelled);
+  // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
+  const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
   const bundled = dropParentDoubles(distinct, width);
   const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels);

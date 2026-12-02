@@ -164,6 +164,8 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     confidence: observation.confidence,
     method: observation.method,
     takeoffItemId: observation.takeoffItemId,
+    ...(observation.vectorItemId && { vectorItemId: observation.vectorItemId }),
+    ...(observation.measurementBasis && { measurementBasis: observation.measurementBasis }),
     row: (() => {
       const reviewed = observation.role === "contribution" && observation.takeoffItemId ? rows.get(observation.takeoffItemId) : undefined;
       return reviewed ? { quantity: reviewed.quantity, unit: reviewed.unit, isVerified: reviewed.isVerified,
@@ -610,6 +612,11 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     names: await memberNames(access.context.supabase as unknown as Client, lines),
     observedAt: new Date().toISOString(),
   };
+}
+
+/** Whether the member may decide on the affaire's items (the table's `canReview`), asked by a reader of the affaire. */
+export async function readItemReviewRight(projectId: string) {
+  return reviewerRight(await requireAffaireAccess(projectId, "read"));
 }
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */

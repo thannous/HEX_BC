@@ -605,6 +605,26 @@ describe("TakeoffItemTable", () => {
     expect(within(row("Vanne DN32")).getByText("Réseau, matière ou diamètre illisible.")).not.toHaveClass("text-warning");
   });
 
+  // TI-749: an observation's confidence reads as a level, never as a share. Ways it fails: « confiance 90 % ».
+  it("shows the confidence of each observation in the detail as a level", async () => {
+    const observation = { quantity: 18, unit: "ml", page: 1, evidence: "tracé fictif", method: "vector", role: "contribution" as const,
+      takeoffItemId: null, row: { quantity: 18, unit: "ml", isVerified: false, isExcluded: false } };
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({
+      items: [...ITEMS, fixturePoste(7, "Évacuation EU", { expectedUnit: "ml" })],
+      readings: [...SCENARIO, fixtureReading(7, RDC, fixtureAnswer("measured", 36, { observations: [
+        { ...observation, observationId: "eu-1", confidence: 0.9 }, { ...observation, observationId: "eu-2", page: 2, confidence: 0.3 }],
+        quantity: { quantity: 36, unit: "ml" } }))],
+    }));
+    renderTable();
+    await screen.findByRole("row", { name: /Évacuation EU/ });
+    fireEvent.click(screen.getByRole("button", { name: "Détail du poste « Évacuation EU »" }));
+    const observations = (await screen.findAllByText(/source : tracé fictif/)).map((entry) => entry.textContent);
+    expect(observations).toHaveLength(2);
+    expect(observations[0]).toMatch(/ · confiance élevée$/);
+    expect(observations[1]).toMatch(/ · confiance faible$/);
+    expect(observations.join(" ")).not.toMatch(/%/);
+  });
+
   it("asks for a new measure of one item: payer, setting, plans and items shown, then an explicit confirmation", async () => {
     client.previewItemRemeasure.mockResolvedValue(fixtureRemeasurePreview({ items: [{ itemId: fixtureItemId(5), label: "Receveur de douche" }] }));
     client.sendItemRemeasure.mockResolvedValue({ outcome: "admitted", requestId: "55555555-5555-4555-8555-555555555555" });

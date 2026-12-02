@@ -39,6 +39,9 @@ export class BenchDatasetError extends Error {
   }
 }
 
+/** The file a generated dataset carries at its root (the fictional plans of TI-747: bench/fictional-plans/dataset.ts). */
+export const BENCH_GENERATOR_FILE = "generator.json";
+
 export type BenchDataset = {
   root: string;
   sha256: string;
@@ -51,6 +54,8 @@ export type BenchDataset = {
   pageTruths: Map<string, PageTruthFile>;
   /** truth/measured/<id>.json (TI-662: the lengths of a plan measured by hand along the drawn line), sorted by document. */
   measured: MeasuredTruthFile[];
+  /** A generator.json at its root (TI-747): its truth is the lengths a generator computed, keys absent from it are judged too. */
+  generator: boolean;
   selected: Array<{ document: ManifestDocument; bytes: Buffer }>;
   skipped: Array<{ id: string; reason: string }>;
 };
@@ -179,5 +184,6 @@ export async function loadBenchDataset(datasetRoot: string, docs: "all" | readon
     const document = documents.get(id) as ManifestDocument;
     selected.push({ document, bytes: await readVerifiedPdf(root, document) });
   }
-  return { root, sha256: await datasetSha256(root), manifest, truthFiles, noise, groups, pageTruths, measured, selected, skipped };
+  const generator = await stat(path.join(root, BENCH_GENERATOR_FILE)).then((entry) => entry.isFile(), () => false);
+  return { root, sha256: await datasetSha256(root), manifest, truthFiles, noise, groups, pageTruths, measured, generator, selected, skipped };
 }

@@ -13,12 +13,17 @@ import type { AssistantDocumentLedger } from "@/lib/assistant/document-citations
 import { assertDocumentBudget } from "@/lib/assistant/document-reading";
 import { AssistantToolResult } from "@/lib/assistant/loop";
 import { VOICE_RESERVATION_MS } from "@/lib/assistant/voice-reservation";
-import { VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
+import { VOICE_PLAN_UNAVAILABLE, VOICE_START_MAX_BYTES, VOICE_UPDATE_MAX_BYTES, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
+import {
+  ASSISTANT_MATERIAL_DRAFT_BLOCKED, ASSISTANT_MATERIAL_DRAFT_MAX_LINES, ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX,
+  ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX,
+} from "@/lib/assistant/workflow-contract";
+import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "@/lib/assistant/session-context";
 import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
-  readCctp: vi.fn(), materialAccess: vi.fn(), directory: "",
+  readCctp: vi.fn(), prepareMaterial: vi.fn(), correctMaterial: vi.fn(), takeoffRight: vi.fn(), directory: "",
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
@@ -36,8 +41,10 @@ vi.mock("@/lib/ai/chatgpt-local-store", async (original) => ({
 }));
 vi.mock("@/lib/assistant/workflow-server", () => ({
   readAssistantCctpReview: mocks.readCctp,
-  requireAssistantMaterialAccess: mocks.materialAccess,
+  prepareAssistantMaterialDraft: mocks.prepareMaterial,
+  prepareAssistantMaterialCorrection: mocks.correctMaterial,
 }));
+vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
 vi.mock("@/lib/assistant/tools", () => ({
   buildAssistantTools: (scope: { projectId: string; documents: AssistantDocumentLedger }) => [{
     name: "comparer_devis", activity: "Comparaison de deux devis", description: "Compare deux devis.",
@@ -363,12 +370,40 @@ async function displayedWorkflows() {
     .map((event) => event.workflow);
 }
 
+// TI-745: a spoken « écarte-le » opens the confirmation on the item shown when the member spoke, never on the one the
+// page shows once the answer arrives; the page refuses it then (takeoff-review-controller).
+it("names, in a spoken preparation, the takeoff item shown when the question was asked", async () => {
+  const first = "6a292084-7f38-47c3-9bc5-ecf3b2fb3780";
+  const second = "6a292084-7f38-47c3-9bc5-ecf3b2fb3781";
+  mocks.takeoffRight.mockResolvedValue(true);
+  expect((await open({ ...start, page: "takeoff", takeoffItemId: first,
+    scope: { ...start.scope, screen: { screen: "takeoff_review" } } })).response.status).toBe(201);
+  const moved = (takeoffItemId: string | null, revision: number) => PATCH(request({ id: active, takeoffItemId, revision }, undefined, "PATCH"));
+  respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
+    ? stream(say("La confirmation est demandée.")) : stream(tool("preparer_decision_poste", { geste: "ecarter", motif: "doublon" }));
+  // The member moves to the next item while the question is being transcribed: it was asked on the first one.
+  await question("Écarte-le, c’est un doublon.", 1, async () => {
+    expect((await moved(second, 1)).status).toBe(200);
+  });
+  await question("Et celui-ci, c’est un doublon.", 2);
+  const workflows = await displayedWorkflows();
+  expect(workflows.map(({ action }) => action.itemId)).toEqual([first, second]);
+  expect(workflows[0]).toEqual({ kind: "takeoff", projectId, action: { type: "prepare", gesture: "set_aside",
+    prefill: { reason: "duplicate" }, itemId: first } });
+});
+
+it("refuses a takeoff item for a voice session that is not on the takeoff page", async () => {
+  expect((await open()).response.status).toBe(201);
+  const response = await PATCH(request({ id: active, takeoffItemId: "6a292084-7f38-47c3-9bc5-ecf3b2fb3780", revision: 1 }, undefined, "PATCH"));
+  expect(response.status).toBe(409);
+});
+
 it("reads the CCTP for the pinned estimate and passes the physical citation to the browser", async () => {
   expect((await open({ ...start, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } })).response.status).toBe(201);
   const report = { items: [{
     id: crypto.randomUUID(), prescription: "Calfeutrement",
-    citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations." },
-  }], nextAfterId: null };
+    citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations.", fileName: "CCTP.pdf" },
+  }], nextAfterId: null, canDecide: true };
   mocks.readCctp.mockResolvedValue(report);
   const toolArgs = { ouvrirPremiere: true };
   respond = (body) => {
@@ -383,24 +418,127 @@ it("reads the CCTP for the pinned estimate and passes the physical citation to t
   expect(await displayedWorkflows()).toEqual([{ kind: "cctp", versionId, report, openFirst: true }]);
 });
 
-it("asks about an ambiguous correction and stages only a new material draft with the spoken source", async () => {
+it("stages a material draft checked against the spoken words, once per answer", async () => {
   expect((await open({ ...start, materialDraftOnPage: true })).response.status).toBe(201);
-  const fields = { productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03" };
-  let args = { intention: "correction", ...fields };
+  const draft = {
+    lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", check: { quantity: "not_found", dimension: "found" } }],
+    urgent: true, neededOn: "2026-12-03", technicianId: null, technicianName: "L. Martin",
+  };
+  mocks.prepareMaterial.mockResolvedValue({ draft });
+  const args = {
+    intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50" }],
+    urgent: true, neededOn: "2026-12-03", technicianName: "L. Martin",
+  };
   respond = (body) => {
     const output = (body.input as Array<{ type?: string; output?: string }>).find(({ type }) => type === "function_call_output");
     if (!output) return stream(tool("preparer_demande_materiel", args));
     return stream(say(JSON.parse(output.output ?? "{}").message));
   };
-  expect(await question("Finalement douze, je crois.")).toMatchObject({
-    content: expect.stringContaining("nouvelle demande ou d’une correction"),
+  const spoken = "Nouvelle demande, douze coudes DN 50 pour jeudi, urgent, pour L. Martin.";
+  expect(await question(spoken)).toMatchObject({ content: expect.stringContaining("Le brouillon est envoyé à l’écran.") });
+  expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, spoken);
+  expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, draft }]);
+});
+
+// TI-744 (corrections): the page tells a running session what its material draft is. A draft settled during the session
+// lifts the refusal of the next dictation, a draft opened makes the correction possible, and the voice says a draft or
+// a correction reached the screen only as « sent », since only the page knows whether it took it.
+it("follows the page's material draft during the session: a draft settled lifts the refusal, a draft opened can be corrected", async () => {
+  expect((await open({ ...start, materialDraftOnPage: true, materialDraftBlocked: "open" })).response.status).toBe(201);
+  const followed = (material: unknown, revision: number) => PATCH(request({ id: active, material, revision }, undefined, "PATCH"));
+  const view = { id: "6a292084-7f38-47c3-9bc5-ecf3b2fb37a0", lines: [{ id: 0, productType: "Coude" }, { id: 3, productType: "Vanne" }] };
+  const correction = { seen: view, operations: [{ type: "modify", lineId: 3, quantity: { value: 8, check: "found" } }] };
+  mocks.prepareMaterial.mockResolvedValue({ draft: {
+    lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: null, check: { quantity: "found", dimension: "none" } }],
+    urgent: false, neededOn: null, technicianId: null, technicianName: null,
+  } });
+  mocks.correctMaterial.mockResolvedValue({ correction });
+  const offered: string[][] = [];
+  respond = (body) => {
+    const input = body.input as Array<{ type?: string; output?: string; role?: string; content?: unknown }>;
+    const output = input.find(({ type }) => type === "function_call_output");
+    if (output) return stream(say(JSON.parse(output.output ?? "{}").message));
+    offered.push((body.tools as Array<{ name: string }>).map(({ name }) => name).filter((name) => /materiel/.test(name)));
+    const asked = String(input.findLast(({ role }) => role === "user")?.content);
+    return stream(asked.startsWith("La deuxième")
+      ? tool("corriger_demande_materiel", { operations: [{ action: "modifier", rang: 2, quantity: 8 }] })
+      : tool("preparer_demande_materiel", { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12 }] }));
+  };
+
+  expect(await question("Nouvelle demande, 12 coudes.")).toMatchObject({ content: ASSISTANT_MATERIAL_DRAFT_BLOCKED.open });
+  expect(mocks.prepareMaterial).not.toHaveBeenCalled();
+  // The member saved or abandoned the draft: the next dictation opens one.
+  expect((await followed({ blocked: null, draft: null }, 1)).status).toBe(200);
+  expect(await question("Nouvelle demande, 12 coudes.", 2)).toMatchObject({ content: expect.stringContaining("Le brouillon est envoyé à l’écran.") });
+  expect(mocks.prepareMaterial).toHaveBeenCalledTimes(1);
+  // The page opened it: the correction aims at the lines it shows; a late update of an older revision changes nothing.
+  expect((await followed({ blocked: "open", draft: view }, 3)).status).toBe(200);
+  expect((await followed({ blocked: null, draft: null }, 2)).status).toBe(200);
+  const spoken = "La deuxième, c’est 8.";
+  expect(await question(spoken, 3)).toMatchObject({ content: expect.stringContaining("est envoyée à l’écran, qui dit s’il l’a prise") });
+  expect(mocks.correctMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, view,
+    { operations: [{ action: "modifier", rang: 2, quantity: 8 }] }, spoken);
+  // While a save waits, no draft is offered to correct, whatever the page said of its lines.
+  expect((await followed({ blocked: "pending", draft: view }, 4)).status).toBe(200);
+  expect(await question("Nouvelle demande, 12 coudes.", 4)).toMatchObject({ content: ASSISTANT_MATERIAL_DRAFT_BLOCKED.pending });
+  expect(offered).toEqual([
+    ["preparer_demande_materiel"], ["preparer_demande_materiel"],
+    ["preparer_demande_materiel", "lire_brouillon_materiel", "corriger_demande_materiel"], ["preparer_demande_materiel"],
+  ]);
+  expect(await displayedWorkflows()).toEqual([
+    expect.objectContaining({ kind: "material" }), { kind: "material_correction", projectId, ...correction },
+  ]);
+});
+
+it("refuses the page's material draft for a voice session on a page that drafts none", async () => {
+  expect((await open()).response.status).toBe(201);
+  const response = await PATCH(request({ id: active, material: { blocked: null, draft: null }, revision: 1 }, undefined, "PATCH"));
+  expect(response.status).toBe(409);
+});
+
+// The largest material draft the schema lets the page send: every line at its bounds, each unit of its article written
+// \uXXXX once serialized (6 bytes, the most a unit takes).
+const largestDraft = {
+  id: "6a292084-7f38-47c3-9bc5-ecf3b2fb37a1",
+  lines: Array.from({ length: ASSISTANT_MATERIAL_DRAFT_MAX_LINES }, () => ({
+    id: ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX, productType: "\u001f".repeat(ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX),
+  })),
+};
+const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+function raw(text: string, method: "POST" | "PATCH") {
+  const host = "127.0.0.1:3000";
+  return new Request(`http://${host}/api/assistant/voice/session`, {
+    method, headers: { host, origin: `http://${host}`, "content-type": "application/json" }, body: text,
   });
-  expect(mocks.materialAccess).not.toHaveBeenCalled();
-  args = { intention: "nouvelle_demande", ...fields };
-  const sourceText = "Nouvelle demande, douze coudes DN 50 pour jeudi.";
-  expect(await question(sourceText, 2)).toMatchObject({ content: expect.stringContaining("vérifier et confirmer l’aperçu") });
-  expect(mocks.materialAccess).toHaveBeenCalledExactlyOnceWith(projectId, member);
-  expect(await displayedWorkflows()).toEqual([{ kind: "material", projectId, fields: { ...fields, sourceText } }]);
+}
+
+it("follows a draft of ten articles, and the largest draft the page may send, and refuses an update past its bound", async () => {
+  expect((await open({ ...start, materialDraftOnPage: true, materialDraftBlocked: "open" })).response.status).toBe(201);
+  const ten = { id: largestDraft.id, lines: Array.from({ length: 10 }, (_, id) => ({ id, productType: "Coude cuivre" })) };
+  expect((await PATCH(request({ id: active, material: { blocked: "open", draft: ten }, revision: 1 }, undefined, "PATCH"))).status).toBe(200);
+
+  const largest = JSON.stringify({ id: active, material: { blocked: "pending", draft: largestDraft }, revision: Number.MAX_SAFE_INTEGER });
+  expect(bytes(largest)).toBeLessThanOrEqual(VOICE_UPDATE_MAX_BYTES);
+  expect((await PATCH(raw(largest, "PATCH"))).status).toBe(200);
+  // One byte past the bound, the same update is refused before it is read.
+  const past = await PATCH(raw(largest + " ".repeat(VOICE_UPDATE_MAX_BYTES + 1 - bytes(largest)), "PATCH"));
+  expect(past.status).toBe(413);
+});
+
+it("starts with the largest draft on top of the offer and history the start had room for, and refuses a body past its bound", async () => {
+  const body = JSON.stringify({
+    ...start, materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: largestDraft,
+    history: Array.from({ length: ASSISTANT_HISTORY_LIMIT }, (_, index) => ({
+      role: index % 2 ? "assistant" : "user", content: "’".repeat(ASSISTANT_HISTORY_MESSAGE_LIMIT),
+    })),
+    sdp: "v=0" + "a".repeat(64_000 - 3),
+  });
+  expect(bytes(body)).toBeGreaterThan(128 * 1024);
+  expect(bytes(body)).toBeLessThanOrEqual(VOICE_START_MAX_BYTES);
+  const started = await POST(raw(body, "POST"));
+  expect(started.status).toBe(201);
+  const past = await POST(raw(body + " ".repeat(VOICE_START_MAX_BYTES + 1 - bytes(body)), "POST"));
+  expect(past.status).toBe(413);
 });
 
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {

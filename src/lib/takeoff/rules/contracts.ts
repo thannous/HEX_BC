@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { quantityReductionTargetSchema } from "@/lib/takeoff/quantity-reductions";
 import { MATERIAL_CODES, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { TAKEOFF_RULE_IDS, ZONE_OVERLAP_DIFFERENCES, ZONE_OVERLAP_PLANS, type TakeoffRuleInputs, type TakeoffRuleResult } from "@/lib/takeoff/rules/types";
@@ -40,6 +41,8 @@ export const TakeoffRuleResultSchema: z.ZodType<TakeoffRuleResult> = z.object({
   acceptable: z.boolean(),
   reason: z.string().max(LIMITS.reason),
   details: z.object({
+    reduction_target: quantityReductionTargetSchema.optional(),
+    duplicate_reduction_uncertain: z.boolean().optional(),
     partners: z.array(PartnerSchema).max(LIMITS.partners).optional(),
     evaluation_scope: z.literal("job").optional(),
     cross_job_comparison: z.literal("deferred").optional(),
@@ -84,9 +87,12 @@ function detailNumbers(details: NonNullable<TakeoffRuleResult["details"]>) {
   const kept = Object.entries(details).filter(([, value]) => typeof value === "number" && Number.isFinite(value));
   return { ...Object.fromEntries([...kept, ...(typeof details.level === "string" ? [["level", clip(details.level, LIMITS.zone)]] : [])]),
     ...(details.expected_basis === "net_floor" || details.expected_basis === "shab" ? { expected_basis: details.expected_basis } : {}),
+    ...(typeof details.duplicate_reduction_uncertain === "boolean" ? { duplicate_reduction_uncertain: details.duplicate_reduction_uncertain } : {}),
     ...(details.evaluation_scope ? { evaluation_scope: details.evaluation_scope } : {}),
     ...(details.cross_job_comparison ? { cross_job_comparison: details.cross_job_comparison } : {}),
+    ...(details.scale_source === "calibration" ? { scale_source: details.scale_source } : {}),
     ...(details.quantity_context_key ? { quantity_context_key: details.quantity_context_key } : {}),
+    ...(details.plan_revision_issues ? { plan_revision_issues: details.plan_revision_issues } : {}),
     ...(details.failure_keys_sha256 ? { failure_keys_sha256: details.failure_keys_sha256 } : {}) };
 }
 
@@ -96,7 +102,7 @@ function withinBounds(results: readonly TakeoffRuleResult[], bounds: (typeof RES
     const rooms = entry.details?.overlapping_item_ids;
     return {
       ...entry,
-      reason: clip(entry.reason, bounds.reason),
+      reason: clip(entry.reason, entry.rule === "plan_revision" ? LIMITS.reason : bounds.reason),
       ...(entry.details ? {
         details: bounds.numbersOnly ? detailNumbers(entry.details) : {
           ...entry.details,

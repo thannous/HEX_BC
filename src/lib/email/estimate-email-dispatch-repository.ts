@@ -27,8 +27,8 @@ type RpcCaller = (
 ) => PromiseLike<RpcResult>;
 
 function getRpcCaller(): RpcCaller {
-  const client = createServiceRoleClient();
-  return client.rpc.bind(client) as unknown as RpcCaller;
+  const client = createServiceRoleClient() as unknown as { rpc: RpcCaller };
+  return client.rpc.bind(client);
 }
 
 function throwDispatchRpcError(

@@ -188,6 +188,7 @@ export type TakeoffItemPatchField = {
    * even equal to the proposed one.
    */
   quantity_entry?: import("@/lib/takeoff/quantity-entry").QuantityEntry;
+  reduction_target?: import("@/lib/takeoff/quantity-reductions").QuantityReductionTarget;
 };
 
 export type TakeoffItemPatchEntry = {

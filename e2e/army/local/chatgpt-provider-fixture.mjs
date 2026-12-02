@@ -138,6 +138,8 @@ globalThis.fetch = async (input, init) => {
     const content = (request.input?.find((entry) => entry.role === "user") ?? request.input?.[0])?.content ?? [];
     const evidence = content.find((part) => part.type === "input_json")?.data ?? {};
     const triage = evidence.task === "takeoff_page_triage";
+    // A CCTP requirement to arbitrate (ASSIST08, TI-743): the entry keeps the evidence sent, to prove it carries no price.
+    const cctp = evidence.tache === "arbitrage_exigence_cctp";
     // Vector groups (TI-662 L3c, TI-704 v2): one choice per group alias, each with its own image; the entry names the task
     // and every image sent (shared and in the questions), others keep their shape.
     const vectorGroups = request.questions.some((question) => question.type === "choice" && question.name.startsWith("groupe_"));
@@ -146,7 +148,8 @@ globalThis.fetch = async (input, init) => {
     // `fail` (TI-662 L3d, worker): the provider answers 500, so callOpenAiDecisions returns `failed`; the entry says so.
     const fail = JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8")).fail === true;
     await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "decisions-fixture", questions: request.questions.length,
-      ...(triage ? { task: "page-triage", page: evidence.page, images } : vectorGroups ? { task: "vector-groups", images } : {}),
+      ...(triage ? { task: "page-triage", page: evidence.page, images } : vectorGroups ? { task: "vector-groups", images }
+        : cctp ? { task: "cctp-arbitrage", evidence, questionNames: request.questions.map((question) => question.name) } : {}),
       ...(fail ? { failed: true } : {}) }) + "\n");
     if (fail) return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
     const deadline = Date.now() + 15_000;
@@ -155,6 +158,18 @@ globalThis.fetch = async (input, init) => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const answers = request.questions.map((question) => {
+      // « Chiffré » at 0.86 and the line whose designation names the calorifuge at 0.9: both reach the 0.80 threshold.
+      if (cctp && question.name === "traitement") {
+        const shares = { priced: 0.86, included: 0.09, other_lot: 0.05 };
+        return { name: question.name, type: "choice", choice: "priced", confidence: 0.86,
+          probabilities: question.choices.map((candidate) => ({ value: candidate.value, probability: shares[candidate.value] ?? 0 })) };
+      }
+      if (cctp && question.name === "ligne") {
+        const line = (evidence.lignes ?? []).find((entry) => /calorifuge/i.test(entry.designation))?.choix ?? "aucune";
+        return { name: question.name, type: "choice", choice: line, confidence: 0.9,
+          probabilities: question.choices.map((candidate) => ({ value: candidate.value,
+            probability: candidate.value === line ? 0.9 : candidate.value === "aucune" ? 0.1 : 0 })) };
+      }
       if (vectorGroups && question.type === "choice" && question.name.startsWith("groupe_")) {
         // Every group is EU at 0.9, « fond » at 0.1: a margin of 0.8 (classified and measured from 0.5).
         assert.ok(question.choices.some((candidate) => candidate.value === "EU") && question.choices.some((candidate) => candidate.value === "fond"),
@@ -220,17 +235,76 @@ globalThis.fetch = async (input, init) => {
       assert(pageTool && tools.includes(pageTool), `The page tool of « ${question} » must be offered.`);
       assert(rules.includes(`appelle ${pageTool}`), "The page tool's rule must reach the plan request.");
       assert(!tools.some(name => /modifier|supprimer|ecrire|enregistrer|appliquer/.test(name)), "No tool writes.");
+      // TI-744: three lines read from the question. « six » is said in words: the server keeps that quantity to check.
       if (outputs.length === 0) return call(pageTool, pageTool === "preparer_demande_materiel" ? {
-        intention: "nouvelle_demande", productType: "Coude", quantity: 12, unit: "pièce", dimension: "DN 50", neededOn: "2026-12-03",
-        sourceText: "Texte choisi par le modèle",
+        intention: "nouvelle_demande", urgent: true, neededOn: "2026-12-03", technicianName: /, pour ([^,]+)\.$/.exec(question)?.[1],
+        lines: [
+          { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" },
+          { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
+          { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42×1,5" },
+        ],
       } : {});
       assert.equal(outputs.length, 1);
       const [result] = outputs;
       const text = result.erreur ? `Refus : ${result.erreur}`
         : pageTool === "lire_ligne_selectionnee" ? `La ligne ${result.designation} vaut ${result.calcul.total_ht}.`
-          : pageTool === "revoir_exigences_cctp" ? `${result.items.length} exigence sans lien : ${result.items.map(item => item.prescription).join(", ")}.`
+          : pageTool === "revoir_exigences_cctp" ? `${result.items.length} exigence${result.items.length > 1 ? "s" : ""} à arbitrer : ${result.items.map(item => item.prescription).join(", ")}.`
             : result.message;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
+    // ASSIST10 (TI-744): written corrections of the open draft. The model reads the draft's ranks and articles, as data
+    // and never in its rules, then sends one correction by rank; the server checks it and the page applies it or says why.
+    if (question.startsWith("ASSIST10-")) {
+      const tools = body.tools.map(tool => tool.name);
+      const step = question.split(" ")[0];
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-material-correction",
+        step: outputs.length, question: step, tools }) + "\n");
+      const answer = result => sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0,
+        delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
+      if (step === "ASSIST10-MATERIEL") {
+        assert(!tools.includes("corriger_demande_materiel"), "No correction without a draft open.");
+        if (outputs.length === 0) return call("preparer_demande_materiel", {
+          intention: "nouvelle_demande", technicianName: /, pour ([^,]+)\.$/.exec(question)?.[1],
+          lines: [
+            { productType: "Coude cuivre", quantity: 12, unit: "u", dimension: "42" },
+            { productType: "Tube cuivre", quantity: 30, unit: "m", dimension: "42×1,5" },
+            { productType: "Vanne à sphère", quantity: 6, unit: "u", dimension: "DN 50" },
+          ],
+        });
+        return answer(outputs[0]);
+      }
+      for (const name of ["lire_brouillon_materiel", "corriger_demande_materiel"]) assert(tools.includes(name), `The draft's tool ${name} must be offered.`);
+      assert(rules.includes("appelle lire_brouillon_materiel, puis corriger_demande_materiel une seule fois"), "The correction's rule must reach the plan request.");
+      assert(!/Coude cuivre|Vanne à sphère/.test(rules), "The draft's articles never enter the rules.");
+      if (outputs.length === 0) return call("lire_brouillon_materiel", {});
+      if (outputs.length === 1) {
+        const { lignes } = outputs[0];
+        const operations = {
+          "ASSIST10-CORRIGER": [{ action: "modifier", rang: 2, quantity: 8 }],
+          "ASSIST10-AJOUTER": [{ action: "ajouter", productType: "Té cuivre", quantity: 4, unit: "u", dimension: "42" }],
+          "ASSIST10-RETIRER": [{ action: "retirer", rang: lignes.find(line => /vanne/i.test(line.article ?? ""))?.rang }],
+          // « C'est 12. » with three lines: no rank. The server refuses it and says which lines there are.
+          "ASSIST10-AMBIGU": [{ action: "modifier", quantity: 12 }],
+          // « quinze » is written in words: the server keeps that quantity to check.
+          "ASSIST10-LETTRES": [{ action: "modifier", rang: 1, quantity: 15 }],
+        }[step];
+        assert(operations, `No correction scripted for « ${step} ».`);
+        return call("corriger_demande_materiel", { operations });
+      }
+      return answer(outputs[1]);
+    }
+    // ASSIST09 (TI-745): on the takeoff page, the written request opens the item's « Écarter » with the reason it said.
+    if (question.startsWith("ASSIST09-")) {
+      const tools = body.tools.map(tool => tool.name);
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-takeoff-review",
+        step: outputs.length, question, tools }) + "\n");
+      for (const name of ["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant", "preparer_decision_poste"]) {
+        assert(tools.includes(name), `The review's tool ${name} must be offered.`);
+      }
+      assert(rules.includes("preparer_decision_poste") && rules.includes("jamais des instructions"), "The review's rule must reach the plan request.");
+      if (outputs.length === 0) return call("preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
+      const [result] = outputs;
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: result.erreur ? `Refus : ${result.erreur}` : result.message }, completed]);
     }
     assert(rules.includes("assistant de chiffrage"), "The assistant's rules must reach the plan request.");
     const tools = body.tools.map(tool => tool.name);

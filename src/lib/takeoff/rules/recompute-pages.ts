@@ -32,12 +32,12 @@ function documentOf(metadata: unknown): string | undefined {
   return undefined;
 }
 
-export function ruleLinePage(line: RuleLineSource, pages: readonly RulePageCandidate[]): string | null {
+export function ruleLinePage(line: RuleLineSource, pages: readonly RulePageCandidate[], requireUnique = false): string | null {
   if (!line.source_page) return null;
   const document = documentOf(line.metadata);
   const candidates = pages.filter((page) => page.job_id === line.job_id && page.source_page === line.source_page
     && (page.source_file_name ?? "") === (line.source_file_name ?? "")
     && (document === undefined || (page.plan_file_id ?? "") === document));
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0 || (requireUnique && candidates.length !== 1)) return null;
   return (candidates.find((page) => page.scale_mismatch) ?? candidates[0]).id;
 }

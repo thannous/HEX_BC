@@ -1,5 +1,9 @@
 # MergeOne
 
+MergeOne relie le lecteur de plans, le moteur de métré, l’assistant IA via
+WebMCP et l’éditeur de devis pour que le chiffreur puisse établir rapidement
+un prix HT, retrouver la source des quantités et valider celles qu’il retient.
+
 An analysis request ends with findings. Deliver changes through a reviewed PR
 with all required checks green and confirm its merge into protected `main`.
 Repository delivery rules take precedence over a skill's defaults.
@@ -47,13 +51,41 @@ the color token source (`shadcn-bridge.css` is alias-only) and keep
 
 ## Iteration and verification
 
-Run focused local checks during implementation. Reuse the development
-server for UI edits or an owned TesterArmy dev loop for repeated journeys.
-Use Storage Guard's `clone_deps.sh` first for new worktrees.
+Use Storage Guard's `clone_deps.sh` first for new worktrees, and seed
+`.next/cache/{eslint,typecheck,verify-pr-node-compile,audit}` from an up-to-date
+checkout when available (`eslint`, `verify-pr-node-compile`, and `audit` transfer
+across worktrees; `typecheck` binds to `cwd`) so fresh worktrees avoid cold-cache
+penalties. Enable the local pre-push hook once per clone with
+`git config core.hooksPath .githooks`.
 
-When the change is ready, use `mergeone-verification` to choose the affected
-checks. GitHub `quality-gate` runs the full PR checks. Run `npm run verify:pr`
-locally when diagnosing CI or when a full local verdict is needed.
+Follow the three-tier verification loop:
+
+1. **Tier 1 — Fast inner loop (`npm run verify:fast`)**: default feedback and
+   pre-push sanity gate (~5–15 s warm). Runs four parallel lanes without hiding
+   any red check: offline static guards (`supabase:migrations:git-guard`,
+   `check:repository-hygiene`, `check:database-types`, `check:architecture`,
+   `validate-openapi`), TS7 `typecheck` (running `next typegen` first when
+   `src/app/**` or `next.config.*` changed), changed-file ESLint
+   (`.next/cache/eslint/.eslintcache-fast`), and `vitest run --changed <base> --passWithNoTests`
+   (falling back to `vitest related` on global triggers such as `package.json` or
+   `vitest*.config.*`). Accepts `--base <ref>` (default `origin/main`) and `--verbose`.
+2. **Tier 2 — Full local parity (`npm run verify:pr`)**: run before pushing
+   cross-cutting or high-risk changes, or when diagnosing CI. Pass
+   `-- --with-build` when changing Next.js routes, config, or bundling (runs
+   `verify:production` after the parallel lanes). Locally, `audit:signatures`
+   reuses a 24 h content-addressed receipt at
+   `.next/cache/audit/signatures-verified.json` (force fresh with `-- --fresh` or
+   `MERGEONE_AUDIT_SIGNATURES_FRESH=1`) and `audit:dependencies` matches CI PR
+   scope (blocking only when dependency trigger files changed vs `origin/main`;
+   override with `DEPENDENCY_AUDIT_STRICT=1`, `-- --strict-audit`, or
+   `DEPENDENCY_AUDIT_ONLINE=1`). `npm run check:release` runs
+   `node scripts/check-quality.mjs --strict-audit` (`DEPENDENCY_AUDIT_STRICT=1`
+   and `MERGEONE_AUDIT_SIGNATURES_FRESH=1`) followed by `verify:production`.
+3. **Tier 3 — Affected E2E / SQL and CI**: reuse the development server for UI
+   edits or an owned TesterArmy dev loop for repeated journeys, and use
+   `mergeone-verification` to choose affected TesterArmy or `db:ci:local` checks.
+   GitHub `quality-gate` runs the PR checks; never push speculative commits to
+   "test in CI".
 
 ## Tests
 
@@ -72,8 +104,17 @@ A test that no command or workflow runs is deleted or wired in the same PR.
 
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
-Start required review alongside final local checks and batch review fixes
-before pushing. Use `mergeone-delivery` when the change is ready for PR delivery.
+Start required review alongside final local checks and batch all review fixes
+before the first push. Keep `git config core.hooksPath .githooks` enabled so
+`scripts/pre-push.mjs` validates `git diff --check`, changed-file ESLint,
+`check:repository-hygiene`, conditional `supabase:migrations:git-guard`, and
+conditional `typecheck` in a clean snapshot before any commit leaves the
+workstation. Use `mergeone-delivery` when the change is ready for PR delivery.
+
+Do not sit idle polling green CI runs: enable auto-merge
+(`gh pr merge --auto --squash` for standalone PRs, or `gh stack` with stacked
+auto-merge for dependent PRs) once reviewed and threads are resolved, and react
+to check notifications.
 
 When a run fails on an unchanged commit, rerun only its failed jobs
 (`gh run rerun <run-id> --failed`); their dependents, such as the final

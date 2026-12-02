@@ -41,6 +41,33 @@ export async function buildOutputEvidence() {
   return { distDir: ".build/tester-army/next", inputs, digest: sha256(JSON.stringify(inputs)) };
 }
 
+/**
+ * Environment for the Army production build steps.
+ * In CI (`CI === "1"` or `CI === "true"`), skip Next's slow JS TypeScript 6 `tsc`
+ * pass (`MERGEONE_SKIP_BUILD_TYPECHECK=1`) unless the caller explicitly set
+ * `MERGEONE_SKIP_BUILD_TYPECHECK` (e.g. `"0"` to opt out): `quality-gate` already
+ * checks `tsconfig.json` and generated route types with TS7 on the exact same commit.
+ * @param {Readonly<Record<string, string | undefined>>} [source]
+ */
+export function armyBuildEnvironment(source = process.env) {
+  const explicitSkip = source.MERGEONE_SKIP_BUILD_TYPECHECK?.trim();
+  const ci = source.CI?.trim().toLowerCase();
+  const base = {
+    ...source,
+    E2E_ARMY: "1",
+    PERFORMANCE_BUILD_DIR: ".build/tester-army/next",
+    NEXT_TELEMETRY_DISABLED: "1",
+  };
+  if (explicitSkip) {
+    base.MERGEONE_SKIP_BUILD_TYPECHECK = explicitSkip;
+  } else if (ci === "1" || ci === "true") {
+    base.MERGEONE_SKIP_BUILD_TYPECHECK = "1";
+  } else {
+    delete base.MERGEONE_SKIP_BUILD_TYPECHECK;
+  }
+  return withNextBuildHeap(base);
+}
+
 /** Offer startup configuration is additional to the shared application build closure. */
 export async function offerBuildProfileEvidence() {
   return Promise.all([".nvmrc", "e2e.offer.config.ts", "e2e/army/local/offer-emission.config.ts"].map(async (file) =>
@@ -72,7 +99,7 @@ async function main() {
     node: process.version, platform: process.platform, steps: [] };
   // buildCommands stays the recorded contract. Its heap argument sizes the next
   // process only: Next's TypeScript CLI child (tsc) gets a limit from NODE_OPTIONS.
-  const env = withNextBuildHeap({ ...process.env, E2E_ARMY: "1", PERFORMANCE_BUILD_DIR: ".build/tester-army/next", NEXT_TELEMETRY_DISABLED: "1" });
+  const env = armyBuildEnvironment(process.env);
   manifest.nodeOptions = redactOutput(env.NODE_OPTIONS, env);
   let log = "", exitCode = 0;
   for (const commandArgs of buildCommands) {

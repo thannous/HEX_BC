@@ -269,6 +269,43 @@ describe("TakeoffVectorViewer, the page of the line in focus (TI-719)", () => {
     await settle();
     expect(screen.getByLabelText("Page lue")).toHaveValue(pages[0].id);
   });
+
+  it.each(["zone", "surface"])("opens a linked %s, then follows a newly focused line to its page", async (kind) => {
+    documents.set(UPLOAD, { pages: 3, failing: new Set() });
+    stubPdfjs();
+    const [first, linked, last] = [page(1, null, 1, "plan.pdf"), page(2, null, 2, "plan.pdf"), page(3, null, 3, "plan.pdf")];
+    const item = linked.items[0];
+    const zoneId = "99999999-9999-4999-8999-999999999999";
+    const surface = { ...geometry, kind: "surface", network: null, material: null, dn: null,
+      length_m: null, area_m2: 100, segments_m: [], polygon_m: [0, 0, 10, 0, 10, 10, 0, 10] };
+    stubFetch({ pages: [first, { ...linked, items: [{ ...item, geometry: surface, surface_deductions: {
+      revision: 1, gross_m2: 100, deducted_m2: 4, net_m2: 96,
+      zones: [{ id: zoneId, reason: "Trémie", outline: [[1, 1], [3, 1], [3, 3], [1, 3]], inside_m2: 4, deducted_m2: 4 }],
+    } }] }, last], source_download_url: UPLOAD }, {});
+    const zoneQuery = kind === "zone" ? `&zoneDeduite=${zoneId}` : "";
+    const reviewQuery = `surface=${item.takeoff_item_id}${zoneQuery}`;
+    const viewer = { jobId: JOB, planSetId: null, reviewQuery, initialSurfaceId: item.takeoff_item_id };
+    const { rerender } = render(<TakeoffVectorViewer {...viewer} />);
+    await settle();
+    expect(screen.getByLabelText("Page lue")).toHaveValue(linked.id);
+
+    // The review can choose its first line only once pricing is available.
+    rerender(<TakeoffVectorViewer {...viewer}
+      focusItemIds={[first.items[0].takeoff_item_id]} />);
+    await settle();
+    expect(screen.getByLabelText("Page lue")).toHaveValue(linked.id);
+
+    rerender(<TakeoffVectorViewer {...viewer}
+      focusItemIds={[first.items[0].takeoff_item_id]} focusRevision={1} />);
+    await settle();
+    expect(screen.getByLabelText("Page lue")).toHaveValue(first.id);
+
+    rerender(<TakeoffVectorViewer {...viewer}
+      focusItemIds={[last.items[0].takeoff_item_id]} focusRevision={1} />);
+    await settle();
+    expect(screen.getByLabelText("Page lue")).toHaveValue(last.id);
+    expect(rendered.at(-1)).toEqual({ url: UPLOAD, page: 3 });
+  });
 });
 
 // TI-721, written before the fix: each page change reset zoom and pan, so a reviewer who went to another page and
