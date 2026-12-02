@@ -58,7 +58,7 @@ import {
   fetchAffairePageData,
 } from "@/lib/affaires/server";
 
-import { normalizeAffaireListQuery, type AffaireListQuery } from "@/lib/affaires/schemas";
+import { normalizeAffaireListQuery, parseAffaireListQuery, type AffaireListQuery } from "@/lib/affaires/schemas";
 
 async function readAffaireList(input: AffaireListQuery) {
   return fetchAffaireListWithContext(await getAuthenticatedContext(), normalizeAffaireListQuery(input));
@@ -426,6 +426,23 @@ describe("affaires hub readiness contract", () => {
 describe("affaires server (list + counters)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("passes the dashboard sending filter to both the list and counters", async () => {
+    const context = createContext({ role: "engineer" });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const { q, status } = parseAffaireListQuery({ q: "Atelier", status: "sending" });
+
+    await fetchAffairePageData({ q, status });
+
+    const filters = expect.objectContaining({
+      p_tenant_id: TENANT_ID,
+      p_owner_user_id: USER_ID,
+      p_search: "Atelier",
+      p_statuses: ["sending"],
+    });
+    expect(context.supabase.rpc).toHaveBeenCalledWith("list_affaires_page", filters);
+    expect(context.supabase.rpc).toHaveBeenCalledWith("get_affaires_counters", filters);
   });
 
   it("passes engineer owner scope to list_affaires_page", async () => {

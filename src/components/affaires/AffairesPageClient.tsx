@@ -646,7 +646,7 @@ export function AffairesPageClient({
       />
 
       <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-3")}>
-        <div className="w-full min-w-0 sm:w-auto sm:min-w-64 sm:flex-1">
+        <div className={cn(styles.searchField, "w-full min-w-0 sm:w-auto sm:min-w-64 sm:flex-1")}>
           <FilterSearch
             value={searchValue}
             onChange={setSearchValue}
@@ -654,23 +654,32 @@ export function AffairesPageClient({
             isPending={isSearchPending}
           />
         </div>
-        <EstimateStatusChips
-          counts={data.counters.statusCounts as Record<EstimateStatus, number>}
-          selected={selectedStatuses as EstimateStatus[]}
-          onChange={handleStatusChange}
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleToggleFavoritesOnly}
-          className={cn(styles.chip, "rounded-full")}
-          aria-pressed={favoritesOnly}
-          leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
+        <div
+          className={styles.filterChips}
+          onFocus={({ currentTarget, target }) => {
+            if (target.matches(":focus-visible") && currentTarget.scrollWidth > currentTarget.clientWidth) {
+              target.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+          }}
         >
-          Favoris
-        </Button>
+          <EstimateStatusChips
+            counts={data.counters.statusCounts as Record<EstimateStatus, number>}
+            selected={selectedStatuses as EstimateStatus[]}
+            onChange={handleStatusChange}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleToggleFavoritesOnly}
+            className={cn(styles.chip, "rounded-full")}
+            aria-pressed={favoritesOnly}
+            leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
+          >
+            Favoris
+          </Button>
+        </div>
         <SortControl
-          menuClassName={cn(styles.popup, "min-w-[min(--spacing(48),var(--available-width))]")}
+          menuClassName={cn(styles.popup, styles.sortMenu, "min-w-[min(--spacing(48),var(--available-width))]")}
           options={SORT_OPTIONS}
           value={sortState}
           onSortChange={handleSortChange}
