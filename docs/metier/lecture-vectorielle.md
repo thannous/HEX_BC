@@ -188,13 +188,17 @@ est une constante nommée et versionnée dans le code.
        ou « à déposer » laisse le style de son échantillon et les teintes qui le
        longent à revoir. Un libellé de remplacement qui contredit cette légende
        laisse la conduite en relecture. Un libellé qui vise ces traits ne chiffre
-       pas un tuyau du projet voisin. Une teinte (10 à 85 % de blanc) ou une ombre
+       pas un tuyau du projet voisin. Pour un libellé écrit le long des tracés,
+       seuls les styles du réseau nommé ou d’une famille compatible se disputent
+       ce libellé. Une teinte (10 à 85 % de blanc) ou une ombre
        (10 à 60 % de noir) sans entrée propre suit l'encre de base quand
        ses traits lui sont parallèles à 3° près et à 2,5 pt au plus sur le plan, hors
        échantillons. Leur projection doit couvrir le trajet, avec des joints de
        1 pt au plus et une tolérance de 2,5 pt à chaque bout. Un segment de 2,5 pt
        au plus peut fermer une bande si son milieu est proche de l'encre de base.
-       Une teinte isolée reste à revoir.
+       Le lecteur réunit les segments alignés d’un même chemin avant de vérifier
+       les joints. Les petits embouts proches sont admis jusqu’à 5 pt au total
+       par chemin. Une teinte isolée reste à revoir.
        Une correspondance du document ou de l'utilisateur peut la qualifier
        explicitement (TI-754).
      - Quand plusieurs réseaux partagent une couleur, le motif de tirets du PDF
