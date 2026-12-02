@@ -16,9 +16,8 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 // ±10 % of the length the generator computed. Each test below names a way of drawing the reading gets right, and
 // turns red when it stops doing so.
 // The sheets or keys the reading gets wrong today have no test here: each has its ticket, which adds its test with
-// its fix. On 1 Dec 2026: the band drawn as a closed outline over a fill (TI-751),
-// the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing pipe in a lighter tint
-// (TI-754), and the return loop in the tint of its hot water (TI-756).
+// its fix. On 1 Dec 2026: the dashes drawn one by one (TI-752), the two scales on one sheet (TI-753), the existing
+// pipe in a lighter tint (TI-754), and the return loop in the tint of its hot water (TI-756).
 
 /** Lengths the reading takes from a single stroke along the axis: read to the centimetre, not only within the tolerance. */
 const EXACT_M = 0.02;
@@ -107,6 +106,12 @@ describe("the vector reading of the fictional plumbing set", () => {
   it("counts once a pipe drawn as two edges around a tinted core", () => {
     // The mitred corners of the edges add a few centimetres: within the tolerance, not to the centimetre.
     expectRead("contour-et-remplissage", ["ECS DN 16"], { exact: false });
+  });
+
+  it("counts once, at its axis, a pipe drawn as a closed outline over a filled polygon (TI-751)", () => {
+    // To the centimetre: neither the two edges of a 1 mm band, the caps of its ends nor its mitred corners add length.
+    expectRead("contour-et-remplissage", ["EU DN 100"]);
+    expect(sheet("contour-et-remplissage").score.false_positives).toEqual([]);
   });
 
   it("reads the whole length of a pipe drawn with the dash pattern of the PDF", () => {
