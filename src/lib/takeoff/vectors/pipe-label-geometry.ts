@@ -32,8 +32,11 @@ export function pipeAxisJunctions(runs: readonly Run[], axes: SegmentIndex) {
         const approach = sign * (branch.u.x * main.n.x + branch.u.y * main.n.y);
         if (Math.abs(approach) < 0.05 || approach * offset >= 0) continue;
         const station = tip.x * main.u.x + tip.y * main.u.y;
-        if (station < main.a || station > main.b) continue;
-        const along = station - offset / approach * sign * (branch.u.x * main.u.x + branch.u.y * main.u.y);
+        if (station <= main.a + INK_TOLERANCE || station >= main.b - INK_TOLERANCE) continue;
+        const travel = -offset / approach;
+        // A grazing pipe can intersect the axis far beyond the ink. Infer only a local tee within one bore.
+        if (travel > main.width + INK_TOLERANCE) continue;
+        const along = station + travel * sign * (branch.u.x * main.u.x + branch.u.y * main.u.y);
         if (along <= main.a + INK_TOLERANCE || along >= main.b - INK_TOLERANCE) continue;
         neighbours[id].push(other);
         neighbours[other].push(id);

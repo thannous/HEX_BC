@@ -759,6 +759,22 @@ describe("a pipe drawn as a closed outline (TI-751)", () => {
     expect(reading.networks!.totals.map(total => [total.dn, total.material, total.length_pt])).toEqual([[diameter, material, length]]);
   });
 
+  it("leaves two nearly parallel pipes without a shared size when the branch grazes the end cap", () => {
+    const length = Math.hypot(190, 10);
+    const nx = -10 / length, ny = 190 / length;
+    const neighbour = insulatedSection(0, 190, 0, 2, 11.5).map(stroke => {
+      const offset = stroke.points[1];
+      return { ...stroke, points: [400 + offset * nx, 302.15 + offset * ny, 590 + offset * nx, 312.15 + offset * ny] };
+    });
+    const label = leaderLabel("EF - cuivre DN 108", 132, 575, { x: 142, y: 288.5 });
+    const secondTip = { x: 400 + 0.74 * 190 + 11.5 * nx, y: 302.15 + 0.74 * 10 + 11.5 * ny };
+    const reading = read(page([...LEGEND, { texts: label.texts, strokes: [
+      ...insulatedSection(100, 400, 300, 2, 11.5), ...neighbour, ...label.strokes!,
+      line(BLACK, 134 + label.texts![0].width, 576, secondTip.x, secondTip.y, { width: 0.25 }),
+    ] }]));
+    expect(reading.networks!.runs.map(run => [run.dn, run.material])).toEqual([[null, null], [null, null]]);
+  });
+
   it("keeps conflicting sizes at the same tip on the tee branch for review", () => {
     const reading = read(page([...LEGEND, { texts: [text("EF - cuivre DN 108", 173, 369, 7), text("EF - cuivre DN 22", 331, 425, 7)],
       strokes: [...insulatedTee(),
