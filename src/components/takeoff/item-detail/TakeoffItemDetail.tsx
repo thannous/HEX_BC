@@ -74,7 +74,10 @@ import { itemTableAddressParams, readItemTableAddress, withItemTableParams } fro
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
   quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
-  /** A value another part of the page asked the confirmation to start with (the assistant's card); the dialog checks it. */
+  /**
+   * Asked by another part of the page (the assistant's card, its written or spoken tools, WebMCP), never by a key or a
+   * button of the detail: the values the confirmation starts with, which the dialog checks.
+   */
   prefill?: TakeoffToolPrefill;
 };
 
@@ -479,7 +482,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     },
     prepare(requested, prefill) {
       if (!line || !onGesture || !offer(requested).offered) return false;
-      onGesture({ gesture: requested, line, initial: null, key, ...(prefill ? { prefill } : {}) });
+      onGesture({ gesture: requested, line, initial: null, key, prefill: prefill ?? {} });
       return true;
     },
   };

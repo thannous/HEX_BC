@@ -963,6 +963,45 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
       gesture: "set_aside", reason: "duplicate", scope: { kind: "affaire" } }));
   });
 
+  // Review of TI-745 (written before the fix): « Écarter » opened by the assistant with its reason took the focus on the
+  // checked reason, so that an Enter the member typed for the chatbox set the item aside.
+  it("gives the keyboard to the title of a confirmation it opens, so that an Enter meant elsewhere confirms nothing", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(views).actions.prepare("set_aside", { reason: "duplicate" }); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Écarter la sélection" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(dialog().getByRole("button", { name: "Annuler" }));
+    cleanup();
+
+    const entry = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+    await settle();
+    act(() => { shown(entry).actions.prepare("enter_quantity", { quantity: 12 }); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Saisir une quantité" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(dialog().getByRole("heading", { name: "Saisir une quantité" })).toBeVisible();
+    cleanup();
+
+    const accept = openWithViews(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    act(() => { shown(accept).actions.prepare("accept_measured"); });
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("heading", { name: "Accepter les postes mesurés sans anomalie" })));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await settle();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("keeps the focus of a confirmation the member opened in the detail", async () => {
+    openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "e" });
+    await waitFor(() => expect(dialog().getByRole("heading", { name: "Écarter la sélection" })).toBeVisible());
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getAllByRole("radio")[0]));
+  });
+
   it("ignores a reason « Écarter » does not offer: the dialog opens with none chosen", async () => {
     const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
