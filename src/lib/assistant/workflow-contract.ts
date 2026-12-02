@@ -104,10 +104,15 @@ export const assistantMaterialSubmitSchema = z.strictObject({
  * and, in their order, each line's identity and article. Nothing else of the card is sent. A correction comes back
  * with it, and the page applies nothing once what it shows differs (`applyMaterialCorrection`).
  */
+/** The bounds of a line in that view: its identity on the card, and its article in UTF-16 units. */
+export const ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX = 1_000_000;
+export const ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX = 200;
 export const assistantMaterialDraftViewSchema = z.strictObject({
   id: z.uuid(),
-  lines: z.array(z.strictObject({ id: z.number().int().min(0).max(1_000_000), productType: z.string().max(200) }))
-    .max(ASSISTANT_MATERIAL_DRAFT_MAX_LINES),
+  lines: z.array(z.strictObject({
+    id: z.number().int().min(0).max(ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX),
+    productType: z.string().max(ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX),
+  })).max(ASSISTANT_MATERIAL_DRAFT_MAX_LINES),
 });
 export type AssistantMaterialDraftView = z.infer<typeof assistantMaterialDraftViewSchema>;
 

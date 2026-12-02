@@ -13,6 +13,22 @@ export const VOICE_MAX_SECONDS = 600;
 export const VOICE_SILENCE_MS = 60_000;
 export const VOICE_MAX_CALLS = 24;
 export const VOICE_MAX_OUTPUT_BYTES = 48 * 1024;
+/**
+ * The bodies of the voice session's routes, bounded from their schemas as the page serializes them (`JSON.stringify`),
+ * where one UTF-16 unit takes at most 6 bytes (a control character or a lone surrogate is written \uXXXX; any other
+ * unit, at most 3 bytes of UTF-8).
+ *
+ * An update of the page's material draft (`assistantMaterialDraftViewSchema`, TI-744) is the largest update: 50 lines
+ * `{"id":1000000,"productType":"…"}` of 31 bytes plus 200 units × 6 bytes = 1 231 bytes each, 61 655 bytes with the
+ * draft's own id; with the session's id, `"blocked":"pending"` and a revision of 16 digits, 61 770 bytes. 64 KiB
+ * leaves 3 766 bytes. A line selection or a takeoff item takes under 200 bytes.
+ */
+export const VOICE_UPDATE_MAX_BYTES = 64 * 1024;
+/**
+ * The start keeps the 128 KiB it had for its offer (64 000 units of SDP) and history (8 messages of 2 000 units), and
+ * adds 64 KiB for the material draft it now carries, at most 61 655 bytes as above.
+ */
+export const VOICE_START_MAX_BYTES = 128 * 1024 + 64 * 1024;
 export const VOICE_PLAN_UNAVAILABLE = "Le forfait ChatGPT n’est pas disponible pour la voix. Enregistrez une clé API OpenAI dans Mon profil, puis sélectionnez-la dans Accès IA.";
 export const VOICE_CLOSE_UNCONFIRMED = "La fermeture de la session vocale n’a pas été confirmée.";
 const retryDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Paris" });

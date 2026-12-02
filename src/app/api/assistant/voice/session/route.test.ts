@@ -13,8 +13,12 @@ import type { AssistantDocumentLedger } from "@/lib/assistant/document-citations
 import { assertDocumentBudget } from "@/lib/assistant/document-reading";
 import { AssistantToolResult } from "@/lib/assistant/loop";
 import { VOICE_RESERVATION_MS } from "@/lib/assistant/voice-reservation";
-import { VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
-import { ASSISTANT_MATERIAL_DRAFT_BLOCKED } from "@/lib/assistant/workflow-contract";
+import { VOICE_PLAN_UNAVAILABLE, VOICE_START_MAX_BYTES, VOICE_UPDATE_MAX_BYTES, voiceCloseUnconfirmed } from "@/lib/assistant/voice-contract";
+import {
+  ASSISTANT_MATERIAL_DRAFT_BLOCKED, ASSISTANT_MATERIAL_DRAFT_MAX_LINES, ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX,
+  ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX,
+} from "@/lib/assistant/workflow-contract";
+import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "@/lib/assistant/session-context";
 import { unauthorized, forbidden } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
@@ -490,6 +494,51 @@ it("refuses the page's material draft for a voice session on a page that drafts 
   expect((await open()).response.status).toBe(201);
   const response = await PATCH(request({ id: active, material: { blocked: null, draft: null }, revision: 1 }, undefined, "PATCH"));
   expect(response.status).toBe(409);
+});
+
+// The largest material draft the schema lets the page send: every line at its bounds, each unit of its article written
+// \uXXXX once serialized (6 bytes, the most a unit takes).
+const largestDraft = {
+  id: "6a292084-7f38-47c3-9bc5-ecf3b2fb37a1",
+  lines: Array.from({ length: ASSISTANT_MATERIAL_DRAFT_MAX_LINES }, () => ({
+    id: ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX, productType: "\u001f".repeat(ASSISTANT_MATERIAL_DRAFT_VIEW_ARTICLE_MAX),
+  })),
+};
+const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+function raw(text: string, method: "POST" | "PATCH") {
+  const host = "127.0.0.1:3000";
+  return new Request(`http://${host}/api/assistant/voice/session`, {
+    method, headers: { host, origin: `http://${host}`, "content-type": "application/json" }, body: text,
+  });
+}
+
+it("follows a draft of ten articles, and the largest draft the page may send, and refuses an update past its bound", async () => {
+  expect((await open({ ...start, materialDraftOnPage: true, materialDraftBlocked: "open" })).response.status).toBe(201);
+  const ten = { id: largestDraft.id, lines: Array.from({ length: 10 }, (_, id) => ({ id, productType: "Coude cuivre" })) };
+  expect((await PATCH(request({ id: active, material: { blocked: "open", draft: ten }, revision: 1 }, undefined, "PATCH"))).status).toBe(200);
+
+  const largest = JSON.stringify({ id: active, material: { blocked: "pending", draft: largestDraft }, revision: Number.MAX_SAFE_INTEGER });
+  expect(bytes(largest)).toBeLessThanOrEqual(VOICE_UPDATE_MAX_BYTES);
+  expect((await PATCH(raw(largest, "PATCH"))).status).toBe(200);
+  // One byte past the bound, the same update is refused before it is read.
+  const past = await PATCH(raw(largest + " ".repeat(VOICE_UPDATE_MAX_BYTES + 1 - bytes(largest)), "PATCH"));
+  expect(past.status).toBe(413);
+});
+
+it("starts with the largest draft on top of the offer and history the start had room for, and refuses a body past its bound", async () => {
+  const body = JSON.stringify({
+    ...start, materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: largestDraft,
+    history: Array.from({ length: ASSISTANT_HISTORY_LIMIT }, (_, index) => ({
+      role: index % 2 ? "assistant" : "user", content: "’".repeat(ASSISTANT_HISTORY_MESSAGE_LIMIT),
+    })),
+    sdp: "v=0" + "a".repeat(64_000 - 3),
+  });
+  expect(bytes(body)).toBeGreaterThan(128 * 1024);
+  expect(bytes(body)).toBeLessThanOrEqual(VOICE_START_MAX_BYTES);
+  const started = await POST(raw(body, "POST"));
+  expect(started.status).toBe(201);
+  const past = await POST(raw(body + " ".repeat(VOICE_START_MAX_BYTES + 1 - bytes(body)), "POST"));
+  expect(past.status).toBe(413);
 });
 
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {
