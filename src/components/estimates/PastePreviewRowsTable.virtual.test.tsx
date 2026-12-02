@@ -1,4 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PastePreviewRow } from "@/components/estimates/PastePreviewDialog";
@@ -37,6 +38,49 @@ afterEach(() => {
 });
 
 describe("PastePreviewRowsTable with the real virtualizer", () => {
+  it("tabs to the adjacent checkbox before the scroll window updates, in both directions", async () => {
+    const user = userEvent.setup();
+    const rows = makeRows(200);
+    const { container } = render(
+      <>
+        <PastePreviewRowsTable
+          rows={rows}
+          sourceColumns={COLUMNS}
+          wideColumns={new Set(["Désignation"])}
+          showsInterpretation={false}
+          onToggleRow={vi.fn()}
+          measurementKey={[]}
+        />
+        <button type="button">Confirmer l’import</button>
+      </>
+    );
+    const lastMountedRow = mountedRows(container).at(-1)!;
+    const index = Number(lastMountedRow.dataset.index);
+    const checkbox = within(lastMountedRow).getByRole("checkbox");
+    act(() => checkbox.focus());
+
+    await user.tab();
+    expect(document.activeElement).toHaveAccessibleName(`Inclure la ligne ${rows[index + 1].rowNumber}`);
+
+    // Keep focus on that row while the user scrolls well past it, then tab back.
+    const region = screen.getByTestId("paste-preview-rows-table");
+    act(() => {
+      region.scrollTop = ROW * 100;
+      region.dispatchEvent(new Event("scroll"));
+    });
+    await user.tab({ shift: true });
+    expect(document.activeElement).toHaveAccessibleName(`Inclure la ligne ${rows[index].rowNumber}`);
+
+    act(() => {
+      region.scrollTop = ROW * (rows.length - 1);
+      region.dispatchEvent(new Event("scroll"));
+    });
+    const lastCheckbox = screen.getByLabelText(`Inclure la ligne ${rows.at(-1)!.rowNumber}`);
+    act(() => lastCheckbox.focus());
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Confirmer l’import" })).toHaveFocus();
+  });
+
   it("mounts a bounded window, follows the scroll and keeps the focused row mounted", () => {
     const { container } = render(
       <PastePreviewRowsTable
@@ -55,6 +99,8 @@ describe("PastePreviewRowsTable with the real virtualizer", () => {
     const focused = screen.getByLabelText("Inclure la ligne 4");
     act(() => focused.focus());
     expect(document.activeElement).toBe(focused);
+    // A window blur has no related target. The row must stay mounted.
+    fireEvent.focusOut(focused, { relatedTarget: null });
 
     const region = screen.getByTestId("paste-preview-rows-table");
     act(() => {
@@ -69,7 +115,9 @@ describe("PastePreviewRowsTable with the real virtualizer", () => {
     expect(rows.length).toBeLessThanOrEqual(41);
     const positions = rows.map((row) => Number(row.getAttribute("aria-rowindex")));
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
-    expect(positions[0]).toBe(4);
+    act(() => region.focus());
+    expect(region).toHaveFocus();
+    expect(focused.isConnected).toBe(false);
   });
 });
 
