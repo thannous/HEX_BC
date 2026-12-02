@@ -246,3 +246,40 @@ describe("an earlier save left unresolved, its card gone", () => {
     expect(saveAssistantMaterialFromPage).not.toHaveBeenCalled();
   });
 });
+
+it("marks saved only the draft whose save ended, not the one opened since on another affaire", async () => {
+  const user = userEvent.setup();
+  let finish: (value: { ok: true; data: string }) => void = () => {};
+  vi.mocked(saveAssistantMaterialFromPage).mockImplementationOnce((_owner, form) => new Promise((resolve) => {
+    finish = () => resolve({ ok: true, data: (form as { id: string }).id });
+  }));
+  const workspace = () => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Page /></DashboardAssistantWorkspace>;
+  const { rerender } = render(workspace());
+  await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
+  await user.click(await screen.findByRole("button", { name: "Dicter la demande" }));
+  const first = await screen.findByRole("form", DRAFT);
+  await within(first).findByRole("option", { name: "L. Martin" });
+  await user.click(within(first).getByRole("button", { name: /^Ligne 2 :/ }));
+  await user.click(within(first).getByRole("button", { name: "Marquer la quantité vérifiée" }));
+  await user.click(within(first).getByRole("button", { name: "Enregistrer le brouillon" }));
+
+  // While A saves, the member goes to affaire B and dictates there, then corrects B's draft.
+  const other = "6d1f0000-0000-4000-8000-000000000009";
+  visit(`/dashboard/affaires/${other}/demandes-materiel`);
+  rerender(workspace());
+  await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+  const second = await screen.findByRole("form", DRAFT);
+  await within(second).findByRole("option", { name: "L. Martin" });
+  await user.click(within(second).getByRole("button", { name: /^Ligne 2 :/ }));
+  const quantity = within(within(second).getByRole("group", { name: "Ligne 2" })).getByRole("textbox", { name: "Quantité" });
+  await user.clear(quantity);
+  await user.type(quantity, "9");
+
+  finish({ ok: true, data: "" });
+  await waitFor(() => expect(sessionStorage.length).toBe(0));
+  await user.click(screen.getByRole("button", { name: "Lire la raison du refus" }));
+  expect(screen.getByRole("status", { name: "Raison du refus" })).toHaveTextContent("open");
+  await user.click(screen.getByRole("button", { name: "Dicter la demande" }));
+  expect(screen.getByRole("status", { name: "Dictée ouverte" })).toHaveTextContent("false");
+  expect(within(screen.getByRole("form", DRAFT)).getByRole("button", { name: /^Ligne 2 :/ })).toHaveTextContent("69u");
+});

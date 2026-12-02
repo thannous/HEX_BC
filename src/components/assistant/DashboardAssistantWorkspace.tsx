@@ -172,9 +172,12 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   }, [canShow, materialProjectId, presentation, userId, tenantId, workflowScope]);
   const materialCard = activeWorkflow?.workflow.kind === "material" ? { ...activeWorkflow, workflow: activeWorkflow.workflow } : null;
   const materialCardOpen = Boolean(materialCard);
-  /** A saved draft leaves room for the next dictation. */
-  const markMaterialSaved = useCallback(() => {
-    if (presented.current?.workflow.kind === "material") presented.current = { ...presented.current, saved: true };
+  /**
+   * A saved draft leaves room for the next dictation: the card that saved it, and none other. A save that ends once the
+   * member has moved on to another draft (another affaire) marks nothing.
+   */
+  const markMaterialSaved = useCallback((id: string) => {
+    if (presented.current?.id === id && presented.current.workflow.kind === "material") presented.current = { ...presented.current, saved: true };
   }, []);
   function closeWorkflow() {
     if (!activeWorkflow || presented.current?.id !== activeWorkflow.id) return;
@@ -408,7 +411,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             {/* The material draft card, in the visible conversation, as the other cards of the chatbox. */}
             {materialCard && materialSlot ? createPortal(
               <AssistantMaterialDraft key={materialCard.id} owner={{ userId, tenantId }} workflow={materialCard.workflow}
-                notice={materialCard.notice} onSaved={markMaterialSaved} memory={materialMemory(materialCard.id)}
+                notice={materialCard.notice} onSaved={() => markMaterialSaved(materialCard.id)} memory={materialMemory(materialCard.id)}
                 onClose={() => { closeWorkflow(); focusComposer(); }} />,
               materialSlot,
             ) : null}
