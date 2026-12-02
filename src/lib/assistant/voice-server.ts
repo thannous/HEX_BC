@@ -298,9 +298,9 @@ export function updateAssistantVoiceSelection(input: z.infer<typeof voiceSelecti
     const material = session.material;
     if (!material) throw conflict("Cette page n’est pas celle de la session vocale.");
     if (input.revision > material.revision) {
-      // As a written question: no draft to correct while a save is under way or waits.
+      // As a written question; while a save waits, the page tools offer no correction (`buildAssistantPageTools`).
       material.blocked = input.material.blocked;
-      material.draft = input.material.blocked === "pending" ? null : input.material.draft;
+      material.draft = input.material.draft;
       material.revision = input.revision;
     }
     return;

@@ -57,7 +57,7 @@ export function resolveAssistantPageScope(
   context: AssistantSessionContext, request: z.infer<typeof assistantPageRequestSchema>, member: Pick<AuthenticatedTenantContext, "tenantRole">,
 ): {
   page: AssistantPage | undefined; selection?: AssistantPageSelection; materialProjectId?: string; materialBlocked?: AssistantMaterialDraftBlocked;
-  /** The open draft the page showed, to correct: only with a material draft allowed and no save under way or waiting. */
+  /** The open draft the page showed, on a page that may draft one; `buildAssistantPageTools` ignores it while a save waits. */
   materialDraft?: AssistantMaterialDraftView;
   takeoffProjectId?: string;
   /** The item the takeoff page showed when the question left. */
@@ -77,7 +77,7 @@ export function resolveAssistantPageScope(
       : undefined,
     materialProjectId: material,
     materialBlocked: request.materialDraftBlocked,
-    ...(material && request.materialDraft && request.materialDraftBlocked !== "pending" ? { materialDraft: request.materialDraft } : {}),
+    ...(material && request.materialDraft ? { materialDraft: request.materialDraft } : {}),
     ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null } : {}),
   };
 }

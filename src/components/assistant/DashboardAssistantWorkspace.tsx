@@ -216,8 +216,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const materialDraftView = useCallback((): AssistantMaterialDraftView | undefined => {
     const shown = presented.current;
     if (materialDraftBlocked() !== "open" || shown?.workflow.kind !== "material") return undefined;
-    const kept = (materialKept.current.get(shown.id) as KeptDraft | undefined) ?? initialKeptDraft(shown.workflow);
-    return kept.saved || kept.attempt ? undefined : draftView(shown.id, kept.form);
+    return draftView(shown.id, ((materialKept.current.get(shown.id) as KeptDraft | undefined) ?? initialKeptDraft(shown.workflow)).form);
   }, [materialDraftBlocked]);
   useEffect(notifyMaterial, [presentation, materialDraftView, notifyMaterial]);
   const activeWorkflow = canShow && (presentation?.scope === workflowScope || materialHere(presentation)) ? presentation : null;
