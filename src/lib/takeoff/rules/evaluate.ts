@@ -77,7 +77,7 @@ import {
   hasOtherDuplicateReduction, hasUnattributedReduction, reductionDetails, stretchesOverlap, stretchKey,
 } from "@/lib/takeoff/rules/guided-reductions";
 import { isTakeoffAreaUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
-import { calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
+import { activeCalibrationChecks, calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { byText } from "@/lib/text/compare";
 
 // Runs the fixed rules on the lines of one estimate version (TI-664): every
@@ -326,9 +326,13 @@ function checkTouchesGeometry(geometry: RuleLine["geometry"], zone: NonNullable<
 /** True for a dependent line and null when its saved floor cannot be located in the check's zone. */
 export function calibrationCheckApplies(line: RuleLine, check: CalibrationCheck, denominator: number,
   zones?: readonly { denominator: number }[]): boolean | null {
-  if (line.ambiguousCalibrationSource) return false;
+  const unit = scoredUnit(line.unit);
+  const area = isTakeoffAreaUnit(line.unit) || unit === "m2";
+  if (line.ambiguousCalibrationSource || line.inputs?.kind === "count" ||
+      (!area && !isTakeoffLengthUnit(line.unit) && unit !== "ml")) return false;
   if (check.zone === null) return true;
   const linked = line.calibrationSurface;
+  if (area && !linked && !line.geometry) return null;
   const measured = linked ? netSurfaceTouchesCalibrationZone(linked.geometry, linked.deductions, check.zone, denominator) : null;
   if (measured !== null) return measured;
   const geometry = linked?.geometry ?? line.geometry;
@@ -345,11 +349,12 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   const usesScale = calibration ? isTakeoffLengthUnit(line.unit) || isTakeoffAreaUnit(line.unit) || unit === "ml" || unit === "m2"
     : unit === "ml" || unit === "m2";
   if (!usesScale || (calibration && line.ambiguousCalibrationSource)) return null;
-  const checks = calibration?.checks?.filter(check => !check.comparison.consistent &&
-    calibrationCheckApplies(line, check, calibration.denominator, scale.zones) === true) ?? [];
+  const checks = calibration ? activeCalibrationChecks(calibration.checks).filter(check => !check.comparison.consistent)
+    .map(check => ({ id: check.id, applies: calibrationCheckApplies(line, check, calibration.denominator, scale.zones) })) : [];
+  const definite = checks.filter(check => check.applies === true);
   const pageMismatch = scale.status === "unverified" && scale.reason === "dimension_mismatch";
-  if (checks.length > 0) {
-    const key = createHash("sha256").update(checks.map(check => check.id).sort().join("|")).digest("hex");
+  if (definite.length > 0) {
+    const key = createHash("sha256").update(definite.map(check => check.id).sort().join("|")).digest("hex");
     return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
       "Une seconde cote contredit la calibration utilisée pour cette mesure.",
       { scale_reason: "dimension_mismatch", scale_source: "calibration", quantity_context_key: key });
@@ -359,6 +364,11 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
       calibration ? "Une seconde cote contredit la calibration de cette feuille."
         : "Une cote de la page contredit l’échelle du cartouche : longueurs et surfaces de cette page ne sont pas fiables.",
       { scale_reason: scale.reason, ...(calibration ? { scale_source: "calibration" as const } : {}) });
+  }
+  if (checks.some(check => check.applies === null)) {
+    return result("scale_dimension", "fail", "SCALE_DIMENSION_SCOPE_UNLOCATED",
+      "Le contour manque ou est incomplet. Situez cette surface par rapport à la zone où la cote est hors tolérance avant de retenir la quantité.",
+      { scale_reason: "dimension_mismatch", scale_source: "calibration" }, false);
   }
   if (!line.inputs) return null;
   if (scale.status === "zoned") {

@@ -78,6 +78,7 @@ export type Acceptance = { enabled: boolean; reason: string | null };
 
 const STALE_REASON = "Règles à recalculer : ce qu’elles disaient peut ne plus tenir, V ne les lève pas. Utilisez « Recalculer les règles ».";
 const TO_ENTER_REASON = "Une quantité à saisir ne s’accepte pas : saisissez-la (F2, puis Entrée).";
+const UNLOCATED_SURFACE_REASON = "Situez la surface sur le plan, corrigez le contrôle d’échelle ou écartez la ligne.";
 
 const UNDECIDED_HYPOTHESIS_REASON = "Hypothèse non présélectionnée : V ne l’inclut pas. Saisissez sa quantité ou incluez la ligne.";
 
@@ -93,6 +94,9 @@ export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance
     // TI-686: the admin override at apply time is the only way past it, and the forced line enters the estimate as an
     // internal provision (D10). No reserve (TI-682) or variant exists yet.
     return { enabled: false, reason: "Matériau bloqué : corrigez la ligne. Sinon, seul un administrateur peut forcer l’application, avec un motif codé et une justification écrite ; la ligne entre alors au devis comme provision interne." };
+  }
+  if (failures.some((failure) => failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED")) {
+    return { enabled: false, reason: UNLOCATED_SURFACE_REASON };
   }
   // TI-686 H17: a failure V never settles (a quantity to enter) refuses V on the whole line, as the database does
   // (TAKEOFF_RULE_NOT_ACCEPTABLE), even beside failures V settles.

@@ -14,7 +14,7 @@ import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from
 import { signUpDedicatedOwner, type DedicatedOwner } from "../local/dedicated-owner";
 import { localTakeoffFixture, localTakeoffWorkerClient } from "./fixtures";
 import { localClient } from "./native-ui";
-import { buildVectorPlanPdf } from "./vector-plan-fixture";
+import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd } from "./vector-plan-fixture";
 
 export type WorkerUi = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 export type WorkerResult = {
@@ -281,10 +281,14 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
     content_hash: hash, pages: [1], active: true, confirmed: true, plan_set_id: null, file_path: null,
     page_count: calibrationDimensions ? 2 : null,
     logical_document_id: null, source_updated_at: null, mime_type: "application/pdf", page_triage: null }];
+  const [reference] = CALIBRATION_DIMENSIONS;
+  const referenceEnd = calibrationDimensionEnd(reference);
   preparation.conventions = { unit: "m", measurement_basis: "calibrated", purchase: null, confirmed: true,
     calibration: { document_id: `upload:${hash}`, page: 1,
       reference_length: calibrationDimensions ? 4.8768 : 5, reference_unit: "m",
-      measured_span: calibrationDimensions ? 97.536 : 100, measured_span_unit: "paper_mm" } };
+      ...(calibrationDimensions ? { measured_span: referenceEnd - reference.x, measured_span_unit: "pdf_points",
+        reference_line: { points: [{ x: reference.x, y: reference.y }, { x: referenceEnd, y: reference.y }], source_sha256: hash } }
+        : { measured_span: 100, measured_span_unit: "paper_mm" }) } };
   preparation.destination = { ...preparation.destination, kind: "estimate_review", reviewer: "Réviseur ARMY", confirmed: true };
   preparation.processing = { level: "C", provider: "auto" };
   const confirmedAt = new Date().toISOString();

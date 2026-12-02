@@ -2223,18 +2223,25 @@ Elle reprend le résultat par page de TI-662 (`scale.ts`, tolérance de cote
 
 - Une ligne en ml ou en m² échoue sur une page dont une cote contredit l'échelle (`dimension_mismatch`).
 - La page d'une ligne du modèle est celle de son propre document (`metadata.source_document` : fichier du jeu de plans ou téléversement du job) et de son numéro, jamais celle d'un autre fichier de même nom. Si plusieurs documents restent possibles, le contrôle du cartouche conserve son repli historique sur la page contredite. Le contrôle de calibration exige une source non ambiguë.
-- Sur une feuille calibrée à une seule échelle, une cote imprimée indépendante peut
-  contrôler la calibration. Si le lecteur ne peut pas établir l’indépendance,
-  le chiffreur repointe la première cote puis une autre. Le PDF affiché est
-  comparé à l’empreinte de la révision qui a servi au métré. Sur une feuille à
-  plusieurs échelles, le chiffreur délimite la zone commune. Le contrôle y
-  concerne les longueurs et surfaces dont le tracé recoupe cette zone.
+- Sur une feuille calibrée à une seule échelle, une cote imprimée indépendante
+  peut contrôler la calibration. Quand la première cote a été pointée en
+  préparation, sa position et l’empreinte du PDF identifient la référence. Une
+  portée seule impose de repointer la première cote et de choisir une autre
+  longueur. Sur une feuille à plusieurs échelles, le chiffreur délimite la zone
+  commune. Le contrôle concerne les longueurs et surfaces dont le tracé recoupe
+  cette zone. Si le contour d’une surface ne suffit pas pour la situer, le
+  contrôle est enregistré et la revue signale cette surface séparément
+  (`SCALE_DIMENSION_SCOPE_UNLOCATED`). La quantité attend une preuve de
+  rattachement à la zone ou un contrôle corrigé.
 - Le verdict compare la valeur non arrondie à la plus grande des deux
   tolérances, 2 % de la cote attendue et la moitié de son unité d’arrondi.
   L’écart signé et la tolérance sont affichés après rechargement. Une
   contradiction de la calibration rouvre la vérification des lignes
   concernées, y compris les décisions déjà prises. L’application au devis
   exige une nouvelle confirmation justifiée. Les comptages restent valides.
+  Remplacer un contrôle recalcule les règles avec le nouveau verdict et garde
+  l’ancien dans l’historique. Une ligne déjà rouverte reste à revoir après une
+  correction qui lève l’écart.
 
 **Acceptation (TI-686, D9, règle en version 2).** V exige un motif codé et ce qui a été
 vérifié, de 10 à 500 caractères (clé `scale_dimension` de la justification). Motifs,

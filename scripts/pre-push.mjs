@@ -46,7 +46,7 @@ function runNodeCheck(name, args, { cwd, env }) {
   });
 }
 
-function baseForNewBranch(remote, location, tip) {
+function trackingMain(remote, location) {
   // A push by URL can reuse a tracking branch only when its fetch URL matches.
   const candidates = remote === location ? git(["remote"]).trim().split("\n").filter(Boolean) : [remote];
   const name = candidates.find((candidate) => git(["remote", "get-url", candidate]).trim() === location);
@@ -59,7 +59,7 @@ function baseForNewBranch(remote, location, tip) {
     if (error.status !== 1) throw error;
     throw new Error(`Fetch main from ${name} before pushing a new branch.`);
   }
-  return git(["merge-base", tip, branch]).trim();
+  return git(["rev-parse", "--verify", branch]).trim();
 }
 
 function collectCommitsToCheck(remote, location, updates) {
@@ -71,7 +71,10 @@ function collectCommitsToCheck(remote, location, updates) {
     const [, tip, remoteRef, remoteTip] = fields;
     if (!remoteRef.startsWith("refs/heads/") || /^0+$/u.test(tip)) continue;
 
-    const base = /^0+$/u.test(remoteTip) ? baseForNewBranch(remote, location, tip) : remoteTip;
+    const newBranch = /^0+$/u.test(remoteTip);
+    const main = remoteRef === "refs/heads/main";
+    const mainRef = newBranch ? trackingMain(remote, location) : null;
+    const base = mainRef ? git(["merge-base", tip, mainRef]).trim() : remoteTip;
     const env = { ...process.env, GIT_ATTR_SOURCE: tip };
     // The repository contains LF and CRLF files. Real trailing spaces still fail.
     git(["-c", "core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol",
@@ -86,7 +89,7 @@ function collectCommitsToCheck(remote, location, updates) {
 
     const plan = commits.get(tip) ?? {
       lintFiles: new Set(),
-      migrationBases: new Set(),
+      migrationChecks: new Map(),
       needsTypecheck: false,
     };
 
@@ -95,7 +98,12 @@ function collectCommitsToCheck(remote, location, updates) {
     }
     for (const file of allChangedFiles) {
       if (TYPECHECK_TRIGGER_PATTERN.test(file)) plan.needsTypecheck = true;
-      if (MIGRATION_TRIGGER_PATTERN.test(file)) plan.migrationBases.add(base);
+    }
+    if (allChangedFiles.some((file) => MIGRATION_TRIGGER_PATTERN.test(file))) {
+      const migrationBase = main && !newBranch ? remoteTip : mainRef ?? trackingMain(remote, location);
+      const published = main || newBranch ? "" : remoteTip;
+      const mode = main && !newBranch ? "push" : "pull_request";
+      plan.migrationChecks.set(`${migrationBase}:${published}:${mode}`, { base: migrationBase, published, mode });
     }
     commits.set(tip, plan);
   }
@@ -105,7 +113,7 @@ function collectCommitsToCheck(remote, location, updates) {
 async function checkCommit(tip, plan) {
   const hasLint = plan.lintFiles.size > 0;
   const hasHygiene = treeHasFile(tip, "scripts/check-repository-hygiene.mjs");
-  const hasMigrationGuard = plan.migrationBases.size > 0 && treeHasFile(tip, "scripts/guard-supabase-migrations.ts");
+  const hasMigrationGuard = plan.migrationChecks.size > 0 && treeHasFile(tip, "scripts/guard-supabase-migrations.ts");
   const hasTypecheck = plan.needsTypecheck && treeHasFile(tip, "scripts/typecheck.mjs") && treeHasFile(tip, "tsconfig.json");
 
   if (!hasLint && !hasHygiene && !hasMigrationGuard && !hasTypecheck) {
@@ -159,7 +167,7 @@ async function checkCommit(tip, plan) {
 
     if (hasMigrationGuard) {
       completedCheckNames.push("migration git-guard");
-      for (const base of plan.migrationBases) {
+      for (const { base, published, mode } of plan.migrationChecks.values()) {
         childChecks.push(
           runNodeCheck(
             "supabase:migrations:git-guard",
@@ -169,7 +177,9 @@ async function checkCommit(tip, plan) {
               env: {
                 ...snapshotGitEnv,
                 MIGRATION_BASE_SHA: base,
-                MIGRATION_DIFF_MODE: "push",
+                MIGRATION_HEAD_SHA: tip,
+                MIGRATION_PUBLISHED_SHA: published,
+                MIGRATION_DIFF_MODE: mode,
               },
             },
           ),

@@ -62,19 +62,19 @@ export async function createPlanSet(ui: Ui, army: ArmyState, estimate: OwnedEsti
   return sets[0];
 }
 
-export async function uploadSamplePlan(ui: Ui, army: ArmyState, planSet: PlanSet) {
+export async function uploadSamplePlan(ui: Ui, army: ArmyState, planSet: PlanSet, filePath = path.resolve("e2e/fixtures/sample-plan.pdf")) {
   await ui.screen.getByRole("heading", planSet.name, { exact: true }).click();
-  const filePath = path.resolve("e2e/fixtures/sample-plan.pdf");
+  const fileName = path.basename(filePath);
   const size = (await stat(filePath)).size;
   const [uploaded] = await Promise.all([
     ui.browser.waitForResponse(`**/storage/v1/object/upload/sign/plan-files/${planSet.tenant_id}/${planSet.id}/**`, { timeout: 60_000 }),
     ui.browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(filePath),
   ]);
   expect(uploaded.status).toBe(200);
-  await expect(ui.screen.getByRole("button", "Supprimer sample-plan.pdf", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("button", `Supprimer ${fileName}`, { exact: true })).toBeVisible();
   const files = await readPlanFiles(ui.browser, planSet.id);
   expect(files).toHaveLength(1);
-  expect(files[0]).toMatchObject({ plan_set_id: planSet.id, file_name: "sample-plan.pdf", file_type: "application/pdf", file_size_bytes: size });
+  expect(files[0]).toMatchObject({ plan_set_id: planSet.id, file_name: fileName, file_type: "application/pdf", file_size_bytes: size });
   expect((await readPlanSets(ui.browser, planSet.project_id))[0]).toMatchObject({ id: planSet.id, file_count: 1 });
   await recordEvidence(army, "plan-uploaded", { planSetId: planSet.id, status: uploaded.status, file: files[0] });
   return files[0];

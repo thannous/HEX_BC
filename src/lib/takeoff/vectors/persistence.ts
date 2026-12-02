@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { CALIBRATION_CHECK_LIMIT, calibrationCheckSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
+import { CALIBRATION_CHECK_HISTORY_LIMIT, calibrationCheckSchema, calibrationLineSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { CROSSING_PREVIEW_LIMIT, SCALE_ZONE_LIMIT, dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
 import { NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
@@ -115,8 +115,9 @@ export const VectorPageRecordSchema = z.object({
       denominator: finite.positive(),
       source: text(500),
       reference_span_pt: finite.positive().optional(),
+      reference_line: calibrationLineSchema.optional(),
       multiple_scales: z.boolean().optional(),
-      checks: z.array(calibrationCheckSchema).max(CALIBRATION_CHECK_LIMIT).optional(),
+      checks: z.array(calibrationCheckSchema).max(CALIBRATION_CHECK_HISTORY_LIMIT).optional(),
     }).strict().nullable(),
   }).strict(),
   legend: z.array(z.enum(NETWORK_CODES)).max(VECTOR_PAGE_LIMITS.codes),

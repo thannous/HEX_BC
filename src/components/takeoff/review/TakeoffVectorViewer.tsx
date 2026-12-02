@@ -17,7 +17,8 @@ import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
-import { calibrationZone, saveCalibrationCheckResultSchema, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
+import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
+  type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
@@ -353,7 +354,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // Page metres back to sheet points, then to screen pixels.
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
-  const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned).length && plan.painted);
+  const referenceLine = calibration?.reference_line;
+  const pointing = Boolean(capture && capture.points.length < captureLabels(capture.zoned, Boolean(referenceLine)).length && plan.painted);
   const setCapture = (next: ScaleCapture | null) => {
     setKeyboardPoint(null);
     setCaptureDraft(next && pageId ? { ...next, pageId } : null);
@@ -366,9 +368,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const visible = screenPointToVisible({ x, y }, base, { scale, offset });
     return visible ? { x: visible.x * base.width, y: visible.y * base.height } : null;
   };
-  const startCapture = () => {
-    setCapture({ points: [], zoned: calibration?.multiple_scales !== false });
-    frame.current?.focus({ preventScroll: true });
+  const startCapture = (check?: CalibrationCheck) => {
+    if (check) {
+      setCapture({ points: [...(check.zone ?? []), ...(referenceLine ? [] : check.calibration_line), ...check.check_line],
+        zoned: check.zone !== null, replacing: check.id });
+    } else {
+      setCapture({ points: [], zoned: calibration?.multiple_scales !== false });
+      frame.current?.focus({ preventScroll: true });
+    }
   };
   const saveCalibration = async (input: CalibrationCheckInput) => {
     if (!page || !plan.contentHash || !onCalibrationSaved) throw new Error("Affichez la feuille d’origine pour enregistrer son contrôle.");
@@ -386,7 +393,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return { ...entry, reading: { ...entry.reading, scale: { ...currentScale,
         calibration: { ...currentCalibration, checks: [...(currentCalibration.checks ?? []), check] } } } };
     }) });
-    if (!check.comparison.consistent) {
+    if (!check.comparison.consistent || check.replaces_check_id) {
       setReadRevision(revision => revision + 1);
       setError("");
       try {
@@ -478,7 +485,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const points = capture?.points ?? [];
   const zone = capture?.zoned && points[0] && points[1] ? calibrationZone([points[0], points[1]]) : null;
   const dimensionPoints = capture?.zoned ? points.slice(2) : points;
-  const wholePageContradiction = calibration?.checks?.some(check => check.zone === null && !check.comparison.consistent);
+  const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
   const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
@@ -659,6 +666,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
                     );
                   })}
                 <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
+                {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
+                  x2={referenceLine[1].x * scale} y2={referenceLine[1].y * scale}
+                  stroke="var(--color-info)" strokeWidth={3} strokeDasharray="4 2" />}
                 {[0, 2].map(start => {
                   const from = dimensionPoints[start], to = dimensionPoints[start + 1];
                   return from && to ? <line key={start} x1={from.x * scale} y1={from.y * scale} x2={to.x * scale} y2={to.y * scale}
