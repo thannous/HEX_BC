@@ -60,6 +60,13 @@ function runScript(step: string): string {
   return body.join("\n");
 }
 
+function armyTargetGuardScript(): string {
+  const workflow = read(".github/workflows/e2e-army-critical.yml");
+  const guard = workflowSteps(workflow).find((step) => /^\s+id: target_guard$/mu.test(step));
+  expect(guard, "TesterArmy Critical target_guard step").toBeDefined();
+  return runScript(guard ?? "");
+}
+
 /** Job bodies of a workflow, by job id, in file order. */
 function workflowJobs(workflow: string): Record<string, string> {
   const body = workflow.slice(workflow.search(/^jobs:\s*$/mu));
@@ -555,7 +562,7 @@ describe("CI and local quality guardrails", () => {
       }
     }
     expect(jobs).toBeGreaterThan(ARMY_WORKFLOWS.length);
-    expect(guards.size).toBe(1);
+    expect([...guards]).toEqual([armyTargetGuardScript()]);
   });
 
   // A `${{ }}` expression is pasted into the script text before the shell runs
@@ -729,24 +736,21 @@ describe("CI and local quality guardrails", () => {
     () => {
       expect(canRunGuard, "bash >= 4 is required on CI").toBe(true);
 
-      for (const { file } of ARMY_WORKFLOWS) {
-        const script = runScript(workflowSteps(read(file))[0]);
-        for (const scenario of GUARD_CASES) {
-          const result = spawnSync("bash", ["-e", "-c", script], {
-            encoding: "utf8",
-            env: {
-              NODE_ENV: process.env.NODE_ENV,
-              PATH: process.env.PATH ?? "",
-              NEXT_PUBLIC_SUPABASE_URL: scenario.url,
-              E2E_STAGING_SUPABASE_HOST: scenario.staging ?? "",
-              PRODUCTION_SUPABASE_HOST: scenario.production ?? "",
-            },
-          });
-          expect(
-            result.status === 0,
-            `${file} | ${scenario.label}: ${result.stdout}${result.stderr}`
-          ).toBe(scenario.accepted);
-        }
+      // The per-job check above verifies that every business job starts with this exact script.
+      const script = armyTargetGuardScript();
+      for (const scenario of GUARD_CASES) {
+        const result = spawnSync("bash", ["-e", "-c", script], {
+          encoding: "utf8",
+          env: {
+            NODE_ENV: process.env.NODE_ENV,
+            PATH: process.env.PATH ?? "",
+            NEXT_PUBLIC_SUPABASE_URL: scenario.url,
+            E2E_STAGING_SUPABASE_HOST: scenario.staging ?? "",
+            PRODUCTION_SUPABASE_HOST: scenario.production ?? "",
+          },
+        });
+        expect(result.status, `${scenario.label}: ${result.stdout}${result.stderr}`)
+          .toBe(scenario.accepted ? 0 : 1);
       }
     }
   );
