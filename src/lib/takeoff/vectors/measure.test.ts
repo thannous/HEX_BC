@@ -789,6 +789,18 @@ describe("a pipe drawn as dashes one by one (TI-752)", () => {
     expect(lengths(704)).toEqual([265.5]);
   });
 
+  it("measures a dashed return beside a solid supply of the same colour, each with its own label, as a pipe of its own", () => {
+    // ECS and CS share red in the legend: both runs could be either, and only their labels tell them apart.
+    const reading = read(page([legendRow("ECS", 0, [RED]), legendRow("CS", 1, [RED]), {
+      strokes: [line(RED, 100, 300, 400, 300), ...dashes(RED, 100, 305, 20)],
+      texts: [text("ECS cuivre DN 22", 150, 294), text("CS cuivre DN 16", 150, 318)],
+    }]));
+    expect(totals(reading).map(({ network, dn, length_m }) => ({ network, dn, length_m }))).toEqual([
+      { network: "ECS", dn: 22, length_m: expect.closeTo(pointsToMetres(300, 50), 3) },
+      { network: "CS", dn: 16, length_m: expect.closeTo(pointsToMetres(265.5, 50), 3) },
+    ]);
+  });
+
   it("cuts a dashed pipe whose labels change size at the end of the dash nearest their middle", () => {
     // 20 dashes from 100 to 365.5; the labels' middle (229.75) falls in the dash 221.5 to 230.5.
     const reading = read(page([...LEGEND, { strokes: dashes(BLUE, 100, 300, 20),
